@@ -74,20 +74,21 @@ var errNonAdminCannotRemoveAdmin = errors.New("non-admin users cannot remove adm
 // sent to sync devices.  The data field of the structure contains different data depending on the type of update.
 type updateGroup struct {
 	SignedFrame
-	ID            ID `gorm:"primary_key;"`
-	Nonce         nonce
-	Actor         ID
-	Target        ID
-	Timestamp     int64
-	SavedAt       int64 `msgpack:"-"`
-	Type          uint16
-	Data          []byte
-	CustomScope   ID `msgpack:"-"`
-	Confirmations []confirmation
-	Applied       bool   `msgpack:"-"`
-	Notified      bool   `msgpack:"-"`
-	Seen          bool   `msgpack:"-"`
-	ServedBy      string `msgpack:"-"`
+	ID              ID `gorm:"primary_key;"`
+	Nonce           nonce
+	Actor           ID
+	Target          ID
+	Timestamp       int64
+	SavedAt         int64 `msgpack:"-"`
+	Type            uint16
+	Data            []byte
+	CustomScope     ID `msgpack:"-"`
+	Confirmations   []confirmation
+	Applied         bool   `msgpack:"-"`
+	Notified        bool   `msgpack:"-"`
+	Seen            bool   `msgpack:"-"`
+	ServedBy        string `msgpack:"-"`
+	DeliveryCleared bool   `msgpack:"-"`
 }
 
 func (ug *updateGroup) getNonce() nonce {
@@ -518,7 +519,22 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 	err = b.reloadGroupConsensusSince(ug.Target, ug.Timestamp)
 	if err != nil {
 		// We are getting an update that isn't a part of a valid consensus stack.  This is probably an invite for
-		// us to join a group that we aren't aware of it yet, but either way it's ok to save and move on here.
+		// us to join a group that we aren't aware of yet, or a pre-departure update for a group we provisionally
+		// departed.  If we have a departure tombstone for this group and this update could invalidate that
+		// departure or re-invite us, re-queue refused known-peer references so we re-fetch the group creation.
+		var dg departedGroup
+		if dgErr := b.database.First(&dg, "group_id = ?", ug.Target).Error; dgErr == nil {
+			couldRevive := ug.Timestamp < dg.DepartureTimestamp
+			if !couldRevive && ug.Type == updateGroupTypeInviteUser && ug.Timestamp > dg.DepartureTimestamp {
+				var invited user
+				if parseErr := msgpack.Unmarshal(ug.Data, &invited); parseErr == nil && invited.ID == b.currentUserID() {
+					couldRevive = true
+				}
+			}
+			if couldRevive {
+				b.background(b.retryRefusedKnownReferences)
+			}
+		}
 		return nil, false
 	}
 

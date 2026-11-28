@@ -129,6 +129,7 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&addUser{},
 		&addUserOffer{},
 		&customScope{},
+		&departedGroup{},
 		&confirmation{},
 		&profileSettings{},
 		&updateUser{},

@@ -292,6 +292,8 @@ func (b *Bounce) hasAnyReferencesForUser(address string, userID ID) bool {
 	// in order to not generate incomplete references of update group histories
 	catchUpMutex.Lock()
 	defer catchUpMutex.Unlock()
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
 
 	if b.encrypted {
 		log.Fatal("cannot generate reference offer from encrypted device")
@@ -311,6 +313,8 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 	// in order to not generate incomplete references of update group histories
 	catchUpMutex.Lock()
 	defer catchUpMutex.Unlock()
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
 
 	if b.encrypted {
 		log.Fatal("cannot generate reference offer from encrypted device")

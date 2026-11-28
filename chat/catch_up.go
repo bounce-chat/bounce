@@ -160,6 +160,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 
 	// Keep track of things that are impacted by this catch up
 	groupsToUpdateConsensus := map[ID]bool{}
+	groupFramesToReference := map[ID][]broadcastable{}
 	usersToUpdate := map[ID]bool{}
 	dmsToUpdate := map[ID]bool{}
 	devicesToReference := map[string]bool{}
@@ -172,18 +173,40 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 	dmsToDisplay := []*directMessage{}
 	rrsToDisplay := []*readReceipt{}
 
-	// Collect all the processed frames into a single ack
-	a := &ack{}
+	// Collect handled frames; acks and reference-engine cleanup run after writeGroupConsensus so
+	// frames of a group rejected/deleted by consensus are refused instead of acked across peers.
+	type handledCatchUpRef struct {
+		ref     frameReference
+		groupID ID
+	}
+	handledRefs := make([]handledCatchUpRef, 0, len(cu.Frames))
+
+	// Process identity and group consensus frames before messages, files, and other frames in the same
+	// catch-up so membership, clear-before, and permissions have settled before dependent frames are judged.
+	orderedFrames := make([]frame, 0, len(cu.Frames))
+	for _, fr := range cu.Frames {
+		switch fr.Type {
+		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
+			orderedFrames = append(orderedFrames, fr)
+		}
+	}
+	for _, fr := range cu.Frames {
+		switch fr.Type {
+		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
+		default:
+			orderedFrames = append(orderedFrames, fr)
+		}
+	}
 
 	// Handle each frame in the catch up using its handler
 	handlers := b.getHandlers(b.encrypted)
 	catchUpMutex.Lock()
-	frameCount := len(cu.Frames)
+	frameCount := len(orderedFrames)
 	progressMod := 1
 	if frameCount > 1000 {
 		progressMod = int(frameCount / 1000)
 	}
-	for i, fr := range cu.Frames {
+	for i, fr := range orderedFrames {
 		if _, present := allowedCatchUpFrames[fr.Type]; !present {
 			log.WithFields(log.Fields{
 				"frame_type": fr.Type,
@@ -212,17 +235,32 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 			continue
 		}
 		b.markDeliveredTo(br, peer)
-		a.References = append(a.References, frameReference{FrameID: br.getID(), Type: br.getType()})
+		frameScope := br.getScope(b.currentUserID())
+		refGroupID := NilID
+		if fr.Type == typeGroupCreation || fr.Type == typeUpdateGroup || fr.Type == typeConfirmation || frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
+			refGroupID = br.getDestination(b.currentUserID())
+		}
+		handledRefs = append(handledRefs, handledCatchUpRef{
+			ref:     frameReference{FrameID: br.getID(), Type: br.getType()},
+			groupID: refGroupID,
+		})
 		log.WithFields(log.Fields{
 			"id":   br.getID(),
 			"type": br.getType(),
 			"peer": peer,
 		}).Debug("handling frame inside a catch up")
 
-		// Keep track of any device we would broadcast this to so that we can reference them
-		destinations := b.getBroadcastScope(br, true)
-		for _, dst := range destinations {
-			devicesToReference[dst] = true
+		// Keep track of any device we would broadcast this to so that we can reference them.
+		// Defer group-scoped frames until after writeGroupConsensus confirms the group is live and we
+		// are a member or invitee, so replayed/deleted groups never spread onward to other devices.
+		if frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
+			dstGroup := br.getDestination(b.currentUserID())
+			groupFramesToReference[dstGroup] = append(groupFramesToReference[dstGroup], br)
+		} else {
+			destinations := b.getBroadcastScope(br, true)
+			for _, dst := range destinations {
+				devicesToReference[dst] = true
+			}
 		}
 
 		// Track any follow up actions we need to take on these frames after the catchup completes
@@ -289,14 +327,8 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		b.ui.InitialSyncPreparing()
 	}
 
-	// Inform the reference engine of all the frames we handled
-	b.loadCatchUp(peer, a.References)
-
 	// Unlock the mutex for catchup handling
 	catchUpMutex.Unlock()
-
-	// Ack all of the handled frames
-	go b.sendDirect(peer, a)
 
 	for deviceID, _ := range devicesToUpdate {
 		b.updateDeviceState(deviceID)
@@ -377,6 +409,44 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 				for _, address := range addresses {
 					go b.sendReferences(address)
 				}
+			}
+		}
+	}
+
+	// Determine which updated groups were rejected/deleted by consensus so their frames are refused
+	// for this peer rather than acked across all peers (preventing a peer serving an incomplete
+	// history from causing us to ack away a complete re-offer from another peer).
+	rejectedGroups := map[ID]bool{}
+	for groupID := range groupsToUpdateConsensus {
+		if !b.haveGroupCreation(groupID) {
+			rejectedGroups[groupID] = true
+		}
+	}
+	a := &ack{}
+	referenceRequestMutex.Lock()
+	for _, h := range handledRefs {
+		if h.groupID != NilID && rejectedGroups[h.groupID] {
+			b.refuseReference(peer, h.ref.FrameID, h.ref.Type)
+			continue
+		}
+		a.References = append(a.References, h.ref)
+	}
+	b.loadCatchUp(peer, a.References)
+	referenceRequestMutex.Unlock()
+	if len(a.References) > 0 {
+		go b.sendDirect(peer, a)
+	}
+
+	// Only reference group-scoped frames onward when consensus confirmed the group is live and we
+	// remain a member or invitee.
+	for groupID, frames := range groupFramesToReference {
+		gs, err := b.currentGroupState(groupID)
+		if err != nil || gs.deletedBy != nil || gs.blockedBy != nil || (!gs.isMember(b.currentUserID()) && !gs.isInvited(b.currentUserID())) {
+			continue
+		}
+		for _, br := range frames {
+			for _, dst := range b.getBroadcastScope(br, true) {
+				devicesToReference[dst] = true
 			}
 		}
 	}
@@ -638,9 +708,16 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 	offerIncomplete := b.incompleteOfferFrom(peer)
 	if cu.Incomplete {
 		b.requestOutstandingReferencesFrom(peer)
-	} else if offerIncomplete && b.outstandingReferencesFrom(peer) == 0 {
-		b.setIncompleteOfferFrom(peer, false)
-		go b.sendDirect(peer, requestReferenceOffer{})
+	} else {
+		if offerIncomplete && b.outstandingReferencesFrom(peer) == 0 {
+			b.setIncompleteOfferFrom(peer, false)
+			go b.sendDirect(peer, requestReferenceOffer{})
+		}
+		// Any newer offers from this peer that arrived while this catch-up was in flight waited for
+		// it to finish so catch-ups from the same peer do not race or reorder.
+		referenceRequestMutex.Lock()
+		b.makeReferenceRequests()
+		referenceRequestMutex.Unlock()
 	}
 
 	if waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {

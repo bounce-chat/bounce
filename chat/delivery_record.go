@@ -1,12 +1,18 @@
 package chat
 
 import (
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// deliveryRecordMutex serializes multi-table group delivery-record clears against reference offer
+// generation so a peer never observes group messages cleared before the group creation and updates
+// they depend on.
+var deliveryRecordMutex sync.Mutex
 
 type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`

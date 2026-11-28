@@ -1,10 +1,13 @@
 package chat
 
 import (
+	"bytes"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -14,6 +17,18 @@ type customScope struct {
 	ID        ID `gorm:"primary_key;"`
 	CreatedAt int64
 	Addresses string `gorm:"not null"` // not associating with the actual devices in case we want to delete them
+}
+
+// departedGroup records the signed departure or deletion update(s) for a group we left, rejected,
+// were removed from, or saw deleted. Unlike custom-scoped rows (which are deleted once delivered or
+// expired), this tombstone persists so replaying pre-departure frames cannot resurrect the group,
+// while genuine re-invites (with a later timestamp) or consensus self-heals still clear it cleanly.
+type departedGroup struct {
+	GroupID            ID `gorm:"primary_key;"`
+	DepartureTimestamp int64
+	DepartureType      uint16
+	Frames             []byte `gorm:"not null"` // msgpack-encoded [][]byte of signed updateGroup payloads
+	SavedAt            int64
 }
 
 func (cs *customScope) BeforeCreate(tx *gorm.DB) error {
@@ -103,11 +118,162 @@ func (b *Bounce) createCustomScopeForSync() ID {
 	return cs.ID
 }
 
-// This function is called when we've been re-added to a group we were previously removed from and we want to
-// undo the custom scoping of past frames
-func (b *Bounce) rescopeIfReAddedToGroup(groupID ID) error {
+// saveDepartedGroup persists a durable tombstone carrying the signed departure/deletion update
+// (and any supporting membership/admin updates needed to validate its actor on replay).
+func (b *Bounce) saveDepartedGroup(groupID ID, departureUG updateGroup, supportingIDs []ID) {
+	idSet := map[ID]bool{departureUG.ID: true}
+	ids := []ID{departureUG.ID}
+	for _, id := range supportingIDs {
+		if id != NilID && !idSet[id] {
+			idSet[id] = true
+			ids = append(ids, id)
+		}
+	}
+
+	var fullUGs []updateGroup
+	if err := b.database.Where("id IN ?", ids).Order("timestamp asc, id").Find(&fullUGs).Error; err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error loading update groups for departed group tombstone")
+	}
+
+	frames := make([][]byte, 0, len(fullUGs))
+	for _, ug := range fullUGs {
+		if len(ug.OriginalPayload) == 0 || len(ug.Signature) == 0 || ug.Signer == "" {
+			continue
+		}
+		frames = append(frames, ug.getPayload())
+	}
+	if len(frames) == 0 {
+		return
+	}
+
+	encoded, err := msgpack.Marshal(frames)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("error marshalling departed group tombstone frames")
+	}
+
+	dg := departedGroup{
+		GroupID:            groupID,
+		DepartureTimestamp: departureUG.Timestamp,
+		DepartureType:      departureUG.Type,
+		Frames:             encoded,
+		SavedAt:            time.Now().Unix(),
+	}
+	if err := b.database.Clauses(clause.OnConflict{UpdateAll: true}).Create(&dg).Error; err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error saving departed group tombstone")
+	}
+}
+
+// loadDepartedGroupFrames unpacks the signed updateGroup frames stored in a departedGroup tombstone.
+func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, *departedGroup) {
+	var dg departedGroup
+	err := b.database.First(&dg, "group_id = ?", groupID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error looking up departed group tombstone")
+	}
+
+	var rawFrames [][]byte
+	if err := msgpack.Unmarshal(dg.Frames, &rawFrames); err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Error("error unmarshalling departed group tombstone frames")
+		return nil, &dg
+	}
+
+	result := make([]updateGroup, 0, len(rawFrames))
+	for _, raw := range rawFrames {
+		sc, err := b.unpackSignedContainer(typeUpdateGroup, raw)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    err.Error(),
+			}).Warn("skipping invalid signed container in departed group tombstone")
+			continue
+		}
+		var ug updateGroup
+		if err := msgpack.Unmarshal(sc.Payload, &ug); err != nil {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    err.Error(),
+			}).Warn("skipping invalid update group in departed group tombstone")
+			continue
+		}
+		ug.OriginalPayload = sc.Payload
+		ug.Signature = sc.Signature
+		ug.Signer = sc.Signer
+		ug.CustomScope = NilID
+		if !idMatchesContent(&ug) {
+			continue
+		}
+		result = append(result, ug)
+	}
+	return result, &dg
+}
+
+// mergeDepartedGroupFrames merges any tombstone updateGroups at or after minTimestamp into ugs
+// (deduplicated by ID and sorted in canonical timestamp asc, id asc order) without mutating the DB.
+func (b *Bounce) mergeDepartedGroupFrames(groupID ID, minTimestamp int64, ugs []updateGroup) []updateGroup {
+	tombstoneUGs, _ := b.loadDepartedGroupFrames(groupID)
+	if len(tombstoneUGs) == 0 {
+		return ugs
+	}
+
+	existing := make(map[ID]bool, len(ugs))
+	for _, ug := range ugs {
+		existing[ug.ID] = true
+	}
+
+	added := false
+	for _, ug := range tombstoneUGs {
+		if ug.Timestamp < minTimestamp || existing[ug.ID] {
+			continue
+		}
+		// Load any stored confirmations for this update ID so replay sees the complete frame set.
+		var confs []confirmation
+		if err := b.database.Where("update_group_id = ?", ug.ID).Find(&confs).Error; err != nil {
+			log.WithFields(log.Fields{
+				"update_group_id": ug.ID,
+				"error":           err.Error(),
+			}).Fatal("database error loading confirmations for tombstone update group")
+		}
+		ug.Confirmations = confs
+		ugs = append(ugs, ug)
+		existing[ug.ID] = true
+		added = true
+	}
+	if !added {
+		return ugs
+	}
+
+	sort.Slice(ugs, func(i, j int) bool {
+		if ugs[i].Timestamp != ugs[j].Timestamp {
+			return ugs[i].Timestamp < ugs[j].Timestamp
+		}
+		return bytes.Compare(ugs[i].ID[:], ugs[j].ID[:]) < 0
+	})
+	return ugs
+}
+
+// This function is called once consensus confirms we are legitimately back in a group we previously
+// departed (via a later re-invite or a rejected premature removal) and cleans up custom scopes and tombstones.
+func (b *Bounce) rescopeIfReAddedToGroup(groupID ID, canonical map[ID]bool) error {
 	// Remove custom scopes from updateGroups for this group
-	err := b.database.Model(&updateGroup{}).Where("custom_scope = ?", groupID).Updates(map[string]interface{}{"custom_scope": NilID, "applied": false}).Error
+	err := b.database.Model(&updateGroup{}).Where("custom_scope = ?", groupID).Select("custom_scope").Update("custom_scope", NilID).Error
 	if err != nil {
 		return err
 	}
@@ -122,6 +288,26 @@ func (b *Bounce) rescopeIfReAddedToGroup(groupID ID) error {
 	err = b.database.Where("id = ?", groupID).Delete(&customScope{}).Error
 	if err != nil {
 		return err
+	}
+
+	// Persist any canonical tombstone updates back into update_groups before clearing the tombstone so
+	// future cold reloads keep the complete history.
+	tombstoneUGs, dg := b.loadDepartedGroupFrames(groupID)
+	if dg != nil {
+		for _, ug := range tombstoneUGs {
+			if canonical != nil && !canonical[ug.ID] {
+				continue
+			}
+			ug.Applied = true
+			ug.Notified = true
+			ug.CustomScope = NilID
+			if err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug).Error; err != nil {
+				return err
+			}
+		}
+		if err := b.database.Where("group_id = ?", groupID).Delete(&departedGroup{}).Error; err != nil {
+			return err
+		}
 	}
 
 	return nil

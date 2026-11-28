@@ -357,6 +357,29 @@ func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) {
 	}
 }
 
+// retryRefusedKnownReferences re-queues previously refused references from known peers so frames
+// that were only rejected before a group was restored or a premature clear rolled back are fetched.
+func (b *Bounce) retryRefusedKnownReferences() {
+	referenceRequestMutex.Lock()
+	res := b.referenceDatabase.
+		Table("frame_references").
+		Where("known_peer = ? AND state = ?", true, referenceStateRefused).
+		Updates(map[string]interface{}{
+			"state":       referenceStateOffered,
+			"last_action": time.Now().Unix(),
+		})
+	if res.Error != nil {
+		referenceRequestMutex.Unlock()
+		log.WithFields(log.Fields{
+			"error": res.Error.Error(),
+		}).Fatal("error re-queueing refused references from known peers")
+	}
+	if res.RowsAffected > 0 {
+		b.makeReferenceRequests()
+	}
+	referenceRequestMutex.Unlock()
+}
+
 func (b *Bounce) makeReferenceRequests() {
 	b.expireUnknownReferences()
 
@@ -367,13 +390,21 @@ func (b *Bounce) makeReferenceRequests() {
 	retryCutoff := now - referenceRetrySeconds.Load()
 
 	// Get a unique list of all the frames we need to learn about and a device we can get them from.  This includes all frames that have been offered to
-	// us that we haven't requested yet, as well as alternative devices for frames that we have requested but have not received a response for in time
+	// us that we haven't requested yet (skipping peers that already have an active request in flight so catch-ups from the same peer do not race or
+	// reorder), as well as alternative devices for frames that we have requested but have not received a response for in time
 	references := []frameReference{}
 	err := b.referenceDatabase.
 		Where(
-			"(state = ? AND frame_id NOT IN (?)) OR (state = ? AND last_action < ?)",
+			"(state = ? AND frame_id NOT IN (?) AND peer NOT IN (?)) OR (state = ? AND last_action < ?)",
 			referenceStateOffered,
 			b.referenceDatabase.Select("frame_id").
+				Where(
+					"state = ? AND last_action > ?",
+					referenceStateRequested,
+					retryCutoff,
+				).
+				Table("frame_references"),
+			b.referenceDatabase.Select("peer").
 				Where(
 					"state = ? AND last_action > ?",
 					referenceStateRequested,

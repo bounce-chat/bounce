@@ -270,15 +270,6 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		}
 	}
 
-	// If we're being re-added to this group, clean up any custom scopes from our past removal first
-	err = b.rescopeIfReAddedToGroup(g.ID)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"group_id": g.ID,
-			"error":    err.Error(),
-		}).Error("error cleaning up custom scopes when re-added to group")
-	}
-
 	// Start tracking this group's state in the consensus store, and notify
 	// the UI / update the database if this in real time
 	b.reloadGroupConsensus(g.ID)

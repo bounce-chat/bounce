@@ -2024,3 +2024,423 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 	assert.NoError(t, bob.database.First(&g, "id = ?", groupID).Error)
 	assert.Equal(t, "Sock Restored", g.Name)
 }
+
+func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
+	quickReferenceRetries(t)
+
+	snapshotGroupFrames := func(t *testing.T, src *Bounce, groupID ID) []frame {
+		t.Helper()
+		var gc groupCreation
+		assert.NoError(t, src.database.First(&gc, "id = ?", groupID).Error)
+		var ugs []updateGroup
+		assert.NoError(t, src.database.Where("target = ? AND custom_scope = ?", groupID, NilID).Order("timestamp asc, id").Find(&ugs).Error)
+		var gms []groupMessage
+		assert.NoError(t, src.database.Where("destination = ?", groupID).Order("written_at asc, id").Find(&gms).Error)
+
+		frames := make([]frame, 0, 1+len(ugs)+len(gms))
+		frames = append(frames, frame{ID: gc.ID, Type: typeGroupCreation, Payload: gc.getPayload()})
+		for _, ug := range ugs {
+			frames = append(frames, frame{ID: ug.ID, Type: typeUpdateGroup, Payload: ug.getPayload()})
+		}
+		for _, gm := range gms {
+			frames = append(frames, frame{ID: gm.ID, Type: typeGroupMessage, Payload: gm.getPayload()})
+		}
+		return frames
+	}
+
+	t.Run("leave_replayed_after_acks_and_reinvite_still_works", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+
+		// Send two messages and wait for all members to hold them.
+		assert.NoError(t, me.SendGroupMessage(groupID, "hello 1", nil, NilID))
+		assert.NoError(t, alice.SendGroupMessage(groupID, "hello 2", nil, NilID))
+
+		var gm1, gm2 groupMessage
+		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "hello 1").First(&gm1).Error)
+		assert.NoError(t, alice.database.Where("destination = ? AND text = ?", groupID, "hello 2").First(&gm2).Error)
+
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var bobMsgs, aliceMsgs int64
+			bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobMsgs)
+			alice.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&aliceMsgs)
+			if bobMsgs == 2 && aliceMsgs == 2 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		// Snapshot the pre-departure group frames on Alice before Bob leaves.
+		preLeaveFrames := snapshotGroupFrames(t, alice, groupID)
+
+		// Bob leaves the group; wait until all peers ack and Bob's custom-scoped leave row is deleted.
+		assert.NoError(t, bob.RemoveUserFromGroup(groupID, bob.currentUserID()))
+		deadline = time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var gCount, ugCount int64
+			bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount)
+			bob.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&ugCount)
+			meState, meErr := me.currentGroupState(groupID)
+			if gCount == 0 && ugCount == 0 && meErr == nil && !meState.isMember(bob.currentUserID()) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		var bobUGsBefore int64
+		assert.NoError(t, bob.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&bobUGsBefore).Error)
+		assert.Equal(t, int64(0), bobUGsBefore, "Bob's custom-scoped leave update should be deleted once acked")
+
+		// Replay 1: Alice replays the pre-departure creation, invite, accept, and messages via catch-up.
+		replay := catchUp{Frames: preLeaveFrames}
+		bob.handleCatchUp(alice.network.Address(), replay.getPayload(), false)
+
+		// Replay 2: Unknown onion replays the same pre-departure frames.
+		stranger := bnc01NewOnion()
+		bob.handleCatchUp(stranger.addr(), replay.getPayload(), false)
+
+		var gCount, gcCount, ugCount, gmCount int64
+		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
+		assert.NoError(t, bob.database.Model(&groupCreation{}).Where("id = ?", groupID).Count(&gcCount).Error)
+		assert.NoError(t, bob.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&ugCount).Error)
+		assert.NoError(t, bob.database.Model(&groupMessage{}).Where("destination = ?", groupID).Count(&gmCount).Error)
+		assert.Equal(t, int64(0), gCount, "replaying pre-leave frames must not restore the group")
+		assert.Equal(t, int64(0), gcCount, "replaying pre-leave frames must not leave group_creations behind")
+		assert.Equal(t, int64(0), ugCount, "replaying pre-leave frames must not leave update_groups behind")
+		assert.Equal(t, int64(0), gmCount, "replaying pre-leave frames must not restore deleted group messages")
+
+		// Replay 3: Partial replay omitting Bob's Accept (only gc + old Invite(Bob)) must also be rejected
+		// and must NOT clear the tombstone (a follow-up full replay must still be rejected).
+		var partialFrames []frame
+		for _, f := range preLeaveFrames {
+			if f.Type == typeGroupCreation {
+				partialFrames = append(partialFrames, f)
+			} else if f.Type == typeUpdateGroup {
+				var sc signedContainer
+				assert.NoError(t, msgpack.Unmarshal(f.Payload, &sc))
+				var ug updateGroup
+				assert.NoError(t, msgpack.Unmarshal(sc.Payload, &ug))
+				if ug.Type == updateGroupTypeInviteUser {
+					partialFrames = append(partialFrames, f)
+				}
+			}
+		}
+		bob.handleCatchUp(alice.network.Address(), (&catchUp{Frames: partialFrames}).getPayload(), false)
+		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
+		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not restore a zombie invite")
+		bob.handleCatchUp(alice.network.Address(), replay.getPayload(), false)
+		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
+		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not clear the departure tombstone")
+
+		// Genuine re-invite with a strictly later timestamp must still succeed.
+		time.Sleep(1100 * time.Millisecond)
+		assert.NoError(t, me.InviteUserToGroup(groupID, bob.currentUserID()))
+		deadline = time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			gs, gsErr := bob.currentGroupState(groupID)
+			if gsErr == nil && gs.isInvited(bob.currentUserID()) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		bobState, err := bob.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, bobState.isInvited(bob.currentUserID()), "genuine re-invite after leaving must still work")
+	})
+
+	t.Run("admin_delete_replayed_does_not_resurrect_or_spread", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+
+		assert.NoError(t, me.SendGroupMessage(groupID, "secret 1", nil, NilID))
+		assert.NoError(t, alice.SendGroupMessage(groupID, "secret 2", nil, NilID))
+
+		var gm1, gm2 groupMessage
+		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "secret 1").First(&gm1).Error)
+		assert.NoError(t, alice.database.Where("destination = ? AND text = ?", groupID, "secret 2").First(&gm2).Error)
+
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var bobMsgs, aliceMsgs int64
+			bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobMsgs)
+			alice.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&aliceMsgs)
+			if bobMsgs == 2 && aliceMsgs == 2 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		preDeleteFrames := snapshotGroupFrames(t, alice, groupID)
+
+		// Admin deletes the group; wait until all three devices have 0 rows for the group.
+		assert.NoError(t, me.DeleteGroup(groupID))
+		deadline = time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			allCleared := true
+			for _, eng := range []*Bounce{me, alice, bob} {
+				var gCount, ugCount int64
+				eng.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount)
+				eng.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&ugCount)
+				if gCount != 0 || ugCount != 0 {
+					allCleared = false
+					break
+				}
+			}
+			if allCleared {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		// Attacker replays pre-delete frames into Bob while Bob is connected to Me.
+		bob.handleCatchUp(alice.network.Address(), (&catchUp{Frames: preDeleteFrames}).getPayload(), false)
+		time.Sleep(200 * time.Millisecond)
+
+		for _, eng := range []*Bounce{bob, me} {
+			var gCount, gcCount, gmCount int64
+			assert.NoError(t, eng.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
+			assert.NoError(t, eng.database.Model(&groupCreation{}).Where("id = ?", groupID).Count(&gcCount).Error)
+			assert.NoError(t, eng.database.Model(&groupMessage{}).Where("destination = ?", groupID).Count(&gmCount).Error)
+			assert.Equal(t, int64(0), gCount, "replaying a deleted group must not restore it on Bob or spread back to Me")
+			assert.Equal(t, int64(0), gcCount)
+			assert.Equal(t, int64(0), gmCount)
+		}
+	})
+}
+
+func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
+	quickReferenceRetries(t)
+
+	runVariant := func(t *testing.T, restricted bool) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		aliceID, bobID := alice.currentUserID(), bob.currentUserID()
+
+		if restricted {
+			assert.NoError(t, me.RestrictUserManagement(groupID))
+			assert.NoError(t, me.PromoteGroupAdmin(groupID, aliceID))
+			deadline := time.Now().Add(3 * time.Second)
+			for time.Now().Before(deadline) {
+				aliceState, err1 := alice.currentGroupState(groupID)
+				bobState, err2 := bob.currentGroupState(groupID)
+				if err1 == nil && err2 == nil && aliceState.userManagementRestricted && aliceState.isAdmin(aliceID) && bobState.userManagementRestricted && bobState.isAdmin(aliceID) {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+
+		assert.NoError(t, me.SendGroupMessage(groupID, "before split", nil, NilID))
+		var gm1 groupMessage
+		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "before split").First(&gm1).Error)
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			var bobCount int64
+			bob.database.Model(&groupMessage{}).Where("id = ?", gm1.ID).Count(&bobCount)
+			if bobCount == 1 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		// Take everyone offline to simulate Bob being partitioned while Me revokes Alice's permission.
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		if restricted {
+			// Ensure DemoteAdmin sorts strictly after PromoteAdmin even within the same second.
+			demoteAlice := bnc01BuildUG(me, me.currentUserID(), groupID, time.Now().Unix()+2, updateGroupTypeDemoteAdmin, aliceID[:])
+			me.handleUpdateGroup(me.network.Address(), demoteAlice.getPayload(), false)
+			meState, err := me.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.False(t, meState.isAdmin(aliceID), "Me must demote Alice")
+		} else {
+			assert.NoError(t, me.RemoveUserFromGroup(groupID, aliceID))
+		}
+
+		// Attacker Alice signs RemoveUser(Bob) with a timestamp AFTER her demotion/removal and delivers
+		// it directly to Bob before Bob catches up on the demotion/removal.
+		prematureRemove := bnc01BuildUG(alice, aliceID, groupID, time.Now().Unix()+5, updateGroupTypeRemoveUser, bobID[:])
+		bob.handleUpdateGroup(alice.network.Address(), prematureRemove.getPayload(), false)
+
+		var bobGroupBefore int64
+		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&bobGroupBefore).Error)
+		assert.Equal(t, int64(0), bobGroupBefore, "Bob should provisionally delete the group before learning of Alice's demotion/removal")
+
+		// Bring Me and Bob back online and wait for their connection to come up before Me receives the
+		// rejected premature removal and automatically re-offers the group via writeGroupConsensus.
+		me.networkOnline()
+		bob.networkOnline()
+		me.auditPeers()
+		bob.auditPeers()
+		deadline = time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if me.getRemoteDevice(bob.network.Address()).connectedSockets() > 0 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		assert.True(t, me.getRemoteDevice(bob.network.Address()).connectedSockets() > 0, "Me and Bob should reconnect")
+
+		me.handleUpdateGroup(bob.network.Address(), prematureRemove.getPayload(), false)
+
+		// Wait for Bob to heal: group row, membership, and pre-split message must all be restored.
+		deadline = time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var gCount, msgCount int64
+			bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount)
+			bob.database.Model(&groupMessage{}).Where("id = ?", gm1.ID).Count(&msgCount)
+			if gCount == 1 && msgCount == 1 {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+
+		var bobGroupAfter, bobMsgAfter int64
+		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&bobGroupAfter).Error)
+		assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id = ?", gm1.ID).Count(&bobMsgAfter).Error)
+		assert.Equal(t, int64(1), bobGroupAfter, "Bob must restore the group once peers re-offer it")
+		assert.Equal(t, int64(1), bobMsgAfter, "Bob must recover pre-split group messages")
+
+		bobState, err := bob.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, bobState.isMember(bobID), "Bob must be a member again after self-healing")
+
+		// Subsequent messages from Me must reach Bob normally.
+		assert.NoError(t, me.SendGroupMessage(groupID, "after heal", nil, NilID))
+		var gm2 groupMessage
+		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "after heal").First(&gm2).Error)
+		deadline = time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			var count int64
+			bob.database.Model(&groupMessage{}).Where("id = ?", gm2.ID).Count(&count)
+			if count == 1 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		var gm2Count int64
+		assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id = ?", gm2.ID).Count(&gm2Count).Error)
+		assert.Equal(t, int64(1), gm2Count, "post-heal group messages must reach Bob")
+	}
+
+	t.Run("restricted_demoted_admin", func(t *testing.T) {
+		runVariant(t, true)
+	})
+	t.Run("unrestricted_removed_member", func(t *testing.T) {
+		runVariant(t, false)
+	})
+}
+
+func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testing.T) {
+	quickReferenceRetries(t)
+
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	aliceID := alice.currentUserID()
+
+	// Add a 4th member Carol so Alice + Bob's local auto-confirmation of a premature clear is 2/4 (50%),
+	// not a majority that would overturn Alice's earlier removal.
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	meUser, ok := me.currentUser()
+	assert.True(t, ok)
+	carolUser, ok := carol.currentUser()
+	assert.True(t, ok)
+	var mu, cu user
+	mb, _ := msgpack.Marshal(meUser)
+	cb, _ := msgpack.Marshal(carolUser)
+	assert.NoError(t, msgpack.Unmarshal(mb, &mu))
+	assert.NoError(t, msgpack.Unmarshal(cb, &cu))
+	assert.NoError(t, me.database.Create(&cu).Error)
+	assert.NoError(t, carol.database.Create(&mu).Error)
+	me.UserConnectionDesired(carolUser.ID)
+	carol.UserConnectionDesired(meUser.ID)
+	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var gCount int64
+		carol.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount)
+		gs, err := carol.currentGroupState(groupID)
+		if gCount == 1 && err == nil && gs.isInvited(carol.currentUserID()) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Ensure AcceptInvite has a strictly later timestamp than InviteUser so it cannot sort before it.
+	time.Sleep(1100 * time.Millisecond)
+	assert.NoError(t, carol.AcceptInvite(groupID))
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		meState, err1 := me.currentGroupState(groupID)
+		bobState, err2 := bob.currentGroupState(groupID)
+		if err1 == nil && err2 == nil && meState.isMember(carol.currentUserID()) && bobState.isMember(carol.currentUserID()) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	assert.NoError(t, me.SendGroupMessage(groupID, "message 1", nil, NilID))
+	assert.NoError(t, bob.SendGroupMessage(groupID, "message 2", nil, NilID))
+
+	var gm1, gm2 groupMessage
+	assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "message 1").First(&gm1).Error)
+	assert.NoError(t, bob.database.Where("destination = ? AND text = ?", groupID, "message 2").First(&gm2).Error)
+
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		var bobCount, meCount int64
+		bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobCount)
+		me.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&meCount)
+		if bobCount == 2 && meCount == 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Partition Bob from Me while Me removes Alice.
+	me.networkOffline()
+	alice.networkOffline()
+	bob.networkOffline()
+	carol.networkOffline()
+	assert.NoError(t, me.RemoveUserFromGroup(groupID, aliceID))
+
+	// Removed Alice pushes SetClearBefore directly to lagging Bob BEFORE Bob learns of Alice's removal.
+	prematureClear := bnc01BuildUG(alice, aliceID, groupID, time.Now().Unix()+5, updateGroupTypeSetClearBefore, nil)
+	bob.handleUpdateGroup(alice.network.Address(), prematureClear.getPayload(), false)
+
+	var bobMsgsAfterPrematureClear int64
+	assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobMsgsAfterPrematureClear).Error)
+	assert.Equal(t, int64(0), bobMsgsAfterPrematureClear, "Bob provisionally pruned messages on premature clear")
+
+	// Bring Me and Bob back online, wait for their connection, and let Me reject the premature clear.
+	me.networkOnline()
+	bob.networkOnline()
+	me.auditPeers()
+	bob.auditPeers()
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if me.getRemoteDevice(bob.network.Address()).connectedSockets() > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, me.getRemoteDevice(bob.network.Address()).connectedSockets() > 0, "Me and Bob should reconnect")
+
+	me.handleUpdateGroup(bob.network.Address(), prematureClear.getPayload(), false)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var bobCount int64
+		bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobCount)
+		if bobCount == 2 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	var bobRecovered int64
+	assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobRecovered).Error)
+	assert.Equal(t, int64(2), bobRecovered, "Bob must recover messages wiped by a rejected premature SetClearBefore")
+
+	bobState, err := bob.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(0), bobState.clearBefore, "rejected SetClearBefore must roll back clearBefore")
+}

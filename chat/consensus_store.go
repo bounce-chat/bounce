@@ -65,12 +65,14 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	}
 	cs := newCanonicalStack(initialState, addressMap, revokedMap, groupID, b.currentUserID())
 
-	// Get all update groups for this group (omit OriginalPayload and Signature which replay never reads)
+	// Get all update groups for this group (omit OriginalPayload and Signature which replay never reads).
+	// Include any custom-scoped departure/deletion rows for this group and any durable tombstone frames
+	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
 		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
-		Where("target = ? AND custom_scope = ?", groupID, NilID).
+		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
 		Find(&ugs).Error
 	if err != nil {
@@ -79,6 +81,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 			"error":    err.Error(),
 		}).Fatal("database error selecting all update groups")
 	}
+	ugs = b.mergeDepartedGroupFrames(groupID, 0, ugs)
 
 	// For each update group, attempt to add it to history
 	for _, ug := range ugs {
@@ -136,7 +139,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	err := b.database.
 		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
-		Where("target = ? AND timestamp >= ? AND custom_scope = ?", groupID, ts, NilID).
+		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
 		Find(&ugs).Error
 	if err != nil {
@@ -145,6 +148,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 			"error":    err.Error(),
 		}).Fatal("database error selecting new update groups during partial reload")
 	}
+	ugs = b.mergeDepartedGroupFrames(groupID, ts, ugs)
 
 	// Add all updates from the database to the stack
 	for _, ug := range ugs {
@@ -155,9 +159,10 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 }
 
 type consensusWriteFollowUp struct {
-	carriedUsers   []user
-	groupCreated   bool
-	referenceGroup bool
+	carriedUsers     []user
+	groupCreated     bool
+	referenceGroup   bool
+	retryRefusedRefs bool
 }
 
 func (b *Bounce) writeGroupConsensus(groupID ID) error {
@@ -199,6 +204,9 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	}
 	if followUp.groupCreated {
 		b.GroupConnectionDesired(groupID)
+	}
+	if followUp.groupCreated || followUp.retryRefusedRefs {
+		b.background(b.retryRefusedKnownReferences)
 	}
 	if followUp.referenceGroup {
 		b.referenceAllOnlineDevicesInGroup(groupID)
@@ -443,28 +451,15 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		return b.database.Delete(&initialGroup).Error
 	}
 
+	var existingGroup group
+	groupRowExists := b.database.Select("id").First(&existingGroup, "id = ?", groupID).Error == nil
+
 	// If the final state is that the group is deleted, delete the group
 	if finalState.deletedBy != nil {
-		// Attach a custom scope to this update group
-		err = b.createCustomScopeFromGroup(groupID)
-		if err == nil {
-			err = b.database.Model(&updateGroup{}).Where("id = ?", finalState.deletedBy.ID).Select("custom_scope").Update("custom_scope", groupID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"update_group_id": finalState.deletedBy.ID,
-					"error":           err.Error(),
-				}).Fatal("error updating custom scope on update group")
-			}
-		} else {
-			log.WithFields(log.Fields{
-				"update_group_id": finalState.deletedBy.ID,
-				"error":           err.Error(),
-			}).Error("error creating custom scope for update group")
-		}
-
 		// Determine if the actor who deleted this group was ever not an admin and collect any updates about their admin status
 		alwaysAnAdmin := true
 		ugsWithAdminStatusSideEffects := []updateGroup{}
+		supportingIDs := []ID{}
 		for _, gs := range cs.history {
 			if !gs.isAdmin(finalState.deletedBy.Actor) {
 				alwaysAnAdmin = false
@@ -472,58 +467,87 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 			if gs.ug.Type == updateGroupTypeInviteUser || gs.ug.Type == updateGroupTypeRemoveUser || gs.ug.Type == updateGroupTypePromoteAdmin || gs.ug.Type == updateGroupTypeDemoteAdmin {
 				ugsWithAdminStatusSideEffects = append(ugsWithAdminStatusSideEffects, gs.ug)
+				supportingIDs = append(supportingIDs, gs.ug.ID)
+			} else if gs.ug.Type == updateGroupTypeRespondToInvite && gs.ug.Actor == finalState.deletedBy.Actor {
+				supportingIDs = append(supportingIDs, gs.ug.ID)
 			}
 		}
 
-		// If this actor was ever not an admin, we need to preserve the history
-		if !alwaysAnAdmin {
-			// Find the custom scope we just created
-			var cs customScope
-			err = b.database.First(&cs, "id = ?", groupID).Error
-			if err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
+		// Persist a durable tombstone so replaying pre-deletion frames cannot resurrect the group
+		if alwaysAnAdmin {
+			b.saveDepartedGroup(groupID, *finalState.deletedBy, nil)
+		} else {
+			b.saveDepartedGroup(groupID, *finalState.deletedBy, supportingIDs)
+		}
+
+		if groupRowExists {
+			// Attach a custom scope to this update group
+			err = b.createCustomScopeFromGroup(groupID)
+			if err == nil {
+				err = b.database.Model(&updateGroup{}).Where("id = ?", finalState.deletedBy.ID).Select("custom_scope").Update("custom_scope", groupID).Error
+				if err != nil {
 					log.WithFields(log.Fields{
-						"id": groupID,
-					}).Warn("cannot find custom scope that was just created")
-				} else {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error querying for custom scope")
+						"update_group_id": finalState.deletedBy.ID,
+						"error":           err.Error(),
+					}).Fatal("error updating custom scope on update group")
 				}
 			} else {
-				addrs := cs.addresses()
+				log.WithFields(log.Fields{
+					"update_group_id": finalState.deletedBy.ID,
+					"error":           err.Error(),
+				}).Error("error creating custom scope for update group")
+			}
 
-				for _, ug := range ugsWithAdminStatusSideEffects {
-					allDelivered := true
-					for _, addr := range addrs {
-						if b.devicePool.isRevoked(addr) {
-							continue
-						}
-						if !b.isDeliveredTo(&ug, addr) {
-							allDelivered = false
-						}
+			// If this actor was ever not an admin, we need to preserve the history
+			if !alwaysAnAdmin {
+				// Find the custom scope we just created
+				var cs customScope
+				err = b.database.First(&cs, "id = ?", groupID).Error
+				if err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						log.WithFields(log.Fields{
+							"id": groupID,
+						}).Warn("cannot find custom scope that was just created")
+					} else {
+						log.WithFields(log.Fields{
+							"error": err.Error(),
+						}).Fatal("database error querying for custom scope")
 					}
+				} else {
+					addrs := cs.addresses()
 
-					if !allDelivered {
-						err = b.database.Model(&ug).Select("custom_scope").Update("custom_scope", groupID).Error
-						if err != nil {
-							log.WithFields(log.Fields{
-								"update_group_id": ug.ID,
-								"error":           err.Error(),
-							}).Fatal("error updating custom scope on update group")
+					for _, ug := range ugsWithAdminStatusSideEffects {
+						allDelivered := true
+						for _, addr := range addrs {
+							if b.devicePool.isRevoked(addr) {
+								continue
+							}
+							if !b.isDeliveredTo(&ug, addr) {
+								allDelivered = false
+							}
+						}
+
+						if !allDelivered {
+							err = b.database.Model(&ug).Select("custom_scope").Update("custom_scope", groupID).Error
+							if err != nil {
+								log.WithFields(log.Fields{
+									"update_group_id": ug.ID,
+									"error":           err.Error(),
+								}).Fatal("error updating custom scope on update group")
+							}
 						}
 					}
 				}
 			}
-		}
 
-		// Inform the UI
-		b.notifyUI(func() {
-			b.ui.GroupDeleted(GroupDeleted{
-				Group: groupID,
-				Actor: finalState.ug.Actor,
+			// Inform the UI
+			b.notifyUI(func() {
+				b.ui.GroupDeleted(GroupDeleted{
+					Group: groupID,
+					Actor: finalState.ug.Actor,
+				})
 			})
-		})
+		}
 
 		// Delete the group
 		delete(b.consensusStore.groups, groupID)
@@ -532,33 +556,55 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 	// If the final state involves us being removed from the group, delete the group
 	if finalState.removedBy != nil {
-		if finalState.removedBy.CustomScope == NilID {
-			// Attach a custom scope to this update group
-			err = b.createCustomScopeFromGroup(groupID)
-			if err == nil {
-				err = b.database.Model(&updateGroup{}).Where("id = ?", finalState.removedBy.ID).Select("custom_scope").Update("custom_scope", groupID).Error
-				if err != nil {
+		// Persist a durable tombstone so replaying pre-departure frames cannot resurrect the group.
+		// If another user removed us and was not always an admin, also keep their membership/admin chain.
+		var supportingIDs []ID
+		if finalState.removedBy.Actor != b.currentUserID() {
+			alwaysAnAdmin := true
+			for _, gs := range cs.history {
+				if !gs.isAdmin(finalState.removedBy.Actor) {
+					alwaysAnAdmin = false
+				}
+				if gs.ug.Type == updateGroupTypeInviteUser || gs.ug.Type == updateGroupTypeRemoveUser || gs.ug.Type == updateGroupTypePromoteAdmin || gs.ug.Type == updateGroupTypeDemoteAdmin {
+					supportingIDs = append(supportingIDs, gs.ug.ID)
+				} else if gs.ug.Type == updateGroupTypeRespondToInvite && gs.ug.Actor == finalState.removedBy.Actor {
+					supportingIDs = append(supportingIDs, gs.ug.ID)
+				}
+			}
+			if alwaysAnAdmin {
+				supportingIDs = nil
+			}
+		}
+		b.saveDepartedGroup(groupID, *finalState.removedBy, supportingIDs)
+
+		if groupRowExists {
+			if finalState.removedBy.CustomScope == NilID {
+				// Attach a custom scope to this update group
+				err = b.createCustomScopeFromGroup(groupID)
+				if err == nil {
+					err = b.database.Model(&updateGroup{}).Where("id = ?", finalState.removedBy.ID).Select("custom_scope").Update("custom_scope", groupID).Error
+					if err != nil {
+						log.WithFields(log.Fields{
+							"update_group_id": finalState.removedBy.ID,
+							"error":           err.Error(),
+						}).Fatal("error updating custom scope on update group")
+					}
+				} else {
 					log.WithFields(log.Fields{
 						"update_group_id": finalState.removedBy.ID,
 						"error":           err.Error(),
-					}).Fatal("error updating custom scope on update group")
+					}).Error("error creating custom scope for update group")
 				}
-			} else {
-				log.WithFields(log.Fields{
-					"update_group_id": finalState.removedBy.ID,
-					"error":           err.Error(),
-				}).Error("error creating custom scope for update group")
 			}
-		}
 
-		// TODO: we only need to do these things if the UI is already aware of the group
-		// Inform the UI
-		b.notifyUI(func() {
-			b.ui.RemovedFromGroup(RemovedFromGroup{
-				Group: groupID,
-				Actor: finalState.removedBy.Actor,
+			// Inform the UI
+			b.notifyUI(func() {
+				b.ui.RemovedFromGroup(RemovedFromGroup{
+					Group: groupID,
+					Actor: finalState.removedBy.Actor,
+				})
 			})
-		})
+		}
 
 		// Delete the group
 		delete(b.consensusStore.groups, groupID)
@@ -570,6 +616,33 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		// been rolled back by consensus
 		b.rollbackInvitedGroup(groupID)
 		return nil
+	}
+
+	// If we are only invited (not a member) and hold a departure/deletion tombstone at or after this
+	// invite's timestamp, treat it as a stale pre-departure replay (e.g. Invite without Accept) and drop it
+	// without clearing the tombstone.
+	if !finalState.isMember(b.currentUserID()) && finalState.isInvited(b.currentUserID()) {
+		var dg departedGroup
+		if dgErr := b.database.First(&dg, "group_id = ?", groupID).Error; dgErr == nil {
+			if finalState.invitedAt <= dg.DepartureTimestamp {
+				delete(b.consensusStore.groups, groupID)
+				return b.database.Delete(&initialGroup).Error
+			}
+		} else if !errors.Is(dgErr, gorm.ErrRecordNotFound) {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    dgErr.Error(),
+			}).Fatal("database error looking up departed group tombstone")
+		}
+	}
+
+	// Consensus confirmed we are legitimately a member or newly re-invited, so clean up any previous
+	// departure custom scope or tombstone for this group.
+	if err = b.rescopeIfReAddedToGroup(groupID, canonical); err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Error("error cleaning up custom scopes when re-added to group")
 	}
 
 	// Find any non-canonical update groups that have been applied and mark them as not applied roll them back in the UI
@@ -609,6 +682,88 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			"group_id": groupID,
 			"error":    err.Error(),
 		}).Fatal("database error looking for unapplied update group delete")
+	}
+
+	// If an unapplied RemoveUser or RevokeInvite targets a user who is still a member or invitee in
+	// the final state, clear that user's group delivery records once so any device that provisionally
+	// applied the removal receives the group history and self-heals.
+	var failedRemovals []updateGroup
+	err = b.database.
+		Select("id", "type", "data").
+		Where("target = ? AND type IN ? AND applied = false AND delivery_cleared = false AND custom_scope = ?",
+			groupID, []uint16{updateGroupTypeRemoveUser, updateGroupTypeRevokeInvite}, NilID).
+		Find(&failedRemovals).
+		Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error looking for unapplied group removals")
+	}
+	clearedRemovalUsers := map[ID]bool{}
+	for _, fr := range failedRemovals {
+		targetUserID, parseErr := IDFromBytes(fr.Data)
+		if parseErr != nil {
+			continue
+		}
+		if !finalState.isMember(targetUserID) && !finalState.isInvited(targetUserID) {
+			continue
+		}
+		if err = b.database.Model(&updateGroup{}).Where("id = ?", fr.ID).Select("delivery_cleared").Update("delivery_cleared", true).Error; err != nil {
+			log.WithFields(log.Fields{
+				"group_id":        groupID,
+				"update_group_id": fr.ID,
+				"error":           err.Error(),
+			}).Fatal("database error marking failed removal delivery cleared")
+		}
+		if clearedRemovalUsers[targetUserID] {
+			continue
+		}
+		clearedRemovalUsers[targetUserID] = true
+		b.clearGroupDeliveryRecordsForUser(targetUserID, groupID)
+		if followUp != nil {
+			followUp.referenceGroup = true
+		} else {
+			b.referenceAllOnlineDevicesInGroup(groupID)
+		}
+	}
+
+	// If an unapplied SetClearBefore was rejected by consensus, clear delivery records once for group
+	// messages (and their attachments) up to that timestamp so any device that provisionally pruned
+	// those messages recovers them via the reference flow.
+	var failedClears []updateGroup
+	err = b.database.
+		Select("id", "timestamp").
+		Where("target = ? AND type = ? AND applied = false AND delivery_cleared = false AND custom_scope = ?",
+			groupID, updateGroupTypeSetClearBefore, NilID).
+		Find(&failedClears).
+		Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error looking for unapplied group clear-history updates")
+	}
+	maxFailedClear := int64(0)
+	for _, fc := range failedClears {
+		if err = b.database.Model(&updateGroup{}).Where("id = ?", fc.ID).Select("delivery_cleared").Update("delivery_cleared", true).Error; err != nil {
+			log.WithFields(log.Fields{
+				"group_id":        groupID,
+				"update_group_id": fc.ID,
+				"error":           err.Error(),
+			}).Fatal("database error marking failed clear delivery cleared")
+		}
+		if fc.Timestamp > maxFailedClear {
+			maxFailedClear = fc.Timestamp
+		}
+	}
+	if maxFailedClear > 0 {
+		b.clearGroupMessageDeliveryRecordsBefore(groupID, maxFailedClear)
+		if followUp != nil {
+			followUp.referenceGroup = true
+		} else {
+			b.referenceAllOnlineDevicesInGroup(groupID)
+		}
 	}
 
 	// If this group contains a blocked user, leave the group if we're in it, or reject it if we're invited
@@ -837,7 +992,9 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	b.updateLastGroupActivity(initialGroup.ID, gs.ug.Timestamp)
 
 	// Prune cleared messages
-	b.pruneMessagesBeforeClear(gs.clearBefore, g.ID)
+	if gs.clearBefore > 0 {
+		b.pruneMessagesBeforeClear(gs.clearBefore, g.ID)
+	}
 
 	// Set fields
 	if g.Name != gs.name {
@@ -853,6 +1010,9 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 		}
 	}
 	if g.ClearBefore != gs.clearBefore {
+		if gs.clearBefore < g.ClearBefore && followUp != nil {
+			followUp.retryRefusedRefs = true
+		}
 		err := b.database.Model(&g).Select("clear_before").Update("clear_before", gs.clearBefore).Error
 		if err != nil {
 			return err
@@ -1168,6 +1328,9 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID) bool {
 }
 
 func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
+
 	// Get the user
 	var u user
 	err := b.database.Preload(clause.Associations).Where("id = ?", userID).First(&u).Error
@@ -1416,7 +1579,86 @@ func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
 	}
 }
 
+func (b *Bounce) clearGroupMessageDeliveryRecordsBefore(groupID ID, clearBefore int64) {
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
+
+	gms := []groupMessage{}
+	err := b.database.Select("id").Where("destination = ? AND written_at <= ?", groupID, clearBefore).Find(&gms).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error":    err.Error(),
+			"group_id": groupID,
+		}).Fatal("database error selecting group messages to clear delivery records")
+	}
+	for _, gm := range gms {
+		if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeGroupMessage, gm.ID).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error":    err.Error(),
+				"group_id": groupID,
+			}).Fatal("database error clearing delivery records for group message")
+		}
+
+		fas := []fileAttachment{}
+		if err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&fas).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error looking up file attachments while clearing delivery records")
+		}
+		for _, fa := range fas {
+			offers := []chunkOffer{}
+			if err = b.database.Select("id").Where("file_id = ?", fa.FileID).Find(&offers).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up chunk offers while clearing delivery records")
+			}
+			for _, offer := range offers {
+				if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeChunkOffer, offer.ID).Error; err != nil {
+					log.WithFields(log.Fields{
+						"error": err.Error(),
+					}).Fatal("database error clearing delivery records for chunk offer")
+				}
+			}
+			if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, fa.FileID).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error clearing delivery records for file")
+			}
+		}
+
+		ias := []imageAttachment{}
+		if err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&ias).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error looking up image attachments while clearing delivery records")
+		}
+		for _, ia := range ias {
+			offers := []chunkOffer{}
+			if err = b.database.Select("id").Where("file_id = ?", ia.FileID).Find(&offers).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up chunk offers while clearing delivery records")
+			}
+			for _, offer := range offers {
+				if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeChunkOffer, offer.ID).Error; err != nil {
+					log.WithFields(log.Fields{
+						"error": err.Error(),
+					}).Fatal("database error clearing delivery records for chunk offer")
+				}
+			}
+			if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, ia.FileID).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error clearing delivery records for file")
+			}
+		}
+	}
+}
+
 func (b *Bounce) clearDeliveryRecordsForFailedDelete(groupID, updateGroupID ID, followUp *consensusWriteFollowUp) {
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
+
 	// Check if we've already cleared delivery records as a result of this update group
 	var g group
 	err := b.database.Select("images", "delivery_records_cleared_for").Where("id = ?", groupID).Find(&g).Error
