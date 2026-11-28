@@ -332,7 +332,7 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 	cutoff := time.Now().Unix() - int64(unverifiedUpdateGroupLifetime.Seconds())
 	var orphans []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "type", "data", "signer", "custom_scope").
+		Select("id", "actor", "target", "timestamp", "type", "data", "signer", "custom_scope").
 		Where(
 			`saved_at < ?
 			 AND custom_scope = ?
@@ -360,10 +360,11 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 			continue
 		}
 
-		// For a known group whose signer is known, keep unapplied updates authored by current members or invitees
-		// (e.g. updates rolled back by consensus); prune updates authored by non-participants (e.g. removed members).
+		// For a known group whose signer is known and not revoked before the update's timestamp, keep
+		// unapplied updates authored by current members or invitees (e.g. updates rolled back by consensus);
+		// prune updates authored by non-participants or post-revocation signers.
 		if haveCreation {
-			if _, signerKnown := b.getDeviceFromAddress(ug.Signer); signerKnown {
+			if signerDev, signerKnown := b.getDeviceFromAddress(ug.Signer); signerKnown && !(signerDev.RevokedAt != 0 && signerDev.RevokedAt < ug.Timestamp) {
 				topState, stateCached := stateCache[ug.Target]
 				if !stateCached {
 					if gs, gsErr := b.currentGroupState(ug.Target); gsErr == nil {

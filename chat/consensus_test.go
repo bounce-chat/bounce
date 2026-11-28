@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"encoding/binary"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -1395,4 +1397,556 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 	meState, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
 	assert.False(t, meState.isMember(bob.currentUserID()))
+}
+
+func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
+	for _, reverseOrder := range []bool{false, true} {
+		t.Run(fmt.Sprintf("demotion_reverse_%v", reverseOrder), func(t *testing.T) {
+			me, alice, bob, groupID := createUsersAndGroups(t)
+			me.networkOffline()
+			alice.networkOffline()
+			bob.networkOffline()
+
+			meID, bobID := me.currentUserID(), bob.currentUserID()
+			base := time.Now().Unix() + 10
+
+			promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+			demoteBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeDemoteAdmin, bobID[:])
+			confirmDemoteMe := bnc01Confirmation(me, demoteBob.ID, groupID)
+			confirmDemoteAlice := bnc01Confirmation(alice, demoteBob.ID, groupID)
+
+			// Bob backdates U1 (demote Me) and U2 (self-demote Bob) to make confirmed demoteBob look like a no-op,
+			// then promotes himself in the empty-admin state and removes Me.
+			u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeDemoteAdmin, meID[:])
+			u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeDemoteAdmin, bobID[:])
+			u3 := bnc01BuildUG(bob, bobID, groupID, base+200, updateGroupTypePromoteAdmin, bobID[:])
+			u4 := bnc01BuildUG(bob, bobID, groupID, base+201, updateGroupTypeRemoveUser, meID[:])
+
+			for _, eng := range []*Bounce{me, alice} {
+				eng.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+				eng.handleUpdateGroup(me.network.Address(), demoteBob.getPayload(), false)
+				eng.handleConfirmation(me.network.Address(), confirmDemoteMe.getPayload(), false)
+				eng.handleConfirmation(alice.network.Address(), confirmDemoteAlice.getPayload(), false)
+
+				if reverseOrder {
+					eng.handleUpdateGroup(bob.network.Address(), u2.getPayload(), false)
+					eng.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+				} else {
+					eng.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+					eng.handleUpdateGroup(bob.network.Address(), u2.getPayload(), false)
+				}
+				eng.handleUpdateGroup(bob.network.Address(), u3.getPayload(), false)
+				eng.handleUpdateGroup(bob.network.Address(), u4.getPayload(), false)
+
+				liveState, err := eng.currentGroupState(groupID)
+				assert.NoError(t, err)
+				assert.True(t, liveState.isMember(meID), "Me must remain a member")
+				assert.True(t, liveState.isAdmin(meID), "Me must remain an admin")
+				assert.False(t, liveState.isAdmin(bobID), "Bob must not regain admin via backdated NOP preemption")
+
+				assert.NoError(t, eng.reloadGroupConsensus(groupID))
+				reloadedState, err := eng.currentGroupState(groupID)
+				assert.NoError(t, err)
+				assert.True(t, liveState.equals(reloadedState), "live state must match cold reload")
+			}
+		})
+	}
+
+	t.Run("removal_variant", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, bobID := me.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		restrictUsers := bnc01BuildUG(me, meID, groupID, base+5, updateGroupTypeChangeUserManagementPermission, []byte{permissionRestricted})
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		removeBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeRemoveUser, bobID[:])
+		confirmRemoveAlice := bnc01Confirmation(alice, removeBob.ID, groupID)
+
+		// Bob backdates demoting Me and removing himself to make confirmed removeBob look like a no-op.
+		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeDemoteAdmin, meID[:])
+		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeRemoveUser, bobID[:])
+
+		alice.handleUpdateGroup(me.network.Address(), restrictUsers.getPayload(), false)
+		alice.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.network.Address(), removeBob.getPayload(), false)
+		alice.handleConfirmation(alice.network.Address(), confirmRemoveAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.network.Address(), u2.getPayload(), false)
+		alice.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+
+		liveState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.isAdmin(meID), "Me must remain an admin")
+		assert.False(t, liveState.isMember(bobID), "Bob must remain removed")
+
+		assert.NoError(t, alice.reloadGroupConsensus(groupID))
+		reloadedState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.equals(reloadedState))
+	})
+}
+
+func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
+	t.Run("two_frame_demotion_and_confirmer_removal", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		demoteBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeDemoteAdmin, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, demoteBob.ID, groupID)
+
+		// Bob backdates RemoveUser(Alice)@50 and DemoteAdmin(Me)@51 to shrink the electorate to {Me, Bob}.
+		// Deliver both frames before writeGroupConsensus auto-confirms u1 (as in a catch-up or reverse live order).
+		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, aliceID[:])
+		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeDemoteAdmin, meID[:])
+
+		for _, eng := range []*Bounce{me, alice} {
+			eng.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.network.Address(), demoteBob.getPayload(), false)
+			eng.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+			cu := catchUp{
+				Frames: []frame{
+					{ID: u1.ID, Type: typeUpdateGroup, Payload: u1.getPayload()},
+					{ID: u2.ID, Type: typeUpdateGroup, Payload: u2.getPayload()},
+				},
+			}
+			eng.handleCatchUp(bob.network.Address(), cu.getPayload(), false)
+
+			liveState, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.True(t, liveState.isMember(aliceID), "Alice must remain a member")
+			assert.True(t, liveState.isAdmin(meID), "Me must remain an admin")
+			assert.False(t, liveState.isAdmin(bobID), "Bob must stay demoted")
+
+			assert.NoError(t, eng.reloadGroupConsensus(groupID))
+			reloadedState, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.True(t, liveState.equals(reloadedState))
+		}
+	})
+
+	t.Run("one_frame_author_removal_vs_demotion", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, bobID := me.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		demoteBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeDemoteAdmin, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, demoteBob.ID, groupID)
+		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, meID[:])
+
+		alice.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.network.Address(), demoteBob.getPayload(), false)
+		alice.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+
+		liveState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.isMember(meID), "Me must remain a member")
+		assert.True(t, liveState.isAdmin(meID), "Me must remain an admin")
+		assert.False(t, liveState.isAdmin(bobID), "Bob must stay demoted")
+
+		assert.NoError(t, alice.reloadGroupConsensus(groupID))
+		reloadedState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.equals(reloadedState))
+	})
+
+	t.Run("one_frame_author_removal_vs_removal", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, bobID := me.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		removeBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeRemoveUser, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, removeBob.ID, groupID)
+		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, meID[:])
+
+		alice.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.network.Address(), removeBob.getPayload(), false)
+		alice.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+
+		liveState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.isMember(meID), "Me must remain a member")
+		assert.True(t, liveState.isAdmin(meID), "Me must remain an admin")
+		assert.False(t, liveState.isMember(bobID), "Bob must stay removed")
+
+		assert.NoError(t, alice.reloadGroupConsensus(groupID))
+		reloadedState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.equals(reloadedState))
+	})
+
+	t.Run("unconfirmed_creator_update_cannot_evict_accept", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		// Promote Alice, then Alice removes Me (unconfirmed: 1/3). Me then sends an unconfirmed update (0 confirmations).
+		// Walking backwards must NEVER shrink the electorate past Accept(Alice)/Accept(Bob) down to solo creator [Me].
+		promoteAlice := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, aliceID[:])
+		removeMe := bnc01BuildUG(alice, aliceID, groupID, base+20, updateGroupTypeRemoveUser, meID[:])
+		unconfirmedRename := bnc01BuildUG(me, meID, groupID, base+30, updateGroupTypeChangeName, []byte("Solo Takeover"))
+
+		alice.handleUpdateGroup(me.network.Address(), promoteAlice.getPayload(), false)
+		alice.handleUpdateGroup(alice.network.Address(), removeMe.getPayload(), false)
+		alice.handleUpdateGroup(me.network.Address(), unconfirmedRename.getPayload(), false)
+
+		gs, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, gs.isMember(aliceID), "Alice's membership must never be evicted by an unconfirmed creator update")
+		assert.True(t, gs.isMember(bobID), "Bob's membership must never be evicted by an unconfirmed creator update")
+		assert.False(t, gs.isMember(meID), "unconfirmed creator update must not overturn removal")
+		assert.NotEqual(t, "Solo Takeover", gs.name)
+	})
+}
+
+func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) {
+	perms := [][3]int{
+		{0, 1, 2},
+		{0, 2, 1},
+		{1, 0, 2},
+		{1, 2, 0},
+		{2, 0, 1},
+		{2, 1, 0},
+	}
+
+	// Fixed-frame-set property test: across all 6 delivery permutations of {U, N, U'} (delivered without
+	// intervening auto-confirmations so the persisted frame set is identical), live partial reload must
+	// match cold full replay AND all 6 permutations must converge on the exact same state.
+	var canonicalRetention int64
+	var canonicalName string
+	var canonicalHistoryLen int
+
+	for pIdx, perm := range perms {
+		t.Run(fmt.Sprintf("fixed_set_perm_%d_%v", pIdx, perm), func(t *testing.T) {
+			me, alice, bob, groupID := createUsersAndGroups(t)
+			me.networkOffline()
+			alice.networkOffline()
+			bob.networkOffline()
+
+			meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+			base := time.Now().Unix() + 10
+
+			// U: admin restricts edits at t=100 (unconfirmed).
+			// N: non-admin Bob changes retention to 60 at t=150 (unconfirmed).
+			// U': non-admin Alice renames group at t=200 (confirmed by Alice + Bob = 2/3 > 50%).
+			u := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeChangeGroupEditsPermission, []byte{permissionRestricted})
+			retData := make([]byte, 8)
+			binary.LittleEndian.PutUint64(retData, 60)
+			n := bnc01BuildUG(bob, bobID, groupID, base+150, updateGroupTypeChangeRetention, retData)
+			uPrime := bnc01BuildUG(alice, aliceID, groupID, base+200, updateGroupTypeChangeName, []byte("Confirmed Name"))
+			uPrimeConfirmBob := bnc01Confirmation(bob, uPrime.ID, groupID)
+
+			type step struct {
+				peer    string
+				ug      *updateGroup
+				confirm *confirmation
+			}
+			steps := [3]step{
+				{peer: me.network.Address(), ug: u},
+				{peer: bob.network.Address(), ug: n},
+				{peer: alice.network.Address(), ug: uPrime, confirm: uPrimeConfirmBob},
+			}
+
+			for _, idx := range perm {
+				s := steps[idx]
+				me.handleUpdateGroup(s.peer, s.ug.getPayload(), true)
+				if s.confirm != nil {
+					me.handleConfirmation(bob.network.Address(), s.confirm.getPayload(), true)
+				}
+			}
+			assert.NoError(t, me.writeGroupConsensus(groupID))
+
+			liveState, err := me.currentGroupState(groupID)
+			assert.NoError(t, err)
+			liveStack, err := me.currentGroupStack(groupID)
+			assert.NoError(t, err)
+			me.consensusStore.Lock()
+			liveLen := len(liveStack.history)
+			me.consensusStore.Unlock()
+
+			// Drop the in-memory stack and rebuild from scratch (simulating restart).
+			me.consensusStore.Lock()
+			delete(me.consensusStore.groups, groupID)
+			me.consensusStore.Unlock()
+			assert.NoError(t, me.reloadGroupConsensus(groupID))
+
+			reloadedState, err := me.currentGroupState(groupID)
+			assert.NoError(t, err)
+			reloadedStack, err := me.currentGroupStack(groupID)
+			assert.NoError(t, err)
+			me.consensusStore.Lock()
+			reloadedLen := len(reloadedStack.history)
+			me.consensusStore.Unlock()
+
+			assert.True(t, liveState.equals(reloadedState), "live partial-reload state must equal full cold replay")
+			assert.Equal(t, reloadedLen, liveLen, "live canonical stack depth must match full cold replay")
+
+			var g group
+			assert.NoError(t, me.database.First(&g, "id = ?", groupID).Error)
+			assert.Equal(t, reloadedState.retention, g.Retention, "persisted group retention must match full replay")
+			assert.Equal(t, reloadedState.name, g.Name, "persisted group name must match full replay")
+
+			if pIdx == 0 {
+				canonicalRetention = reloadedState.retention
+				canonicalName = reloadedState.name
+				canonicalHistoryLen = reloadedLen
+			} else {
+				assert.Equal(t, canonicalRetention, reloadedState.retention, "all permutations must converge on the same retention")
+				assert.Equal(t, canonicalName, reloadedState.name, "all permutations must converge on the same name")
+				assert.Equal(t, canonicalHistoryLen, reloadedLen, "all permutations must converge on the same stack depth")
+			}
+		})
+	}
+
+	// Live delivery test of the exact SA2-34 order (U, U', N) through handleUpdateGroup(..., false):
+	// live state and persisted group row must match cold reload (retention = 0, not 60).
+	t.Run("live_delivery_U_Uprime_N_matches_cold_reload", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		u := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeChangeGroupEditsPermission, []byte{permissionRestricted})
+		retData := make([]byte, 8)
+		binary.LittleEndian.PutUint64(retData, 60)
+		n := bnc01BuildUG(bob, bobID, groupID, base+150, updateGroupTypeChangeRetention, retData)
+		uPrime := bnc01BuildUG(alice, aliceID, groupID, base+200, updateGroupTypeChangeName, []byte("Confirmed Name"))
+		uPrimeConfirmBob := bnc01Confirmation(bob, uPrime.ID, groupID)
+
+		me.handleUpdateGroup(me.network.Address(), u.getPayload(), false)
+		me.handleUpdateGroup(alice.network.Address(), uPrime.getPayload(), false)
+		me.handleConfirmation(bob.network.Address(), uPrimeConfirmBob.getPayload(), false)
+		me.handleUpdateGroup(bob.network.Address(), n.getPayload(), false)
+
+		liveState, err := me.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.Equal(t, int64(0), liveState.retention, "live partial reload must not keep a post-eviction prefix that admits N")
+
+		me.consensusStore.Lock()
+		delete(me.consensusStore.groups, groupID)
+		me.consensusStore.Unlock()
+		assert.NoError(t, me.reloadGroupConsensus(groupID))
+		reloadedState, err := me.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.equals(reloadedState))
+	})
+
+	// Confirmations minted locally by writeGroupConsensus must be reflected in the in-memory stack so a
+	// subsequent partial reload at a later timestamp matches a full cold reload from the database.
+	t.Run("auto_confirmation_synced_into_live_stack", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		demoteBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeDemoteAdmin, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, demoteBob.ID, groupID)
+		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, aliceID[:])
+		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeDemoteAdmin, meID[:])
+
+		me.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+		me.handleUpdateGroup(me.network.Address(), demoteBob.getPayload(), false)
+		me.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+		me.handleUpdateGroup(bob.network.Address(), u1.getPayload(), false)
+		me.handleUpdateGroup(bob.network.Address(), u2.getPayload(), false)
+
+		liveState, err := me.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.NoError(t, me.reloadGroupConsensus(groupID))
+		reloadedState, err := me.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, liveState.equals(reloadedState), "live state after local auto-confirmation must equal cold reload")
+	})
+}
+
+func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing.T) {
+	t.Run("backdated_creator_revoke_preserves_group", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meDev, ok := me.getDeviceFromAddress(me.network.Address())
+		assert.True(t, ok)
+
+		// Single-device creator revokes its own creating device with backdated Timestamp=1.
+		emptyKeep, err := msgpack.Marshal([]ID{})
+		assert.NoError(t, err)
+		revokeSelf := updateDevice{
+			Nonce:     newNonce(),
+			Target:    meDev.ID,
+			Type:      updateDeviceTypeRevoke,
+			Data:      emptyKeep,
+			Timestamp: 1,
+		}
+		revokeSelf.ID = revokeSelf.generateID()
+		payload, err := msgpack.Marshal(&revokeSelf)
+		assert.NoError(t, err)
+		sc := me.createSignedContainer(typeUpdateDevice, payload)
+		revokeSelf.OriginalPayload = payload
+		revokeSelf.Signature = sc.Signature
+		revokeSelf.Signer = sc.Signer
+
+		alice.handleUpdateDevice(me.network.Address(), revokeSelf.getPayload(), false)
+		bob.handleUpdateDevice(me.network.Address(), revokeSelf.getPayload(), false)
+
+		for _, eng := range []*Bounce{alice, bob} {
+			var groupCount int64
+			assert.NoError(t, eng.database.Model(&group{}).Where("id = ?", groupID).Count(&groupCount).Error)
+			assert.Equal(t, int64(1), groupCount, "backdated revoke of creator device must not delete the group")
+
+			// Cold reload must also succeed cleanly.
+			eng.consensusStore.Lock()
+			delete(eng.consensusStore.groups, groupID)
+			eng.consensusStore.Unlock()
+			assert.NoError(t, eng.reloadGroupConsensus(groupID))
+			gs, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.True(t, gs.isMember(alice.currentUserID()))
+			assert.True(t, gs.isMember(bob.currentUserID()))
+		}
+
+		// A brand-new group creation signed by an already-revoked device must still be rejected from
+		// that revoked device or an unknown peer, while an honest peer sharing an existing group is accepted.
+		newGC := me.createGroupCreation(NewGroup{Name: "Post Revoke Bait"})
+		unknownPeer := bnc01NewOnion()
+		br, broadcast := alice.handleGroupCreation(unknownPeer.addr(), newGC.getPayload(), false)
+		assert.True(t, br == nil && !broadcast, "new group creation signed by revoked device from unknown peer must be rejected")
+		var baitCount int64
+		assert.NoError(t, alice.database.Model(&groupCreation{}).Where("id = ?", newGC.ID).Count(&baitCount).Error)
+		assert.Equal(t, int64(0), baitCount)
+	})
+
+	t.Run("backdated_revoke_pins_confirmed_updates_and_converges_lagging_peer", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID := me.currentUserID(), alice.currentUserID()
+		now := time.Now().Unix()
+
+		// Introduce a second device M2 for Me and register it on Me, Alice, and Bob.
+		m2Key := bnc01NewOnion()
+		m2 := introducedByBounce(meID, me, m2Key, now-300)
+		for _, eng := range []*Bounce{me, alice, bob} {
+			_, accepted := eng.handleDevice(me.network.Address(), m2.getPayload(), false)
+			assert.True(t, accepted)
+		}
+
+		// M2 promotes Alice at t=now+10 (majority-confirmed by Alice + Bob + Me), and M2 also signs an
+		// unconfirmed rename at t=now+15. Alice then removes Me at t=now+20 (confirmed by Alice + Bob).
+		promoteAlice := &updateGroup{
+			Nonce:     newNonce(),
+			Actor:     meID,
+			Target:    groupID,
+			Timestamp: now + 10,
+			Type:      updateGroupTypePromoteAdmin,
+			Data:      aliceID[:],
+		}
+		promoteWire := bnc01OnionFrame(m2Key, promoteAlice)
+		confirmPromoteAlice := bnc01Confirmation(alice, promoteAlice.ID, groupID)
+		confirmPromoteBob := bnc01Confirmation(bob, promoteAlice.ID, groupID)
+
+		unconfirmedRename := &updateGroup{
+			Nonce:     newNonce(),
+			Actor:     meID,
+			Target:    groupID,
+			Timestamp: now + 15,
+			Type:      updateGroupTypeChangeName,
+			Data:      []byte("Unconfirmed Post Revoke"),
+		}
+		unconfirmedWire := bnc01OnionFrame(m2Key, unconfirmedRename)
+
+		removeMe := bnc01BuildUG(alice, aliceID, groupID, now+20, updateGroupTypeRemoveUser, meID[:])
+		confirmRemoveBob := bnc01Confirmation(bob, removeMe.ID, groupID)
+
+		// Alice sees the normal timeline (confirmed promoteAlice + removeMe) BEFORE the backdated revoke.
+		alice.handleUpdateGroup(m2Key.addr(), promoteWire, false)
+		alice.handleConfirmation(alice.network.Address(), confirmPromoteAlice.getPayload(), false)
+		alice.handleConfirmation(bob.network.Address(), confirmPromoteBob.getPayload(), false)
+		alice.handleUpdateGroup(alice.network.Address(), removeMe.getPayload(), false)
+		alice.handleConfirmation(bob.network.Address(), confirmRemoveBob.getPayload(), false)
+
+		// Now Me revokes M2 with backdated Timestamp=1.
+		emptyKeep, err := msgpack.Marshal([]ID{})
+		assert.NoError(t, err)
+		revokeM2 := updateDevice{
+			Nonce:     newNonce(),
+			Target:    m2.ID,
+			Type:      updateDeviceTypeRevoke,
+			Data:      emptyKeep,
+			Timestamp: 1,
+		}
+		revokeM2.ID = revokeM2.generateID()
+		revPayload, err := msgpack.Marshal(&revokeM2)
+		assert.NoError(t, err)
+		sc := me.createSignedContainer(typeUpdateDevice, revPayload)
+		revokeM2.OriginalPayload = revPayload
+		revokeM2.Signature = sc.Signature
+		revokeM2.Signer = sc.Signer
+
+		// Alice processes the backdated revoke AFTER already having the confirmed updates, and then
+		// receives an unconfirmed post-revocation rename (which must NOT be applied).
+		alice.handleUpdateDevice(me.network.Address(), revokeM2.getPayload(), false)
+		alice.handleUpdateGroup(bob.network.Address(), unconfirmedWire, false)
+
+		aliceState, err := alice.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, aliceState.isAdmin(aliceID), "confirmed promotion must stay pinned despite backdated revoke")
+		assert.False(t, aliceState.isMember(meID), "removal by confirmed admin must stay applied")
+		assert.NotEqual(t, "Unconfirmed Post Revoke", aliceState.name, "unconfirmed post-revocation update must still be dropped")
+
+		// Lagging peer Bob receives the backdated revoke FIRST, then catches up from Alice.
+		bob.handleUpdateDevice(me.network.Address(), revokeM2.getPayload(), false)
+		cu := catchUp{
+			Frames: []frame{
+				{ID: promoteAlice.ID, Type: typeUpdateGroup, Payload: promoteWire},
+				{ID: unconfirmedRename.ID, Type: typeUpdateGroup, Payload: unconfirmedWire},
+				{ID: removeMe.ID, Type: typeUpdateGroup, Payload: removeMe.getPayload()},
+				{ID: confirmPromoteAlice.ID, Type: typeConfirmation, Payload: confirmPromoteAlice.getPayload()},
+				{ID: confirmPromoteBob.ID, Type: typeConfirmation, Payload: confirmPromoteBob.getPayload()},
+				{ID: confirmRemoveBob.ID, Type: typeConfirmation, Payload: confirmRemoveBob.getPayload()},
+			},
+		}
+		bob.handleCatchUp(alice.network.Address(), cu.getPayload(), false)
+
+		bobState, err := bob.currentGroupState(groupID)
+		assert.NoError(t, err)
+		assert.True(t, bobState.isAdmin(aliceID), "lagging peer must pin confirmed promotion after catching up")
+		assert.False(t, bobState.isMember(meID), "lagging peer must converge with Alice on Me's removal")
+		assert.NotEqual(t, "Unconfirmed Post Revoke", bobState.name, "lagging peer must still drop unconfirmed post-revocation update")
+		assert.True(t, aliceState.equals(bobState), "online and lagging peers must converge identically")
+	})
 }

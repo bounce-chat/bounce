@@ -235,6 +235,20 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		}).Fatal("error looking up group creation")
 	}
 
+	// Do not accept a newly arriving group creation signed by an already-revoked device unless an
+	// unrevoked, non-blocked known peer is sharing an existing group with us.
+	if signerDev, ok := b.getDeviceFromAddress(gc.Signer); ok && signerDev.RevokedAt != 0 {
+		peerDev, peerKnown := b.getDeviceFromAddress(peer)
+		if !peerKnown || peerDev.RevokedAt != 0 || blockedUser(peerDev.UserID) {
+			log.WithFields(log.Fields{
+				"id":             gc.ID,
+				"signing_device": gc.Signer,
+				"peer":           peer,
+			}).Warn("rejecting group creation signed by revoked device")
+			return nil, false
+		}
+	}
+
 	// Save the group creation in the database
 	err = b.database.Create(&gc).Error
 	if err != nil {

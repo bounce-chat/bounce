@@ -135,24 +135,6 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 		gs.devices[u.ID] = addrs
 	}
 
-	// Make sure the creating device wasn't revoked before group creation
-	if revokedAt, ok := revokedTimeMap[gc.Signer]; ok {
-		if revokedAt != 0 {
-			if revokedAt < gc.Timestamp {
-				log.WithFields(log.Fields{
-					"id":             gc.ID,
-					"signing_device": gc.Signer,
-					"revoked_at":     revokedAt,
-				}).Warn("group creation signed by device that was already revoked")
-				return gs, initialDeviceMap, revokedTimeMap, errors.New("group creation signed by revoked device")
-			}
-		}
-	} else {
-		log.WithFields(log.Fields{
-			"address": gc.Signer,
-		}).Warn("no revocation time found for group creation signer")
-	}
-
 	// Set the values for the original admins
 	admins, err := parseIDList(g.Admins)
 	if err != nil {

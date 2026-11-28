@@ -422,31 +422,9 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 }
 
 func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64, devicesToKeep []ID) {
-	// Find any group creations signed by this device after it was revoked and delete those groups
-	var unauthorizedGroupCreations []groupCreation
-	err := b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedGroupCreations).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up unauthorized group creations")
-	}
-	for _, gc := range unauthorizedGroupCreations {
-		err = deleteEach[group](b.database, "id = ?", gc.ID)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"id":    gc.ID,
-				"error": err.Error(),
-			}).Fatal("error deleting unauthorized group")
-		}
-		go b.ui.GroupDeleted(GroupDeleted{
-			Group: gc.ID,
-			Actor: NilID,
-		})
-	}
-
 	// Find any group messages signed by this device after it was revoked and delete those messages
 	var unauthorizedGroupMessages []groupMessage
-	err = b.database.Where("signer = ? AND written_at > ?", address, revokedAt).Find(&unauthorizedGroupMessages).Error
+	err := b.database.Where("signer = ? AND written_at > ?", address, revokedAt).Find(&unauthorizedGroupMessages).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

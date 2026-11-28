@@ -21,13 +21,15 @@ type cachedInvite struct {
 }
 
 type canonicalStack struct {
-	groupID      ID
-	myID         ID
-	addressMap   map[string]ID
-	revokedMap   map[string]int64
-	inviteCache  map[ID]cachedInvite
-	history      []groupState
-	historyStash []groupState
+	groupID                 ID
+	myID                    ID
+	addressMap              map[string]ID
+	revokedMap              map[string]int64
+	inviteCache             map[ID]cachedInvite
+	history                 []groupState
+	historyStash            []groupState
+	hasExcluded             bool
+	lowestExcludedTimestamp int64
 }
 
 func newCanonicalStack(initialState groupState, addressMap map[string]ID, revokedMap map[string]int64, groupID, myID ID) *canonicalStack {
@@ -259,6 +261,13 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 	return addressMap, revokedMap, nil
 }
 
+func isMajorityConfirmed(ug updateGroup, users []ID) bool {
+	if len(users) == 0 {
+		return false
+	}
+	return (float64(ug.confirmingUsers(users)) / float64(len(users))) > 0.5
+}
+
 // Given an update group, add it into the history stack if it should be applied, detecting and removing any conflicts in the process
 func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) {
 	// Make sure that the actor for this update is the user who signed it
@@ -286,35 +295,25 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 		}
 	}
 
-	// Make sure the signing device wasn't revoked
+	// Check whether the signing device has a revocation timestamp earlier than this update.
+	// Unconfirmed post-revocation updates are rejected, while majority-confirmed updates remain pinned
+	// so a backdated device revoke cannot retroactively rewrite confirmed group history.
+	signerRevokedAfter := false
 	if revokedAt, ok := cs.revokedMap[ug.Signer]; ok {
-		if revokedAt != 0 {
-			if revokedAt < ug.Timestamp {
-				log.WithFields(log.Fields{
-					"id":             ug.ID,
-					"actor":          ug.Actor,
-					"signing_device": ug.Signer,
-					"revoked_at":     revokedAt,
-				}).Warn("rejecting update group signed by revoked device")
-				return
-			}
+		if revokedAt != 0 && revokedAt < ug.Timestamp {
+			signerRevokedAfter = true
 		}
 	} else {
 		log.WithFields(log.Fields{
 			"address": ug.Signer,
 		}).Warn("no revocation time found for address")
 	}
-
-	// Don't allow updates that were signed by a device after it was revoked
-	var dev device
-	err := b.database.First(&dev, "address = ?", ug.Signer).Error
-	if err == nil {
-		if dev.RevokedAt > 0 && dev.RevokedAt < ug.Timestamp {
-			log.WithFields(log.Fields{
-				"id":     ug.ID,
-				"signer": ug.Signer,
-			}).Warn("rejecting update group signed by a device after it was revoked")
-			return
+	if !signerRevokedAfter {
+		var dev device
+		if err := b.database.First(&dev, "address = ?", ug.Signer).Error; err == nil {
+			if dev.RevokedAt > 0 && dev.RevokedAt < ug.Timestamp {
+				signerRevokedAfter = true
+			}
 		}
 	}
 
@@ -351,14 +350,15 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 		return
 	}
 
-	// Ignore this update if it changes nothing
-	if changeIsNOP(lastState, ug, cs.myID) {
-		return
-	}
+	// Evaluate permissions and revocation pinning before discarding no-ops so a majority-confirmed
+	// update whose effect was pre-empted by an unconfirmed backdated conflict still runs conflict resolution.
+	allowed := stateChangeAllowed(lastState, ug, cs.myID) == nil
+	confirmedAtTop := !signerRevokedAfter || isMajorityConfirmed(ug, lastState.users)
 
-	// Check if this user has permission to perform this change
-	if err = stateChangeAllowed(lastState, ug, cs.myID); err == nil {
-		// If it is allowed, apply it
+	if allowed && confirmedAtTop {
+		if changeIsNOP(lastState, ug, cs.myID) {
+			return
+		}
 		if pushErr := cs.push(ug); pushErr == nil && ug.Type == updateGroupTypeInviteUser {
 			for addr, id := range addressMapAdditions {
 				cs.addressMap[addr] = id
@@ -367,73 +367,123 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 				cs.revokedMap[addr] = ts
 			}
 		}
-	} else {
-		// If this change is not allowed, check if it is confirmed
-		confirmed := (float64(ug.confirmingUsers(lastState.users)) / float64(len(lastState.users))) > 0.5
+		return
+	}
 
-		if confirmed {
-			// If this change is not allowed and is confirmed, pop through history until the conflicting change is identified
-			recheck := []updateGroup{}
-			cs.stash()
-			for {
-				// Remove the latest change and add it to a slice
-				removed, err := cs.pop()
-				if err != nil {
-					// This shouldn't be possible
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("error popping group state history stack")
+	// Gate the conflict walk cheaply so unconfirmed updates never traverse the history stack.
+	// Restoring absent confirmers adds each one to both numerator and denominator, so a majority is
+	// only reachable if len(rawConfirmers) + inCurrent > len(lastState.users).
+	possiblyConfirmed := false
+	if len(lastState.users) > 0 {
+		if len(ug.Confirmations) == 0 {
+			possiblyConfirmed = len(lastState.users) == 1 && lastState.users[0] == ug.getAuthor()
+		} else {
+			rawConfirmers := make(map[ID]struct{}, len(ug.Confirmations)+1)
+			for _, c := range ug.Confirmations {
+				rawConfirmers[c.Author] = struct{}{}
+			}
+			rawConfirmers[ug.getAuthor()] = struct{}{}
+			inCurrent := 0
+			for _, id := range lastState.users {
+				if _, ok := rawConfirmers[id]; ok {
+					inCurrent++
 				}
-				recheck = append([]updateGroup{removed}, recheck...)
+			}
+			possiblyConfirmed = len(rawConfirmers)+inCurrent > len(lastState.users)
+		}
+	}
+	if !possiblyConfirmed {
+		if signerRevokedAfter {
+			log.WithFields(log.Fields{
+				"id":             ug.ID,
+				"actor":          ug.Actor,
+				"signing_device": ug.Signer,
+			}).Warn("rejecting unconfirmed update group signed by revoked device")
+		}
+		return
+	}
 
-				// If the history is now empty, then this change was never allowed, so we ignore it even though it's confirmed and reset the stack
-				if cs.empty() {
-					cs.restore()
-					return
-				}
+	// Walk back through history until the update is both allowed and majority-confirmed.
+	// Restore members removed by unconfirmed updates into the electorate so backdated unconfirmed
+	// removals cannot shrink the electorate of a majority-confirmed update, while never shrinking
+	// the electorate past members who already joined.
+	electorate := append([]ID(nil), lastState.users...)
+	electorateSet := make(map[ID]struct{}, len(electorate))
+	for _, id := range electorate {
+		electorateSet[id] = struct{}{}
+	}
 
-				// Now that one item has been removed, check if that makes this change allowed
-				newTop, err := cs.top()
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("error getting top of group state history stack")
+	recheck := []updateGroup{}
+	cs.stash()
+	prevTop := lastState
+	for {
+		// Remove the latest change and add it to a slice
+		removed, err := cs.pop()
+		if err != nil {
+			// This shouldn't be possible
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error popping group state history stack")
+		}
+		recheck = append([]updateGroup{removed}, recheck...)
 
-				}
-				if err = stateChangeAllowed(newTop, ug, cs.myID); err == nil {
-					// If this change is now allowed, then the conflict was the last thing we removed from the stack
-					conflict := recheck[0]
+		// If the history is now empty, then this change was never allowed and confirmed, so reset the stack
+		if cs.empty() {
+			cs.restore()
+			return
+		}
 
-					// Check if this conflict was confirmed
-					conflictConfirmed := (float64(conflict.confirmingUsers(newTop.users)) / float64(len(newTop.users))) > 0.5
-					if conflictConfirmed {
-						// If the conflict was confirmed as well, then the conflict wins because it's older, and we ignore this change
-						cs.restore()
-						return
-					} else {
-						// Only rebuild device maps if any popped entry was an InviteUser.
-						poppedInvite := false
-						for _, rc := range recheck {
-							if rc.Type == updateGroupTypeInviteUser {
-								poppedInvite = true
-								break
-							}
-						}
-						if poppedInvite {
-							b.recomputeDeviceMaps(cs)
-						}
-						// If the conflict is not confirmed then we exclude it, and attempt to re-add everything that happened since the conflict was removed
-						for _, rc := range recheck[1:] {
-							b.insertUpdateGroupIntoStack(cs, rc)
-						}
-						// Now that we've removed the conflict and correct the history since, we can try to add our update again
-						b.insertUpdateGroupIntoStack(cs, ug)
-						return
+		// Now that one item has been removed, check if that makes this change allowed and confirmed
+		newTop, err := cs.top()
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error getting top of group state history stack")
+		}
+
+		conflictConfirmed := isMajorityConfirmed(removed, newTop.users)
+		if !conflictConfirmed {
+			for _, id := range newTop.users {
+				if !prevTop.isMember(id) {
+					if _, exists := electorateSet[id]; !exists {
+						electorateSet[id] = struct{}{}
+						electorate = append(electorate, id)
 					}
 				}
 			}
-		} else {
-			// If this change is not allowed and not confirmed, do not add it to history
+		}
+		prevTop = newTop
+
+		if stateChangeAllowed(newTop, ug, cs.myID) == nil && isMajorityConfirmed(ug, electorate) {
+			if conflictConfirmed {
+				// If the conflict was confirmed as well, then the conflict wins because it's older, and we ignore this change
+				cs.restore()
+				return
+			}
+
+			// Record the lowest evicted conflict timestamp so partial reloads re-evaluate from here
+			if !cs.hasExcluded || removed.Timestamp < cs.lowestExcludedTimestamp {
+				cs.hasExcluded = true
+				cs.lowestExcludedTimestamp = removed.Timestamp
+			}
+
+			// Only rebuild device maps if any popped entry was an InviteUser.
+			poppedInvite := false
+			for _, rc := range recheck {
+				if rc.Type == updateGroupTypeInviteUser {
+					poppedInvite = true
+					break
+				}
+			}
+			if poppedInvite {
+				b.recomputeDeviceMaps(cs)
+			}
+			// If the conflict is not confirmed then we exclude it, and attempt to re-add everything that happened since the conflict was removed
+			for _, rc := range recheck[1:] {
+				b.insertUpdateGroupIntoStack(cs, rc)
+			}
+			// Now that we've removed the conflict and corrected the history since, we can try to add our update again
+			b.insertUpdateGroupIntoStack(cs, ug)
 			return
 		}
 	}

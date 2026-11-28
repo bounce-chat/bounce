@@ -245,13 +245,13 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	return &c, true
 }
 
-func (b *Bounce) sendConfirmation(ug updateGroup) {
+func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 	// Check if we already confirmed this update
 	var existingConfirmation confirmation
 	err := b.database.Where("signing_device = ? AND update_group_id = ?", b.network.Address(), ug.ID).First(&existingConfirmation).Error
 	if err == nil {
 		// We already signed this update group
-		return
+		return nil
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -280,4 +280,5 @@ func (b *Bounce) sendConfirmation(ug updateGroup) {
 
 	// Broadcast it
 	b.broadcast(&c)
+	return &c
 }

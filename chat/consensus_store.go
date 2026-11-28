@@ -108,6 +108,14 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	}
 	defer b.consensusStore.Unlock()
 
+	// If an earlier conflict eviction dropped an update before ts, re-evaluate from that timestamp
+	// so partial reload produces the exact same canonical stack as a full replay.
+	if stack.hasExcluded && ts > stack.lowestExcludedTimestamp {
+		ts = stack.lowestExcludedTimestamp
+	}
+	stack.hasExcluded = false
+	stack.lowestExcludedTimestamp = 0
+
 	// Remove updates that are at or newer than timestamp from the stack, but never
 	// allow this process to remove the initial state of the group
 	untouchedState := []groupState{}
@@ -296,7 +304,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					// We only want confirmations to be send to devices that are in the group in the final group state, so we
 					// defer the call to sending confirmations so that it happens after the database has been updated
 					if finalState.deletedBy == nil && !finalState.isBlocked(b.currentUserID()) && finalState.isMember(b.currentUserID()) {
-						b.sendConfirmation(gs.ug)
+						if c := b.sendConfirmation(gs.ug); c != nil {
+							cs.history[i+1].ug.Confirmations = append(cs.history[i+1].ug.Confirmations, *c)
+						}
 					}
 				}
 			}

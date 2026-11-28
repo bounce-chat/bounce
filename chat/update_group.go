@@ -386,17 +386,12 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		return nil, false
 	}
 
-	// A malicious user could backdate frames and claim they were created before their device was revoked, however
-	// any dangerous conflicts will be handled by confirmations, and dropping those updates here risks a consensus
-	// split between members of a group
-	if signerKnown && signerDevice.RevokedAt != 0 && signerDevice.RevokedAt < ug.Timestamp {
-		log.WithFields(log.Fields{
-			"id":     ug.ID,
-			"signer": ug.Signer,
-		}).Warn("ignoring update group signed by a device after it was revoked")
-		go b.sendAck(peer, typeUpdateGroup, ug.ID)
-		return nil, false
-	}
+	// Track whether this update's timestamp is later than the signer's recorded revocation.
+	// Consensus keeps majority-confirmed updates pinned despite a backdated device revoke, so we do
+	// not unconditionally drop-and-ack here when an unrevoked known peer delivers the frame (for
+	// example during catch-up to a lagging member); instead, post-revocation updates are gated by the
+	// unverified peer check and quota below and only apply if majority-confirmed.
+	signerRevokedAfter := signerKnown && signerDevice.RevokedAt != 0 && signerDevice.RevokedAt < ug.Timestamp
 
 	// If the signer device is not known and this isn't a catch up, ignore this catch up for now without an ack.
 	// It could be us being invited by a user this device isn't aware of yet, in which case we can rely on it
@@ -473,9 +468,11 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		}
 	}
 
-	if !haveCreation || !signerVerified {
-		// Unverified updates (no group creation held yet, or signer neither in devices nor verified in the
-		// group's stack) are only accepted from a transport-authenticated known, non-revoked, non-blocked peer.
+	if !haveCreation || !signerVerified || signerRevokedAfter {
+		// Unverified or post-revocation updates (no group creation held yet, signer neither in devices
+		// nor verified in the group's stack, or signer revoked before ug.Timestamp) are only accepted
+		// from a transport-authenticated known, non-revoked, non-blocked peer and are bounded by the
+		// unverified quota.
 		// Checking stack.addressMap first still allows an unknown group creator/member to deliver a catch-up
 		// carrying a groupCreation + chain of invites ending in a known contact's invite to us.
 		peerDev, peerKnown := b.getDeviceFromAddress(peer)
@@ -637,6 +634,9 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 	if !signerKnown {
 		return false
 	}
+	if signerDev.RevokedAt != 0 && signerDev.RevokedAt < ug.Timestamp {
+		return false
+	}
 	if ug.Actor == myID && signerDev.UserID == myID {
 		return true
 	}
@@ -653,7 +653,7 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 // If the global limit is full, it evicts the oldest non-exempt unverified rows (unknown-target first) so one or more
 // malicious peers cannot permanently pin the global quota against legitimate group joins.
 func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) bool {
-	unverifiedWhere := `custom_scope = ? AND (target NOT IN (SELECT id FROM group_creations) OR (applied = ? AND signer NOT IN (SELECT address FROM devices)))`
+	unverifiedWhere := `custom_scope = ? AND (target NOT IN (SELECT id FROM group_creations) OR (applied = ? AND (signer NOT IN (SELECT address FROM devices) OR EXISTS (SELECT 1 FROM devices WHERE devices.address = update_groups.signer AND devices.revoked_at > 0 AND devices.revoked_at < update_groups.timestamp))))`
 
 	var byPeer updateGroupUsage
 	err := b.database.
@@ -689,6 +689,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) 
 		ID          ID
 		Actor       ID
 		Target      ID
+		Timestamp   int64
 		Type        uint16
 		Data        []byte
 		Signer      string
@@ -698,7 +699,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) 
 	var candidates []evictCandidate
 	err = b.database.
 		Model(&updateGroup{}).
-		Select("id, actor, target, type, data, signer, custom_scope, LENGTH(data) + LENGTH(original_payload) AS row_bytes").
+		Select("id, actor, target, timestamp, type, data, signer, custom_scope, LENGTH(data) + LENGTH(original_payload) AS row_bytes").
 		Where(unverifiedWhere, NilID, false).
 		Order("CASE WHEN target NOT IN (SELECT id FROM group_creations) THEN 0 ELSE 1 END ASC, saved_at ASC, rowid ASC").
 		Find(&candidates).Error
@@ -724,6 +725,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) 
 			ID:          cand.ID,
 			Actor:       cand.Actor,
 			Target:      cand.Target,
+			Timestamp:   cand.Timestamp,
 			Type:        cand.Type,
 			Data:        cand.Data,
 			CustomScope: cand.CustomScope,
