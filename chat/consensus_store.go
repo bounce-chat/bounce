@@ -623,7 +623,8 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 		injectedUpdate.CustomScope = scope.ID
 
-		// Derive the ID from the content, as every update group's is, then sign it
+		// Derive the ID from the content (including the signer), as every update group's is, then sign it
+		injectedUpdate.Signer = b.network.Address()
 		injectedUpdate.ID = injectedUpdate.generateID()
 		injectedUpdate.OriginalPayload, err = msgpack.Marshal(injectedUpdate)
 		if err != nil {
@@ -696,6 +697,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
+				accept.Signer = b.network.Address()
 				accept.ID = accept.generateID()
 				accept.OriginalPayload, err = msgpack.Marshal(accept)
 				if err != nil {

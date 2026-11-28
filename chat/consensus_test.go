@@ -26,6 +26,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionUnrestricted},
 	}
+	unrestriction.Signer = b.network.Address()
 	unrestriction.ID = unrestriction.generateID()
 	unrestriction.OriginalPayload, err = msgpack.Marshal(unrestriction)
 	assert.NoError(t, err)
@@ -88,6 +89,7 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionRestricted},
 	}
+	restriction.Signer = b.network.Address()
 	restriction.ID = restriction.generateID()
 	var err error
 	restriction.OriginalPayload, err = msgpack.Marshal(restriction)
@@ -158,6 +160,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 		Type:      updateGroupTypePromoteAdmin,
 		Data:      aliceID[:],
 	}
+	promotion.Signer = b.network.Address()
 	promotion.ID = promotion.generateID()
 	promotion.OriginalPayload, err = msgpack.Marshal(promotion)
 	assert.NoError(t, err)
@@ -229,6 +232,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 		Type:      updateGroupTypeDemoteAdmin,
 		Data:      aliceID[:],
 	}
+	demotion.Signer = b.network.Address()
 	demotion.ID = demotion.generateID()
 	demotion.OriginalPayload, err = msgpack.Marshal(demotion)
 	assert.NoError(t, err)
@@ -295,6 +299,7 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
+	restrictEditing.Signer = b.network.Address()
 	restrictEditing.ID = restrictEditing.generateID()
 	restrictEditing.OriginalPayload, err = msgpack.Marshal(restrictEditing)
 	assert.NoError(t, err)
@@ -318,6 +323,7 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
+	unauthorizedEdit.Signer = b.network.Address()
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -353,6 +359,7 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
+	restrictEdits.Signer = b.network.Address()
 	restrictEdits.ID = restrictEdits.generateID()
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
 	assert.NoError(t, err)
@@ -379,6 +386,7 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
+	unauthorizedEdit.Signer = alice.network.Address()
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -452,6 +460,7 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
+	restrictEdits.Signer = b.network.Address()
 	restrictEdits.ID = restrictEdits.generateID()
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
 	assert.NoError(t, err)
@@ -503,6 +512,7 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
+	unauthorizedEdit.Signer = b.network.Address()
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -569,6 +579,7 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 		Type:      updateGroupTypeRemoveUser,
 		Data:      myID[:],
 	}
+	removal.Signer = alice.network.Address()
 	removal.ID = removal.generateID()
 	var err error
 	removal.OriginalPayload, err = msgpack.Marshal(removal)
@@ -618,6 +629,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeRemoveUser,
 		Data:      myID[:],
 	}
+	removal.Signer = alice.network.Address()
 	removal.ID = removal.generateID()
 	var err error
 	removal.OriginalPayload, err = msgpack.Marshal(removal)
@@ -649,6 +661,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      newUserBytes,
 	}
+	add.Signer = b.network.Address()
 	add.ID = add.generateID()
 	add.OriginalPayload, err = msgpack.Marshal(add)
 	assert.NoError(t, err)
@@ -664,6 +677,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
+	accept.Signer = alice.network.Address()
 	accept.ID = accept.generateID()
 	accept.OriginalPayload, err = msgpack.Marshal(accept)
 	assert.NoError(t, err)
@@ -741,6 +755,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      mb,
 	}
+	add.Signer = carol.network.Address()
 	add.ID = add.generateID()
 	var err error
 	add.OriginalPayload, err = msgpack.Marshal(add)
@@ -813,6 +828,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
+	addAlice.Signer = carol.network.Address()
 	addAlice.ID = addAlice.generateID()
 	ts += 1
 	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
@@ -830,6 +846,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
+	accept.Signer = alice.network.Address()
 	accept.ID = accept.generateID()
 	ts += 1
 	accept.OriginalPayload, err = msgpack.Marshal(accept)
@@ -870,6 +887,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      mb,
 	}
+	addMe.Signer = alice.network.Address()
 	addMe.ID = addMe.generateID()
 	addMe.OriginalPayload, err = msgpack.Marshal(addMe)
 	assert.NoError(t, err)
@@ -949,6 +967,7 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      cb,
 	}
+	addCarol.Signer = alice.network.Address()
 	addCarol.ID = addCarol.generateID()
 	ts += 1
 	addCarol.OriginalPayload, err = msgpack.Marshal(addCarol)
@@ -1032,6 +1051,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      cb,
 	}
+	addCarol.Signer = alice.network.Address()
 	addCarol.ID = addCarol.generateID()
 	addCarol.OriginalPayload, err = msgpack.Marshal(addCarol)
 	assert.NoError(t, err)
@@ -1186,4 +1206,193 @@ func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the UI was not told to take the group down")
 	}
+}
+
+func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	aliceID, bobID := alice.currentUserID(), bob.currentUserID()
+
+	// Promote invited member Alice to admin, and have Alice remove Bob.
+	assert.NoError(t, me.PromoteGroupAdmin(groupID, aliceID))
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		gs, err := alice.currentGroupState(groupID)
+		if err == nil && gs.isAdmin(aliceID) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.NoError(t, alice.RemoveUserFromGroup(groupID, bobID))
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		gs, err := me.currentGroupState(groupID)
+		if err == nil && !gs.isMember(bobID) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	gs, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.True(t, gs.isMember(aliceID))
+	assert.False(t, gs.isMember(bobID))
+
+	// Snapshot Alice's 1-device record before pairing, to also verify groupCreation with a later device stored.
+	aliceBefore, ok := alice.currentUser()
+	assert.True(t, ok)
+
+	// Pair a real second device onto Alice via GetNewSyncString / RequestToSync.
+	aliceSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
+	aliceSync := newBounceWithUI(aliceSyncUI)
+	t.Cleanup(aliceSync.Shutdown)
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+	})
+	assert.NoError(t, aliceSync.RequestToSync(alice.GetNewSyncString()))
+	awaitSyncDeviceCall(t, aliceSyncUI, "SyncDeviceRequestAccepted")
+
+	// Wait until both Alice and Me store Alice's second device.
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, onAlice := alice.getDeviceFromAddress(aliceSync.network.Address())
+		_, onMe := me.getDeviceFromAddress(aliceSync.network.Address())
+		if onAlice && onMe {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, onAlice := alice.getDeviceFromAddress(aliceSync.network.Address())
+	_, onMe := me.getDeviceFromAddress(aliceSync.network.Address())
+	assert.True(t, onAlice, "Alice should have stored her paired second device")
+	assert.True(t, onMe, "Me should have received Alice's paired second device")
+
+	// Cold-reload consensus on both Me and Alice (dropping in-memory stacks & invite caches, as on restart).
+	me.consensusStore.Lock()
+	delete(me.consensusStore.groups, groupID)
+	me.consensusStore.Unlock()
+	alice.consensusStore.Lock()
+	delete(alice.consensusStore.groups, groupID)
+	alice.consensusStore.Unlock()
+
+	assert.NoError(t, me.reloadGroupConsensus(groupID))
+	assert.NoError(t, me.writeGroupConsensus(groupID))
+	assert.NoError(t, alice.reloadGroupConsensus(groupID))
+	assert.NoError(t, alice.writeGroupConsensus(groupID))
+
+	// Also have removed Bob send a Timestamp=1 update to force a full replay from the invite onward.
+	backdated := bnc01BuildUG(bob, bobID, groupID, 1, updateGroupTypeChangeName, []byte("Forced Replay"))
+	me.handleUpdateGroup(bob.network.Address(), backdated.getPayload(), false)
+
+	// Me must still see Alice as a member/admin and Bob as removed (both in consensus and in group_users).
+	meState, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.True(t, meState.isMember(aliceID), "invited member must remain a member after adding a second device and cold reloading")
+	assert.True(t, meState.isAdmin(aliceID), "invited member must remain an admin after cold reload")
+	assert.False(t, meState.isMember(bobID), "removed member must stay removed after cold reload")
+	assert.False(t, me.userIsInGroup(groupID, bobID), "removed member must not reappear in group_users")
+
+	// Alice's own device must still hold the group row (not deleted by rollbackInvitedGroup).
+	var aliceGroupCount int64
+	assert.NoError(t, alice.database.Model(&group{}).Where("id = ?", groupID).Count(&aliceGroupCount).Error)
+	assert.Equal(t, int64(1), aliceGroupCount, "invited member's own group row must not be deleted on cold reload")
+	aliceState, err := alice.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.True(t, aliceState.isMember(aliceID))
+	assert.False(t, aliceState.isMember(bobID))
+
+	// Validating Alice's older 1-device user record while Me already stores her 2nd device must also succeed.
+	assert.True(t, me.hasValidDeviceGroup(aliceBefore), "preexisting introduced device must load with Signature so hasValidDeviceGroup succeeds")
+}
+
+func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	aliceID := alice.currentUserID()
+	now := time.Now().Unix()
+
+	// Me (admin) authors a genuine RemoveUser(Alice), not yet delivered to Bob.
+	genuine := bnc01BuildUG(me, me.currentUserID(), groupID, now+10, updateGroupTypeRemoveUser, aliceID[:])
+
+	// Attack 1: Alice takes Me's exact OriginalPayload (same ID) and re-wraps it under a throwaway key K.
+	throwaway := bnc01NewOnion()
+	reWrappedHash := signedContainerHash(typeUpdateGroup, genuine.OriginalPayload)
+	reWrappedWire, err := msgpack.Marshal(signedContainer{
+		Signer:    throwaway.addr(),
+		Payload:   genuine.OriginalPayload,
+		Signature: throwaway.sign(reWrappedHash),
+	})
+	assert.NoError(t, err)
+	cu1 := catchUp{Frames: []frame{{ID: genuine.ID, Type: typeUpdateGroup, Payload: reWrappedWire}}}
+	bob.handleCatchUp(alice.network.Address(), cu1.getPayload(), false)
+
+	var squattedCount int64
+	assert.NoError(t, bob.database.Model(&updateGroup{}).Where("id = ?", genuine.ID).Count(&squattedCount).Error)
+	assert.Equal(t, int64(0), squattedCount, "re-signed payload with wrong signer must fail idMatchesContent and store nothing")
+
+	// Attack 2: Alice recomputes an ID bound to throwaway key K and sends it in a catch-up from her socket.
+	forgedCopy := &updateGroup{
+		Nonce:     genuine.Nonce,
+		Actor:     genuine.Actor,
+		Target:    genuine.Target,
+		Timestamp: genuine.Timestamp,
+		Type:      genuine.Type,
+		Data:      genuine.Data,
+	}
+	forgedWire := bnc01OnionFrame(throwaway, forgedCopy)
+	assert.NotEqual(t, genuine.ID, forgedCopy.ID, "different signers must produce distinct content IDs")
+
+	br, broadcast := bob.handleUpdateGroup(alice.network.Address(), forgedWire, true)
+	assert.True(t, br == nil && !broadcast, "unverified throwaway-signed update must not be acked or gossiped")
+
+	// Now Me's genuine RemoveUser(Alice) arrives at Bob; it must be accepted and remove Alice.
+	br, broadcast = bob.handleUpdateGroup(me.network.Address(), genuine.getPayload(), false)
+	assert.True(t, br != nil && broadcast, "genuine update must not be shadowed by a throwaway-signed copy")
+	bobState, err := bob.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.False(t, bobState.isMember(aliceID), "Alice must be removed on Bob once the genuine update arrives")
+}
+
+func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	now := time.Now().Unix()
+
+	// Bob crafts a ghost user record claiming Me's device address under a fresh random user ID.
+	ghostID := NewID()
+	ghostDev := device{
+		Nonce:     newNonce(),
+		UserID:    ghostID,
+		Address:   me.network.Address(),
+		Network:   me.network.Name(),
+		Timestamp: now - 5,
+	}
+	ghostDev.ID = ghostDev.generateID()
+	ghostDev.SelfSignature = bob.network.Sign(deviceSelfSignatureHash(ghostDev.ID)) // signed by Bob, not Me
+	ghostUser := user{
+		ID:      ghostID,
+		Name:    "Ghost",
+		Devices: []device{ghostDev},
+	}
+	ghostBytes, err := msgpack.Marshal(ghostUser)
+	assert.NoError(t, err)
+
+	ghostInvite := bnc01BuildUG(bob, bob.currentUserID(), groupID, now+5, updateGroupTypeInviteUser, ghostBytes)
+	me.handleUpdateGroup(bob.network.Address(), ghostInvite.getPayload(), false)
+	alice.handleUpdateGroup(bob.network.Address(), ghostInvite.getPayload(), false)
+
+	// Me's address must stay bound to Me in both Me's and Alice's stacks, and Me can still remove Bob.
+	meStack, err := me.currentGroupStack(groupID)
+	assert.NoError(t, err)
+	me.consensusStore.Lock()
+	assert.Equal(t, me.currentUserID(), meStack.addressMap[me.network.Address()])
+	me.consensusStore.Unlock()
+
+	aliceStack, err := alice.currentGroupStack(groupID)
+	assert.NoError(t, err)
+	alice.consensusStore.Lock()
+	assert.Equal(t, me.currentUserID(), aliceStack.addressMap[me.network.Address()])
+	alice.consensusStore.Unlock()
+
+	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	meState, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.False(t, meState.isMember(bob.currentUserID()))
 }

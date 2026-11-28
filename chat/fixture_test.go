@@ -752,6 +752,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
+	addAlice.Signer = me.network.Address()
 	addAlice.ID = addAlice.generateID()
 	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
 	assert.NoError(t, err)
@@ -767,6 +768,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      bb,
 	}
+	addBob.Signer = me.network.Address()
 	addBob.ID = addBob.generateID()
 	addBob.OriginalPayload, err = msgpack.Marshal(addBob)
 	assert.NoError(t, err)
@@ -782,6 +784,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
+	aliceAccepts.Signer = alice.network.Address()
 	aliceAccepts.ID = aliceAccepts.generateID()
 	aliceAccepts.OriginalPayload, err = msgpack.Marshal(aliceAccepts)
 	assert.NoError(t, err)
@@ -797,6 +800,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
+	bobAccepts.Signer = bob.network.Address()
 	bobAccepts.ID = bobAccepts.generateID()
 	bobAccepts.OriginalPayload, err = msgpack.Marshal(bobAccepts)
 	assert.NoError(t, err)

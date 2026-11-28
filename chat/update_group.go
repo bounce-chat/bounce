@@ -101,11 +101,12 @@ func (ug *updateGroup) generateID() ID {
 		int64(ug.Timestamp).
 		uint16(ug.Type).
 		bytes(ug.Data).
+		bytes([]byte(ug.Signer)).
 		generate()
 }
 
 func (ug *updateGroup) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(ug) {
+	if ug.Signer == "" || !idMatchesContent(ug) {
 		return errors.New("update group ID is not generated from its content")
 	}
 	ug.SavedAt = time.Now().Unix()
@@ -599,6 +600,11 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		if !ug.Applied {
 			return &ug, false
 		}
+	}
+
+	// Never ack or gossip an update whose signer could not be verified as a device of its actor
+	if !signerVerified {
+		return nil, false
 	}
 
 	return &ug, true
@@ -1178,10 +1184,11 @@ func (b *Bounce) RejectInvite(groupID ID) error {
 }
 
 func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
-	// Give the update its nonce and derive the ID from content
+	// Give the update its nonce, bind the signer, and derive the ID from content
 	if ug.Nonce == noNonce {
 		ug.Nonce = newNonce()
 	}
+	ug.Signer = b.network.Address()
 	ug.ID = ug.generateID()
 
 	// Find the group we're updating

@@ -77,9 +77,9 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 			Type:      updateGroupTypeChangeName,
 			Data:      []byte(fmt.Sprintf("spam-%d", i)),
 		}
-		ug.ID = ug.generateID()
+		wire := bnc01OnionFrame(throwaway, ug)
 		aliceIDs = append(aliceIDs, ug.ID)
-		me.handleUpdateGroup(alice.network.Address(), bnc01OnionFrame(throwaway, ug), true)
+		me.handleUpdateGroup(alice.network.Address(), wire, true)
 	}
 
 	var aliceUnverified int64
@@ -99,9 +99,9 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 			Type:      updateGroupTypeInviteUser,
 			Data:      meBytes, // forged InviteUser(me) by unknown signer
 		}
-		ug.ID = ug.generateID()
+		wire := bnc01OnionFrame(throwaway, ug)
 		bobIDs = append(bobIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), bnc01OnionFrame(throwaway, ug), true)
+		me.handleUpdateGroup(bob.network.Address(), wire, true)
 	}
 
 	var bobStored, aliceRemaining int64
@@ -120,8 +120,8 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		Type:      updateGroupTypeInviteUser,
 		Data:      meBytes,
 	}
-	realInvite.ID = realInvite.generateID()
-	me.handleUpdateGroup(alice.network.Address(), bnc01BounceFrame(alice, realInvite), true)
+	realInviteWire := bnc01BounceFrame(alice, realInvite)
+	me.handleUpdateGroup(alice.network.Address(), realInviteWire, true)
 
 	allTestIDs := append(append([]ID{}, aliceIDs...), bobIDs...)
 	allTestIDs = append(allTestIDs, realInvite.ID)
@@ -200,9 +200,9 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 			Type:      updateGroupTypeChangeName,
 			Data:      []byte(fmt.Sprintf("hijack-%d", i)),
 		}
-		ug.ID = ug.generateID()
+		wire := bnc01BounceFrame(bob, ug)
 		bobUpdateIDs = append(bobUpdateIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), bnc01BounceFrame(bob, ug), false)
+		me.handleUpdateGroup(bob.network.Address(), wire, false)
 	}
 
 	var bobStored int64
@@ -232,9 +232,9 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 			Type:      updateGroupTypeInviteUser,
 			Data:      validInviteBytes,
 		}
-		ug.ID = ug.generateID()
+		wire := bnc01BounceFrame(bob, ug)
 		bobInviteIDs = append(bobInviteIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), bnc01BounceFrame(bob, ug), false)
+		me.handleUpdateGroup(bob.network.Address(), wire, false)
 	}
 	var bobInviteStored int64
 	assert.NoError(t, me.database.Model(&updateGroup{}).Where("id IN ?", bobInviteIDs).Count(&bobInviteStored).Error)
@@ -298,7 +298,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      aliceBytes,
 	}
-	addAlice.ID = addAlice.generateID()
+	addAliceWire := bnc01BounceFrame(carol, addAlice)
 	ts++
 
 	acceptAlice := &updateGroup{
@@ -309,7 +309,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	acceptAlice.ID = acceptAlice.generateID()
+	acceptAliceWire := bnc01BounceFrame(alice, acceptAlice)
 	ts++
 
 	addMe := &updateGroup{
@@ -320,15 +320,15 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      meBytes,
 	}
-	addMe.ID = addMe.generateID()
+	addMeWire := bnc01BounceFrame(alice, addMe)
 
 	// Carol (still an unknown peer to me) delivers the catch-up while Alice is absent.
 	history := &catchUp{
 		Frames: []frame{
 			{ID: gc.ID, Type: typeGroupCreation, Payload: gc.getPayload()},
-			{ID: addAlice.ID, Type: typeUpdateGroup, Payload: bnc01BounceFrame(carol, addAlice)},
-			{ID: acceptAlice.ID, Type: typeUpdateGroup, Payload: bnc01BounceFrame(alice, acceptAlice)},
-			{ID: addMe.ID, Type: typeUpdateGroup, Payload: bnc01BounceFrame(alice, addMe)},
+			{ID: addAlice.ID, Type: typeUpdateGroup, Payload: addAliceWire},
+			{ID: acceptAlice.ID, Type: typeUpdateGroup, Payload: acceptAliceWire},
+			{ID: addMe.ID, Type: typeUpdateGroup, Payload: addMeWire},
 		},
 	}
 	me.handleCatchUp(carol.network.Address(), history.getPayload(), false)

@@ -89,6 +89,7 @@ func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
 		Data:      []byte("Book club"),
 		Timestamp: time.Now().Unix(),
 	}
+	rename.Signer = alice.network.Address()
 	rename.ID = rename.generateID()
 
 	// Alice's real rename is accepted
@@ -216,6 +217,7 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 		Data:      []byte("Renamed"),
 		Timestamp: time.Now().Unix(),
 	}
+	rename.Signer = alice.network.Address()
 	rename.ID = rename.generateID()
 	_, accepted := me.handleUpdateGroup(alice.network.Address(), signedBy(t, alice, rename), false)
 	assert.True(t, accepted)
@@ -245,6 +247,7 @@ func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
 		Data:      []byte("Renamed again"),
 		Timestamp: time.Now().Unix(),
 	}
+	rename.Signer = alice.network.Address()
 	rename.ID = rename.generateID()
 	_, accepted := me.handleUpdateGroup(alice.network.Address(), signedBy(t, alice, rename), false)
 	assert.True(t, accepted)

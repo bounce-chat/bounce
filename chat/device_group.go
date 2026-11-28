@@ -228,7 +228,12 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 		seen[dev.Address] = true
 	}
 	preexistingDevices := []device{}
-	b.database.Where("user_id = ?", u.ID).Find(&preexistingDevices)
+	if err := b.database.Preload("Signature").Where("user_id = ?", u.ID).Find(&preexistingDevices).Error; err != nil {
+		log.WithFields(log.Fields{
+			"user":  u.ID,
+			"error": err.Error(),
+		}).Fatal("database error loading existing devices for device group validation")
+	}
 	revokedTimes := map[string]int64{}
 	for _, dev := range preexistingDevices {
 		if !seen[dev.Address] {

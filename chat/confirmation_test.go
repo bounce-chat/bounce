@@ -84,6 +84,7 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
+	restrictEdits.Signer = b.network.Address()
 	restrictEdits.ID = restrictEdits.generateID()
 	var err error
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
