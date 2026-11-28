@@ -1950,3 +1950,77 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		assert.True(t, aliceState.equals(bobState), "online and lagging peers must converge identically")
 	})
 }
+
+func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	me.networkOffline()
+	alice.networkOffline()
+	bob.networkOffline()
+
+	sock := newBounceUser("Sock")
+	t.Cleanup(sock.Shutdown)
+	sock.networkOffline()
+
+	meID, aliceID, sockID := me.currentUserID(), alice.currentUserID(), sock.currentUserID()
+	sockUser, ok := sock.currentUser()
+	assert.True(t, ok)
+	sockBytes, err := msgpack.Marshal(sockUser)
+	assert.NoError(t, err)
+
+	base := time.Now().Unix() + 10
+
+	// Alice builds Invite(Sock) + Accept(Sock) + Remove(Sock) and delivers all three to Bob in one catch-up.
+	// Invite(Sock) gets marked applied while Sock is absent from finalState, so Bob stores no users row for Sock.
+	inviteSock := bnc01BuildUG(alice, aliceID, groupID, base+10, updateGroupTypeInviteUser, sockBytes)
+	acceptSock := bnc01BuildUG(sock, sockID, groupID, base+11, updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	removeSock := bnc01BuildUG(alice, aliceID, groupID, base+12, updateGroupTypeRemoveUser, sockID[:])
+
+	cu1 := catchUp{
+		Frames: []frame{
+			{ID: inviteSock.ID, Type: typeUpdateGroup, Payload: inviteSock.getPayload()},
+			{ID: acceptSock.ID, Type: typeUpdateGroup, Payload: acceptSock.getPayload()},
+			{ID: removeSock.ID, Type: typeUpdateGroup, Payload: removeSock.getPayload()},
+		},
+	}
+	bob.handleCatchUp(alice.network.Address(), cu1.getPayload(), false)
+
+	var appliedInvite updateGroup
+	assert.NoError(t, bob.database.First(&appliedInvite, "id = ?", inviteSock.ID).Error)
+	assert.True(t, appliedInvite.Applied, "invite should be marked applied after the initial catch-up")
+	var sockCountBefore int64
+	assert.NoError(t, bob.database.Model(&user{}).Where("id = ?", sockID).Count(&sockCountBefore).Error)
+	assert.Equal(t, int64(0), sockCountBefore, "Sock should not have a users row yet while removed in finalState")
+
+	// Sock authors a rename confirmed by Me and Alice (3/4 > 50%), which evicts Alice's unconfirmed Remove(Sock)
+	// and restores Sock as a canonical member without a second invite frame. Me also promotes Alice afterward.
+	sockRename := bnc01BuildUG(sock, sockID, groupID, base+14, updateGroupTypeChangeName, []byte("Sock Restored"))
+	confirmMe := bnc01Confirmation(me, sockRename.ID, groupID)
+	confirmAlice := bnc01Confirmation(alice, sockRename.ID, groupID)
+	promoteAlice := bnc01BuildUG(me, meID, groupID, base+20, updateGroupTypePromoteAdmin, aliceID[:])
+
+	cu2 := catchUp{
+		Frames: []frame{
+			{ID: sockRename.ID, Type: typeUpdateGroup, Payload: sockRename.getPayload()},
+			{ID: confirmMe.ID, Type: typeConfirmation, Payload: confirmMe.getPayload()},
+			{ID: confirmAlice.ID, Type: typeConfirmation, Payload: confirmAlice.getPayload()},
+			{ID: promoteAlice.ID, Type: typeUpdateGroup, Payload: promoteAlice.getPayload()},
+		},
+	}
+	bob.handleCatchUp(me.network.Address(), cu2.getPayload(), false)
+
+	// Bob's projection must succeed, create Sock's user/device rows, and update group_users and admins cleanly.
+	assert.NoError(t, bob.writeGroupConsensus(groupID))
+
+	var sockCountAfter int64
+	assert.NoError(t, bob.database.Model(&user{}).Where("id = ?", sockID).Count(&sockCountAfter).Error)
+	assert.Equal(t, int64(1), sockCountAfter, "restored invitee must receive a users row even when the invite was already applied")
+
+	_, sockDevFound := bob.getDeviceFromAddress(sock.network.Address())
+	assert.True(t, sockDevFound, "restored invitee's device row must be created")
+	assert.True(t, bob.userIsInGroup(groupID, sockID), "restored invitee must be projected into group_users")
+	assert.True(t, bob.isGroupAdmin(groupID, aliceID), "subsequent admin projection must not be aborted by missing user row")
+
+	var g group
+	assert.NoError(t, bob.database.First(&g, "id = ?", groupID).Error)
+	assert.Equal(t, "Sock Restored", g.Name)
+}

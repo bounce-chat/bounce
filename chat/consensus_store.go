@@ -272,30 +272,44 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 	}
 	allUsers := []user{initialGroup.Users[0]}
 
+	// Find any members or invitees in finalState that do not yet have a users row (for example,
+	// an invite that was first marked applied while the invitee was absent from finalState and
+	// later restored by consensus).
+	finalParticipantIDs := make([]ID, 0, len(finalState.users)+len(finalState.invites))
+	finalParticipantIDs = append(finalParticipantIDs, finalState.users...)
+	finalParticipantIDs = append(finalParticipantIDs, finalState.invites...)
+	missingUsers := make(map[ID]bool, len(finalParticipantIDs))
+	if len(finalParticipantIDs) > 0 {
+		for _, id := range finalParticipantIDs {
+			if id != b.currentUserID() {
+				missingUsers[id] = true
+			}
+		}
+		if len(missingUsers) > 0 {
+			var existingIDs []ID
+			if err := b.database.Model(&user{}).Where("id IN ?", finalParticipantIDs).Pluck("id", &existingIDs).Error; err != nil {
+				log.WithFields(log.Fields{
+					"group_id": groupID,
+					"error":    err.Error(),
+				}).Fatal("database error checking existing users for group state")
+			}
+			for _, id := range existingIDs {
+				delete(missingUsers, id)
+			}
+		}
+	}
+
 	// Find any canonical update groups that have not been applied and make them as applied and inform the UI if needed
 	canonical := make(map[ID]bool)
 	everInGroup := make(map[ID]bool)
 	ugsToNotify := []updateGroup{}
 	for i, gs := range cs.history[1:] {
 		canonical[gs.ug.ID] = true
-		if _, ok := applied[gs.ug.ID]; !ok {
+		_, wasApplied := applied[gs.ug.ID]
+		if !wasApplied {
 			err := b.database.Model(&gs.ug).Select("applied").Update("applied", true).Error
 			if err != nil {
 				return err
-			}
-
-			if gs.ug.Type == updateGroupTypeInviteUser {
-				var newUser user
-				err := msgpack.Unmarshal(gs.ug.Data, &newUser)
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("update group add user container invalid user data")
-					return err
-				}
-				if finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID) {
-					allUsers = append(allUsers, newUser)
-				}
 			}
 
 			// If we were a member of the group for this update, and we are still in the group and it is not deleted, broadcast a confirmation
@@ -309,6 +323,20 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 						}
 					}
 				}
+			}
+		}
+
+		if gs.ug.Type == updateGroupTypeInviteUser && (!wasApplied || len(missingUsers) > 0) {
+			var newUser user
+			err := msgpack.Unmarshal(gs.ug.Data, &newUser)
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("update group add user container invalid user data")
+				return err
+			}
+			if (!wasApplied && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID))) || missingUsers[newUser.ID] {
+				allUsers = append(allUsers, newUser)
 			}
 		}
 
@@ -892,7 +920,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 					"error":   err.Error(),
 					"user_id": userID,
 				}).Error("group final state contains user not in database")
-				return err
+				continue
 			} else {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -973,7 +1001,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 					"error":   err.Error(),
 					"user_id": invitedID,
 				}).Error("group final state contains invited user not in database")
-				return err
+				continue
 			} else {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
