@@ -135,16 +135,32 @@ func TestARemovedMemberCannotOpenFramesSealedAfterTheirRemoval(t *testing.T) {
 	}
 
 	before := sealFor(t, me, signedGroupMessage(me, groupID, "while bob was here"))
+	bobsPreRemovalIndex := bob.mailboxIndex()
 
 	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
 	waitForGroupKeys(t, alice, groupID, 2)
-	time.Sleep(200 * time.Millisecond) // let Bob learn he was removed
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
+		time.Sleep(25 * time.Millisecond)
+	}
 
 	after := sealFor(t, me, signedGroupMessage(me, groupID, "after bob left"))
 
-	_, ok := openWith(bob, before)
-	assert.True(t, ok, "frames from while Bob was a member stay readable to him")
-	_, ok = openWith(bob, after)
+	// Even with the pre-removal key material retained, Bob can open frames from while he was a member but not after
+	canOpenWith := func(idx *mailboxIndex, ef *encryptedFrame) bool {
+		for _, er := range receivesOf(ef) {
+			if _, err := idx.open(er); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	assert.True(t, canOpenWith(bobsPreRemovalIndex, before), "frames from while Bob was a member were readable under his pre-removal key")
+	assert.False(t, canOpenWith(bobsPreRemovalIndex, after), "frames sealed under the rotated key are not readable even with retained pre-removal keys")
+
+	// And once Bob applies his removal, his local group keys are cleared
+	assert.Equal(t, 0, len(bob.groupKeyChain(groupID)))
+	_, ok := openWith(bob, after)
 	assert.False(t, ok, "frames sealed under the rotated key are not")
 	_, ok = openWith(alice, after)
 	assert.True(t, ok)
@@ -1144,8 +1160,11 @@ func TestAnOfflineMemberReceivesAGroupRotationAndFollowUpMessageThroughAHost(t *
 		time.Sleep(25 * time.Millisecond)
 	}
 	assert.Equal(t, int64(1), countWhere(t, bob, &updateGroup{}, "id = ?", removal.ID), "removed member must receive removal through host")
-	time.Sleep(300 * time.Millisecond)
-	assert.Equal(t, 1, len(bob.groupKeyChain(groupID)))
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.Equal(t, 0, len(bob.groupKeyChain(groupID)), "removed member's group keys must be cleared upon applying removal")
 	assert.Equal(t, int64(0), countWhere(t, bob, &groupMessage{}, "id = ?", gm.ID), "removed member must not receive messages sealed under K_1")
 }
 

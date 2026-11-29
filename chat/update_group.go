@@ -545,12 +545,19 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		}
 	}
 
-	// Save this update
-	err = b.database.Omit("Confirmations").Create(&ug).Error
-	if err != nil {
+	// Save this update. A concurrent tombstone revival in rescopeIfReAddedToGroup may re-insert the same
+	// row between our existence check above and this insert, so treat a duplicate key as already saved.
+	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug)
+	if res.Error != nil {
 		log.WithFields(log.Fields{
-			"error": err.Error(),
+			"error": res.Error.Error(),
 		}).Fatal("database error saving update group")
+	}
+	if res.RowsAffected == 0 {
+		var existingUG updateGroup
+		if err := b.database.Where("id = ?", ug.ID).First(&existingUG).Error; err == nil {
+			return &existingUG, false
+		}
 	}
 
 	// Update the group state without committing to the database or sending to the UI

@@ -588,7 +588,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 	if err != nil {
 		return
 	}
-	if !final.isMember(me.ID) && !final.isInvited(me.ID) {
+	if final.deletedBy != nil || final.removedBy != nil || final.blockedBy != nil || (!final.isMember(me.ID) && !final.isInvited(me.ID)) {
 		return
 	}
 
@@ -733,7 +733,16 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 
 	if !complete {
 		b.requestGroupKey(groupID)
+	} else {
+		b.clearGroupKeyRequestCooldown(groupID)
 	}
+}
+
+func (b *Bounce) clearGroupKeyRequestCooldown(groupID ID) {
+	requestKey := b.network.Address() + groupID.String()
+	groupKeyRequestMutex.Lock()
+	delete(groupKeyRequestTimes, requestKey)
+	groupKeyRequestMutex.Unlock()
 }
 
 // deriveGroupKeys recomputes a group's keys from its current canonical stack, for callers that are not already

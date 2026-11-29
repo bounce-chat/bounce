@@ -107,6 +107,10 @@ func (g *group) AfterDelete(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
+	err = tx.Where("group_id = ?", g.ID).Delete(&groupKey{}).Error
+	if err != nil {
+		return err
+	}
 	return nil
 }
 

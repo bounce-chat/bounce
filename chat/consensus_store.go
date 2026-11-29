@@ -194,9 +194,17 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 		return err
 	}
 
-	// Derive the group's keys from the canonical history, which the lock keeps still while they are read from it
-	b.updateGroupKeys(groupID, stack)
+	// Derive the group's keys from the canonical history while the lock keeps it still, unless consensus just
+	// deleted or departed the group (in which case tell connected hosts to drop its mailboxes).
+	_, stillTracked := b.consensusStore.groups[groupID]
+	if stillTracked {
+		b.updateGroupKeys(groupID, stack)
+	}
 	b.consensusStore.Unlock()
+	if !stillTracked {
+		b.clearGroupKeyRequestCooldown(groupID)
+		go b.refreshMailboxRequests()
+	}
 
 	// Apply carried device revocations outside the consensus lock (updateDeviceState can reload consensus) and
 	// before requesting connections so newly learned revoked devices are never dialed.
@@ -1870,6 +1878,14 @@ func (b *Bounce) cleanupRolledBackInvite(groupID ID) {
 			"error":    err.Error(),
 			"group_id": groupID,
 		}).Fatal("database error looking up group")
+	} else {
+		// Clear any keys bootstrapped from an early invite even if the group row was never created
+		if err = b.database.Where("group_id = ?", groupID).Delete(&groupKey{}).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error":    err.Error(),
+				"group_id": groupID,
+			}).Error("error deleting group keys for rollback group")
+		}
 	}
 }
 

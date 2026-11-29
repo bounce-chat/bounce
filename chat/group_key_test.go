@@ -191,9 +191,15 @@ func TestRemovingAUserRotatesTheKeyAwayFromThem(t *testing.T) {
 	assert.True(t, sameKeys(mine, alices))
 	assert.Equal(t, removal.ID, mine[1].Epoch)
 
-	// Bob, who received the removal (that is how he learns he is out), cannot derive it
-	time.Sleep(200 * time.Millisecond)
-	assert.Equal(t, 1, len(bob.groupKeyChain(groupID)))
+	// Bob cannot unwrap the rotation secret, and once he applies his removal his group keys are cleared
+	bobUser, _ := bob.currentUser()
+	_, ok := bob.unwrapGroupKeyMaterial(removal.KeyEphemeralKey, removal.KeyWraps, groupKeyDomainSecret, bobUser.ID, bobUser.PrivateECDHKey)
+	assert.False(t, ok)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.Equal(t, 0, len(bob.groupKeyChain(groupID)))
 	assert.False(t, canDeriveGroupKey(bob, groupID, mine[1].Key))
 }
 
@@ -257,11 +263,27 @@ func TestConcurrentRemovalsComposeUnderConsensus(t *testing.T) {
 	assert.Equal(t, len(base)+2, len(mine))
 	assert.True(t, sameKeys(mine, alices), "remaining members must agree on the chain regardless of delivery order")
 
-	// Each removed user could unwrap one of the two secrets, but is missing the other link
+	// Each removed user could unwrap the other admin's secret (from that admin's stale view), but is missing the
+	// secret from their own removal so neither can reach the composed final key, and applying the removals clears
+	// their group keys.
 	final := mine[len(mine)-1].Key
+	bobUser, _ := bob.currentUser()
+	bobSecret, bobCanUnwrapAlice := bob.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyEphemeralKey, aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, bobUser.ID, bobUser.PrivateECDHKey)
+	assert.True(t, bobCanUnwrapAlice)
+	_, bobCanUnwrapMe := bob.unwrapGroupKeyMaterial(meRemovesBob.KeyEphemeralKey, meRemovesBob.KeyWraps, groupKeyDomainSecret, bobUser.ID, bobUser.PrivateECDHKey)
+	assert.False(t, bobCanUnwrapMe)
+	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, bobSecret), final))
+
+	carolUser, _ := carol.currentUser()
+	carolSecret, carolCanUnwrapMe := carol.unwrapGroupKeyMaterial(meRemovesBob.KeyEphemeralKey, meRemovesBob.KeyWraps, groupKeyDomainSecret, carolUser.ID, carolUser.PrivateECDHKey)
+	assert.True(t, carolCanUnwrapMe)
+	_, carolCanUnwrapAlice := carol.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyEphemeralKey, aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, carolUser.ID, carolUser.PrivateECDHKey)
+	assert.False(t, carolCanUnwrapAlice)
+	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, carolSecret), final))
+
 	for _, removed := range []*Bounce{bob, carol} {
 		assert.False(t, canDeriveGroupKey(removed, groupID, final))
-		assert.Equal(t, len(base), len(removed.groupKeyChain(groupID)))
+		assert.Equal(t, 0, len(removed.groupKeyChain(groupID)))
 	}
 }
 
@@ -637,4 +659,88 @@ func TestGroupKeysStillUnwrapAfterRollingUserECDHKey(t *testing.T) {
 	alice.handleUpdateGroup(alice.network.Address(), rotationFrame, false)
 	assert.Equal(t, 2, len(me.groupKeyChain(groupID)))
 	assert.True(t, sameKeys(alice.groupKeyChain(groupID), me.groupKeyChain(groupID)))
+}
+
+// Deleting a group clears its group_keys rows (so the device stops asking encrypted devices for the deleted group's
+// mailboxes), and if a delete is later rolled back by consensus and the group is revived, updateGroupKeys recreates
+// the full chain from the restored history.
+func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T) {
+	quickReferenceRetries(t)
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	for _, b := range []*Bounce{me, alice, bob} {
+		waitForGroupKeys(t, b, groupID, 1)
+	}
+
+	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		gsA, errA := alice.currentGroupState(groupID)
+		gsB, errB := bob.currentGroupState(groupID)
+		if errA == nil && errB == nil && gsA.isAdmin(alice.currentUserID()) && gsB.isAdmin(alice.currentUserID()) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	// Rotate once so the chain has two epochs (K_0 from creation, K_1 from rotation)
+	waitForTheNextSecond()
+	assert.NoError(t, me.rotateGroupKey(groupID))
+	mine := waitForGroupKeys(t, me, groupID, 2)
+	waitForGroupKeys(t, alice, groupID, 2)
+	waitForGroupKeys(t, bob, groupID, 2)
+
+	// Partition Me from Bob and Alice so Bob applies Alice's deletion before seeing Me's earlier demotion of Alice
+	disconnectFrom(t, me, bob)
+	disconnectFrom(t, me, alice)
+
+	demoteTime := time.Now().Unix() + 1
+	deleteTime := demoteTime + 2
+
+	aliceID := alice.currentUserID()
+	meDemotesAlice := &updateGroup{
+		Actor:     me.currentUserID(),
+		Target:    groupID,
+		Timestamp: demoteTime,
+		Type:      updateGroupTypeDemoteAdmin,
+		Data:      aliceID[:],
+	}
+	demoteFrame := signUpdateGroup(me, meDemotesAlice)
+
+	aliceDeletes := &updateGroup{
+		Actor:     alice.currentUserID(),
+		Target:    groupID,
+		Timestamp: deleteTime,
+		Type:      updateGroupTypeDelete,
+	}
+	deleteFrame := signUpdateGroup(alice, aliceDeletes)
+
+	// Bob applies Alice's delete: group_keys must be cleared and its mailboxes dropped
+	bob.handleUpdateGroup(alice.network.Address(), deleteFrame, false)
+	assert.Equal(t, 0, len(bob.groupKeyChain(groupID)), "deleting a group must clear its group_keys rows")
+	bobIndex := bob.mailboxIndex()
+	for _, gk := range mine {
+		_, present := bobIndex.lookup(mailboxLabel(gk.Key))
+		assert.False(t, present, "deleted group's mailbox labels must no longer be in mailboxIndex")
+	}
+
+	// Me applies her earlier demotion first (so Alice's later delete is invalid on Me) and reconnects to Bob
+	me.handleUpdateGroup(me.network.Address(), demoteFrame, false)
+	me.handleUpdateGroup(alice.network.Address(), deleteFrame, false)
+	assert.True(t, me.haveGroupCreation(groupID))
+
+	// Deliver Me's earlier demotion to Bob (triggering tombstone revival) and reconnect Me and Bob so Me restores the group
+	bob.handleUpdateGroup(me.network.Address(), demoteFrame, false)
+	conn, err := me.network.Dial(bob.network.Address())
+	assert.NoError(t, err)
+	me.insertConnectionIntoDevicePool(conn)
+	go me.sendReferences(bob.network.Address())
+
+	// Bob revives the group and recreates the exact same 2-key chain
+	bobs := waitForGroupKeys(t, bob, groupID, 2)
+	assert.True(t, sameKeys(mine, bobs), "rolling back a group deletion must recreate the full group key chain")
+	bobIndex = bob.mailboxIndex()
+	for _, gk := range mine {
+		_, present := bobIndex.lookup(mailboxLabel(gk.Key))
+		assert.True(t, present, "revived group's mailbox labels must be back in mailboxIndex")
+	}
 }
