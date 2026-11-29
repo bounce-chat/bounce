@@ -1297,15 +1297,26 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
+	// On connect, Me sends a mailboxRequest first and waits for the host's offer before uploading.
+	// Answer with an empty offer (as a real host with nothing queued does) and verify Me uploads a sealed catchUp
+	// without ever sending a plaintext referenceOffer.
+	sawMailboxReq := false
 	sawCatchUp := false
-	conn.SetReadDeadline(time.Now().Add(1 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	for {
 		frameType, payload, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
 		assert.NotEqual(t, typeReferenceOffer, frameType, "encrypted device must never receive a plaintext referenceOffer")
+		if frameType == typeMailboxRequest && !sawMailboxReq {
+			sawMailboxReq = true
+			emptyOffer := &referenceOffer{ID: NewID(), References: []frameReference{}}
+			assert.NoError(t, writeFrame(conn, typeReferenceOffer, emptyOffer.getPayload()))
+			continue
+		}
 		if frameType == typeCatchUp {
+			assert.True(t, sawMailboxReq, "upload catch-up must wait until after mailboxRequest + host offer")
 			var cu catchUp
 			assert.NoError(t, msgpack.Unmarshal(payload, &cu))
 			assert.True(t, len(cu.Frames) > 0)
@@ -1322,7 +1333,8 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 			break
 		}
 	}
-	assert.True(t, sawCatchUp, "expected sealed upload catch-up to be pushed directly to host")
+	assert.True(t, sawMailboxReq, "expected mailboxRequest on connect")
+	assert.True(t, sawCatchUp, "expected sealed upload catch-up to be pushed after host offer")
 
 	// A compromised host sending a referenceRequest with a real frame ID must be ignored
 	req := &referenceRequest{References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}}}

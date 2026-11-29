@@ -1514,6 +1514,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		go b.sendAck(peer, typeReferenceOffer, ro.ID)
 		b.getManagementKeyHash(peer)
 		go b.sendEncryptedClearBefores(peer)
+		go b.sendReferences(peer)
 		return nil, false
 	}
 
@@ -1574,10 +1575,13 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	}
 
 	// If we already had everything in this offer request the next one now, don't wait for a catch up since we aren't
-	// going to make one
+	// going to make one.  If this was an encrypted device's final offer and we already had everything in it, start
+	// uploading our own backlog now that we know what the host holds.
 	if ro.Incomplete && len(ro.References) > 0 && len(references) == 0 {
 		b.setIncompleteOfferFrom(peer, false)
 		go b.sendDirect(peer, requestReferenceOffer{})
+	} else if encryptedPeer && !b.encrypted && !ro.Incomplete && len(references) == 0 {
+		go b.sendReferences(peer)
 	}
 
 	return nil, false

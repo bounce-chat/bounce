@@ -524,9 +524,8 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			b.updateUserOnlineStatus(peer)
 
 			// It was a stranger when we connected to it, so it was told nothing then.  Now that it is ours, tell it
-			// which mailboxes we can read and offer it what we hold, rather than leaving both to the next connection.
+			// which mailboxes we can read; once it answers with its offer we will upload what we hold.
 			go b.sendMailboxRequest(peer)
-			go b.sendReferences(peer)
 		}
 	} else {
 		b.ui.EncryptedDeviceRejected()
