@@ -373,6 +373,10 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		return nil, false
 	}
 
+	if !catchUp {
+		catchUpMutex.Lock()
+		defer catchUpMutex.Unlock()
+	}
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
@@ -542,6 +546,19 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 				"signer": ug.Signer,
 			}).Warn("dropping unapplied update group from non-participant because limit has been reached")
 			return nil, false
+		}
+	}
+
+	// If we hold a departure tombstone for this group and no group creation, ignore any frame already stored
+	// in that tombstone (e.g. our own departure echoed back by another member) so it does not linger as an
+	// orphaned unapplied row.
+	if !hasStack && !b.haveGroupCreation(ug.Target) {
+		if tombstoneFrames, dg := b.loadDepartedGroupFrames(ug.Target); dg != nil {
+			for _, tf := range tombstoneFrames {
+				if tf.ID == ug.ID {
+					return nil, false
+				}
+			}
 		}
 	}
 
@@ -866,7 +883,7 @@ func (b *Bounce) RenameGroup(groupID ID, newName string) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte(newName),
 	})
@@ -885,7 +902,7 @@ func (b *Bounce) SetGroupImage(groupID ID, image []byte) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeSetImage,
 		Data:      f.ID[:],
 	})
@@ -898,7 +915,7 @@ func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeMutedUntil,
 		Data:      payload,
 	})
@@ -911,7 +928,7 @@ func (b *Bounce) SetGroupRetention(groupID ID, retention int64) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeRetention,
 		Data:      payload,
 	})
@@ -923,7 +940,7 @@ func (b *Bounce) ClearGroupChatHistory(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeSetClearBefore,
 	})
 }
@@ -958,7 +975,7 @@ func (b *Bounce) InviteUserToGroup(groupID, userID ID) error {
 	invite := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeInviteUser,
 		Data:      newUserBytes,
 	}
@@ -987,7 +1004,7 @@ func (b *Bounce) RemoveUserFromGroup(groupID, userID ID) error {
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeRemoveUser,
 		Data:      userID[:],
 	}
@@ -1043,7 +1060,7 @@ func (b *Bounce) DeleteGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeDelete,
 	})
 }
@@ -1052,7 +1069,7 @@ func (b *Bounce) PromoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypePromoteAdmin,
 		Data:      userID[:],
 	})
@@ -1062,7 +1079,7 @@ func (b *Bounce) DemoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeDemoteAdmin,
 		Data:      userID[:],
 	})
@@ -1072,7 +1089,7 @@ func (b *Bounce) RestrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeUserManagementPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1082,7 +1099,7 @@ func (b *Bounce) UnrestrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeUserManagementPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1092,7 +1109,7 @@ func (b *Bounce) RestrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1102,7 +1119,7 @@ func (b *Bounce) UnrestrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1112,7 +1129,7 @@ func (b *Bounce) RestrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1122,7 +1139,7 @@ func (b *Bounce) UnrestrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1132,7 +1149,7 @@ func (b *Bounce) BlockGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeBlock,
 	})
 }
@@ -1154,7 +1171,7 @@ func (b *Bounce) SetGroupReadReceiptSettings(groupID ID, override bool, enabled 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeSetReadReceiptSettings,
 		Data:      payload,
 	})
@@ -1177,7 +1194,7 @@ func (b *Bounce) SetGroupTypingIndicatorSettings(groupID ID, override bool, enab
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeSetTypingIndicatorSettings,
 		Data:      payload,
 	})
@@ -1187,7 +1204,7 @@ func (b *Bounce) RevokeInvite(groupID, userID ID) error {
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeRevokeInvite,
 		Data:      userID[:],
 	}
@@ -1247,7 +1264,7 @@ func (b *Bounce) AcceptInvite(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	})
@@ -1275,7 +1292,7 @@ func (b *Bounce) RejectInvite(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{rejectInvite},
 	})

@@ -122,7 +122,7 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 		fr, still := remaining[dm.ID]
 		assert.True(t, still)
 		assert.Equal(t, referenceStateRequested, fr.State)
-		assert.True(t, fr.LastAction >= time.Now().Unix()-2, "requested again just now, not left for the retry timer")
+		assert.True(t, fr.LastAction >= time.Now().UnixMilli()-2000, "requested again just now, not left for the retry timer")
 	}
 }
 

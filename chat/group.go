@@ -201,7 +201,7 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 		imagesString = icon.ID.String()
 	}
 
-	creationTime := time.Now().Unix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := nowUnix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,

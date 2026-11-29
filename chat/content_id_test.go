@@ -171,10 +171,10 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
-	waitForTheNextSecond()
+	waitForTheNextSecond(t)
 
 	rotation := func(change func(*updateGroup)) updateGroup {
-		ug := updateGroup{SignedFrame: SignedFrame{Signer: me.network.Address()}, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: time.Now().Unix()}
+		ug := updateGroup{SignedFrame: SignedFrame{Signer: me.network.Address()}, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: nowUnix()}
 		assert.NoError(t, me.attachGroupKeySecret(&ug, gs, NilID))
 		change(&ug)
 		ug.ID = ug.generateID()

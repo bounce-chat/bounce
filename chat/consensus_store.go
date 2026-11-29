@@ -672,13 +672,6 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 
-	// Clear delivery records for users that were removed in the final state
-	for userID, _ := range everInGroup {
-		if !finalState.isMember(userID) && !finalState.isInvited(userID) {
-			b.clearGroupDeliveryRecordsForUser(userID, groupID)
-		}
-	}
-
 	// If there was a failed attempt to delete the group, clear all delivery records once in order to restore the group
 	// for any devices that applied the deletion
 	var failedDelete updateGroup
@@ -801,7 +794,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: time.Now().Unix(),
+				Timestamp: nowUnix(),
 				Type:      updateGroupTypeRemoveUser,
 				Data:      currentUserID[:],
 			}
@@ -810,7 +803,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: time.Now().Unix(),
+				Timestamp: nowUnix(),
 				Type:      updateGroupTypeRespondToInvite,
 				Data:      []byte{rejectInvite},
 			}
@@ -898,7 +891,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					Nonce:     newNonce(),
 					Actor:     b.currentUserID(),
 					Target:    groupID,
-					Timestamp: time.Now().Unix(),
+					Timestamp: nowUnix(),
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
@@ -936,15 +929,23 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, followUp)
 	if err != nil {
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Error("error updating group consensus")
-		}
-
+		log.WithFields(log.Fields{
+			"error":    err.Error(),
+			"group_id": groupID,
+		}).Error("error updating group consensus")
+		return err
 	}
-	return err
+
+	// Clear delivery records for users that were removed in the final state only after group_users has been
+	// updated, so concurrent reference-offer generation never sees a removed user still in group_users with
+	// empty delivery records.
+	for userID := range everInGroup {
+		if !finalState.isMember(userID) && !finalState.isInvited(userID) {
+			b.clearGroupDeliveryRecordsForUser(userID, groupID)
+		}
+	}
+
+	return nil
 }
 
 func (b *Bounce) setGroupStateInDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup) error {

@@ -436,8 +436,9 @@ func TestOfflineSiblingDeviceBootstrapsNewContactsAndGroupsFromOwnersHost(t *tes
 	for time.Now().Before(deadline) {
 		var agc groupCreation
 		if me.database.Where("target = ? AND type = ?", aliceGroup.ID, updateGroupTypeInviteUser).First(&invite).Error == nil &&
-			me.database.First(&agc, "id = ?", aliceGroup.ID).Error == nil {
-			if _, err := me.currentGroupState(aliceGroup.ID); err == nil {
+			me.database.First(&agc, "id = ?", aliceGroup.ID).Error == nil &&
+			me.database.Select("id").First(&group{}, "id = ?", aliceGroup.ID).Error == nil {
+			if gs, err := me.currentGroupState(aliceGroup.ID); err == nil && gs.isInvited(me.currentUserID()) {
 				break
 			}
 		}
@@ -445,6 +446,7 @@ func TestOfflineSiblingDeviceBootstrapsNewContactsAndGroupsFromOwnersHost(t *tes
 	}
 	assert.NotEqual(t, NilID, invite.ID)
 	waitForGroupKeys(t, me, aliceGroup.ID, 1)
+	waitForTheNextSecond(t)
 	assert.NoError(t, me.AcceptInvite(aliceGroup.ID))
 
 	inviteOnMine := me.sealForHost(&invite, myHost)
@@ -869,7 +871,7 @@ func TestAReKeyFrameIsSealedToDeviceMailboxesHoweverItReachesAHost(t *testing.T)
 
 	// Roll the keys in a later second than the profile got its first ones: updates to a user that share a second are
 	// applied in ID order, and the roll has to be the later of the two
-	waitForTheNextSecond()
+	waitForTheNextSecond(t)
 	before := mustCurrentUser(me)
 	assert.NoError(t, me.rollKeys())
 	var reKey updateUser
@@ -1430,7 +1432,7 @@ func TestUnknownHostIsRefusedBySealForHostAndMailboxRequest(t *testing.T) {
 	assert.True(t, me.sealForHost(draft, unknownHost) == nil)
 
 	// Re-key frames also fail closed on an unknown host
-	waitForTheNextSecond()
+	waitForTheNextSecond(t)
 	assert.NoError(t, me.rollKeys())
 	var reKey updateUser
 	assert.NoError(t, me.database.First(&reKey, "type = ?", updateUserTypeReplaceKeys).Error)

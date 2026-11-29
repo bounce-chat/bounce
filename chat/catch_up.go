@@ -359,8 +359,6 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		b.ui.InitialSyncPreparing()
 	}
 
-	// Unlock the mutex for catchup handling
-	catchUpMutex.Unlock()
 	for deviceID, _ := range devicesToUpdate {
 		b.updateDeviceState(deviceID)
 	}
@@ -406,7 +404,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 
 		// Update the group consensus
-		b.writeGroupConsensus(groupID)
+		if err := b.writeGroupConsensus(groupID); err != nil {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    err.Error(),
+			}).Error("error writing group consensus after catch up")
+		}
 
 		// Get the user IDs for this group again, send references to any new users
 		// TODO: or any removed users?
@@ -453,6 +456,8 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			rejectedGroups[groupID] = true
 		}
 	}
+	catchUpMutex.Unlock()
+
 	a := &ack{}
 	hostAck := &ack{}
 	referenceRequestMutex.Lock()

@@ -82,6 +82,7 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 	listenerUnderlying, listenerIntercept := net.Pipe()
 
 	go func() {
+		defer listenerIntercept.Close()
 		for {
 			frameType, payload, err := readFrame(dialerIntercept, true)
 			if err != nil {
@@ -95,6 +96,7 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 		}
 	}()
 	go func() {
+		defer dialerIntercept.Close()
 		for {
 			frameType, payload, err := readFrame(listenerIntercept, true)
 			if err != nil {
@@ -725,22 +727,12 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	assert.NoError(t, bob.database.Create(&mu).Error)
 	assert.NoError(t, bob.database.Create(&au).Error)
 
-	me.UserConnectionDesired(aliceUser.ID)
-	me.UserConnectionDesired(bobUser.ID)
-	alice.UserConnectionDesired(meUser.ID)
-	alice.UserConnectionDesired(bobUser.ID)
-	bob.UserConnectionDesired(meUser.ID)
-	bob.UserConnectionDesired(aliceUser.ID)
-
 	gc := me.createGroupCreation(NewGroup{
 		Name: "Test Group",
 	})
 	groupID = gc.ID
-	me.database.Create(&gc)
-	alice.database.Create(&gc)
-	bob.database.Create(&gc)
 
-	inviteTime := time.Now().Unix() - 2
+	inviteTime := nowUnix() - 2
 	acceptTime := inviteTime + 1
 	var err error
 
@@ -808,6 +800,41 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	bobAccepts.Signature = sc.Signature
 	bobAccepts.Signer = sc.Signer
 
+	// Mark the pre-seeded group creation and invite/accept updates as already delivered between the
+	// three members before inserting them, so background peering never fights an initial redundant
+	// reference-offer storm across every member pair.
+	seeded := []struct {
+		id        ID
+		frameType uint16
+	}{
+		{gc.ID, typeGroupCreation},
+		{addAlice.ID, typeUpdateGroup},
+		{addBob.ID, typeUpdateGroup},
+		{aliceAccepts.ID, typeUpdateGroup},
+		{bobAccepts.ID, typeUpdateGroup},
+	}
+	engines := []*Bounce{me, alice, bob}
+	for _, src := range engines {
+		var records []deliveryRecord
+		for _, dst := range engines {
+			if src == dst {
+				continue
+			}
+			for _, f := range seeded {
+				records = append(records, deliveryRecord{
+					Destination: dst.network.Address(),
+					FrameID:     f.id,
+					FrameType:   f.frameType,
+				})
+			}
+		}
+		assert.NoError(t, src.database.Create(&records).Error)
+	}
+
+	assert.NoError(t, me.database.Create(&gc).Error)
+	assert.NoError(t, alice.database.Create(&gc).Error)
+	assert.NoError(t, bob.database.Create(&gc).Error)
+
 	assert.NoError(t, me.database.Create(addAlice).Error)
 	assert.NoError(t, me.database.Create(addBob).Error)
 	assert.NoError(t, me.database.Create(aliceAccepts).Error)
@@ -827,6 +854,13 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	alice.writeGroupConsensus(groupID)
 	bob.reloadGroupConsensus(groupID)
 	bob.writeGroupConsensus(groupID)
+
+	me.UserConnectionDesired(aliceUser.ID)
+	me.UserConnectionDesired(bobUser.ID)
+	alice.UserConnectionDesired(meUser.ID)
+	alice.UserConnectionDesired(bobUser.ID)
+	bob.UserConnectionDesired(meUser.ID)
+	bob.UserConnectionDesired(aliceUser.ID)
 
 	t.Cleanup(func() {
 		me.Shutdown()
@@ -857,7 +891,7 @@ func (t *testUI) resetCalls() {
 
 func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	profile, _ := b.currentUser()
-	creationTime := time.Now().Unix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,

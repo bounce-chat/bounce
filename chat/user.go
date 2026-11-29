@@ -338,7 +338,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		Nonce:     newNonce(),
 		Address:   b.network.Address(),
 		Network:   b.network.Name(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 	}
 	newID := generateUserID(d.Nonce, d.Network, d.Address)
 	d.UserID = newID
@@ -440,7 +440,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		err = b.applyAndBroadcastUpdateUser(updateUser{
 			Nonce:     newNonce(),
 			Target:    b.currentUserID(),
-			Timestamp: time.Now().Unix(),
+			Timestamp: nowUnix(),
 			Type:      updateUserTypeReplaceKeys,
 			Data:      keySetData,
 		})

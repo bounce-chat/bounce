@@ -41,8 +41,12 @@ func (b *Bounce) networkOffline() {
 	b.devicePool.lastFailedDial = make(map[string]time.Time)
 	b.devicePool.lastDialMutex.Unlock()
 	b.devicePool.deviceMutex.Lock()
+	oldDevices := b.devicePool.devices
 	b.devicePool.devices = make(map[string]*remoteDevice)
 	b.devicePool.deviceMutex.Unlock()
+	for _, rd := range oldDevices {
+		rd.shutdown()
+	}
 
 	if !b.encrypted {
 		b.ui.NetworkOffline()
@@ -86,6 +90,8 @@ func (b *Bounce) acceptConnections() {
 				"error": err.Error(),
 				"fatal": fatal,
 			}).Error("accepted nil connection")
+		} else if !b.networkIsOnline.Load() {
+			conn.Close()
 		} else {
 			b.background(func() { b.insertConnectionIntoDevicePool(conn) })
 		}

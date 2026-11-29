@@ -17,9 +17,9 @@ import (
 // will never ack is being tested
 func quickReferenceRetries(t *testing.T) {
 	t.Helper()
-	old := referenceRetrySeconds.Load()
-	referenceRetrySeconds.Store(1)
-	t.Cleanup(func() { referenceRetrySeconds.Store(old) })
+	old := referenceRetryMillis.Load()
+	referenceRetryMillis.Store(100)
+	t.Cleanup(func() { referenceRetryMillis.Store(old) })
 }
 
 // fakeEncryptedDeviceOf registers a bare test network node as an encrypted device belonging to a user, the way a
@@ -44,12 +44,28 @@ func dialAndCount(t *testing.T, node *testnet, b *Bounce) int {
 	conn, err := node.Dial(b.network.Address())
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		var buf [256]byte
+		for {
+			if _, err := conn.Read(buf[:]); err != nil {
+				return
+			}
+		}
+	}()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if b.getRemoteDevice(node.Address()).connectedSockets() > 0 {
 			break
 		}
-		time.Sleep(25 * time.Millisecond)
+		select {
+		case <-closed:
+			// Peer closed the connection immediately (e.g. blocked peer rejected before tracking)
+			time.Sleep(25 * time.Millisecond)
+			return b.getRemoteDevice(node.Address()).connectedSockets()
+		case <-time.After(25 * time.Millisecond):
+		}
 	}
 	time.Sleep(100 * time.Millisecond)
 	return b.getRemoteDevice(node.Address()).connectedSockets()

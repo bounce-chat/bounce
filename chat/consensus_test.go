@@ -2087,7 +2087,8 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 			bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount)
 			bob.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&ugCount)
 			meState, meErr := me.currentGroupState(groupID)
-			if gCount == 0 && ugCount == 0 && meErr == nil && !meState.isMember(bob.currentUserID()) {
+			aliceState, aliceErr := alice.currentGroupState(groupID)
+			if gCount == 0 && ugCount == 0 && meErr == nil && !meState.isMember(bob.currentUserID()) && aliceErr == nil && !aliceState.isMember(bob.currentUserID()) {
 				break
 			}
 			time.Sleep(10 * time.Millisecond)
@@ -2138,7 +2139,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not clear the departure tombstone")
 
 		// Genuine re-invite with a strictly later timestamp must still succeed.
-		time.Sleep(1100 * time.Millisecond)
+		waitForTheNextSecond(t)
 		assert.NoError(t, me.InviteUserToGroup(groupID, bob.currentUserID()))
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
@@ -2371,7 +2372,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 		time.Sleep(10 * time.Millisecond)
 	}
 	// Ensure AcceptInvite has a strictly later timestamp than InviteUser so it cannot sort before it.
-	time.Sleep(1100 * time.Millisecond)
+	waitForTheNextSecond(t)
 	assert.NoError(t, carol.AcceptInvite(groupID))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -2406,10 +2407,11 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	alice.networkOffline()
 	bob.networkOffline()
 	carol.networkOffline()
+	waitForTheNextSecond(t)
 	assert.NoError(t, me.RemoveUserFromGroup(groupID, aliceID))
 
 	// Removed Alice pushes SetClearBefore directly to lagging Bob BEFORE Bob learns of Alice's removal.
-	prematureClear := bnc01BuildUG(alice, aliceID, groupID, time.Now().Unix()+5, updateGroupTypeSetClearBefore, nil)
+	prematureClear := bnc01BuildUG(alice, aliceID, groupID, nowUnix()+5, updateGroupTypeSetClearBefore, nil)
 	bob.handleUpdateGroup(alice.network.Address(), prematureClear.getPayload(), false)
 
 	var bobMsgsAfterPrematureClear int64

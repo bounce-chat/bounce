@@ -103,6 +103,10 @@ func (gc *groupCreation) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+	if !catchUp {
+		catchUpMutex.Lock()
+		defer catchUpMutex.Unlock()
+	}
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 

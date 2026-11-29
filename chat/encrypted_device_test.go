@@ -892,8 +892,14 @@ func TestAFileReachesAnOfflineUserThroughTheirEncryptedDevice(t *testing.T) {
 	}
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true))
 
-	// Alice goes, and Bob comes back to his encrypted device alone
+	// Alice goes genuinely offline so Bob's post-catch-up peer audit cannot re-dial her, and Bob comes back to his
+	// encrypted device alone
+	hostsMutex.Lock()
+	delete(hosts, alice.network.Address())
+	hostsMutex.Unlock()
+	alice.networkOffline()
 	disconnectFrom(t, alice, host)
+	disconnectFrom(t, bob, alice)
 	connectTo(t, bob, host.network.Address())
 
 	// The device tells Bob which chunks it holds as soon as he connects, before the catch up that brings him the
@@ -1185,7 +1191,7 @@ func TestReKeyingAHostRevokesOwnerPrivilegesOfConnectedDevicesHoldingTheOldKey(t
 	assert.True(t, host.peerIsOwner(revokedPeer.Address()))
 
 	// Legit rolls keys, which sends actionTypeChangeManagementKey to host
-	waitForTheNextSecond()
+	waitForTheNextSecond(t)
 	assert.NoError(t, legit.rollKeys())
 
 	// Wait until host switches authorized_users to the new key and legit re-proves ownership with it

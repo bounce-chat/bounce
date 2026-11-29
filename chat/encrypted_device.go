@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -214,6 +215,9 @@ func (b *Bounce) forgetDepartedPeers() {
 func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.enc.db"
 	databaseFile := databasePath + "?_key=" + sqlcipherKey(databaseKey)
+	if testing.Testing() {
+		databaseFile += "&_synchronous=OFF"
+	}
 
 	// Define a logger for gorm that uses logrus
 	gormLogger := logger.New(

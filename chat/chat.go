@@ -29,6 +29,14 @@ const undeliverableAfter = time.Duration(4 * 7 * 24 * time.Hour)
 
 var startupTime = time.Now()
 
+// testClockOffsetSeconds is zero in production; tests can increment it to get strictly increasing
+// 1-second Unix timestamps without burning wall-clock time waiting for the next second.
+var testClockOffsetSeconds atomic.Int64
+
+func nowUnix() int64 {
+	return time.Now().Unix() + testClockOffsetSeconds.Load()
+}
+
 type Bounce struct {
 	encrypted            bool
 	platform             Platform

@@ -903,7 +903,7 @@ func (b *Bounce) UpdateProfileImage(newImage []byte) error {
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateUserTypeUpdateImage,
 		Data:      f.ID[:],
 	})
@@ -921,7 +921,7 @@ func (b *Bounce) UpdateProfileName(newName string) error {
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte(newName),
 	})
@@ -938,7 +938,7 @@ func (b *Bounce) addEncryptedDevice(address string, signature []byte) error {
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateUserTypeAddEncryptedDevice,
 		Data:      payload,
 	})
@@ -990,7 +990,7 @@ func (b *Bounce) rollKeys() error {
 	err = b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateUserTypeReplaceKeys,
 		Data:      keySetData,
 	})
@@ -1003,7 +1003,7 @@ func (b *Bounce) rollKeys() error {
 	err = b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateUserTypeReplaceECDHPublicKey,
 		Data:      publicECDHKey.Bytes(),
 	})

@@ -60,14 +60,14 @@ func readReferenceOfferFrom(t *testing.T, conn net.Conn) referenceOffer {
 func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
 	me, peer, conn := rawReferenceOfferPeer(t)
 	go io.Copy(io.Discard, conn)
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 
 	before := runtime.NumGoroutine()
 	const requests = 2000
 	for range requests {
 		assert.NoError(t, writeFrame(conn, typeRequestReferenceOffer, []byte{}))
 	}
-	time.Sleep(2 * time.Second)
+	time.Sleep(300 * time.Millisecond)
 	after := runtime.NumGoroutine()
 
 	assert.True(t, after-before < requests/10,

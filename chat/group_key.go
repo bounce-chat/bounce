@@ -781,7 +781,7 @@ func (b *Bounce) rotateGroupKey(groupID ID) error {
 	}
 	// The rotation must sort after the update it answers (a departure in the same second would otherwise be
 	// ordered after it by consensus and leave the chain stale)
-	timestamp := time.Now().Unix()
+	timestamp := nowUnix()
 	if gs.ug.Timestamp >= timestamp {
 		timestamp = gs.ug.Timestamp + 1
 	}
