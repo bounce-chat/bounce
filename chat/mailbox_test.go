@@ -1475,3 +1475,84 @@ func TestMailboxRequestToAnotherUsersHostIsScopedToSharedConversations(t *testin
 	assert.Equal(t, aliceDigestBefore, aliceDigestAfter, "unrelated contact must not change Alice's host's mailbox digest")
 	assert.NotEqual(t, meDigestBefore, meDigestAfter, "our own host's mailbox digest should update for the new contact")
 }
+
+// hostOfferFor and ownerCanReadAnyLabel must batch label queries across mailboxLabelQueryBatch while preserving
+// global (saved_at, rowid) order and deduplicating frames that appear in multiple batches.
+func TestHostOfferForAndOwnerCanReadAnyLabelBatchLargeLabelSets(t *testing.T) {
+	host, _ := newEncryptedDevice(t)
+
+	// Build more than two batches of random labels
+	totalLabels := mailboxLabelQueryBatch*2 + 50
+	labels := make([][]byte, totalLabels)
+	for i := range labels {
+		labels[i] = randomTestBytes(mailboxLabelSize)
+	}
+	firstLabel := labels[0]
+	lastLabel := labels[totalLabels-1]
+
+	// Put only the last label (third batch) in owner_mailboxes and verify ownerCanReadAnyLabel finds it
+	assert.NoError(t, host.database.Create(&ownerMailbox{ID: NewID(), Label: lastLabel, SavedAt: time.Now().Unix()}).Error)
+	assert.True(t, host.ownerCanReadAnyLabel(labels))
+	assert.False(t, host.ownerCanReadAnyLabel(labels[:totalLabels-1]))
+
+	// Store three frames across different batches with controlled saved_at ordering, including one in both batches
+	f1 := encryptedFrame{ID: NewID(), Payload: []byte("1"), SavedAt: 100, Slot: randomSlot(), Mailboxes: []mailboxEntry{{ID: NewID(), Label: lastLabel, Tag: randomTestBytes(mailboxTagSize), WrappedDEK: []byte("k")}}}
+	f2 := encryptedFrame{ID: NewID(), Payload: []byte("2"), SavedAt: 200, Slot: randomSlot(), Mailboxes: []mailboxEntry{
+		{ID: NewID(), Label: firstLabel, Tag: randomTestBytes(mailboxTagSize), WrappedDEK: []byte("k")},
+		{ID: NewID(), Label: lastLabel, Tag: randomTestBytes(mailboxTagSize), WrappedDEK: []byte("k")},
+	}}
+	f3 := encryptedFrame{ID: NewID(), Payload: []byte("3"), SavedAt: 300, Slot: randomSlot(), Mailboxes: []mailboxEntry{{ID: NewID(), Label: firstLabel, Tag: randomTestBytes(mailboxTagSize), WrappedDEK: []byte("k")}}}
+	for _, ef := range []encryptedFrame{f3, f1, f2} {
+		savedAt := ef.SavedAt
+		assert.NoError(t, host.database.Create(&ef).Error)
+		assert.NoError(t, host.database.Model(&encryptedFrame{}).Where("id = ?", ef.ID).Update("saved_at", savedAt).Error)
+	}
+
+	peer := newTestnet().Address()
+	req, _ := msgpack.Marshal(mailboxRequest{Labels: labels})
+	host.handleMailboxRequest(peer, req, false)
+
+	offer := host.hostOfferFor(peer)
+	assert.False(t, offer.Incomplete)
+	assert.Equal(t, 3, len(offer.References))
+	assert.Equal(t, f1.ID, offer.References[0].FrameID)
+	assert.Equal(t, f2.ID, offer.References[1].FrameID)
+	assert.Equal(t, f3.ID, offer.References[2].FrameID)
+}
+
+// owner_mailboxes refreshes saved_at when the owner re-requests a label and evicts the least recently requested
+// labels if the table exceeds maximumOwnerMailboxes.
+func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
+	origCap := maximumOwnerMailboxes
+	maximumOwnerMailboxes = 3
+	t.Cleanup(func() { maximumOwnerMailboxes = origCap })
+
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+	host, key := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, host, key)
+	waitForOwnerMailboxes(t, host)
+
+	// Clear any initial rows from claiming so we control the exact 4 labels
+	assert.NoError(t, host.database.Where("1 = 1").Delete(&ownerMailbox{}).Error)
+
+	l1 := randomTestBytes(mailboxLabelSize)
+	l2 := randomTestBytes(mailboxLabelSize)
+	l3 := randomTestBytes(mailboxLabelSize)
+	l4 := randomTestBytes(mailboxLabelSize)
+
+	// Seed l1 (oldest, will be refreshed), l2 (abandoned), l3 (still active)
+	assert.NoError(t, host.database.Create(&ownerMailbox{ID: NewID(), Label: l1, SavedAt: 100}).Error)
+	assert.NoError(t, host.database.Create(&ownerMailbox{ID: NewID(), Label: l2, SavedAt: 200}).Error)
+	assert.NoError(t, host.database.Create(&ownerMailbox{ID: NewID(), Label: l3, SavedAt: 300}).Error)
+
+	// Owner requests l1, l3, and new l4 (dropping l2). l1's saved_at is bumped to now, so l2 is the oldest and evicted.
+	req, _ := msgpack.Marshal(mailboxRequest{Labels: [][]byte{l1, l3, l4}})
+	host.handleMailboxRequest(owner.network.Address(), req, false)
+
+	assert.Equal(t, int64(3), countWhere(t, host, &ownerMailbox{}, "1 = 1"))
+	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l1}), "refreshed label must survive LRU eviction")
+	assert.False(t, host.ownerCanReadAnyLabel([][]byte{l2}), "least recently requested label must be evicted at cap")
+	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l3}))
+	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l4}))
+}

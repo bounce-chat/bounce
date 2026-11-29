@@ -61,6 +61,10 @@ const maximumMailboxesPerCopy = 4096
 // bind limits.
 const maximumMailboxLabelsPerPeer = 16384
 
+// Maximum number of owner_mailboxes rows kept on a host before evicting the least recently requested labels.
+// A var so tests can shrink it.
+var maximumOwnerMailboxes = maximumMailboxLabelsPerPeer
+
 // How many labels go into one query when a peer names more than a handful
 const mailboxLabelQueryBatch = 500
 
@@ -548,6 +552,9 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 	}
 	contactKeyHistory := b.contactPublicECDHKeysByUser()
 	for _, contact := range contacts {
+		if blockedUser(contact.ID) {
+			continue
+		}
 		pubKeys := [][]byte{contact.PublicECDHKey}
 		for _, oldPub := range contactKeyHistory[contact.ID] {
 			if !bytes.Equal(oldPub, contact.PublicECDHKey) {
@@ -923,17 +930,20 @@ func (b *Bounce) peerCanReadLabel(peer string, label []byte) bool {
 }
 
 func (b *Bounce) ownerCanReadAnyLabel(labels [][]byte) bool {
-	if len(labels) == 0 {
-		return false
+	for start := 0; start < len(labels); start += mailboxLabelQueryBatch {
+		batch := labels[start:min(start+mailboxLabelQueryBatch, len(labels))]
+		var count int64
+		err := b.database.Model(&ownerMailbox{}).Where("label IN ?", batch).Count(&count).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error checking owner mailboxes")
+		}
+		if count > 0 {
+			return true
+		}
 	}
-	var count int64
-	err := b.database.Model(&ownerMailbox{}).Where("label IN ?", labels).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error checking owner mailboxes")
-	}
-	return count > 0
+	return false
 }
 
 // A digest of the labels we last sent each encrypted device, so that the request is re-sent whenever the set of
@@ -1021,7 +1031,9 @@ func (b *Bounce) refreshMailboxRequests() {
 }
 
 // registerOwnerMailboxes records the labels a peer has asked for as the owner's, once the peer has proven it is the
-// owner.  The mailbox request and the proof race on a new connection, so this runs after either arrives.
+// owner, refreshing saved_at on existing labels so least-recently-requested labels can be evicted if the table ever
+// exceeds maximumOwnerMailboxes.  The mailbox request and the proof race on a new connection, so this runs after
+// either arrives.
 func (b *Bounce) registerOwnerMailboxes(peer string) {
 	if !b.peerIsOwner(peer) {
 		return
@@ -1035,11 +1047,42 @@ func (b *Bounce) registerOwnerMailboxes(peer string) {
 	for label := range labels {
 		rows = append(rows, ownerMailbox{ID: NewID(), Label: []byte(label), SavedAt: now})
 	}
-	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(rows, mailboxLabelQueryBatch).Error
+	err := b.database.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "label"}},
+		DoUpdates: clause.AssignmentColumns([]string{"saved_at"}),
+	}).CreateInBatches(rows, mailboxLabelQueryBatch).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error saving owner mailboxes")
+		return
+	}
+
+	var count int64
+	if err := b.database.Model(&ownerMailbox{}).Count(&count).Error; err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("error counting owner mailboxes")
+		return
+	}
+	if count > int64(maximumOwnerMailboxes) {
+		excess := int(count - int64(maximumOwnerMailboxes))
+		var staleIDs []ID
+		if err := b.database.Model(&ownerMailbox{}).Order("saved_at asc, rowid asc").Limit(excess).Pluck("id", &staleIDs).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error finding stale owner mailboxes to evict")
+			return
+		}
+		for start := 0; start < len(staleIDs); start += mailboxLabelQueryBatch {
+			batch := staleIDs[start:min(start+mailboxLabelQueryBatch, len(staleIDs))]
+			if err := b.database.Where("id IN ?", batch).Delete(&ownerMailbox{}).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("error evicting stale owner mailboxes")
+				return
+			}
+		}
 	}
 }
 
@@ -1111,27 +1154,53 @@ func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
 		labelList = append(labelList, []byte(label))
 	}
 
-	var ids []ID
-	err := b.database.
-		Model(&encryptedFrame{}).
-		Joins("JOIN mailbox_entries ON mailbox_entries.encrypted_frame_id = encrypted_frames.id").
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id = encrypted_frames.id AND delivery_records.destination = ? AND delivery_records.frame_type = ?", peer, typeEncryptedFrame).
-		Where("mailbox_entries.label IN ? AND delivery_records.id IS NULL", labelList).
-		Group("encrypted_frames.id").
-		Order("encrypted_frames.saved_at asc, encrypted_frames.rowid asc").
-		Limit(maximumReferencesPerOffer+1).
-		Pluck("encrypted_frames.id", &ids).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error building mailbox offer")
+	type offerRow struct {
+		ID      ID
+		SavedAt int64
+		RowID   int64
 	}
-	if len(ids) > maximumReferencesPerOffer {
-		ids = ids[:maximumReferencesPerOffer]
+	seen := map[ID]offerRow{}
+	for start := 0; start < len(labelList); start += mailboxLabelQueryBatch {
+		batch := labelList[start:min(start+mailboxLabelQueryBatch, len(labelList))]
+		var rows []offerRow
+		err := b.database.
+			Model(&encryptedFrame{}).
+			Select("encrypted_frames.id AS id, encrypted_frames.saved_at AS saved_at, encrypted_frames.rowid AS row_id").
+			Joins("JOIN mailbox_entries ON mailbox_entries.encrypted_frame_id = encrypted_frames.id").
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id = encrypted_frames.id AND delivery_records.destination = ? AND delivery_records.frame_type = ?", peer, typeEncryptedFrame).
+			Where("mailbox_entries.label IN ? AND delivery_records.id IS NULL", batch).
+			Group("encrypted_frames.id").
+			Order("encrypted_frames.saved_at asc, encrypted_frames.rowid asc").
+			Limit(maximumReferencesPerOffer + 1).
+			Scan(&rows).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error building mailbox offer")
+		}
+		for _, r := range rows {
+			if _, exists := seen[r.ID]; !exists {
+				seen[r.ID] = r
+			}
+		}
+	}
+
+	ordered := make([]offerRow, 0, len(seen))
+	for _, r := range seen {
+		ordered = append(ordered, r)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].SavedAt != ordered[j].SavedAt {
+			return ordered[i].SavedAt < ordered[j].SavedAt
+		}
+		return ordered[i].RowID < ordered[j].RowID
+	})
+	if len(ordered) > maximumReferencesPerOffer {
+		ordered = ordered[:maximumReferencesPerOffer]
 		offer.Incomplete = true
 	}
-	for _, id := range ids {
-		offer.References = append(offer.References, frameReference{FrameID: id, Type: typeEncryptedFrame})
+	for _, r := range ordered {
+		offer.References = append(offer.References, frameReference{FrameID: r.ID, Type: typeEncryptedFrame})
 	}
 	return offer
 }
