@@ -150,7 +150,7 @@ func TestDeletingStoredCopiesRemovesTheirMailboxEntriesAndDeliveryRecords(t *tes
 	for i := 0; i < 3; i++ {
 		storedCopy(t, ed, peer, encryptedFrame{DeleteAt: 1})
 	}
-	kept := storedCopy(t, ed, peer, encryptedFrame{})
+	kept := storedCopy(t, ed, peer, encryptedFrame{Expires: true})
 	assert.Equal(t, int64(4), rowsIn(t, ed, "mailbox_entries"))
 	assert.Equal(t, int64(4), rowsIn(t, ed, "delivery_records"))
 	assert.NoError(t, deleteEach[encryptedFrame](ed.database, "delete_at != 0 AND delete_at <= ?", 1))

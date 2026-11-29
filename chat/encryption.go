@@ -222,12 +222,13 @@ func (b *Bounce) reKeySecrets(br broadcastable) [][]byte {
 }
 
 // copySettingsFor decides, per frame type, how a copy on an encrypted device behaves beyond its mailboxes: when the
-// host should delete it on its own, whether it expires after encryptedHostRetention, and which slot it occupies (see
-// mailbox.go).  Messages, receipts, confirmations, chunk offers, and message attachment files expire after
-// encryptedHostRetention (matching undeliverableAfter on normal devices), while persistent state frames (contacts,
-// devices, profile/group updates, settings, drafts, and icons) stay indefinitely so a device can catch up after months
-// offline.  Drafts take the slot of their thread so the host keeps only the newest, including an empty one that clears
-// the thread, which stays until the next draft replaces it.  Everything else takes a random slot.
+// host should delete it on its own, whether it is ephemeral history (expiring after encryptedHostRetention and
+// removable by history clears), and which slot it occupies (see mailbox.go).  Messages, read receipts, chunk offers,
+// and message attachment files are ephemeral history, while persistent state frames (contacts, devices, profile/group
+// updates, consensus confirmations, settings, drafts, and icons) stay indefinitely and survive history clears so a
+// device can catch up after months offline.  Drafts take the slot of their thread so the host keeps only the newest,
+// including an empty one that clears the thread, which stays until the next draft replaces it.  Everything else takes
+// a random slot.
 func (b *Bounce) copySettingsFor(br broadcastable) copySettings {
 	settings := copySettings{Slot: randomSlot()}
 	switch br.getType() {
@@ -241,7 +242,7 @@ func (b *Bounce) copySettingsFor(br broadcastable) copySettings {
 		if item, ok := br.(*groupMessage); ok {
 			settings.DeleteAt = item.DeleteAt
 		}
-	case typeConfirmation, typeReadReceipt, typeChunkOffer, typeEncryptedChunkOffer:
+	case typeReadReceipt, typeChunkOffer, typeEncryptedChunkOffer:
 		settings.Expires = true
 	case typeFile:
 		if item, ok := br.(*file); ok && item.Type == fileTypeMessageAttachment {

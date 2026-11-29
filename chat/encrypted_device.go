@@ -397,6 +397,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer string, payload []b
 				"error": err.Error(),
 			}).Fatal("database error creating authorized user")
 		}
+		setupKey = ""
 
 		sig := b.network.Sign(encryptedDeviceBindingHash(b.network.Address(), edmr.UserID))
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{Accepted: true, Signature: sig})
@@ -897,11 +898,12 @@ func (b *Bounce) handleEncryptedClearBefore(peer string, payload []byte, _ bool)
 	}
 
 	// Presenting a label is the proof of being able to read that mailbox, which is the same standing as being
-	// allowed to clear it.  Only mailbox entries for copies saved at or before ecb.Timestamp are removed; a copy is
+	// allowed to clear it.  Only expiring history copies (messages, receipts, attachment metadata) saved at or before
+	// ecb.Timestamp are cleared, matching can_batch_delete on stored chunks so persistent state frames (contacts,
+	// devices, groups, consensus updates/confirmations, profile updates, icons) survive history clears.  A copy is
 	// deleted once none of its mailboxes remain, so newer copies in the same mailbox survive and clearing one
-	// conversation does not wipe a multi-mailbox copy (such as a profile update on the author's own host) from every
-	// other conversation it belongs to.  Labels and frame IDs are taken a batch at a time, so that however many a peer
-	// sends, no one query binds more than the database allows.
+	// conversation does not wipe a multi-mailbox copy from another conversation.  Labels and frame IDs are taken a
+	// batch at a time, so that however many a peer sends, no one query binds more than the database allows.
 	for start := 0; start < len(labels); start += mailboxLabelQueryBatch {
 		batch := labels[start:min(start+mailboxLabelQueryBatch, len(labels))]
 
@@ -909,7 +911,7 @@ func (b *Bounce) handleEncryptedClearBefore(peer string, payload []byte, _ bool)
 		err = b.database.Model(&mailboxEntry{}).
 			Distinct("mailbox_entries.encrypted_frame_id").
 			Joins("JOIN encrypted_frames ON encrypted_frames.id = mailbox_entries.encrypted_frame_id").
-			Where("mailbox_entries.label IN ? AND encrypted_frames.saved_at <= ?", batch, ecb.Timestamp).
+			Where("mailbox_entries.label IN ? AND encrypted_frames.expires = ? AND encrypted_frames.saved_at <= ?", batch, true, ecb.Timestamp).
 			Pluck("mailbox_entries.encrypted_frame_id", &affectedFrameIDs).Error
 		if err != nil {
 			log.WithFields(log.Fields{

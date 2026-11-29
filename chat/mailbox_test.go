@@ -1268,10 +1268,11 @@ func TestAnOfflineUserReceivesAGroupInviteThroughAnEncryptedDevice(t *testing.T)
 	})
 }
 
-// Clearing one conversation on an encrypted device removes only that conversation's mailbox entries.  A multi-mailbox
-// copy (such as our own profile update on our own host) survives in its other mailboxes until every mailbox it belongs
-// to is cleared.
-func TestClearingOneConversationLeavesMultiMailboxGlobalFramesForOtherConversations(t *testing.T) {
+// Clearing a conversation on an encrypted device deletes only ephemeral message/attachment history (Expires == true)
+// in that conversation's mailboxes, leaving persistent state frames (profile updates, group creations/updates,
+// confirmations, icons) intact; and if an expiring copy sits in multiple mailboxes, clearing one mailbox removes only
+// that mailbox's entry while keeping the copy in its other mailboxes.
+func TestClearingHistoryPreservesPersistentStateAndOtherMailboxes(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
@@ -1283,7 +1284,7 @@ func TestClearingOneConversationLeavesMultiMailboxGlobalFramesForOtherConversati
 	claimEncryptedDevice(t, me, host, key)
 	waitForOwnerMailboxes(t, host)
 
-	// Seal a profile update (global frame: in Group G AND in DM(me, carol)) and a DM with Carol onto Me's host
+	// Persistent state frames: profile update (in Group G and DM(me, carol)), group icon file, and confirmation
 	profileUpdate := &updateUser{
 		ID:        NewID(),
 		Target:    me.currentUserID(),
@@ -1292,41 +1293,104 @@ func TestClearingOneConversationLeavesMultiMailboxGlobalFramesForOtherConversati
 		Timestamp: time.Now().Unix(),
 	}
 	efGlobal := sealForHost(t, me, profileUpdate, host)
+	assert.False(t, efGlobal.Expires)
 	assert.Equal(t, 2, len(efGlobal.Mailboxes))
 	efGlobalPayload, _ := msgpack.Marshal(efGlobal)
 	host.handleEncryptedFrame(me.network.Address(), efGlobalPayload, false)
 
+	iconFile := &file{
+		ID:          NewID(),
+		Type:        fileTypeUserImage,
+		Scope:       scopeGlobal,
+		Destination: me.currentUserID(),
+		Author:      me.currentUserID(),
+		Size:        10,
+	}
+	efIcon := sealForHost(t, me, iconFile, host)
+	assert.False(t, efIcon.Expires)
+	efIconPayload, _ := msgpack.Marshal(efIcon)
+	host.handleEncryptedFrame(me.network.Address(), efIconPayload, false)
+
+	conf := &confirmation{
+		ID:            NewID(),
+		Author:        me.currentUserID(),
+		UpdateGroupID: NewID(),
+		Destination:   groupID,
+	}
+	efConf := sealForHost(t, me, conf, host)
+	assert.False(t, efConf.Expires)
+	efConfPayload, _ := msgpack.Marshal(efConf)
+	host.handleEncryptedFrame(me.network.Address(), efConfPayload, false)
+
+	// Ephemeral history frames: DM with Carol, message attachment file in DM with Carol, and a multi-mailbox expiring copy
 	dmWithCarol := signedDM(me, carol.currentUserID(), "just between us")
 	efDM := sealForHost(t, me, dmWithCarol, host)
+	assert.True(t, efDM.Expires)
 	efDMPayload, _ := msgpack.Marshal(efDM)
 	host.handleEncryptedFrame(me.network.Address(), efDMPayload, false)
 
-	// Clear ONLY the DM with Carol up to after both copies were stored
+	attachmentFile := &file{
+		ID:          NewID(),
+		Type:        fileTypeMessageAttachment,
+		Scope:       scopeUser,
+		Destination: xor(me.currentUserID(), carol.currentUserID()),
+		Author:      me.currentUserID(),
+		Size:        10,
+	}
+	efAttachment := sealForHost(t, me, attachmentFile, host)
+	assert.True(t, efAttachment.Expires)
+	efAttachmentPayload, _ := msgpack.Marshal(efAttachment)
+	host.handleEncryptedFrame(me.network.Address(), efAttachmentPayload, false)
+
+	// An expiring copy placed in both Group G and DM(me, carol) to verify per-mailbox entry removal
+	dmSecret, err := me.dmThreadSecret(mustCurrentUser(me).PrivateECDHKey, mustCurrentUser(carol).PublicECDHKey)
+	assert.NoError(t, err)
+	groupKey, ok := me.currentGroupKey(groupID)
+	assert.True(t, ok)
+	efMultiExpiring, err := sealFrame(signedDM(me, carol.currentUserID(), "multi"), [][]byte{dmSecret, groupKey.Key}, copySettings{Expires: true, Slot: randomSlot()})
+	assert.NoError(t, err)
+	efMultiPayload, _ := msgpack.Marshal(efMultiExpiring)
+	host.handleEncryptedFrame(me.network.Address(), efMultiPayload, false)
+
+	// Clear ONLY the DM with Carol up to after all copies were stored
 	clearLabels := me.clearLabelsForThread(xor(me.currentUserID(), carol.currentUserID()))
 	clearFrame := encryptedClearBefore{ID: NewID(), Timestamp: time.Now().Unix() + 10, Labels: clearLabels}
 	host.handleEncryptedClearBefore(carol.network.Address(), clearFrame.getPayload(), false)
 
-	// The DM copy is completely gone, while the profile update copy survives in Group G's mailbox only
+	// Ephemeral DM message and attachment file are gone; persistent state survives completely in all mailboxes
 	assert.Equal(t, int64(0), countWhere(t, host, &encryptedFrame{}, "id = ?", efDM.ID))
+	assert.Equal(t, int64(0), countWhere(t, host, &encryptedFrame{}, "id = ?", efAttachment.ID))
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", efGlobal.ID))
-	assert.Equal(t, int64(1), countWhere(t, host, &mailboxEntry{}, "encrypted_frame_id = ?", efGlobal.ID))
+	assert.Equal(t, int64(2), countWhere(t, host, &mailboxEntry{}, "encrypted_frame_id = ?", efGlobal.ID), "persistent state keeps its entry even in the cleared DM mailbox")
+	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", efIcon.ID))
+	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", efConf.ID))
 
-	// An offline device of Alice (in Group G) catching up is still offered the profile update; Carol (cleared DM) is not
+	// The multi-mailbox expiring copy dropped Carol's DM entry but survives in Group G's mailbox
+	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", efMultiExpiring.ID))
+	assert.Equal(t, int64(1), countWhere(t, host, &mailboxEntry{}, "encrypted_frame_id = ?", efMultiExpiring.ID))
+
+	// Offline Alice (Group G) is offered both the profile update and the multi-mailbox copy;
+	// offline Carol (cleared DM) is STILL offered the persistent profile update, but NOT the cleared DM/expiring copies.
 	aliceReq, _ := msgpack.Marshal(mailboxRequest{Labels: alice.mailboxIndex().labels()})
 	host.handleMailboxRequest("alice-catching-up", aliceReq, false)
 	carolReq, _ := msgpack.Marshal(mailboxRequest{Labels: carol.mailboxIndex().labels()})
 	host.handleMailboxRequest("carol-catching-up", carolReq, false)
 
-	aliceSaw := false
+	aliceRefs := map[ID]bool{}
 	for _, ref := range host.hostOfferFor("alice-catching-up").References {
-		if ref.FrameID == efGlobal.ID {
-			aliceSaw = true
-		}
+		aliceRefs[ref.FrameID] = true
 	}
-	assert.True(t, aliceSaw, "clearing Carol's DM must not remove Me's profile update from Group G's mailbox")
+	assert.True(t, aliceRefs[efGlobal.ID])
+	assert.True(t, aliceRefs[efMultiExpiring.ID])
+
+	carolRefs := map[ID]bool{}
 	for _, ref := range host.hostOfferFor("carol-catching-up").References {
-		assert.NotEqual(t, efGlobal.ID, ref.FrameID, "Carol's cleared DM mailbox must no longer offer the frame")
+		carolRefs[ref.FrameID] = true
 	}
+	assert.True(t, carolRefs[efGlobal.ID], "persistent profile update must still be offered to Carol after DM history clear")
+	assert.False(t, carolRefs[efDM.ID])
+	assert.False(t, carolRefs[efAttachment.ID])
+	assert.False(t, carolRefs[efMultiExpiring.ID], "cleared DM mailbox must no longer offer the multi-mailbox expiring frame")
 }
 
 func TestASealedCopyAckOnlyCountsFromTheHostItWasSealedFor(t *testing.T) {
