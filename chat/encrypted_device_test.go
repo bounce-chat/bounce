@@ -624,21 +624,21 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 	return f, encryptedHash
 }
 
-// encryptedChunkOfferFrom builds the offer author's device passes on when author's encrypted device holds a chunk
+// encryptedChunkOfferFrom builds an offer signed by author's encrypted device (matching how a host signs its own ECO)
 func encryptedChunkOfferFrom(t *testing.T, author *Bounce, encryptedHash string) *encryptedChunkOffer {
 	t.Helper()
+	host := fakeEncryptedDeviceOf(t, author.currentUserID())
 	eco := &encryptedChunkOffer{
 		ID:        NewID(),
 		Hash:      encryptedHash,
-		Location:  fakeEncryptedDeviceOf(t, author.currentUserID()).Address(),
+		Location:  host.Address(),
 		Timestamp: time.Now().Unix(),
 	}
 	var err error
 	eco.OriginalPayload, err = msgpack.Marshal(eco)
 	assert.NoError(t, err)
-	sc := author.createSignedContainer(typeEncryptedChunkOffer, eco.OriginalPayload)
-	eco.Signature = sc.Signature
-	eco.Signer = sc.Signer
+	eco.Signature = host.Sign(signedContainerHash(typeEncryptedChunkOffer, eco.OriginalPayload))
+	eco.Signer = host.Address()
 	return eco
 }
 
@@ -1347,4 +1347,77 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 		}
 		assert.NotEqual(t, typeCatchUp, frameType, "plaintext device must ignore referenceRequest from an encrypted device")
 	}
+}
+
+// handleEncryptedChunkOffer rejects offers whose signer does not match Location; sendEncryptedStorageReferenceOffer
+// batches large label sets across mailboxLabelQueryBatch; and handleEncryptedChunk reuses an existing offer ID for a
+// chunk already stored on the host.
+func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
+	me, alice, _, groupID := createUsersAndGroups(t)
+	_, encryptedHash := fileWithAnUnofferedChunk(t, me, alice, groupID)
+
+	// 1. A forged encryptedChunkOffer signed by Alice but claiming another address as Location must be rejected
+	forged := &encryptedChunkOffer{
+		ID:        NewID(),
+		Hash:      encryptedHash,
+		Location:  fakeEncryptedDeviceOf(t, alice.currentUserID()).Address(),
+		Timestamp: time.Now().Unix(),
+	}
+	var err error
+	forged.OriginalPayload, err = msgpack.Marshal(forged)
+	assert.NoError(t, err)
+	sc := alice.createSignedContainer(typeEncryptedChunkOffer, forged.OriginalPayload)
+	forged.Signature = sc.Signature
+	forged.Signer = sc.Signer
+	handled, _ := me.handleEncryptedChunkOffer(alice.network.Address(), forged.getPayload(), false)
+	assert.True(t, handled == nil, "encrypted chunk offer not signed by its Location must be rejected")
+	assert.Equal(t, int64(0), countWhere(t, me, &encryptedChunkOffer{}, "id = ?", forged.ID))
+
+	// 2. sendEncryptedStorageReferenceOffer batches > mailboxLabelQueryBatch labels and deduplicates ECOs
+	host, _ := newEncryptedDevice(t)
+	totalLabels := mailboxLabelQueryBatch*2 + 25
+	labels := make([][]byte, totalLabels)
+	for i := range labels {
+		labels[i] = randomTestBytes(mailboxLabelSize)
+	}
+	chunkData := []byte("encrypted chunk payload for reuse and batching")
+	chunkHash := hashString(blake3.Sum256(chunkData))
+	peerA := newTestnet().Address()
+	peerB := newTestnet().Address()
+	assert.NoError(t, host.database.Create(&encryptedChunkStorageRequest{
+		ID:       NewID(),
+		Hash:     chunkHash,
+		Source:   peerA,
+		FullPath: host.platform.ConfigDirectory + "/blobs/" + chunkHash,
+		RecipientUsers: []encryptedChunkRecipient{
+			{ID: NewID(), Hash: chunkHash, Label: labels[0]},
+			{ID: NewID(), Hash: chunkHash, Label: labels[totalLabels-1]},
+		},
+	}).Error)
+	host.handleEncryptedChunk(peerA, chunkData, false)
+
+	var firstECO encryptedChunkOffer
+	assert.NoError(t, host.database.Where("hash = ? AND location = ?", chunkHash, host.network.Address()).Take(&firstECO).Error)
+
+	// 3. Second upload of the same chunk hash from peerB reuses the persisted ECO (no orphan ECO ID)
+	assert.NoError(t, host.database.Create(&encryptedChunkStorageRequest{
+		ID:       NewID(),
+		Hash:     chunkHash,
+		Source:   peerB,
+		FullPath: host.platform.ConfigDirectory + "/blobs/" + chunkHash,
+		RecipientUsers: []encryptedChunkRecipient{
+			{ID: NewID(), Hash: chunkHash, Label: labels[totalLabels-1]},
+		},
+	}).Error)
+	host.handleEncryptedChunk(peerB, chunkData, false)
+	var afterECO encryptedChunkOffer
+	assert.NoError(t, host.database.Where("hash = ? AND location = ?", chunkHash, host.network.Address()).Take(&afterECO).Error)
+	assert.Equal(t, firstECO.ID, afterECO.ID)
+
+	// Reader requesting all labels across 3 batches gets the ECO exactly once
+	reader := newTestnet().Address()
+	req, _ := msgpack.Marshal(mailboxRequest{Labels: labels})
+	host.handleMailboxRequest(reader, req, false)
+	esro := host.sendEncryptedStorageReferenceOffer(reader)
+	assert.Equal(t, []ID{firstECO.ID}, esro.ECOs)
 }

@@ -90,6 +90,10 @@ func (eco *encryptedChunkOffer) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleEncryptedChunkOffer(peer string, payload []byte, _ bool) (broadcastable, bool) {
+	if b.peerIsBlocked(peer) {
+		return nil, false
+	}
+
 	encryptedChunkOfferMutex.Lock()
 	defer encryptedChunkOfferMutex.Unlock()
 
@@ -111,6 +115,16 @@ func (b *Bounce) handleEncryptedChunkOffer(peer string, payload []byte, _ bool) 
 	eco.OriginalPayload = sc.Payload
 	eco.Signature = sc.Signature
 	eco.Signer = sc.Signer
+
+	// Only the encrypted device named as Location may sign an offer claiming it holds the chunk
+	if eco.Signer != eco.Location {
+		log.WithFields(log.Fields{
+			"signer":   eco.Signer,
+			"location": eco.Location,
+			"peer":     peer,
+		}).Warn("ignoring encrypted chunk offer not signed by its location")
+		return nil, false
+	}
 
 	// An offer that is returned is acked by whoever called this handler, who also records that the peer holds it, so
 	// it is not acked here as well
@@ -292,22 +306,28 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(address string) encryptedSto
 		labelList = append(labelList, []byte(label))
 	}
 
-	var ecos []encryptedChunkOffer
-	err := b.database.Distinct("encrypted_chunk_offers.id").
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_chunk_offers.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeEncryptedChunkOffer).
-		Joins("LEFT JOIN encrypted_chunk_recipients ON encrypted_chunk_recipients.hash == encrypted_chunk_offers.hash AND encrypted_chunk_recipients.label IN ?", labelList).
-		Where("delivery_records.id IS NULL AND encrypted_chunk_recipients.id IS NOT NULL").
-		Find(&ecos).
-		Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error looking up encrypted chunk offers to reference")
-		return esro
-	}
-
-	for _, eco := range ecos {
-		esro.ECOs = append(esro.ECOs, eco.ID)
+	seen := map[ID]bool{}
+	for start := 0; start < len(labelList); start += mailboxLabelQueryBatch {
+		batch := labelList[start:min(start+mailboxLabelQueryBatch, len(labelList))]
+		var ecos []encryptedChunkOffer
+		err := b.database.Distinct("encrypted_chunk_offers.id").
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_chunk_offers.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeEncryptedChunkOffer).
+			Joins("LEFT JOIN encrypted_chunk_recipients ON encrypted_chunk_recipients.hash == encrypted_chunk_offers.hash AND encrypted_chunk_recipients.label IN ?", batch).
+			Where("delivery_records.id IS NULL AND encrypted_chunk_recipients.id IS NOT NULL").
+			Find(&ecos).
+			Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("database error looking up encrypted chunk offers to reference")
+			return esro
+		}
+		for _, eco := range ecos {
+			if !seen[eco.ID] {
+				seen[eco.ID] = true
+				esro.ECOs = append(esro.ECOs, eco.ID)
+			}
+		}
 	}
 
 	b.sendDirect(address, esro)
@@ -316,6 +336,10 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(address string) encryptedSto
 }
 
 func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+	if b.peerIsBlocked(peer) {
+		return nil, false
+	}
+
 	var esro encryptedStorageReferenceOffer
 	err := msgpack.Unmarshal(payload, &esro)
 	if err != nil {
@@ -342,24 +366,16 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 	}
 
 	// Find any chunks that the owner of the ED should have, and ask the ED to request them from us if it doesn't have them
-	var ownerUser user
-	err = b.database.Where("encrypted_devices LIKE ?", "%"+peer+"%").Take(&ownerUser).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"address": peer,
-			}).Warn("could not determine owner of encrypted device that sent encrypted storage reference offer")
-			go b.sendDirect(peer, esrr)
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up user")
-		}
+	ownerID := b.encryptedDeviceOwner(peer)
+	if ownerID == NilID || blockedUser(ownerID) {
+		log.WithFields(log.Fields{
+			"address": peer,
+		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
+		return nil, false
 	}
 
 	// Find all files that this user can have access to
-	filesThisDeviceCanHave := b.getFilesUserCanHaveViaEncryptedDevice(ownerUser.ID)
+	filesThisDeviceCanHave := b.getFilesUserCanHaveViaEncryptedDevice(ownerID)
 	for _, fileID := range filesThisDeviceCanHave {
 		// For each encrypted hash in this file, check if this encrypted device has already offered it
 		var f file
@@ -380,7 +396,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 				}).Warn("cannot derive mailboxes for file, not requesting encrypted storage")
 				continue
 			}
-			labels := mailboxLabels(b.secretsForOwner(secrets, ownerUser.ID))
+			labels := mailboxLabels(b.secretsForOwner(secrets, ownerID))
 			if len(labels) == 0 {
 				continue
 			}

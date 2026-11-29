@@ -1803,28 +1803,35 @@ func (b *Bounce) handleEncryptedChunk(peer string, payload []byte, catchUp bool)
 		}).Error("database error updating encrypted chunk storage requests")
 	}
 
-	// Distribute an encrypted chunk offer to online devices that should have it
-	eco := &encryptedChunkOffer{
-		ID:        NewID(),
-		Hash:      hash,
-		Location:  b.network.Address(),
-		Timestamp: time.Now().Unix(),
-	}
-	eco.OriginalPayload, err = msgpack.Marshal(eco)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling encrypted chunk offer")
-	}
-	sc := b.createSignedContainer(typeEncryptedChunkOffer, eco.OriginalPayload)
-	eco.Signature = sc.Signature
-	eco.Signer = sc.Signer
+	// Reuse the existing encrypted chunk offer for this (hash, location) if already stored so connected peers always
+	// receive and ack the ID persisted in our database.
+	var eco *encryptedChunkOffer
+	var existingECO encryptedChunkOffer
+	if err = b.database.Where("hash = ? AND location = ?", hash, b.network.Address()).Take(&existingECO).Error; err == nil {
+		eco = &existingECO
+	} else {
+		eco = &encryptedChunkOffer{
+			ID:        NewID(),
+			Hash:      hash,
+			Location:  b.network.Address(),
+			Timestamp: time.Now().Unix(),
+		}
+		eco.OriginalPayload, err = msgpack.Marshal(eco)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error marshalling encrypted chunk offer")
+		}
+		sc := b.createSignedContainer(typeEncryptedChunkOffer, eco.OriginalPayload)
+		eco.Signature = sc.Signature
+		eco.Signer = sc.Signer
 
-	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(eco).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error creating encrypted chunk offer")
+		err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(eco).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("database error creating encrypted chunk offer")
+		}
 	}
 	var srs []encryptedChunkStorageRequest
 	err = b.database.Preload(clause.Associations).Where("hash = ?", hash).Find(&srs).Error
