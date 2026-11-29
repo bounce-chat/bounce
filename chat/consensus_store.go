@@ -70,7 +70,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -137,7 +137,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
 	var ugs []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -189,10 +189,14 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	// Apply the group state to the database and UI, marking updates in the database as applied or not where needed
 	followUp := consensusWriteFollowUp{}
 	err = b.setRollbacksApplicationsAndGroupState(groupID, stack, ugs, &followUp)
-	b.consensusStore.Unlock()
 	if err != nil {
+		b.consensusStore.Unlock()
 		return err
 	}
+
+	// Derive the group's keys from the canonical history, which the lock keeps still while they are read from it
+	b.updateGroupKeys(groupID, stack)
+	b.consensusStore.Unlock()
 
 	// Apply carried device revocations outside the consensus lock (updateDeviceState can reload consensus) and
 	// before requesting connections so newly learned revoked devices are never dialed.
@@ -1148,9 +1152,6 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	for _, invitedID := range gs.invites {
 		if !b.isInvited(g.ID, invitedID) {
 			b.addGroupInvite(g.ID, invitedID)
-
-			// Add this user as a recipient for the group creation and updates for any encrypted devices
-			go b.addInvitedUserAsEncryptedRecipient(invitedID, g.ID)
 		}
 
 		var u user
@@ -1870,26 +1871,6 @@ func (b *Bounce) cleanupRolledBackInvite(groupID ID) {
 			"group_id": groupID,
 		}).Fatal("database error looking up group")
 	}
-}
-
-func (b *Bounce) addInvitedUserAsEncryptedRecipient(userID, groupID ID) {
-	for _, address := range b.encryptedDevicesInGroup(groupID) {
-		err := b.database.Create(&appendRecipient{
-			ID:        NewID(),
-			GroupID:   groupID,
-			UserID:    userID,
-			Timestamp: time.Now().Unix(),
-			Address:   address,
-		}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error saving new appendRecipient")
-			return
-		}
-	}
-
-	b.addRecipientsIfNeeded()
 }
 
 func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []string {

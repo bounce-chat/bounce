@@ -20,6 +20,11 @@ type groupCreation struct {
 	Timestamp int64
 	SavedAt   int64  `msgpack:"-"`
 	Data      []byte `gorm:"not null"` // Original group structure, msgpacked
+
+	// The secret that establishes the group's first key, wrapped for the creator (see group_key.go)
+	KeyEphemeralKey []byte
+	KeyWraps        []groupKeyWrap `gorm:"serializer:json"`
+	KeySecretHash   []byte
 }
 
 func (gc *groupCreation) getNonce() nonce {
@@ -27,16 +32,19 @@ func (gc *groupCreation) getNonce() nonce {
 }
 
 func (gc *groupCreation) generateID() ID {
-	return newContentHasher(typeGroupCreation, gc.Nonce).
+	hasher := newContentHasher(typeGroupCreation, gc.Nonce).
 		int64(gc.Timestamp).
 		bytes(gc.Data).
-		bytes([]byte(gc.Signer)).
-		generate()
+		bytes([]byte(gc.Signer))
+	return hashGroupKeyMaterial(hasher, gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash).generate()
 }
 
 func (gc *groupCreation) BeforeCreate(tx *gorm.DB) error {
 	if gc.Signer == "" || !idMatchesContent(gc) {
 		return errors.New("group creation ID is not generated from its content")
+	}
+	if err := validGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash); err != nil {
+		return err
 	}
 	gc.SavedAt = time.Now().Unix()
 	return nil
@@ -178,6 +186,22 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 
+	// The creation wraps the group's first secret for its creator, who is the only member, and for nobody else
+	if err := validGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash); err != nil || len(gc.KeyWraps) > 1 {
+		log.WithFields(log.Fields{
+			"peer":     peer,
+			"group_id": g.ID,
+		}).Warn("rejecting group creation with invalid key material")
+		return nil, false
+	}
+	if len(gc.KeyWraps) == 1 && gc.KeyWraps[0].UserID != g.CreatedBy {
+		log.WithFields(log.Fields{
+			"peer":     peer,
+			"group_id": g.ID,
+		}).Warn("rejecting group creation whose key is wrapped for someone other than its creator")
+		return nil, false
+	}
+
 	// Make sure this group has one user, who is also the admin and creator
 	if len(g.Users) != 1 {
 		log.Warn("ignoring group creation that contains more than one user")
@@ -237,10 +261,16 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 	}
 
 	// Do not accept a newly arriving group creation signed by an already-revoked device unless an
-	// unrevoked, non-blocked known peer is sharing an existing group with us.
+	// unrevoked, non-blocked known peer (or known encrypted device of an unblocked user) is sharing an existing group with us.
 	if signerDev, ok := b.getDeviceFromAddress(gc.Signer); ok && signerDev.RevokedAt != 0 {
 		peerDev, peerKnown := b.getDeviceFromAddress(peer)
-		if !peerKnown || peerDev.RevokedAt != 0 || blockedUser(peerDev.UserID) {
+		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID)
+		if !peerAllowed {
+			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
+				peerAllowed = true
+			}
+		}
+		if !peerAllowed {
 			log.WithFields(log.Fields{
 				"id":             gc.ID,
 				"signing_device": gc.Signer,
