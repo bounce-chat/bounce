@@ -202,14 +202,38 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 	}
 
 	for _, g := range activeGroups {
-		// Prune the pool of closed connections
+		// Prune the pool of closed connections and record which devices are already in it
 		b.devicePool.poolMutex.Lock()
 		b.prunePool(poolTypeGroup, g.ID)
+		existingPool := b.devicePool.groupPools[g.ID]
+		inPool := make(map[*remoteDevice]bool, len(existingPool))
+		for _, rd := range existingPool {
+			inPool[rd] = true
+		}
+		needed := desiredConnections - len(existingPool)
 		b.devicePool.poolMutex.Unlock()
 
-		// Collect all the devices associated with this group that are not on dial cooldown
+		if needed <= 0 {
+			continue
+		}
+
+		// Collect all regular and encrypted devices associated with this group equally
 		groupAddresses := []string{}
-		groupEncryptedDevices := map[string]bool{}
+		seen := map[string]bool{}
+		addCandidate := func(addr string) {
+			if addr == "" || addr == b.network.Address() || seen[addr] {
+				return
+			}
+			rd := b.getRemoteDevice(addr)
+			if inPool[rd] {
+				return
+			}
+			if rd.connectedSockets() == 0 && b.shouldCooldownDial(addr) {
+				return
+			}
+			seen[addr] = true
+			groupAddresses = append(groupAddresses, addr)
+		}
 		for _, u := range g.Users {
 			if u.Blocked {
 				log.WithFields(log.Fields{
@@ -222,23 +246,17 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 				if b.devicePool.isRevoked(dev.Address) {
 					continue
 				}
-				if !b.shouldCooldownDial(dev.Address) && dev.Address != b.network.Address() {
-					groupAddresses = append(groupAddresses, dev.Address)
-				}
+				addCandidate(dev.Address)
 			}
-
 			if len(u.EncryptedDevices) > 0 {
 				for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-					groupEncryptedDevices[addr] = true
+					addCandidate(addr)
 				}
 			}
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		b.devicePool.poolMutex.Lock()
-		addressesToDial := chooseN(groupAddresses, desiredConnections-len(b.devicePool.groupPools[g.ID]))
-		anyOnline := len(b.devicePool.groupPools[g.ID]) > 0
-		b.devicePool.poolMutex.Unlock()
+		addressesToDial := chooseN(groupAddresses, needed)
 
 		// Attempt to dial them
 		for _, address := range addressesToDial {
@@ -246,20 +264,8 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 			if rd.connectedSockets() > 0 {
 				// If we're already connected to this device, we can just associate the existing connection with this group
 				b.insertRemoteDeviceIntoPool(address, poolTypeGroup, g.ID)
-				anyOnline = true
 			} else {
 				// If we have no connections to this device, try to dial it and associate the connection with the group
-				go b.tryDialingAndAssociateWithGroup(address, g.ID)
-			}
-		}
-
-		if !anyOnline {
-			encryptedAddressList := []string{}
-			for addr, _ := range groupEncryptedDevices {
-				encryptedAddressList = append(encryptedAddressList, addr)
-			}
-			encryptedAddressesToDial := chooseN(encryptedAddressList, desiredConnections)
-			for _, address := range encryptedAddressesToDial {
 				go b.tryDialingAndAssociateWithGroup(address, g.ID)
 			}
 		}
@@ -281,46 +287,44 @@ func (b *Bounce) connectToUsers(desiredConnections int) {
 		// Prune the pool of closed connections
 		b.devicePool.poolMutex.Lock()
 		b.prunePool(poolTypeUser, u.ID)
+		needed := desiredConnections - len(b.devicePool.userPools[u.ID])
 		b.devicePool.poolMutex.Unlock()
 
-		// Collect all the devices associated with this user that are not on dial cooldown
+		if needed <= 0 {
+			continue
+		}
+
+		// Collect all regular and encrypted devices associated with this user that are not connected or on dial cooldown
 		unconnectedUserAddresses := []string{}
+		seen := map[string]bool{}
+		addCandidate := func(addr string) {
+			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+				return
+			}
+			if b.getRemoteDevice(addr).connectedSockets() > 0 {
+				return
+			}
+			seen[addr] = true
+			unconnectedUserAddresses = append(unconnectedUserAddresses, addr)
+		}
 		for _, dev := range u.Devices {
 			if b.devicePool.isRevoked(dev.Address) {
 				continue
 			}
-			if !b.shouldCooldownDial(dev.Address) && dev.Address != b.network.Address() {
-				rd := b.getRemoteDevice(dev.Address)
-				if rd.connectedSockets() == 0 {
-					unconnectedUserAddresses = append(unconnectedUserAddresses, dev.Address)
-				}
+			addCandidate(dev.Address)
+		}
+		if len(u.EncryptedDevices) > 0 {
+			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
+				addCandidate(addr)
 			}
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		b.devicePool.poolMutex.Lock()
-		addressesToDial := chooseN(unconnectedUserAddresses, desiredConnections-len(b.devicePool.userPools[u.ID]))
-		anyOnline := len(b.devicePool.userPools[u.ID]) > 0
-		b.devicePool.poolMutex.Unlock()
+		addressesToDial := chooseN(unconnectedUserAddresses, needed)
 
 		// Attempt to dial them
 		for _, address := range addressesToDial {
 			go b.tryDialing(address)
-		}
-
-		// Try to dial some encrypted devices if nothing of this user's is online, skipping any we already hold a
-		// connection to or dialled recently, as with their regular devices above
-		if !anyOnline && len(u.EncryptedDevices) > 0 {
-			unconnectedEncryptedAddresses := []string{}
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				if !b.shouldCooldownDial(addr) && b.getRemoteDevice(addr).connectedSockets() == 0 {
-					unconnectedEncryptedAddresses = append(unconnectedEncryptedAddresses, addr)
-				}
-			}
-			encryptedAddressesToDial := chooseN(unconnectedEncryptedAddresses, desiredConnections)
-			for _, address := range encryptedAddressesToDial {
-				go b.tryDialing(address)
-			}
 		}
 	}
 
@@ -523,14 +527,25 @@ func (b *Bounce) UserConnectionDesired(id ID) {
 	connectedCount := len(b.devicePool.userPools[u.ID])
 	b.devicePool.poolMutex.Unlock()
 	if connectedCount == 0 {
-		// Collect all the devices associated with this user that are not on dial cooldown
+		// Collect all regular and encrypted devices associated with this user that are not on dial cooldown
 		userAddresses := []string{}
+		seen := map[string]bool{}
+		addCandidate := func(addr string) {
+			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+				return
+			}
+			seen[addr] = true
+			userAddresses = append(userAddresses, addr)
+		}
 		for _, dev := range u.Devices {
 			if b.devicePool.isRevoked(dev.Address) {
 				continue
 			}
-			if !b.shouldCooldownDial(dev.Address) {
-				userAddresses = append(userAddresses, dev.Address)
+			addCandidate(dev.Address)
+		}
+		if len(u.EncryptedDevices) > 0 {
+			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
+				addCandidate(addr)
 			}
 		}
 
@@ -540,15 +555,6 @@ func (b *Bounce) UserConnectionDesired(id ID) {
 		// Attempt to dial them
 		for _, address := range addressesToDial {
 			go b.tryDialing(address)
-		}
-
-		// Attempt to dial their encrypted devices
-		if len(u.EncryptedDevices) > 0 {
-			encryptedDevices := strings.Split(u.EncryptedDevices, ",")
-			encryptedDevicesToDial := chooseN(encryptedDevices, startupDialsPerThread)
-			for _, addr := range encryptedDevicesToDial {
-				go b.tryDialing(addr)
-			}
 		}
 	}
 }
@@ -580,9 +586,16 @@ func (b *Bounce) GroupConnectionDesired(id ID) {
 	connectedCount := len(b.devicePool.groupPools[g.ID])
 	b.devicePool.poolMutex.Unlock()
 	if connectedCount == 0 {
-		// Collect all the devices associated with this group that are not on dial cooldown
+		// Collect all regular and encrypted devices associated with this group that are not on dial cooldown
 		groupAddresses := []string{}
-		groupEncryptedDevices := map[string]bool{}
+		seen := map[string]bool{}
+		addCandidate := func(addr string) {
+			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+				return
+			}
+			seen[addr] = true
+			groupAddresses = append(groupAddresses, addr)
+		}
 		for _, u := range g.Users {
 			// A blocked user's devices are never dialled, their encrypted ones included
 			if u.Blocked {
@@ -596,14 +609,11 @@ func (b *Bounce) GroupConnectionDesired(id ID) {
 				if b.devicePool.isRevoked(dev.Address) {
 					continue
 				}
-				if !b.shouldCooldownDial(dev.Address) && dev.Address != b.network.Address() {
-					groupAddresses = append(groupAddresses, dev.Address)
-				}
+				addCandidate(dev.Address)
 			}
-
 			if len(u.EncryptedDevices) > 0 {
 				for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-					groupEncryptedDevices[addr] = true
+					addCandidate(addr)
 				}
 			}
 		}
@@ -614,16 +624,6 @@ func (b *Bounce) GroupConnectionDesired(id ID) {
 		// Attempt to dial them
 		for _, address := range addressesToDial {
 			go b.tryDialingAndAssociateWithGroup(address, id)
-		}
-
-		// Attempt to dial encrypted devices that are part of this group
-		encryptedAddressList := []string{}
-		for addr, _ := range groupEncryptedDevices {
-			encryptedAddressList = append(encryptedAddressList, addr)
-		}
-		encryptedAddressesToDial := chooseN(encryptedAddressList, startupDialsPerThread)
-		for _, address := range encryptedAddressesToDial {
-			go b.tryDialingAndAssociateWithGroup(address, g.ID)
 		}
 	}
 }

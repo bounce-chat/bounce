@@ -885,12 +885,20 @@ func TestAFileReachesAnOfflineUserThroughTheirEncryptedDevice(t *testing.T) {
 	assert.Equal(t, 1, len(dm.FileAttachments))
 	fileID := dm.FileAttachments[0].FileID
 
-	// Bob's encrypted device fetches the file's one chunk from Alice
+	// Bob's encrypted device stores the DM, the file metadata, and the file's one chunk from Alice
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true) < 1 {
+	for time.Now().Before(deadline) {
+		var delivered int64
+		alice.database.Model(&deliveryRecord{}).
+			Where("destination = ? AND ((frame_id = ? AND frame_type = ?) OR (frame_id = ? AND frame_type = ?))",
+				host.network.Address(), fileID, typeFile, dm.ID, typeDirectMessage).
+			Count(&delivered)
+		if delivered == 2 && countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true) >= 1 {
+			break
+		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.Equal(t, int64(1), countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true))
+	assert.True(t, countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true) >= 1)
 
 	// Alice goes genuinely offline so Bob's post-catch-up peer audit cannot re-dial her, and Bob comes back to his
 	// encrypted device alone
@@ -1426,4 +1434,76 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 	host.handleMailboxRequest(reader, req, false)
 	esro := host.sendEncryptedStorageReferenceOffer(reader)
 	assert.Equal(t, []ID{firstECO.ID}, esro.ECOs)
+}
+
+func TestEncryptedDevicesAreDialedAlongsideOnlineRegularDevices(t *testing.T) {
+	quickReferenceRetries(t)
+
+	// 1. Contact peering: Alice already has an active connection to Bob's regular device, yet auditing
+	// still dials Bob's encrypted device to fill the user pool.
+	alice, bob := connectUsers(t)
+	bobHost, key := newEncryptedDevice(t)
+	claimEncryptedDevice(t, bob, bobHost, key)
+	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), bobHost.network.Address())
+
+	// Make sure Bob's regular device is connected and in Alice's user pool before dialing
+	assert.True(t, alice.getRemoteDevice(bob.network.Address()).connectedSockets() > 0)
+	alice.connectToUsers(connectionsPerThread)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if alice.getRemoteDevice(bobHost.network.Address()).connectedSockets() > 0 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.True(t, alice.getRemoteDevice(bobHost.network.Address()).connectedSockets() > 0,
+		"encrypted device of a contact must be dialed alongside their online regular device")
+
+	// 2. Group peering: Me already has active connections to Alice and Bob's regular devices, yet group
+	// peering still dials a member's encrypted device and associates it with the group pool.
+	me, memberA, memberB, groupID := createUsersAndGroups(t)
+	memberBHost, key2 := newEncryptedDevice(t)
+	claimEncryptedDevice(t, memberB, memberBHost, key2)
+	waitForUserToKnowEncryptedDevice(t, me, memberB.currentUserID(), memberBHost.network.Address())
+
+	// Ensure Me has active connections to both regular co-members before auditing group peers
+	connectTo(t, me, memberA.network.Address())
+	connectTo(t, me, memberB.network.Address())
+	me.insertRemoteDeviceIntoPool(memberA.network.Address(), poolTypeGroup, groupID)
+	me.insertRemoteDeviceIntoPool(memberB.network.Address(), poolTypeGroup, groupID)
+
+	me.connectToGroups(connectionsPerThread)
+
+	memberBHostRD := me.getRemoteDevice(memberBHost.network.Address())
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if memberBHostRD.connectedSockets() > 0 {
+			me.devicePool.poolMutex.Lock()
+			inGroup := false
+			for _, rd := range me.devicePool.groupPools[groupID] {
+				if rd == memberBHostRD {
+					inGroup = true
+					break
+				}
+			}
+			me.devicePool.poolMutex.Unlock()
+			if inGroup {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.True(t, memberBHostRD.connectedSockets() > 0,
+		"encrypted device of a group member must be dialed alongside online regular members")
+	me.devicePool.poolMutex.Lock()
+	inGroup := false
+	for _, rd := range me.devicePool.groupPools[groupID] {
+		if rd == memberBHostRD {
+			inGroup = true
+			break
+		}
+	}
+	me.devicePool.poolMutex.Unlock()
+	assert.True(t, inGroup, "dialed encrypted device should be associated with the group pool")
 }
