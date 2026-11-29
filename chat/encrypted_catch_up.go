@@ -368,7 +368,7 @@ frames:
 				log.WithFields(log.Fields{
 					"id":   br.getID(),
 					"type": br.getType(),
-				}).Warn("excluding broadcastable from catch up that could not be encrypted")
+				}).Debug("excluding broadcastable from catch up that could not be encrypted")
 				continue
 			}
 

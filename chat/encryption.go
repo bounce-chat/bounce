@@ -155,22 +155,37 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 	if reKey {
 		owner := b.encryptedDeviceOwner(addr)
 		if owner != b.currentUserID() {
+			log.WithFields(log.Fields{
+				"id":   br.getID(),
+				"type": br.getType(),
+				"host": addr,
+			}).Debug("skipping re-key frame for encrypted device owned by another user")
 			return nil
 		}
 		secrets = b.reKeySecrets(br)
 		if len(secrets) == 0 {
 			// None of our other devices still needs it
+			log.WithFields(log.Fields{
+				"id":   br.getID(),
+				"type": br.getType(),
+				"host": addr,
+			}).Debug("skipping re-key frame because no other device needs it")
 			return nil
 		}
 	} else {
 		secrets, err = b.hostSecretsFor(br, addr)
 		if err != nil {
-			log.WithFields(log.Fields{
+			entry := log.WithFields(log.Fields{
 				"id":    br.getID(),
 				"type":  br.getType(),
 				"host":  addr,
 				"error": err.Error(),
-			}).Debug("not sealing frame for encrypted device")
+			})
+			if errors.Is(err, errNothingToSealTo) {
+				entry.Debug("not sealing frame for encrypted device")
+			} else {
+				entry.Warn("could not seal frame for encrypted device")
+			}
 			return nil
 		}
 	}
@@ -346,6 +361,18 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 		}
 	} else {
 		userMap := map[ID]user{}
+
+		// Include the frame's author so their own global frames (such as updateUser and device records) can be
+		// sealed into the DM mailbox we share with them when relaying to their encrypted devices even if we
+		// share no groups.
+		var author user
+		if err := b.database.Preload(clause.Associations).First(&author, "id = ?", userID).Error; err == nil {
+			userMap[author.ID] = author
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error looking up author during overlap scope calculation")
+		}
 
 		// Find all the groups this user is in
 		var groups []group
