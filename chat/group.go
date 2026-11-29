@@ -107,6 +107,10 @@ func (g *group) AfterDelete(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
+	err = tx.Where("group_id = ?", g.ID).Delete(&groupKey{}).Error
+	if err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -197,7 +201,7 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 		imagesString = icon.ID.String()
 	}
 
-	creationTime := time.Now().Unix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := nowUnix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,
@@ -220,13 +224,18 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 		}).Fatal("cannot msgpack marshal group")
 	}
 
-	// The group creation's ID is generated from the marshalled group, which has no ID yet, and the creation time.
-	// That is the group's ID too, so the original state of a group cannot be modified during replication.
+	// The group creation's ID is generated from the marshalled group, which has no ID yet, the creation time, and
+	// the secret that establishes the group's first key.  That is the group's ID too, so the original state of a
+	// group cannot be modified during replication.
 	gc := groupCreation{
 		SignedFrame: SignedFrame{Signer: b.network.Address()},
 		Nonce:       newNonce(),
 		Timestamp:   creationTime,
 		Data:        groupData,
+	}
+	err = b.attachInitialGroupKey(&gc, profile)
+	if err != nil {
+		return errors.New("error creating group key: " + err.Error())
 	}
 	gc.ID = gc.generateID()
 	g.ID = gc.ID
@@ -266,6 +275,8 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 	}
 
 	b.reloadGroupConsensus(g.ID)
+	b.deriveGroupKeys(g.ID)
+	go b.refreshMailboxRequests()
 
 	uiGroup := Group{
 		ID:                     g.ID,

@@ -23,15 +23,16 @@ var referenceStateRefused = 2 // the peer served it and we would not take it; do
 
 // TODO: might make sense to dynamically retry depending on size of offer
 // How long to wait for an ack before re-sending a reference offer or request, or treating a request as failed.
-// Atomic because tests shorten it while engine goroutines started by earlier tests are still reading it.
-var referenceRetrySeconds = func() *atomic.Int64 {
-	seconds := &atomic.Int64{}
-	seconds.Store(30)
-	return seconds
+// Stored in milliseconds and atomic because tests shorten it while engine goroutines started by earlier tests
+// are still reading it.
+var referenceRetryMillis = func() *atomic.Int64 {
+	millis := &atomic.Int64{}
+	millis.Store(30_000)
+	return millis
 }()
 
 func referenceRetryInterval() time.Duration {
-	return time.Duration(referenceRetrySeconds.Load()) * time.Second
+	return time.Duration(referenceRetryMillis.Load()) * time.Millisecond
 }
 
 type frameReference struct {
@@ -112,9 +113,9 @@ func (b *Bounce) keepReferenceDatabasePruned() {
 // expireUnknownReferences removes references from unknown peers that have either gone unserved across repeated
 // request attempts or lived past unknownReferenceLifetime, even if the peer keeps its socket alive.
 func (b *Bounce) expireUnknownReferences() {
-	now := time.Now().Unix()
-	retryCutoff := now - referenceRetrySeconds.Load()
-	ageCutoff := now - int64(unknownReferenceLifetime.Seconds())
+	nowMs := time.Now().UnixMilli()
+	retryCutoff := nowMs - referenceRetryMillis.Load()
+	ageCutoff := time.Now().Unix() - int64(unknownReferenceLifetime.Seconds())
 	err := b.referenceDatabase.Where(
 		"known_peer = ? AND ((state = ? AND attempts >= ? AND last_action < ?) OR created_at < ?)",
 		false,
@@ -173,7 +174,7 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 		"peer": peer,
 		"len":  len(ro),
 	}).Debug("reference engine learning about a reference offer")
-	now := time.Now().Unix()
+	now := time.Now().UnixMilli()
 	peerKnown := b.isKnownReferencePeer(peer)
 
 	b.expireUnknownReferences()
@@ -245,7 +246,8 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 	b.background(func() {
 		// If the request we generated from this offer fails, check after the expiration to see if any other
 		// devices have offered the same references or if we should try this peer again
-		if !b.sleepOrDone(referenceRetryInterval() + time.Second) {
+		retry := referenceRetryInterval()
+		if !b.sleepOrDone(retry + min(retry, time.Second)) {
 			return
 		}
 		referenceRequestMutex.Lock()
@@ -319,12 +321,25 @@ func (b *Bounce) requestOutstandingReferencesFrom(peer string) {
 		Where("peer = ? AND state != ?", peer, referenceStateRefused).
 		Updates(map[string]interface{}{
 			"state":       referenceStateRequested,
-			"last_action": time.Now().Unix(),
+			"last_action": time.Now().UnixMilli(),
 		}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error updating frame references after requesting the next stage")
+	}
+}
+
+// forgetReferencesFrom drops everything a peer has offered us
+func (b *Bounce) forgetReferencesFrom(peer string) {
+	referenceRequestMutex.Lock()
+	defer referenceRequestMutex.Unlock()
+
+	err := b.referenceDatabase.Where("peer = ?", peer).Delete(&frameReference{}).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error forgetting the frame references of a peer")
 	}
 }
 
@@ -348,7 +363,7 @@ func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) {
 		Where("frame_id = ? AND type = ? AND peer = ?", frameID, frameType, peer).
 		Updates(map[string]interface{}{
 			"state":       referenceStateRefused,
-			"last_action": time.Now().Unix(),
+			"last_action": time.Now().UnixMilli(),
 		}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -366,7 +381,7 @@ func (b *Bounce) retryRefusedKnownReferences() {
 		Where("known_peer = ? AND state = ?", true, referenceStateRefused).
 		Updates(map[string]interface{}{
 			"state":       referenceStateOffered,
-			"last_action": time.Now().Unix(),
+			"last_action": time.Now().UnixMilli(),
 		})
 	if res.Error != nil {
 		referenceRequestMutex.Unlock()
@@ -386,8 +401,8 @@ func (b *Bounce) makeReferenceRequests() {
 	// Make sure we aren't handling a catch up while checking what we still need to request
 	catchUpMutex.Lock()
 
-	now := time.Now().Unix()
-	retryCutoff := now - referenceRetrySeconds.Load()
+	now := time.Now().UnixMilli()
+	retryCutoff := now - referenceRetryMillis.Load()
 
 	// Get a unique list of all the frames we need to learn about and a device we can get them from.  This includes all frames that have been offered to
 	// us that we haven't requested yet (skipping peers that already have an active request in flight so catch-ups from the same peer do not race or

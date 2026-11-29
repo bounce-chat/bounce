@@ -387,7 +387,7 @@ func (b *Bounce) SetNewGroupRetention(value int64) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetDefaultGroupRetention,
 		Data:      payload,
 	})
@@ -403,7 +403,7 @@ func (b *Bounce) SetReadReceiptsByDefault(value bool) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetDefaultReadReceipts,
 		Data:      payload,
 	})
@@ -419,7 +419,7 @@ func (b *Bounce) SetTypingIndicatorsByDefault(value bool) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetDefaultTypingIndicators,
 		Data:      payload,
 	})
@@ -435,7 +435,7 @@ func (b *Bounce) SetNewGroupRestrictUserManagement(value bool) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetNewGroupRestrictUserManagement,
 		Data:      payload,
 	})
@@ -451,7 +451,7 @@ func (b *Bounce) SetNewGroupRestrictGroupEdits(value bool) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetNewGroupRestrictGroupEdits,
 		Data:      payload,
 	})
@@ -467,7 +467,7 @@ func (b *Bounce) SetNewGroupRestrictPosting(value bool) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetNewGroupRestrictPosting,
 		Data:      payload,
 	})
@@ -476,7 +476,7 @@ func (b *Bounce) SetNewGroupRestrictPosting(value bool) {
 func (b *Bounce) SetAutoJoinGroups(value int) {
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetAutoJoinGroups,
 		Data:      []byte{byte(value)},
 	})
@@ -488,7 +488,7 @@ func (b *Bounce) SetNewDMRetention(value int64) {
 
 	b.applyAndBroadcastUpdateSettings(updateSettings{
 		Nonce:     newNonce(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 		Type:      updateSettingsTypeSetDefaultDMRetention,
 		Data:      payload,
 	})

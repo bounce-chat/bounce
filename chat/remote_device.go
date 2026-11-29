@@ -290,8 +290,17 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
 			b.insertRemoteDeviceIntoPool(peer, poolTypeUser, owner)
 		}
 
-		// Do a reference flow
-		b.sendReferences(peer)
+		// If this is an encrypted device, tell it which mailboxes we can read first.  Once its offer/catch-up has
+		// landed we upload what it is missing, so we learn what it already holds and avoid re-uploading duplicates.
+		encryptedDeviceCacheMutex.Lock()
+		_, encryptedPeer := encryptedDeviceCache[peer]
+		encryptedDeviceCacheMutex.Unlock()
+		if encryptedPeer {
+			go b.sendMailboxRequest(peer)
+		} else {
+			// Do a reference flow
+			b.sendReferences(peer)
+		}
 	} else {
 		b.challengeUnencryptedPeerForReferenceOffer(conn.RemoteAddr().String())
 	}

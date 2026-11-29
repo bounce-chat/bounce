@@ -29,6 +29,14 @@ const undeliverableAfter = time.Duration(4 * 7 * 24 * time.Hour)
 
 var startupTime = time.Now()
 
+// testClockOffsetSeconds is zero in production; tests can increment it to get strictly increasing
+// 1-second Unix timestamps without burning wall-clock time waiting for the next second.
+var testClockOffsetSeconds atomic.Int64
+
+func nowUnix() int64 {
+	return time.Now().Unix() + testClockOffsetSeconds.Load()
+}
+
 type Bounce struct {
 	encrypted            bool
 	platform             Platform
@@ -68,6 +76,19 @@ type Bounce struct {
 	// handlerSlots bounds the number of frame handlers running at once across all peers.
 	// See maximumRunningHandlersGlobal in remote_device.go.
 	handlerSlots chan struct{}
+
+	// encryptedChunkRequestWake wakes the loop on an encrypted device that asks peers for the chunks they want
+	// stored.  See wakeEncryptedChunkRequests.
+	encryptedChunkRequestWake chan struct{}
+
+	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
+	peerMailboxLabels      map[string]map[string]bool
+	peerMailboxLabelsMutex sync.Mutex
+
+	// encryptedUploadBatches tracks in-flight sealed upload catch-up batches per encrypted device peer so
+	// sendEncryptedUploadCatchUp can stream the next batch as soon as the host acks the current one.
+	encryptedUploadBatches      map[string]*encryptedUploadBatch
+	encryptedUploadBatchesMutex sync.Mutex
 }
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait

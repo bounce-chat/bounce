@@ -135,15 +135,25 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		return nil, false
 	}
 
+	// On an encrypted device, frames arrive as sealed encryptedFrame copies pushed directly in upload catch-ups.
 	if b.encrypted {
 		for _, fr := range cu.Frames {
 			b.handleEncryptedFrame(peer, fr.Payload, true)
 		}
-		if cu.Incomplete {
-			b.requestOutstandingReferencesFrom(peer)
-		}
 		return nil, false
 	}
+
+	b.applyCatchUp(peer, cu, nil)
+	return nil, false
+}
+
+// applyCatchUp replays the frames of a catch up through their handlers and does everything that follows from them.
+// A catch up served by an encrypted device arrives sealed (see handleEncryptedCatchUp); once opened it is applied
+// here like any other, with hostCopies naming, by position, the ID the host knows each frame's copy by.  Those copy
+// IDs are what the host is acked with and what the reference engine tracks for it, so the IDs and types of the
+// frames inside are never sent back to the host.
+func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
+	fromHost := hostCopies != nil
 
 	// Check if we're aware of the peer identity before processing this catch up.  If we don't know
 	// who this device belongs to, we should be able to learn after handling all of the frames inside
@@ -155,7 +165,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 
 	// Do not allow catch ups from blocked users
 	if b.peerIsBlocked(peer) {
-		return nil, false
+		return
 	}
 
 	// Keep track of things that are impacted by this catch up
@@ -175,26 +185,42 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 
 	// Collect handled frames; acks and reference-engine cleanup run after writeGroupConsensus so
 	// frames of a group rejected/deleted by consensus are refused instead of acked across peers.
+	// When fromHost is true, hostCopy keeps the opaque copy ID paired with each frame so the host is
+	// only ever acked or refused by copy ID, never by the inner frame's ID or type.
 	type handledCatchUpRef struct {
-		ref     frameReference
-		groupID ID
+		ref      frameReference
+		hostCopy ID
+		groupID  ID
 	}
 	handledRefs := make([]handledCatchUpRef, 0, len(cu.Frames))
 
 	// Process identity and group consensus frames before messages, files, and other frames in the same
 	// catch-up so membership, clear-before, and permissions have settled before dependent frames are judged.
-	orderedFrames := make([]frame, 0, len(cu.Frames))
-	for _, fr := range cu.Frames {
+	// Keep each frame paired with its hostCopy ID when reordering.
+	type orderedCatchUpItem struct {
+		fr       frame
+		hostCopy ID
+	}
+	orderedFrames := make([]orderedCatchUpItem, 0, len(cu.Frames))
+	for i, fr := range cu.Frames {
+		var copyID ID
+		if fromHost {
+			copyID = hostCopies[i]
+		}
 		switch fr.Type {
 		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
-			orderedFrames = append(orderedFrames, fr)
+			orderedFrames = append(orderedFrames, orderedCatchUpItem{fr: fr, hostCopy: copyID})
 		}
 	}
-	for _, fr := range cu.Frames {
+	for i, fr := range cu.Frames {
+		var copyID ID
+		if fromHost {
+			copyID = hostCopies[i]
+		}
 		switch fr.Type {
 		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
 		default:
-			orderedFrames = append(orderedFrames, fr)
+			orderedFrames = append(orderedFrames, orderedCatchUpItem{fr: fr, hostCopy: copyID})
 		}
 	}
 
@@ -206,13 +232,18 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 	if frameCount > 1000 {
 		progressMod = int(frameCount / 1000)
 	}
-	for i, fr := range orderedFrames {
+	for i, item := range orderedFrames {
+		fr := item.fr
+		refusedID, refusedType := fr.ID, fr.Type
+		if fromHost {
+			refusedID, refusedType = item.hostCopy, typeEncryptedFrame
+		}
 		if _, present := allowedCatchUpFrames[fr.Type]; !present {
 			log.WithFields(log.Fields{
 				"frame_type": fr.Type,
 				"peer":       peer,
 			}).Warn("ignoring frame in catch up with a type that is not allowed in catch ups")
-			b.refuseReference(peer, fr.ID, fr.Type)
+			b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
 
@@ -222,7 +253,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 				"peer": peer,
 				"type": fr.Type,
 			}).Warn("peer sent a catch up frame type that doesn't have a handler")
-			b.refuseReference(peer, fr.ID, fr.Type)
+			b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
 		br, firstTimeSeeing := handler(peer, fr.Payload, true)
@@ -231,7 +262,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 				"id":   fr.ID,
 				"type": fr.Type,
 			}).Debug("handler for frame in catch up did not return broadcastable")
-			b.refuseReference(peer, fr.ID, fr.Type)
+			b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
 		b.markDeliveredTo(br, peer)
@@ -241,8 +272,9 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 			refGroupID = br.getDestination(b.currentUserID())
 		}
 		handledRefs = append(handledRefs, handledCatchUpRef{
-			ref:     frameReference{FrameID: br.getID(), Type: br.getType()},
-			groupID: refGroupID,
+			ref:      frameReference{FrameID: br.getID(), Type: br.getType()},
+			hostCopy: item.hostCopy,
+			groupID:  refGroupID,
 		})
 		log.WithFields(log.Fields{
 			"id":   br.getID(),
@@ -327,9 +359,6 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		b.ui.InitialSyncPreparing()
 	}
 
-	// Unlock the mutex for catchup handling
-	catchUpMutex.Unlock()
-
 	for deviceID, _ := range devicesToUpdate {
 		b.updateDeviceState(deviceID)
 	}
@@ -375,7 +404,12 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		}
 
 		// Update the group consensus
-		b.writeGroupConsensus(groupID)
+		if err := b.writeGroupConsensus(groupID); err != nil {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    err.Error(),
+			}).Error("error writing group consensus after catch up")
+		}
 
 		// Get the user IDs for this group again, send references to any new users
 		// TODO: or any removed users?
@@ -422,18 +456,36 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 			rejectedGroups[groupID] = true
 		}
 	}
+	catchUpMutex.Unlock()
+
 	a := &ack{}
+	hostAck := &ack{}
 	referenceRequestMutex.Lock()
 	for _, h := range handledRefs {
 		if h.groupID != NilID && rejectedGroups[h.groupID] {
-			b.refuseReference(peer, h.ref.FrameID, h.ref.Type)
+			if fromHost {
+				b.refuseReference(peer, h.hostCopy, typeEncryptedFrame)
+			} else {
+				b.refuseReference(peer, h.ref.FrameID, h.ref.Type)
+			}
 			continue
 		}
 		a.References = append(a.References, h.ref)
+		if fromHost {
+			hostAck.References = append(hostAck.References, frameReference{FrameID: h.hostCopy, Type: typeEncryptedFrame})
+			b.recordHostDelivery(peer, h.hostCopy)
+		}
 	}
 	b.loadCatchUp(peer, a.References)
+	if fromHost {
+		b.loadCatchUp(peer, hostAck.References)
+	}
 	referenceRequestMutex.Unlock()
-	if len(a.References) > 0 {
+	if fromHost {
+		if len(hostAck.References) > 0 {
+			go b.sendDirect(peer, hostAck)
+		}
+	} else if len(a.References) > 0 {
 		go b.sendDirect(peer, a)
 	}
 
@@ -460,7 +512,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 			// have context on what this device is, and ask it for a fresh reference offer in case part
 			// of its initial offer was capped while it was still unknown.
 			referenceRequestMutex.Lock()
-			err = b.referenceDatabase.Table("frame_references").Where("peer = ?", peer).Update("known_peer", true).Error
+			err := b.referenceDatabase.Table("frame_references").Where("peer = ?", peer).Update("known_peer", true).Error
 			referenceRequestMutex.Unlock()
 			if err != nil {
 				log.WithFields(log.Fields{
@@ -637,7 +689,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 			log.WithFields(log.Fields{
 				"error": errUnknownReadReceiptTargetType.Error(),
 			}).Error("error parsing read receipt")
-			return nil, false
+			return
 		}
 		_, author, _, err := b.getReadReceiptDestinationAuthorAndScope(rr.Target, targetTypeString, rr.Actor)
 		if err != nil {
@@ -726,10 +778,14 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		b.ui.InitialSyncComplete()
 	}
 
-	// If this is an encrypted device (and we aren't), check if we manage it, and if so check if we need to re-key it
+	// If this is an encrypted device (and we aren't), check if we manage it, and if so check if we need to re-key it,
+	// send any pending history clears it has not received yet, and once we have drained everything the host had for
+	// us, upload whatever it is still missing.
 	if encrypted && !b.encrypted {
 		b.getManagementKeyHash(peer)
+		go b.sendEncryptedClearBefores(peer)
+		if !cu.Incomplete && !offerIncomplete {
+			go b.sendReferences(peer)
+		}
 	}
-
-	return nil, false
 }

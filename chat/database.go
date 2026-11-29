@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"gorm.io/driver/sqlite"
@@ -68,6 +69,9 @@ type platformContextKey struct{}
 func (b *Bounce) openDatabase(databaseKey []byte) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.db"
 	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
+	if testing.Testing() {
+		databaseFile += "&_synchronous=OFF"
+	}
 
 	// Define a logger for gorm that uses logrus
 	databaseLogLevel := logger.Error
@@ -142,10 +146,10 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&imageAttachment{},
 		&fileAttachment{},
 		&encryptedSyncDevice{},
-		&appendRecipient{},
 		&draft{},
 		&encryptedChunkOffer{},
 		&encryptedClearBefore{},
+		&groupKey{},
 	)
 	if err != nil {
 		log.WithFields(log.Fields{

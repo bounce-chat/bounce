@@ -11,15 +11,12 @@ import (
 // group is already an accepted contact.  Accepting automatically does everything accepting by hand does: the members
 // become accepted contacts and the group is told at once, rather than whenever the reference flow next runs.
 
-// setAutoJoin applies the setting and then waits for a later second: the setting only governs invitations that
-// arrive after it was changed, and both are stamped in whole seconds
+// setAutoJoin applies the setting and advances the test clock by one second: the setting only governs invitations
+// that arrive after it was changed, and both are stamped in whole seconds
 func setAutoJoin(t *testing.T, b *Bounce, value int) {
 	t.Helper()
 	b.SetAutoJoinGroups(value)
-	settingSecond := time.Now().Unix()
-	for time.Now().Unix() <= settingSecond {
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitForTheNextSecond(t)
 }
 
 // inviteToNewGroup has the creator make a group inviting the given users, and waits until the invitee holds its
@@ -73,7 +70,7 @@ func TestNoAutomaticAcceptanceWhenAutoJoinIsOff(t *testing.T) {
 	setAutoJoin(t, bob, NeverAutoJoinGroups)
 
 	groupID := inviteToNewGroup(t, me, bob, "Manual", bob.currentUserID())
-	time.Sleep(time.Second) // long enough for a decision bob is not going to make
+	time.Sleep(200 * time.Millisecond) // long enough for a decision bob is not going to make
 
 	assert.True(t, bob.isInvited(groupID, bob.currentUserID()), "bob should still be invited")
 	assert.False(t, bob.userIsInGroup(groupID, bob.currentUserID()), "bob joined with auto-join off")
@@ -97,7 +94,7 @@ func TestAutoJoinWithNoNewUsersDependsOnKnowingEveryone(t *testing.T) {
 
 	// A group with someone he has not accepted: he waits to be asked
 	unfamiliar := inviteToNewGroup(t, me, bob, "Unfamiliar", bob.currentUserID(), alice.currentUserID())
-	time.Sleep(time.Second)
+	time.Sleep(200 * time.Millisecond)
 	assert.True(t, bob.isInvited(unfamiliar, bob.currentUserID()), "bob should still be invited")
 	assert.False(t, bob.userIsInGroup(unfamiliar, bob.currentUserID()), "bob joined a group with an unaccepted member")
 	assert.Equal(t, int64(0), acceptances(bob, unfamiliar, bob.currentUserID()))

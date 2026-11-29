@@ -338,7 +338,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		Nonce:     newNonce(),
 		Address:   b.network.Address(),
 		Network:   b.network.Name(),
-		Timestamp: time.Now().Unix(),
+		Timestamp: nowUnix(),
 	}
 	newID := generateUserID(d.Nonce, d.Network, d.Address)
 	d.UserID = newID
@@ -440,7 +440,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		err = b.applyAndBroadcastUpdateUser(updateUser{
 			Nonce:     newNonce(),
 			Target:    b.currentUserID(),
-			Timestamp: time.Now().Unix(),
+			Timestamp: nowUnix(),
 			Type:      updateUserTypeReplaceKeys,
 			Data:      keySetData,
 		})
@@ -561,6 +561,10 @@ func blockedUser(userID ID) bool {
 }
 
 func (b *Bounce) peerOwner(address string) (ID, bool) {
+	if b.encrypted {
+		// An encrypted device holds no device or user records; it knows its peers only by the mailboxes they ask for
+		return NilID, false
+	}
 	if dev, ok := b.getDeviceFromAddress(address); ok {
 		return dev.UserID, true
 	}

@@ -74,7 +74,7 @@ func TestAPeerIsHeldToItsReferenceAllowance(t *testing.T) {
 	alice.loadReferenceOffer(stranger, referencesTo(dms[:3]))
 	for _, row := range rowsFrom(alice, stranger) {
 		assert.Equal(t, referenceStateRequested, row.State, "a request in flight was reset by a re-offer")
-		assert.True(t, row.LastAction >= time.Now().Unix()-2, "a re-offer did not refresh the reference")
+		assert.True(t, row.LastAction >= time.Now().UnixMilli()-2000, "a re-offer did not refresh the reference")
 	}
 
 	// The engine as a whole has a ceiling too, whoever is offering

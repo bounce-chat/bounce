@@ -57,6 +57,15 @@ func (b *Bounce) handleReferenceRequest(peer string, payload []byte, _ bool) (br
 		return nil, false
 	}
 
+	// Plaintext devices push sealed catch-ups directly to encrypted devices without reference offers or requests;
+	// ignore any referenceRequest from a known encrypted device.
+	encryptedDeviceCacheMutex.Lock()
+	_, encryptedPeer := encryptedDeviceCache[peer]
+	encryptedDeviceCacheMutex.Unlock()
+	if encryptedPeer {
+		return nil, false
+	}
+
 	cu := b.generateCatchUpFor(peer, rr)
 	if len(cu.Frames) == 0 {
 		return nil, false
@@ -86,10 +95,6 @@ func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
 	}
 	sort.Sort(sortableCatchUpFrameMetadata(metadata))
 
-	encryptedDeviceCacheMutex.Lock()
-	_, encrypted := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
-
 	cu := &catchUp{}
 	total := 0
 	owner, ownerKnown := b.peerOwner(peer)
@@ -108,23 +113,10 @@ frames:
 				continue
 			}
 
-			var s catchUpAble
-			if encrypted {
-				s = b.encryptFrameForDevice(br, peer)
-				if s == nil {
-					log.WithFields(log.Fields{
-						"id":   br.getID(),
-						"type": br.getType(),
-					}).Warn("excluding broadcastable from catch up that could not be encrypted")
-					continue
-				}
-			} else {
-				var ok bool
-				s, ok = br.(catchUpAble)
-				if !ok {
-					log.Error("broadcastable frame is not also a catchUpAble frame")
-					continue
-				}
+			s, ok := br.(catchUpAble)
+			if !ok {
+				log.Error("broadcastable frame is not also a catchUpAble frame")
+				continue
 			}
 
 			payload := s.getPayload()

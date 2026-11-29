@@ -70,7 +70,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -137,7 +137,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
 	var ugs []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -189,9 +189,21 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	// Apply the group state to the database and UI, marking updates in the database as applied or not where needed
 	followUp := consensusWriteFollowUp{}
 	err = b.setRollbacksApplicationsAndGroupState(groupID, stack, ugs, &followUp)
-	b.consensusStore.Unlock()
 	if err != nil {
+		b.consensusStore.Unlock()
 		return err
+	}
+
+	// Derive the group's keys from the canonical history while the lock keeps it still, unless consensus just
+	// deleted or departed the group (in which case tell connected hosts to drop its mailboxes).
+	_, stillTracked := b.consensusStore.groups[groupID]
+	if stillTracked {
+		b.updateGroupKeys(groupID, stack)
+	}
+	b.consensusStore.Unlock()
+	if !stillTracked {
+		b.clearGroupKeyRequestCooldown(groupID)
+		go b.refreshMailboxRequests()
 	}
 
 	// Apply carried device revocations outside the consensus lock (updateDeviceState can reload consensus) and
@@ -660,13 +672,6 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 
-	// Clear delivery records for users that were removed in the final state
-	for userID, _ := range everInGroup {
-		if !finalState.isMember(userID) && !finalState.isInvited(userID) {
-			b.clearGroupDeliveryRecordsForUser(userID, groupID)
-		}
-	}
-
 	// If there was a failed attempt to delete the group, clear all delivery records once in order to restore the group
 	// for any devices that applied the deletion
 	var failedDelete updateGroup
@@ -789,7 +794,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: time.Now().Unix(),
+				Timestamp: nowUnix(),
 				Type:      updateGroupTypeRemoveUser,
 				Data:      currentUserID[:],
 			}
@@ -798,7 +803,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: time.Now().Unix(),
+				Timestamp: nowUnix(),
 				Type:      updateGroupTypeRespondToInvite,
 				Data:      []byte{rejectInvite},
 			}
@@ -886,7 +891,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					Nonce:     newNonce(),
 					Actor:     b.currentUserID(),
 					Target:    groupID,
-					Timestamp: time.Now().Unix(),
+					Timestamp: nowUnix(),
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
@@ -924,15 +929,23 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, followUp)
 	if err != nil {
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Error("error updating group consensus")
-		}
-
+		log.WithFields(log.Fields{
+			"error":    err.Error(),
+			"group_id": groupID,
+		}).Error("error updating group consensus")
+		return err
 	}
-	return err
+
+	// Clear delivery records for users that were removed in the final state only after group_users has been
+	// updated, so concurrent reference-offer generation never sees a removed user still in group_users with
+	// empty delivery records.
+	for userID := range everInGroup {
+		if !finalState.isMember(userID) && !finalState.isInvited(userID) {
+			b.clearGroupDeliveryRecordsForUser(userID, groupID)
+		}
+	}
+
+	return nil
 }
 
 func (b *Bounce) setGroupStateInDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup) error {
@@ -1148,9 +1161,6 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	for _, invitedID := range gs.invites {
 		if !b.isInvited(g.ID, invitedID) {
 			b.addGroupInvite(g.ID, invitedID)
-
-			// Add this user as a recipient for the group creation and updates for any encrypted devices
-			go b.addInvitedUserAsEncryptedRecipient(invitedID, g.ID)
 		}
 
 		var u user
@@ -1869,27 +1879,15 @@ func (b *Bounce) cleanupRolledBackInvite(groupID ID) {
 			"error":    err.Error(),
 			"group_id": groupID,
 		}).Fatal("database error looking up group")
-	}
-}
-
-func (b *Bounce) addInvitedUserAsEncryptedRecipient(userID, groupID ID) {
-	for _, address := range b.encryptedDevicesInGroup(groupID) {
-		err := b.database.Create(&appendRecipient{
-			ID:        NewID(),
-			GroupID:   groupID,
-			UserID:    userID,
-			Timestamp: time.Now().Unix(),
-			Address:   address,
-		}).Error
-		if err != nil {
+	} else {
+		// Clear any keys bootstrapped from an early invite even if the group row was never created
+		if err = b.database.Where("group_id = ?", groupID).Delete(&groupKey{}).Error; err != nil {
 			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error saving new appendRecipient")
-			return
+				"error":    err.Error(),
+				"group_id": groupID,
+			}).Error("error deleting group keys for rollback group")
 		}
 	}
-
-	b.addRecipientsIfNeeded()
 }
 
 func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []string {
