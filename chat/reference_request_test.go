@@ -47,14 +47,11 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	// The peer has asked for one mailbox, and every stored copy is in it
 	peer := newTestnet().Address()
 	label := randomTestBytes(mailboxLabelSize)
-	peerMailboxLabelsMutex.Lock()
-	peerMailboxLabels[peer] = map[string]bool{string(label): true}
-	peerMailboxLabelsMutex.Unlock()
-	t.Cleanup(func() {
-		peerMailboxLabelsMutex.Lock()
-		delete(peerMailboxLabels, peer)
-		peerMailboxLabelsMutex.Unlock()
-	})
+	b.peerMailboxLabelsMutex.Lock()
+	b.peerMailboxLabels = map[string]map[string]bool{
+		peer: {string(label): true},
+	}
+	b.peerMailboxLabelsMutex.Unlock()
 
 	const payloadSize = 64
 	references := []frameReference{}

@@ -46,7 +46,7 @@ func sealFor(t *testing.T, sender *Bounce, br broadcastable) *encryptedFrame {
 	t.Helper()
 	secrets, err := sender.threadSecretsFor(br)
 	assert.NoError(t, err)
-	ef, err := sealFrame(br, sender.secretsForOwner(secrets, NilID), sender.copySettingsFor(br))
+	ef, err := sealFrame(br, sender.secretsForOwner(secrets, sender.currentUserID()), sender.copySettingsFor(br))
 	assert.NoError(t, err)
 	return ef
 }
@@ -890,11 +890,13 @@ func TestAReKeyFrameIsSealedToDeviceMailboxesHoweverItReachesAHost(t *testing.T)
 	assert.NoError(t, err)
 	assert.True(t, isReKey, "the payload of an update user is a signed container, which has to be unpacked to see its type")
 
-	// Sealed for a host, it sits in the mailbox the two devices share and nowhere else
+	// Sealed for one of our own hosts, it sits in the mailbox the two devices share and nowhere else
 	shared, err := me.deviceThreadSecret(myDevice.ECDHPrivateKey, sibling.ECDHPublicKey)
 	assert.NoError(t, err)
+	myHostOne := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
+	myHostTwo := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
 	for _, frame := range []broadcastable{&reKey, opaque{&reKey}} {
-		ef := me.sealForHost(frame, newTestnet().Address())
+		ef := me.sealForHost(frame, myHostOne)
 		assert.True(t, ef != nil)
 		assert.Equal(t, 1, len(ef.Mailboxes))
 		assert.Equal(t, mailboxLabel(shared), ef.Mailboxes[0].Label)
@@ -916,8 +918,8 @@ func TestAReKeyFrameIsSealedToDeviceMailboxesHoweverItReachesAHost(t *testing.T)
 	}
 
 	// Every host gets a copy of its own, so two hosts cannot tell they hold the same frame
-	one := me.sealForHost(&reKey, newTestnet().Address())
-	other := me.sealForHost(&reKey, newTestnet().Address())
+	one := me.sealForHost(&reKey, myHostOne)
+	other := me.sealForHost(&reKey, myHostTwo)
 	assert.NotEqual(t, one.ID, other.ID)
 	assert.NotEqual(t, one.Payload, other.Payload)
 }
@@ -1009,7 +1011,9 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 
 	// On an encrypted device of my own it is in the group's mailbox and in one for each user outside the group,
 	// and every one of them can open it
-	onMine := me.sealForHost(&renamed, newTestnet().Address())
+	myHostOne := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
+	myHostTwo := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
+	onMine := me.sealForHost(&renamed, myHostOne)
 	assert.True(t, onMine != nil)
 	assert.Equal(t, 1+len(outsiders), len(onMine.Mailboxes))
 	assert.True(t, slices.Contains(labelsOf(onMine), groupLabel), "the group's mailbox is one of them")
@@ -1020,7 +1024,7 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 	}
 
 	// Sealed again it is in the same mailboxes: nobody is drawn
-	again := me.sealForHost(&renamed, newTestnet().Address())
+	again := me.sealForHost(&renamed, myHostTwo)
 	assert.True(t, again != nil)
 	assert.Equal(t, labelsOf(onMine), labelsOf(again))
 
@@ -1342,4 +1346,132 @@ func TestASealedCopyAckOnlyCountsFromTheHostItWasSealedFor(t *testing.T) {
 	// hostA's real ack still succeeds
 	me.handleAck(hostA, badAck, false)
 	assert.True(t, me.frameIsDeliveredTo(dm.ID, typeDirectMessage, hostA))
+}
+
+// An encrypted device whose owner is unknown (NilID) must fail closed on both sealing and mailbox requests,
+// never falling back to treating the host as our own.
+func TestUnknownHostIsRefusedBySealForHostAndMailboxRequest(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	unknownHost := newTestnet().Address()
+
+	dm := signedDM(me, alice.currentUserID(), "must not seal to unknown host")
+	secrets, err := me.threadSecretsFor(dm)
+	assert.NoError(t, err)
+	assert.Equal(t, 0, len(me.secretsForOwner(secrets, NilID)))
+	_, err = me.hostSecretsFor(dm, unknownHost)
+	assert.Equal(t, errNothingToSealTo, err)
+	assert.True(t, me.sealForHost(dm, unknownHost) == nil)
+
+	draft := signedDraft(me, alice.currentUserID(), "sync frame", time.Now().Unix())
+	assert.True(t, me.sealForHost(draft, unknownHost) == nil)
+
+	// Re-key frames also fail closed on an unknown host
+	waitForTheNextSecond()
+	assert.NoError(t, me.rollKeys())
+	var reKey updateUser
+	assert.NoError(t, me.database.First(&reKey, "type = ?", updateUserTypeReplaceKeys).Error)
+	assert.True(t, me.sealForHost(&reKey, unknownHost) == nil)
+
+	assert.Equal(t, 0, len(me.mailboxIndexForOwner(NilID).all))
+}
+
+// A mailboxRequest sent to another user's encrypted device only discloses mailboxes relevant to that host's owner:
+// the DM with them and groups they are a member of or invited to — never our sync mailbox, unrelated DMs,
+// unrelated groups, or sibling device mailboxes — and unrelated conversation changes do not refresh it.
+func TestMailboxRequestToAnotherUsersHostIsScopedToSharedConversations(t *testing.T) {
+	quickReferenceRetries(t)
+	me, alice, bob, sharedGroupID := createUsersAndGroups(t)
+	waitForGroupKeys(t, me, sharedGroupID, 1)
+	waitForGroupKeys(t, alice, sharedGroupID, 1)
+
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	introduce(t, me, carol)
+
+	// A group with Carol only (Alice is not in it)
+	assert.NoError(t, me.CreateGroup(NewGroup{Name: "Me and Carol", InitialInvites: []ID{carol.currentUserID()}}))
+	var privateGroup group
+	assert.NoError(t, me.database.First(&privateGroup, "name = ?", "Me and Carol").Error)
+	privateGroupID := privateGroup.ID
+	waitForGroupKeys(t, me, privateGroupID, 1)
+	waitForGroupKeys(t, carol, privateGroupID, 1)
+
+	// Claim one host for Alice and one host for Me
+	aliceHost, aliceKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, alice, aliceHost, aliceKey)
+	waitForOwnerMailboxes(t, aliceHost)
+	waitForUserToKnowEncryptedDevice(t, me, alice.currentUserID(), aliceHost.network.Address())
+	connectTo(t, me, aliceHost.network.Address())
+
+	meHost, meKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, me, meHost, meKey)
+	waitForOwnerMailboxes(t, meHost)
+
+	// Compute the labels we expect to see vs. stay hidden on Alice's host
+	myUser := mustCurrentUser(me)
+	syncLabel := mailboxLabel(syncThreadSecret(myUser.PrivateECDHKey))
+	dmAliceSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(alice).PublicECDHKey)
+	assert.NoError(t, err)
+	dmAliceLabel := mailboxLabel(dmAliceSecret)
+	dmBobSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(bob).PublicECDHKey)
+	assert.NoError(t, err)
+	dmBobLabel := mailboxLabel(dmBobSecret)
+	dmCarolSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(carol).PublicECDHKey)
+	assert.NoError(t, err)
+	dmCarolLabel := mailboxLabel(dmCarolSecret)
+	sharedGroupKey, ok := me.currentGroupKey(sharedGroupID)
+	assert.True(t, ok)
+	sharedGroupLabel := mailboxLabel(sharedGroupKey.Key)
+	privateGroupKey, ok := me.currentGroupKey(privateGroupID)
+	assert.True(t, ok)
+	privateGroupLabel := mailboxLabel(privateGroupKey.Key)
+
+	// Wait until Alice's host has received Me's mailboxRequest
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(aliceHost.peerLabels(me.network.Address())) == 0 {
+		time.Sleep(25 * time.Millisecond)
+	}
+	onAliceHost := aliceHost.peerLabels(me.network.Address())
+	assert.True(t, onAliceHost[string(dmAliceLabel)], "Alice's host should get our DM label with Alice")
+	assert.True(t, onAliceHost[string(sharedGroupLabel)], "Alice's host should get the shared group label")
+	assert.False(t, onAliceHost[string(syncLabel)], "Alice's host must not get our sync mailbox label")
+	assert.False(t, onAliceHost[string(dmBobLabel)], "Alice's host must not get our DM label with Bob")
+	assert.False(t, onAliceHost[string(dmCarolLabel)], "Alice's host must not get our DM label with Carol")
+	assert.False(t, onAliceHost[string(privateGroupLabel)], "Alice's host must not get labels for groups Alice is not in")
+
+	// Our own host receives all of them
+	onMeHost := meHost.peerLabels(me.network.Address())
+	assert.True(t, onMeHost[string(syncLabel)])
+	assert.True(t, onMeHost[string(dmAliceLabel)])
+	assert.True(t, onMeHost[string(dmCarolLabel)])
+	assert.True(t, onMeHost[string(sharedGroupLabel)])
+	assert.True(t, onMeHost[string(privateGroupLabel)])
+
+	// Adding an unrelated contact updates our own host's digest, without changing Alice's host's digest
+	mailboxRequestDigestsMutex.Lock()
+	aliceDigestBefore := mailboxRequestDigests[me.network.Address()+aliceHost.network.Address()]
+	meDigestBefore := mailboxRequestDigests[me.network.Address()+meHost.network.Address()]
+	mailboxRequestDigestsMutex.Unlock()
+
+	dave := newBounceUser("Dave")
+	t.Cleanup(dave.Shutdown)
+	introduce(t, me, dave)
+	me.refreshMailboxRequests()
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		mailboxRequestDigestsMutex.Lock()
+		changed := mailboxRequestDigests[me.network.Address()+meHost.network.Address()] != meDigestBefore
+		mailboxRequestDigestsMutex.Unlock()
+		if changed {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	mailboxRequestDigestsMutex.Lock()
+	aliceDigestAfter := mailboxRequestDigests[me.network.Address()+aliceHost.network.Address()]
+	meDigestAfter := mailboxRequestDigests[me.network.Address()+meHost.network.Address()]
+	mailboxRequestDigestsMutex.Unlock()
+	assert.Equal(t, aliceDigestBefore, aliceDigestAfter, "unrelated contact must not change Alice's host's mailbox digest")
+	assert.NotEqual(t, meDigestBefore, meDigestAfter, "our own host's mailbox digest should update for the new contact")
 }

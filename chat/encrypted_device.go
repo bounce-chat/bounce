@@ -184,13 +184,13 @@ func (b *Bounce) forgetDepartedPeers() {
 	}
 	peerUserKeyMutex.Unlock()
 
-	peerMailboxLabelsMutex.Lock()
-	for peer := range peerMailboxLabels {
+	b.peerMailboxLabelsMutex.Lock()
+	for peer := range b.peerMailboxLabels {
 		if !connected(peer) {
-			delete(peerMailboxLabels, peer)
+			delete(b.peerMailboxLabels, peer)
 		}
 	}
-	peerMailboxLabelsMutex.Unlock()
+	b.peerMailboxLabelsMutex.Unlock()
 
 	lastERORTimeMutex.Lock()
 	for peer := range lastERORTime {
@@ -821,9 +821,9 @@ func (b *Bounce) handleEncryptedFrame(peer string, payload []byte, catchUp bool)
 
 // encryptedBroadcast pushes a newly stored frame to every connected peer that has asked for one of its mailboxes
 func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
-	peerMailboxLabelsMutex.Lock()
+	b.peerMailboxLabelsMutex.Lock()
 	readers := map[string]mailboxEntry{}
-	for peer, labels := range peerMailboxLabels {
+	for peer, labels := range b.peerMailboxLabels {
 		for _, entry := range ef.Mailboxes {
 			if labels[string(entry.Label)] {
 				readers[peer] = entry
@@ -831,7 +831,7 @@ func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
 			}
 		}
 	}
-	peerMailboxLabelsMutex.Unlock()
+	b.peerMailboxLabelsMutex.Unlock()
 
 	for peer, entry := range readers {
 		var dr deliveryRecord

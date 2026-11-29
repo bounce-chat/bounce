@@ -101,12 +101,12 @@ func waitForOwnerMailboxes(t *testing.T, host *Bounce) {
 // ownerMailboxesRecorded reports whether an owner's device has asked the host for its mailboxes and the host has
 // recorded all of them
 func ownerMailboxesRecorded(host *Bounce) bool {
-	peerMailboxLabelsMutex.Lock()
+	host.peerMailboxLabelsMutex.Lock()
 	peers := []string{}
-	for peer := range peerMailboxLabels {
+	for peer := range host.peerMailboxLabels {
 		peers = append(peers, peer)
 	}
-	peerMailboxLabelsMutex.Unlock()
+	host.peerMailboxLabelsMutex.Unlock()
 
 	for _, peer := range peers {
 		if !host.peerIsOwner(peer) {

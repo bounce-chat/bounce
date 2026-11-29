@@ -72,6 +72,10 @@ type Bounce struct {
 	// encryptedChunkRequestWake wakes the loop on an encrypted device that asks peers for the chunks they want
 	// stored.  See wakeEncryptedChunkRequests.
 	encryptedChunkRequestWake chan struct{}
+
+	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
+	peerMailboxLabels      map[string]map[string]bool
+	peerMailboxLabelsMutex sync.Mutex
 }
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait

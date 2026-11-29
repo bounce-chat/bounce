@@ -1837,13 +1837,13 @@ func (b *Bounce) handleEncryptedChunk(peer string, payload []byte, catchUp bool)
 	addressesToSendTo := map[string]bool{}
 	for _, sr := range srs {
 		for _, r := range sr.RecipientUsers {
-			peerMailboxLabelsMutex.Lock()
-			for address, labels := range peerMailboxLabels {
+			b.peerMailboxLabelsMutex.Lock()
+			for address, labels := range b.peerMailboxLabels {
 				if labels[string(r.Label)] {
 					addressesToSendTo[address] = true
 				}
 			}
-			peerMailboxLabelsMutex.Unlock()
+			b.peerMailboxLabelsMutex.Unlock()
 		}
 	}
 	for address, _ := range addressesToSendTo {

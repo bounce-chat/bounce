@@ -400,10 +400,13 @@ func (b *Bounce) encryptedDeviceOwner(host string) ID {
 // user's host only gets the mailboxes that user can read: the groups we share and the DM between us.  That keeps a
 // host from holding entries for conversations its owner is not part of, from learning how many conversations a
 // frame fans out to, and lets its owner clear a conversation without leaving copies behind in mailboxes it cannot
-// name.
+// name.  An unknown host (owner == NilID) fails closed and gets nothing.
 func (b *Bounce) secretsForOwner(secrets []threadSecret, owner ID) [][]byte {
+	if owner == NilID {
+		return nil
+	}
 	chosen := [][]byte{}
-	ours := owner == NilID || owner == b.currentUserID()
+	ours := owner == b.currentUserID()
 	for _, ts := range secrets {
 		if ours || (ts.user != NilID && ts.user == owner) {
 			chosen = append(chosen, ts.secret)
@@ -499,12 +502,26 @@ func (b *Bounce) contactPublicECDHKeysByUser() map[ID][][]byte {
 }
 
 // mailboxIndex builds every mailbox this device can read: its own sync mailbox, a DM mailbox per contact, a mailbox
-// per key of every group it is in, and a device mailbox per sibling device.  This is what a device asks a host for,
-// and what it uses to open what comes back.
+// per key of every group it is in, and a device mailbox per sibling device.
 func (b *Bounce) mailboxIndex() *mailboxIndex {
+	return b.mailboxIndexForOwner(b.currentUserID())
+}
+
+// mailboxIndexForOwner builds the mailboxes this device can read that belong on a host owned by owner.  For our own
+// hosts (owner == currentUserID), that is every mailbox we can read.  For another user's host, it is restricted to
+// the DM mailboxes we share with owner and the group mailboxes for groups owner is a member of or invited to, so a
+// contact's host never learns our sync mailbox, unrelated DMs or groups, or when unrelated conversations change.
+func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 	index := &mailboxIndex{byLabel: map[string]mailbox{}}
+	if owner == NilID {
+		return index
+	}
 	me, ok := b.currentUser()
 	if !ok || len(me.PrivateECDHKey) == 0 {
+		return index
+	}
+	ours := owner == me.ID
+	if !ours && blockedUser(owner) {
 		return index
 	}
 
@@ -512,12 +529,18 @@ func (b *Bounce) mailboxIndex() *mailboxIndex {
 	privateKeys := b.ownPrivateECDHKeys(me.PrivateECDHKey)
 
 	secrets := [][]byte{}
-	for _, priv := range privateKeys {
-		secrets = append(secrets, syncThreadSecret(priv))
+	if ours {
+		for _, priv := range privateKeys {
+			secrets = append(secrets, syncThreadSecret(priv))
+		}
 	}
 
 	var contacts []user
-	err := b.database.Select("id", "public_ecdh_key").Where("profile = ? AND length(public_ecdh_key) > 0", false).Find(&contacts).Error
+	contactQuery := b.database.Select("id", "public_ecdh_key").Where("profile = ? AND length(public_ecdh_key) > 0", false)
+	if !ours {
+		contactQuery = contactQuery.Where("id = ?", owner)
+	}
+	err := contactQuery.Find(&contacts).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -550,26 +573,44 @@ func (b *Bounce) mailboxIndex() *mailboxIndex {
 		}).Fatal("database error loading group ids for mailbox index")
 	}
 	for _, groupID := range groupIDs {
+		if !ours {
+			gs, err := b.currentGroupState(groupID)
+			if err == nil {
+				if !gs.isMember(owner) && !gs.isInvited(owner) {
+					continue
+				}
+			} else {
+				// Before groupCreation arrives, we may already hold keys bootstrapped from an early invite.
+				// Ask only the inviter's host for those group mailboxes so we can fetch groupCreation from it
+				// without disclosing the group to any other contact's host.
+				var inviteCount int64
+				if err := b.database.Model(&updateGroup{}).Where("target = ? AND type = ? AND actor = ?", groupID, updateGroupTypeInviteUser, owner).Count(&inviteCount).Error; err != nil || inviteCount == 0 {
+					continue
+				}
+			}
+		}
 		secrets = append(secrets, b.groupThreadSecrets(groupID)...)
 	}
 
-	if myDevice, ok := b.getDeviceFromAddress(b.network.Address()); ok && len(myDevice.ECDHPrivateKey) > 0 {
-		var siblings []device
-		err = b.database.Where("user_id = ? AND address != ?", me.ID, b.network.Address()).Find(&siblings).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error loading sibling devices for mailbox index")
-		}
-		for _, sibling := range siblings {
-			if len(sibling.ECDHPublicKey) == 0 {
-				continue
-			}
-			secret, err := b.deviceThreadSecret(myDevice.ECDHPrivateKey, sibling.ECDHPublicKey)
+	if ours {
+		if myDevice, ok := b.getDeviceFromAddress(b.network.Address()); ok && len(myDevice.ECDHPrivateKey) > 0 {
+			var siblings []device
+			err = b.database.Where("user_id = ? AND address != ?", me.ID, b.network.Address()).Find(&siblings).Error
 			if err != nil {
-				continue
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error loading sibling devices for mailbox index")
 			}
-			secrets = append(secrets, secret)
+			for _, sibling := range siblings {
+				if len(sibling.ECDHPublicKey) == 0 {
+					continue
+				}
+				secret, err := b.deviceThreadSecret(myDevice.ECDHPrivateKey, sibling.ECDHPublicKey)
+				if err != nil {
+					continue
+				}
+				secrets = append(secrets, secret)
+			}
 		}
 	}
 
@@ -856,10 +897,6 @@ func (mr *mailboxRequest) getPayload() []byte {
 	return payload
 }
 
-// The labels each connected peer has asked for, so the host knows what to offer and push
-var peerMailboxLabels = map[string]map[string]bool{}
-var peerMailboxLabelsMutex sync.Mutex
-
 // A label the owner of this encrypted device can read.  Frames from peers that have not proven they are the owner
 // are only stored if they are addressed to one of these, so the host stays a store for its owner and not a dead
 // drop for anyone.  Labels are long lived so the host can stay online indefinitely without its owner connecting.
@@ -870,19 +907,19 @@ type ownerMailbox struct {
 }
 
 func (b *Bounce) peerLabels(peer string) map[string]bool {
-	peerMailboxLabelsMutex.Lock()
-	defer peerMailboxLabelsMutex.Unlock()
+	b.peerMailboxLabelsMutex.Lock()
+	defer b.peerMailboxLabelsMutex.Unlock()
 	labels := map[string]bool{}
-	for label := range peerMailboxLabels[peer] {
+	for label := range b.peerMailboxLabels[peer] {
 		labels[label] = true
 	}
 	return labels
 }
 
 func (b *Bounce) peerCanReadLabel(peer string, label []byte) bool {
-	peerMailboxLabelsMutex.Lock()
-	defer peerMailboxLabelsMutex.Unlock()
-	return peerMailboxLabels[peer][string(label)]
+	b.peerMailboxLabelsMutex.Lock()
+	defer b.peerMailboxLabelsMutex.Unlock()
+	return b.peerMailboxLabels[peer][string(label)]
 }
 
 func (b *Bounce) ownerCanReadAnyLabel(labels [][]byte) bool {
@@ -917,9 +954,13 @@ func (mi *mailboxIndex) digest() [32]byte {
 	return digest
 }
 
-// sendMailboxRequest tells an encrypted device which mailboxes we can read
+// sendMailboxRequest tells an encrypted device which mailboxes we can read that are relevant to its owner
 func (b *Bounce) sendMailboxRequest(peer string) {
-	b.sendMailboxRequestFrom(peer, b.mailboxIndex())
+	owner := b.encryptedDeviceOwner(peer)
+	if owner == NilID {
+		return
+	}
+	b.sendMailboxRequestFrom(peer, b.mailboxIndexForOwner(owner))
 }
 
 func (b *Bounce) sendMailboxRequestFrom(peer string, index *mailboxIndex) {
@@ -952,24 +993,27 @@ func (b *Bounce) refreshMailboxRequests() {
 		return
 	}
 	encryptedDeviceCacheMutex.Lock()
-	addresses := []string{}
-	for addr := range encryptedDeviceCache {
-		addresses = append(addresses, addr)
+	hosts := make(map[string]ID, len(encryptedDeviceCache))
+	for addr, owner := range encryptedDeviceCache {
+		hosts[addr] = owner
 	}
 	encryptedDeviceCacheMutex.Unlock()
 
-	var index *mailboxIndex
-	for _, addr := range addresses {
-		if b.getRemoteDevice(addr).connectedSockets() == 0 {
+	indexesByOwner := map[ID]*mailboxIndex{}
+	for addr, owner := range hosts {
+		if owner == NilID || b.getRemoteDevice(addr).connectedSockets() == 0 {
 			continue
 		}
-		if index == nil {
-			index = b.mailboxIndex()
+		index, ok := indexesByOwner[owner]
+		if !ok {
+			index = b.mailboxIndexForOwner(owner)
+			indexesByOwner[owner] = index
 		}
+		digest := index.digest()
 		mailboxRequestDigestsMutex.Lock()
-		last, ok := mailboxRequestDigests[b.network.Address()+addr]
+		last, seen := mailboxRequestDigests[b.network.Address()+addr]
 		mailboxRequestDigestsMutex.Unlock()
-		if ok && last == index.digest() {
+		if seen && last == digest {
 			continue
 		}
 		go b.sendMailboxRequestFrom(addr, index)
@@ -1022,9 +1066,12 @@ func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broa
 			labels[string(label)] = true
 		}
 	}
-	peerMailboxLabelsMutex.Lock()
-	peerMailboxLabels[peer] = labels
-	peerMailboxLabelsMutex.Unlock()
+	b.peerMailboxLabelsMutex.Lock()
+	if b.peerMailboxLabels == nil {
+		b.peerMailboxLabels = map[string]map[string]bool{}
+	}
+	b.peerMailboxLabels[peer] = labels
+	b.peerMailboxLabelsMutex.Unlock()
 
 	// If this is the owner, remember these labels as the owner's, so frames addressed to them can be accepted
 	// from anyone

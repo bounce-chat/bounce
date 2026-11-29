@@ -154,7 +154,7 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 	var secrets [][]byte
 	if reKey {
 		owner := b.encryptedDeviceOwner(addr)
-		if owner != NilID && owner != b.currentUserID() {
+		if owner != b.currentUserID() {
 			return nil
 		}
 		secrets = b.reKeySecrets(br)
