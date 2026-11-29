@@ -86,11 +86,12 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	now := time.Now().Unix()
 	attacker := directMessage{
-		Nonce:     newNonce(),
-		WrittenAt: now,
-		Author:    bob.currentUserID(),
-		Xor:       xor(bob.currentUserID(), me.currentUserID()),
-		Text:      "hostile child keys",
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		WrittenAt:   now,
+		Author:      bob.currentUserID(),
+		Xor:         xor(bob.currentUserID(), me.currentUserID()),
+		Text:        "hostile child keys",
 		FileAttachments: []fileAttachment{{
 			ID: originalFile.ID, FileID: NewID(), MessageID: original.ID, Name: "other.txt", Size: 1,
 		}},
@@ -153,6 +154,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 	for _, payload := range [][]byte{wire, attacker.OriginalPayload} {
 		var decoded directMessage
 		assert.NoError(t, msgpack.Unmarshal(payload, &decoded))
+		decoded.Signer = attacker.Signer
 		assert.Equal(t, NilID, decoded.FileAttachments[0].ID)
 		assert.Equal(t, NilID, decoded.FileAttachments[0].MessageID)
 		assert.Equal(t, NilID, decoded.ImageAttachments[0].ID)

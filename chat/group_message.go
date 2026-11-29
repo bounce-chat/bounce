@@ -48,11 +48,11 @@ func (gm *groupMessage) generateID() ID {
 		bytes([]byte(gm.Text))
 	packImageAttachments(ch, gm.ImageAttachments)
 	packFileAttachments(ch, gm.FileAttachments)
-	return ch.generate()
+	return ch.bytes([]byte(gm.Signer)).generate()
 }
 
 func (gm *groupMessage) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(gm) {
+	if gm.Signer == "" || !idMatchesContent(gm) {
 		return errors.New("group message ID is not generated from its content")
 	}
 	if err := validMessageAttachments(gm.ImageAttachments, gm.FileAttachments); err != nil {
@@ -542,6 +542,7 @@ func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []Outgoing
 		return errMessageEmpty
 	}
 
+	gm.Signer = b.network.Address()
 	gm.ID = gm.generateID()
 	attached.stampMessageID(gm.ID)
 	err = b.publishMessageAttachments(attached, destination, gm.ID)

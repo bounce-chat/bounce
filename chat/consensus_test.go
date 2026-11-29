@@ -38,6 +38,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 
 	// Create a post from a non-admin
 	alicePost := &groupMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
@@ -102,6 +103,7 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 
 	// Create a post from a non-admin
 	alicePost := &groupMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix(),
 		Author:      alice.currentUserID(),
@@ -172,6 +174,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 
 	// Create a post from Alice
 	alicePost := &groupMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix(),
 		Author:      alice.currentUserID(),
@@ -244,6 +247,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 
 	// Create a post from Alice
 	alicePost := &groupMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
@@ -1101,7 +1105,7 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 		mutate(&g)
 		data, err := msgpack.Marshal(g)
 		assert.NoError(t, err)
-		gc := groupCreation{Nonce: newNonce(), Timestamp: created, Data: data}
+		gc := groupCreation{SignedFrame: SignedFrame{Signer: alice.network.Address()}, Nonce: newNonce(), Timestamp: created, Data: data}
 		gc.ID = gc.generateID()
 		return gc, signedFrame(t, alice, typeGroupCreation, gc)
 	}
@@ -1810,6 +1814,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 			Data:      emptyKeep,
 			Timestamp: 1,
 		}
+		revokeSelf.Signer = me.network.Address()
 		revokeSelf.ID = revokeSelf.generateID()
 		payload, err := msgpack.Marshal(&revokeSelf)
 		assert.NoError(t, err)
@@ -1909,6 +1914,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 			Data:      emptyKeep,
 			Timestamp: 1,
 		}
+		revokeM2.Signer = me.network.Address()
 		revokeM2.ID = revokeM2.generateID()
 		revPayload, err := msgpack.Marshal(&revokeM2)
 		assert.NoError(t, err)

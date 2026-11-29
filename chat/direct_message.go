@@ -48,11 +48,11 @@ func (dm *directMessage) generateID() ID {
 		bytes([]byte(dm.Text))
 	packImageAttachments(ch, dm.ImageAttachments)
 	packFileAttachments(ch, dm.FileAttachments)
-	return ch.generate()
+	return ch.bytes([]byte(dm.Signer)).generate()
 }
 
 func (dm *directMessage) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(dm) {
+	if dm.Signer == "" || !idMatchesContent(dm) {
 		return errors.New("direct message ID is not generated from its content")
 	}
 	if err := validMessageAttachments(dm.ImageAttachments, dm.FileAttachments); err != nil {
@@ -508,6 +508,7 @@ func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []Outgoin
 		return errMessageEmpty
 	}
 
+	dm.Signer = b.network.Address()
 	dm.ID = dm.generateID()
 	attached.stampMessageID(dm.ID)
 	err := b.publishMessageAttachments(attached, destination, dm.ID)

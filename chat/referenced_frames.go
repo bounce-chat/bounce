@@ -123,18 +123,18 @@ var referencedFrames = []*referencedFrame{
 		offer:      (*Bounce).getConfirmationsToOffer,
 	},
 	{
-		frameType:  typeReadReceipt,
-		table:      "read_receipts",
-		dialWorthy: true,
-		load:       loadFrames[readReceipt](false),
-		offer:      (*Bounce).getReadReceiptsToOffer,
-	},
-	{
 		frameType:  typeUpdateSettings,
 		table:      "update_settings",
 		dialWorthy: true,
 		load:       loadFrames[updateSettings](false),
 		offer:      (*Bounce).getUpdateSettingsToOffer,
+	},
+	{
+		frameType:  typeReadReceipt,
+		table:      "read_receipts",
+		dialWorthy: true,
+		load:       loadFrames[readReceipt](false),
+		offer:      (*Bounce).getReadReceiptsToOffer,
 	},
 	{
 		frameType:  typeFile,

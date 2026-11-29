@@ -40,11 +40,12 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 
 	// Make a global update from Alice
 	aliceRename := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("Alice 2"),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("Alice 2"),
 	}
 	aliceRename.ID = aliceRename.generateID()
 

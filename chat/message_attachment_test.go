@@ -28,7 +28,8 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 
 	now := time.Now().Unix()
 	carrier := groupMessage{
-		Nonce: newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
 		Text: "foreign file reference",
 		FileAttachments: []fileAttachment{{
 			FileID: fileID, Name: "original.txt", Size: int64(len(data)),
@@ -69,7 +70,8 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 
 	now := time.Now().Unix()
 	carrier := directMessage{
-		Nonce: newNonce(), WrittenAt: now, Author: bob.currentUserID(),
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(),
 		Xor: xor(bob.currentUserID(), me.currentUserID()), Text: "foreign image reference",
 		ImageAttachments: []imageAttachment{{
 			FileID: fileID, Name: "original.png", Size: int64(len(data)), Width: 1, Height: 1, BlurHash: "placeholder",
@@ -94,7 +96,8 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	invalid := fileAttachment{FileID: NewID(), Name: "invalid.txt", Size: -1}
 
 	dm := directMessage{
-		Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{invalid},
 	}
@@ -104,7 +107,8 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	assert.Error(t, me.database.First(&directMessage{}, "id = ?", dm.ID).Error)
 
 	gm := groupMessage{
-		Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
 		Text: "invalid group attachment", FileAttachments: []fileAttachment{invalid},
 	}
 	gm.ID = gm.generateID()

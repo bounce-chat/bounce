@@ -38,11 +38,12 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 
 	// A contact must not be able to push sync-scoped updateUser types (ReplaceKeys, SetEncryptedDeviceName).
 	replaceKeys := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeReplaceKeys,
-		Data:      makeValidKeySet(t, make([]byte, 32)),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeReplaceKeys,
+		Data:        makeValidKeySet(t, make([]byte, 32)),
 	}
 	replaceKeys.ID = replaceKeys.generateID()
 	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, replaceKeys), false)
@@ -50,11 +51,12 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	assert.True(t, br == nil)
 
 	setDeviceName := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeSetEncryptedDeviceName,
-		Data:      []byte(alice.network.Address() + ":phone"),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeSetEncryptedDeviceName,
+		Data:        []byte(alice.network.Address() + ":phone"),
 	}
 	setDeviceName.ID = setDeviceName.generateID()
 	br, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, setDeviceName), false)
@@ -69,21 +71,23 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 
 	// ReplaceKeys with a bad Kek size or bloated Data must fail validation even for our own user.
 	badKek := updateUser{
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeReplaceKeys,
-		Data:      makeValidKeySet(t, make([]byte, 64)),
+		SignedFrame: SignedFrame{Signer: me.network.Address()},
+		Nonce:       newNonce(),
+		Target:      me.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeReplaceKeys,
+		Data:        makeValidKeySet(t, make([]byte, 64)),
 	}
 	badKek.ID = badKek.generateID()
 	assert.True(t, errors.Is(badKek.validPayload(), errInvalidKeyMaterial))
 
 	hugeKek := updateUser{
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeReplaceKeys,
-		Data:      makeValidKeySet(t, make([]byte, 128*1024)),
+		SignedFrame: SignedFrame{Signer: me.network.Address()},
+		Nonce:       newNonce(),
+		Target:      me.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeReplaceKeys,
+		Data:        makeValidKeySet(t, make([]byte, 128*1024)),
 	}
 	hugeKek.ID = hugeKek.generateID()
 	assert.True(t, errors.Is(hugeKek.validPayload(), errInvalidKeyMaterial))
@@ -112,11 +116,12 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	sent := make([]ID, 0, maximumUpdateUserHistoryPerType+extra)
 	for i := 0; i < maximumUpdateUserHistoryPerType+extra; i++ {
 		uu := updateUser{
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
-			Timestamp: int64(1_000_000 + i),
-			Type:      updateUserTypeUpdateName,
-			Data:      []byte(fmt.Sprintf("Alice-%d", i)),
+			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			Nonce:       newNonce(),
+			Target:      alice.currentUserID(),
+			Timestamp:   int64(1_000_000 + i),
+			Type:        updateUserTypeUpdateName,
+			Data:        []byte(fmt.Sprintf("Alice-%d", i)),
 		}
 		uu.ID = uu.generateID()
 		sent = append(sent, uu.ID)
@@ -141,11 +146,12 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 
 	// A stale/backdated frame older than the oldest kept entry is skipped up front.
 	stale := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: 999_999,
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("OldAlice"),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   999_999,
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("OldAlice"),
 	}
 	stale.ID = stale.generateID()
 	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, stale), true)
@@ -160,11 +166,12 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		Destination: "peer-delivery-check",
 	}).Error)
 	newest := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("Alice-newest"),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("Alice-newest"),
 	}
 	newest.ID = newest.generateID()
 	_, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, newest), true)
@@ -179,11 +186,12 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	// Another update type (UpdateImage) has its own independent 100-row budget.
 	imgID := NewID()
 	imgUpdate := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: time.Now().Unix(),
-		Type:      updateUserTypeUpdateImage,
-		Data:      imgID[:],
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   time.Now().Unix(),
+		Type:        updateUserTypeUpdateImage,
+		Data:        imgID[:],
 	}
 	imgUpdate.ID = imgUpdate.generateID()
 	_, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, imgUpdate), true)
@@ -205,11 +213,12 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// First 5 live updates succeed; subsequent live updates within the window are rate-limited.
 	for i := 0; i < 8; i++ {
 		uu := updateUser{
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
-			Timestamp: int64(2_000_000 + i),
-			Type:      updateUserTypeUpdateName,
-			Data:      []byte(fmt.Sprintf("Live-%d", i)),
+			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			Nonce:       newNonce(),
+			Target:      alice.currentUserID(),
+			Timestamp:   int64(2_000_000 + i),
+			Type:        updateUserTypeUpdateName,
+			Data:        []byte(fmt.Sprintf("Live-%d", i)),
 		}
 		uu.ID = uu.generateID()
 		br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, uu), false)
@@ -225,11 +234,12 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Catch-up updates bypass the live rate limit so offline devices can process history quickly.
 	for i := 0; i < 3; i++ {
 		uu := updateUser{
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
-			Timestamp: int64(2_000_100 + i),
-			Type:      updateUserTypeUpdateName,
-			Data:      []byte(fmt.Sprintf("CatchUp-%d", i)),
+			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			Nonce:       newNonce(),
+			Target:      alice.currentUserID(),
+			Timestamp:   int64(2_000_100 + i),
+			Type:        updateUserTypeUpdateName,
+			Data:        []byte(fmt.Sprintf("CatchUp-%d", i)),
 		}
 		uu.ID = uu.generateID()
 		br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, uu), true)
@@ -240,11 +250,12 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Once the rate-limit window elapses, live updates are accepted again.
 	time.Sleep(150 * time.Millisecond)
 	after := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Timestamp: 2_000_200,
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("Live-After"),
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Timestamp:   2_000_200,
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("Live-After"),
 	}
 	after.ID = after.generateID()
 	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, after), false)

@@ -77,11 +77,12 @@ func (uu *updateUser) generateID() ID {
 		int64(uu.Timestamp).
 		uint16(uu.Type).
 		bytes(uu.Data).
+		bytes([]byte(uu.Signer)).
 		generate()
 }
 
 func (uu *updateUser) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(uu) {
+	if uu.Signer == "" || !idMatchesContent(uu) {
 		return errors.New("update user ID is not generated from its content")
 	}
 	uu.SavedAt = time.Now().Unix()
@@ -1027,6 +1028,7 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	if uu.Nonce == noNonce {
 		uu.Nonce = newNonce()
 	}
+	uu.Signer = b.network.Address()
 	uu.ID = uu.generateID()
 
 	// Create the signed container for this update

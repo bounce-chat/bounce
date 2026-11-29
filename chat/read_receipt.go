@@ -44,9 +44,10 @@ type readReceipt struct {
 	SignedFrame
 	ID          ID `gorm:"primary_key;"`
 	Nonce       nonce
-	Actor       ID     `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
-	Destination ID     `msgpack:"-"`
-	Scope       int    `msgpack:"-"`
+	Actor       ID  `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
+	Destination ID  `msgpack:"-"`
+	Scope       int `msgpack:"-"`
+	Private     bool
 	Target      ID     `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
 	TargetType  uint16 `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
 	Timestamp   int64
@@ -58,16 +59,22 @@ func (rr *readReceipt) getNonce() nonce {
 }
 
 func (rr *readReceipt) generateID() ID {
+	private := uint16(0)
+	if rr.Private {
+		private = 1
+	}
 	return newContentHasher(typeReadReceipt, rr.Nonce).
 		id(rr.Actor).
 		id(rr.Target).
 		uint16(rr.TargetType).
 		int64(rr.Timestamp).
+		uint16(private).
+		bytes([]byte(rr.Signer)).
 		generate()
 }
 
 func (rr *readReceipt) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(rr) {
+	if rr.Signer == "" || !idMatchesContent(rr) {
 		return errors.New("read receipt ID is not generated from its content")
 	}
 	rr.SavedAt = time.Now().Unix()
@@ -248,6 +255,9 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 
 	destination, author, scope, err := b.getReadReceiptDestinationAuthorAndScope(rr.Target, targetTypeString, rr.Actor)
 	if err == nil {
+		if rr.Private {
+			scope = scopeSync
+		}
 		rr.Destination = destination
 		rr.Scope = scope
 
@@ -417,6 +427,9 @@ func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, noti
 			}).Error("error getting read receipt data while processing read receipt that arrived before message")
 
 			continue
+		}
+		if rr.Private {
+			scope = scopeSync
 		}
 		rr.Destination = destination
 		rr.Scope = scope
@@ -610,10 +623,12 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	}
 
 	rr := readReceipt{
+		SignedFrame: SignedFrame{Signer: b.network.Address()},
 		Nonce:       newNonce(),
 		Actor:       b.currentUserID(),
 		Destination: destination,
 		Scope:       scope,
+		Private:     scope == scopeSync,
 		Target:      id,
 		TargetType:  targetTypeInt,
 		Timestamp:   time.Now().Unix(),

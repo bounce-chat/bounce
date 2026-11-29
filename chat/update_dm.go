@@ -81,11 +81,12 @@ func (ud *updateDM) generateID() ID {
 		int64(ud.Timestamp).
 		uint16(ud.Type).
 		bytes(ud.Data).
+		bytes([]byte(ud.Signer)).
 		generate()
 }
 
 func (ud *updateDM) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(ud) {
+	if ud.Signer == "" || !idMatchesContent(ud) {
 		return errors.New("update DM ID is not generated from its content")
 	}
 	ud.SavedAt = time.Now().Unix()
@@ -518,12 +519,13 @@ func (b *Bounce) updateDMState(userID ID) {
 					binary.LittleEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 					set := &updateDM{
-						Nonce:     newNonce(),
-						Actor:     b.currentUserID(),
-						Target:    xor(userID, b.currentUserID()),
-						Timestamp: time.Now().Unix(),
-						Type:      updateDMTypeChangeRetention,
-						Data:      payload,
+						SignedFrame: SignedFrame{Signer: b.network.Address()},
+						Nonce:       newNonce(),
+						Actor:       b.currentUserID(),
+						Target:      xor(userID, b.currentUserID()),
+						Timestamp:   time.Now().Unix(),
+						Type:        updateDMTypeChangeRetention,
+						Data:        payload,
 					}
 
 					set.ID = set.generateID()
@@ -558,12 +560,13 @@ func (b *Bounce) updateDMState(userID ID) {
 				binary.LittleEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 				offer := &updateDM{
-					Nonce:     newNonce(),
-					Actor:     b.currentUserID(),
-					Target:    xor(userID, b.currentUserID()),
-					Timestamp: time.Now().Unix(),
-					Type:      updateDMTypeOfferRetention,
-					Data:      payload,
+					SignedFrame: SignedFrame{Signer: b.network.Address()},
+					Nonce:       newNonce(),
+					Actor:       b.currentUserID(),
+					Target:      xor(userID, b.currentUserID()),
+					Timestamp:   time.Now().Unix(),
+					Type:        updateDMTypeOfferRetention,
+					Data:        payload,
 				}
 
 				offer.ID = offer.generateID()
@@ -958,6 +961,7 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
+	ud.Signer = b.network.Address()
 	ud.ID = ud.generateID()
 
 	// Called in a goroutine since the UI can't be called back from main

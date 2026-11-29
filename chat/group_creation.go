@@ -30,11 +30,12 @@ func (gc *groupCreation) generateID() ID {
 	return newContentHasher(typeGroupCreation, gc.Nonce).
 		int64(gc.Timestamp).
 		bytes(gc.Data).
+		bytes([]byte(gc.Signer)).
 		generate()
 }
 
 func (gc *groupCreation) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(gc) {
+	if gc.Signer == "" || !idMatchesContent(gc) {
 		return errors.New("group creation ID is not generated from its content")
 	}
 	gc.SavedAt = time.Now().Unix()

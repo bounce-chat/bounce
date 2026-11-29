@@ -223,9 +223,10 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 	// The group creation's ID is generated from the marshalled group, which has no ID yet, and the creation time.
 	// That is the group's ID too, so the original state of a group cannot be modified during replication.
 	gc := groupCreation{
-		Nonce:     newNonce(),
-		Timestamp: creationTime,
-		Data:      groupData,
+		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		Nonce:       newNonce(),
+		Timestamp:   creationTime,
+		Data:        groupData,
 	}
 	gc.ID = gc.generateID()
 	g.ID = gc.ID

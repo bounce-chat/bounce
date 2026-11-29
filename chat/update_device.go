@@ -49,11 +49,12 @@ func (ud *updateDevice) generateID() ID {
 		int64(ud.Timestamp).
 		uint16(ud.Type).
 		bytes(ud.Data).
+		bytes([]byte(ud.Signer)).
 		generate()
 }
 
 func (ud *updateDevice) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(ud) {
+	if ud.Signer == "" || !idMatchesContent(ud) {
 		return errors.New("update device ID is not generated from its content")
 	}
 	ud.SavedAt = time.Now().Unix()
@@ -683,6 +684,7 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
+	ud.Signer = b.network.Address()
 	ud.ID = ud.generateID()
 
 	var err error

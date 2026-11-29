@@ -156,12 +156,13 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	sent := []ID{}
 	for i := 0; i < maximumUpdateDMHistoryPerType+extra; i++ {
 		ud := updateDM{
-			Nonce:     newNonce(),
-			Actor:     alice.currentUserID(),
-			Target:    target,
-			Timestamp: int64(1_000_000 + i),
-			Type:      updateDMTypeChangeRetention,
-			Data:      retention(uint64(3600 + i)),
+			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			Nonce:       newNonce(),
+			Actor:       alice.currentUserID(),
+			Target:      target,
+			Timestamp:   int64(1_000_000 + i),
+			Type:        updateDMTypeChangeRetention,
+			Data:        retention(uint64(3600 + i)),
 		}
 		ud.ID = ud.generateID()
 		_, accepted := me.handleUpdateDM(alice.network.Address(), signedFrame(t, alice, typeUpdateDM, ud), false)
@@ -184,11 +185,12 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 
 	// The bound is per kind: a single clear from Alice sits alongside the hundred retention changes untouched
 	clear := updateDM{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
-		Target:    target,
-		Timestamp: int64(2_000_000),
-		Type:      updateDMTypeSetClearBefore,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Actor:       alice.currentUserID(),
+		Target:      target,
+		Timestamp:   int64(2_000_000),
+		Type:        updateDMTypeSetClearBefore,
 	}
 	clear.ID = clear.generateID()
 	_, accepted := me.handleUpdateDM(alice.network.Address(), signedFrame(t, alice, typeUpdateDM, clear), false)
@@ -262,6 +264,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	}
 
 	for _, ud := range attempts {
+		ud.Signer = mallory.network.Address()
 		ud.ID = ud.generateID()
 		_, accepted := me.handleUpdateDM(freshPeer, signedFrame(t, mallory, typeUpdateDM, ud), false)
 		assert.False(t, accepted, "blocked user's updateDM type %d must be rejected", ud.Type)
@@ -282,12 +285,13 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 
 	// Our own updates targeting the blocked thread must still apply (e.g., notes and unblock).
 	notes := updateDM{
-		Nonce:     newNonce(),
-		Actor:     me.currentUserID(),
-		Target:    target,
-		Timestamp: now + 63,
-		Type:      updateDMTypeSetNotes,
-		Data:      []byte("blocked note"),
+		SignedFrame: SignedFrame{Signer: me.network.Address()},
+		Nonce:       newNonce(),
+		Actor:       me.currentUserID(),
+		Target:      target,
+		Timestamp:   now + 63,
+		Type:        updateDMTypeSetNotes,
+		Data:        []byte("blocked note"),
 	}
 	notes.ID = notes.generateID()
 	_, accepted := me.handleUpdateDM(me.network.Address(), signedFrame(t, me, typeUpdateDM, notes), false)
@@ -335,11 +339,12 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// 2. Forged updateUser probe signed by Alice targeting blocked Bob
 	forgedUU := updateUser{
-		Nonce:     newNonce(),
-		Target:    bob.currentUserID(),
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("probe"),
-		Timestamp: now,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bob.currentUserID(),
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("probe"),
+		Timestamp:   now,
 	}
 	forgedUU.ID = forgedUU.generateID()
 	alice.sendDirect(me.network.Address(), encodedSendable{
@@ -349,11 +354,12 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// 3. Forged updateDevice probe signed by Alice targeting blocked Bob's device
 	forgedUD := updateDevice{
-		Nonce:     newNonce(),
-		Target:    bobDev.ID,
-		Type:      updateDeviceTypeUpdateName,
-		Data:      []byte("probe"),
-		Timestamp: now,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bobDev.ID,
+		Type:        updateDeviceTypeUpdateName,
+		Data:        []byte("probe"),
+		Timestamp:   now,
 	}
 	forgedUD.ID = forgedUD.generateID()
 	alice.sendDirect(me.network.Address(), encodedSendable{
@@ -363,11 +369,12 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// Send a legitimate frame from Alice on the same connection so we know all three probes were processed
 	sentinel := updateUser{
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("Alice Updated"),
-		Timestamp: now + 1,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      alice.currentUserID(),
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("Alice Updated"),
+		Timestamp:   now + 1,
 	}
 	sentinel.ID = sentinel.generateID()
 	alice.sendDirect(me.network.Address(), encodedSendable{
@@ -389,11 +396,12 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	assert.False(t, storedDev, "genuine device from blocked user must not be saved")
 
 	genuineUU := updateUser{
-		Nonce:     newNonce(),
-		Target:    bob.currentUserID(),
-		Type:      updateUserTypeUpdateName,
-		Data:      []byte("Bob New Name"),
-		Timestamp: now + 3,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bob.currentUserID(),
+		Type:        updateUserTypeUpdateName,
+		Data:        []byte("Bob New Name"),
+		Timestamp:   now + 3,
 	}
 	genuineUU.ID = genuineUU.generateID()
 	alice.sendDirect(me.network.Address(), encodedSendable{
@@ -406,11 +414,12 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	assert.Equal(t, int64(0), uuCount, "genuine updateUser from blocked user must not be saved")
 
 	genuineUD := updateDevice{
-		Nonce:     newNonce(),
-		Target:    bobDev.ID,
-		Type:      updateDeviceTypeUpdateName,
-		Data:      []byte("Bob New Device"),
-		Timestamp: now + 4,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bobDev.ID,
+		Type:        updateDeviceTypeUpdateName,
+		Data:        []byte("Bob New Device"),
+		Timestamp:   now + 4,
 	}
 	genuineUD.ID = genuineUD.generateID()
 	alice.sendDirect(me.network.Address(), encodedSendable{

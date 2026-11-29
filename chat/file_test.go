@@ -148,6 +148,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 		_, hashList, encryptedHashList := splitChunks(NewID(), data, key)
 		f.HashList = hashList
 		f.EncryptedHashList = encryptedHashList
+		f.Signer = author.network.Address()
 		f.ID = f.generateID()
 		f.OriginalPayload, err = msgpack.Marshal(f)
 		assert.NoError(t, err)
@@ -397,6 +398,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 			Timestamp:          time.Now().Unix(),
 			EncryptedDeviceKey: key,
 		}
+		f.Signer = author.network.Address()
 		f.ID = f.generateID()
 		f.OriginalPayload, err = msgpack.Marshal(f)
 		assert.NoError(t, err)
@@ -923,6 +925,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 		Name:   "report.txt",
 		Size:   bobFile.Size,
 	}}
+	dm.Signer = bob.network.Address()
 	dm.ID = dm.generateID()
 	bobFile.Destination = bobXor
 	bobFile.AttachedTo = dm.ID
@@ -996,11 +999,12 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	assert.False(t, avatarStored.Wanted)
 
 	uu := updateUser{
-		Nonce:     newNonce(),
-		Target:    bob.currentUserID(),
-		Type:      updateUserTypeUpdateImage,
-		Data:      avatarFile.ID[:],
-		Timestamp: time.Now().Unix(),
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bob.currentUserID(),
+		Type:        updateUserTypeUpdateImage,
+		Data:        avatarFile.ID[:],
+		Timestamp:   time.Now().Unix(),
 	}
 	uu.ID = uu.generateID()
 	uu.OriginalPayload, err = msgpack.Marshal(uu)

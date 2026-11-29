@@ -234,11 +234,12 @@ func TestIsValidAdditionUsesRevokeKeepList(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{listed.ID})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    secondDevice.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: 2000,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      secondDevice.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   2000,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -321,11 +322,12 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{keptDevice.ID})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    second.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: revokeTime,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      second.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   revokeTime,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -375,11 +377,12 @@ func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{listed.ID})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    second.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: revokeTime,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      second.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   revokeTime,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -432,11 +435,12 @@ func TestAddUserCannotAdoptDeviceIntroducedByRevokedSyncDevice(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    revoked.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: revokeTime,
+		SignedFrame: SignedFrame{Signer: me.network.Address()},
+		Nonce:       newNonce(),
+		Target:      revoked.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   revokeTime,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -510,11 +514,12 @@ func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    revoked.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: revokeTime,
+		SignedFrame: SignedFrame{Signer: originalKey.addr()},
+		Nonce:       newNonce(),
+		Target:      revoked.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   revokeTime,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -594,11 +599,12 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{listed.ID})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    second.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      data,
-		Timestamp: revokeTime,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      second.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        data,
+		Timestamp:   revokeTime,
 	}
 	revoke.ID = revoke.generateID()
 	revokePayload, err := msgpack.Marshal(&revoke)
@@ -894,11 +900,12 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	rogue := updateDevice{
-		Nonce:     newNonce(),
-		Target:    aliceHonest.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      emptyKeep,
-		Timestamp: now,
+		SignedFrame: SignedFrame{Signer: aliceRevokedKey.addr()},
+		Nonce:       newNonce(),
+		Target:      aliceHonest.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        emptyKeep,
+		Timestamp:   now,
 	}
 	rogue.ID = rogue.generateID()
 	roguePayload, err := msgpack.Marshal(&rogue)
@@ -1010,11 +1017,12 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	rogue := updateDevice{
-		Nonce:     newNonce(),
-		Target:    carolHonest.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      emptyKeep,
-		Timestamp: now,
+		SignedFrame: SignedFrame{Signer: carolRevokedKey.addr()},
+		Nonce:       newNonce(),
+		Target:      carolHonest.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        emptyKeep,
+		Timestamp:   now,
 	}
 	rogue.ID = rogue.generateID()
 	roguePayload, err := msgpack.Marshal(&rogue)
@@ -1052,11 +1060,12 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	revokeLeaf := updateDevice{
-		Nonce:     newNonce(),
-		Target:    leaf.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      emptyKeep,
-		Timestamp: now - 100,
+		SignedFrame: SignedFrame{Signer: midKey.addr()},
+		Nonce:       newNonce(),
+		Target:      leaf.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        emptyKeep,
+		Timestamp:   now - 100,
 	}
 	revokeLeaf.ID = revokeLeaf.generateID()
 	revokeLeafPayload, err := msgpack.Marshal(&revokeLeaf)
@@ -1126,11 +1135,12 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	bobRevoke := updateDevice{
-		Nonce:     newNonce(),
-		Target:    bobSecond.ID,
-		Type:      updateDeviceTypeRevoke,
-		Data:      emptyKeep,
-		Timestamp: now - 50,
+		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		Nonce:       newNonce(),
+		Target:      bobSecond.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        emptyKeep,
+		Timestamp:   now - 50,
 	}
 	bobRevoke.ID = bobRevoke.generateID()
 	bobRevokePayload, err := msgpack.Marshal(&bobRevoke)
@@ -1142,11 +1152,12 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	assert.True(t, found)
 	originalAliceName := aliceDev.Name
 	aliceRename := updateDevice{
-		Nonce:     newNonce(),
-		Target:    aliceDev.ID,
-		Type:      updateDeviceTypeUpdateName,
-		Data:      []byte("smuggled rename"),
-		Timestamp: now - 40,
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      aliceDev.ID,
+		Type:        updateDeviceTypeUpdateName,
+		Data:        []byte("smuggled rename"),
+		Timestamp:   now - 40,
 	}
 	aliceRename.ID = aliceRename.generateID()
 	aliceRenamePayload, err := msgpack.Marshal(&aliceRename)

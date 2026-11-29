@@ -137,11 +137,12 @@ func (f *file) generateID() ID {
 		int64(int64(f.Scope)).
 		id(f.Author).
 		int64(f.Timestamp).
+		bytes([]byte(f.Signer)).
 		generate()
 }
 
 func (f *file) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(f) {
+	if f.Signer == "" || !idMatchesContent(f) {
 		return errors.New("file ID is not generated from its content")
 	}
 	f.SavedAt = time.Now().Unix()
@@ -2115,6 +2116,7 @@ func (b *Bounce) prepareEmbeddedFile(data []byte, scope int, fileType int) (*fil
 		EncryptedHashList:  encryptedHashList,
 		Chunks:             chunks,
 	}
+	f.Signer = b.network.Address()
 	f.ID = f.generateID()
 	f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
 	bindChunksToFile(f)
@@ -2182,6 +2184,7 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
+	f.Signer = b.network.Address()
 	f.ID = f.generateID()
 	bindChunksToFile(f)
 	return f, nil
@@ -2262,6 +2265,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
+	f.Signer = b.network.Address()
 	f.ID = f.generateID()
 	f.Path = blobs + f.ID.String()
 	bindChunksToFile(f)

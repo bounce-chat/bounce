@@ -881,9 +881,10 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	}
 
 	gc := groupCreation{
-		Nonce:     newNonce(),
-		Timestamp: creationTime,
-		Data:      groupData,
+		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		Nonce:       newNonce(),
+		Timestamp:   creationTime,
+		Data:        groupData,
 	}
 	gc.ID = gc.generateID()
 	g.ID = gc.ID

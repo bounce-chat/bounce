@@ -47,11 +47,12 @@ func (us *updateSettings) generateID() ID {
 		int64(us.Timestamp).
 		uint16(us.Type).
 		bytes(us.Data).
+		bytes([]byte(us.Signer)).
 		generate()
 }
 
 func (us *updateSettings) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(us) {
+	if us.Signer == "" || !idMatchesContent(us) {
 		return errors.New("update settings ID is not generated from its content")
 	}
 	us.SavedAt = time.Now().Unix()
@@ -498,6 +499,7 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 	if us.Nonce == noNonce {
 		us.Nonce = newNonce()
 	}
+	us.Signer = b.network.Address()
 	us.ID = us.generateID()
 
 	// Validate payload
