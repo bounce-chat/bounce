@@ -3,6 +3,7 @@ package chat
 import (
 	"errors"
 	"sort"
+	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
@@ -90,6 +91,10 @@ func (b *Bounce) recordHostDelivery(peer string, hostID ID) {
 // them by the copy IDs the host does: those are what it acks, refuses and re-requests, so the host never sees the
 // ID or type of a frame it stored.
 func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
+	if b.peerIsBlocked(peer) {
+		return nil, false
+	}
+
 	var ecu encryptedCatchUp
 	err := msgpack.Unmarshal(payload, &ecu)
 	if err != nil {
@@ -264,4 +269,178 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer string, rr referenceRequest) *
 	}
 
 	return ecu
+}
+
+// encryptedUploadBatch tracks the host copy IDs sent in one upload catch-up batch to an encrypted device so the
+// uploader knows as soon as the host has acked them (and marked the underlying real frames delivered).
+type encryptedUploadBatch struct {
+	remaining map[ID]bool
+	acked     int
+	done      chan struct{}
+}
+
+func (b *Bounce) registerEncryptedUploadBatch(peer string, copyIDs []ID) *encryptedUploadBatch {
+	batch := &encryptedUploadBatch{
+		remaining: make(map[ID]bool, len(copyIDs)),
+		done:      make(chan struct{}),
+	}
+	for _, id := range copyIDs {
+		batch.remaining[id] = true
+	}
+	b.encryptedUploadBatchesMutex.Lock()
+	if b.encryptedUploadBatches == nil {
+		b.encryptedUploadBatches = map[string]*encryptedUploadBatch{}
+	}
+	b.encryptedUploadBatches[peer] = batch
+	b.encryptedUploadBatchesMutex.Unlock()
+	return batch
+}
+
+func (b *Bounce) clearEncryptedUploadBatch(peer string, batch *encryptedUploadBatch) int {
+	b.encryptedUploadBatchesMutex.Lock()
+	defer b.encryptedUploadBatchesMutex.Unlock()
+	if b.encryptedUploadBatches[peer] == batch {
+		delete(b.encryptedUploadBatches, peer)
+	}
+	return batch.acked
+}
+
+func (b *Bounce) noteEncryptedUploadAck(peer string, hostID ID) {
+	b.encryptedUploadBatchesMutex.Lock()
+	defer b.encryptedUploadBatchesMutex.Unlock()
+	batch, ok := b.encryptedUploadBatches[peer]
+	if !ok || !batch.remaining[hostID] {
+		return
+	}
+	delete(batch.remaining, hostID)
+	batch.acked++
+	if len(batch.remaining) == 0 {
+		close(batch.done)
+	}
+}
+
+// generateEncryptedUploadCatchUpFor seals the next catchUpPayloadBudget batch of undelivered frames for an encrypted
+// device directly, without ever sending real frame IDs or frame types in a referenceOffer.  It returns the catch-up,
+// the random host copy IDs placed inside it, and whether more undelivered frames remain.
+func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *referenceOffer) (*catchUp, []ID, bool) {
+	offeredIDs := referencedIDs(offerable.References)
+	metadata := []catchUpFrameMetadata{}
+	for _, rf := range referencedFrames {
+		ids := offeredIDs[rf.frameType]
+		if len(ids) == 0 {
+			continue
+		}
+		loaded := loadCatchUpFrameMetadata(
+			b.database.Table(rf.table).Select("id, saved_at"),
+			ids,
+		)
+		for i := range loaded {
+			loaded[i].Type = rf.frameType
+		}
+		metadata = append(metadata, loaded...)
+	}
+	sort.Sort(sortableCatchUpFrameMetadata(metadata))
+
+	cu := &catchUp{}
+	copyIDs := []ID{}
+	total := 0
+	owner, ownerKnown := b.peerOwner(peer)
+	myID := b.currentUserID()
+
+frames:
+	for _, item := range metadata {
+		rf := referencedFramesByType[item.Type]
+		for _, br := range rf.load(b, []ID{item.ID}) {
+			if br.getScope(myID) == scopeSync && (!ownerKnown || owner != myID) {
+				log.WithFields(log.Fields{
+					"id":   br.getID(),
+					"type": br.getType(),
+					"peer": peer,
+				}).Error("refusing to serve sync-scoped frame to a device that is not a sync device")
+				continue
+			}
+
+			// An encrypted device is sent a sealed copy of the frame.  It cannot order what it cannot read, so the
+			// copies go in the order a plain catch up carries the frames inside them, and the host keeps the order
+			// they arrive in.
+			ef := b.sealForHost(br, peer)
+			if ef == nil {
+				log.WithFields(log.Fields{
+					"id":   br.getID(),
+					"type": br.getType(),
+				}).Warn("excluding broadcastable from catch up that could not be encrypted")
+				continue
+			}
+
+			payload := ef.getPayload()
+			if len(cu.Frames) > 0 && total+len(payload) > catchUpPayloadBudget {
+				// This copy was sealed and is not being sent, so no ack will ever name it
+				forgetSealedCopy(ef.ID)
+				cu.Incomplete = true
+				break frames
+			}
+			cu.Frames = append(cu.Frames, frame{ID: ef.ID, Type: ef.getType(), Payload: payload})
+			copyIDs = append(copyIDs, ef.ID)
+			total += len(payload)
+		}
+	}
+
+	return cu, copyIDs, cu.Incomplete || offerable.Incomplete
+}
+
+// sendEncryptedUploadCatchUp streams undelivered frames directly to an encrypted device as sealed catch-up batches.
+// Plaintext devices never send referenceOffers to encrypted devices, because an encrypted device cannot recognise
+// real frame IDs and would otherwise learn every frame's real ID and type before it is sealed.
+func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
+	rd := b.getRemoteDevice(peer)
+	if !rd.beginCatchUp() {
+		return
+	}
+	defer rd.finishCatchUp()
+
+	giveUpTime := time.Now().Add(1 * time.Minute)
+	for {
+		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {
+			return
+		}
+		offerable := b.getReferenceOfferFor(peer)
+		if len(offerable.References) == 0 {
+			return
+		}
+
+		cu, copyIDs, more := b.generateEncryptedUploadCatchUpFor(peer, offerable)
+		if len(cu.Frames) == 0 {
+			return
+		}
+
+		batch := b.registerEncryptedUploadBatch(peer, copyIDs)
+		b.sendDirect(peer, cu)
+
+		timer := time.NewTimer(referenceRetryInterval())
+		select {
+		case <-batch.done:
+			timer.Stop()
+		case <-b.done:
+			timer.Stop()
+			b.clearEncryptedUploadBatch(peer, batch)
+			return
+		case <-timer.C:
+		}
+		acked := b.clearEncryptedUploadBatch(peer, batch)
+
+		if acked == len(copyIDs) {
+			if !more {
+				return
+			}
+			// All copies in this batch were acked and marked delivered; stream the next batch immediately.
+			giveUpTime = time.Now().Add(1 * time.Minute)
+			continue
+		}
+
+		// Some or all copies were not acked (for example during initial claim while the host's ownership
+		// challenge is still finishing, or if untrusted storage is temporarily full). Retry until giveUpTime.
+		if time.Now().After(giveUpTime) {
+			return
+		}
+	}
 }

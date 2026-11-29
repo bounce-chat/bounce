@@ -61,6 +61,7 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 				b.markFrameDelivered(original.FrameID, original.Type, peer)
 				b.handleAckSideEffects(original, peer)
 			}
+			b.noteEncryptedUploadAck(peer, fr.FrameID)
 			continue
 		}
 

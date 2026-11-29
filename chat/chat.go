@@ -76,6 +76,11 @@ type Bounce struct {
 	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
 	peerMailboxLabels      map[string]map[string]bool
 	peerMailboxLabelsMutex sync.Mutex
+
+	// encryptedUploadBatches tracks in-flight sealed upload catch-up batches per encrypted device peer so
+	// sendEncryptedUploadCatchUp can stream the next batch as soon as the host acks the current one.
+	encryptedUploadBatches      map[string]*encryptedUploadBatch
+	encryptedUploadBatchesMutex sync.Mutex
 }
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait

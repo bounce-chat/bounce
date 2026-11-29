@@ -135,19 +135,10 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 		return nil, false
 	}
 
+	// On an encrypted device, frames arrive as sealed encryptedFrame copies pushed directly in upload catch-ups.
 	if b.encrypted {
 		for _, fr := range cu.Frames {
 			b.handleEncryptedFrame(peer, fr.Payload, true)
-		}
-
-		// The copies in a catch up are named by IDs their sender chose, so there is no telling which of the
-		// references we asked this peer for they answer.  While the peer has more, everything is asked for again
-		// and the peer leaves out what we have acked since; once it has nothing more, what we asked for has been
-		// answered as far as it is going to be, and anything still missing will be in the peer's next offer.
-		if cu.Incomplete {
-			b.requestOutstandingReferencesFrom(peer)
-		} else {
-			b.forgetReferencesFrom(peer)
 		}
 		return nil, false
 	}

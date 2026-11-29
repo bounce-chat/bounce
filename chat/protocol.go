@@ -136,7 +136,6 @@ func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(string, []byte, boo
 	if encrypted {
 		return map[uint16]func(string, []byte, bool) (broadcastable, bool){
 			typeKeepAlive:                        b.handleKeepAlive,
-			typeReferenceOffer:                   b.handleReferenceOffer,
 			typeReferenceRequest:                 b.handleReferenceRequest,
 			typeCatchUp:                          b.handleCatchUp,
 			typeAck:                              b.handleAck,

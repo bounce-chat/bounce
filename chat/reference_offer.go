@@ -245,6 +245,16 @@ func (b *Bounce) sendReferenceOffer(peer string) {
 		return
 	}
 
+	// An encrypted device stores sealed copies under random IDs and cannot match real frame IDs, so never send it
+	// a plaintext referenceOffer (which would leak real frame IDs and types); push sealed catch-up batches directly.
+	encryptedDeviceCacheMutex.Lock()
+	_, encryptedPeer := encryptedDeviceCache[peer]
+	encryptedDeviceCacheMutex.Unlock()
+	if encryptedPeer {
+		b.sendEncryptedUploadCatchUp(peer)
+		return
+	}
+
 	// Reference offers are often sent when connections are interrupted and sockets might be disconnected
 	// but not yet reporting errors.  It's important to ensure references are delivered, so we send them
 	// until they are ack'd, then delete the delivery record since this isn't a stored frame.
@@ -1579,14 +1589,7 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 	typesToIDs := referencedIDs(offered)
 
 	catchUpMutex.Lock()
-
-	// An encrypted device stores copies under IDs their senders chose, so it cannot recognise an offered frame as
-	// one it holds and asks for everything, the same as for a peer we do not know.  A copy of a frame it already
-	// has is recognised by its mailbox tags when it arrives (see handleEncryptedFrame).
-	peerIsKnown := false
-	if !b.encrypted {
-		peerIsKnown = b.isKnownReferencePeer(peer)
-	}
+	peerIsKnown := b.isKnownReferencePeer(peer)
 	if !peerIsKnown {
 		for _, frameType := range referencedTypes {
 			for _, id := range typesToIDs[frameType] {

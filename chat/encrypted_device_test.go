@@ -1283,3 +1283,56 @@ func TestAddEncryptedDeviceRequiresValidHostBindingSignature(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, alice.currentUserID(), owner)
 }
+
+// Plaintext devices must never send a referenceOffer (which contains real frame IDs and types) to an encrypted
+// device; instead they push sealed catchUp batches directly, and ignore any referenceRequest from a host.
+func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
+	quickReferenceRetries(t)
+	me, alice, _, _ := createUsersAndGroups(t)
+	dm := signedDM(me, alice.currentUserID(), "must never leak id or type")
+	assert.NoError(t, me.database.Create(dm).Error)
+
+	host := fakeEncryptedDeviceOf(t, me.currentUserID())
+	conn, err := host.Dial(me.network.Address())
+	assert.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+
+	sawCatchUp := false
+	conn.SetReadDeadline(time.Now().Add(1 * time.Second))
+	for {
+		frameType, payload, err := readFrame(conn, true)
+		if err != nil {
+			break
+		}
+		assert.NotEqual(t, typeReferenceOffer, frameType, "encrypted device must never receive a plaintext referenceOffer")
+		if frameType == typeCatchUp {
+			var cu catchUp
+			assert.NoError(t, msgpack.Unmarshal(payload, &cu))
+			assert.True(t, len(cu.Frames) > 0)
+			ackRefs := make([]frameReference, 0, len(cu.Frames))
+			for _, fr := range cu.Frames {
+				assert.Equal(t, typeEncryptedFrame, fr.Type, "upload catch-up to host must only carry sealed encryptedFrames")
+				assert.NotEqual(t, dm.ID, fr.ID, "upload catch-up must use random host copy IDs, not real frame IDs")
+				ackRefs = append(ackRefs, frameReference{FrameID: fr.ID, Type: typeEncryptedFrame})
+			}
+			// Ack the upload batch so sendEncryptedUploadCatchUp finishes cleanly before testing forged referenceRequest
+			a := &ack{References: ackRefs}
+			assert.NoError(t, writeFrame(conn, typeAck, a.getPayload()))
+			sawCatchUp = true
+			break
+		}
+	}
+	assert.True(t, sawCatchUp, "expected sealed upload catch-up to be pushed directly to host")
+
+	// A compromised host sending a referenceRequest with a real frame ID must be ignored
+	req := &referenceRequest{References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}}}
+	assert.NoError(t, writeFrame(conn, typeReferenceRequest, req.getPayload()))
+	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	for {
+		frameType, _, err := readFrame(conn, true)
+		if err != nil {
+			break
+		}
+		assert.NotEqual(t, typeCatchUp, frameType, "plaintext device must ignore referenceRequest from an encrypted device")
+	}
+}
