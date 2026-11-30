@@ -119,7 +119,7 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 	var gc groupCreation
-	err = msgpack.Unmarshal(sc.Payload, &gc)
+	err = unmarshalMsgpack(sc.Payload, &gc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -160,7 +160,7 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 
 	// Unmarshall the group
 	var g group
-	err = msgpack.Unmarshal(gc.Data, &g)
+	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -330,7 +330,7 @@ func (b *Bounce) groupCreationEmbeddedGroup(groupID ID) (group, error) {
 	}
 
 	var g group
-	err = msgpack.Unmarshal(gc.Data, &g)
+	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

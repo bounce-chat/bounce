@@ -76,7 +76,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 
 	// Unmarshal the payload
 	var aur addUserRequest
-	err := msgpack.Unmarshal(payload, &aur)
+	err := unmarshalMsgpack(payload, &aur)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -114,7 +114,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 
 	// Unmarshal the user that is requesting to be our friend
 	var requesterUser user
-	err = msgpack.Unmarshal(aur.RequesterUser, &requesterUser)
+	err = unmarshalMsgpack(aur.RequesterUser, &requesterUser)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

@@ -30,7 +30,7 @@ func (rr *referenceRequest) getPayload() []byte {
 func (b *Bounce) handleReferenceRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	// Unmarshal the reference request
 	var rr referenceRequest
-	err := msgpack.Unmarshal(payload, &rr)
+	err := unmarshalMsgpack(payload, &rr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

@@ -191,7 +191,7 @@ func (b *Bounce) handleUpdateSettings(peer string, payload []byte, catchUp bool)
 		return nil, false
 	}
 	var us updateSettings
-	err = msgpack.Unmarshal(sc.Payload, &us)
+	err = unmarshalMsgpack(sc.Payload, &us)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

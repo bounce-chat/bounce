@@ -2,9 +2,11 @@ package chat
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/png"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -816,4 +818,68 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	fSibling := f
 	fSibling.Signer = siblingKey.addr()
 	assert.NotEqual(t, f.generateID(), fSibling.generateID(), "file ID must bind Signer")
+}
+
+func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testing.T) {
+	b := newBounceUser("Alice")
+	t.Cleanup(b.Shutdown)
+
+	// 1. A tiny signedContainer whose Payload field declares Bin32(128 MiB) must be rejected without
+	// allocating 128 MiB before hitting EOF.
+	bin32Frame := []byte{
+		0x81,                                    // fixmap(1)
+		0xa7, 'P', 'a', 'y', 'l', 'o', 'a', 'd', // fixstr("Payload")
+		0xc6, 0x08, 0x00, 0x00, 0x00, // bin32(128 MiB), 0 data bytes follow
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := b.unpackSignedContainer(typeDirectMessage, bin32Frame)
+	runtime.ReadMemStats(&after)
+	assert.Error(t, err, "truncated Bin32 signedContainer must be rejected")
+	assert.True(t, after.TotalAlloc-before.TotalAlloc < 1024*1024,
+		"tiny Bin32 frame allocated %d bytes (expected < 1 MiB)", after.TotalAlloc-before.TotalAlloc)
+
+	// 2. A tiny ack whose References field declares Array32(1,000,000) must be rejected without
+	// preallocating tens of megabytes of frameReference structs.
+	array32Ack := []byte{
+		0x81,                                                   // fixmap(1)
+		0xaa, 'R', 'e', 'f', 'e', 'r', 'e', 'n', 'c', 'e', 's', // fixstr("References")
+		0xdd, 0x00, 0x0f, 0x42, 0x40, // array32(1,000,000), 0 elements follow
+	}
+	runtime.ReadMemStats(&before)
+	b.handleAck(b.network.Address(), array32Ack, false)
+	runtime.ReadMemStats(&after)
+	assert.True(t, after.TotalAlloc-before.TotalAlloc < 1024*1024,
+		"tiny Array32 frame allocated %d bytes (expected < 1 MiB)", after.TotalAlloc-before.TotalAlloc)
+
+	// 3. A deeply nested unknown field inside an otherwise valid ack must be rejected before msgpack's
+	// recursive Skip() traverses it (without validation, msgpack.Unmarshal silently skips it and records delivery).
+	myDev, ok := b.getDeviceFromAddress(b.network.Address())
+	assert.True(t, ok)
+	targetID := myDev.ID
+	deepAck := []byte{
+		0x82,      // fixmap(2)
+		0xa1, 'X', // unknown key "X"
+	}
+	deepAck = append(deepAck, bytes.Repeat([]byte{0x91}, 256)...) // 256 nested fixarray(1)
+	deepAck = append(deepAck, 0xc0)                               // nil leaf
+	deepAck = append(deepAck, 0xaa)
+	deepAck = append(deepAck, []byte("References")...)
+	deepAck = append(deepAck, 0x91, 0x82) // 1-element array of 2-field map
+	deepAck = append(deepAck, 0xa7)
+	deepAck = append(deepAck, []byte("FrameID")...)
+	deepAck = append(deepAck, 0xc4, 32)
+	deepAck = append(deepAck, targetID[:]...)
+	deepAck = append(deepAck, 0xa4)
+	deepAck = append(deepAck, []byte("Type")...)
+	deepAck = append(deepAck, 0xcd)
+	deepAck = binary.BigEndian.AppendUint16(deepAck, typeDevice)
+
+	b.handleAck(b.network.Address(), deepAck, false)
+
+	var delivered int64
+	assert.NoError(t, b.database.Model(&deliveryRecord{}).
+		Where("frame_id = ? AND frame_type = ? AND destination = ?", targetID, typeDevice, b.network.Address()).
+		Count(&delivered).Error)
+	assert.Equal(t, int64(0), delivered, "deeply nested msgpack ack must be rejected before decoding")
 }

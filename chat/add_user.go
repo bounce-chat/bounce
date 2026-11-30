@@ -144,7 +144,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 
 	// Unmarshal the structure
 	var au addUser
-	err := msgpack.Unmarshal(payload, &au)
+	err := unmarshalMsgpack(payload, &au)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -219,7 +219,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 
 	// Unmarshal the users inside the structure
 	var offerUser user
-	err = msgpack.Unmarshal(au.OfferUser, &offerUser)
+	err = unmarshalMsgpack(au.OfferUser, &offerUser)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -227,7 +227,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		return nil, false
 	}
 	var requesterUser user
-	err = msgpack.Unmarshal(au.RequesterUser, &requesterUser)
+	err = unmarshalMsgpack(au.RequesterUser, &requesterUser)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

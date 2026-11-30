@@ -232,7 +232,7 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 		return nil, false
 	}
 	var ud updateDM
-	err = msgpack.Unmarshal(sc.Payload, &ud)
+	err = unmarshalMsgpack(sc.Payload, &ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

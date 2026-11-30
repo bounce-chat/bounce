@@ -96,7 +96,7 @@ func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (br
 	}
 
 	var ecu encryptedCatchUp
-	err := msgpack.Unmarshal(payload, &ecu)
+	err := unmarshalMsgpack(payload, &ecu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -134,7 +134,7 @@ func (b *Bounce) handleEncryptedReceive(peer string, payload []byte, _ bool) (br
 	}
 
 	var er encryptedReceive
-	err := msgpack.Unmarshal(payload, &er)
+	err := unmarshalMsgpack(payload, &er)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

@@ -535,7 +535,7 @@ func (b *Bounce) bootstrapGroupKeysFromInvite(ug updateGroup) {
 		return
 	}
 	var invited user
-	if err := msgpack.Unmarshal(ug.Data, &invited); err != nil || invited.ID != me.ID {
+	if err := unmarshalMsgpack(ug.Data, &invited); err != nil || invited.ID != me.ID {
 		return
 	}
 	if len(b.groupKeyChain(ug.Target)) > 0 {
@@ -546,7 +546,7 @@ func (b *Bounce) bootstrapGroupKeysFromInvite(ug updateGroup) {
 		return
 	}
 	var export groupKeyChainExport
-	if err := msgpack.Unmarshal(plaintext, &export); err != nil {
+	if err := unmarshalMsgpack(plaintext, &export); err != nil {
 		return
 	}
 	keys := []groupKey{}
@@ -635,7 +635,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 				continue
 			}
 			var invited user
-			if err := msgpack.Unmarshal(ug.Data, &invited); err != nil || invited.ID != me.ID {
+			if err := unmarshalMsgpack(ug.Data, &invited); err != nil || invited.ID != me.ID {
 				continue
 			}
 			plaintext, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainChain, me.ID, me.PrivateECDHKey)
@@ -643,7 +643,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 				continue
 			}
 			var export groupKeyChainExport
-			if err := msgpack.Unmarshal(plaintext, &export); err != nil {
+			if err := unmarshalMsgpack(plaintext, &export); err != nil {
 				continue
 			}
 			for _, k := range export.Keys {
@@ -879,7 +879,7 @@ func (b *Bounce) requestGroupKey(groupID ID) {
 
 func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var request groupKeyRequest
-	err := msgpack.Unmarshal(payload, &request)
+	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -943,7 +943,7 @@ func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (bro
 
 func (b *Bounce) handleGroupKeyResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var response groupKeyResponse
-	err := msgpack.Unmarshal(payload, &response)
+	err := unmarshalMsgpack(payload, &response)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -981,7 +981,7 @@ func (b *Bounce) handleGroupKeyResponse(peer string, payload []byte, _ bool) (br
 		return nil, false
 	}
 	var export groupKeyChainExport
-	err = msgpack.Unmarshal(plaintext, &export)
+	err = unmarshalMsgpack(plaintext, &export)
 	if err != nil {
 		return nil, false
 	}

@@ -379,7 +379,7 @@ func isInviteFor(br broadcastable, userID ID) bool {
 		}
 	}
 	var invited user
-	if err := msgpack.Unmarshal(ug.Data, &invited); err == nil && invited.ID == userID {
+	if err := unmarshalMsgpack(ug.Data, &invited); err == nil && invited.ID == userID {
 		return true
 	}
 	return false
@@ -825,7 +825,7 @@ func (mi *mailboxIndex) open(er encryptedReceive) (frame, error) {
 		return empty, err
 	}
 	var sf sealedFrame
-	err = msgpack.Unmarshal(plaintext, &sf)
+	err = unmarshalMsgpack(plaintext, &sf)
 	if err != nil {
 		return empty, err
 	}
@@ -1105,7 +1105,7 @@ func (b *Bounce) registerOwnerMailboxes(peer string) {
 
 func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var request mailboxRequest
-	err := msgpack.Unmarshal(payload, &request)
+	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

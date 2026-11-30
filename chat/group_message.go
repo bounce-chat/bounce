@@ -143,7 +143,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 	var gm groupMessage
-	err = msgpack.Unmarshal(sc.Payload, &gm)
+	err = unmarshalMsgpack(sc.Payload, &gm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

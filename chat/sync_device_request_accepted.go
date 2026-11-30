@@ -64,7 +64,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 
 	// Unmarshal the payload
 	var sdra syncDeviceRequestAccepted
-	err := msgpack.Unmarshal(payload, &sdra)
+	err := unmarshalMsgpack(payload, &sdra)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

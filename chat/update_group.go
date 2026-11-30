@@ -288,7 +288,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 			return false
 		}
 		var u user
-		err := msgpack.Unmarshal(ug.Data, &u)
+		err := unmarshalMsgpack(ug.Data, &u)
 		if err != nil {
 			return false
 		}
@@ -389,7 +389,7 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		return nil, false
 	}
 	var ug updateGroup
-	err = msgpack.Unmarshal(sc.Payload, &ug)
+	err = unmarshalMsgpack(sc.Payload, &ug)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -594,7 +594,7 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 			couldRevive := ug.Timestamp < dg.DepartureTimestamp
 			if !couldRevive && ug.Type == updateGroupTypeInviteUser && ug.Timestamp > dg.DepartureTimestamp {
 				var invited user
-				if parseErr := msgpack.Unmarshal(ug.Data, &invited); parseErr == nil && invited.ID == b.currentUserID() {
+				if parseErr := unmarshalMsgpack(ug.Data, &invited); parseErr == nil && invited.ID == b.currentUserID() {
 					couldRevive = true
 				}
 			}
@@ -725,7 +725,7 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 	}
 	if !haveCreation && ug.Type == updateGroupTypeInviteUser {
 		var invited user
-		if msgpack.Unmarshal(ug.Data, &invited) == nil && invited.ID == myID {
+		if unmarshalMsgpack(ug.Data, &invited) == nil && invited.ID == myID {
 			return true
 		}
 	}
@@ -1442,7 +1442,7 @@ func (b *Bounce) informUIUpdateGroupChangeName(ug updateGroup) {
 func (b *Bounce) informUIUpdateGroupInviteUser(ug updateGroup) {
 	// Unmarshall the new user
 	var u user
-	err := msgpack.Unmarshal(ug.Data, &u)
+	err := unmarshalMsgpack(ug.Data, &u)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

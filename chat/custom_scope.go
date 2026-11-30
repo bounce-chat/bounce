@@ -187,7 +187,7 @@ func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, *departedGr
 	}
 
 	var rawFrames [][]byte
-	if err := msgpack.Unmarshal(dg.Frames, &rawFrames); err != nil {
+	if err := unmarshalMsgpack(dg.Frames, &rawFrames); err != nil {
 		log.WithFields(log.Fields{
 			"group_id": groupID,
 			"error":    err.Error(),
@@ -206,7 +206,7 @@ func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, *departedGr
 			continue
 		}
 		var ug updateGroup
-		if err := msgpack.Unmarshal(sc.Payload, &ug); err != nil {
+		if err := unmarshalMsgpack(sc.Payload, &ug); err != nil {
 			log.WithFields(log.Fields{
 				"group_id": groupID,
 				"error":    err.Error(),

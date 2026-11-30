@@ -31,7 +31,7 @@ func (a *ack) getPayload() []byte {
 
 func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var a ack
-	err := msgpack.Unmarshal(payload, &a)
+	err := unmarshalMsgpack(payload, &a)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

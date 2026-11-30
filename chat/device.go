@@ -316,7 +316,7 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 
 	// Unmarshal the device
 	var d device
-	err := msgpack.Unmarshal(payload, &d)
+	err := unmarshalMsgpack(payload, &d)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

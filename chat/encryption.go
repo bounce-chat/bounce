@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -94,7 +93,7 @@ func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
 		return false, err
 	}
 	var uu updateUser
-	err = msgpack.Unmarshal(sc.Payload, &uu)
+	err = unmarshalMsgpack(sc.Payload, &uu)
 	if err != nil {
 		return false, err
 	}

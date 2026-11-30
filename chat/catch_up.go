@@ -127,7 +127,7 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 
 	// Unmarshal the catch up
 	var cu catchUp
-	err := msgpack.Unmarshal(payload, &cu)
+	err := unmarshalMsgpack(payload, &cu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

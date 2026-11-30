@@ -8,6 +8,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -152,4 +153,216 @@ func writeFrame(conn net.Conn, frameType uint16, payload []byte) error {
 func writeDeadline(size int) time.Time {
 	// Writes should finish in 60s, + allowing 4KiB/s for chunks and larger frames
 	return time.Now().Add(time.Duration(60*time.Second) + time.Duration(size/4096)*time.Second)
+}
+
+const (
+	maximumMsgpackDepth             = 32
+	maximumMsgpackContainerElements = 200000
+)
+
+var (
+	errMsgpackTooDeep         = errors.New("msgpack nesting depth exceeds limit")
+	errMsgpackTooManyElements = errors.New("msgpack container element count exceeds limit")
+	errMsgpackInvalidType     = errors.New("msgpack contains unused format byte")
+	errMsgpackTruncated       = errors.New("msgpack payload is truncated")
+)
+
+// unmarshalMsgpack validates the structural bounds of a msgpack payload before passing it to msgpack.Unmarshal.
+func unmarshalMsgpack(data []byte, v any) error {
+	if err := validateMsgpack(data); err != nil {
+		return err
+	}
+	return msgpack.Unmarshal(data, v)
+}
+
+// validateMsgpack walks a single msgpack value iteratively before decoding so a peer cannot trigger unbounded
+// byte or slice preallocations (declaring more bytes or elements than the payload holds) or stack overflow via
+// deeply nested containers skipped during struct decoding.
+func validateMsgpack(data []byte) error {
+	if len(data) == 0 {
+		return errMsgpackTruncated
+	}
+
+	var stack [maximumMsgpackDepth]uint64
+	stack[0] = 1
+	depth := 1
+	pending := uint64(1)
+	pos := 0
+	total := len(data)
+
+	for depth > 0 {
+		if pos >= total {
+			return errMsgpackTruncated
+		}
+		c := data[pos]
+		pos++
+
+		stack[depth-1]--
+		pending--
+
+		var skip uint64
+		var isContainer bool
+		var childItems uint64
+
+		switch {
+		case c <= 0x7f || c >= 0xe0:
+			// positive / negative fixint
+		case c >= 0x80 && c <= 0x8f:
+			// fixmap
+			isContainer = true
+			childItems = uint64(c&0x0f) * 2
+		case c >= 0x90 && c <= 0x9f:
+			// fixarray
+			isContainer = true
+			childItems = uint64(c & 0x0f)
+		case c >= 0xa0 && c <= 0xbf:
+			// fixstr
+			skip = uint64(c & 0x1f)
+		case c == 0xc0 || c == 0xc2 || c == 0xc3:
+			// nil, false, true
+		case c == 0xc1:
+			return errMsgpackInvalidType
+		case c == 0xc4 || c == 0xd9:
+			// bin8, str8
+			if total-pos < 1 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(data[pos])
+			pos++
+		case c == 0xc5 || c == 0xda:
+			// bin16, str16
+			if total-pos < 2 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(binary.BigEndian.Uint16(data[pos : pos+2]))
+			pos += 2
+		case c == 0xc6 || c == 0xdb:
+			// bin32, str32
+			if total-pos < 4 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(binary.BigEndian.Uint32(data[pos : pos+4]))
+			pos += 4
+		case c == 0xc7:
+			// ext8: 1-byte length + 1-byte type + length bytes
+			if total-pos < 2 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(data[pos]) + 1
+			pos++
+		case c == 0xc8:
+			// ext16: 2-byte length + 1-byte type + length bytes
+			if total-pos < 3 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(binary.BigEndian.Uint16(data[pos:pos+2])) + 1
+			pos += 2
+		case c == 0xc9:
+			// ext32: 4-byte length + 1-byte type + length bytes
+			if total-pos < 5 {
+				return errMsgpackTruncated
+			}
+			skip = uint64(binary.BigEndian.Uint32(data[pos:pos+4])) + 1
+			pos += 4
+		case c == 0xca || c == 0xce || c == 0xd2:
+			// float32, uint32, int32
+			skip = 4
+		case c == 0xcb || c == 0xcf || c == 0xd3:
+			// float64, uint64, int64
+			skip = 8
+		case c == 0xcc || c == 0xd0:
+			// uint8, int8
+			skip = 1
+		case c == 0xcd || c == 0xd1:
+			// uint16, int16
+			skip = 2
+		case c == 0xd4:
+			// fixext1: type + 1 byte
+			skip = 2
+		case c == 0xd5:
+			// fixext2: type + 2 bytes
+			skip = 3
+		case c == 0xd6:
+			// fixext4: type + 4 bytes
+			skip = 5
+		case c == 0xd7:
+			// fixext8: type + 8 bytes
+			skip = 9
+		case c == 0xd8:
+			// fixext16: type + 16 bytes
+			skip = 17
+		case c == 0xdc:
+			// array16
+			if total-pos < 2 {
+				return errMsgpackTruncated
+			}
+			count := uint64(binary.BigEndian.Uint16(data[pos : pos+2]))
+			pos += 2
+			isContainer = true
+			childItems = count
+		case c == 0xdd:
+			// array32
+			if total-pos < 4 {
+				return errMsgpackTruncated
+			}
+			count := uint64(binary.BigEndian.Uint32(data[pos : pos+4]))
+			pos += 4
+			if count > maximumMsgpackContainerElements {
+				return errMsgpackTooManyElements
+			}
+			isContainer = true
+			childItems = count
+		case c == 0xde:
+			// map16
+			if total-pos < 2 {
+				return errMsgpackTruncated
+			}
+			count := uint64(binary.BigEndian.Uint16(data[pos : pos+2]))
+			pos += 2
+			isContainer = true
+			childItems = count * 2
+		case c == 0xdf:
+			// map32
+			if total-pos < 4 {
+				return errMsgpackTruncated
+			}
+			count := uint64(binary.BigEndian.Uint32(data[pos : pos+4]))
+			pos += 4
+			if count > maximumMsgpackContainerElements {
+				return errMsgpackTooManyElements
+			}
+			isContainer = true
+			childItems = count * 2
+		}
+
+		remaining := uint64(total - pos)
+		if skip > remaining {
+			return errMsgpackTruncated
+		}
+		pos += int(skip)
+		remaining -= skip
+
+		if isContainer {
+			if depth >= maximumMsgpackDepth {
+				return errMsgpackTooDeep
+			}
+			if childItems > remaining || pending > remaining-childItems {
+				return errMsgpackTruncated
+			}
+			if childItems > 0 {
+				stack[depth] = childItems
+				depth++
+				pending += childItems
+				continue
+			}
+		} else if pending > remaining {
+			return errMsgpackTruncated
+		}
+
+		for depth > 0 && stack[depth-1] == 0 {
+			depth--
+		}
+	}
+
+	return nil
 }

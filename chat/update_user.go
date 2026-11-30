@@ -174,7 +174,7 @@ func (uu *updateUser) validPayload() error {
 			return errInvalidKeyMaterial
 		}
 		var ks keySet
-		if err := msgpack.Unmarshal(uu.Data, &ks); err != nil {
+		if err := unmarshalMsgpack(uu.Data, &ks); err != nil {
 			return err
 		}
 		if len(ks.PrivateECDSAKey) != ed25519.PrivateKeySize || len(ks.PublicECDSAKey) != ed25519.PublicKeySize {
@@ -233,7 +233,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 		return nil, false
 	}
 	var uu updateUser
-	err = msgpack.Unmarshal(sc.Payload, &uu)
+	err = unmarshalMsgpack(sc.Payload, &uu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -679,7 +679,7 @@ func (b *Bounce) updateUserState(userID ID) {
 			encryptedDeviceNames[address] = name
 		case updateUserTypeReplaceKeys:
 			var ks keySet
-			err = msgpack.Unmarshal(uu.Data, &ks)
+			err = unmarshalMsgpack(uu.Data, &ks)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),

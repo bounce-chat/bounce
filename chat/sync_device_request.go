@@ -89,7 +89,7 @@ func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, fou
 func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the payload
 	var sdr syncDeviceRequest
-	err := msgpack.Unmarshal(payload, &sdr)
+	err := unmarshalMsgpack(payload, &sdr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

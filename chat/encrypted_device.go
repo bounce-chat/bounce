@@ -328,7 +328,7 @@ func encryptedDeviceBindingHash(address string, userID ID) []byte {
 
 func parseAddEncryptedDevicePayload(data []byte) (addEncryptedDevicePayload, error) {
 	var p addEncryptedDevicePayload
-	if err := msgpack.Unmarshal(data, &p); err != nil {
+	if err := unmarshalMsgpack(data, &p); err != nil {
 		return addEncryptedDevicePayload{}, err
 	}
 	if !onionAddressRegex.MatchString(p.Address) {
@@ -371,7 +371,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer string, payload []b
 	}
 
 	var edmr encryptedDeviceManagementRequest
-	err := msgpack.Unmarshal(payload, &edmr)
+	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -472,7 +472,7 @@ func (edmr *encryptedDeviceManagementResponse) getPayload() []byte {
 
 func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementResponse
-	err := msgpack.Unmarshal(payload, &edmr)
+	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -649,7 +649,7 @@ func (b *Bounce) handleEncryptedFrame(peer string, payload []byte, catchUp bool)
 	defer encryptedFrameMutex.Unlock()
 
 	var ef encryptedFrame
-	err := msgpack.Unmarshal(payload, &ef)
+	err := unmarshalMsgpack(payload, &ef)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -881,7 +881,7 @@ func (ecb encryptedClearBefore) getPayload() []byte {
 
 func (b *Bounce) handleEncryptedClearBefore(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var ecb encryptedClearBefore
-	err := msgpack.Unmarshal(payload, &ecb)
+	err := unmarshalMsgpack(payload, &ecb)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1101,7 +1101,7 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer string, payload []b
 	}
 
 	var eroc encryptedReferenceOfferChallenge
-	err := msgpack.Unmarshal(payload, &eroc)
+	err := unmarshalMsgpack(payload, &eroc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1255,7 +1255,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer string, payload []by
 	lastERORTimeMutex.Unlock()
 
 	var eroc encryptedReferenceOfferResponse
-	err := msgpack.Unmarshal(payload, &eroc)
+	err := unmarshalMsgpack(payload, &eroc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1385,7 +1385,7 @@ func (med *manageEncryptedDevice) getPayload() []byte {
 
 func (b *Bounce) handleManageEncryptedDevice(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	var med manageEncryptedDevice
-	err := msgpack.Unmarshal(payload, &med)
+	err := unmarshalMsgpack(payload, &med)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1424,7 +1424,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer string, payload []byte, catchU
 	}
 
 	var edma encryptedDeviceManagementAction
-	err = msgpack.Unmarshal(med.Action, &edma)
+	err = unmarshalMsgpack(med.Action, &edma)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1439,7 +1439,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer string, payload []byte, catchU
 		// The new keys replace the ones every later action is checked against, so they are checked first: a key
 		// that could never verify anything would leave the device unmanageable for good
 		var ks keySet
-		err = msgpack.Unmarshal(edma.Data, &ks)
+		err = unmarshalMsgpack(edma.Data, &ks)
 		if err != nil || !validManagementKeys(ks.PublicECDHKey, ks.PublicECDSAKey) {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -1514,7 +1514,7 @@ func (edmar *encryptedDeviceManagementActionResponse) getPayload() []byte {
 
 func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementActionResponse
-	err := msgpack.Unmarshal(payload, &edmr)
+	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1592,7 +1592,7 @@ func (mkhr *managementKeyHashResponse) getType() uint16 {
 
 func (b *Bounce) handleManagementKeyHashResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	var mkhr managementKeyHashResponse
-	err := msgpack.Unmarshal(payload, &mkhr)
+	err := unmarshalMsgpack(payload, &mkhr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1708,7 +1708,7 @@ func (b *Bounce) managementKeyHistory() map[string]ed25519.PrivateKey {
 	}
 	for _, uu := range uus {
 		var ks keySet
-		err = msgpack.Unmarshal(uu.Data, &ks)
+		err = unmarshalMsgpack(uu.Data, &ks)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1751,7 +1751,7 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 	}
 	for _, uu := range uus {
 		var ks keySet
-		err = msgpack.Unmarshal(uu.Data, &ks)
+		err = unmarshalMsgpack(uu.Data, &ks)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

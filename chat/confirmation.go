@@ -112,7 +112,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 
 	// Unmarshal the confirmation
 	var c confirmation
-	err := msgpack.Unmarshal(payload, &c)
+	err := unmarshalMsgpack(payload, &c)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

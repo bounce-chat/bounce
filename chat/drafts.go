@@ -97,7 +97,7 @@ func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadca
 		return nil, false
 	}
 	var d draft
-	err = msgpack.Unmarshal(sc.Payload, &d)
+	err = unmarshalMsgpack(sc.Payload, &d)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

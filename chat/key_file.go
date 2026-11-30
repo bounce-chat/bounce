@@ -330,7 +330,7 @@ func readKeyFileAt(path string) (*keyFile, []byte, error) {
 	}
 
 	kf := &keyFile{}
-	err = msgpack.Unmarshal(stored, kf)
+	err = unmarshalMsgpack(stored, kf)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrKeyFileDamaged, err)
 	}

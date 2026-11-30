@@ -17,7 +17,6 @@ import (
 
 	stdlog "log"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -892,7 +891,7 @@ func (b *Bounce) GetInitialState() InitialState {
 			)
 		case updateGroupTypeInviteUser:
 			var u user
-			err := msgpack.Unmarshal(ug.Data, &u)
+			err := unmarshalMsgpack(ug.Data, &u)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"id":    ug.ID,

@@ -1558,7 +1558,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 
 	// Unpack the offer
 	var ro referenceOffer
-	err := msgpack.Unmarshal(payload, &ro)
+	err := unmarshalMsgpack(payload, &ro)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

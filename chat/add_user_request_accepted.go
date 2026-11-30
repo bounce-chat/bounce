@@ -51,7 +51,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 
 	// Unmarshal the payload
 	var aura addUserRequestAccepted
-	err := msgpack.Unmarshal(payload, &aura)
+	err := unmarshalMsgpack(payload, &aura)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -75,7 +75,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 
 	// Unmarshal the offer user
 	var offerUser user
-	err = msgpack.Unmarshal(aura.OfferUser, &offerUser)
+	err = unmarshalMsgpack(aura.OfferUser, &offerUser)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

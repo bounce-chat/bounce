@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -82,7 +81,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 	}
 
 	var g group
-	err = msgpack.Unmarshal(gc.Data, &g)
+	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -671,7 +670,7 @@ func applyUpdateGroupSetImageToState(gs groupState, ug updateGroup) (groupState,
 
 func applyUpdateGroupInviteUserToState(gs groupState, ug updateGroup, myID ID) (groupState, error) {
 	var u user
-	err := msgpack.Unmarshal(ug.Data, &u)
+	err := unmarshalMsgpack(ug.Data, &u)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

@@ -147,7 +147,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 	var dm directMessage
-	err = msgpack.Unmarshal(sc.Payload, &dm)
+	err = unmarshalMsgpack(sc.Payload, &dm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

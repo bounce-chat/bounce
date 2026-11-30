@@ -1394,3 +1394,94 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	assert.False(t, wasAcked(me, alice, carolUnsignedProbe.ID), "unrelated contact unsigned probe for Carol must not be acked")
 	assert.False(t, wasAcked(me, alice, carolReal.ID), "unrelated contact probe with Carol's device frame must not be acked")
 }
+
+func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *testing.T) {
+	_, alice, bob := bnc01ContactsNoGroup(t)
+
+	now := time.Now().Unix()
+
+	// Alice introduces and revokes a disposable device so her groupCreation carries a non-empty DeviceRevocations list.
+	disposableKey := bnc01NewOnion()
+	disposableDev := introducedByBounce(alice.currentUserID(), alice, disposableKey, now-300)
+	_, accepted := alice.handleDevice(alice.network.Address(), disposableDev.getPayload(), false)
+	assert.True(t, accepted)
+	assert.NoError(t, alice.RevokeDevice(disposableDev.ID))
+
+	// Alice introduces a second active device that will author a group update before being revoked.
+	secondKey := bnc01NewOnion()
+	secondDev := introducedByBounce(alice.currentUserID(), alice, secondKey, now-200)
+	_, accepted = alice.handleDevice(alice.network.Address(), secondDev.getPayload(), false)
+	assert.True(t, accepted)
+	_, accepted = bob.handleDevice(alice.network.Address(), secondDev.getPayload(), false)
+	assert.True(t, accepted)
+
+	// Alice creates a group via the real CreateGroup path (which attaches disposableDev's revocation to the
+	// creator's carried user record) and invites Bob.
+	assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Original Name"}))
+	var gc groupCreation
+	assert.NoError(t, alice.database.First(&gc).Error)
+	groupID := gc.ID
+	assert.NoError(t, alice.InviteUserToGroup(groupID, bob.currentUserID()))
+	var inviteUG updateGroup
+	assert.NoError(t, alice.database.Where("target = ? AND type = ?", groupID, updateGroupTypeInviteUser).First(&inviteUG).Error)
+	bob.handleUpdateGroup(alice.network.Address(), inviteUG.getPayload(), false)
+	bob.handleGroupCreation(alice.network.Address(), gc.getPayload(), false)
+	waitForTheNextSecond(t)
+	assert.NoError(t, bob.AcceptInvite(groupID))
+
+	// Alice's second device renames the group on Bob after the invite/accept.
+	renameTime := time.Now().Unix() + 2
+	rename := &updateGroup{
+		SignedFrame: SignedFrame{Signer: secondDev.Address},
+		Nonce:       newNonce(),
+		Actor:       alice.currentUserID(),
+		Target:      groupID,
+		Type:        updateGroupTypeChangeName,
+		Data:        []byte("Renamed By Second"),
+		Timestamp:   renameTime,
+	}
+	rename.ID = rename.generateID()
+	_, accepted = bob.handleUpdateGroup(alice.network.Address(), bnc01OnionFrame(secondKey, rename), false)
+	assert.True(t, accepted)
+	gs, err := bob.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.Equal(t, "Renamed By Second", gs.name)
+
+	// Alice signs a backdated revoke of secondDev (renameTime-1) so Bob's revokeUnauthorizedDeviceActions
+	// must reload and write group consensus while the group's carried creator carries DeviceRevocations.
+	keepData, err := msgpack.Marshal([]ID{})
+	assert.NoError(t, err)
+	revoke := updateDevice{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      secondDev.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        keepData,
+		Timestamp:   renameTime - 1,
+	}
+	revoke.ID = revoke.generateID()
+	rawRevoke, err := msgpack.Marshal(&revoke)
+	assert.NoError(t, err)
+	revokeFrame, err := msgpack.Marshal(alice.createSignedContainer(typeUpdateDevice, rawRevoke))
+	assert.NoError(t, err)
+
+	done := make(chan bool, 1)
+	go func() {
+		_, ok := bob.handleUpdateDevice(alice.network.Address(), revokeFrame, false)
+		done <- ok
+	}()
+
+	select {
+	case ok := <-done:
+		assert.True(t, ok, "backdated revoke should be accepted without deadlocking")
+	case <-time.After(5 * time.Second):
+		t.Fatal("handleUpdateDevice deadlocked while reloading consensus with carried device revocations")
+	}
+
+	// Verify the second device is revoked and the carried revocation path completed without wedging updateDeviceMutex.
+	storedSecond, found := bob.getDeviceFromAddress(secondDev.Address)
+	assert.True(t, found)
+	assert.True(t, storedSecond.RevokedAt != 0)
+	assert.True(t, updateDeviceMutex.TryLock(), "updateDeviceMutex must not remain locked after handleUpdateDevice")
+	updateDeviceMutex.Unlock()
+}

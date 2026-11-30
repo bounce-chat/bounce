@@ -114,7 +114,7 @@ func (ud *updateDevice) getSavedAt() int64 {
 
 func introducedDevicesToKeep(ud updateDevice) ([]ID, error) {
 	devices := []ID{}
-	if err := msgpack.Unmarshal(ud.Data, &devices); err != nil {
+	if err := unmarshalMsgpack(ud.Data, &devices); err != nil {
 		return nil, err
 	}
 	if len(devices) > maximumDevicesPerUser {
@@ -152,9 +152,6 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
-	updateDeviceMutex.Lock()
-	defer updateDeviceMutex.Unlock()
-
 	// Unpack the signed container
 	sc, err := b.unpackSignedContainer(typeUpdateDevice, payload)
 	if err != nil {
@@ -164,7 +161,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 	var ud updateDevice
-	err = msgpack.Unmarshal(sc.Payload, &ud)
+	err = unmarshalMsgpack(sc.Payload, &ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -185,10 +182,13 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
+	updateDeviceMutex.Lock()
+
 	// Look up the device
 	var d device
 	err = b.database.Where("id = ?", ud.Target).First(&d).Error
 	if err != nil {
+		updateDeviceMutex.Unlock()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
 				"id":        ud.ID,
@@ -207,6 +207,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 
 	// Make sure the user that signed this update owns the device before checking block status
 	if !b.signedByUser(sc, d.UserID) {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
 			"target": ud.Target,
@@ -217,6 +218,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 
 	// Ignore anything from a blocked user
 	if blockedUser(ud.getAuthor()) {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
 			"author": ud.getAuthor(),
@@ -232,6 +234,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 
 	// Validate the payload
 	if err = ud.validPayload(); err != nil {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("ignoring update device with invalid payload")
@@ -242,6 +245,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 	var signerDevice device
 	err = b.database.Select("revoked_at").Where("address = ?", ud.Signer).First(&signerDevice).Error
 	if err != nil {
+		updateDeviceMutex.Unlock()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
 				"address": ud.Signer,
@@ -257,6 +261,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 
 	// Do not allow frames from revoked devices
 	if signerDevice.RevokedAt != 0 {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
 			"signer": ud.Signer,
@@ -271,8 +276,10 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 	var existingUD updateDevice
 	err = b.database.Where("id = ?", ud.ID).First(&existingUD).Error
 	if err == nil {
+		updateDeviceMutex.Unlock()
 		return &existingUD, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error looking up update device")
@@ -281,12 +288,15 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 	// Save this update, apply the change to the database, and inform the UI
 	err = b.database.Create(&ud).Error
 	if err != nil {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error saving update device")
 	}
+	updateDeviceMutex.Unlock()
 
-	// If we're not in a catchup, set the state now
+	// If we're not in a catchup, set the state now (outside updateDeviceMutex so consensus follow-ups can apply
+	// carried revocations without re-entering the lock).
 	if !catchUp {
 		b.updateDeviceState(ud.Target)
 	}
@@ -295,9 +305,12 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 }
 
 func (b *Bounce) updateDeviceState(deviceID ID) {
+	updateDeviceMutex.Lock()
+
 	var d device
 	err := b.database.Where("id = ?", deviceID).First(&d).Error
 	if err != nil {
+		updateDeviceMutex.Unlock()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
 				"device_id": deviceID,
@@ -318,6 +331,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	var uds []updateDevice
 	err = b.database.Where("target = ?", deviceID).Order("timestamp asc").Find(&uds).Error
 	if err != nil {
+		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
 			"device_id": deviceID,
 			"error":     err.Error(),
@@ -357,6 +371,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	if d.Name != name {
 		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"name": name}).Error
 		if err != nil {
+			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
 				"error":     err.Error(),
 				"device_id": deviceID,
@@ -366,11 +381,16 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 		go b.ui.DeviceRenamed(deviceID, name)
 	}
 
+	groupsToUpdate := map[ID]int64{}
+	usersToUpdate := map[ID]bool{}
+	sendDirectTo := ""
+
 	if revokedAt != 0 && (d.RevokedAt == 0 || revokedAt < d.RevokedAt) {
 		if d.Address == b.network.Address() {
 			log.Info("this device has been revoked")
 			err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"revoked_at": revokedAt}).Error
 			if err != nil {
+				updateDeviceMutex.Unlock()
 				log.WithFields(log.Fields{
 					"error":     err.Error(),
 					"device_id": deviceID,
@@ -381,6 +401,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 		} else {
 			devicesToKeep, err := introducedDevicesToKeep(revokeFrame)
 			if err != nil {
+				updateDeviceMutex.Unlock()
 				log.WithFields(log.Fields{
 					"error":     err.Error(),
 					"device_id": deviceID,
@@ -389,6 +410,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 			}
 			err = b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"revoked_at": revokedAt}).Error
 			if err != nil {
+				updateDeviceMutex.Unlock()
 				log.WithFields(log.Fields{
 					"error":     err.Error(),
 					"device_id": deviceID,
@@ -398,15 +420,14 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 			b.devicePool.revokedDevices[d.Address] = true
 			b.devicePool.revokedMutex.Unlock()
 
-			b.revokeUnauthorizedDeviceActions(d.Address, revokedAt, devicesToKeep)
+			b.revokeUnauthorizedDeviceActions(d.Address, revokedAt, devicesToKeep, groupsToUpdate, usersToUpdate)
 
 			if d.UserID == b.currentUserID() {
 				go b.ui.DeviceRevoked(deviceID)
 			}
 
 			if sendDirect {
-				rd := b.getRemoteDevice(d.Address)
-				rd.send(&revokeFrame)
+				sendDirectTo = d.Address
 			}
 		}
 	}
@@ -414,15 +435,30 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	if len(publicKey) > 0 && d.Address != b.network.Address() {
 		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"ecdh_public_key": publicKey}).Error
 		if err != nil {
+			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
 				"error":     err.Error(),
 				"device_id": deviceID,
 			}).Fatal("database error updating device public key")
 		}
 	}
+
+	updateDeviceMutex.Unlock()
+
+	if sendDirectTo != "" {
+		rd := b.getRemoteDevice(sendDirectTo)
+		rd.send(&revokeFrame)
+	}
+	for target, since := range groupsToUpdate {
+		b.reloadGroupConsensusSince(target, since)
+		b.writeGroupConsensus(target)
+	}
+	for target := range usersToUpdate {
+		b.updateUserState(target)
+	}
 }
 
-func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64, devicesToKeep []ID) {
+func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64, devicesToKeep []ID, groupsToUpdate map[ID]int64, usersToUpdate map[ID]bool) {
 	// Find any group messages signed by this device after it was revoked and delete those messages
 	var unauthorizedGroupMessages []groupMessage
 	err := b.database.Where("signer = ? AND written_at > ?", address, revokedAt).Find(&unauthorizedGroupMessages).Error
@@ -442,7 +478,8 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 		go b.ui.DeleteItem(gm.ID)
 	}
 
-	// Find any update groups signed by this device after it was revoked and delete them, then re-do group consensus
+	// Find any update groups signed by this device after it was revoked so consensus can be reloaded once
+	// updateDeviceMutex is released.
 	var unauthorizedUpdateGroups []updateGroup
 	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedUpdateGroups).Error
 	if err != nil {
@@ -450,16 +487,13 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			"error": err.Error(),
 		}).Fatal("error looking up unauthorized update groups")
 	}
-	groupsToUpdate := map[ID]bool{}
 	for _, ug := range unauthorizedUpdateGroups {
-		groupsToUpdate[ug.Target] = true
-	}
-	for target, _ := range groupsToUpdate {
-		b.reloadGroupConsensusSince(target, revokedAt)
-		b.writeGroupConsensus(target)
+		if existingSince, ok := groupsToUpdate[ug.Target]; !ok || revokedAt < existingSince {
+			groupsToUpdate[ug.Target] = revokedAt
+		}
 	}
 
-	// Find any update users signed by this device after it was revoked, then reset the user state
+	// Find any update users signed by this device after it was revoked, then reset the user state after unlocking
 	var unauthorizedUpdateUsers []updateUser
 	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedUpdateUsers).Error
 	if err != nil {
@@ -467,7 +501,6 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			"error": err.Error(),
 		}).Fatal("error looking up unauthorized update users")
 	}
-	usersToUpdate := map[ID]bool{}
 	for _, uu := range unauthorizedUpdateUsers {
 		usersToUpdate[uu.Target] = true
 		err = b.database.Delete(&uu).Error
@@ -478,9 +511,6 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			}).Fatal("error deleting unauthorized update user")
 		}
 		go b.ui.DeleteItem(uu.ID)
-	}
-	for target, _ := range usersToUpdate {
-		b.updateUserState(target)
 	}
 
 	// Find devices this device introduced that the revoke did not retain, and recursively clear their actions as well
@@ -514,7 +544,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			go b.ui.DeviceRevoked(dev.ID)
 		}
 
-		b.revokeUnauthorizedDeviceActions(dev.Address, 0, nil)
+		b.revokeUnauthorizedDeviceActions(dev.Address, 0, nil, groupsToUpdate, usersToUpdate)
 	}
 }
 
@@ -705,7 +735,9 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 		return err
 	}
 
+	updateDeviceMutex.Lock()
 	err = b.database.Create(&ud).Error
+	updateDeviceMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"id":    ud.ID,
@@ -801,7 +833,7 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer string, u user) {
 			continue
 		}
 		var ud updateDevice
-		if err := msgpack.Unmarshal(sc.Payload, &ud); err != nil {
+		if err := unmarshalMsgpack(sc.Payload, &ud); err != nil {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
 				"error":   err.Error(),

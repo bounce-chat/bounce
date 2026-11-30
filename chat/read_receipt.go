@@ -145,7 +145,7 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 		return nil, false
 	}
 	var rr readReceipt
-	err = msgpack.Unmarshal(sc.Payload, &rr)
+	err = unmarshalMsgpack(sc.Payload, &rr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

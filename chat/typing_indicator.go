@@ -121,7 +121,7 @@ func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool
 		return nil, false
 	}
 	var ti typingIndicator
-	err = msgpack.Unmarshal(sc.Payload, &ti)
+	err = unmarshalMsgpack(sc.Payload, &ti)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

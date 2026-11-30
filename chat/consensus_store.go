@@ -348,7 +348,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 		if gs.ug.Type == updateGroupTypeInviteUser && (!wasApplied || len(missingUsers) > 0) {
 			var newUser user
-			err := msgpack.Unmarshal(gs.ug.Data, &newUser)
+			err := unmarshalMsgpack(gs.ug.Data, &newUser)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),

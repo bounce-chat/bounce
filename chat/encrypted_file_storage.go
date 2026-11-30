@@ -105,7 +105,7 @@ func (b *Bounce) handleEncryptedChunkOffer(peer string, payload []byte, _ bool) 
 		return nil, false
 	}
 	var eco encryptedChunkOffer
-	err = msgpack.Unmarshal(sc.Payload, &eco)
+	err = unmarshalMsgpack(sc.Payload, &eco)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -341,7 +341,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 	}
 
 	var esro encryptedStorageReferenceOffer
-	err := msgpack.Unmarshal(payload, &esro)
+	err := unmarshalMsgpack(payload, &esro)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -469,7 +469,7 @@ func (esrr encryptedStorageReferenceRequest) getPayload() []byte {
 }
 func (b *Bounce) handleEncryptedStorageReferenceRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	var esrr encryptedStorageReferenceRequest
-	err := msgpack.Unmarshal(payload, &esrr)
+	err := unmarshalMsgpack(payload, &esrr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -606,7 +606,7 @@ func (ecsr encryptedChunkStorageRequest) getPayload() []byte {
 
 func (b *Bounce) handleEncryptedChunkStorageRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	var sr encryptedChunkStorageRequest
-	err := msgpack.Unmarshal(payload, &sr)
+	err := unmarshalMsgpack(payload, &sr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

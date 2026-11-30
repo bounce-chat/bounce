@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"github.com/zeebo/blake3"
 )
@@ -60,7 +59,7 @@ func (b *Bounce) signedByUser(sc *signedContainer, userID ID) bool {
 
 func (b *Bounce) unpackSignedContainer(frameType uint16, payload []byte) (*signedContainer, error) {
 	var sc signedContainer
-	err := msgpack.Unmarshal(payload, &sc)
+	err := unmarshalMsgpack(payload, &sc)
 	if err != nil {
 		return nil, err
 	}

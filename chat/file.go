@@ -269,7 +269,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 		return nil, false
 	}
 	var f file
-	err = msgpack.Unmarshal(sc.Payload, &f)
+	err = unmarshalMsgpack(sc.Payload, &f)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -749,7 +749,7 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 		err = b.database.Select("data").Where("id = ?", f.Destination).Take(&gc).Error
 		if err == nil {
 			var initialGroup group
-			if unmarshalErr := msgpack.Unmarshal(gc.Data, &initialGroup); unmarshalErr == nil {
+			if unmarshalErr := unmarshalMsgpack(gc.Data, &initialGroup); unmarshalErr == nil {
 				images, _ := parseIDList(initialGroup.Images)
 				if slices.Contains(images, f.ID) {
 					return true
@@ -975,7 +975,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 		return nil, false
 	}
 	var co chunkOffer
-	err = msgpack.Unmarshal(sc.Payload, &co)
+	err = unmarshalMsgpack(sc.Payload, &co)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1175,7 +1175,7 @@ func (cr *chunkRequest) getPayload() []byte {
 func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the request
 	var cr chunkRequest
-	err := msgpack.Unmarshal(payload, &cr)
+	err := unmarshalMsgpack(payload, &cr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -2739,7 +2739,7 @@ func (cu *chunkUnavailable) getPayload() []byte {
 
 func (b *Bounce) handleChunkUnavailable(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
 	var cu chunkUnavailable
-	err := msgpack.Unmarshal(payload, &cu)
+	err := unmarshalMsgpack(payload, &cu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
