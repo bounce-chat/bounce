@@ -508,6 +508,9 @@ func (bounceTor *Network) openFirstSession(open func() (*session, error)) (*sess
 		if !errors.Is(err, context.DeadlineExceeded) {
 			return s, err
 		}
+		if bounceTor.routerDirectory != "" {
+			os.RemoveAll(bounceTor.routerDirectory)
+		}
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 			"wait":  restartInterval.String(),
@@ -525,12 +528,9 @@ func (bounceTor *Network) openFirstSession(open func() (*session, error)) (*sess
 // startup only a bootstrap that ran out of time is retried and anything else
 // is fatal, and during a restart every failure means we try again later.
 func (bounceTor *Network) openSession() (*session, error) {
-	// In rare situations, arti has been known to put itself in a state where the information
-	// on disk prevents a successful bootstrap.  This seems related to devices that transition
-	// from one network to another often, like mobile phones.  The solution, for now, is to
-	// simply clear the state on disk at every launch, since the speed of bootstrapping is not
-	// negatively affected too much.
-	os.RemoveAll(bounceTor.routerDirectory)
+	// Keep Arti's cached state intact on a clean start so startup and scheduled
+	// polls can bootstrap quickly from disk.  The directory is cleared only on
+	// Restart or after a timed-out initial bootstrap.
 	os.MkdirAll(bounceTor.routerDirectory, 0700)
 
 	client, err := arti.Open(arti.Config{DataDir: bounceTor.routerDirectory})
@@ -730,6 +730,12 @@ func (bounceTor *Network) Restart() error {
 		}
 	}
 
+	// Clear Arti's persisted router state on restart so stale guards or
+	// network-transition artifacts cannot wedge the recovery session.
+	if bounceTor.routerDirectory != "" {
+		os.RemoveAll(bounceTor.routerDirectory)
+	}
+
 	s, err := bounceTor.openSession()
 	if err != nil {
 		// Give up on this attempt and stay offline. There is deliberately no
@@ -799,37 +805,43 @@ func (bounceTor *Network) reportWhenReachable(s *session) {
 	}).Info("hidden service is fully reachable")
 }
 
+var (
+	torLogMutex         sync.Mutex
+	activeTorLogNetwork *Network
+	torLoggingOnce      sync.Once
+)
+
 // forwardTorLogs sends Arti's log records to the application log.
 //
 // Arti is the only thing that knows why a bootstrap is slow, so without this
-// a stall is indistinguishable from ordinary progress.
+// a stall is indistinguishable from ordinary progress.  Arti's tracing subscriber
+// is process-wide and can only be installed once, so one pump stays alive across
+// repeated Start/Shutdown cycles (such as mobile background polls) and routes
+// session diagnostics to whichever Network is currently active.
 func (bounceTor *Network) forwardTorLogs() {
-	records, err := arti.EnableLogging("info")
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Warn("could not capture tor logs")
-		return
-	}
+	torLogMutex.Lock()
+	activeTorLogNetwork = bounceTor
+	torLogMutex.Unlock()
 
-	go bounceTor.pumpTorLogs(records)
+	torLoggingOnce.Do(func() {
+		records, err := arti.EnableLogging("info")
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Warn("could not capture tor logs")
+			return
+		}
+		go pumpTorLogs(records)
+	})
 }
 
-// pumpTorLogs forwards Arti's records until the network shuts down or the channel is closed.  Arti's logging is
-// process-wide and hands out another channel on every call, so a forwarder that outlived its network would log every
-// record a second time, under a dead network's address.
-func (bounceTor *Network) pumpTorLogs(records <-chan arti.LogRecord) {
-	stop := bounceTor.stopChannel()
-	for {
-		var record arti.LogRecord
-		var ok bool
-		select {
-		case <-stop:
-			return
-		case record, ok = <-records:
-			if !ok {
-				return
-			}
+func pumpTorLogs(records <-chan arti.LogRecord) {
+	for record := range records {
+		torLogMutex.Lock()
+		active := activeTorLogNetwork
+		torLogMutex.Unlock()
+		if active == nil {
+			continue
 		}
 
 		// Arti has no API for "the descriptor is up" - its status aggregates the publisher with the introduction
@@ -837,9 +849,9 @@ func (bounceTor *Network) pumpTorLogs(records <-chan arti.LogRecord) {
 		// succeeded, so recognising that gives an accurate first-publication time, once per session. Diagnostic
 		// only: if Arti rewrites the message this silently stops reporting, and nothing depends on it.
 		if record.Target == "tor_hsservice::publish::reactor" && strings.Contains(record.Message, "reuploading descriptor") &&
-			bounceTor.descriptorPublished.CompareAndSwap(false, true) {
+			active.descriptorPublished.CompareAndSwap(false, true) {
 			log.WithFields(log.Fields{
-				"id": bounceTor.Address(),
+				"id": active.Address(),
 			}).Info("hidden service descriptor published")
 		}
 
@@ -1533,8 +1545,11 @@ func (bounceTor *Network) Shutdown() {
 			}).Error("error stopping tor")
 		}
 	}
-	// Release the log forwarder's channel; a later Start enables logging again
-	arti.StopLogging()
+	torLogMutex.Lock()
+	if activeTorLogNetwork == bounceTor {
+		activeTorLogNetwork = nil
+	}
+	torLogMutex.Unlock()
 	log.Info("tor stopped")
 }
 

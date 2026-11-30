@@ -9,11 +9,11 @@ import (
 
 // BackgroundSyncShutdownHeadroom is reserved from a background sync budget so Shutdown has time to flush state and
 // stop the network cleanly before the operating system ends a scheduled task (for example iOS BGAppRefreshTask).
-const BackgroundSyncShutdownHeadroom = 5 * time.Second
+const BackgroundSyncShutdownHeadroom = 2 * time.Second
 
 // DefaultBackgroundSyncTimeout is a safe default wait budget for WaitForSync under iOS's ~30 second
 // BGAppRefreshTask limit, leaving BackgroundSyncShutdownHeadroom for Shutdown.
-const DefaultBackgroundSyncTimeout = 20 * time.Second
+const DefaultBackgroundSyncTimeout = 28 * time.Second
 
 type peerSyncState struct {
 	inboundDone   bool
@@ -41,12 +41,27 @@ func (b *Bounce) WaitForSync(ctx context.Context) bool {
 		return false
 	}
 
+	started := time.Now()
 	select {
 	case <-b.referenceState.syncDone:
+		log.WithFields(log.Fields{
+			"synced":  true,
+			"elapsed": time.Since(started).Round(time.Millisecond).String(),
+		}).Info("background sync wait finished")
 		return true
 	case <-b.done:
+		log.WithFields(log.Fields{
+			"synced":  false,
+			"reason":  "shutdown",
+			"elapsed": time.Since(started).Round(time.Millisecond).String(),
+		}).Info("background sync wait finished")
 		return false
 	case <-ctx.Done():
+		log.WithFields(log.Fields{
+			"synced":  false,
+			"reason":  ctx.Err().Error(),
+			"elapsed": time.Since(started).Round(time.Millisecond).String(),
+		}).Info("background sync wait finished")
 		return false
 	}
 }

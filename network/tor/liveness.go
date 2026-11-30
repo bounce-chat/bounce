@@ -87,6 +87,15 @@ func (bounceTor *Network) runCanary(s *session) {
 func (bounceTor *Network) dialSelf(s *session) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), canaryDialTimeout)
 	defer cancel()
+	go func() {
+		select {
+		case <-s.stopping:
+			cancel()
+		case <-bounceTor.stopChannel():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 
 	address := s.onion.ID()
 	raw, err := s.client.DialContext(ctx, "tcp", address+".onion:80")
@@ -121,6 +130,9 @@ func (bounceTor *Network) runCanaryWith(
 			return
 		}
 		if ends == nil {
+			if bounceTor.shuttingDown() {
+				return
+			}
 			if bounceTor.peersRecentlyRead() {
 				log.Warn("cannot connect to our own hidden service, but peers are still talking to us; not restarting")
 				if !bounceTor.sleepUnless(canaryRedialPause, stopping) {
@@ -189,6 +201,13 @@ func (bounceTor *Network) establishCanary(
 			"error": err.Error(),
 		}).Debug("could not connect to our own hidden service")
 
+		select {
+		case <-stopping:
+			return nil, true
+		case <-bounceTor.stopChannel():
+			return nil, true
+		default:
+		}
 		if time.Now().After(deadline) {
 			return nil, false
 		}
