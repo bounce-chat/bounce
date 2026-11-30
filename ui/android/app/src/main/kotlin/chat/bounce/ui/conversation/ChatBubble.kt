@@ -82,12 +82,12 @@ import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.scaledDp
 import chat.bounce.ui.theme.LocalBounceColors
+import chat.bounce.ui.theme.uuidColor
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import java.util.UUID
 
 /**
  * Where a message sits in a run of consecutive messages from one author.
@@ -856,22 +856,11 @@ private fun bubbleShape(outgoing: Boolean, grouping: BubbleGrouping): RoundedCor
 }
 
 /**
- * Deterministic per-user colour, ported from the desktop client's uuidToColor
- * so a sender's name is the same hue on every Bounce platform.
+ * Deterministic per-user colour, matching the desktop client's idToColor
+ * (ui/fyneui/default_image.go) so a sender's name and generated avatar share
+ * the exact same hue on every Bounce platform.
  */
-internal fun senderColor(userId: String): Color {
-    val bytes = runCatching {
-        val uuid = UUID.fromString(userId)
-        ByteArray(16) { index ->
-            val half = if (index < 8) uuid.mostSignificantBits else uuid.leastSignificantBits
-            (half shr (8 * (7 - index % 8))).toByte()
-        }
-    }.getOrNull() ?: return Color(0xFF382AF7)
-
-    val hue = (((bytes[0].toInt() and 0xFF) shl 8) or (bytes[1].toInt() and 0xFF)) % 360
-    val saturation = ((bytes[3].toInt() and 0xFF) % 10 + 65) / 100f
-    return Color.hsv(hue.toFloat(), saturation, 0.8f)
-}
+internal fun senderColor(userId: String): Color = uuidColor(userId)
 
 /**
  * Bare-domain and scheme-prefixed URLs, with trailing sentence punctuation

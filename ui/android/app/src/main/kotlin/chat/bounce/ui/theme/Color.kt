@@ -150,7 +150,7 @@ internal val BounceDarkColorScheme = darkColorScheme(
 )
 
 /**
- * The desktop client's uuidToColor (ui/fyneui/default_image.go) as a Compose [Color]:
+ * The desktop client's idToColor (ui/fyneui/default_image.go) as a Compose [Color]:
  * a contact's generated avatar and their group-chat name colour have to match
  * across platforms, since that colour is often the only thing distinguishing two
  * people with the same initial.

@@ -10,8 +10,6 @@ import android.graphics.Shader
 import chat.bounce.engine.EngineClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
-import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -25,9 +23,9 @@ import kotlin.math.abs
  */
 object Avatars {
 
-    /** HSV derived from the UUID's raw bytes: hue from b[0..1], saturation from b[3]. */
+    /** HSV derived from the 32-byte ID's raw bytes: hue from b[0..1], saturation from b[3]. */
     fun colorForId(id: String): Int {
-        val bytes = uuidBytes(id)
+        val bytes = idBytes(id)
         val hue = (((bytes[0].toInt() and 0xFF) shl 8) or (bytes[1].toInt() and 0xFF)) % 360
         val saturation = ((bytes[3].toInt() and 0xFF) % 10 + 65) / 100.0
         return hsvToColor(hue.toDouble(), saturation, 0.8)
@@ -149,18 +147,26 @@ object Avatars {
     }
 
     /**
-     * The 16 bytes behind a canonical UUID string. IDs that are not UUIDs still
-     * get a stable colour rather than a crash: nothing about an avatar is worth
-     * taking a screen down for.
+     * The 32 raw bytes behind a 64-character hex chat.ID (matching Go's
+     * chat.ParseID / idToColor). Non-ID strings still fall back to stable bytes
+     * rather than crashing.
      */
-    private fun uuidBytes(id: String): ByteArray = try {
-        val uuid = UUID.fromString(id)
-        ByteBuffer.allocate(16)
-            .putLong(uuid.mostSignificantBits)
-            .putLong(uuid.leastSignificantBits)
-            .array()
-    } catch (_: IllegalArgumentException) {
-        ByteArray(16) { i -> if (id.isEmpty()) 0 else id[i % id.length].code.toByte() }
+    private fun idBytes(id: String): ByteArray {
+        if (id.length == 64) {
+            val out = ByteArray(32)
+            var valid = true
+            for (i in 0 until 32) {
+                val hi = Character.digit(id[i * 2], 16)
+                val lo = Character.digit(id[i * 2 + 1], 16)
+                if (hi < 0 || lo < 0) {
+                    valid = false
+                    break
+                }
+                out[i] = ((hi shl 4) or lo).toByte()
+            }
+            if (valid) return out
+        }
+        return ByteArray(32) { i -> if (id.isEmpty()) 0 else id[i % id.length].code.toByte() }
     }
 
     private fun firstCharacter(word: String): String? {
