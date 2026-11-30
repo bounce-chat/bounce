@@ -58,10 +58,11 @@ func (b *Bounce) verifyDeviceSignature(signer string, message, signature []byte)
 }
 
 type mutualDeviceSignature struct {
-	DeviceOne   string
-	DeviceTwo   string
-	OneSignsTwo []byte
-	TwoSignsOne []byte
+	DeviceOne        string
+	DeviceTwo        string
+	IntroductionHash []byte
+	OneSignsTwo      []byte
+	TwoSignsOne      []byte
 }
 
 type deviceGroup struct {
@@ -199,8 +200,8 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 	}
 
 	// Verify the mutual signature
-	introducerSignsNew := b.verifyDeviceSignature(introducer.Address, []byte(dev.Address), dev.Signature.SignatureOfNewDevice)
-	newSignsIntroducer := b.verifyDeviceSignature(dev.Address, []byte(introducer.Address), dev.Signature.SignatureOfPreexistingDevice)
+	introducerSignsNew := b.verifyDeviceSignature(introducer.Address, deviceIntroductionHash(dev), dev.Signature.SignatureOfNewDevice)
+	newSignsIntroducer := b.verifyDeviceSignature(dev.Address, deviceIntroductionRequestHash(dev.Address, introducer.Address), dev.Signature.SignatureOfPreexistingDevice)
 	if !introducerSignsNew || !newSignsIntroducer {
 		log.WithFields(log.Fields{
 			"user":       u.ID,
@@ -279,10 +280,11 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 			dg.signatures = append(
 				dg.signatures,
 				mutualDeviceSignature{
-					DeviceOne:   dev.Address,
-					DeviceTwo:   dev.Signature.PreexistingDevice,
-					OneSignsTwo: dev.Signature.SignatureOfPreexistingDevice,
-					TwoSignsOne: dev.Signature.SignatureOfNewDevice,
+					DeviceOne:        dev.Address,
+					DeviceTwo:        dev.Signature.PreexistingDevice,
+					IntroductionHash: deviceIntroductionHash(dev),
+					OneSignsTwo:      dev.Signature.SignatureOfPreexistingDevice,
+					TwoSignsOne:      dev.Signature.SignatureOfNewDevice,
 				},
 			)
 			signers[dev.Signature.PreexistingDevice] = true
@@ -349,7 +351,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 	nodes := map[string]*node{}
 	for _, pair := range dg.signatures {
 		// Verify that the signatures are valid
-		validSignature := b.verifyDeviceSignature(pair.DeviceOne, []byte(pair.DeviceTwo), pair.OneSignsTwo)
+		validSignature := b.verifyDeviceSignature(pair.DeviceOne, deviceIntroductionRequestHash(pair.DeviceOne, pair.DeviceTwo), pair.OneSignsTwo)
 		if !validSignature {
 			log.WithFields(log.Fields{
 				"user":           u.ID,
@@ -358,7 +360,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 			}).Warn("a device group is invalid because of an invalid signature")
 			return false
 		}
-		validSignature = b.verifyDeviceSignature(pair.DeviceTwo, []byte(pair.DeviceOne), pair.TwoSignsOne)
+		validSignature = b.verifyDeviceSignature(pair.DeviceTwo, pair.IntroductionHash, pair.TwoSignsOne)
 		if !validSignature {
 			log.WithFields(log.Fields{
 				"user":           u.ID,

@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -44,10 +46,10 @@ func introducedBy(owner ID, introducer string, introducerKey *bnc01Onion, newDev
 		Timestamp: timestamp,
 		Signature: &introductionSignature{
 			PreexistingDevice:            introducer,
-			SignatureOfNewDevice:         introducerKey.sign([]byte(newDevice.addr())),
-			SignatureOfPreexistingDevice: newDevice.sign([]byte(introducer)),
+			SignatureOfPreexistingDevice: newDevice.sign(deviceIntroductionRequestHash(newDevice.addr(), introducer)),
 		},
 	}
+	d.Signature.SignatureOfNewDevice = introducerKey.sign(deviceIntroductionHash(d))
 	d.ID = d.generateID()
 	d.SelfSignature = newDevice.sign(deviceSelfSignatureHash(d.ID))
 	return d
@@ -62,10 +64,10 @@ func introducedByBounce(owner ID, introducer *Bounce, newDevice *bnc01Onion, tim
 		Timestamp: timestamp,
 		Signature: &introductionSignature{
 			PreexistingDevice:            introducer.network.Address(),
-			SignatureOfNewDevice:         introducer.network.Sign([]byte(newDevice.addr())),
-			SignatureOfPreexistingDevice: newDevice.sign([]byte(introducer.network.Address())),
+			SignatureOfPreexistingDevice: newDevice.sign(deviceIntroductionRequestHash(newDevice.addr(), introducer.network.Address())),
 		},
 	}
+	d.Signature.SignatureOfNewDevice = introducer.network.Sign(deviceIntroductionHash(d))
 	d.ID = d.generateID()
 	d.SelfSignature = newDevice.sign(deviceSelfSignatureHash(d.ID))
 	return d
@@ -144,7 +146,7 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 
 	// The new device did not sign the introducer back
 	forged := introducedByBounce(aliceID, alice, bnc01NewOnion(), now)
-	forged.Signature.SignatureOfPreexistingDevice = stranger.sign([]byte(alice.network.Address()))
+	forged.Signature.SignatureOfPreexistingDevice = stranger.sign(deviceIntroductionRequestHash(forged.Address, alice.network.Address()))
 	assert.False(t, validator.isValidAddition(aliceRecord, forged), "the new device must have signed the introducer")
 
 	// Claimed for a different user than the record it is checked against
@@ -161,15 +163,19 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 	// An address Alice already has
 	again := introducedByBounce(aliceID, alice, bnc01NewOnion(), now)
 	again.Address = alice.network.Address()
-	again.Signature.SignatureOfNewDevice = alice.network.Sign([]byte(again.Address))
-	again.Signature.SignatureOfPreexistingDevice = alice.network.Sign([]byte(alice.network.Address()))
+	again.Signature.SignatureOfPreexistingDevice = alice.network.Sign(deviceIntroductionRequestHash(again.Address, alice.network.Address()))
+	again.Signature.SignatureOfNewDevice = alice.network.Sign(deviceIntroductionHash(again))
+	again.ID = again.generateID()
+	again.SelfSignature = alice.network.Sign(deviceSelfSignatureHash(again.ID))
 	assert.False(t, validator.isValidAddition(aliceRecord, again))
 
 	// An address that is Bob's device, even with Alice's own introduction of it in order
 	taken := introducedByBounce(aliceID, alice, bnc01NewOnion(), now)
 	taken.Address = bob.network.Address()
-	taken.Signature.SignatureOfNewDevice = alice.network.Sign([]byte(taken.Address))
-	taken.Signature.SignatureOfPreexistingDevice = bob.network.Sign([]byte(alice.network.Address()))
+	taken.Signature.SignatureOfPreexistingDevice = bob.network.Sign(deviceIntroductionRequestHash(taken.Address, alice.network.Address()))
+	taken.Signature.SignatureOfNewDevice = alice.network.Sign(deviceIntroductionHash(taken))
+	taken.ID = taken.generateID()
+	taken.SelfSignature = bob.network.Sign(deviceSelfSignatureHash(taken.ID))
 	assert.False(t, validator.isValidAddition(aliceRecord, taken), "a device cannot change hands")
 
 	// The handler path rejects the same way and stores nothing
@@ -709,7 +715,7 @@ func TestWeStopPairingSyncDevicesAtTheMaximum(t *testing.T) {
 	newDevice := bnc01NewOnion()
 	request, err := msgpack.Marshal(&syncDeviceRequest{
 		Secret:    "full-house",
-		Signature: newDevice.sign([]byte(me.network.Address())),
+		Signature: newDevice.sign(deviceIntroductionRequestHash(newDevice.addr(), me.network.Address())),
 	})
 	assert.NoError(t, err)
 	me.handleSyncDeviceRequest(newDevice.addr(), request, false)
@@ -735,7 +741,7 @@ func TestAWholeRecordIsStillCheckedInFull(t *testing.T) {
 	assert.True(t, validator.hasValidDeviceGroup(aliceRecord))
 
 	// ...but not when the link in the middle, which the third device's own introduction never touches, is forged
-	secondDevice.Signature.SignatureOfNewDevice = bnc01NewOnion().sign([]byte(second.addr()))
+	secondDevice.Signature.SignatureOfNewDevice = bnc01NewOnion().sign(deviceIntroductionHash(secondDevice))
 	aliceRecord.Devices = aliceRecord.Devices[:1]
 	aliceRecord.Devices = append(aliceRecord.Devices, secondDevice, thirdDevice)
 	assert.False(t, validator.hasValidDeviceGroup(aliceRecord))
@@ -1484,4 +1490,199 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	assert.True(t, storedSecond.RevokedAt != 0)
 	assert.True(t, updateDeviceMutex.TryLock(), "updateDeviceMutex must not remain locked after handleUpdateDevice")
 	updateDeviceMutex.Unlock()
+}
+
+func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	bob := newBounceUser("Bob")
+	t.Cleanup(bob.Shutdown)
+
+	// Give Bob Alice's original 1-device record while Alice does not know Bob, so Alice does not auto-broadcast
+	// the new sync device to Bob before the forged variant arrives.
+	aliceOrig, ok := alice.currentUser()
+	assert.True(t, ok)
+	aliceForBob := aliceOrig
+	aliceForBob.Profile = false
+	aliceForBob.ProfileSettings = nil
+	assert.NoError(t, bob.database.Create(&aliceForBob).Error)
+
+	// Pair a real second device with Alice so the introducer signs using the engine's real introduction format.
+	ui := &syncDeviceTestUI{testUI: newTestUI()}
+	second := newBounceWithUI(ui)
+	t.Cleanup(second.Shutdown)
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+	})
+	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
+	awaitSyncDeviceCall(t, ui, "SyncDeviceRequestAccepted")
+
+	var honest device
+	assert.NoError(t, second.database.Preload("Signature").Where("address = ?", second.network.Address()).First(&honest).Error)
+	assert.True(t, honest.Signature != nil)
+	assert.Equal(t, alice.network.Address(), honest.Signature.PreexistingDevice)
+
+	// Compromised second device mutates Nonce and re-signs SelfSignature with its own key, reusing Alice's introduction.
+	nonceVariant := honest
+	nonceVariant.Nonce = newNonce()
+	nonceVariant.ID = nonceVariant.generateID()
+	second.signDevice(&nonceVariant)
+	assert.NotEqual(t, honest.ID, nonceVariant.ID)
+	assert.True(t, bob.hasValidSelfSignature(nonceVariant))
+
+	_, accepted := bob.handleDevice(second.network.Address(), nonceVariant.getPayload(), false)
+	assert.False(t, accepted, "an introduced device must not be able to re-mint a new ID by changing Nonce")
+	_, exists := bob.getDeviceFromAddress(honest.Address)
+	assert.False(t, exists, "a re-minted device must not occupy the address on peers")
+
+	var aliceRecord user
+	assert.NoError(t, bob.database.Preload("Devices.Signature").First(&aliceRecord, "id = ?", aliceOrig.ID).Error)
+	aliceWithVariant := aliceRecord
+	aliceWithVariant.Devices = append(append([]device{}, aliceRecord.Devices...), nonceVariant)
+	assert.False(t, bob.hasValidDeviceGroup(aliceWithVariant), "device group validation must reject a re-minted device")
+
+	// Compromised second device mutates Timestamp and re-signs SelfSignature with its own key.
+	timestampVariant := honest
+	timestampVariant.Timestamp = honest.Timestamp + 60
+	timestampVariant.ID = timestampVariant.generateID()
+	second.signDevice(&timestampVariant)
+	assert.NotEqual(t, honest.ID, timestampVariant.ID)
+	assert.True(t, bob.hasValidSelfSignature(timestampVariant))
+
+	_, accepted = bob.handleDevice(second.network.Address(), timestampVariant.getPayload(), false)
+	assert.False(t, accepted, "an introduced device must not be able to re-mint a new ID by changing Timestamp")
+	_, exists = bob.getDeviceFromAddress(honest.Address)
+	assert.False(t, exists)
+
+	// The genuine introduced device is still accepted under its original ID and remains revocable by Alice.
+	_, accepted = bob.handleDevice(alice.network.Address(), honest.getPayload(), false)
+	assert.True(t, accepted)
+	stored, exists := bob.getDeviceFromAddress(honest.Address)
+	assert.True(t, exists)
+	assert.Equal(t, honest.ID, stored.ID)
+
+	keepData, err := msgpack.Marshal([]ID{})
+	assert.NoError(t, err)
+	revoke := updateDevice{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		Target:      honest.ID,
+		Type:        updateDeviceTypeRevoke,
+		Data:        keepData,
+		Timestamp:   time.Now().Unix(),
+	}
+	revoke.ID = revoke.generateID()
+	rawRevoke, err := msgpack.Marshal(&revoke)
+	assert.NoError(t, err)
+	revokeFrame, err := msgpack.Marshal(alice.createSignedContainer(typeUpdateDevice, rawRevoke))
+	assert.NoError(t, err)
+	_, accepted = bob.handleUpdateDevice(alice.network.Address(), revokeFrame, false)
+	assert.True(t, accepted)
+	revoked, exists := bob.getDeviceFromAddress(honest.Address)
+	assert.True(t, exists)
+	assert.True(t, revoked.RevokedAt != 0)
+}
+
+func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+	})
+
+	secondUI := &syncDeviceTestUI{testUI: newTestUI()}
+	second := newBounceWithUI(secondUI)
+	t.Cleanup(second.Shutdown)
+	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
+	awaitSyncDeviceCall(t, secondUI, "SyncDeviceRequestAccepted")
+
+	thirdUI := &syncDeviceTestUI{testUI: newTestUI()}
+	third := newBounceWithUI(thirdUI)
+	t.Cleanup(third.Shutdown)
+	assert.NoError(t, third.RequestToSync(alice.GetNewSyncString()))
+	awaitSyncDeviceCall(t, thirdUI, "SyncDeviceRequestAccepted")
+
+	// Wait for Alice to record both sync devices and Third's initial ECDH public key.
+	var thirdDev device
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, hasSecond := alice.getDeviceFromAddress(second.network.Address())
+		td, hasThird := alice.getDeviceFromAddress(third.network.Address())
+		if hasSecond && hasThird && len(td.ECDHPublicKey) > 0 {
+			thirdDev = td
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, len(thirdDev.ECDHPublicKey) > 0, "expected Alice to have Third's initial ECDH public key")
+	origPubKey := append([]byte(nil), thirdDev.ECDHPublicKey...)
+
+	// Second (a compromised sibling device of the same user) tries to overwrite Third's ECDH public key.
+	attackerKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	assert.NoError(t, err)
+	attackerPub := attackerKey.PublicKey().Bytes()
+
+	forged := updateDevice{
+		SignedFrame: SignedFrame{Signer: second.network.Address()},
+		Nonce:       newNonce(),
+		Target:      thirdDev.ID,
+		Type:        updateDeviceTypeSetPublicKey,
+		Data:        attackerPub,
+		Timestamp:   time.Now().Unix() + 10,
+		Author:      alice.currentUserID(),
+	}
+	forged.ID = forged.generateID()
+	rawForged, err := msgpack.Marshal(&forged)
+	assert.NoError(t, err)
+	forgedSC := second.createSignedContainer(typeUpdateDevice, rawForged)
+	forged.OriginalPayload = forgedSC.Payload
+	forged.Signature = forgedSC.Signature
+	forgedFrame, err := msgpack.Marshal(forgedSC)
+	assert.NoError(t, err)
+
+	_, accepted := alice.handleUpdateDevice(second.network.Address(), forgedFrame, false)
+	assert.False(t, accepted, "a sibling sync device must not be allowed to overwrite another device's ECDH public key")
+
+	var storedCount int64
+	assert.NoError(t, alice.database.Model(&updateDevice{}).Where("id = ?", forged.ID).Count(&storedCount).Error)
+	assert.Equal(t, int64(0), storedCount)
+
+	afterReject, ok := alice.getDeviceFromAddress(third.network.Address())
+	assert.True(t, ok)
+	assert.Equal(t, origPubKey, afterReject.ECDHPublicKey)
+
+	// Defense-in-depth: even if such a row existed in update_devices, updateDeviceState must ignore it.
+	assert.NoError(t, alice.database.Create(&forged).Error)
+	alice.updateDeviceState(thirdDev.ID)
+	afterReplay, ok := alice.getDeviceFromAddress(third.network.Address())
+	assert.True(t, ok)
+	assert.Equal(t, origPubKey, afterReplay.ECDHPublicKey)
+
+	// Control: Third itself can still rotate its own ECDH public key.
+	rotatedKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	assert.NoError(t, err)
+	rotatedPub := rotatedKey.PublicKey().Bytes()
+
+	valid := updateDevice{
+		SignedFrame: SignedFrame{Signer: third.network.Address()},
+		Nonce:       newNonce(),
+		Target:      thirdDev.ID,
+		Type:        updateDeviceTypeSetPublicKey,
+		Data:        rotatedPub,
+		Timestamp:   time.Now().Unix() + 20,
+		Author:      alice.currentUserID(),
+	}
+	valid.ID = valid.generateID()
+	rawValid, err := msgpack.Marshal(&valid)
+	assert.NoError(t, err)
+	validFrame, err := msgpack.Marshal(third.createSignedContainer(typeUpdateDevice, rawValid))
+	assert.NoError(t, err)
+
+	_, accepted = alice.handleUpdateDevice(third.network.Address(), validFrame, false)
+	assert.True(t, accepted, "the target device must be able to update its own ECDH public key")
+	afterRotate, ok := alice.getDeviceFromAddress(third.network.Address())
+	assert.True(t, ok)
+	assert.Equal(t, rotatedPub, afterRotate.ECDHPublicKey)
 }

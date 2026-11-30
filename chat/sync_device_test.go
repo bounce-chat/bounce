@@ -57,7 +57,7 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 	newKey := bnc01NewOnion()
 	request, err := msgpack.Marshal(&syncDeviceRequest{
 		Secret:    "pair",
-		Signature: newKey.sign([]byte(offer.network.Address())),
+		Signature: newKey.sign(deviceIntroductionRequestHash(newKey.addr(), offer.network.Address())),
 	})
 	assert.NoError(t, err)
 	offer.handleSyncDeviceRequest(newKey.addr(), request, false)

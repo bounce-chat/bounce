@@ -118,7 +118,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 	}
 
 	// Validate the signature is the peer signing this device
-	if !b.network.VerifySignature(peer, []byte(b.network.Address()), sdr.Signature) {
+	if !b.network.VerifySignature(peer, deviceIntroductionRequestHash(peer, b.network.Address()), sdr.Signature) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("peer sent a sync device request with a valid secret but invalid signature")
@@ -186,10 +186,10 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 			LastSeen:  time.Now().Unix(),
 			Signature: &introductionSignature{
 				PreexistingDevice:            b.network.Address(),
-				SignatureOfNewDevice:         b.network.Sign([]byte(peer)),
 				SignatureOfPreexistingDevice: sdr.Signature,
 			},
 		}
+		newDevice.Signature.SignatureOfNewDevice = b.network.Sign(deviceIntroductionHash(newDevice))
 		newDevice.ID = newDevice.generateID()
 		profile.Devices = append(profile.Devices, newDevice)
 		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.network.Address(), peer))
@@ -251,7 +251,7 @@ func (b *Bounce) RequestToSync(data string) error {
 
 	// Send our request
 	b.sendDirect(address, &syncDeviceRequest{
-		Signature: b.network.Sign([]byte(address)),
+		Signature: b.network.Sign(deviceIntroductionRequestHash(b.network.Address(), address)),
 		Secret:    secret,
 	})
 
