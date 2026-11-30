@@ -14,6 +14,8 @@ type groupState struct {
 	users                      []ID
 	admins                     []ID
 	invites                    []ID
+	confirmedUsers             []ID
+	confirmedInvites           []ID
 	blockedUsers               []ID
 	devices                    map[ID][]string
 	mutedUntil                 int64
@@ -47,6 +49,8 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 		images:                     []ID{},
 		admins:                     []ID{},
 		invites:                    []ID{},
+		confirmedUsers:             []ID{},
+		confirmedInvites:           []ID{},
 		blockedUsers:               []ID{},
 		devices:                    make(map[ID][]string),
 		postingRestricted:          true,
@@ -116,6 +120,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 
 	for _, u := range g.Users {
 		gs.users = append(gs.users, u.ID)
+		gs.confirmedUsers = append(gs.confirmedUsers, u.ID)
 
 		// Collect the addresses into a map to the user user ID, including
 		// anything in the database, if present
@@ -327,6 +332,24 @@ func (gs groupState) isInvited(userID ID) bool {
 func (gs groupState) isMember(userID ID) bool {
 	for _, memberID := range gs.users {
 		if memberID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+func (gs groupState) isConfirmedMember(userID ID) bool {
+	for _, memberID := range gs.confirmedUsers {
+		if memberID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+func (gs groupState) isConfirmedInvited(userID ID) bool {
+	for _, invitedID := range gs.confirmedInvites {
+		if invitedID == userID {
 			return true
 		}
 	}

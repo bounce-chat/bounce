@@ -458,6 +458,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		}
 	}
 	b.applyCarriedDeviceRevocations(peer, myUser)
+	b.applyCarriedUserUpdates(peer, myUser)
 	for _, dev := range validDevices {
 		var stored device
 		err = b.database.Select("revoked_at").Where("id = ?", dev.ID).First(&stored).Error
@@ -516,6 +517,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		err = b.database.Select("id").Where("xor = ?", au.Xor).First(&existingForPair).Error
 		if err == nil {
 			b.applyCarriedDeviceRevocations(peer, counterparty)
+			b.applyCarriedUserUpdates(peer, counterparty)
 			for _, dev := range counterparty.Devices {
 				if fromPeer {
 					go b.sendAck(peer, typeDevice, dev.ID)
@@ -541,13 +543,15 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		}).Fatal("error saving add user")
 	}
 
-	// Save the new user without letting GORM bypass the device admission checks
+	// Save the new user without letting GORM bypass the device admission checks or trusting unsigned wire keys/devices
 	if userIsNew {
 		counterparty.OpenDM = true
 		counterparty.IntroductionMethod = userIntroductionAddUser
 		counterparty.IntroductionTime = time.Now().Unix()
 		counterparty.Accepted = true
 		counterparty.Blocked = blockedUser(counterparty.ID)
+		counterparty.EncryptedDevices = ""
+		counterparty.PublicECDHKey = nil
 		err = b.database.Omit("Devices").Create(&counterparty).Error
 		if err != nil {
 			log.WithFields(log.Fields{
@@ -561,6 +565,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		}
 	}
 	b.applyCarriedDeviceRevocations(peer, counterparty)
+	b.applyCarriedUserUpdates(peer, counterparty)
 
 	// Ack and delivery track only devices we accepted
 	for _, dev := range counterparty.Devices {

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -302,7 +303,9 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 			"id":     uu.ID,
 			"signer": uu.Signer,
 		}).Warn("ignoring update user signed by revoked device")
-		go b.sendAck(peer, typeUpdateUser, uu.ID)
+		if peer != "" && peer != b.network.Address() {
+			go b.sendAck(peer, typeUpdateUser, uu.ID)
+		}
 		return nil, false
 	}
 
@@ -359,7 +362,9 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 			Take(&cutoff).Error
 		if err == nil {
 			if uu.Timestamp < cutoff.Timestamp || (uu.Timestamp == cutoff.Timestamp && bytes.Compare(uu.ID[:], cutoff.ID[:]) < 0) {
-				go b.sendAck(peer, typeUpdateUser, uu.ID)
+				if peer != "" && peer != b.network.Address() {
+					go b.sendAck(peer, typeUpdateUser, uu.ID)
+				}
 				return nil, false
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -985,12 +990,28 @@ func (b *Bounce) rollKeys() error {
 		return err
 	}
 
+	// Ensure the rolled key updates sort strictly after any prior key update (including SetProfile's initial key).
+	rollTimestamp := nowUnix()
+	var latestKeyUpdate updateUser
+	err = b.database.
+		Select("timestamp").
+		Where("target = ? AND type IN ?", b.currentUserID(), []uint16{updateUserTypeReplaceKeys, updateUserTypeReplaceECDHPublicKey}).
+		Order("timestamp DESC").
+		Take(&latestKeyUpdate).Error
+	if err == nil && latestKeyUpdate.Timestamp >= rollTimestamp {
+		rollTimestamp = latestKeyUpdate.Timestamp + 1
+	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error looking up latest key update timestamp")
+	}
+
 	// Apply and broadcast the new keys locally first so our own user record already holds the new ECDH key before
 	// we ask online encrypted devices to rotate (and re-challenge us under the new key).
 	err = b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: nowUnix(),
+		Timestamp: rollTimestamp,
 		Type:      updateUserTypeReplaceKeys,
 		Data:      keySetData,
 	})
@@ -1003,7 +1024,7 @@ func (b *Bounce) rollKeys() error {
 	err = b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: nowUnix(),
+		Timestamp: rollTimestamp,
 		Type:      updateUserTypeReplaceECDHPublicKey,
 		Data:      publicECDHKey.Bytes(),
 	})
@@ -1097,4 +1118,161 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	b.broadcast(&uu)
 
 	return nil
+}
+
+// attachUserUpdates attaches signed updateUser frames that authenticate u.PublicECDHKey and u.EncryptedDevices
+// so recipients never trust unsigned wire fields for ECDH keys or encrypted device ownership.
+func (b *Bounce) attachUserUpdates(u *user) {
+	u.UserUpdates = nil
+
+	var updates []updateUser
+	err := b.database.
+		Where("target = ? AND type IN ?", u.ID, []uint16{updateUserTypeReplaceECDHPublicKey, updateUserTypeAddEncryptedDevice}).
+		Order("timestamp desc, id desc").
+		Find(&updates).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"user_id": u.ID,
+			"error":   err.Error(),
+		}).Fatal("database error looking up user updates to attach to user")
+	}
+
+	activeEncrypted := map[string]bool{}
+	if len(u.EncryptedDevices) > 0 {
+		for _, addr := range strings.Split(u.EncryptedDevices, ",") {
+			if addr != "" {
+				activeEncrypted[addr] = true
+			}
+		}
+	}
+
+	selected := []updateUser{}
+	haveKey := false
+	seenEncrypted := map[string]bool{}
+	for _, uu := range updates {
+		signerDev, known := b.getDeviceFromAddress(uu.Signer)
+		if !known || signerDev.RevokedAt != 0 {
+			continue
+		}
+		switch uu.Type {
+		case updateUserTypeReplaceECDHPublicKey:
+			if haveKey {
+				continue
+			}
+			if len(u.PublicECDHKey) > 0 && !bytes.Equal(uu.Data, u.PublicECDHKey) {
+				continue
+			}
+			haveKey = true
+			selected = append(selected, uu)
+		case updateUserTypeAddEncryptedDevice:
+			p, err := parseAddEncryptedDevicePayload(uu.Data)
+			if err != nil || !activeEncrypted[p.Address] || seenEncrypted[p.Address] {
+				continue
+			}
+			seenEncrypted[p.Address] = true
+			selected = append(selected, uu)
+		}
+		if len(selected) >= maximumCarriedUserUpdates {
+			break
+		}
+	}
+
+	// Order deterministically so repeated marshals of the same user record produce identical bytes.
+	sort.Slice(selected, func(i, j int) bool {
+		if selected[i].Timestamp != selected[j].Timestamp {
+			return selected[i].Timestamp < selected[j].Timestamp
+		}
+		return bytes.Compare(selected[i].ID[:], selected[j].ID[:]) < 0
+	})
+
+	if len(selected) == 0 {
+		return
+	}
+	attached := make([][]byte, 0, len(selected))
+	for i := range selected {
+		attached = append(attached, selected[i].getPayload())
+	}
+	u.UserUpdates = attached
+}
+
+type carriedUserUpdate struct {
+	timestamp int64
+	id        ID
+	payload   []byte
+}
+
+// applyCarriedUserUpdates verifies and applies signed ECDH public key and encrypted device updates bundled with a
+// carried user record.  Must be called after saving the user's carried devices and applying carried revocations,
+// and outside b.consensusStore's lock.
+func (b *Bounce) applyCarriedUserUpdates(peer string, u user) {
+	if len(u.UserUpdates) == 0 {
+		return
+	}
+
+	limit := len(u.UserUpdates)
+	if limit > maximumCarriedUserUpdates {
+		limit = maximumCarriedUserUpdates
+	}
+
+	seenID := make(map[ID]bool, limit)
+	updates := make([]carriedUserUpdate, 0, limit)
+	for _, rawPayload := range u.UserUpdates[:limit] {
+		sc, err := b.unpackSignedContainer(typeUpdateUser, rawPayload)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"user_id": u.ID,
+				"error":   err.Error(),
+			}).Warn("ignoring carried user update with invalid signed container")
+			continue
+		}
+		var uu updateUser
+		if err := unmarshalMsgpack(sc.Payload, &uu); err != nil {
+			log.WithFields(log.Fields{
+				"user_id": u.ID,
+				"error":   err.Error(),
+			}).Warn("ignoring carried user update that failed to unmarshal")
+			continue
+		}
+		if uu.Target != u.ID || (uu.Type != updateUserTypeReplaceECDHPublicKey && uu.Type != updateUserTypeAddEncryptedDevice) {
+			log.WithFields(log.Fields{
+				"user_id": u.ID,
+				"target":  uu.Target,
+				"type":    uu.Type,
+			}).Warn("ignoring carried user update that is not an allowed update for this user")
+			continue
+		}
+		if seenID[uu.ID] {
+			continue
+		}
+		seenID[uu.ID] = true
+		updates = append(updates, carriedUserUpdate{
+			timestamp: uu.Timestamp,
+			id:        uu.ID,
+			payload:   rawPayload,
+		})
+	}
+
+	sort.Slice(updates, func(i, j int) bool {
+		if updates[i].timestamp != updates[j].timestamp {
+			return updates[i].timestamp < updates[j].timestamp
+		}
+		return bytes.Compare(updates[i].id[:], updates[j].id[:]) < 0
+	})
+
+	fromPeer := peer != "" && peer != b.network.Address()
+	appliedAny := false
+	for _, item := range updates {
+		br, accepted := b.handleUpdateUser(peer, item.payload, true)
+		if accepted {
+			appliedAny = true
+		}
+		if fromPeer && br != nil {
+			go b.sendAck(peer, typeUpdateUser, br.getID())
+			b.markDeliveredTo(br, peer)
+		}
+	}
+	if appliedAny {
+		b.updateUserState(u.ID)
+		go b.refreshMailboxRequests()
+	}
 }

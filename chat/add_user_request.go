@@ -198,6 +198,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 		return nil, false
 	}
 	b.attachDeviceRevocations(&offerUser)
+	b.attachUserUpdates(&offerUser)
 	offerBytes, err := msgpack.Marshal(offerUser)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -239,6 +240,7 @@ func (b *Bounce) RequestToAddUser(offer string) error {
 		return err
 	}
 	b.attachDeviceRevocations(&requesterUser)
+	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
 	if err != nil {
 		log.WithFields(log.Fields{

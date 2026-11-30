@@ -985,13 +985,19 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 	for i := 0; i < 16; i++ {
 		outsider := newBounceUser(fmt.Sprintf("Outsider %02d", i))
 		t.Cleanup(outsider.Shutdown)
+		meUser := mustCurrentUser(me)
+		outsiderUser := mustCurrentUser(outsider)
+		me.attachUserUpdates(&meUser)
+		outsider.attachUserUpdates(&outsiderUser)
 		var mine, theirs user
-		encoded, _ := msgpack.Marshal(mustCurrentUser(me))
+		encoded, _ := msgpack.Marshal(meUser)
 		assert.NoError(t, msgpack.Unmarshal(encoded, &mine))
-		encoded, _ = msgpack.Marshal(mustCurrentUser(outsider))
+		encoded, _ = msgpack.Marshal(outsiderUser)
 		assert.NoError(t, msgpack.Unmarshal(encoded, &theirs))
 		assert.NoError(t, outsider.database.Create(&mine).Error)
 		assert.NoError(t, me.database.Create(&theirs).Error)
+		outsider.applyCarriedUserUpdates("", mine)
+		me.applyCarriedUserUpdates("", theirs)
 		outsiders = append(outsiders, outsider)
 	}
 	assert.Equal(t, 3+len(outsiders), len(me.getUsersInGlobalScope(me.currentUserID())), "nobody I know is left out of scope")

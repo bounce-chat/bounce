@@ -185,6 +185,7 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 		return errors.New("cannot create group when profile does not exist")
 	}
 	b.attachDeviceRevocations(&profile)
+	b.attachUserUpdates(&profile)
 
 	// The icon is prepared first so the group can name it, and published once the group exists to be attached to
 	var icon *file

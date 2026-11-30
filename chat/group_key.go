@@ -123,7 +123,7 @@ func validGroupKeyMaterial(ephemeralKey []byte, wraps []groupKeyWrap, secretHash
 // carriesNoGroupKeyMaterial reports whether an update is free of key material, as every update must be that
 // neither shrinks the membership, rotates the key, nor invites
 func (ug *updateGroup) carriesNoGroupKeyMaterial() bool {
-	return len(ug.KeyEphemeralKey) == 0 && len(ug.KeyWraps) == 0 && len(ug.KeySecretHash) == 0
+	return len(ug.KeyEphemeralKey) == 0 && len(ug.KeyWraps) == 0 && len(ug.KeySecretHash) == 0 && ug.KeyBaseEpoch == NilID
 }
 
 // hashGroupKeyMaterial adds the key material a group creation or update carries to its content ID, in a fixed order
@@ -344,8 +344,40 @@ func (b *Bounce) attachInitialGroupKey(gc *groupCreation, creator user) error {
 	return nil
 }
 
+// canUnwrapGroupKeySecret reports whether our own user can unwrap ug's key secret and verify its commitment hash.
+func (b *Bounce) canUnwrapGroupKeySecret(ug updateGroup) bool {
+	if !ug.carriesGroupKeySecret() {
+		return false
+	}
+	me, ok := b.currentUser()
+	if !ok || len(me.PrivateECDHKey) == 0 {
+		return false
+	}
+	secret, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, me.ID, me.PrivateECDHKey)
+	if !ok {
+		return false
+	}
+	return groupKeySecretMatchesHash(secret, ug.KeySecretHash)
+}
+
+// latestHeldCanonicalGroupKey returns the newest key we hold on the group's canonical epoch chain whose stored
+// index still matches its position in consensus (excluding keys invalidated by a backdated epoch inserted ahead).
+func (b *Bounce) latestHeldCanonicalGroupKey(groupID ID, gs groupState) (groupKey, bool) {
+	for i := len(gs.keyEpochs) - 1; i >= 0; i-- {
+		if gk, ok := b.groupKeyForEpoch(groupID, gs.keyEpochs[i]); ok && gk.Index == i+1 {
+			return gk, true
+		}
+	}
+	if gk, ok := b.groupKeyForEpoch(groupID, groupID); ok && gk.Index == 0 {
+		return gk, true
+	}
+	return groupKey{}, false
+}
+
 // attachGroupKeySecret puts a fresh key rotation on an update that shrinks the membership or explicitly rotates,
-// wrapped for everyone who should still be able to follow the chain
+// wrapped for everyone who should still be able to follow the chain.  If we do not hold the current head epoch
+// (for example after an un-unwrappable poisoned rotation), anchor the new key to the newest canonical epoch we
+// hold so all honest members deterministically recover the ratchet.
 func (b *Bounce) attachGroupKeySecret(ug *updateGroup, gs groupState, exclude ID) error {
 	secret, hash := newGroupKeySecret()
 	recipients := b.groupKeyRecipients(gs, exclude)
@@ -356,6 +388,14 @@ func (b *Bounce) attachGroupKeySecret(ug *updateGroup, gs groupState, exclude ID
 	ug.KeyEphemeralKey = ephemeral
 	ug.KeyWraps = wraps
 	ug.KeySecretHash = hash
+	ug.KeyBaseEpoch = NilID
+	if len(gs.keyEpochs) > 0 {
+		if gk, ok := b.groupKeyForEpoch(ug.Target, gs.keyEpochs[len(gs.keyEpochs)-1]); !ok || gk.Index != len(gs.keyEpochs) {
+			if base, hasBase := b.latestHeldCanonicalGroupKey(ug.Target, gs); hasBase {
+				ug.KeyBaseEpoch = base.Epoch
+			}
+		}
+	}
 	return nil
 }
 
@@ -429,11 +469,15 @@ func (b *Bounce) groupKeyBeforeUpdate(groupID ID, updateID ID) (groupKey, bool) 
 	found := false
 	for i := 1; i < len(stack.history); i++ {
 		if stack.history[i].ug.ID == updateID {
-			prev := stack.history[i-1]
-			if len(prev.keyEpochs) == 0 {
-				predecessor = groupID
+			if stack.history[i].ug.KeyBaseEpoch != NilID {
+				predecessor = stack.history[i].ug.KeyBaseEpoch
 			} else {
-				predecessor = prev.keyEpochs[len(prev.keyEpochs)-1]
+				prev := stack.history[i-1]
+				if len(prev.keyEpochs) == 0 {
+					predecessor = groupID
+				} else {
+					predecessor = prev.keyEpochs[len(prev.keyEpochs)-1]
+				}
 			}
 			found = true
 			break
@@ -446,20 +490,20 @@ func (b *Bounce) groupKeyBeforeUpdate(groupID ID, updateID ID) (groupKey, bool) 
 	return b.groupKeyForEpoch(groupID, predecessor)
 }
 
-// currentGroupKey returns the newest canonical key we hold for a group.  Consensus rollbacks leave rolled-back keys
-// in the table so older frames stay readable, so this follows the canonical epoch list rather than taking the highest
-// index stored.
+// currentGroupKey returns the key for the group's current canonical head epoch.  Consensus rollbacks leave
+// rolled-back keys in the table so older frames stay readable, so this follows the canonical head epoch rather
+// than taking the highest index stored, and never silently falls back past a missing head epoch to an older key
+// that a removed member might still hold.
 func (b *Bounce) currentGroupKey(groupID ID) (groupKey, bool) {
 	if gs, err := b.currentGroupState(groupID); err == nil {
-		for i := len(gs.keyEpochs) - 1; i >= 0; i-- {
-			if gk, ok := b.groupKeyForEpoch(groupID, gs.keyEpochs[i]); ok {
-				return gk, true
-			}
+		if len(gs.keyEpochs) == 0 {
+			return b.groupKeyForEpoch(groupID, groupID)
 		}
-		if gk, ok := b.groupKeyForEpoch(groupID, groupID); ok {
-			return gk, true
+		gk, ok := b.groupKeyForEpoch(groupID, gs.keyEpochs[len(gs.keyEpochs)-1])
+		if !ok || gk.Index != len(gs.keyEpochs) {
+			return groupKey{}, false
 		}
-		return groupKey{}, false
+		return gk, true
 	}
 
 	var gk groupKey
@@ -682,15 +726,17 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 		}
 	}
 	derived = append(derived, previous)
+	derivedByEpoch := map[ID]groupKey{previous.Epoch: previous}
 	complete := true
 	for index, epoch := range final.keyEpochs {
 		// Prefer to recompute from the secret: the canonical order of the epochs before this one may have changed
 		// since we last derived (a concurrent rotation sorted in front), which changes every key after it.  A key
 		// we were handed whole, without its secret, is trusted as it is.
 		secret := []byte{}
+		ug, hasFrame := framesByID[epoch]
 		if gk, ok := held[epoch]; ok && len(gk.Secret) > 0 {
 			secret = gk.Secret
-		} else if ug, ok := framesByID[epoch]; ok && ug.carriesGroupKeySecret() {
+		} else if hasFrame && ug.carriesGroupKeySecret() {
 			unwrapped, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, me.ID, me.PrivateECDHKey)
 			if ok {
 				if !groupKeySecretMatchesHash(unwrapped, ug.KeySecretHash) {
@@ -700,20 +746,37 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 						"actor":    ug.Actor,
 					}).Error("group key secret does not match its commitment, the author gave different members different secrets")
 					complete = false
-					break
+					continue
 				}
 				secret = unwrapped
 			}
 		}
 
 		if len(secret) > 0 {
-			if previous.Index != index {
-				// We are missing an earlier link, nothing after it can be derived
-				complete = false
-				break
+			var baseKey groupKey
+			haveBase := false
+			if hasFrame && ug.KeyBaseEpoch != NilID {
+				if baseIdx, canonical := canonicalIndex[ug.KeyBaseEpoch]; canonical && baseIdx <= index {
+					if bk, ok := derivedByEpoch[ug.KeyBaseEpoch]; ok {
+						baseKey = bk
+						haveBase = true
+					} else if bk, ok := held[ug.KeyBaseEpoch]; ok {
+						baseKey = bk
+						haveBase = true
+					}
+				}
+			} else if previous.Index == index {
+				baseKey = previous
+				haveBase = true
 			}
-			previous = groupKey{Epoch: epoch, Index: index + 1, Key: ratchetGroupKey(previous.Key, secret), Secret: secret}
+			if !haveBase {
+				// We are missing the base link for this epoch; keep scanning in case a later epoch re-anchors.
+				complete = false
+				continue
+			}
+			previous = groupKey{Epoch: epoch, Index: index + 1, Key: ratchetGroupKey(baseKey.Key, secret), Secret: secret}
 			derived = append(derived, previous)
+			derivedByEpoch[epoch] = previous
 			continue
 		}
 
@@ -721,11 +784,11 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 			gk.Index = index + 1
 			previous = gk
 			derived = append(derived, gk)
+			derivedByEpoch[epoch] = gk
 			continue
 		}
 
 		complete = false
-		break
 	}
 
 	b.storeGroupKeys(groupID, derived)
@@ -757,14 +820,23 @@ func (b *Bounce) deriveGroupKeys(groupID ID) {
 	b.updateGroupKeys(groupID, stack)
 }
 
-// ensureGroupKeyFresh rotates the group key if the membership shrank without a trusted rotation, which happens when
-// a user leaves on their own.  Honest members call this before sealing anything new for the group.
+// ensureGroupKeyFresh rotates the group key if the membership shrank without a trusted rotation, or if the head
+// epoch cannot be unwrapped while we hold an earlier canonical key (e.g. after a poisoned rotation).  Honest
+// members call this before sealing anything new for the group.
 func (b *Bounce) ensureGroupKeyFresh(groupID ID) error {
 	gs, err := b.currentGroupState(groupID)
 	if err != nil {
 		return err
 	}
-	if !gs.keyStale {
+	needsRotation := gs.keyStale
+	if !needsRotation && len(gs.keyEpochs) > 0 {
+		if gk, ok := b.groupKeyForEpoch(groupID, gs.keyEpochs[len(gs.keyEpochs)-1]); !ok || gk.Index != len(gs.keyEpochs) {
+			if _, hasBase := b.latestHeldCanonicalGroupKey(groupID, gs); hasBase {
+				needsRotation = true
+			}
+		}
+	}
+	if !needsRotation {
 		return nil
 	}
 	if !gs.isMember(b.currentUserID()) {

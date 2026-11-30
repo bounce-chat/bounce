@@ -2555,3 +2555,150 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 	assert.NoError(t, me.setGroupStateInDatabase(otherGroup, []user{aliceUser, myUser}, otherState, nil))
 	assert.Equal(t, []string{"You have been added to a group"}, drainNotifications(), "must still notify for groups created by someone else")
 }
+
+func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T) {
+	buildSockpuppetAttack := func(t *testing.T, attacker *Bounce, groupID ID, base int64, count int) (invites, accepts []updateGroup, delUG updateGroup, sockConfs []confirmation) {
+		t.Helper()
+		attackerID := attacker.currentUserID()
+		delUG = *bnc01BuildUG(attacker, attackerID, groupID, base+50, updateGroupTypeDelete, nil)
+		for i := 0; i < count; i++ {
+			sockKey := bnc01NewOnion()
+			sockUser := bnc01SyntheticUser(fmt.Sprintf("Sock-%d", i), sockKey, base)
+			sockBytes, err := msgpack.Marshal(sockUser)
+			assert.NoError(t, err)
+			inv := bnc01BuildUG(attacker, attackerID, groupID, base+40, updateGroupTypeInviteUser, sockBytes)
+			acc := &updateGroup{
+				SignedFrame: SignedFrame{Signer: sockKey.addr()},
+				Nonce:       newNonce(),
+				Actor:       sockUser.ID,
+				Target:      groupID,
+				Timestamp:   base + 41,
+				Type:        updateGroupTypeRespondToInvite,
+				Data:        []byte{acceptInvite},
+			}
+			acc.ID = acc.generateID()
+			accPayload, err := msgpack.Marshal(acc)
+			assert.NoError(t, err)
+			acc.OriginalPayload = accPayload
+			acc.Signature = sockKey.sign(signedContainerHash(typeUpdateGroup, accPayload))
+
+			conf := confirmation{
+				Nonce:         newNonce(),
+				UpdateGroupID: delUG.ID,
+				Destination:   groupID,
+				Author:        sockUser.ID,
+				SigningDevice: sockKey.addr(),
+				Signature:     sockKey.sign(delUG.ID[:]),
+				Timestamp:     base + 51,
+			}
+			conf.ID = conf.generateID()
+
+			invites = append(invites, *inv)
+			accepts = append(accepts, *acc)
+			sockConfs = append(sockConfs, conf)
+		}
+		return invites, accepts, delUG, sockConfs
+	}
+
+	t.Run("batch_catchup_delete_with_sockpuppet_confirmations", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		removeBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeRemoveUser, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, removeBob.ID, groupID)
+
+		invites, accepts, delUG, sockConfs := buildSockpuppetAttack(t, bob, groupID, base, 5)
+		// Deliver sockpuppet invites/accepts first so their devices are persisted, then deliver DeleteGroup
+		// together with all 5 sockpuppet confirmations (which would otherwise form a 6/8 raw majority).
+		admitFrames := []frame{}
+		for _, inv := range invites {
+			admitFrames = append(admitFrames, frame{ID: inv.ID, Type: typeUpdateGroup, Payload: inv.getPayload()})
+		}
+		for _, acc := range accepts {
+			admitFrames = append(admitFrames, frame{ID: acc.ID, Type: typeUpdateGroup, Payload: acc.getPayload()})
+		}
+		deleteFrames := []frame{
+			{ID: delUG.ID, Type: typeUpdateGroup, Payload: delUG.getPayload()},
+		}
+		for _, conf := range sockConfs {
+			deleteFrames = append(deleteFrames, frame{ID: conf.ID, Type: typeConfirmation, Payload: conf.getPayload()})
+		}
+		cuAdmit := catchUp{Frames: admitFrames}
+		cuDelete := catchUp{Frames: deleteFrames}
+
+		for _, eng := range []*Bounce{me, alice} {
+			eng.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.network.Address(), removeBob.getPayload(), false)
+			eng.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+			eng.handleCatchUp(bob.network.Address(), cuAdmit.getPayload(), false)
+			eng.handleCatchUp(bob.network.Address(), cuDelete.getPayload(), false)
+
+			liveState, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err, "group must not be deleted by backdated sockpuppet electorate inflation")
+			assert.True(t, liveState.deletedBy == nil, "group must remain undeleted")
+			assert.True(t, liveState.isMember(meID))
+			assert.True(t, liveState.isMember(aliceID))
+			assert.False(t, liveState.isMember(bobID), "Bob must stay removed despite sockpuppet inflation")
+
+			assert.NoError(t, eng.reloadGroupConsensus(groupID))
+			reloadedState, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.True(t, liveState.equals(reloadedState))
+		}
+	})
+
+	t.Run("drip_feed_backdated_invites_after_removal_not_autoconfirmed", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		me.networkOffline()
+		alice.networkOffline()
+		bob.networkOffline()
+
+		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
+		base := time.Now().Unix() + 10
+
+		promoteBob := bnc01BuildUG(me, meID, groupID, base+10, updateGroupTypePromoteAdmin, bobID[:])
+		removeBob := bnc01BuildUG(me, meID, groupID, base+100, updateGroupTypeRemoveUser, bobID[:])
+		confirmAlice := bnc01Confirmation(alice, removeBob.ID, groupID)
+
+		invites, accepts, delUG, sockConfs := buildSockpuppetAttack(t, bob, groupID, base, 5)
+
+		for _, eng := range []*Bounce{me, alice} {
+			eng.handleUpdateGroup(me.network.Address(), promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.network.Address(), removeBob.getPayload(), false)
+			eng.handleConfirmation(alice.network.Address(), confirmAlice.getPayload(), false)
+
+			// Phase 1: Bob drip-feeds only the backdated invites first to try to harvest auto-confirmations.
+			for _, inv := range invites {
+				eng.handleUpdateGroup(bob.network.Address(), inv.getPayload(), false)
+				var autoConfs int64
+				assert.NoError(t, eng.database.Model(&confirmation{}).Where("update_group_id = ? AND author = ?", inv.ID, eng.currentUserID()).Count(&autoConfs).Error)
+				assert.Equal(t, int64(0), autoConfs, "must not auto-confirm a backdated invite from a removed actor")
+			}
+
+			// Phase 2: Bob follows with sockpuppet accepts and DeleteGroup confirmed by all sockpuppets.
+			phase2 := []frame{}
+			for _, acc := range accepts {
+				phase2 = append(phase2, frame{ID: acc.ID, Type: typeUpdateGroup, Payload: acc.getPayload()})
+			}
+			phase2 = append(phase2, frame{ID: delUG.ID, Type: typeUpdateGroup, Payload: delUG.getPayload()})
+			for _, conf := range sockConfs {
+				phase2 = append(phase2, frame{ID: conf.ID, Type: typeConfirmation, Payload: conf.getPayload()})
+			}
+			cu2 := catchUp{Frames: phase2}
+			eng.handleCatchUp(bob.network.Address(), cu2.getPayload(), false)
+
+			liveState, err := eng.currentGroupState(groupID)
+			assert.NoError(t, err)
+			assert.True(t, liveState.deletedBy == nil, "group must remain undeleted after two-phase sockpuppet attack")
+			assert.True(t, liveState.isMember(meID))
+			assert.True(t, liveState.isMember(aliceID))
+			assert.False(t, liveState.isMember(bobID), "Bob must stay removed")
+		}
+	})
+}

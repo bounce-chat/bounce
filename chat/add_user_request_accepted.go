@@ -142,6 +142,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 		return nil, false
 	}
 	b.attachDeviceRevocations(&requesterUser)
+	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
 	if err != nil {
 		log.WithFields(log.Fields{

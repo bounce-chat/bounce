@@ -710,6 +710,10 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	bobUser, ok := bob.currentUser()
 	assert.True(t, ok)
 
+	me.attachUserUpdates(&meUser)
+	alice.attachUserUpdates(&aliceUser)
+	bob.attachUserUpdates(&bobUser)
+
 	var mu user
 	mb, _ := msgpack.Marshal(meUser)
 	msgpack.Unmarshal(mb, &mu)
@@ -722,10 +726,16 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 
 	assert.NoError(t, me.database.Create(&au).Error)
 	assert.NoError(t, me.database.Create(&bu).Error)
+	me.applyCarriedUserUpdates("", au)
+	me.applyCarriedUserUpdates("", bu)
 	assert.NoError(t, alice.database.Create(&mu).Error)
 	assert.NoError(t, alice.database.Create(&bu).Error)
+	alice.applyCarriedUserUpdates("", mu)
+	alice.applyCarriedUserUpdates("", bu)
 	assert.NoError(t, bob.database.Create(&mu).Error)
 	assert.NoError(t, bob.database.Create(&au).Error)
+	bob.applyCarriedUserUpdates("", mu)
+	bob.applyCarriedUserUpdates("", au)
 
 	gc := me.createGroupCreation(NewGroup{
 		Name: "Test Group",

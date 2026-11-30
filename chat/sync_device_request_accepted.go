@@ -162,6 +162,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		b.activateReferencedFile(imageID)
 	}
 	b.applyCarriedDeviceRevocations(peer, sdra.Profile)
+	b.applyCarriedUserUpdates(peer, sdra.Profile)
 	b.broadcast(&sdra.Profile.Devices[localDeviceIndex])
 	b.createAndShareDeviceECDHKey()
 

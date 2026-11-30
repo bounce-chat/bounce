@@ -134,6 +134,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		return nil, false
 	}
 	b.attachDeviceRevocations(&profile)
+	b.attachUserUpdates(&profile)
 
 	// Make sure we don't already know this device belongs to another user
 	dev, exists := b.getDeviceFromAddress(peer)

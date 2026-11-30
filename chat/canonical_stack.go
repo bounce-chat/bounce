@@ -42,6 +42,44 @@ func newCanonicalStack(initialState groupState, addressMap map[string]ID, revoke
 	}
 }
 
+func advanceConfirmedMembership(top, updated groupState, ug updateGroup) ([]ID, []ID) {
+	confirmedUsers := make([]ID, 0, len(top.confirmedUsers)+1)
+	for _, id := range top.confirmedUsers {
+		if updated.isMember(id) {
+			confirmedUsers = append(confirmedUsers, id)
+		}
+	}
+	confirmedInvites := make([]ID, 0, len(top.confirmedInvites)+1)
+	for _, id := range top.confirmedInvites {
+		if updated.isInvited(id) {
+			confirmedInvites = append(confirmedInvites, id)
+		}
+	}
+	if ug.Type == updateGroupTypeInviteUser {
+		for _, id := range updated.invites {
+			if !top.isInvited(id) && isMajorityConfirmed(ug, top.confirmedUsers) {
+				confirmedInvites = append(confirmedInvites, id)
+			}
+		}
+	}
+	if ug.Type == updateGroupTypeRespondToInvite && !top.isMember(ug.Actor) && updated.isMember(ug.Actor) {
+		if top.isConfirmedInvited(ug.Actor) || isMajorityConfirmed(ug, top.confirmedUsers) {
+			confirmedUsers = append(confirmedUsers, ug.Actor)
+		}
+	}
+	return confirmedUsers, confirmedInvites
+}
+
+func (cs *canonicalStack) refreshConfirmedMembers() {
+	for i := 1; i < len(cs.history); i++ {
+		cs.history[i].confirmedUsers, cs.history[i].confirmedInvites = advanceConfirmedMembership(
+			cs.history[i-1],
+			cs.history[i],
+			cs.history[i].ug,
+		)
+	}
+}
+
 func (cs *canonicalStack) push(ug updateGroup) error {
 	top, err := cs.top()
 	if err != nil {
@@ -73,6 +111,8 @@ func (cs *canonicalStack) push(ug updateGroup) error {
 	if !top.isMember(cs.myID) && updatedGroupState.isMember(cs.myID) {
 		updatedGroupState.acceptedAt = ug.Timestamp
 	}
+
+	updatedGroupState.confirmedUsers, updatedGroupState.confirmedInvites = advanceConfirmedMembership(top, updatedGroupState, ug)
 
 	cs.history = append(cs.history, updatedGroupState)
 
@@ -352,7 +392,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 	// Evaluate permissions and revocation pinning before discarding no-ops so a majority-confirmed
 	// update whose effect was pre-empted by an unconfirmed backdated conflict still runs conflict resolution.
 	allowed := stateChangeAllowed(lastState, ug, cs.myID) == nil
-	confirmedAtTop := !signerRevokedAfter || isMajorityConfirmed(ug, lastState.users)
+	confirmedAtTop := !signerRevokedAfter || isMajorityConfirmed(ug, lastState.confirmedUsers)
 
 	if allowed && confirmedAtTop {
 		if changeIsNOP(lastState, ug, cs.myID) {
@@ -370,12 +410,13 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 	}
 
 	// Gate the conflict walk cheaply so unconfirmed updates never traverse the history stack.
-	// Restoring absent confirmers adds each one to both numerator and denominator, so a majority is
-	// only reachable if len(rawConfirmers) + inCurrent > len(lastState.users).
+	// Evaluate against confirmedUsers so unconfirmed sockpuppet admissions cannot inflate the electorate,
+	// and restoring absent confirmers adds each one to both numerator and denominator, so a majority is
+	// only reachable if len(rawConfirmers) + inCurrent > len(lastState.confirmedUsers).
 	possiblyConfirmed := false
-	if len(lastState.users) > 0 {
+	if len(lastState.confirmedUsers) > 0 {
 		if len(ug.Confirmations) == 0 {
-			possiblyConfirmed = len(lastState.users) == 1 && lastState.users[0] == ug.getAuthor()
+			possiblyConfirmed = len(lastState.confirmedUsers) == 1 && lastState.confirmedUsers[0] == ug.getAuthor()
 		} else {
 			rawConfirmers := make(map[ID]struct{}, len(ug.Confirmations)+1)
 			for _, c := range ug.Confirmations {
@@ -383,12 +424,12 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 			}
 			rawConfirmers[ug.getAuthor()] = struct{}{}
 			inCurrent := 0
-			for _, id := range lastState.users {
+			for _, id := range lastState.confirmedUsers {
 				if _, ok := rawConfirmers[id]; ok {
 					inCurrent++
 				}
 			}
-			possiblyConfirmed = len(rawConfirmers)+inCurrent > len(lastState.users)
+			possiblyConfirmed = len(rawConfirmers)+inCurrent > len(lastState.confirmedUsers)
 		}
 	}
 	if !possiblyConfirmed {
@@ -403,10 +444,10 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 	}
 
 	// Walk back through history until the update is both allowed and majority-confirmed.
-	// Restore members removed by unconfirmed updates into the electorate so backdated unconfirmed
-	// removals cannot shrink the electorate of a majority-confirmed update, while never shrinking
-	// the electorate past members who already joined.
-	electorate := append([]ID(nil), lastState.users...)
+	// Initialize from confirmedUsers (excluding unconfirmed sockpuppet admissions) and restore confirmed
+	// members removed by unconfirmed updates into the electorate so neither backdated unconfirmed removals
+	// nor backdated unconfirmed additions can manipulate the electorate of a majority-confirmed update.
+	electorate := append([]ID(nil), lastState.confirmedUsers...)
 	electorateSet := make(map[ID]struct{}, len(electorate))
 	for _, id := range electorate {
 		electorateSet[id] = struct{}{}
@@ -440,10 +481,10 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 			}).Fatal("error getting top of group state history stack")
 		}
 
-		conflictConfirmed := isMajorityConfirmed(removed, newTop.users)
+		conflictConfirmed := isMajorityConfirmed(removed, newTop.confirmedUsers)
 		if !conflictConfirmed {
-			for _, id := range newTop.users {
-				if !prevTop.isMember(id) {
+			for _, id := range newTop.confirmedUsers {
+				if !prevTop.isConfirmedMember(id) {
 					if _, exists := electorateSet[id]; !exists {
 						electorateSet[id] = struct{}{}
 						electorate = append(electorate, id)

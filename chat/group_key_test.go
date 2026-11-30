@@ -97,6 +97,8 @@ func introduce(t *testing.T, a, b *Bounce) {
 	t.Helper()
 	aUser, _ := a.currentUser()
 	bUser, _ := b.currentUser()
+	a.attachUserUpdates(&aUser)
+	b.attachUserUpdates(&bUser)
 	var aCopy, bCopy user
 	ab, _ := msgpack.Marshal(aUser)
 	msgpack.Unmarshal(ab, &aCopy)
@@ -104,6 +106,8 @@ func introduce(t *testing.T, a, b *Bounce) {
 	msgpack.Unmarshal(bb, &bCopy)
 	assert.NoError(t, a.database.Create(&bCopy).Error)
 	assert.NoError(t, b.database.Create(&aCopy).Error)
+	a.applyCarriedUserUpdates("", bCopy)
+	b.applyCarriedUserUpdates("", aCopy)
 	a.UserConnectionDesired(bUser.ID)
 	b.UserConnectionDesired(aUser.ID)
 
@@ -600,6 +604,7 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	var bobUser user
 	assert.NoError(t, me.database.Preload("Devices").First(&bobUser, "id = ?", bob.currentUserID()).Error)
 	me.attachDeviceRevocations(&bobUser)
+	me.attachUserUpdates(&bobUser)
 	bobBytes, err := msgpack.Marshal(bobUser)
 	assert.NoError(t, err)
 	reinvite := &updateGroup{
@@ -744,4 +749,128 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 		_, present := bobIndex.lookup(mailboxLabel(gk.Key))
 		assert.True(t, present, "revived group's mailbox labels must be back in mailboxIndex")
 	}
+}
+
+func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *testing.T) {
+	t.Run("remove_after_poisoned_rotation_recovers_ratchet", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		for _, b := range []*Bounce{me, alice, bob} {
+			waitForGroupKeys(t, b, groupID, 1)
+		}
+		initialKey, ok := me.currentGroupKey(groupID)
+		assert.True(t, ok)
+
+		// Bob (a regular non-admin member) broadcasts a poisoned RotateKey wrapped ONLY for himself.
+		bobUser, ok := bob.currentUser()
+		assert.True(t, ok)
+		poisonSecret, poisonHash := newGroupKeySecret()
+		ephemeral, bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, []user{{ID: bobUser.ID, PublicECDHKey: bobUser.PublicECDHKey}})
+		assert.NoError(t, err)
+
+		waitForTheNextSecond(t)
+		poison := &updateGroup{
+			Actor:           bob.currentUserID(),
+			Target:          groupID,
+			Timestamp:       nowUnix(),
+			Type:            updateGroupTypeRotateKey,
+			KeyEphemeralKey: ephemeral,
+			KeyWraps:        bobOnlyWraps,
+			KeySecretHash:   poisonHash,
+		}
+		poisonFrame := signUpdateGroup(bob, poison)
+		me.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+		alice.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+		bob.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+
+		// Honest members must NOT confirm an un-unwrappable rotation.
+		var meConfCount, aliceConfCount int64
+		assert.NoError(t, me.database.Model(&confirmation{}).Where("update_group_id = ? AND author = ?", poison.ID, me.currentUserID()).Count(&meConfCount).Error)
+		assert.NoError(t, alice.database.Model(&confirmation{}).Where("update_group_id = ? AND author = ?", poison.ID, alice.currentUserID()).Count(&aliceConfCount).Error)
+		assert.Equal(t, int64(0), meConfCount, "honest member must not confirm a key rotation it cannot unwrap")
+		assert.Equal(t, int64(0), aliceConfCount, "honest member must not confirm a key rotation it cannot unwrap")
+
+		// Before recovery, currentGroupKey must not silently fall back to the pre-poison key.
+		_, hasHeadBefore := me.currentGroupKey(groupID)
+		assert.False(t, hasHeadBefore, "currentGroupKey must not silently fall back past an un-unwrappable head epoch")
+
+		// Removing Bob must recover the ratchet for Me and Alice and exclude Bob from the new key.
+		waitForTheNextSecond(t)
+		assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+
+		var meHead, aliceHead groupKey
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			mk, mok := me.currentGroupKey(groupID)
+			ak, aok := alice.currentGroupKey(groupID)
+			if mok && aok && mk.Epoch == ak.Epoch && mk.Epoch != initialKey.Epoch {
+				meHead = mk
+				aliceHead = ak
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		assert.True(t, len(meHead.Key) == groupKeySize, "Me must derive a fresh head key after removing Bob")
+		assert.Equal(t, meHead.Key, aliceHead.Key, "Me and Alice must converge on the same recovered group key")
+		assert.NotEqual(t, initialKey.Key, meHead.Key, "recovered group key must differ from the pre-poison key")
+		assert.False(t, canDeriveGroupKey(bob, groupID, meHead.Key), "removed Bob must not be able to derive the recovered key")
+	})
+
+	t.Run("backdated_poison_before_removal_recovers_via_ensureGroupKeyFresh", func(t *testing.T) {
+		me, alice, bob, groupID := createUsersAndGroups(t)
+		for _, b := range []*Bounce{me, alice, bob} {
+			waitForGroupKeys(t, b, groupID, 1)
+		}
+		initialKey, ok := me.currentGroupKey(groupID)
+		assert.True(t, ok)
+
+		// Bob prepares a poisoned rotation at t_poison, while Me removes Bob at t_poison+1 without seeing it yet.
+		bobUser, ok := bob.currentUser()
+		assert.True(t, ok)
+		poisonSecret, poisonHash := newGroupKeySecret()
+		ephemeral, bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, []user{{ID: bobUser.ID, PublicECDHKey: bobUser.PublicECDHKey}})
+		assert.NoError(t, err)
+
+		waitForTheNextSecond(t)
+		poisonTime := nowUnix()
+		poison := &updateGroup{
+			Actor:           bob.currentUserID(),
+			Target:          groupID,
+			Timestamp:       poisonTime,
+			Type:            updateGroupTypeRotateKey,
+			KeyEphemeralKey: ephemeral,
+			KeyWraps:        bobOnlyWraps,
+			KeySecretHash:   poisonHash,
+		}
+		poisonFrame := signUpdateGroup(bob, poison)
+
+		waitForTheNextSecond(t)
+		assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+		waitForGroupKeys(t, me, groupID, 2)
+		waitForGroupKeys(t, alice, groupID, 2)
+
+		// Now Bob's backdated poisoned rotation arrives before the removal epoch.
+		me.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+		alice.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+
+		// Neither Me nor Alice may treat the invalidated pre-poison derivation as the current head key,
+		// nor silently fall back to K_0 (which Bob holds); ensureGroupKeyFresh must recover.
+		_, hasHeadAfterPoison := me.currentGroupKey(groupID)
+		assert.False(t, hasHeadAfterPoison, "currentGroupKey must not return an invalidated or pre-removal key after backdated poison")
+		assert.NoError(t, me.ensureGroupKeyFresh(groupID))
+		var meHead, aliceHead groupKey
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			mk, mok := me.currentGroupKey(groupID)
+			ak, aok := alice.currentGroupKey(groupID)
+			if mok && aok && mk.Epoch == ak.Epoch && mk.Epoch != initialKey.Epoch {
+				meHead = mk
+				aliceHead = ak
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		assert.True(t, len(meHead.Key) == groupKeySize, "ensureGroupKeyFresh must recover from a backdated poisoned rotation")
+		assert.Equal(t, meHead.Key, aliceHead.Key, "Me and Alice must converge on the same recovered key")
+		assert.False(t, canDeriveGroupKey(bob, groupID, meHead.Key), "removed Bob must not be able to derive the recovered key")
+	})
 }

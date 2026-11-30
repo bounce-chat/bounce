@@ -262,3 +262,61 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 }
+
+func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
+	me, alice, _, groupID := createUsersAndGroups(t)
+
+	// Allow Alice to invite users so her invite is accepted by consensus.
+	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		gs, err := alice.currentGroupState(groupID)
+		if err == nil && gs.isAdmin(alice.currentUserID()) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	carolUser, ok := carol.currentUser()
+	assert.True(t, ok)
+
+	// Alice (malicious group inviter) crafts a carried user record for Carol with an attacker ECDH public key
+	// and a squatted encrypted device address, without any signed updateUser from Carol.
+	attackerKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	assert.NoError(t, err)
+	attackerPub := attackerKey.PublicKey().Bytes()
+	squattedHost := bnc01NewOnion().addr()
+
+	tamperedBytes, err := msgpack.Marshal(map[string]interface{}{
+		"ID":               carolUser.ID,
+		"Name":             carolUser.Name,
+		"Images":           carolUser.Images,
+		"EncryptedDevices": squattedHost,
+		"PublicECDHKey":    attackerPub,
+		"Devices":          carolUser.Devices,
+	})
+	assert.NoError(t, err)
+
+	waitForTheNextSecond(t)
+	invite := bnc01BuildUG(alice, alice.currentUserID(), groupID, nowUnix(), updateGroupTypeInviteUser, tamperedBytes)
+	me.handleUpdateGroup(alice.network.Address(), invite.getPayload(), false)
+
+	var storedCarol user
+	assert.NoError(t, me.database.First(&storedCarol, "id = ?", carolUser.ID).Error)
+	assert.Equal(t, 0, len(storedCarol.PublicECDHKey), "unsigned PublicECDHKey in a carried user record must not be stored")
+	assert.Equal(t, "", storedCarol.EncryptedDevices, "unsigned EncryptedDevices in a carried user record must not be stored")
+
+	// Control: when Carol herself adds Me via the real addUser handshake, her signed carried update populates
+	// her genuine PublicECDHKey even though Me already had a user row for Carol from the group invite.
+	assert.NoError(t, carol.RequestToAddUser(me.GetNewAddUserString()))
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if me.database.First(&storedCarol, "id = ?", carolUser.ID).Error == nil && len(storedCarol.PublicECDHKey) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.Equal(t, carolUser.PublicECDHKey, storedCarol.PublicECDHKey, "Carol's genuine signed ECDH key must be applied once authenticated")
+}

@@ -1044,10 +1044,12 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 	carol := newBounceUser("Carol")
 	t.Cleanup(carol.Shutdown)
 	carolUser := mustCurrentUser(carol)
+	carol.attachUserUpdates(&carolUser)
 	var carolCopy user
 	cb, _ := msgpack.Marshal(carolUser)
 	assert.NoError(t, msgpack.Unmarshal(cb, &carolCopy))
 	assert.NoError(t, me.database.Create(&carolCopy).Error)
+	me.applyCarriedUserUpdates("", carolCopy)
 
 	host, key := newEncryptedDevice(t)
 	claimEncryptedDevice(t, me, host, key)

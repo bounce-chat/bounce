@@ -91,6 +91,7 @@ type updateGroup struct {
 	KeyEphemeralKey []byte
 	KeyWraps        []groupKeyWrap `gorm:"serializer:json"`
 	KeySecretHash   []byte
+	KeyBaseEpoch    ID
 	Applied         bool   `msgpack:"-"`
 	Notified        bool   `msgpack:"-"`
 	Seen            bool   `msgpack:"-"`
@@ -112,7 +113,7 @@ func (ug *updateGroup) generateID() ID {
 		uint16(ug.Type).
 		bytes(ug.Data).
 		bytes([]byte(ug.Signer))
-	return hashGroupKeyMaterial(hasher, ug.KeyEphemeralKey, ug.KeyWraps, ug.KeySecretHash).generate()
+	return hashGroupKeyMaterial(hasher, ug.KeyEphemeralKey, ug.KeyWraps, ug.KeySecretHash).id(ug.KeyBaseEpoch).generate()
 }
 
 func (ug *updateGroup) BeforeCreate(tx *gorm.DB) error {
@@ -267,7 +268,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 	}
 	switch ug.Type {
 	case updateGroupTypeInviteUser:
-		if len(ug.KeySecretHash) != 0 {
+		if len(ug.KeySecretHash) != 0 || ug.KeyBaseEpoch != NilID {
 			return false
 		}
 	case updateGroupTypeRemoveUser, updateGroupTypeRevokeInvite, updateGroupTypeRotateKey:
@@ -965,6 +966,7 @@ func (b *Bounce) InviteUserToGroup(groupID, userID ID) error {
 
 	// Create an update group that adds this user, carrying the group's keys for them
 	b.attachDeviceRevocations(&newUser)
+	b.attachUserUpdates(&newUser)
 	newUserBytes, err := msgpack.Marshal(newUser)
 	if err != nil {
 		log.WithFields(log.Fields{

@@ -70,7 +70,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -137,7 +137,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
 	var ugs []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -206,10 +206,11 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 		go b.refreshMailboxRequests()
 	}
 
-	// Apply carried device revocations outside the consensus lock (updateDeviceState can reload consensus) and
-	// before requesting connections so newly learned revoked devices are never dialed.
+	// Apply carried device revocations and signed user updates outside the consensus lock (updateDeviceState can
+	// reload consensus) and before requesting connections so newly learned revoked devices are never dialed.
 	for _, u := range followUp.carriedUsers {
 		b.applyCarriedDeviceRevocations("", u)
+		b.applyCarriedUserUpdates("", u)
 	}
 	for _, u := range followUp.carriedUsers {
 		b.UserConnectionDesired(u.ID)
@@ -336,10 +337,20 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			if gs.isMember(b.currentUserID()) {
 				if gs.ug.Actor != b.currentUserID() && gs.ug.Type != updateGroupTypeBlock && gs.ug.Type != updateGroupTypeRespondToInvite {
 					// We only want confirmations to be send to devices that are in the group in the final group state, so we
-					// defer the call to sending confirmations so that it happens after the database has been updated
-					if finalState.deletedBy == nil && !finalState.isBlocked(b.currentUserID()) && finalState.isMember(b.currentUserID()) {
+					// defer the call to sending confirmations so that it happens after the database has been updated.
+					// Never confirm a key-carrying update whose secret we cannot unwrap (prevents confirming a poisoned
+					// rotation), and never confirm a backdated invite from an actor who is no longer in the group.
+					shouldConfirm := finalState.deletedBy == nil && !finalState.isBlocked(b.currentUserID()) && finalState.isMember(b.currentUserID())
+					if shouldConfirm && gs.ug.carriesGroupKeySecret() && !b.canUnwrapGroupKeySecret(gs.ug) {
+						shouldConfirm = false
+					}
+					if shouldConfirm && gs.ug.Type == updateGroupTypeInviteUser && !finalState.isMember(gs.ug.Actor) {
+						shouldConfirm = false
+					}
+					if shouldConfirm {
 						if c := b.sendConfirmation(gs.ug); c != nil {
 							cs.history[i+1].ug.Confirmations = append(cs.history[i+1].ug.Confirmations, *c)
+							cs.refreshConfirmedMembers()
 						}
 					}
 				}
@@ -1309,6 +1320,8 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 	u.IntroductionMethod = userIntroductionGroup
 	u.IntroductionTime = time.Now().Unix()
 	u.IntroductionMetadata = groupID
+	u.EncryptedDevices = ""
+	u.PublicECDHKey = nil
 	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Devices").Create(&u)
 	if res.Error != nil {
 		log.WithFields(log.Fields{
@@ -1332,6 +1345,7 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID) bool {
 	}
 
 	b.applyCarriedDeviceRevocations("", u)
+	b.applyCarriedUserUpdates("", u)
 
 	// Attempt to make a connection to the user
 	b.UserConnectionDesired(u.ID)

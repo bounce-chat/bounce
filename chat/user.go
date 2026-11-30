@@ -26,22 +26,25 @@ var blockedUsersMutex sync.Mutex
 
 const maximumUserImages = 128
 const maximumEncryptedDevicesPerUser = 100
+const maximumCarriedUserUpdates = 1 + maximumEncryptedDevicesPerUser
 
 var errInvalidUserName = errors.New("invalid name")
 var errInvalidUserImages = errors.New("user images is not a list of IDs")
 var errInvalidEncryptedDevices = errors.New("user encrypted devices is not a list of addresses")
 var errTooManyDeviceRevocations = errors.New("user has too many device revocations")
 var errInvalidDeviceRevocation = errors.New("user device revocation frame is too large")
+var errTooManyUserUpdates = errors.New("user has too many carried user updates")
+var errInvalidUserUpdate = errors.New("user carried update frame is too large")
 
 type user struct {
 	ID                         ID `gorm:"primary_key;"`
 	Name                       string
 	Images                     string
-	Profile                    bool `gorm:"index:,where:profile = true" msgpack:"-"`
-	EncryptedDevices           string
+	Profile                    bool   `gorm:"index:,where:profile = true" msgpack:"-"`
+	EncryptedDevices           string `msgpack:"-"`
 	PublicECDSAKey             []byte `msgpack:"-"`
 	PrivateECDSAKey            []byte `msgpack:"-"`
-	PublicECDHKey              []byte
+	PublicECDHKey              []byte `msgpack:"-"`
 	PrivateECDHKey             []byte `msgpack:"-"`
 	OpenDM                     bool   `msgpack:"-"`
 	LastOpened                 int64  `msgpack:"-"`
@@ -62,6 +65,7 @@ type user struct {
 	Accepted                   bool   `msgpack:"-"`
 	Devices                    []device
 	DeviceRevocations          [][]byte         `gorm:"-"`
+	UserUpdates                [][]byte         `gorm:"-"`
 	Groups                     []group          `gorm:"many2many:group_users;" msgpack:"-"`
 	ProfileSettings            *profileSettings `msgpack:"-"`
 }
@@ -141,6 +145,14 @@ func validUserRecord(u user) error {
 	for _, rev := range u.DeviceRevocations {
 		if len(rev) > maximumSmallControlFramePayload {
 			return errInvalidDeviceRevocation
+		}
+	}
+	if len(u.UserUpdates) > maximumCarriedUserUpdates {
+		return errTooManyUserUpdates
+	}
+	for _, upd := range u.UserUpdates {
+		if len(upd) > maximumSmallControlFramePayload {
+			return errInvalidUserUpdate
 		}
 	}
 	return nil
@@ -385,6 +397,32 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 	err = b.database.Create(u).Error
 	if err != nil {
 		return err
+	}
+
+	// Persist a signed ReplaceECDHPublicKey frame synchronously so any carried user record created immediately
+	// after SetProfile authenticates our ECDH public key to peers without relying on unsigned wire fields.
+	initialECDH := updateUser{
+		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		Nonce:       newNonce(),
+		Target:      u.ID,
+		Timestamp:   d.Timestamp,
+		Type:        updateUserTypeReplaceECDHPublicKey,
+		Data:        u.PublicECDHKey,
+	}
+	initialECDH.ID = initialECDH.generateID()
+	initialECDH.OriginalPayload, err = msgpack.Marshal(&initialECDH)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error marshalling initial ECDH public key update")
+	}
+	initialECDHSC := b.createSignedContainer(typeUpdateUser, initialECDH.OriginalPayload)
+	initialECDH.Signature = initialECDHSC.Signature
+	initialECDH.Signer = initialECDHSC.Signer
+	if err = b.database.Create(&initialECDH).Error; err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error saving initial ECDH public key update")
 	}
 	if icon != nil {
 		err := b.publishFile(icon, u.ID, u.ID)
