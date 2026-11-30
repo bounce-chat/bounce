@@ -216,6 +216,17 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
+	// Only the target device itself may set or rotate its own ECDH public key
+	if ud.Type == updateDeviceTypeSetPublicKey && ud.Signer != d.Address {
+		updateDeviceMutex.Unlock()
+		log.WithFields(log.Fields{
+			"id":     ud.ID,
+			"target": ud.Target,
+			"signer": ud.Signer,
+		}).Warn("ignoring device public key update not signed by the target device")
+		return nil, false
+	}
+
 	// Ignore anything from a blocked user
 	if blockedUser(ud.getAuthor()) {
 		updateDeviceMutex.Unlock()
@@ -364,7 +375,9 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 				}
 			}
 		case updateDeviceTypeSetPublicKey:
-			publicKey = ud.Data
+			if ud.Signer == d.Address {
+				publicKey = ud.Data
+			}
 		}
 	}
 
