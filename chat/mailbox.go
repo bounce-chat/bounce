@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -952,6 +953,20 @@ func (b *Bounce) ownerCanReadAnyLabel(labels [][]byte) bool {
 var mailboxRequestDigests = map[string][32]byte{}
 var mailboxRequestDigestsMutex sync.Mutex
 
+func (b *Bounce) clearMailboxRequestDigests() {
+	addr := b.network.Address()
+	if addr == "" {
+		return
+	}
+	mailboxRequestDigestsMutex.Lock()
+	for key := range mailboxRequestDigests {
+		if strings.HasPrefix(key, addr) {
+			delete(mailboxRequestDigests, key)
+		}
+	}
+	mailboxRequestDigestsMutex.Unlock()
+}
+
 func (mi *mailboxIndex) digest() [32]byte {
 	labels := mi.labels()
 	sort.Slice(labels, func(i, j int) bool { return bytes.Compare(labels[i], labels[j]) < 0 })
@@ -977,9 +992,11 @@ func (b *Bounce) sendMailboxRequestFrom(peer string, index *mailboxIndex) {
 	if len(index.all) == 0 {
 		return
 	}
+	digest := index.digest()
 	mailboxRequestDigestsMutex.Lock()
-	mailboxRequestDigests[b.network.Address()+peer] = index.digest()
+	mailboxRequestDigests[b.network.Address()+peer] = digest
 	mailboxRequestDigestsMutex.Unlock()
+	b.noteMailboxRequestSent(peer, digest)
 
 	// A host takes no more than this many, in the order given, so log a warning if we ever exceed the cap rather
 	// than silently leaving conversations out.

@@ -258,8 +258,9 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 	return dropped
 }
 
-// Inform any devices that offered us a frame that we just handled that we no longer need that frame, and remove those references from the database
-func (b *Bounce) loadCatchUp(peer string, cu []frameReference) {
+// Inform any devices that offered us a frame that we just handled that we no longer need that frame, and remove those references from the database.
+// Returns any other peers whose offered references were completely drained by this catch up.
+func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
 	log.WithFields(log.Fields{
 		"peer": peer,
 		"len":  len(cu),
@@ -289,9 +290,14 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) {
 		}
 	}
 
-	for peer, refs := range acks {
-		go b.sendDirect(peer, &ack{References: refs})
+	completedPeers := []string{}
+	for otherPeer, refs := range acks {
+		go b.sendDirect(otherPeer, &ack{References: refs})
+		if b.outstandingReferencesFrom(otherPeer) == 0 && !b.incompleteOfferFrom(otherPeer) {
+			completedPeers = append(completedPeers, otherPeer)
+		}
 	}
+	return completedPeers
 }
 
 // requestOutstandingReferencesFrom is called when an incomplete catchup is finished, and is used to request the

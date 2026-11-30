@@ -46,10 +46,12 @@ func (b *Bounce) handleActiveDevice(peer string, _ []byte, _ bool) (broadcastabl
 	mostRecentActiveReportsMutex.Unlock()
 
 	b.updateOtherDeviceActive()
-	go func() {
-		time.Sleep((secondsUntilDeviceInactive + 1) * time.Second)
+	b.background(func() {
+		if !b.sleepOrDone((secondsUntilDeviceInactive + 1) * time.Second) {
+			return
+		}
 		b.updateOtherDeviceActive()
-	}()
+	})
 
 	return nil, false
 }
@@ -95,4 +97,12 @@ func (b *Bounce) updateOtherDeviceActive() {
 
 	anotherDeviceIsActive.Store(false)
 	b.ui.NoOtherDeviceActive()
+}
+
+func resetActiveDevices() {
+	lastActiveReport.Store(0)
+	anotherDeviceIsActive.Store(false)
+	mostRecentActiveReportsMutex.Lock()
+	mostRecentActiveReports = map[string]int64{}
+	mostRecentActiveReportsMutex.Unlock()
 }

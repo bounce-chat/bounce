@@ -47,6 +47,7 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 		a.References = a.References[:maximumReferencesPerOffer]
 	}
 
+	ackedRegularFrame := false
 	for _, fr := range a.References {
 		// Reference offer acks only complete offers we actually have in flight for this peer
 		if fr.Type == typeReferenceOffer {
@@ -77,11 +78,16 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 
 		// All other delivery records are stored in the main database
 		b.markFrameDelivered(fr.FrameID, fr.Type, peer)
+		ackedRegularFrame = true
 
 		// Handle side effects for some types
 		if !b.encrypted {
 			b.handleAckSideEffects(fr, peer)
 		}
+	}
+
+	if ackedRegularFrame && !b.encrypted {
+		b.checkSyncOutboundAfterAck(peer)
 	}
 
 	return nil, false

@@ -17,6 +17,14 @@ var scrolledDown = make(map[ID]bool)
 var notificationIcons = map[string][]byte{}
 var notificationIconsMutex sync.Mutex
 
+func resetNotificationContext() {
+	uiIsInForeground.Store(false)
+	notificationContextMutex.Lock()
+	activeThread = NilID
+	scrolledDown = make(map[ID]bool)
+	notificationContextMutex.Unlock()
+}
+
 func (b *Bounce) SetForeground(value bool) {
 	uiIsInForeground.Store(value)
 }

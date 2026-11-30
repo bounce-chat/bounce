@@ -32,34 +32,53 @@ type pendingOfferKey struct {
 	offerID ID
 }
 
+type pendingOfferAck struct {
+	done      chan struct{}
+	closed    bool
+	acked     bool
+	cancelled bool
+}
+
 type referenceState struct {
 	referenceOfferStatesMutex sync.Mutex
 	referenceOfferStates      map[string]*referenceOfferState
 	incompleteOffersMutex     sync.Mutex
 	incompleteOffers          map[string]bool
 	pendingOfferAcksMutex     sync.Mutex
-	pendingOfferAcks          map[pendingOfferKey]bool
+	pendingOfferAcks          map[pendingOfferKey]*pendingOfferAck
+	syncProgressMutex         sync.Mutex
+	syncProgress              map[string]*peerSyncState
+	syncCompleted             bool
+	syncDone                  chan struct{}
 }
 
 func newReferenceState() *referenceState {
 	return &referenceState{
 		referenceOfferStates: map[string]*referenceOfferState{},
 		incompleteOffers:     map[string]bool{},
-		pendingOfferAcks:     map[pendingOfferKey]bool{},
+		pendingOfferAcks:     map[pendingOfferKey]*pendingOfferAck{},
+		syncProgress:         map[string]*peerSyncState{},
+		syncDone:             make(chan struct{}),
 	}
 }
 
-func (b *Bounce) registerPendingReferenceOffer(peer string, offerID ID) {
+func (b *Bounce) registerPendingReferenceOffer(peer string, offerID ID) <-chan struct{} {
+	entry := &pendingOfferAck{done: make(chan struct{})}
 	b.referenceState.pendingOfferAcksMutex.Lock()
-	b.referenceState.pendingOfferAcks[pendingOfferKey{peer: peer, offerID: offerID}] = false
+	b.referenceState.pendingOfferAcks[pendingOfferKey{peer: peer, offerID: offerID}] = entry
 	b.referenceState.pendingOfferAcksMutex.Unlock()
+	return entry.done
 }
 
 func (b *Bounce) ackPendingReferenceOffer(peer string, offerID ID) {
 	key := pendingOfferKey{peer: peer, offerID: offerID}
 	b.referenceState.pendingOfferAcksMutex.Lock()
-	if _, pending := b.referenceState.pendingOfferAcks[key]; pending {
-		b.referenceState.pendingOfferAcks[key] = true
+	if entry, pending := b.referenceState.pendingOfferAcks[key]; pending {
+		entry.acked = true
+		if !entry.closed {
+			entry.closed = true
+			close(entry.done)
+		}
 	} else {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -69,15 +88,40 @@ func (b *Bounce) ackPendingReferenceOffer(peer string, offerID ID) {
 	b.referenceState.pendingOfferAcksMutex.Unlock()
 }
 
+func (b *Bounce) cancelPendingReferenceOffers(peer string) {
+	b.referenceState.pendingOfferAcksMutex.Lock()
+	for key, entry := range b.referenceState.pendingOfferAcks {
+		if key.peer == peer && !entry.closed {
+			entry.cancelled = true
+			entry.closed = true
+			close(entry.done)
+		}
+	}
+	b.referenceState.pendingOfferAcksMutex.Unlock()
+}
+
 func (b *Bounce) consumePendingReferenceOfferAck(peer string, offerID ID) bool {
 	key := pendingOfferKey{peer: peer, offerID: offerID}
 	b.referenceState.pendingOfferAcksMutex.Lock()
-	acked := b.referenceState.pendingOfferAcks[key]
+	entry, pending := b.referenceState.pendingOfferAcks[key]
+	acked := pending && entry.acked
 	if acked {
 		delete(b.referenceState.pendingOfferAcks, key)
 	}
 	b.referenceState.pendingOfferAcksMutex.Unlock()
 	return acked
+}
+
+func (b *Bounce) clearAndCheckCancelledReferenceOffer(peer string, offerID ID) bool {
+	key := pendingOfferKey{peer: peer, offerID: offerID}
+	b.referenceState.pendingOfferAcksMutex.Lock()
+	entry, pending := b.referenceState.pendingOfferAcks[key]
+	cancelled := pending && entry.cancelled
+	if pending {
+		delete(b.referenceState.pendingOfferAcks, key)
+	}
+	b.referenceState.pendingOfferAcksMutex.Unlock()
+	return cancelled
 }
 
 func (b *Bounce) clearPendingReferenceOffer(peer string, offerID ID) {
@@ -258,28 +302,48 @@ func (b *Bounce) sendReferenceOffer(peer string) {
 	// Reference offers are often sent when connections are interrupted and sockets might be disconnected
 	// but not yet reporting errors.  It's important to ensure references are delivered, so we send them
 	// until they are ack'd, then delete the delivery record since this isn't a stored frame.
+	syncPeer := owner == b.currentUserID()
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
-		// Generate a reference offer, and stop here if there's nothing to offer
+		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {
+			return
+		}
+
+		// Generate a reference offer.  For contacts, stop here if there is nothing to offer; for our own
+		// sync devices, still send an empty offer so a polling sibling knows immediately that we have
+		// nothing waiting for it.
 		referenceOffer := b.getReferenceOfferFor(peer)
-		if len(referenceOffer.References) == 0 {
+		if len(referenceOffer.References) == 0 && !syncPeer {
 			return
 		}
 
 		// Register the offer ID as in flight before sending so only its ack can complete it
-		b.registerPendingReferenceOffer(peer, referenceOffer.ID)
+		acked := b.registerPendingReferenceOffer(peer, referenceOffer.ID)
 		b.sendDirect(peer, referenceOffer)
 
-		// Wait for an ack before checking if it was delivered
-		if !b.sleepOrDone(referenceRetryInterval()) {
+		// Wait for the offer ack, waking immediately when it arrives instead of sitting out the retry interval
+		timer := time.NewTimer(referenceRetryInterval())
+		select {
+		case <-acked:
+			timer.Stop()
+		case <-timer.C:
+		case <-b.done:
+			timer.Stop()
 			b.clearPendingReferenceOffer(peer, referenceOffer.ID)
 			return
 		}
 
 		if b.consumePendingReferenceOfferAck(peer, referenceOffer.ID) {
+			if len(referenceOffer.References) == 0 {
+				b.noteSyncOutboundComplete(peer)
+			} else {
+				b.noteSyncOfferAcked(peer)
+			}
 			return
 		}
-		b.clearPendingReferenceOffer(peer, referenceOffer.ID)
+		if b.clearAndCheckCancelledReferenceOffer(peer, referenceOffer.ID) {
+			return
+		}
 
 		// Stop attempting to deliver an offer after a timeout
 		if time.Now().After(giveUpTime) {
@@ -1505,15 +1569,23 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	encryptedDeviceCacheMutex.Lock()
 	_, encryptedPeer := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
+	if !b.encrypted {
+		b.noteSyncOfferReceived(peer)
+	}
 	if len(ro.References) == 0 && !b.encrypted && encryptedPeer {
 		// An encrypted device may send an empty reference offer in order to trigger the peer
 		// to request the management key hash, so that the peer can check if the encrypted device needs
-		// to be re-keyed.  This is the only case that an empty reference offer should ever be sent.
-		// An encrypted device answers a mailbox request with an offer even when it has nothing for us, so this is
-		// not answered with another mailbox request.
+		// to be re-keyed.  An encrypted device answers a mailbox request with an offer even when it
+		// has nothing for us, so this is not answered with another mailbox request.
 		go b.sendAck(peer, typeReferenceOffer, ro.ID)
 		b.getManagementKeyHash(peer)
 		go b.sendEncryptedClearBefores(peer)
+		referenceRequestMutex.Lock()
+		remaining := b.outstandingReferencesFrom(peer)
+		referenceRequestMutex.Unlock()
+		if remaining == 0 {
+			b.noteSyncInboundComplete(peer)
+		}
 		go b.sendReferences(peer)
 		return nil, false
 	}
@@ -1580,8 +1652,16 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	if ro.Incomplete && len(ro.References) > 0 && len(references) == 0 {
 		b.setIncompleteOfferFrom(peer, false)
 		go b.sendDirect(peer, requestReferenceOffer{})
-	} else if encryptedPeer && !b.encrypted && !ro.Incomplete && len(references) == 0 {
-		go b.sendReferences(peer)
+	} else if !b.encrypted && !ro.Incomplete && len(references) == 0 && dropped == 0 {
+		referenceRequestMutex.Lock()
+		remaining := b.outstandingReferencesFrom(peer)
+		referenceRequestMutex.Unlock()
+		if remaining == 0 {
+			b.noteSyncInboundComplete(peer)
+		}
+		if encryptedPeer {
+			go b.sendReferences(peer)
+		}
 	}
 
 	return nil, false

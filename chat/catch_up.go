@@ -476,11 +476,14 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			b.recordHostDelivery(peer, h.hostCopy)
 		}
 	}
-	b.loadCatchUp(peer, a.References)
+	completedPeers := b.loadCatchUp(peer, a.References)
 	if fromHost {
-		b.loadCatchUp(peer, hostAck.References)
+		completedPeers = append(completedPeers, b.loadCatchUp(peer, hostAck.References)...)
 	}
 	referenceRequestMutex.Unlock()
+	for _, otherPeer := range completedPeers {
+		b.noteSyncInboundComplete(otherPeer)
+	}
 	if fromHost {
 		if len(hostAck.References) > 0 {
 			go b.sendDirect(peer, hostAck)
@@ -758,6 +761,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	// reference engine knows exactly what is still outstanding from them.
 	// Once nothing is outstanding, a peer whose offer was itself one part of a larger one is asked for the next part.
 	offerIncomplete := b.incompleteOfferFrom(peer)
+	var remainingFromPeer int64
 	if cu.Incomplete {
 		b.requestOutstandingReferencesFrom(peer)
 	} else {
@@ -769,7 +773,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		// it to finish so catch-ups from the same peer do not race or reorder.
 		referenceRequestMutex.Lock()
 		b.makeReferenceRequests()
+		remainingFromPeer = b.outstandingReferencesFrom(peer)
 		referenceRequestMutex.Unlock()
+	}
+
+	if !b.encrypted && !cu.Incomplete && !offerIncomplete && remainingFromPeer == 0 {
+		b.noteSyncInboundComplete(peer)
 	}
 
 	if waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {

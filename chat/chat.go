@@ -158,6 +158,37 @@ func (b *Bounce) sleepOrDone(d time.Duration) bool {
 	}
 }
 
+var activeEnginesMutex sync.Mutex
+var activeEngines = map[*Bounce]struct{}{}
+var fatalExitHandlerOnce sync.Once
+
+func registerFatalShutdown(b *Bounce) {
+	activeEnginesMutex.Lock()
+	activeEngines[b] = struct{}{}
+	activeEnginesMutex.Unlock()
+
+	fatalExitHandlerOnce.Do(func() {
+		log.RegisterExitHandler(func() {
+			activeEnginesMutex.Lock()
+			engines := make([]*Bounce, 0, len(activeEngines))
+			for engine := range activeEngines {
+				engines = append(engines, engine)
+			}
+			activeEnginesMutex.Unlock()
+
+			for _, engine := range engines {
+				engine.fatalShutdown()
+			}
+		})
+	})
+}
+
+func unregisterFatalShutdown(b *Bounce) {
+	activeEnginesMutex.Lock()
+	delete(activeEngines, b)
+	activeEnginesMutex.Unlock()
+}
+
 // The main entrypoint for starting the Bounce chat engine.
 //
 // Everything the install keeps at rest is encrypted, so the first thing Open does is unlock it, and that can fail in
@@ -223,7 +254,7 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 		databaseKey, networkKey = rollMasterKey(kf, platform, network, databaseFile, keys)
 	}
 
-	log.RegisterExitHandler(b.fatalShutdown)
+	registerFatalShutdown(b)
 	go b.handleInterrupts()
 
 	b.openDatabase(databaseKey)
@@ -265,7 +296,14 @@ func (b *Bounce) deliverUINotifications() {
 	for {
 		select {
 		case <-b.done:
-			return
+			for {
+				select {
+				case call := <-b.uiNotifications:
+					call()
+				default:
+					return
+				}
+			}
 		case call := <-b.uiNotifications:
 			call()
 		}
@@ -274,10 +312,12 @@ func (b *Bounce) deliverUINotifications() {
 
 // Gracefully stop all Bounce.  Used when a fatal error is encountered or the user interface is closed
 func (b *Bounce) Shutdown() {
+	lastEngine := false
 	if b.shutdownStarted.CompareAndSwap(false, true) {
-		runningEngines.Add(-1)
+		lastEngine = runningEngines.Add(-1) == 0
 		engineShutdowns.Add(1)
 	}
+	unregisterFatalShutdown(b)
 
 	// Tell every engine-lifetime loop to return. They are joined further down, once
 	// the connections they may be using have been closed.
@@ -409,6 +449,14 @@ func (b *Bounce) Shutdown() {
 		}
 	}
 
+	if b.network != nil {
+		b.clearMailboxRequestDigests()
+	}
+	if lastEngine {
+		resetNotificationContext()
+		resetActiveDevices()
+	}
+
 	// Delete our PID file
 	pidFile := b.platform.ConfigDirectory + "/.pid"
 	err := os.Remove(pidFile)
@@ -514,18 +562,24 @@ func (b *Bounce) handleInterrupts() {
 	//
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt)
-	for s := range c {
-		log.WithFields(log.Fields{
-			"at":     "chat.handleInterrupts",
-			"signal": s.String(),
-		}).Info("signal received to kill process, shutting down")
-		// Stopping the user interface unblocks the main blocking call of the application,
-		// which in turn shuts down the network handler and the network
-		if b.encrypted {
-			b.fatalShutdown()
-			os.Exit(0)
-		} else {
-			b.ui.Quit()
+	defer signal.Stop(c)
+	for {
+		select {
+		case <-b.done:
+			return
+		case s := <-c:
+			log.WithFields(log.Fields{
+				"at":     "chat.handleInterrupts",
+				"signal": s.String(),
+			}).Info("signal received to kill process, shutting down")
+			// Stopping the user interface unblocks the main blocking call of the application,
+			// which in turn shuts down the network handler and the network
+			if b.encrypted {
+				b.fatalShutdown()
+				os.Exit(0)
+			} else {
+				b.ui.Quit()
+			}
 		}
 	}
 }

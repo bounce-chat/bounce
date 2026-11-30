@@ -90,7 +90,7 @@ func StartEncryptedDevice(network Network, platform Platform) {
 		log.Warn("the data in this install is not protected on this device: it has no keystore")
 	}
 
-	log.RegisterExitHandler(b.fatalShutdown)
+	registerFatalShutdown(b)
 	go b.handleInterrupts()
 
 	b.openEncryptedDatabase(keys.databaseKey())

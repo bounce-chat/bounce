@@ -405,11 +405,13 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
 		}
 		offerable := b.getReferenceOfferFor(peer)
 		if len(offerable.References) == 0 {
+			b.noteSyncOutboundComplete(peer)
 			return
 		}
 
 		cu, copyIDs, more := b.generateEncryptedUploadCatchUpFor(peer, offerable)
 		if len(cu.Frames) == 0 {
+			b.noteSyncOutboundComplete(peer)
 			return
 		}
 
@@ -430,6 +432,7 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
 
 		if acked == len(copyIDs) {
 			if !more {
+				b.noteSyncOutboundComplete(peer)
 				return
 			}
 			// All copies in this batch were acked and marked delivered; stream the next batch immediately.

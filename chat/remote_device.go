@@ -276,8 +276,17 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
 		lastRead:   time.Now(),
 		closer:     make(chan struct{}),
 	}
+	wasDisconnected := rd.connectedSockets() == 0
 	rd.addSocket(s)
 	rd.pruneSockets()
+
+	// If this peer had no live sockets before this connection, any references still sitting in
+	// referenceDatabase for it belonged to a dead connection and would otherwise suppress new
+	// referenceRequests for referenceRetryInterval (30s) when the peer re-offers on reconnect.
+	if wasDisconnected {
+		b.forgetReferencesFrom(peer)
+		b.setIncompleteOfferFrom(peer, false)
+	}
 
 	// Read and write frames from this socket
 	go b.readFrames(rd, s)
@@ -298,7 +307,9 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
 		if encryptedPeer {
 			go b.sendMailboxRequest(peer)
 		} else {
-			// Do a reference flow
+			// Cancel any in-flight reference offer stuck waiting on an older/dead socket so
+			// this fresh connection starts a clean reference flow immediately.
+			b.cancelPendingReferenceOffers(peer)
 			b.sendReferences(peer)
 		}
 	} else {
@@ -378,6 +389,9 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		frameType, data, err := readFrame(s.underlying, allowLargeFrames)
 		if err != nil {
 			s.close()
+			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {
+				b.cancelPendingReferenceOffers(peer)
+			}
 			return
 		}
 		s.Lock()

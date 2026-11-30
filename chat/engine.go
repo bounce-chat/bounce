@@ -1,5 +1,7 @@
 package chat
 
+import "context"
+
 type Engine interface {
 	AcceptInvite(groupID ID) error
 	AliasUser(userID ID, alias string) error
@@ -87,4 +89,5 @@ type Engine interface {
 	UpdateProfileName(newName string) error
 	UserConnectionDesired(id ID)
 	VersionString() string
+	WaitForSync(ctx context.Context) bool
 }
