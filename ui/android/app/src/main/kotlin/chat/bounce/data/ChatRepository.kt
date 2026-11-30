@@ -595,12 +595,20 @@ object ChatRepository {
     }
 
     /**
-     * Resets network connectivity flags when the engine stops cleanly so the
-     * next start shows "Connecting to the network…" instead of "connection lost".
+     * Resets ephemeral live-connection state when the engine stops cleanly
+     * (for example after a background poll or idle shutdown in polling mode),
+     * while keeping persisted threads/messages intact so reopening the app does
+     * not flash blank. Without this, peers, typing indicators and linked devices
+     * that were connected in the previous engine session would appear stale
+     * ("Connected") on the next open before Tor reconnects.
      */
-    fun resetNetworkStatus() {
+    fun resetLiveSessionState() {
         _networkOnline.value = false
         _networkHasBeenOnline.value = false
+        _onlineUsers.value = emptySet()
+        _typing.value = emptyMap()
+        _anotherDeviceActive.value = false
+        _devices.update { list -> list.map { if (it.online) it.copy(online = false) else it } }
     }
 
     fun setAnotherDeviceActive(active: Boolean) {
