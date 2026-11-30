@@ -83,8 +83,8 @@ type updateGroup struct {
 	SavedAt       int64 `msgpack:"-"`
 	Type          uint16
 	Data          []byte
-	CustomScope   ID `msgpack:"-"`
-	Confirmations []confirmation
+	CustomScope   ID             `msgpack:"-"`
+	Confirmations []confirmation `msgpack:"-"`
 
 	// Group key material, see group_key.go.  Updates that shrink the membership, and explicit key rotations, carry a
 	// fresh secret wrapped for every remaining member; invites carry the chain so far wrapped for the invitee.

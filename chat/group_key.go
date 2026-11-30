@@ -49,7 +49,8 @@ const groupKeyInitialInfo = "bounce-group-key-initial"
 const groupKeyRatchetInfo = "bounce-group-key-ratchet"
 const groupKeyWrapInfo = "bounce-group-key-wrap"
 
-// Domains for the additional data that binds each wrap to its purpose and recipient
+// Domains for the additional data that binds each wrap to its purpose, group/creation context, and recipient
+const groupKeyDomainInitialSecret = "bounce-group-key-initial-secret"
 const groupKeyDomainSecret = "bounce-group-key-secret"
 const groupKeyDomainChain = "bounce-group-key-chain"
 const groupKeyDomainResponse = "bounce-group-key-response"
@@ -191,14 +192,18 @@ func (ug *updateGroup) carriesGroupKeySecret() bool {
 	return len(ug.KeyEphemeralKey) == 32 && len(ug.KeySecretHash) == 32 && len(ug.KeyWraps) > 0
 }
 
-func groupKeyWrapAdditionalData(domain string, userID ID) []byte {
-	return append([]byte(domain), userID[:]...)
+func groupKeyWrapAdditionalData(domain string, contextID, userID ID) []byte {
+	aad := make([]byte, 0, len(domain)+len(contextID)+len(userID))
+	aad = append(aad, []byte(domain)...)
+	aad = append(aad, contextID[:]...)
+	aad = append(aad, userID[:]...)
+	return aad
 }
 
 // wrapGroupKeyMaterial encrypts the same plaintext once for each recipient under a key agreed between a fresh
 // ephemeral key and that recipient's user ECDH key.  It returns the ephemeral public key the recipients need and
 // the wraps.  Recipients without an ECDH public key are skipped, since nothing can be wrapped for them.
-func wrapGroupKeyMaterial(plaintext []byte, domain string, recipients []user) ([]byte, []groupKeyWrap, error) {
+func wrapGroupKeyMaterial(plaintext []byte, domain string, contextID ID, recipients []user) ([]byte, []groupKeyWrap, error) {
 	curve := ecdh.X25519()
 	ephemeral, err := curve.GenerateKey(rand.Reader)
 	if err != nil {
@@ -235,7 +240,7 @@ func wrapGroupKeyMaterial(plaintext []byte, domain string, recipients []user) ([
 		}
 		wraps = append(wraps, groupKeyWrap{
 			UserID:     recipient.ID,
-			Ciphertext: gcm.Seal(nil, []byte{}, plaintext, groupKeyWrapAdditionalData(domain, recipient.ID)),
+			Ciphertext: gcm.Seal(nil, []byte{}, plaintext, groupKeyWrapAdditionalData(domain, contextID, recipient.ID)),
 		})
 	}
 
@@ -243,7 +248,7 @@ func wrapGroupKeyMaterial(plaintext []byte, domain string, recipients []user) ([
 }
 
 // unwrapGroupKeyMaterial finds and opens the wrap addressed to the given user, using the given user private key
-func unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, domain string, userID ID, privateKey []byte) ([]byte, bool) {
+func unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, domain string, contextID, userID ID, privateKey []byte) ([]byte, bool) {
 	var mine *groupKeyWrap
 	for i := range wraps {
 		if wraps[i].UserID == userID {
@@ -276,7 +281,7 @@ func unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, dom
 	if err != nil {
 		return nil, false
 	}
-	plaintext, err := gcm.Open(nil, []byte{}, mine.Ciphertext, groupKeyWrapAdditionalData(domain, userID))
+	plaintext, err := gcm.Open(nil, []byte{}, mine.Ciphertext, groupKeyWrapAdditionalData(domain, contextID, userID))
 	if err != nil {
 		return nil, false
 	}
@@ -286,15 +291,15 @@ func unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, dom
 // unwrapGroupKeyMaterial tries our current user ECDH key first and falls back to any previous keys in
 // encryptionKeyHistory, so group creations, invites, rotations and key responses wrapped before a user key rotation
 // still open.
-func (b *Bounce) unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, domain string, userID ID, currentPrivateKey []byte) ([]byte, bool) {
-	if plaintext, ok := unwrapGroupKeyMaterial(ephemeralPublicKey, wraps, domain, userID, currentPrivateKey); ok {
+func (b *Bounce) unwrapGroupKeyMaterial(ephemeralPublicKey []byte, wraps []groupKeyWrap, domain string, contextID, userID ID, currentPrivateKey []byte) ([]byte, bool) {
+	if plaintext, ok := unwrapGroupKeyMaterial(ephemeralPublicKey, wraps, domain, contextID, userID, currentPrivateKey); ok {
 		return plaintext, true
 	}
 	for _, old := range b.encryptionKeyHistory() {
 		if bytes.Equal(old, currentPrivateKey) {
 			continue
 		}
-		if plaintext, ok := unwrapGroupKeyMaterial(ephemeralPublicKey, wraps, domain, userID, old); ok {
+		if plaintext, ok := unwrapGroupKeyMaterial(ephemeralPublicKey, wraps, domain, contextID, userID, old); ok {
 			return plaintext, true
 		}
 	}
@@ -334,7 +339,7 @@ func (b *Bounce) groupKeyRecipients(gs groupState, exclude ID) []user {
 // called before the creation is signed.
 func (b *Bounce) attachInitialGroupKey(gc *groupCreation, creator user) error {
 	secret, hash := newGroupKeySecret()
-	ephemeral, wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainSecret, []user{creator})
+	ephemeral, wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainInitialSecret, ID(blake3.Sum256(gc.Nonce[:])), []user{creator})
 	if err != nil {
 		return err
 	}
@@ -353,7 +358,7 @@ func (b *Bounce) canUnwrapGroupKeySecret(ug updateGroup) bool {
 	if !ok || len(me.PrivateECDHKey) == 0 {
 		return false
 	}
-	secret, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, me.ID, me.PrivateECDHKey)
+	secret, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, ug.Target, me.ID, me.PrivateECDHKey)
 	if !ok {
 		return false
 	}
@@ -381,7 +386,7 @@ func (b *Bounce) latestHeldCanonicalGroupKey(groupID ID, gs groupState) (groupKe
 func (b *Bounce) attachGroupKeySecret(ug *updateGroup, gs groupState, exclude ID) error {
 	secret, hash := newGroupKeySecret()
 	recipients := b.groupKeyRecipients(gs, exclude)
-	ephemeral, wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainSecret, recipients)
+	ephemeral, wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainSecret, ug.Target, recipients)
 	if err != nil {
 		return err
 	}
@@ -417,7 +422,7 @@ func (b *Bounce) attachGroupKeyChain(ug *updateGroup, invitee user) error {
 	if err != nil {
 		return err
 	}
-	ephemeral, wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainChain, []user{invitee})
+	ephemeral, wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainChain, ug.Target, []user{invitee})
 	if err != nil {
 		return err
 	}
@@ -585,7 +590,7 @@ func (b *Bounce) bootstrapGroupKeysFromInvite(ug updateGroup) {
 	if len(b.groupKeyChain(ug.Target)) > 0 {
 		return
 	}
-	plaintext, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainChain, me.ID, me.PrivateECDHKey)
+	plaintext, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainChain, ug.Target, me.ID, me.PrivateECDHKey)
 	if !ok {
 		return
 	}
@@ -655,7 +660,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 		var gc groupCreation
 		err := b.database.Where("id = ?", groupID).First(&gc).Error
 		if err == nil {
-			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, groupKeyDomainSecret, me.ID, me.PrivateECDHKey); ok {
+			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, groupKeyDomainInitialSecret, ID(blake3.Sum256(gc.Nonce[:])), me.ID, me.PrivateECDHKey); ok {
 				if len(gc.KeySecretHash) == 0 || groupKeySecretMatchesHash(secret, gc.KeySecretHash) {
 					held[groupID] = groupKey{Epoch: groupID, Index: 0, Key: initialGroupKey(secret), Secret: nil}
 				}
@@ -682,7 +687,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 			if err := unmarshalMsgpack(ug.Data, &invited); err != nil || invited.ID != me.ID {
 				continue
 			}
-			plaintext, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainChain, me.ID, me.PrivateECDHKey)
+			plaintext, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainChain, ug.Target, me.ID, me.PrivateECDHKey)
 			if !ok {
 				continue
 			}
@@ -737,7 +742,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 		if gk, ok := held[epoch]; ok && len(gk.Secret) > 0 {
 			secret = gk.Secret
 		} else if hasFrame && ug.carriesGroupKeySecret() {
-			unwrapped, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, me.ID, me.PrivateECDHKey)
+			unwrapped, ok := b.unwrapGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, groupKeyDomainSecret, groupID, me.ID, me.PrivateECDHKey)
 			if ok {
 				if !groupKeySecretMatchesHash(unwrapped, ug.KeySecretHash) {
 					log.WithFields(log.Fields{
@@ -1000,7 +1005,7 @@ func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (bro
 	if err != nil {
 		return nil, false
 	}
-	ephemeral, wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, []user{requester})
+	ephemeral, wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, request.GroupID, []user{requester})
 	if err != nil || len(wraps) != 1 {
 		return nil, false
 	}
@@ -1044,7 +1049,7 @@ func (b *Bounce) handleGroupKeyResponse(peer string, payload []byte, _ bool) (br
 	if !ok {
 		return nil, false
 	}
-	plaintext, ok := b.unwrapGroupKeyMaterial(response.KeyEphemeralKey, []groupKeyWrap{response.Wrap}, groupKeyDomainResponse, me.ID, me.PrivateECDHKey)
+	plaintext, ok := b.unwrapGroupKeyMaterial(response.KeyEphemeralKey, []groupKeyWrap{response.Wrap}, groupKeyDomainResponse, response.GroupID, me.ID, me.PrivateECDHKey)
 	if !ok {
 		log.WithFields(log.Fields{
 			"peer":     peer,

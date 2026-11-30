@@ -94,16 +94,7 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 	restrictEdits.Signer = sc.Signer
 
 	// Create a confirmation from Alice
-	aliceConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: restrictEdits.ID,
-		Destination:   groupID,
-		Author:        alice.currentUserID(),
-		SigningDevice: alice.network.Address(),
-		Signature:     alice.network.Sign(restrictEdits.ID[:]),
-		Timestamp:     time.Now().Unix(),
-	}
-	aliceConfirmation.ID = aliceConfirmation.generateID()
+	aliceConfirmation := *bnc01Confirmation(alice, restrictEdits.ID, groupID)
 
 	// Handle the confirmation, ensure it gets saved
 	fr, _ := b.handleConfirmation(alice.network.Address(), aliceConfirmation.getPayload(), false)
@@ -119,4 +110,58 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 	var ug updateGroup
 	assert.NoError(t, b.database.Preload(clause.Associations).First(&ug, "id = ?", restrictEdits.ID).Error)
 	assert.Equal(t, 2, ug.confirmingUsers(userIDs))
+}
+
+func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *testing.T) {
+	me, alice, bob, groupID := createUsersAndGroups(t)
+
+	// Trigger a real confirmation from Alice via RenameGroup.
+	assert.NoError(t, me.RenameGroup(groupID, "Signed Container Confirmed"))
+	var ug updateGroup
+	assert.NoError(t, me.database.Select("id").First(&ug, "target = ? AND type = ?", groupID, updateGroupTypeChangeName).Error)
+	await(t, alice, "RenameGroup")
+
+	var ac confirmation
+	assert.NoError(t, alice.database.First(&ac, "update_group_id = ? AND author = ?", ug.ID, alice.currentUserID()).Error)
+
+	// Wire payload must be wrapped in a domain-separated signedContainer binding Nonce and Timestamp.
+	sc, err := bob.unpackSignedContainer(typeConfirmation, ac.getPayload())
+	assert.NoError(t, err, "confirmations must be wrapped in a signedContainer")
+
+	var decoded confirmation
+	assert.NoError(t, unmarshalMsgpack(sc.Payload, &decoded))
+	mutated := decoded
+	mutated.Nonce = newNonce()
+	mutated.Timestamp = decoded.Timestamp + 123
+	mutated.ID = mutated.generateID()
+	mutatedBytes, err := msgpack.Marshal(&mutated)
+	assert.NoError(t, err)
+	replayedFrame, err := msgpack.Marshal(signedContainer{
+		Signer:    sc.Signer,
+		Payload:   mutatedBytes,
+		Signature: sc.Signature,
+	})
+	assert.NoError(t, err)
+	_, accepted := bob.handleConfirmation(alice.network.Address(), replayedFrame, false)
+	assert.False(t, accepted, "reusing a confirmation signature over a different Nonce/Timestamp must be rejected")
+
+	// Flooding unresolved early confirmations must be capped per author and never offered to sync devices.
+	for i := 0; i < 210; i++ {
+		early := bnc01Confirmation(alice, NewID(), NilID)
+		me.handleConfirmation(alice.network.Address(), early.getPayload(), false)
+	}
+	var earlyCount int64
+	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Count(&earlyCount).Error)
+	assert.True(t, earlyCount <= 200, "unresolved early confirmations per author must be bounded, got %d", earlyCount)
+
+	syncOffer := me.getConfirmationsToOffer(bnc01NewOnion().addr(), me.currentUserID())
+	var earlyIDs []ID
+	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Pluck("id", &earlyIDs).Error)
+	earlySet := map[ID]bool{}
+	for _, id := range earlyIDs {
+		earlySet[id] = true
+	}
+	for _, ref := range syncOffer {
+		assert.False(t, earlySet[ref.FrameID], "unresolved early confirmations must not be replicated to sync devices")
+	}
 }

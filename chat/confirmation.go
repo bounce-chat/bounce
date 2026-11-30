@@ -9,18 +9,22 @@ import (
 	"gorm.io/gorm"
 )
 
+var (
+	maximumEarlyConfirmationsPerAuthor = 200
+	maximumEarlyConfirmations          = 2000
+)
+
 // A confirmation is a signature of an update group from a device which is broadcast to the entire group.
 // This is used to establish which update groups are to be applied to a group in the case of a conflict
 // and reduce the risk of a malicious former admin manipulating the update history.
 type confirmation struct {
+	SignedFrame
 	ID            ID `gorm:"primary_key;"`
 	Nonce         nonce
 	UpdateGroupID ID
 	Destination   ID `msgpack:"-"`
 	Author        ID `msgpack:"-"`
 	CustomScope   ID `msgpack:"-"`
-	SigningDevice string
-	Signature     []byte
 	Timestamp     int64
 	SavedAt       int64 `msgpack:"-"`
 }
@@ -29,19 +33,18 @@ func (c *confirmation) getNonce() nonce {
 	return c.Nonce
 }
 
-// A confirmation's ID is generated from the update it confirms, the device that signed it and the signature itself.
+// A confirmation's ID is generated from the update it confirms, the device that signed it, and its timestamp.
 // The author, destination and scope are resolved locally from those, so they are not content.
 func (c *confirmation) generateID() ID {
 	return newContentHasher(typeConfirmation, c.Nonce).
 		id(c.UpdateGroupID).
-		bytes([]byte(c.SigningDevice)).
-		bytes(c.Signature).
+		bytes([]byte(c.Signer)).
 		int64(c.Timestamp).
 		generate()
 }
 
 func (c *confirmation) BeforeCreate(tx *gorm.DB) error {
-	if !idMatchesContent(c) {
+	if c.Signer == "" || !idMatchesContent(c) {
 		return errors.New("confirmation ID is not generated from its content")
 	}
 	c.SavedAt = time.Now().Unix()
@@ -80,11 +83,15 @@ func (c *confirmation) getType() uint16 {
 }
 
 func (c *confirmation) getPayload() []byte {
-	bytes, err := msgpack.Marshal(c)
+	bytes, err := msgpack.Marshal(signedContainer{
+		Payload:   c.OriginalPayload,
+		Signature: c.Signature,
+		Signer:    c.Signer,
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal confirmation")
+		}).Fatal("error marshalling confirmation's signed container")
 	}
 
 	return bytes
@@ -103,6 +110,14 @@ func (c *confirmation) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+	if len(payload) > maximumSmallControlFramePayload {
+		log.WithFields(log.Fields{
+			"peer": peer,
+			"size": len(payload),
+		}).Warn("ignoring confirmation larger than maximum allowed payload size")
+		return nil, false
+	}
+
 	if !catchUp {
 		catchUpMutex.Lock()
 		defer catchUpMutex.Unlock()
@@ -110,15 +125,27 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
+	// Unpack and verify the signed container
+	sc, err := b.unpackSignedContainer(typeConfirmation, payload)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("error unpacking signed container for confirmation")
+		return nil, false
+	}
+
 	// Unmarshal the confirmation
 	var c confirmation
-	err := unmarshalMsgpack(payload, &c)
+	err = unmarshalMsgpack(sc.Payload, &c)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling confirmation")
 		return nil, false
 	}
+	c.OriginalPayload = sc.Payload
+	c.Signature = sc.Signature
+	c.Signer = sc.Signer
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&c) {
@@ -130,24 +157,13 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
-	// Validate the signature
-	valid := b.network.VerifySignature(c.SigningDevice, c.UpdateGroupID[:], c.Signature)
-	if !valid {
-		log.WithFields(log.Fields{
-			"update_group_id": c.UpdateGroupID,
-			"confirmation_id": c.ID,
-			"signing_device":  c.SigningDevice,
-		}).Warn("ignoring confirmation with invalid signature")
-		return nil, false
-	}
-
 	// Look up and assign the user who signed this confirmation
-	dev, ok := b.getDeviceFromAddress(c.SigningDevice)
+	dev, ok := b.getDeviceFromAddress(c.Signer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"update_group_id": c.UpdateGroupID,
 			"confirmation_id": c.ID,
-			"signing_device":  c.SigningDevice,
+			"signing_device":  c.Signer,
 		}).Warn("ignoring confirmation from unknown device")
 		return nil, false
 	}
@@ -157,9 +173,11 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	if dev.RevokedAt != 0 {
 		log.WithFields(log.Fields{
 			"id":             c.ID,
-			"signing_device": c.SigningDevice,
+			"signing_device": c.Signer,
 		}).Warn("ignoring confirmation signed by a device after it was revoked")
-		go b.sendAck(peer, typeConfirmation, c.ID)
+		if peer != "" && peer != b.network.Address() {
+			go b.sendAck(peer, typeConfirmation, c.ID)
+		}
 		return nil, false
 	}
 
@@ -182,18 +200,20 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	// A device can confirm an update once, a second confirmation of the same update from the same device with
 	// a different nonce and ID adds nothing to consensus and is neither stored nor passed on.
 	var existingConfirmation confirmation
-	err = b.database.Where("signing_device = ? AND update_group_id = ?", c.SigningDevice, c.UpdateGroupID).First(&existingConfirmation).Error
+	err = b.database.Where("signer = ? AND update_group_id = ?", c.Signer, c.UpdateGroupID).First(&existingConfirmation).Error
 	if err == nil {
 		if existingConfirmation.ID == c.ID {
 			return &existingConfirmation, false
 		}
 		log.WithFields(log.Fields{
 			"update_group_id": c.UpdateGroupID,
-			"signing_device":  c.SigningDevice,
+			"signing_device":  c.Signer,
 			"held":            existingConfirmation.ID,
 			"received":        c.ID,
 		}).Debug("ignoring repeated confirmation of an update by a device")
-		go b.sendAck(peer, typeConfirmation, c.ID)
+		if peer != "" && peer != b.network.Address() {
+			go b.sendAck(peer, typeConfirmation, c.ID)
+		}
 		return nil, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{
@@ -206,6 +226,45 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	err = b.database.Where("id = ?", c.UpdateGroupID).First(&ug).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Cap unresolved early confirmations so a contact cannot fill the table with confirmations
+			// for nonexistent update IDs.  Over-cap confirmations are dropped without acking so honest
+			// out-of-order confirmations can be re-offered once the update arrives.
+			var authorEarlyCount int64
+			err = b.database.Model(&confirmation{}).
+				Where("destination = ? AND author = ?", NilID, c.Author).
+				Count(&authorEarlyCount).Error
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error counting early confirmations for author")
+			}
+			if authorEarlyCount >= int64(maximumEarlyConfirmationsPerAuthor) {
+				log.WithFields(log.Fields{
+					"id":     c.ID,
+					"author": c.Author,
+					"count":  authorEarlyCount,
+				}).Warn("dropping early confirmation: author early confirmation limit reached")
+				return nil, false
+			}
+
+			var totalEarlyCount int64
+			err = b.database.Model(&confirmation{}).
+				Where("destination = ?", NilID).
+				Count(&totalEarlyCount).Error
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error counting early confirmations")
+			}
+			if totalEarlyCount >= int64(maximumEarlyConfirmations) {
+				log.WithFields(log.Fields{
+					"id":     c.ID,
+					"author": c.Author,
+					"count":  totalEarlyCount,
+				}).Warn("dropping early confirmation: global early confirmation limit reached")
+				return nil, false
+			}
+
 			// We have a confirmation for an update group that we don't have yet, save the confirmation
 			// so that it can be taken into account whenever the update group shows up
 			err = b.database.Create(&c).Error
@@ -214,7 +273,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 					"error": err.Error(),
 				}).Fatal("database error saving confirmation")
 			}
-			// We can't broadcast it yet without a destination, but we do manually ack to the peer that send it
+			// We can't broadcast it yet without a destination, but we do manually ack to the peer that sent it
 			b.markDeliveredTo(&c, peer)
 			go b.sendAck(peer, typeConfirmation, c.ID)
 			return nil, false
@@ -252,7 +311,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 	// Check if we already confirmed this update
 	var existingConfirmation confirmation
-	err := b.database.Where("signing_device = ? AND update_group_id = ?", b.network.Address(), ug.ID).First(&existingConfirmation).Error
+	err := b.database.Where("signer = ? AND update_group_id = ?", b.network.Address(), ug.ID).First(&existingConfirmation).Error
 	if err == nil {
 		// We already signed this update group
 		return nil
@@ -264,15 +323,23 @@ func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 
 	// Create a confirmation
 	c := confirmation{
+		SignedFrame:   SignedFrame{Signer: b.network.Address()},
 		Nonce:         newNonce(),
 		UpdateGroupID: ug.ID,
 		Destination:   ug.Target,
 		Author:        b.currentUserID(),
-		SigningDevice: b.network.Address(),
-		Signature:     b.network.Sign(ug.ID[:]),
 		Timestamp:     time.Now().Unix(),
 	}
 	c.ID = c.generateID()
+	c.OriginalPayload, err = msgpack.Marshal(&c)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error marshalling confirmation")
+	}
+	sc := b.createSignedContainer(typeConfirmation, c.OriginalPayload)
+	c.Signature = sc.Signature
+	c.Signer = sc.Signer
 
 	// Save it
 	err = b.database.Create(&c).Error

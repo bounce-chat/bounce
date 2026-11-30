@@ -27,21 +27,48 @@ var maximumPayloadFromUnknownDevice = 1024 * 1024
 
 // Small update and control frames never need the 256 MiB transport cap reserved for files and catch-ups.
 const maximumSmallControlFramePayload = 64 * 1024
+const maximumDraftFramePayload = 128 * 1024
 const maximumAddUserFramePayload = 1024 * 1024
 const maximumUpdateGroupFramePayload = maximumUserRecordBytes + 64*1024
+const maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
 
 var maximumPayloadByFrameType = map[uint16]uint32{
-	typeUpdateUser:             maximumSmallControlFramePayload,
-	typeUpdateDevice:           maximumSmallControlFramePayload,
-	typeUpdateDM:               maximumSmallControlFramePayload,
-	typeUpdateSettings:         maximumSmallControlFramePayload,
-	typeReadReceipt:            maximumSmallControlFramePayload,
-	typeTypingIndicator:        maximumSmallControlFramePayload,
-	typeConfirmation:           maximumSmallControlFramePayload,
-	typeAddUser:                maximumAddUserFramePayload,
-	typeAddUserRequest:         maximumAddUserFramePayload,
-	typeAddUserRequestAccepted: maximumAddUserFramePayload,
-	typeUpdateGroup:            maximumUpdateGroupFramePayload,
+	typeKeepAlive:                               maximumSmallControlFramePayload,
+	typeSyncDeviceRequest:                       maximumSmallControlFramePayload,
+	typeSyncDeviceRequestRejected:               maximumSmallControlFramePayload,
+	typeSyncDeviceRequestAccepted:               maximumUpdateGroupFramePayload,
+	typeDevice:                                  maximumSmallControlFramePayload,
+	typeUpdateUser:                              maximumSmallControlFramePayload,
+	typeUpdateDevice:                            maximumSmallControlFramePayload,
+	typeUpdateDM:                                maximumSmallControlFramePayload,
+	typeUpdateSettings:                          maximumSmallControlFramePayload,
+	typeReadReceipt:                             maximumSmallControlFramePayload,
+	typeTypingIndicator:                         maximumSmallControlFramePayload,
+	typeConfirmation:                            maximumSmallControlFramePayload,
+	typeChunkOffer:                              maximumSmallControlFramePayload,
+	typeChunkRequest:                            maximumSmallControlFramePayload,
+	typeChunkUnavailable:                        maximumSmallControlFramePayload,
+	typeActiveDevice:                            maximumSmallControlFramePayload,
+	typeRequestReferenceOffer:                   maximumSmallControlFramePayload,
+	typeAddUserRequestRejected:                  maximumSmallControlFramePayload,
+	typeAddUser:                                 maximumAddUserFramePayload,
+	typeAddUserRequest:                          maximumAddUserFramePayload,
+	typeAddUserRequestAccepted:                  maximumAddUserFramePayload,
+	typeGroupCreation:                           maximumUpdateGroupFramePayload,
+	typeUpdateGroup:                             maximumUpdateGroupFramePayload,
+	typeDraft:                                   maximumDraftFramePayload,
+	typeGroupKeyRequest:                         maximumSmallControlFramePayload,
+	typeGroupKeyResponse:                        maximumGroupKeyResponseFramePayload,
+	typeEncryptedChunkOffer:                     maximumSmallControlFramePayload,
+	typeEncryptedDeviceManagementRequest:        maximumSmallControlFramePayload,
+	typeEncryptedDeviceManagementResponse:       maximumSmallControlFramePayload,
+	typeEncryptedReferenceOfferChallenge:        maximumSmallControlFramePayload,
+	typeEncryptedReferenceOfferResponse:         maximumSmallControlFramePayload,
+	typeManageEncryptedDevice:                   maximumSmallControlFramePayload,
+	typeEncryptedDeviceManagementActionResponse: maximumSmallControlFramePayload,
+	typeGetManagementKeyHash:                    maximumSmallControlFramePayload,
+	typeManagementKeyHashResponse:               maximumSmallControlFramePayload,
+	typeRequestECRO:                             maximumSmallControlFramePayload,
 }
 
 var errUnknownDeviceFrameTooLarge = errors.New("refusing to read frame from unknown device that is too large")

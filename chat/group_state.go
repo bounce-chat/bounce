@@ -131,7 +131,8 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 				"error": err.Error(),
 			}).Fatal("database error finding devices")
 		}
-		if len(devs) == 0 {
+		fromDB := len(devs) > 0
+		if !fromDB {
 			devs = u.Devices
 		}
 
@@ -139,7 +140,11 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 		for _, dev := range devs {
 			addrs = append(addrs, dev.Address)
 			initialDeviceMap[dev.Address] = u.ID
-			revokedTimeMap[dev.Address] = dev.RevokedAt
+			if fromDB {
+				revokedTimeMap[dev.Address] = dev.RevokedAt
+			} else {
+				revokedTimeMap[dev.Address] = 0
+			}
 		}
 		gs.devices[u.ID] = addrs
 	}

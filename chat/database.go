@@ -394,14 +394,33 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 
 // pruneEarlyConfirmations forgets confirmations of updates that never arrived.  A confirmation reaching us before its
 // update is kept so it can count when the update does arrive, but any known peer can sign any ID, so one that has
-// waited as long as an unverified update is allowed to is dropped.
+// waited as long as an unverified update is allowed to is dropped in bounded batches.
 func (b *Bounce) pruneEarlyConfirmations() {
 	cutoff := time.Now().Unix() - int64(unverifiedUpdateGroupLifetime.Seconds())
-	err := deleteEach[confirmation](b.database, "saved_at < ? AND update_group_id NOT IN (SELECT id FROM update_groups)", cutoff)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error pruning early confirmations")
+	for {
+		var ids []ID
+		err := b.database.Model(&confirmation{}).
+			Where("saved_at < ? AND update_group_id NOT IN (SELECT id FROM update_groups)", cutoff).
+			Limit(500).
+			Pluck("id", &ids).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error loading early confirmations to prune")
+		}
+		if len(ids) == 0 {
+			return
+		}
+		if err := b.database.Where("frame_id IN ? AND frame_type = ?", ids, typeConfirmation).Delete(&deliveryRecord{}).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error pruning early confirmation delivery records")
+		}
+		if err := b.database.Where("id IN ?", ids).Delete(&confirmation{}).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error pruning early confirmations")
+		}
 	}
 }
 

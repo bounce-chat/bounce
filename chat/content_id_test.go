@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"net"
 	"runtime"
 	"strings"
 	"testing"
@@ -299,13 +300,20 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 // confirmationBy builds the confirmation signer's device would send for an update
 func confirmationBy(signer *Bounce, ug updateGroup, timestamp int64) confirmation {
 	c := confirmation{
+		SignedFrame:   SignedFrame{Signer: signer.network.Address()},
 		Nonce:         newNonce(),
 		UpdateGroupID: ug.ID,
-		SigningDevice: signer.network.Address(),
-		Signature:     signer.network.Sign(ug.ID[:]),
 		Timestamp:     timestamp,
 	}
 	c.ID = c.generateID()
+	raw, err := msgpack.Marshal(&c)
+	if err != nil {
+		panic(err)
+	}
+	sc := signer.createSignedContainer(typeConfirmation, raw)
+	c.OriginalPayload = sc.Payload
+	c.Signature = sc.Signature
+	c.Signer = sc.Signer
 	return c
 }
 
@@ -339,7 +347,12 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 	// The same ID over a different timestamp is a different confirmation and is refused
 	other := c
 	other.Timestamp = c.Timestamp + 60
-	_, accepted = me.handleConfirmation(alice.network.Address(), other.getPayload(), false)
+	otherPayload, err := msgpack.Marshal(&other)
+	assert.NoError(t, err)
+	otherSC := alice.createSignedContainer(typeConfirmation, otherPayload)
+	otherFrame, err := msgpack.Marshal(otherSC)
+	assert.NoError(t, err)
+	_, accepted = me.handleConfirmation(alice.network.Address(), otherFrame, false)
 	assert.False(t, accepted)
 	var stored confirmation
 	assert.NoError(t, me.database.First(&stored, "id = ?", c.ID).Error)
@@ -882,4 +895,48 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 		Where("frame_id = ? AND frame_type = ? AND destination = ?", targetID, typeDevice, b.network.Address()).
 		Count(&delivered).Error)
 	assert.Equal(t, int64(0), delivered, "deeply nested msgpack ack must be rejected before decoding")
+}
+
+func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
+	// Control and metadata frame types must be rejected at readFrame before allocating a multi-MiB buffer,
+	// even when received from a known device that holds allowLargeFrames.
+	cappedTypes := []uint16{
+		typeDevice,
+		typeDraft,
+		typeChunkOffer,
+		typeGroupCreation,
+		typeGroupKeyRequest,
+		typeSyncDeviceRequest,
+		typeSyncDeviceRequestAccepted,
+	}
+	for _, ft := range cappedTypes {
+		client, server := net.Pipe()
+		header := make([]byte, headerSize)
+		binary.BigEndian.PutUint16(header[:typeSize], ft)
+		binary.BigEndian.PutUint32(header[typeSize:], 2*1024*1024)
+		go func() {
+			_, _ = client.Write(header)
+			_ = client.Close()
+		}()
+		_, _, err := readFrame(server, true)
+		_ = server.Close()
+		assert.Equal(t, errFrameTypePayloadTooLarge, err, "frame type %d must be rejected by per-type wire cap", ft)
+	}
+
+	// updateGroup.Confirmations must not cross the wire in msgpack.
+	ug := updateGroup{
+		ID:            NewID(),
+		Nonce:         newNonce(),
+		Actor:         NewID(),
+		Target:        NewID(),
+		Timestamp:     nowUnix(),
+		Type:          updateGroupTypeChangeName,
+		Data:          []byte("Name"),
+		Confirmations: []confirmation{{ID: NewID(), UpdateGroupID: NewID()}},
+	}
+	encoded, err := msgpack.Marshal(&ug)
+	assert.NoError(t, err)
+	var decoded updateGroup
+	assert.NoError(t, msgpack.Unmarshal(encoded, &decoded))
+	assert.Equal(t, 0, len(decoded.Confirmations), "updateGroup.Confirmations must be stripped from wire msgpack")
 }

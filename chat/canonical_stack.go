@@ -9,14 +9,9 @@ import (
 var errStackEmpty = errors.New("stack is empty")
 var errInvalidDeviceGroup = errors.New("invalid device group")
 
-type cachedInviteDevice struct {
-	address   string
-	revokedAt int64
-}
-
 type cachedInvite struct {
-	userID         ID
-	payloadDevices []cachedInviteDevice
+	userID           ID
+	payloadAddresses []string
 }
 
 type canonicalStack struct {
@@ -191,9 +186,9 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 			// If any device for this user is revoked, or the merged device count could exceed the cap,
 			// fall back to full validation so dynamic revocation and size checks still run.
 			hasRevoked := false
-			mergedAddrs := make(map[string]struct{}, len(cached.payloadDevices)+len(devs))
-			for _, dev := range cached.payloadDevices {
-				mergedAddrs[dev.address] = struct{}{}
+			mergedAddrs := make(map[string]struct{}, len(cached.payloadAddresses)+len(devs))
+			for _, addr := range cached.payloadAddresses {
+				mergedAddrs[addr] = struct{}{}
 			}
 			for _, dev := range devs {
 				mergedAddrs[dev.Address] = struct{}{}
@@ -217,14 +212,11 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 						}
 					}
 				} else {
-					for _, dev := range cached.payloadDevices {
-						if _, set := addressMap[dev.address]; !set {
-							addressMap[dev.address] = cached.userID
+					for _, addr := range cached.payloadAddresses {
+						if _, set := addressMap[addr]; !set {
+							addressMap[addr] = cached.userID
 						}
-						ts, set := revokedMap[dev.address]
-						if !set || ts > dev.revokedAt {
-							revokedMap[dev.address] = dev.revokedAt
-						}
+						revokedMap[addr] = 0
 					}
 				}
 				return addressMap, revokedMap, nil
@@ -260,14 +252,11 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 
 	if cs != nil {
 		summary := cachedInvite{
-			userID:         u.ID,
-			payloadDevices: make([]cachedInviteDevice, len(u.Devices)),
+			userID:           u.ID,
+			payloadAddresses: make([]string, len(u.Devices)),
 		}
 		for i, dev := range u.Devices {
-			summary.payloadDevices[i] = cachedInviteDevice{
-				address:   dev.Address,
-				revokedAt: dev.RevokedAt,
-			}
+			summary.payloadAddresses[i] = dev.Address
 		}
 		if cs.inviteCache == nil {
 			cs.inviteCache = map[ID]cachedInvite{}
@@ -283,7 +272,8 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 		}).Fatal("database error finding devices")
 	}
 
-	if len(devs) == 0 {
+	fromDB := len(devs) > 0
+	if !fromDB {
 		devs = u.Devices
 	}
 
@@ -291,9 +281,13 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 		if _, set := addressMap[dev.Address]; !set {
 			addressMap[dev.Address] = u.ID
 		}
+		revokedAt := int64(0)
+		if fromDB {
+			revokedAt = dev.RevokedAt
+		}
 		ts, ok := revokedMap[dev.Address]
-		if !ok || ts > dev.RevokedAt {
-			revokedMap[dev.Address] = dev.RevokedAt
+		if !ok || ts > revokedAt {
+			revokedMap[dev.Address] = revokedAt
 		}
 	}
 

@@ -881,11 +881,11 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID) []frameRefer
 
 	var unsentConfirmations []confirmation
 	if userID == b.currentUserID() {
-		// Our own devices get every confirmation we hold, as they do every update group and creation
+		// Our own devices get every resolved confirmation we hold, excluding unresolved orphan early confirmations
 		err := b.database.
 			Select("confirmations.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == confirmations.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeConfirmation).
-			Where("delivery_records.id IS NULL").
+			Where("delivery_records.id IS NULL AND confirmations.destination != ?", NilID).
 			Find(&unsentConfirmations).Error
 		if err != nil {
 			log.WithFields(log.Fields{

@@ -25,9 +25,9 @@ type device struct {
 	Address        string `gorm:"uniqueIndex"`
 	Network        string
 	Timestamp      int64
-	SavedAt        int64 `msgpack:"-"`
-	LastSeen       int64 `msgpack:"-"`
-	RevokedAt      int64
+	SavedAt        int64  `msgpack:"-"`
+	LastSeen       int64  `msgpack:"-"`
+	RevokedAt      int64  `msgpack:"-"`
 	ECDHPublicKey  []byte `msgpack:"-"`
 	ECDHPrivateKey []byte `msgpack:"-"`
 	Signature      *introductionSignature

@@ -402,29 +402,11 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 	assert.NoError(t, b.database.Create(&unauthorizedEdit).Error)
 
 	// Add confirmations to this later update
-	myConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: unauthorizedEdit.ID,
-		Destination:   groupID,
-		Author:        b.currentUserID(),
-		SigningDevice: b.network.Address(),
-		Signature:     b.network.Sign(unauthorizedEdit.ID[:]),
-		Timestamp:     time.Now().Unix() + 2,
-	}
-	myConfirmation.ID = myConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&myConfirmation).Error)
+	myConfirmation := bnc01Confirmation(b, unauthorizedEdit.ID, groupID)
+	assert.NoError(t, b.database.Create(myConfirmation).Error)
 
-	bobConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: unauthorizedEdit.ID,
-		Destination:   groupID,
-		Author:        bob.currentUserID(),
-		SigningDevice: bob.network.Address(),
-		Signature:     bob.network.Sign(unauthorizedEdit.ID[:]),
-		Timestamp:     time.Now().Unix() + 2,
-	}
-	bobConfirmation.ID = bobConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&bobConfirmation).Error)
+	bobConfirmation := bnc01Confirmation(bob, unauthorizedEdit.ID, groupID)
+	assert.NoError(t, b.database.Create(bobConfirmation).Error)
 
 	// Reload the stack, ensure there are the same number of changes
 	b.reloadGroupConsensus(groupID)
@@ -485,29 +467,11 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 	assert.Equal(t, 6, stackLen)
 
 	// Add confirmations for it
-	aliceConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: restrictEdits.ID,
-		Destination:   groupID,
-		Author:        alice.currentUserID(),
-		SigningDevice: alice.network.Address(),
-		Signature:     alice.network.Sign(restrictEdits.ID[:]),
-		Timestamp:     time.Now().Unix(),
-	}
-	aliceConfirmation.ID = aliceConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&aliceConfirmation).Error)
+	aliceConfirmation := bnc01Confirmation(alice, restrictEdits.ID, groupID)
+	assert.NoError(t, b.database.Create(aliceConfirmation).Error)
 
-	bobConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: restrictEdits.ID,
-		Destination:   groupID,
-		Author:        bob.currentUserID(),
-		SigningDevice: bob.network.Address(),
-		Signature:     bob.network.Sign(restrictEdits.ID[:]),
-		Timestamp:     time.Now().Unix(),
-	}
-	bobConfirmation.ID = bobConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&bobConfirmation).Error)
+	bobConfirmation := bnc01Confirmation(bob, restrictEdits.ID, groupID)
+	assert.NoError(t, b.database.Create(bobConfirmation).Error)
 
 	// Create an edit from Alice that happens later
 	unauthorizedEdit := updateGroup{
@@ -528,29 +492,11 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 	assert.NoError(t, b.database.Create(&unauthorizedEdit).Error)
 
 	// Add confirmations to this later update
-	myConfirmation := confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: unauthorizedEdit.ID,
-		Destination:   groupID,
-		Author:        b.currentUserID(),
-		SigningDevice: b.network.Address(),
-		Signature:     b.network.Sign(unauthorizedEdit.ID[:]),
-		Timestamp:     time.Now().Unix() + 2,
-	}
-	myConfirmation.ID = myConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&myConfirmation).Error)
+	myConfirmation := bnc01Confirmation(b, unauthorizedEdit.ID, groupID)
+	assert.NoError(t, b.database.Create(myConfirmation).Error)
 
-	bobConfirmation = confirmation{
-		Nonce:         newNonce(),
-		UpdateGroupID: unauthorizedEdit.ID,
-		Destination:   groupID,
-		Author:        bob.currentUserID(),
-		SigningDevice: bob.network.Address(),
-		Signature:     bob.network.Sign(unauthorizedEdit.ID[:]),
-		Timestamp:     time.Now().Unix() + 2,
-	}
-	bobConfirmation.ID = bobConfirmation.generateID()
-	assert.NoError(t, b.database.Create(&bobConfirmation).Error)
+	bobConfirmation = bnc01Confirmation(bob, unauthorizedEdit.ID, groupID)
+	assert.NoError(t, b.database.Create(bobConfirmation).Error)
 
 	// Reload the stack, ensure there are the same number of changes
 	b.reloadGroupConsensus(groupID)
@@ -2583,15 +2529,18 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			acc.Signature = sockKey.sign(signedContainerHash(typeUpdateGroup, accPayload))
 
 			conf := confirmation{
+				SignedFrame:   SignedFrame{Signer: sockKey.addr()},
 				Nonce:         newNonce(),
 				UpdateGroupID: delUG.ID,
 				Destination:   groupID,
 				Author:        sockUser.ID,
-				SigningDevice: sockKey.addr(),
-				Signature:     sockKey.sign(delUG.ID[:]),
 				Timestamp:     base + 51,
 			}
 			conf.ID = conf.generateID()
+			confPayload, err := msgpack.Marshal(&conf)
+			assert.NoError(t, err)
+			conf.OriginalPayload = confPayload
+			conf.Signature = sockKey.sign(signedContainerHash(typeConfirmation, confPayload))
 
 			invites = append(invites, *inv)
 			accepts = append(accepts, *acc)
@@ -2701,4 +2650,58 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			assert.False(t, liveState.isMember(bobID), "Bob must stay removed")
 		}
 	})
+}
+
+func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
+	me, alice, _, groupID := createUsersAndGroups(t)
+	me.networkOffline()
+	alice.networkOffline()
+
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	carol.networkOffline()
+	carolUser, ok := carol.currentUser()
+	assert.True(t, ok)
+
+	meID, aliceID, carolID := me.currentUserID(), alice.currentUserID(), carol.currentUserID()
+	base := time.Now().Unix() + 10
+	promoteAlice := bnc01BuildUG(me, meID, groupID, base+5, updateGroupTypePromoteAdmin, aliceID[:])
+	me.handleUpdateGroup(me.network.Address(), promoteAlice.getPayload(), false)
+
+	// Alice sends a carried user record for Carol (whom Me does not yet have in DB) with an unsigned wire
+	// RevokedAt = 1 on Carol's device and no signed DeviceRevocations.
+	carolDev := carolUser.Devices[0]
+	tamperedUser, err := msgpack.Marshal(map[string]interface{}{
+		"ID":     carolUser.ID,
+		"Name":   carolUser.Name,
+		"Images": carolUser.Images,
+		"Devices": []map[string]interface{}{
+			{
+				"ID":            carolDev.ID,
+				"Nonce":         carolDev.Nonce,
+				"UserID":        carolDev.UserID,
+				"Address":       carolDev.Address,
+				"Network":       carolDev.Network,
+				"Timestamp":     carolDev.Timestamp,
+				"RevokedAt":     int64(1),
+				"SelfSignature": carolDev.SelfSignature,
+			},
+		},
+	})
+	assert.NoError(t, err)
+
+	inviteCarol := bnc01BuildUG(alice, aliceID, groupID, base+10, updateGroupTypeInviteUser, tamperedUser)
+	acceptCarol := bnc01BuildUG(carol, carolID, groupID, base+11, updateGroupTypeRespondToInvite, []byte{acceptInvite})
+
+	cu := catchUp{
+		Frames: []frame{
+			{ID: inviteCarol.ID, Type: typeUpdateGroup, Payload: inviteCarol.getPayload()},
+			{ID: acceptCarol.ID, Type: typeUpdateGroup, Payload: acceptCarol.getPayload()},
+		},
+	}
+	me.handleCatchUp(alice.network.Address(), cu.getPayload(), false)
+
+	gs, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.True(t, gs.isMember(carolID), "unsigned wire device.RevokedAt must not cause Carol's accept to be rejected")
 }

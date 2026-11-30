@@ -245,7 +245,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 	}
 	for _, dev := range u.Devices {
 		if _, ok := revokedTimes[dev.Address]; !ok {
-			revokedTimes[dev.Address] = dev.RevokedAt
+			revokedTimes[dev.Address] = 0
 		}
 	}
 
