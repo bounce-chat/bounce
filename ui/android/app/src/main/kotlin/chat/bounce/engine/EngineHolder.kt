@@ -416,7 +416,7 @@ object EngineHolder {
             currentBridge?.close()
             currentPump?.join()
             currentNotifier?.let { BounceMessageNotifier.clearActive(it) }
-            ChatRepository.setNetworkOnline(false)
+            ChatRepository.resetNetworkStatus()
         }
     }
 

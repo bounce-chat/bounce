@@ -45,6 +45,7 @@
     <string name="threads_search_close">Close search</string>
     <string name="threads_search_hint">Search chats</string>
     <string name="threads_more">More options</string>
+    <string name="threads_connecting">Connecting to the network…</string>
     <string name="threads_offline">Network connection lost, reconnecting…</string>
     <string name="threads_device_revoked">This device has been revoked. It can no longer send or receive messages, but your history is still here.</string>
     <string name="threads_syncing">Importing your messages…</string>

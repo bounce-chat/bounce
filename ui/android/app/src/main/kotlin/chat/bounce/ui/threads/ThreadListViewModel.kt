@@ -78,6 +78,8 @@ data class ThreadListState(
     val rows: List<ThreadRow> = emptyList(),
     val query: String = "",
     val online: Boolean = true,
+    /** False until the network connects at least once in this session. */
+    val hasBeenOnline: Boolean = false,
     /** Supersedes [online]: this install has been cut off from the network. */
     val revoked: Boolean = false,
     val syncing: Boolean = false,
@@ -130,8 +132,12 @@ class ThreadListViewModel : ViewModel() {
     // the state already uses all five. They belong together anyway: revocation
     // is what connectivity means once it has happened.
     private val connectivity: Flow<Connectivity> =
-        combine(ChatRepository.networkOnline, ChatRepository.deviceRevoked) { online, revoked ->
-            Connectivity(online = online, revoked = revoked)
+        combine(
+            ChatRepository.networkOnline,
+            ChatRepository.networkHasBeenOnline,
+            ChatRepository.deviceRevoked,
+        ) { online, hasBeenOnline, revoked ->
+            Connectivity(online = online, hasBeenOnline = hasBeenOnline, revoked = revoked)
         }
 
     val state: StateFlow<ThreadListState> = combine(
@@ -145,6 +151,7 @@ class ThreadListViewModel : ViewModel() {
             rows = input.threads.filter { it.matches(query) }.map { it.toRow(input, now) },
             query = query,
             online = net.online,
+            hasBeenOnline = net.hasBeenOnline,
             revoked = net.revoked,
             syncing = sync.isRunning,
             syncProgress = (sync as? InitialSyncState.Progress)?.fraction?.toFloat(),
@@ -245,7 +252,7 @@ private data class RowInputs(
     val typing: Map<String, Set<String>>,
 )
 
-private data class Connectivity(val online: Boolean, val revoked: Boolean)
+private data class Connectivity(val online: Boolean, val hasBeenOnline: Boolean, val revoked: Boolean)
 
 private fun ThreadSummary.matches(query: String): Boolean =
     query.isBlank() || name.contains(query.trim(), ignoreCase = true)

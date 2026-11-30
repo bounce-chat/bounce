@@ -10,7 +10,7 @@
     <!-- Top bar -->
     <string name="conv_back">Back</string>
     <string name="conv_more_options">More options</string>
-    <string name="conv_online">Online</string>
+    <string name="conv_online">Connected</string>
     <string name="conv_offline">Offline</string>
     <plurals name="conv_member_count">
         <item quantity="one">%1$d member</item>

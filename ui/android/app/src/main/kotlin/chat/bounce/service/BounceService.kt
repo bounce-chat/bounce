@@ -22,6 +22,7 @@ import chat.bounce.ui.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -131,8 +132,14 @@ class BounceService : LifecycleService() {
             return
         }
 
-        ChatRepository.networkOnline.collect { online ->
-            phase.value = if (online) Phase.ONLINE else Phase.OFFLINE
+        combine(ChatRepository.networkOnline, ChatRepository.networkHasBeenOnline) { online, hasBeenOnline ->
+            when {
+                online -> Phase.ONLINE
+                hasBeenOnline -> Phase.OFFLINE
+                else -> Phase.CONNECTING
+            }
+        }.collect { next ->
+            phase.value = next
         }
     }
 

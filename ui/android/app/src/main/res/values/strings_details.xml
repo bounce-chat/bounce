@@ -91,7 +91,7 @@
     <string name="contact_header_self_named">This is the name they chose for themselves, and they can change it.</string>
     <string name="contact_header_alias_for">Your nickname for %1$s.</string>
     <string name="contact_unnamed">this contact</string>
-    <string name="contact_online">Online</string>
+    <string name="contact_online">Connected</string>
     <string name="contact_offline">Offline</string>
     <string name="contact_blocked_banner">You have blocked this contact.</string>
     <string name="contact_message">Message</string>

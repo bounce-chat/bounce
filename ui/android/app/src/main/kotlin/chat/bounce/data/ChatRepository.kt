@@ -166,6 +166,14 @@ object ChatRepository {
     val networkOnline: StateFlow<Boolean> = _networkOnline.asStateFlow()
 
     /**
+     * True once the network has connected at least once during the current
+     * engine session. Distinguishes the initial startup bootstrap ("Connecting
+     * to the network…") from a later disconnect ("Network connection lost").
+     */
+    private val _networkHasBeenOnline = MutableStateFlow(false)
+    val networkHasBeenOnline: StateFlow<Boolean> = _networkHasBeenOnline.asStateFlow()
+
+    /**
      * This install has been revoked by another of the user's devices.
      *
      * Terminal: the engine refuses to start the network while the revoked row is
@@ -307,6 +315,7 @@ object ChatRepository {
         _profile.value = state.profile
         _settings.value = state.settings
         _networkOnline.value = state.networkOnline
+        _networkHasBeenOnline.value = state.networkOnline
         _devices.value = state.syncDevices
         _users.value = state.users.associateBy { it.id }
         _groups.value = state.groups.associateBy { it.id }
@@ -446,6 +455,7 @@ object ChatRepository {
         _typing.value = emptyMap()
         _onlineUsers.value = emptySet()
         _networkOnline.value = false
+        _networkHasBeenOnline.value = false
         _anotherDeviceActive.value = false
         _scrollThreadListToTop.value = false
         _initialSync.value = InitialSyncState.Idle
@@ -565,6 +575,16 @@ object ChatRepository {
         // from clearing the banner.
         if (_deviceRevoked.value) return
         _networkOnline.value = online
+        if (online) _networkHasBeenOnline.value = true
+    }
+
+    /**
+     * Resets network connectivity flags when the engine stops cleanly so the
+     * next start shows "Connecting to the network…" instead of "connection lost".
+     */
+    fun resetNetworkStatus() {
+        _networkOnline.value = false
+        _networkHasBeenOnline.value = false
     }
 
     fun setAnotherDeviceActive(active: Boolean) {

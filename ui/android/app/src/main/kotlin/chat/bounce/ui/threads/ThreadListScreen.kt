@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -191,7 +192,11 @@ fun ThreadListScreen(
                     text = stringResource(R.string.threads_device_revoked),
                 )
             } else if (!state.online) {
-                Banner(icon = Icons.Outlined.CloudOff, text = stringResource(R.string.threads_offline))
+                if (state.hasBeenOnline) {
+                    Banner(icon = Icons.Outlined.CloudOff, text = stringResource(R.string.threads_offline))
+                } else {
+                    ConnectingBanner(text = stringResource(R.string.threads_connecting))
+                }
             }
 
             if (state.syncing) SyncProgress(state.syncProgress)
@@ -598,6 +603,29 @@ private fun UnreadBadge(count: Int) {
             text = if (count > 999) stringResource(R.string.thread_unread_overflow) else "$count",
             style = MaterialTheme.typography.labelSmall,
             color = BounceTheme.colors.onUnreadBadge,
+        )
+    }
+}
+
+@Composable
+private fun ConnectingBanner(text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
