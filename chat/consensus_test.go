@@ -2452,3 +2452,106 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	assert.NoError(t, err)
 	assert.Equal(t, int64(0), bobState.clearBefore, "rejected SetClearBefore must roll back clearBefore")
 }
+
+func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) {
+	ui := &testUI{called: make(chan call, 64)}
+	me := newBounceUserWithUI("Me", ui)
+	t.Cleanup(me.Shutdown)
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+
+	// Drain any startup UI calls so we only observe group notifications below.
+	drainNotifications := func() []string {
+		var msgs []string
+		for {
+			select {
+			case c := <-ui.called:
+				if c.function == "PostNotification" && len(c.args) >= 3 {
+					if body, ok := c.args[2].(string); ok {
+						msgs = append(msgs, body)
+					}
+				}
+			default:
+				return msgs
+			}
+		}
+	}
+	drainNotifications()
+
+	myID := me.currentUserID()
+	aliceID := alice.currentUserID()
+	myUser, _ := me.currentUser()
+	aliceUser, _ := alice.currentUser()
+
+	// Case 1: Another of our own devices syncs a group we created (CreatedBy == myID, invitedBy == NilID).
+	ownGroupID := NewID()
+	ownGroup := group{
+		ID:        ownGroupID,
+		Name:      "My Own Group",
+		CreatedBy: myID,
+		CreatedAt: nowUnix(),
+		Admins:    myID.String(),
+	}
+	ownState := groupState{
+		name:   ownGroup.Name,
+		users:  []ID{myID},
+		admins: []ID{myID},
+	}
+	assert.NoError(t, me.setGroupStateInDatabase(ownGroup, []user{myUser}, ownState, nil))
+	assert.Equal(t, 0, len(drainNotifications()), "must not notify when syncing a group we created")
+
+	// Case 2: A group we created, left, and were later re-invited to by Alice (invited).
+	reinvitedGroupID := NewID()
+	reinvitedGroup := group{
+		ID:        reinvitedGroupID,
+		Name:      "Reinvited Group",
+		CreatedBy: myID,
+		CreatedAt: nowUnix(),
+		Admins:    aliceID.String(),
+	}
+	reinvitedState := groupState{
+		name:      reinvitedGroup.Name,
+		users:     []ID{aliceID},
+		admins:    []ID{aliceID},
+		invites:   []ID{myID},
+		invitedBy: aliceID,
+	}
+	assert.NoError(t, me.setGroupStateInDatabase(reinvitedGroup, []user{aliceUser, myUser}, reinvitedState, nil))
+	assert.Equal(t, []string{"You have been invited to a group"}, drainNotifications(), "must notify when re-invited to own group by someone else")
+
+	// Case 3: A group we created, left, and were re-added to by Alice (e.g. auto-accepted / accepted on another device).
+	readdedGroupID := NewID()
+	readdedGroup := group{
+		ID:        readdedGroupID,
+		Name:      "Readded Group",
+		CreatedBy: myID,
+		CreatedAt: nowUnix(),
+		Admins:    aliceID.String(),
+	}
+	readdedState := groupState{
+		name:      readdedGroup.Name,
+		users:     []ID{aliceID, myID},
+		admins:    []ID{aliceID},
+		invitedBy: aliceID,
+	}
+	assert.NoError(t, me.setGroupStateInDatabase(readdedGroup, []user{aliceUser, myUser}, readdedState, nil))
+	assert.Equal(t, []string{"You have been added to a group"}, drainNotifications(), "must notify when re-added to own group by someone else")
+
+	// Case 4: A group created by Alice where we are already a member (auto-join).
+	otherGroupID := NewID()
+	otherGroup := group{
+		ID:        otherGroupID,
+		Name:      "Alice Group",
+		CreatedBy: aliceID,
+		CreatedAt: nowUnix(),
+		Admins:    aliceID.String(),
+	}
+	otherState := groupState{
+		name:      otherGroup.Name,
+		users:     []ID{aliceID, myID},
+		admins:    []ID{aliceID},
+		invitedBy: aliceID,
+	}
+	assert.NoError(t, me.setGroupStateInDatabase(otherGroup, []user{aliceUser, myUser}, otherState, nil))
+	assert.Equal(t, []string{"You have been added to a group"}, drainNotifications(), "must still notify for groups created by someone else")
+}

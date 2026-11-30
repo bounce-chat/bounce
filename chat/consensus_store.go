@@ -984,15 +984,17 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 				b.GroupConnectionDesired(g.ID)
 			}
 
-			if gs.isMember(b.currentUserID()) {
+			// Do not notify when syncing a group we created, unless someone else has
+			// since invited or re-added us to it.
+			selfCreated := initialGroup.CreatedBy == b.currentUserID() && (gs.invitedBy == NilID || gs.invitedBy == b.currentUserID())
+			if !selfCreated {
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
 				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
-					b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been added to a group", initialGroup.ID.String(), []byte{})
-				}
-			} else {
-				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
-				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
-					b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been invited to a group", initialGroup.ID.String(), []byte{})
+					if gs.isMember(b.currentUserID()) {
+						b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been added to a group", initialGroup.ID.String(), []byte{})
+					} else {
+						b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been invited to a group", initialGroup.ID.String(), []byte{})
+					}
 				}
 			}
 		} else {
