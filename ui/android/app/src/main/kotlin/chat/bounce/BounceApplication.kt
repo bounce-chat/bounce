@@ -3,6 +3,8 @@ package chat.bounce
 import android.app.Application
 import chat.bounce.notifications.NotificationChannels
 import chat.bounce.service.BounceService
+import chat.bounce.service.PollingPreference
+import chat.bounce.service.SyncScheduler
 import chat.bounce.ui.theme.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,16 +41,21 @@ class BounceApplication : Application() {
         // Before any composition, so the first frame is drawn in the scheme the
         // user chose rather than flashing the system one and correcting itself.
         ThemePreference.load(this)
+        PollingPreference.load(this)
 
         // Must precede the service start: startForeground() posts to the
         // service channel synchronously and a missing channel is fatal.
         NotificationChannels.ensure(this)
 
-        // The process can also be created in the background (a boot broadcast,
-        // for one), where starting a foreground service is not
-        // permitted; BounceService.start swallows that case rather than
-        // crashing the process on launch.
-        BounceService.start(this)
+        // In polling mode, no foreground service runs; MainActivity opens the
+        // engine while visible and SyncJobService wakes it on a schedule.
+        // Otherwise start the continuous foreground service (swallowing
+        // background-start refusal on API 31+ rather than crashing).
+        if (PollingPreference.enabled.value) {
+            SyncScheduler.ensureScheduled(this)
+        } else {
+            BounceService.start(this)
+        }
     }
 
     companion object {

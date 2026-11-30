@@ -15,9 +15,8 @@ import androidx.lifecycle.lifecycleScope
 import chat.bounce.BounceApplication
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
-import chat.bounce.data.EngineEventPump
 import chat.bounce.engine.EngineHolder
-import chat.bounce.notifications.BounceMessageNotifier
+import chat.bounce.engine.EngineLease
 import chat.bounce.notifications.NotificationChannels
 import chat.bounce.ui.MainActivity
 import kotlinx.coroutines.CancellationException
@@ -56,6 +55,15 @@ class BounceService : LifecycleService() {
             stopSelf()
             return
         }
+
+        if (PollingPreference.enabled.value) {
+            phase.value = Phase.STOPPING
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+
+        EngineHolder.acquireLease(EngineLease.SERVICE)
 
         lifecycleScope.launch {
             // drop(1): onCreate already posted the CONNECTING notification.
@@ -97,31 +105,19 @@ class BounceService : LifecycleService() {
         return manager.activeNotifications.any { it.id == FOREGROUND_NOTIFICATION_ID }
     }
 
-    /**
-     * Engine start -> repository snapshot -> event pump, in that order.
-     *
-     * The bridge channel is UNLIMITED, so every signal the engine emits while
-     * the snapshot is being taken is buffered and replayed to the pump in
-     * order; nothing is lost by starting the pump last. Starting it *first*
-     * would be the actual hazard, since [ChatRepository.load] installs a
-     * whole-state snapshot and would clobber any delta the pump had already
-     * applied on top of it. Replay is safe because the repository keys
-     * everything by UUID, so re-applying a signal already reflected in the
-     * snapshot is idempotent.
-     */
     private suspend fun boot() {
-        val client = try {
+        try {
             // An install that needs its password, or anything else from the
             // user, cannot be opened from here: the service is started by a
             // reboot, an update or a low-memory kill, with nobody there to ask.
             // It stays in the foreground saying so, receives nothing, and
             // carries on from this point once the user has unlocked the install
             // from the app.
-            val opened = EngineHolder.start(this) ?: run {
+            if (EngineHolder.start(this) == null) {
                 phase.value = Phase.LOCKED
-                EngineHolder.awaitClient().also { phase.value = Phase.CONNECTING }
+                EngineHolder.awaitClient()
+                phase.value = Phase.CONNECTING
             }
-            opened.also { ChatRepository.load(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -135,30 +131,25 @@ class BounceService : LifecycleService() {
             return
         }
 
-        val bridge = EngineHolder.bridge
-        if (bridge == null) {
-            Log.e(TAG, "engine started without a bridge; no signals will be delivered")
-            phase.value = Phase.OFFLINE
-            return
+        ChatRepository.networkOnline.collect { online ->
+            phase.value = if (online) Phase.ONLINE else Phase.OFFLINE
         }
-
-        lifecycleScope.launch {
-            ChatRepository.networkOnline.collect { online ->
-                phase.value = if (online) Phase.ONLINE else Phase.OFFLINE
-            }
-        }
-
-        val notifier = BounceMessageNotifier(applicationContext, client, ChatRepository)
-        EngineEventPump(client, bridge, ChatRepository, notifier).start(lifecycleScope)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
+        if (PollingPreference.enabled.value) {
+            phase.value = Phase.STOPPING
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         when (intent?.action) {
             ACTION_STOP -> {
-                // The engine is torn down in onDestroy, which covers this path
-                // as well as being killed by the system, so there is one
+                // The engine lease is released in onDestroy, which covers this
+                // path as well as being killed by the system, so there is one
                 // shutdown path. STOPPING stops the sweep from resurrecting the
                 // notification on the way out.
                 phase.value = Phase.STOPPING
@@ -182,21 +173,21 @@ class BounceService : LifecycleService() {
     }
 
     /**
-     * Swiping the app off the recents list must not take the engine with it.
-     * Bounce receives messages only while this process is alive, so the service
-     * outlives the UI deliberately.
+     * Swiping the app off the recents list must not take the engine with it
+     * while continuous foreground-service mode is active.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (phase.value == Phase.STOPPING) return
+        if (phase.value == Phase.STOPPING || PollingPreference.enabled.value) return
         ContextCompat.startForegroundService(this, Intent(this, BounceService::class.java))
     }
 
     override fun onDestroy() {
+        phase.value = Phase.STOPPING
         // On BounceApplication.scope rather than lifecycleScope: the latter is
-        // cancelled as part of this very callback, so the stop would never run.
+        // cancelled as part of this very callback, so the release would never run.
         BounceApplication.scope.launch {
-            EngineHolder.stop()
+            EngineHolder.releaseLease(EngineLease.SERVICE)
         }
         super.onDestroy()
     }
@@ -340,13 +331,7 @@ class BounceService : LifecycleService() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, BounceService::class.java).setAction(ACTION_STOP)
-            try {
-                ContextCompat.startForegroundService(context, intent)
-            } catch (e: IllegalStateException) {
-                // Nothing to stop if we were not allowed to start it.
-                Log.w(TAG, "foreground service stop refused", e)
-            }
+            context.stopService(Intent(context, BounceService::class.java))
         }
     }
 }

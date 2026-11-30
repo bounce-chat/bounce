@@ -332,6 +332,26 @@ class EngineClient(
 
     suspend fun cancelDownload(fileId: String) = call("cancelDownload") { it.cancelDownload(fileId) }
 
+    // --- background sync ---------------------------------------------------
+
+    /**
+     * Blocks on [io] until at least one sync device completes a bidirectional
+     * frame reference flow, [timeoutMs] elapses, [cancelWaitForSync] is called,
+     * or the engine shuts down. Does not go through [call] because waiting for
+     * seconds is expected rather than a stall warning.
+     */
+    suspend fun waitForSync(timeoutMs: Long): Boolean = withContext(io) {
+        engine.waitForSync(timeoutMs)
+    }
+
+    /**
+     * Unblocks an active [waitForSync] call without stopping the engine.
+     * Safe to call from any thread; does not touch SQLite or block on Start/Stop.
+     */
+    fun cancelWaitForSync() {
+        engine.cancelWaitForSync()
+    }
+
     companion object {
 
         private const val TAG = "BounceEngineCall"

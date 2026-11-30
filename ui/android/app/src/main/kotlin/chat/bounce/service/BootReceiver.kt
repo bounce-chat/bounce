@@ -28,7 +28,14 @@ class BootReceiver : BroadcastReceiver() {
         when (intent?.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> BounceService.start(context)
+            -> {
+                PollingPreference.load(context)
+                if (PollingPreference.enabled.value) {
+                    SyncScheduler.ensureScheduled(context)
+                } else {
+                    BounceService.start(context)
+                }
+            }
         }
     }
 }

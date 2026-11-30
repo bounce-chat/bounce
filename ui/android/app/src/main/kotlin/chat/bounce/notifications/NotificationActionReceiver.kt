@@ -7,6 +7,9 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import chat.bounce.engine.EngineHolder
+import chat.bounce.engine.EngineLease
+import chat.bounce.service.PollingPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,43 +72,63 @@ class NotificationActionReceiver : BroadcastReceiver() {
         threadId: String,
         reply: String,
     ) {
-        when (action) {
-            ACTION_REPLY -> {
-                if (reply.isEmpty()) return
-                notifier(context)?.replyTo(threadId, reply)
+        var acquiredActionLease = false
+        try {
+            when (action) {
+                ACTION_REPLY -> {
+                    if (reply.isEmpty()) return
+                    val (activeNotifier, leased) = notifier(context)
+                    acquiredActionLease = leased
+                    activeNotifier?.replyTo(threadId, reply)
+                }
+
+                ACTION_MARK_READ -> {
+                    // Taken down here, before anything that can block or fail. The
+                    // notifier below may not exist yet - if the process was reclaimed
+                    // while the notification sat in the shade, reaching it means
+                    // starting the engine, and that wait can time out. The user asked
+                    // for this notification to go away; that must not be contingent
+                    // on a cold start succeeding.
+                    NotificationManagerCompat.from(context)
+                        .cancel(BounceMessageNotifier.notificationIdFor(threadId))
+                    val (activeNotifier, leased) = notifier(context)
+                    acquiredActionLease = leased
+                    activeNotifier?.markRead(threadId)
+                }
+
+                // Swiped away. Nothing to cancel - only the in-memory history to drop,
+                // so the next message does not resurrect what the user dismissed.
+                ACTION_DISMISS -> BounceMessageNotifier.current?.onDismissed(threadId)
+
+                else -> Log.w(TAG, "unknown notification action $action")
             }
-
-            ACTION_MARK_READ -> {
-                // Taken down here, before anything that can block or fail. The
-                // notifier below may not exist yet - if the process was reclaimed
-                // while the notification sat in the shade, reaching it means
-                // starting the service and waiting for the engine, and that wait
-                // can time out. The user asked for this notification to go away;
-                // that must not be contingent on a cold start succeeding.
-                NotificationManagerCompat.from(context)
-                    .cancel(BounceMessageNotifier.notificationIdFor(threadId))
-                notifier(context)?.markRead(threadId)
+        } finally {
+            if (acquiredActionLease) {
+                EngineHolder.releaseLease(EngineLease.ACTION)
             }
-
-            // Swiped away. Nothing to cancel - only the in-memory history to drop,
-            // so the next message does not resurrect what the user dismissed.
-            ACTION_DISMISS -> BounceMessageNotifier.current?.onDismissed(threadId)
-
-            else -> Log.w(TAG, "unknown notification action $action")
         }
     }
 
     /**
-     * The notifier normally already exists - the service that owns it is what
-     * posted the notification being acted on. It will not exist if the process
-     * was reclaimed while the notification stayed in the shade, in which case the
-     * service is started (a notification action grants the temporary background
-     * start exemption) and we wait briefly for the engine to come up. Waiting
-     * rather than failing matters: dropping a reply the user has already typed
-     * and sent is much worse than a couple of seconds of latency.
+     * The notifier normally already exists - the live engine owns it. It will
+     * not exist if the process was reclaimed or if the engine shut down after
+     * a background poll. In polling mode we open the engine briefly under
+     * [EngineLease.ACTION] without starting the foreground service; in
+     * continuous mode we start BounceService as before.
      */
-    private suspend fun notifier(context: Context): BounceMessageNotifier? {
-        BounceMessageNotifier.current?.let { return it }
+    private suspend fun notifier(context: Context): Pair<BounceMessageNotifier?, Boolean> {
+        BounceMessageNotifier.current?.let { return it to false }
+
+        if (PollingPreference.enabled.value) {
+            EngineHolder.acquireLease(EngineLease.ACTION)
+            val client = withTimeoutOrNull(ENGINE_WAIT_MS) {
+                EngineHolder.start(context)
+            }
+            if (client == null) {
+                Log.w(TAG, "engine did not come up in time for polling-mode action; action dropped")
+            }
+            return BounceMessageNotifier.current to true
+        }
 
         runCatching {
             ContextCompat.startForegroundService(
@@ -125,7 +148,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             found
         }
         if (ready == null) Log.w(TAG, "engine did not come up in time; action dropped")
-        return ready
+        return ready to false
     }
 
     companion object {

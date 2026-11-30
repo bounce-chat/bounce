@@ -223,6 +223,16 @@
 
     <string name="user_card_message">Message</string>
     <string name="user_card_details">View details</string>
+    <string name="settings_background_sync">Background sync</string>
+    <string name="settings_polling_enable">Poll in the background</string>
+    <string name="settings_polling_help">Check for messages on a schedule instead of staying connected continuously. Saves battery and removes the persistent notification; messages arrive when Bounce checks or while the app is open.</string>
+    <string name="settings_polling_disabled_password">Unavailable while a password is set. Bounce cannot unlock your data on a schedule with nobody there to type your password.</string>
+    <string name="settings_polling_interval">Poll interval</string>
+    <string name="settings_polling_interval_15">Every 15 minutes</string>
+    <string name="settings_polling_interval_30">Every 30 minutes</string>
+    <string name="settings_polling_interval_60">Every 60 minutes</string>
+    <string name="settings_polling_interval_help">Only affects this device. Your other devices keep their own setting.</string>
+
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_help">Only affects this device. Your other devices keep their own setting.</string>

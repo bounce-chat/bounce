@@ -81,6 +81,15 @@
                 android:value="Maintains the peer-to-peer Tor hidden service connections that deliver messages. Bounce has no servers, so the device must stay reachable to receive messages." />
         </service>
 
+        <!--
+          Periodic background sync job used when polling mode is enabled in
+          Settings instead of the continuous foreground service.
+        -->
+        <service
+            android:name=".service.SyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"

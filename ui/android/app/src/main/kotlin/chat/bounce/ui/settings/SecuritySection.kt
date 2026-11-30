@@ -39,6 +39,7 @@ import chat.bounce.R
 import chat.bounce.engine.EngineHolder
 import chat.bounce.engine.SecurityStatus
 import chat.bounce.goengine.Goengine
+import chat.bounce.service.PollingPreference
 import chat.bounce.ui.components.PasswordField
 import java.text.DateFormat
 import java.util.Date
@@ -52,11 +53,16 @@ import kotlinx.coroutines.launch
  * so the status is read when the section appears and again after each change.
  */
 @Composable
-internal fun SecuritySection() {
+internal fun SecuritySection(
+    onStatusChanged: (SecurityStatus?) -> Unit = {},
+) {
+    val context = LocalContext.current
     var status by remember { mutableStateOf<SecurityStatus?>(null) }
     var changes by remember { mutableIntStateOf(0) }
     LaunchedEffect(changes) {
-        status = runCatching { EngineHolder.client?.securityStatus() }.getOrNull()
+        val loaded = runCatching { EngineHolder.client?.securityStatus() }.getOrNull()
+        status = loaded
+        onStatusChanged(loaded)
     }
 
     var dialog by remember { mutableStateOf<SecurityDialog>(SecurityDialog.None) }
@@ -146,6 +152,9 @@ internal fun SecuritySection() {
             status = shown.status,
             onDismiss = { dialog = SecurityDialog.None },
             onSet = { password ->
+                if (PollingPreference.enabled.value) {
+                    PollingPreference.setEnabled(context, false)
+                }
                 changes++
                 dialog = SecurityDialog.PasswordSet(shown.status, password)
             },

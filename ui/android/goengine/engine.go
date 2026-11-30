@@ -1,11 +1,13 @@
 package goengine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/network/tor"
@@ -20,6 +22,12 @@ var errNotStarted = errors.New("engine not started")
 type Engine struct {
 	mu sync.RWMutex
 	e  chat.Engine
+
+	// syncMu guards syncCancel for the active WaitForSync call so
+	// CancelWaitForSync can unblock it from another thread without taking mu.
+	syncMu      sync.Mutex
+	syncCancel  context.CancelFunc
+	syncWaitSeq uint64
 
 	// files opens the attachments of an outgoing message. Set by Start.
 	files chat.FileStore
@@ -87,6 +95,7 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 
 // Stop shuts the engine down. Safe to call more than once.
 func (a *Engine) Stop() {
+	a.CancelWaitForSync()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.e != nil {
@@ -94,6 +103,58 @@ func (a *Engine) Stop() {
 		a.e = nil
 	}
 	a.userID = ""
+}
+
+// WaitForSync blocks until at least one sync device (regular or encrypted)
+// finishes a bidirectional frame reference flow since Start, or until
+// timeoutMs elapses, CancelWaitForSync is called, or Stop is called. When
+// timeoutMs <= 0, chat.DefaultBackgroundSyncTimeout is used.
+//
+// BLOCKING: never call on the main thread.
+func (a *Engine) WaitForSync(timeoutMs int64) (bool, error) {
+	e, err := a.engine()
+	if err != nil {
+		return false, err
+	}
+
+	timeout := chat.DefaultBackgroundSyncTimeout
+	if timeoutMs > 0 {
+		timeout = time.Duration(timeoutMs) * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+
+	a.syncMu.Lock()
+	if a.syncCancel != nil {
+		a.syncCancel()
+	}
+	a.syncWaitSeq++
+	seq := a.syncWaitSeq
+	a.syncCancel = cancel
+	a.syncMu.Unlock()
+
+	synced := e.WaitForSync(ctx)
+
+	a.syncMu.Lock()
+	if a.syncWaitSeq == seq {
+		a.syncCancel = nil
+	}
+	a.syncMu.Unlock()
+	cancel()
+
+	return synced, nil
+}
+
+// CancelWaitForSync interrupts an active WaitForSync call without stopping the
+// engine, so a foreground UI can take over a live engine that was opened for a
+// background poll. Safe to call when no wait is active.
+func (a *Engine) CancelWaitForSync() {
+	a.syncMu.Lock()
+	cancel := a.syncCancel
+	a.syncCancel = nil
+	a.syncMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // Ready reports whether Start has completed.

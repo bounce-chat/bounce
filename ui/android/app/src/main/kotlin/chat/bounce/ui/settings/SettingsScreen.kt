@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +49,9 @@ import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineHolder
+import chat.bounce.engine.SecurityStatus
+import chat.bounce.service.PollInterval
+import chat.bounce.service.PollingPreference
 import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.AvatarPickerButton
 import chat.bounce.ui.components.LabelledRetentionPicker
@@ -69,12 +73,16 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by ChatRepository.settings.collectAsStateWithLifecycle()
     val profile by ChatRepository.profile.collectAsStateWithLifecycle()
-    // Local to this device, so it comes from SharedPreferences rather than the
-    // engine - see ThemePreference for why it does not sync.
+    // Local to this device, so they come from SharedPreferences rather than the
+    // engine - see ThemePreference and PollingPreference for why they do not sync.
     val themeChoice by ThemePreference.choice.collectAsStateWithLifecycle()
+    val pollingEnabled by PollingPreference.enabled.collectAsStateWithLifecycle()
+    val pollInterval by PollingPreference.interval.collectAsStateWithLifecycle()
+    var securityStatus by remember { mutableStateOf<SecurityStatus?>(null) }
     // Blank for the frame or two before the engine answers, which reads better
     // than a placeholder that flickers into a real version.
     val engineVersion by produceState("") {
@@ -185,7 +193,45 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.security_title))
-            SecuritySection()
+            SecuritySection(onStatusChanged = { securityStatus = it })
+
+            HorizontalDivider()
+            SectionTitle(stringResource(R.string.settings_background_sync))
+            val passwordSet = securityStatus?.passwordSet == true
+            val pollingAllowed = securityStatus != null && !passwordSet
+            SwitchRow(
+                title = stringResource(R.string.settings_polling_enable),
+                subtitle = stringResource(
+                    if (passwordSet) {
+                        R.string.settings_polling_disabled_password
+                    } else {
+                        R.string.settings_polling_help
+                    },
+                ),
+                checked = pollingEnabled && !passwordSet,
+                enabled = pollingAllowed,
+                onCheckedChange = { enabled -> PollingPreference.setEnabled(context, enabled) },
+            )
+            if (pollingEnabled && !passwordSet) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_polling_interval),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    PollIntervalPicker(
+                        value = pollInterval,
+                        onValueChange = { PollingPreference.setInterval(context, it) },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_polling_interval_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_appearance))
@@ -392,6 +438,35 @@ private fun ThemePicker(value: ThemeChoice, onValueChange: (ThemeChoice) -> Unit
 }
 
 @Composable
+private fun PollIntervalPicker(value: PollInterval, onValueChange: (PollInterval) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        PollInterval.MINUTES_15 to stringResource(R.string.settings_polling_interval_15),
+        PollInterval.MINUTES_30 to stringResource(R.string.settings_polling_interval_30),
+        PollInterval.MINUTES_60 to stringResource(R.string.settings_polling_interval_60),
+    )
+    val label = options.firstOrNull { it.first == value }?.second ?: options[0].second
+
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(label, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (choice, text) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    onClick = {
+                        expanded = false
+                        if (choice != value) onValueChange(choice)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionTitle(title: String) {
     Text(
         text = title,
@@ -407,16 +482,25 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                },
+            )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
@@ -425,7 +509,7 @@ private fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

@@ -549,6 +549,11 @@ class BounceMessageNotifier(
 
         val current: BounceMessageNotifier? get() = active
 
+        /** Clears [active] when an engine session tears down, so [NotificationActionReceiver] never holds a dead client. */
+        fun clearActive(instance: BounceMessageNotifier) {
+            if (active === instance) active = null
+        }
+
         private const val TAG = "BounceNotifier"
         private const val MAX_HISTORY = 25
         private const val MAX_PLAIN_NOTIFICATIONS = 32

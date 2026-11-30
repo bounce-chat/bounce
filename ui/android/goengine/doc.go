@@ -45,11 +45,24 @@
 //go:generate gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg chat.bounce -o ../app/libs/goengine.aar -ldflags=-checklinkname=0 github.com/bounce-chat/bounce/ui/android/goengine
 package goengine
 
-import "github.com/bounce-chat/bounce/chat"
+import (
+	"time"
+
+	"github.com/bounce-chat/bounce/chat"
+)
 
 // BindingVersion is checked by the Kotlin layer at startup so an .aar that is
 // out of step with the app fails loudly instead of as a NoSuchMethodError.
-const BindingVersion = 6
+const BindingVersion = 7
+
+// DefaultBackgroundSyncTimeoutMs is chat.DefaultBackgroundSyncTimeout in
+// milliseconds, re-exported so the Android polling job shares the engine's
+// budget rather than hardcoding its own.
+const DefaultBackgroundSyncTimeoutMs = int64(chat.DefaultBackgroundSyncTimeout / time.Millisecond)
+
+// BackgroundSyncShutdownHeadroomMs is chat.BackgroundSyncShutdownHeadroom in
+// milliseconds.
+const BackgroundSyncShutdownHeadroomMs = int64(chat.BackgroundSyncShutdownHeadroom / time.Millisecond)
 
 // Frame type names accepted by MarkAsRead. Re-exported so Kotlin does not carry
 // its own copies of these string literals.

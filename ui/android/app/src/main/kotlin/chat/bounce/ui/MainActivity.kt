@@ -107,6 +107,19 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Keep the engine live while the Activity is visible, interrupting any
+        // in-flight background poll wait so the UI takes over the running
+        // engine without tearing down Tor.
+        EngineHolder.acquireForeground(applicationContext)
+    }
+
+    override fun onStop() {
+        EngineHolder.releaseForeground()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         cameraPermission.granted = isGranted(Manifest.permission.CAMERA)
