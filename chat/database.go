@@ -420,6 +420,8 @@ func (b *Bounce) keepDatabasePruned() {
 			b.pruneEarlyConfirmations()
 			b.pruneEarlyReadReceipts()
 			b.pruneUnreferencedFiles()
+			b.pruneAddUserOffers()
+			b.pruneSyncDeviceOffers()
 		}
 	}
 }
@@ -433,6 +435,8 @@ func (b *Bounce) GetInitialState() InitialState {
 	b.pruneEarlyConfirmations()
 	b.pruneEarlyReadReceipts()
 	b.pruneUnreferencedFiles()
+	b.pruneAddUserOffers()
+	b.pruneSyncDeviceOffers()
 
 	// Load the profile and sync devices
 	var profile *User

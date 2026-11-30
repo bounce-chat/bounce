@@ -260,3 +260,54 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 }
+
+func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+
+	secretOf := func(syncStr string) string {
+		_, secret, err := me.parseSyncString(syncStr)
+		assert.NoError(t, err)
+		return secret
+	}
+
+	// Generating a second offer must not invalidate the first while within the window.
+	first := secretOf(me.GetNewAddUserString())
+	second := secretOf(me.GetNewAddUserString())
+	assert.NotEqual(t, first, second)
+
+	_, found, repeat := me.claimAddUserOffer(first)
+	assert.True(t, found && !repeat, "earlier add-user offer should still be claimable after regenerating")
+
+	// Claiming consumes only that secret: replaying it is a repeat, while the second stays valid.
+	_, found, repeat = me.claimAddUserOffer(first)
+	assert.True(t, found && repeat, "claimed add-user offer must not be reusable")
+	_, found, repeat = me.claimAddUserOffer(second)
+	assert.True(t, found && !repeat, "second add-user offer should remain valid after first is claimed")
+
+	// Expired offers are pruned when creating a new one.
+	expiredSecret := "expired-add-user-secret"
+	assert.NoError(t, me.database.Create(&addUserOffer{
+		Timestamp: time.Now().Unix() - addUserOfferValidForSeconds - 10,
+		Secret:    expiredSecret,
+	}).Error)
+
+	// Generating more than maximumActiveAddUserOffers keeps only the newest cap.
+	generated := make([]string, maximumActiveAddUserOffers+2)
+	for i := range generated {
+		generated[i] = secretOf(me.GetNewAddUserString())
+	}
+
+	var count int64
+	assert.NoError(t, me.database.Model(&addUserOffer{}).Where("secret = ?", expiredSecret).Count(&count).Error)
+	assert.Equal(t, int64(0), count, "expired add-user offer should have been pruned")
+
+	for i := 0; i < 2; i++ {
+		_, found, _ := me.claimAddUserOffer(generated[i])
+		assert.False(t, found, "oldest add-user offer beyond cap should be evicted")
+	}
+	for i := 2; i < len(generated); i++ {
+		_, found, repeat := me.claimAddUserOffer(generated[i])
+		assert.True(t, found && !repeat, "recent add-user offer within cap should remain claimable")
+	}
+}

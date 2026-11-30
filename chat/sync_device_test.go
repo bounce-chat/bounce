@@ -674,3 +674,54 @@ func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	state := e.GetInitialState()
 	assert.Equal(t, "Interactive", state.Profile.Name)
 }
+
+func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+
+	secretOf := func(syncStr string) string {
+		_, secret, err := me.parseSyncString(syncStr)
+		assert.NoError(t, err)
+		return secret
+	}
+
+	// Generating a second offer must not invalidate the first while within the window.
+	first := secretOf(me.GetNewSyncString())
+	second := secretOf(me.GetNewSyncString())
+	assert.NotEqual(t, first, second)
+
+	_, found, repeat := me.claimSyncDeviceOffer(first)
+	assert.True(t, found && !repeat, "earlier sync-device offer should still be claimable after regenerating")
+
+	// Claiming consumes only that secret: replaying it is a repeat, while the second stays valid.
+	_, found, repeat = me.claimSyncDeviceOffer(first)
+	assert.True(t, found && repeat, "claimed sync-device offer must not be reusable")
+	_, found, repeat = me.claimSyncDeviceOffer(second)
+	assert.True(t, found && !repeat, "second sync-device offer should remain valid after first is claimed")
+
+	// Expired offers are pruned when creating a new one.
+	expiredSecret := "expired-sync-device-secret"
+	assert.NoError(t, me.database.Create(&syncDeviceOffer{
+		Timestamp: time.Now().Unix() - syncDeviceOfferValidForSeconds - 10,
+		Secret:    expiredSecret,
+	}).Error)
+
+	// Generating more than maximumActiveSyncDeviceOffers keeps only the newest cap.
+	generated := make([]string, maximumActiveSyncDeviceOffers+2)
+	for i := range generated {
+		generated[i] = secretOf(me.GetNewSyncString())
+	}
+
+	var count int64
+	assert.NoError(t, me.database.Model(&syncDeviceOffer{}).Where("secret = ?", expiredSecret).Count(&count).Error)
+	assert.Equal(t, int64(0), count, "expired sync-device offer should have been pruned")
+
+	for i := 0; i < 2; i++ {
+		_, found, _ := me.claimSyncDeviceOffer(generated[i])
+		assert.False(t, found, "oldest sync-device offer beyond cap should be evicted")
+	}
+	for i := 2; i < len(generated); i++ {
+		_, found, repeat := me.claimSyncDeviceOffer(generated[i])
+		assert.True(t, found && !repeat, "recent sync-device offer within cap should remain claimable")
+	}
+}
