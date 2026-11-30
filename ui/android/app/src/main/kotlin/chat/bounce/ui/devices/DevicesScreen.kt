@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -265,8 +266,14 @@ private fun relativeSeen(unixSeconds: Long): String {
     return when {
         elapsed < 60 -> stringResource(R.string.devices_seen_now)
         elapsed < 60 * 60 -> stringResource(R.string.devices_seen_minutes, elapsed / 60)
-        elapsed < 24 * 60 * 60 -> stringResource(R.string.devices_seen_hours, elapsed / 3600)
-        else -> stringResource(R.string.devices_seen_days, elapsed / 86_400)
+        elapsed < 24 * 60 * 60 -> {
+            val hours = (elapsed / 3600).toInt()
+            pluralStringResource(R.plurals.devices_seen_hours, hours, hours)
+        }
+        else -> {
+            val days = (elapsed / 86_400).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            pluralStringResource(R.plurals.devices_seen_days, days, days)
+        }
     }
 }
 

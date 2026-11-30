@@ -177,8 +177,14 @@
     <string name="devices_last_seen">Last seen %1$s</string>
     <string name="devices_seen_now">just now</string>
     <string name="devices_seen_minutes">%1$d min ago</string>
-    <string name="devices_seen_hours">%1$d h ago</string>
-    <string name="devices_seen_days">%1$d d ago</string>
+    <plurals name="devices_seen_hours">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <plurals name="devices_seen_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
     <string name="devices_details_title">Device</string>
     <string name="devices_device_name">Device name</string>
     <string name="devices_revoke">Revoke</string>
