@@ -1,6 +1,7 @@
 package chat.bounce.data
 
 import android.util.Log
+import java.util.concurrent.atomic.AtomicReference
 import chat.bounce.engine.BulkUpdate
 import chat.bounce.engine.DMState
 import chat.bounce.engine.Device
@@ -218,6 +219,20 @@ object ChatRepository {
 
     private val _initialSync = MutableStateFlow<InitialSyncState>(InitialSyncState.Idle)
     val initialSync: StateFlow<InitialSyncState> = _initialSync.asStateFlow()
+
+    /**
+     * Device name entered during the "link to an existing profile" onboarding
+     * flow. Held here rather than only inside OnboardingScreen so EngineEventPump
+     * applies and broadcasts it once sync finishes, even if the screen leaves
+     * composition while importing.
+     */
+    private val pendingLinkDeviceName = AtomicReference<String?>(null)
+
+    fun setPendingLinkDeviceName(name: String?) {
+        pendingLinkDeviceName.set(name)
+    }
+
+    fun consumePendingLinkDeviceName(): String? = pendingLinkDeviceName.getAndSet(null)
 
     /** File UUID to download fraction in 0..1. */
     private val _fileProgress = MutableStateFlow<Map<String, Double>>(emptyMap())
@@ -459,6 +474,7 @@ object ChatRepository {
         _anotherDeviceActive.value = false
         _scrollThreadListToTop.value = false
         _initialSync.value = InitialSyncState.Idle
+        pendingLinkDeviceName.set(null)
         _fileProgress.value = emptyMap()
     }
 

@@ -117,11 +117,14 @@ class EngineEventPump(
             "InitialSyncStarting" -> repo.setInitialSync(InitialSyncState.Starting)
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
-                repo.setInitialSync(InitialSyncState.Complete)
                 // A sync brings over users, groups, settings and drafts through
-                // paths that emit no per-object callback, so the only correct
-                // view afterwards is a fresh snapshot.
+                // paths that emit no per-object callback, so load a fresh
+                // snapshot first, apply any pending device name from pairing,
+                // and only then mark the sync complete so onboarding exits into
+                // a populated repository.
                 repo.load(client)
+                applyPendingDeviceName()
+                repo.setInitialSync(InitialSyncState.Complete)
             }
 
             // --- profile and pairing ------------------------------------------
@@ -136,8 +139,18 @@ class EngineEventPump(
 
             "SyncDeviceRequestAccepted" -> {
                 val event = decode<SyncAcceptedPayload>(payload)
-                repo.setProfile(event.user)
                 event.devices.forEach(repo::upsertDevice)
+                if (event.references) {
+                    // Mark initial sync running before setting profile so the
+                    // navigation host keeps OnboardingScreen on LinkProgress
+                    // until InitialSyncComplete finishes loading and renaming.
+                    repo.setInitialSync(InitialSyncState.Starting)
+                    repo.setProfile(event.user)
+                } else {
+                    applyPendingDeviceName()
+                    repo.setInitialSync(InitialSyncState.Complete)
+                    repo.setProfile(event.user)
+                }
                 repo.emit(RepositoryEffect.SyncDeviceAccepted(event.user.id, event.references))
             }
 
@@ -472,6 +485,23 @@ class EngineEventPump(
             )
         }
 
+
+    /**
+     * Broadcasts the device name chosen during the "link to an existing profile"
+     * onboarding flow once this device's row exists and initial sync has finished.
+     */
+    private suspend fun applyPendingDeviceName() {
+        val wanted = repo.consumePendingLinkDeviceName()?.trim().orEmpty()
+        if (wanted.isBlank()) return
+        val local = repo.devices.value.firstOrNull { it.local }
+        if (local == null) {
+            Log.w(TAG, "cannot apply linked device name: local device row missing")
+            return
+        }
+        if (wanted == local.name) return
+        runCatching { client.renameDevice(local.id, wanted) }
+            .onFailure { Log.w(TAG, "failed to rename newly linked device", it) }
+    }
 
     /** Log without dumping message text into logcat. */
     private fun describe(signal: EngineSignal): String = when (signal) {

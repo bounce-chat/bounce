@@ -408,7 +408,11 @@ private fun LinkDeviceFlow(
             val cancelled = engine == null || runCatching { engine.cancelSyncRequest() }.getOrDefault(true)
             // The answer was accepted before the cancel got there, so pairing
             // is going ahead and this is the step that shows it.
-            if (!cancelled) onStepChange(OnboardingStep.LinkProgress)
+            if (!cancelled) {
+                onStepChange(OnboardingStep.LinkProgress)
+            } else {
+                ChatRepository.setPendingLinkDeviceName(null)
+            }
         }
     }
 
@@ -439,7 +443,6 @@ private fun LinkDeviceFlow(
         if (step != OnboardingStep.LinkProgress) return@LaunchedEffect
         val done = sync is InitialSyncState.Complete || importExpected == false
         if (done) {
-            applyDeviceName(deviceName)
             onDone()
         }
     }
@@ -450,6 +453,9 @@ private fun LinkDeviceFlow(
         OnboardingStep.LinkScan -> QrScannerScreen(
             title = stringResource(R.string.onboarding_link_device),
             onResult = { code ->
+                ChatRepository.setPendingLinkDeviceName(
+                    deviceName.trim().ifBlank { DEFAULT_DEVICE_NAME },
+                )
                 onStepChange(OnboardingStep.LinkProgress)
                 requestFailed = false
                 requestError = null
@@ -667,20 +673,6 @@ private fun SyncProgressBody(
             textAlign = TextAlign.Center,
         )
     }
-}
-
-/**
- * Applies the name the user typed before pairing started.
- *
- * The local device row only exists once the peer has accepted us and the device
- * list has replicated, so this cannot run any earlier than sync completion.
- */
-private suspend fun applyDeviceName(wanted: String) {
-    val trimmed = wanted.trim()
-    if (trimmed.isBlank()) return
-    val local = ChatRepository.devices.value.firstOrNull { it.local } ?: return
-    if (trimmed == local.name) return
-    runCatching { EngineHolder.client?.renameDevice(local.id, trimmed) }
 }
 
 private const val TAG = "BounceOnboarding"

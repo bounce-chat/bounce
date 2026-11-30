@@ -134,8 +134,11 @@ fun BounceNavHost(
 
     // A device that finishes pairing receives its profile over sync rather than
     // from the setup flow, so leaving onboarding cannot depend on onDone alone.
-    LaunchedEffect(profile != null) {
-        if (profile != null && navController.currentDestination?.route == Routes.ONBOARDING) {
+    // Wait for initialSync to finish before leaving onboarding so LinkProgress
+    // stays visible while history imports.
+    val initialSync by ChatRepository.initialSync.collectAsStateWithLifecycle()
+    LaunchedEffect(profile != null, initialSync.isRunning) {
+        if (profile != null && !initialSync.isRunning && navController.currentDestination?.route == Routes.ONBOARDING) {
             navController.navigate(Routes.THREADS) {
                 popUpTo(Routes.ONBOARDING) { inclusive = true }
             }
