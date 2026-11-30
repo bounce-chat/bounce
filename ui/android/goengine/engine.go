@@ -20,8 +20,9 @@ var errNotStarted = errors.New("engine not started")
 // gobind generates getters and setters for exported struct fields and we want
 // none of that surface.
 type Engine struct {
-	mu sync.RWMutex
-	e  chat.Engine
+	mu  sync.RWMutex
+	e   chat.Engine
+	net *tor.Network
 
 	// syncMu guards syncCancel for the active WaitForSync call so
 	// CancelWaitForSync can unblock it from another thread without taking mu.
@@ -61,10 +62,14 @@ func DefaultConfigDir() string { return platform.GetConfigDirectory() }
 //
 // files is how the engine reads what the user attaches; see FileStore.
 //
+// When deferHiddenService is true, Tor starts in outbound-only mode without
+// publishing our hidden service or starting the liveness canary until
+// PublishHiddenService is called (used by short background polls).
+//
 // BLOCKING: unlocks and opens the sqlite database, loads keys and starts the
 // embedded Tor stack. This takes seconds, not milliseconds. Never call it on
 // the main thread.
-func (a *Engine) Start(configDir string, password string, secrets SecretStore, files FileStore, events EventSink, notes NotificationSink) error {
+func (a *Engine) Start(configDir string, password string, secrets SecretStore, files FileStore, events EventSink, notes NotificationSink, deferHiddenService bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -84,13 +89,28 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 
 	install := installPlatform(configDir, secrets)
 	install.Files = boundFileStore{store: files}
-	engine, err := chat.Open(&uiAdapter{sink: events, notes: notes, profileKnown: a.setUserID}, &tor.Network{}, install, password)
+	net := &tor.Network{DeferHiddenService: deferHiddenService}
+	engine, err := chat.Open(&uiAdapter{sink: events, notes: notes, profileKnown: a.setUserID}, net, install, password)
 	if err != nil {
 		return coded(err)
 	}
 	a.files = install.Files
+	a.net = net
 	a.e = engine
 	return nil
+}
+
+// PublishHiddenService ends outbound-only mode for an engine started with
+// deferHiddenService=true, publishing the hidden service and starting the
+// liveness canary on the live Tor client without restarting Tor. Safe to call
+// when already publishing, during bootstrap, or when stopped.
+func (a *Engine) PublishHiddenService() {
+	a.mu.RLock()
+	net := a.net
+	a.mu.RUnlock()
+	if net != nil {
+		net.PublishHiddenService()
+	}
 }
 
 // Stop shuts the engine down. Safe to call more than once.
@@ -102,6 +122,7 @@ func (a *Engine) Stop() {
 		a.e.Shutdown()
 		a.e = nil
 	}
+	a.net = nil
 	a.userID = ""
 }
 

@@ -93,13 +93,11 @@ const maxConcurrentHandshakes = 256
 
 // session is one generation of the Tor client and the listener published on it.
 //
-// It is never mutated after construction. Restarting builds a whole new session
-// and swaps it in, so a caller either sees a matched client/onion pair or none
-// at all - never a client from one generation beside an onion from the next.
-// Everything that touches Tor goes through awaitSession to get one.
+// Restarting builds a whole new session and swaps it in, so a caller either
+// sees a matched client/listener generation or none at all. Everything that
+// touches Tor goes through awaitSession to get one.
 type session struct {
 	client *arti.Client
-	onion  *arti.OnionService
 
 	// accepted carries connections whose handshake has already completed. The
 	// pump is the only writer and Accept the only reader, so Accept blocks on a
@@ -119,20 +117,34 @@ type session struct {
 	// a connection from our own address here instead of to accepted, so the
 	// engine never sees it.
 	canaryAccepted chan *torNetworkConnection
+
+	// listenStarted is guarded by Network.sessionMutex and ensures the hidden
+	// service (with its accept pump, reachability watcher and canary) is started
+	// at most once for this session.
+	listenStarted bool
 }
 
 type Network struct {
+	// DeferHiddenService starts Tor in outbound-only mode: Bootstrap runs and
+	// Dial works normally, while hidden-service publication, inbound Accept and
+	// the liveness canary are held back until PublishHiddenService is called.
+	// Intended for short background polls that only dial sync devices so they do
+	// not spend circuits publishing an onion service unless the user opens the
+	// app. Read and updated under sessionMutex once Start begins.
+	DeferHiddenService bool
+
 	routerDirectory string
 	keyDirectory    string
 	callbacks       chat.NetworkCallbacks
 	publicKey       ed25519.PublicKey
 	privateKey      []byte
+	address         string
 	online          bool
 	shutdown        bool
 	shutdownMutex   sync.Mutex
 
-	// sessionMutex guards session and ready. session is nil whenever there is
-	// no usable client, which is the case during a restart.
+	// sessionMutex guards session, ready, DeferHiddenService and session.listenStarted.
+	// session is nil whenever there is no usable client, which is the case during a restart.
 	//
 	// ready is the readiness signal, and it works the way closed channels do:
 	// while it is OPEN, receiving from it blocks, so waiters park. Closing it
@@ -143,6 +155,10 @@ type Network struct {
 	sessionMutex sync.RWMutex
 	session      *session
 	ready        chan struct{}
+
+	// listenStarter overrides startHiddenService in tests so deferred-publish
+	// transitions can be exercised without a live Tor client.
+	listenStarter func(*session)
 
 	// restartMutex serialises restarts.
 	restartMutex sync.Mutex
@@ -267,6 +283,9 @@ func (bounceTor *Network) loadConfig(configDirectory string, key []byte) {
 	pubkey, privkey := bounceTor.hiddenServiceKey(key)
 	bounceTor.publicKey = pubkey
 	bounceTor.privateKey = privkey
+	if id, err := arti.OnionIDFromPublicKey(pubkey); err == nil {
+		bounceTor.address = id
+	}
 }
 
 // hiddenServiceKey loads the hidden service identity from the key directory, generating one on the first run.  Only
@@ -477,18 +496,23 @@ func (bounceTor *Network) Start(callbacks chat.NetworkCallbacks) {
 		bounceTor.startupFailed(err, "failed to start TOR")
 		return
 	}
+	listening := s.listenStarted
 	if !bounceTor.publishSession(s) {
 		return
 	}
 
 	// Only now report connectivity. NetworkOnline is what starts the accept
-	// loop, so announcing it any earlier hands out a service that does not yet
-	// exist to accept on.
+	// loop and outbound dials, so announcing it any earlier hands out a session
+	// that does not yet exist.
 	go bounceTor.watchOnlineStatus(s)
 
-	// Watch the session from the inside: Arti never reports that the network
-	// went away, so the canary finds out by connecting to our own address.
-	go bounceTor.runCanary(s)
+	// Watch the session from the inside once the hidden service is published:
+	// Arti never reports that the network went away, so the canary finds out by
+	// connecting to our own address. When the hidden service is deferred, the
+	// canary starts when PublishHiddenService runs.
+	if listening {
+		go bounceTor.runCanary(s)
+	}
 
 	// Start blocks for the lifetime of the network, as it did before, but
 	// returns on shutdown rather than leaving the goroutine parked forever.
@@ -562,6 +586,18 @@ func (bounceTor *Network) openSession() (*session, error) {
 	}
 	log.Info("connected to the Tor network")
 
+	s := &session{
+		client:         client,
+		accepted:       make(chan *torNetworkConnection, acceptQueueDepth),
+		stopping:       make(chan struct{}),
+		canaryAccepted: make(chan *torNetworkConnection, 1),
+	}
+
+	if bounceTor.hiddenServiceDeferred() {
+		log.Info("tor ready in outbound-only mode (hidden service deferred)")
+		return s, nil
+	}
+
 	// Create an onion service to listen on any port but show as 80.
 	//
 	// NoWait deliberately: the listener accepts as soon as it exists, and
@@ -572,37 +608,115 @@ func (bounceTor *Network) openSession() (*session, error) {
 	//
 	// The stored private key is reused, so a restart republishes at the same
 	// .onion address and peers reach us where they already expect to.
-	onion, err := client.Listen(ctx, arti.OnionConfig{
-		PrivateKey: bounceTor.privateKey,
-		Ports:      []int{80},
-		NoWait:     true,
-	})
+	onion, err := bounceTor.listenOn(ctx, client)
 	if err != nil {
 		client.Close()
 		return nil, err
 	}
-
-	s := &session{
-		client:         client,
-		onion:          onion,
-		accepted:       make(chan *torNetworkConnection, acceptQueueDepth),
-		stopping:       make(chan struct{}),
-		canaryAccepted: make(chan *torNetworkConnection, 1),
-	}
+	s.listenStarted = true
 
 	// Run handshakes off the accept path. The pump belongs to this session, so
 	// a restart replaces the listener and its queue together and Accept keeps
 	// telling shutdown, restart and real failure apart exactly as before.
-	go bounceTor.acceptPump(s)
+	go bounceTor.acceptPump(s, onion)
 
 	// Report reachability when it arrives, without holding startup for it.
-	go bounceTor.reportWhenReachable(s)
+	go bounceTor.reportWhenReachable(onion)
 
 	log.WithFields(log.Fields{
 		"id": onion.ID(),
 	}).Info("published hidden service")
 
 	return s, nil
+}
+
+func (bounceTor *Network) hiddenServiceDeferred() bool {
+	bounceTor.sessionMutex.RLock()
+	defer bounceTor.sessionMutex.RUnlock()
+	return bounceTor.DeferHiddenService
+}
+
+func (bounceTor *Network) listenOn(ctx context.Context, client *arti.Client) (*arti.OnionService, error) {
+	return client.Listen(ctx, arti.OnionConfig{
+		PrivateKey: bounceTor.privateKey,
+		Ports:      []int{80},
+		NoWait:     true,
+	})
+}
+
+// PublishHiddenService ends outbound-only mode and publishes the hidden service
+// (along with its accept pump, reachability watcher and liveness canary) on the
+// live Tor client without restarting Tor. Safe to call before Start, during
+// bootstrap, after bootstrap, or more than once.
+func (bounceTor *Network) PublishHiddenService() {
+	bounceTor.sessionMutex.Lock()
+	bounceTor.DeferHiddenService = false
+	s := bounceTor.session
+	startNow := s != nil && (s.client != nil || bounceTor.listenStarter != nil) && !s.listenStarted && !bounceTor.shuttingDown()
+	if startNow {
+		s.listenStarted = true
+	}
+	bounceTor.sessionMutex.Unlock()
+
+	if startNow {
+		go bounceTor.launchHiddenService(s)
+	}
+}
+
+func (bounceTor *Network) launchHiddenService(s *session) {
+	if bounceTor.listenStarter != nil {
+		bounceTor.listenStarter(s)
+		return
+	}
+	bounceTor.startHiddenService(s)
+}
+
+func (bounceTor *Network) startHiddenService(s *session) {
+	ctx, cancel := context.WithTimeout(context.Background(), bootstrapTimeout)
+	defer cancel()
+	go func() {
+		select {
+		case <-bounceTor.stopChannel():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	onion, err := bounceTor.listenOn(ctx, s.client)
+	if err != nil {
+		if bounceTor.shuttingDown() || bounceTor.superseded(s) {
+			s.closeChannels()
+			return
+		}
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Warn("failed to publish deferred hidden service, restarting tor")
+		bounceTor.sessionMutex.Lock()
+		if bounceTor.session == s {
+			s.listenStarted = false
+		}
+		bounceTor.sessionMutex.Unlock()
+		go bounceTor.Restart()
+		return
+	}
+
+	go bounceTor.acceptPump(s, onion)
+	go bounceTor.reportWhenReachable(onion)
+	go bounceTor.runCanary(s)
+
+	log.WithFields(log.Fields{
+		"id": onion.ID(),
+	}).Info("published hidden service")
+}
+
+// closeChannels wakes any Accept parked on a session that never started an acceptPump.
+func (s *session) closeChannels() {
+	if s.stopping != nil {
+		close(s.stopping)
+	}
+	if s.accepted != nil {
+		close(s.accepted)
+	}
 }
 
 // publishSession makes a session visible to Accept and Dial and releases anyone
@@ -625,6 +739,10 @@ func (bounceTor *Network) publishSession(s *session) bool {
 	bounceTor.session = s
 	bounceTor.descriptorPublished.Store(false)
 	bounceTor.lastInboundAccept.Store(0)
+	startLater := !bounceTor.DeferHiddenService && !s.listenStarted && (s.client != nil || bounceTor.listenStarter != nil)
+	if startLater {
+		s.listenStarted = true
+	}
 	gate := bounceTor.ready
 	if gate == nil {
 		gate = make(chan struct{})
@@ -635,6 +753,9 @@ func (bounceTor *Network) publishSession(s *session) bool {
 	// Closing releases every waiter at once, and works whether there are none
 	// or many - unlike a send, which would need exactly one receiver.
 	releaseGate(gate)
+	if startLater {
+		go bounceTor.launchHiddenService(s)
+	}
 	return true
 }
 
@@ -703,6 +824,7 @@ func (bounceTor *Network) Restart() error {
 	// dropped. Callers park on the new channel until this restart finishes.
 	bounceTor.sessionMutex.Lock()
 	old := bounceTor.session
+	hadListener := old != nil && old.listenStarted
 	previous := bounceTor.ready
 	bounceTor.session = nil
 	bounceTor.ready = make(chan struct{})
@@ -723,10 +845,15 @@ func (bounceTor *Network) Restart() error {
 		// Arti's runtime - which blocks until its tasks wind down, so the state
 		// directory lock is free by the time this returns. That is what lets us
 		// reopen the same DataDir immediately below.
-		if err := old.client.Close(); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("error closing the previous tor client")
+		if old.client != nil {
+			if err := old.client.Close(); err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Warn("error closing the previous tor client")
+			}
+		}
+		if !hadListener {
+			old.closeChannels()
 		}
 	}
 
@@ -755,15 +882,18 @@ func (bounceTor *Network) Restart() error {
 		return err
 	}
 
+	listening := s.listenStarted
 	if !bounceTor.publishSession(s) {
 		return errNetworkStopped
 	}
 	go bounceTor.watchOnlineStatus(s)
-	go bounceTor.runCanary(s)
+	if listening {
+		go bounceTor.runCanary(s)
+	}
 	bounceTor.setOnline(true)
 
 	log.WithFields(log.Fields{
-		"id": s.onion.ID(),
+		"id": bounceTor.Address(),
 	}).Info("tor restarted")
 	return nil
 }
@@ -791,16 +921,16 @@ func (bounceTor *Network) startupFailed(err error, message string) {
 //
 // Purely informational: startup does not wait for it, because it can lag the
 // descriptor going up by several minutes.
-func (bounceTor *Network) reportWhenReachable(s *session) {
+func (bounceTor *Network) reportWhenReachable(onion *arti.OnionService) {
 	started := time.Now()
-	if err := s.onion.WaitPublished(context.Background()); err != nil {
+	if err := onion.WaitPublished(context.Background()); err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Debug("stopped waiting for hidden service reachability")
 		return
 	}
 	log.WithFields(log.Fields{
-		"id":      s.onion.ID(),
+		"id":      onion.ID(),
 		"elapsed": time.Since(started).Round(time.Second).String(),
 	}).Info("hidden service is fully reachable")
 }
@@ -955,14 +1085,12 @@ func (bounceTor *Network) setOnline(online bool) {
 }
 
 func (bounceTor *Network) Address() string {
-	// If the network is online, get the ID from the service
-	// Peek rather than wait: this is called from log forwarding and from the
-	// UI, neither of which should block for a restart.
-	if s := bounceTor.peekSession(); s != nil {
-		return s.onion.ID()
+	if bounceTor.address != "" {
+		return bounceTor.address
 	}
 
-	// If the network is offline, derive the address from the key that was loaded
+	// Derive the address from the loaded key (also used by tests that construct a
+	// Network with publicKey directly instead of calling Load).
 	if bounceTor.publicKey == nil {
 		return ""
 	}
@@ -1040,8 +1168,8 @@ func (bounceTor *Network) acceptFrom(s *session) (net.Conn, error, bool) {
 // from Accept: the caller retries non-fatal errors with no backoff and treats a
 // nil connection as fatal, so surfacing peer-triggered failures would let any
 // peer spin that loop and flood the log.
-func (bounceTor *Network) acceptPump(s *session) {
-	bounceTor.runAcceptPump(s.onion, s.onion.ID(), s.accepted, s.canaryAccepted, s.stopping)
+func (bounceTor *Network) acceptPump(s *session, onion *arti.OnionService) {
+	bounceTor.runAcceptPump(onion, onion.ID(), s.accepted, s.canaryAccepted, s.stopping)
 }
 
 // The pause before retrying a failed Accept.
@@ -1371,7 +1499,7 @@ func (bounceTor *Network) Dial(address string) (net.Conn, error) {
 		return nil, err
 	}
 
-	return bounceTor.handshakeDialer(s.onion.ID(), address, conn)
+	return bounceTor.handshakeDialer(bounceTor.Address(), address, conn)
 }
 
 // handshakeDialer runs the dialer half of the handshake on a raw connection and
@@ -1536,7 +1664,7 @@ func (bounceTor *Network) Shutdown() {
 	if current == nil {
 		// Network never fully started and we're already closing the app
 		log.Warn("stopping tor before the hidden service was published")
-	} else {
+	} else if current.client != nil {
 		// Closing the client also closes the onion service's listener, so there
 		// is no separate teardown for it.
 		if err := current.client.Close(); err != nil {

@@ -6,7 +6,6 @@ import android.util.Log
 import chat.bounce.BounceApplication
 import chat.bounce.engine.EngineHolder
 import chat.bounce.engine.EngineLease
-import chat.bounce.goengine.Goengine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -17,14 +16,14 @@ import kotlinx.coroutines.withContext
  * Periodic background sync job for polling mode.
  *
  * Opens the Go engine without a password (through [EngineHolder], sharing the
- * same event pump and notification pipeline as the live app), waits for at
- * least one sync device to finish the bidirectional frame reference flow or
- * until [Goengine.DefaultBackgroundSyncTimeoutMs] elapses, and then releases
- * its lease.
+ * same event pump and notification pipeline as the live app) in outbound-only
+ * mode (hidden service and canary deferred), waits for at least one sync device
+ * to finish the bidirectional frame reference flow or until [POLL_TIMEOUT_MS]
+ * elapses, and then releases its lease.
  *
- * If the user opens the app mid-poll, [EngineHolder] interrupts `waitForSync`
- * and keeps the already-bootstrapped engine alive for the UI instead of
- * tearing it down.
+ * If the user opens the app mid-poll, [EngineHolder] interrupts `waitForSync`,
+ * publishes the hidden service on the live Tor client, and keeps the engine
+ * alive for the UI instead of tearing it down.
  */
 class SyncJobService : JobService() {
 
@@ -49,7 +48,7 @@ class SyncJobService : JobService() {
                 return@launch
             }
             try {
-                val client = EngineHolder.start(appContext)
+                val client = EngineHolder.start(appContext, backgroundOnly = true)
                 if (client == null) {
                     Log.i(TAG, "background poll skipped: install did not open (${EngineHolder.lockReason.value})")
                     return@launch
@@ -59,7 +58,7 @@ class SyncJobService : JobService() {
                     return@launch
                 }
                 val synced = runCatching {
-                    client.waitForSync(Goengine.DefaultBackgroundSyncTimeoutMs)
+                    client.waitForSync(POLL_TIMEOUT_MS)
                 }.onFailure { e ->
                     Log.w(TAG, "background poll wait failed", e)
                 }.getOrDefault(false)
@@ -87,5 +86,6 @@ class SyncJobService : JobService() {
 
     private companion object {
         const val TAG = "BounceSyncJob"
+        const val POLL_TIMEOUT_MS = 60_000L
     }
 }

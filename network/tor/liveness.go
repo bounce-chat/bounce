@@ -97,7 +97,7 @@ func (bounceTor *Network) dialSelf(s *session) (net.Conn, error) {
 		}
 	}()
 
-	address := s.onion.ID()
+	address := bounceTor.Address()
 	raw, err := s.client.DialContext(ctx, "tcp", address+".onion:80")
 	if err != nil {
 		return nil, err

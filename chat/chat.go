@@ -457,14 +457,16 @@ func (b *Bounce) Shutdown() {
 		resetActiveDevices()
 	}
 
-	// Delete our PID file
-	pidFile := b.platform.ConfigDirectory + "/.pid"
-	err := os.Remove(pidFile)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"path":  pidFile,
-			"error": err.Error(),
-		}).Error("error deleting pid file")
+	// Delete our PID file (mobile OSes manage single-instance lifecycle so no .pid file is created there)
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+		pidFile := b.platform.ConfigDirectory + "/.pid"
+		err := os.Remove(pidFile)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"path":  pidFile,
+				"error": err.Error(),
+			}).Error("error deleting pid file")
+		}
 	}
 
 	log.Info("stopped bounce")
@@ -543,14 +545,16 @@ func (b *Bounce) fatalShutdown() {
 		}
 	}
 
-	// Delete our PID file
-	pidFile := b.platform.ConfigDirectory + "/.pid"
-	err := os.Remove(pidFile)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"path":  pidFile,
-			"error": err.Error(),
-		}).Error("error deleting pid file")
+	// Delete our PID file (mobile OSes manage single-instance lifecycle so no .pid file is created there)
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+		pidFile := b.platform.ConfigDirectory + "/.pid"
+		err := os.Remove(pidFile)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"path":  pidFile,
+				"error": err.Error(),
+			}).Error("error deleting pid file")
+		}
 	}
 }
 
@@ -710,6 +714,9 @@ func (b *Bounce) ensureOnlyOneInstance() {
 // releaseInstance gives the instance lock back when an engine could not be opened.  An engine that did open gives it
 // back in Shutdown.
 func (b *Bounce) releaseInstance() {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		return
+	}
 	pidFile := b.platform.ConfigDirectory + "/.pid"
 	err := os.Remove(pidFile)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

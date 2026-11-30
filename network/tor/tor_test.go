@@ -792,3 +792,130 @@ func TestAcceptPumpEvictsSilentPeersSoHonestDialerCompletes(t *testing.T) {
 	fake.stop()
 	done.Wait()
 }
+
+func TestDeferredHiddenServicePublishesOnceOnDemand(t *testing.T) {
+	// Case 1: PublishHiddenService called after a deferred session is published.
+	n, _ := newTestIdentity(t)
+	n.DeferHiddenService = true
+	started := make(chan *session, 2)
+	var count atomic.Int32
+	n.listenStarter = func(s *session) {
+		count.Add(1)
+		started <- s
+	}
+
+	s1 := &session{
+		accepted: make(chan *torNetworkConnection, 1),
+		stopping: make(chan struct{}),
+	}
+	if !n.publishSession(s1) {
+		t.Fatal("deferred session was refused")
+	}
+	select {
+	case <-started:
+		t.Fatal("hidden service published while DeferHiddenService was still true")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	n.PublishHiddenService()
+	n.PublishHiddenService() // idempotent
+	select {
+	case got := <-started:
+		if got != s1 {
+			t.Fatal("hidden service published on unexpected session")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("PublishHiddenService did not start the hidden service on the live session")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := count.Load(); got != 1 {
+		t.Fatalf("hidden service started %d times, want 1", got)
+	}
+
+	// Case 2: PublishHiddenService called mid-bootstrap (before publishSession).
+	n2, _ := newTestIdentity(t)
+	n2.DeferHiddenService = true
+	started2 := make(chan *session, 2)
+	n2.listenStarter = func(s *session) {
+		started2 <- s
+	}
+	n2.PublishHiddenService()
+	if n2.hiddenServiceDeferred() {
+		t.Fatal("DeferHiddenService remained true after PublishHiddenService")
+	}
+	s2 := &session{
+		accepted: make(chan *torNetworkConnection, 1),
+		stopping: make(chan struct{}),
+	}
+	if !n2.publishSession(s2) {
+		t.Fatal("session was refused after PublishHiddenService")
+	}
+	select {
+	case got := <-started2:
+		if got != s2 {
+			t.Fatal("hidden service published on unexpected session")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("publishSession did not launch hidden service after earlier PublishHiddenService")
+	}
+
+	// Case 3: PublishHiddenService after Shutdown does not start anything.
+	n3, _ := newTestIdentity(t)
+	n3.DeferHiddenService = true
+	started3 := make(chan *session, 1)
+	n3.listenStarter = func(s *session) {
+		started3 <- s
+	}
+	s3 := &session{
+		accepted: make(chan *torNetworkConnection, 1),
+		stopping: make(chan struct{}),
+	}
+	if !n3.publishSession(s3) {
+		t.Fatal("deferred session was refused before shutdown")
+	}
+	n3.Shutdown()
+	n3.PublishHiddenService()
+	select {
+	case <-started3:
+		t.Fatal("hidden service started after Shutdown")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestDeferredSessionUnblocksAcceptOnShutdown(t *testing.T) {
+	n, _ := newTestIdentity(t)
+	n.DeferHiddenService = true
+	s := &session{
+		accepted: make(chan *torNetworkConnection, 1),
+		stopping: make(chan struct{}),
+	}
+	if !n.publishSession(s) {
+		t.Fatal("deferred session was refused")
+	}
+
+	type acceptResult struct {
+		err   error
+		fatal bool
+	}
+	done := make(chan acceptResult, 1)
+	go func() {
+		_, err, fatal := n.acceptFrom(s)
+		done <- acceptResult{err: err, fatal: fatal}
+	}()
+
+	select {
+	case res := <-done:
+		t.Fatalf("Accept returned early while deferred: err=%v fatal=%v", res.err, res.fatal)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	n.Shutdown()
+	select {
+	case res := <-done:
+		if !errors.Is(res.err, errNetworkStopped) || !res.fatal {
+			t.Fatalf("Accept after Shutdown returned err=%v fatal=%v, want errNetworkStopped/true", res.err, res.fatal)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Accept stayed blocked after Shutdown on deferred session")
+	}
+}

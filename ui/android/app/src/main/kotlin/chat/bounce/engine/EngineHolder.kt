@@ -114,6 +114,9 @@ object EngineHolder {
         }
         if (lease != EngineLease.POLL) {
             cancelWaitForSync()
+            if (lease == EngineLease.FOREGROUND || lease == EngineLease.SERVICE) {
+                engine?.publishHiddenService()
+            }
         }
     }
 
@@ -229,8 +232,17 @@ object EngineHolder {
      * and starts the network stack. Suspends on Dispatchers.IO; never call
      * from the main thread without it.
      */
-    suspend fun start(context: Context, password: String = ""): EngineClient? = startMutex.withLock {
-        client?.let { return@withLock it }
+    suspend fun start(
+        context: Context,
+        password: String = "",
+        backgroundOnly: Boolean = false,
+    ): EngineClient? = startMutex.withLock {
+        client?.let {
+            if (!backgroundOnly) {
+                engine?.publishHiddenService()
+            }
+            return@withLock it
+        }
         // Avoid a redundant passwordless retry when two startup callers race
         // on a password-protected install and the first already set lockReason.
         if (password.isEmpty() && notOpenBecause.value == Goengine.ErrorPasswordRequired) {
@@ -238,6 +250,7 @@ object EngineHolder {
         }
         notOpenBecause.value = null
 
+        val deferHiddenService = backgroundOnly && !hasNonPollLease()
         val appContext = context.applicationContext
         val opened = withContext(Dispatchers.IO) {
             // Seq needs the app context before any bound call.
@@ -256,6 +269,7 @@ object EngineHolder {
                     ContentFileStore(appContext),
                     newBridge,
                     newBridge,
+                    deferHiddenService,
                 )
             } catch (e: Exception) {
                 // The message is a code or an engine error, never anything the
@@ -294,6 +308,12 @@ object EngineHolder {
         notifier = newNotifier
         pumpJob = newPump
         openClient.value = newClient
+
+        // If the UI or foreground service acquired a lease while start() was
+        // still opening Tor in outbound-only mode, publish the hidden service now.
+        if (deferHiddenService && hasNonPollLease()) {
+            newEngine.publishHiddenService()
+        }
 
         // A password-protected install cannot unlock in the background, so if
         // polling was somehow still enabled when the user unlocked with a
