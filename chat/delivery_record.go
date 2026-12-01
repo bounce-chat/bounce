@@ -64,19 +64,27 @@ func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer string) b
 }
 
 func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
-	query := b.database.Where("frame_type = ?", frameType)
-	if frameIDs != nil {
+	var records []deliveryRecord
+	if frameIDs == nil {
+		if err := b.database.Where("frame_type = ?", frameType).Find(&records).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error looking up delivery records")
+		}
+	} else {
 		if len(frameIDs) == 0 {
 			return map[ID][]ID{}
 		}
-		query = query.Where("frame_id IN (?)", frameIDs)
-	}
-	var records []deliveryRecord
-	err := query.Find(&records).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up delivery records")
+		const batchSize = 500
+		for start := 0; start < len(frameIDs); start += batchSize {
+			var batch []deliveryRecord
+			if err := b.database.Where("frame_type = ? AND frame_id IN ?", frameType, frameIDs[start:min(start+batchSize, len(frameIDs))]).Find(&batch).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error looking up delivery records")
+			}
+			records = append(records, batch...)
+		}
 	}
 
 	owners := map[string]ID{}

@@ -125,6 +125,9 @@ func (b *Bounce) handleEncryptedChunkOffer(peer string, payload []byte, _ bool) 
 		}).Warn("ignoring encrypted chunk offer not signed by its location")
 		return nil, false
 	}
+	if locationOwner := b.encryptedDeviceOwner(eco.Location); locationOwner == NilID || blockedUser(locationOwner) {
+		return nil, false
+	}
 
 	// An offer that is returned is acked by whoever called this handler, who also records that the peer holds it, so
 	// it is not acked here as well
@@ -340,6 +343,14 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 		return nil, false
 	}
 
+	ownerID := b.encryptedDeviceOwner(peer)
+	if ownerID == NilID || blockedUser(ownerID) {
+		log.WithFields(log.Fields{
+			"address": peer,
+		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
+		return nil, false
+	}
+
 	var esro encryptedStorageReferenceOffer
 	err := unmarshalMsgpack(payload, &esro)
 	if err != nil {
@@ -363,15 +374,6 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 				"error": err.Error(),
 			}).Fatal("database error looking up encrypted chunk offer")
 		}
-	}
-
-	// Find any chunks that the owner of the ED should have, and ask the ED to request them from us if it doesn't have them
-	ownerID := b.encryptedDeviceOwner(peer)
-	if ownerID == NilID || blockedUser(ownerID) {
-		log.WithFields(log.Fields{
-			"address": peer,
-		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
-		return nil, false
 	}
 
 	// Find all files that this user can have access to

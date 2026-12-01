@@ -966,9 +966,11 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 
 	// Called in a goroutine since the UI can't be called back from main
 	go func() {
+		updateDMMutex.Lock()
 		// Save and display the update the UI
 		err := b.saveAndDisplayUpdateDM(ud)
 		if err != nil {
+			updateDMMutex.Unlock()
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Error("error applying update DM")
@@ -977,6 +979,7 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 
 		// Update the database
 		b.updateDMState(xor(ud.Target, b.currentUserID()))
+		updateDMMutex.Unlock()
 
 		// Broadcast
 		b.broadcast(ud)

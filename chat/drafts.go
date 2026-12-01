@@ -128,7 +128,7 @@ func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadca
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 && signerDevice.RevokedAt < d.Timestamp {
+	if signerDevice.RevokedAt != 0 {
 		log.WithFields(log.Fields{
 			"id":     d.ID,
 			"signer": d.Signer,

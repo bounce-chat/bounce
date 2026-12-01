@@ -43,12 +43,15 @@ func (s *dpapiStore) Get() ([]byte, error) {
 	}
 
 	// A file this Windows user cannot unprotect was written by another user or on another machine, which is what a
-	// copied data folder or a reinstalled Windows looks like.  Trying again will not change that, so it is reported
-	// as no entry rather than as a keystore that could not be reached.
+	// copied data folder or a reinstalled Windows looks like.  Only map permanent unprotect errors to
+	// ErrSecretNotFound so transient DPAPI failures still report ErrKeystoreUnavailable.
 	var secret windows.DataBlob
 	err = windows.CryptUnprotectData(dataBlob(protected), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &secret)
 	if err != nil {
-		return nil, chat.ErrSecretNotFound
+		if errors.Is(err, windows.ERROR_INVALID_DATA) || errors.Is(err, windows.Errno(windows.NTE_BAD_KEY_STATE)) || errors.Is(err, windows.Errno(windows.NTE_BAD_DATA)) {
+			return nil, chat.ErrSecretNotFound
+		}
+		return nil, err
 	}
 	return takeDataBlob(secret), nil
 }

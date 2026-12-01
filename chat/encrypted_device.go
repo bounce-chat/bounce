@@ -10,7 +10,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
-	stdlog "log"
 	"os"
 	"slices"
 	"sync"
@@ -221,10 +220,11 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 
 	// Define a logger for gorm that uses logrus
 	gormLogger := logger.New(
-		stdlog.New(os.Stdout, "\r\n", stdlog.LstdFlags),
+		gormLogWriter{},
 		logger.Config{
 			LogLevel:                  logger.Error,
 			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
 		},
 	)
 
@@ -241,7 +241,7 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 			"error": err.Error(),
 		}).Fatal("error opening database")
 	}
-	restrictDatabaseFiles(databaseFile)
+	restrictDatabaseFiles(databasePath)
 	b.requireEncryptedDatabase()
 
 	// Set max connections to 1 to avoid locks
@@ -1591,6 +1591,11 @@ func (mkhr *managementKeyHashResponse) getType() uint16 {
 }
 
 func (b *Bounce) handleManagementKeyHashResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
+	var esd encryptedSyncDevice
+	if err := b.database.Select("id").First(&esd, "address = ?", peer).Error; err != nil {
+		return nil, false
+	}
+
 	var mkhr managementKeyHashResponse
 	err := unmarshalMsgpack(payload, &mkhr)
 	if err != nil {

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"crypto/ed25519"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -70,6 +71,14 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			"error": err.Error(),
 		}).Error("error unmarshalling sync device request accepted")
 		b.ui.SyncDeviceProfileRefused("its answer could not be read")
+		return nil, false
+	}
+
+	if len(sdra.PrivateECDSAKey) != ed25519.PrivateKeySize || len(sdra.PublicECDSAKey) != ed25519.PublicKeySize || len(sdra.PrivateECDHKey) != 32 || len(sdra.PublicECDHKey) != 32 {
+		log.WithFields(log.Fields{
+			"peer": peer,
+		}).Error("sdra contains invalid key sizes")
+		b.ui.SyncDeviceProfileRefused("its keys are not valid")
 		return nil, false
 	}
 

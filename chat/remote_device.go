@@ -380,13 +380,22 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	var lastSeenRecorded time.Time
 
 	for {
-		allowLargeFrames := deviceIsKnown || deviceIsAnotherUsersEncryptedDevice
+		maxPayload := uint32(maximumPayloadFromUnknownDevice)
 		if b.encrypted {
-			peerUserKeyMutex.Lock()
-			_, allowLargeFrames = peerUserKeys[peer]
-			peerUserKeyMutex.Unlock()
+			if b.peerIsOwner(peer) {
+				maxPayload = uint32(maximumPayloadFromKnownDevice)
+			} else {
+				peerUserKeyMutex.Lock()
+				_, verified := peerUserKeys[peer]
+				peerUserKeyMutex.Unlock()
+				if verified {
+					maxPayload = uint32(maximumPayloadFromNonOwnerOnEncryptedDevice)
+				}
+			}
+		} else if deviceIsKnown || deviceIsAnotherUsersEncryptedDevice {
+			maxPayload = uint32(maximumPayloadFromKnownDevice)
 		}
-		frameType, data, err := readFrame(s.underlying, allowLargeFrames)
+		frameType, data, err := readFrameWithLimit(s.underlying, maxPayload)
 		if err != nil {
 			s.close()
 			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {

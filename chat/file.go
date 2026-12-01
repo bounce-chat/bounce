@@ -15,7 +15,6 @@ import (
 	"io"
 	"io/ioutil"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -306,7 +305,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 && signerDevice.RevokedAt < f.Timestamp {
+	if signerDevice.RevokedAt != 0 {
 		log.WithFields(log.Fields{
 			"id":     f.ID,
 			"signer": f.Signer,
@@ -523,7 +522,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 
 	// Create the chunks
 	for i, chunkHash := range chunkList {
-		if allowed, _ := regexp.MatchString("^[a-f0-9]{64}$", chunkHash); !allowed {
+		if !isLowerHex64(chunkHash) {
 			log.WithFields(log.Fields{
 				"hash": chunkHash,
 			}).Error("ignoring file that contains chunk with invalid hash")
@@ -995,7 +994,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 		}).Warn("ignoring chunk offer that could not be signature validated")
 		return nil, false
 	}
-	if signerDevice, known := b.getDeviceFromAddress(sc.Signer); known && signerDevice.RevokedAt != 0 && signerDevice.RevokedAt < co.Timestamp {
+	if signerDevice, known := b.getDeviceFromAddress(sc.Signer); known && signerDevice.RevokedAt != 0 {
 		log.WithFields(log.Fields{
 			"id":     co.ID,
 			"signer": sc.Signer,
@@ -1260,17 +1259,36 @@ func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (
 		encryptedDeviceCacheMutex.Unlock()
 
 		if encryptedPeer {
-			var c chunk
-			err := b.database.Where("encrypted_hash = ?", cr.Hash).Take(&c).Error
-			if err != nil {
+			if blockedUser(encryptedUserID) {
+				return nil, false
+			}
+			var candidates []chunk
+			if err := b.database.Where("encrypted_hash = ? AND downloaded = ?", cr.Hash, true).Find(&candidates).Error; err != nil || len(candidates) == 0 {
 				log.WithFields(log.Fields{
 					"encrypted_hash": cr.Hash,
 				}).Warn("could not find chunk by encrypted hash")
 				b.sendDirect(peer, &chunkUnavailable{Hash: cr.Hash})
 				return nil, false
 			}
-
-			if !b.encryptedPeerCanHaveChunk(encryptedUserID, cr.Hash) {
+			allowedFiles := b.getFilesUserCanHaveViaEncryptedDevice(encryptedUserID)
+			allowed := make(map[ID]bool, len(allowedFiles))
+			for _, fID := range allowedFiles {
+				allowed[fID] = true
+			}
+			var c chunk
+			var f file
+			found := false
+			for _, candidate := range candidates {
+				if !allowed[candidate.FileID] {
+					continue
+				}
+				if err := b.database.Take(&f, "id = ?", candidate.FileID).Error; err == nil {
+					c = candidate
+					found = true
+					break
+				}
+			}
+			if !found {
 				log.WithFields(log.Fields{
 					"peer": peer,
 					"hash": cr.Hash,
@@ -1278,23 +1296,13 @@ func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (
 				return nil, false
 			}
 
-			plaintextData, err := b.getChunkData(c.Hash)
+			plaintextData, err := b.readChunkFromFile(f, c)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 					"hash":  c.Hash,
 					"peer":  peer,
 				}).Warn("error getting requested chunk")
-				b.sendDirect(peer, &chunkUnavailable{Hash: cr.Hash})
-				return nil, false
-			}
-
-			var f file
-			err = b.database.Take(&f, "id = ?", c.FileID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"file_id": c.FileID,
-				}).Warn("unable to find file for chunk")
 				b.sendDirect(peer, &chunkUnavailable{Hash: cr.Hash})
 				return nil, false
 			}
@@ -1499,37 +1507,17 @@ func (b *Bounce) getChunkData(hash string) ([]byte, error) {
 	return []byte{}, errChunkDataNotFound
 }
 
-func (b *Bounce) encryptedPeerCanHaveChunk(userID ID, hash string) bool {
-	var chunks []chunk
-	err := b.database.Select("file_id").Where("encrypted_hash = ?", hash).Find(&chunks).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
-
-	if len(chunks) == 0 {
-		log.WithFields(log.Fields{
-			"user_id": userID,
-			"hash":    hash,
-		}).Warn("no chunks found by encrypted hash when checking if encrypted device can have chunk")
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
 		return false
 	}
-
-	allowedFiles := b.getFilesUserCanHaveViaEncryptedDevice(userID)
-	allowed := map[ID]bool{}
-	for _, fID := range allowedFiles {
-		allowed[fID] = true
-	}
-
-	for _, c := range chunks {
-		_, ok := allowed[c.FileID]
-		if ok {
-			return true
+	for i := 0; i < 64; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
 		}
 	}
-
-	return false
+	return true
 }
 
 type chunk struct {
@@ -2370,6 +2358,7 @@ func (b *Bounce) DownloadFileToDisk(fileID ID, destination string) {
 
 		destinationHandler, err := b.createEmptyFile(destination)
 		if err != nil {
+			sourceHandler.Close()
 			log.WithFields(log.Fields{
 				"path":  destination,
 				"error": err.Error(),

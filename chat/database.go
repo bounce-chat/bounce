@@ -15,8 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
-	stdlog "log"
-
 	log "github.com/sirupsen/logrus"
 )
 
@@ -78,11 +76,12 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		databaseLogLevel = logger.Warn
 	}
 	gormLogger := logger.New(
-		stdlog.New(os.Stdout, "\r\n", stdlog.LstdFlags),
+		gormLogWriter{},
 		logger.Config{
 			LogLevel:                  databaseLogLevel,
 			SlowThreshold:             200 * time.Millisecond,
 			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
 		},
 	)
 
@@ -100,7 +99,7 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 			"error": err.Error(),
 		}).Fatal("error opening database")
 	}
-	restrictDatabaseFiles(databaseFile)
+	restrictDatabaseFiles(databasePath)
 	b.requireEncryptedDatabase()
 
 	// A hook on a model is handed the database and nothing else, so what a hook needs of the engine travels with it

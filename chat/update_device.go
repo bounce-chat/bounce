@@ -506,6 +506,28 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 		}
 	}
 
+	// Delete any confirmations signed by this device after it was revoked and reload their groups
+	var unauthorizedConfirmations []confirmation
+	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedConfirmations).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error looking up unauthorized confirmations")
+	}
+	for _, c := range unauthorizedConfirmations {
+		if c.Destination != NilID {
+			if existingSince, ok := groupsToUpdate[c.Destination]; !ok || revokedAt < existingSince {
+				groupsToUpdate[c.Destination] = revokedAt
+			}
+		}
+		if err := b.database.Delete(&c).Error; err != nil {
+			log.WithFields(log.Fields{
+				"id":    c.ID,
+				"error": err.Error(),
+			}).Fatal("error deleting unauthorized confirmation")
+		}
+	}
+
 	// Find any update users signed by this device after it was revoked, then reset the user state after unlocking
 	var unauthorizedUpdateUsers []updateUser
 	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedUpdateUsers).Error
@@ -683,7 +705,25 @@ func (b *Bounce) RevokeDevice(deviceID ID) error {
 		return err
 	}
 
-	return b.rollKeys()
+	if err := b.rollKeys(); err != nil {
+		return err
+	}
+
+	// Rotate keys for every group we belong to so the revoked device cannot keep reading future group traffic via
+	// encrypted devices under the old chain.
+	var groupIDs []ID
+	if err := b.database.Table("group_users").Where("user_id = ?", b.currentUserID()).Pluck("group_id", &groupIDs).Error; err == nil {
+		for _, groupID := range groupIDs {
+			if rotErr := b.rotateGroupKey(groupID); rotErr != nil {
+				log.WithFields(log.Fields{
+					"group_id": groupID,
+					"error":    rotErr.Error(),
+				}).Warn("error rotating group key after device revocation")
+			}
+		}
+	}
+
+	return nil
 }
 
 func (b *Bounce) createAndShareDeviceECDHKey() {

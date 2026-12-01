@@ -160,6 +160,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 
 type consensusWriteFollowUp struct {
 	carriedUsers     []user
+	newUserIDs       []ID
 	groupCreated     bool
 	referenceGroup   bool
 	retryRefusedRefs bool
@@ -211,6 +212,11 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	for _, u := range followUp.carriedUsers {
 		b.applyCarriedDeviceRevocations("", u)
 		b.applyCarriedUserUpdates("", u)
+	}
+	for _, id := range followUp.newUserIDs {
+		updateDMMutex.Lock()
+		b.updateDMState(id)
+		updateDMMutex.Unlock()
 	}
 	for _, u := range followUp.carriedUsers {
 		b.UserConnectionDesired(u.ID)
@@ -1277,15 +1283,19 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			}
 			b.informUIOfUpdateGroup(ug)
 		}
+	})
 
-		for id, created := range newUsers {
-			if created {
-				// For users that were just created, start the process of
-				// figuring out a shared DM retention setting
+	for id, created := range newUsers {
+		if created {
+			if followUp != nil {
+				followUp.newUserIDs = append(followUp.newUserIDs, id)
+			} else {
+				updateDMMutex.Lock()
 				b.updateDMState(id)
+				updateDMMutex.Unlock()
 			}
 		}
-	})
+	}
 
 	if followUp != nil {
 		followUp.referenceGroup = true

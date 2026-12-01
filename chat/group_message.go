@@ -263,6 +263,11 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
+	// Ignore messages for groups we have not joined (such as unaccepted invites)
+	if !gs.isMember(b.currentUserID()) {
+		return nil, false
+	}
+
 	// Make sure the author is in the group
 	if !gs.isMember(gm.Author) {
 		log.WithFields(log.Fields{

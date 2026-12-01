@@ -228,7 +228,11 @@ func wrapGroupKeyMaterial(plaintext []byte, domain string, contextID ID, recipie
 		}
 		shared, err := ephemeral.ECDH(recipientKey)
 		if err != nil {
-			return nil, nil, err
+			log.WithFields(log.Fields{
+				"user_id": recipient.ID,
+				"error":   err.Error(),
+			}).Warn("cannot wrap group key material for user with low-order ECDH key")
+			continue
 		}
 		kek, err := hkdf.Key(sha256.New, shared, nil, groupKeyWrapInfo, groupKeySize)
 		if err != nil {
