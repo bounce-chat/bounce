@@ -94,6 +94,9 @@ func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (br
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
+	if owner := b.encryptedDeviceOwner(peer); owner == NilID || blockedUser(owner) {
+		return nil, false
+	}
 
 	var ecu encryptedCatchUp
 	err := unmarshalMsgpack(payload, &ecu)
@@ -130,6 +133,9 @@ func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (br
 
 func (b *Bounce) handleEncryptedReceive(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
+		return nil, false
+	}
+	if owner := b.encryptedDeviceOwner(peer); owner == NilID || blockedUser(owner) {
 		return nil, false
 	}
 

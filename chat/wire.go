@@ -23,17 +23,23 @@ var typeSize = 2
 var maxPayloadSize = 256 * 1024 * 1024
 
 var maximumPayloadFromKnownDevice = maxPayloadSize
+var maximumPayloadFromNonOwnerOnEncryptedDevice = 16 * 1024 * 1024
 var maximumPayloadFromUnknownDevice = 1024 * 1024
 
 // Small update and control frames never need the 256 MiB transport cap reserved for files and catch-ups.
 const maximumSmallControlFramePayload = 64 * 1024
 const maximumDraftFramePayload = 128 * 1024
+const maximumMessageFramePayload = 2 * 1024 * 1024
+const maximumFileFramePayload = 72 * 1024 * 1024
 const maximumAddUserFramePayload = 1024 * 1024
 const maximumUpdateGroupFramePayload = maximumUserRecordBytes + 64*1024
 const maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
 
 var maximumPayloadByFrameType = map[uint16]uint32{
 	typeKeepAlive:                               maximumSmallControlFramePayload,
+	typeDirectMessage:                           maximumMessageFramePayload,
+	typeGroupMessage:                            maximumMessageFramePayload,
+	typeFile:                                    maximumFileFramePayload,
 	typeSyncDeviceRequest:                       maximumSmallControlFramePayload,
 	typeSyncDeviceRequestRejected:               maximumSmallControlFramePayload,
 	typeSyncDeviceRequestAccepted:               maximumUpdateGroupFramePayload,
@@ -78,6 +84,14 @@ var errFrameTypePayloadTooLarge = errors.New("frame payload declared size larger
 
 // Read a Bounce frame from the socket.  This will return the type of frame, the frame bytes, and any error
 func readFrame(conn net.Conn, deviceIsKnown bool) (uint16, []byte, error) {
+	maxPayload := uint32(maximumPayloadFromUnknownDevice)
+	if deviceIsKnown {
+		maxPayload = uint32(maximumPayloadFromKnownDevice)
+	}
+	return readFrameWithLimit(conn, maxPayload)
+}
+
+func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error) {
 	header := make([]byte, headerSize)
 	_, err := io.ReadFull(conn, header)
 	if err != nil {
@@ -109,24 +123,17 @@ func readFrame(conn net.Conn, deviceIsKnown bool) (uint16, []byte, error) {
 		return 0, []byte{}, errFrameTypePayloadTooLarge
 	}
 
-	if deviceIsKnown {
-		if int(payloadSize) > maximumPayloadFromKnownDevice {
-			log.WithFields(log.Fields{
-				"peer": conn.RemoteAddr().String(),
-				"size": payloadSize,
-			}).Warn(errKnownDeviceFrameTooLarge.Error())
-			conn.Close()
-			return 0, []byte{}, errKnownDeviceFrameTooLarge
+	if payloadSize > maxPayload {
+		errTooLarge := errKnownDeviceFrameTooLarge
+		if maxPayload <= uint32(maximumPayloadFromUnknownDevice) {
+			errTooLarge = errUnknownDeviceFrameTooLarge
 		}
-	} else {
-		if int(payloadSize) > maximumPayloadFromUnknownDevice {
-			log.WithFields(log.Fields{
-				"peer": conn.RemoteAddr().String(),
-				"size": payloadSize,
-			}).Warn(errUnknownDeviceFrameTooLarge.Error())
-			conn.Close()
-			return 0, []byte{}, errUnknownDeviceFrameTooLarge
-		}
+		log.WithFields(log.Fields{
+			"peer": conn.RemoteAddr().String(),
+			"size": payloadSize,
+		}).Warn(errTooLarge.Error())
+		conn.Close()
+		return 0, []byte{}, errTooLarge
 	}
 
 	// Read exactly payloadSize bytes.  The buffer grows with the bytes received rather than being sized to the
@@ -166,8 +173,8 @@ func writeFrame(conn net.Conn, frameType uint16, payload []byte) error {
 
 	bytesToWrite := headerSize + length
 	bytesWritten := 0
+	conn.SetWriteDeadline(writeDeadline(bytesToWrite))
 	for bytesWritten < bytesToWrite {
-		conn.SetWriteDeadline(writeDeadline(bytesToWrite))
 		n, err := conn.Write(frame[bytesWritten:])
 		if err != nil {
 			return err
@@ -185,6 +192,7 @@ func writeDeadline(size int) time.Time {
 const (
 	maximumMsgpackDepth             = 32
 	maximumMsgpackContainerElements = 200000
+	maximumMsgpackTotalElements     = 600000
 )
 
 var (
@@ -214,6 +222,7 @@ func validateMsgpack(data []byte) error {
 	stack[0] = 1
 	depth := 1
 	pending := uint64(1)
+	totalElements := uint64(1)
 	pos := 0
 	total := len(data)
 
@@ -373,9 +382,13 @@ func validateMsgpack(data []byte) error {
 			if depth >= maximumMsgpackDepth {
 				return errMsgpackTooDeep
 			}
+			if childItems > maximumMsgpackTotalElements || totalElements > maximumMsgpackTotalElements-childItems {
+				return errMsgpackTooManyElements
+			}
 			if childItems > remaining || pending > remaining-childItems {
 				return errMsgpackTruncated
 			}
+			totalElements += childItems
 			if childItems > 0 {
 				stack[depth] = childItems
 				depth++

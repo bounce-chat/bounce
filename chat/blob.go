@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -46,7 +48,35 @@ type FileReader interface {
 // isBlobPath is whether a file's location is inside the blobs directory, which is what makes it the engine's own and
 // what makes it encrypted
 func (p Platform) isBlobPath(path string) bool {
-	return strings.HasPrefix(path, p.ConfigDirectory+"/blobs/")
+	if path == "" || p.ConfigDirectory == "" {
+		return false
+	}
+	if runtime.GOOS == "android" && strings.HasPrefix(path, "content://") {
+		return false
+	}
+	blobsDir, err := filepath.Abs(filepath.Clean(filepath.Join(p.ConfigDirectory, "blobs")))
+	if err != nil {
+		return false
+	}
+	candidate, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(blobsDir); err == nil {
+		blobsDir = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		candidate = resolved
+	}
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		blobsDir = strings.ToLower(blobsDir)
+		candidate = strings.ToLower(candidate)
+	}
+	rel, err := filepath.Rel(blobsDir, candidate)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func newLocalKey() []byte {

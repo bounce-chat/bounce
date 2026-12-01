@@ -32,10 +32,31 @@ var logfile = &timberjack.Logger{
 }
 
 var sensitiveLogFields = map[string]bool{
-	"name":  true,
-	"text":  true,
-	"alias": true,
-	"notes": true,
+	"name":             true,
+	"text":             true,
+	"alias":            true,
+	"notes":            true,
+	"path":             true,
+	"source":           true,
+	"destination_path": true,
+	"file":             true,
+}
+
+type sanitizingFormatter struct {
+	inner log.Formatter
+}
+
+func (f *sanitizingFormatter) Format(e *log.Entry) ([]byte, error) {
+	if !unsanitizedLogs {
+		e = sanitizeLogEntry(e)
+	}
+	return f.inner.Format(e)
+}
+
+type gormLogWriter struct{}
+
+func (gormLogWriter) Printf(format string, v ...interface{}) {
+	log.Warn(fmt.Sprintf(format, v...))
 }
 
 var pseudonymKey = func() []byte {
@@ -116,6 +137,7 @@ var logHooksInstalled sync.Once
 func installLogHooks(configDirectory string) {
 	logHooksInstalled.Do(func() {
 		logfile.Filename = configDirectory + "/bounce-log.txt"
+		log.SetFormatter(&sanitizingFormatter{inner: log.StandardLogger().Formatter})
 		log.AddHook(&shutdownFatalHook{})
 		log.AddHook(&filehook{})
 	})

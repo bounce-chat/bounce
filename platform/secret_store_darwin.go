@@ -36,7 +36,10 @@ func (s *keychainStore) Get() ([]byte, error) {
 
 // Store adds the item, and updates it in place when one exists already, which the keychain reports as a duplicate
 func (s *keychainStore) Store(secret []byte) error {
-	err := keychain.AddItem(keychain.NewGenericPassword(keystoreService, s.account, keystoreService, secret, ""))
+	item := keychain.NewGenericPassword(keystoreService, s.account, keystoreService, secret, "")
+	item.SetAccessible(keychain.AccessibleWhenUnlockedThisDeviceOnly)
+	item.SetSynchronizable(keychain.SynchronizableNo)
+	err := keychain.AddItem(item)
 	if !errors.Is(err, keychain.ErrorDuplicateItem) {
 		return err
 	}
@@ -47,5 +50,7 @@ func (s *keychainStore) Store(secret []byte) error {
 	existing.SetAccount(s.account)
 	replacement := keychain.NewItem()
 	replacement.SetData(secret)
+	replacement.SetAccessible(keychain.AccessibleWhenUnlockedThisDeviceOnly)
+	replacement.SetSynchronizable(keychain.SynchronizableNo)
 	return keychain.UpdateItem(existing, replacement)
 }

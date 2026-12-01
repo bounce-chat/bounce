@@ -168,7 +168,20 @@ func Recover(platform Platform, recoveryCode string, newPassword string) error {
 		return err
 	}
 
-	err = kf.wrapWith(newKeystoreSecret(platform.Secrets), newPassword)
+	var keystoreSecret []byte
+	if platform.Secrets != nil {
+		existing, getErr := platform.Secrets.Get()
+		if getErr == nil && len(existing) > 0 {
+			keystoreSecret = existing
+		} else {
+			keystoreSecret = newKeystoreSecret(platform.Secrets)
+		}
+		if len(keystoreSecret) == 0 && newPassword == "" {
+			return ErrKeystoreUnavailable
+		}
+	}
+
+	err = kf.wrapWith(keystoreSecret, newPassword)
 	if err != nil {
 		return err
 	}

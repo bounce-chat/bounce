@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"maps"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -722,6 +723,10 @@ func applyUpdateGroupInviteUserToState(gs groupState, ug updateGroup, myID ID) (
 	addrs := []string{}
 	for _, dev := range u.Devices {
 		addrs = append(addrs, dev.Address)
+	}
+	gs.devices = maps.Clone(gs.devices)
+	if gs.devices == nil {
+		gs.devices = make(map[ID][]string)
 	}
 	gs.devices[u.ID] = addrs
 

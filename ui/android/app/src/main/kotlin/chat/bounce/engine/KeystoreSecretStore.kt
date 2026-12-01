@@ -71,7 +71,13 @@ class KeystoreSecretStore(private val file: File) : SecretStore {
     }
 
     override fun store(secret: ByteArray) {
-        val key = keyStore().getKey(KEY_ALIAS, null) as? SecretKey ?: generateKey()
+        val store = keyStore()
+        val key = try {
+            store.getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (e: UnrecoverableKeyException) {
+            store.deleteEntry(KEY_ALIAS)
+            null
+        } ?: generateKey()
 
         // The Keystore insists on choosing the nonce itself, so it is read back
         // from the cipher and kept in front of the ciphertext.

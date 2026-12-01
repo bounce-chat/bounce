@@ -1398,11 +1398,9 @@ func (bounceTor *Network) handshakeListenerWith(listenerAddress string, connecti
 		return nil, err
 	}
 
-	// First flight received: remove from silent-peer eviction and restore the
-	// remainder of the absolute handshake budget for steps two and three.
-	if onFirstFlight != nil {
-		onFirstFlight()
-	}
+	// First flight received: restore the remainder of the absolute handshake
+	// budget for steps two and three, keeping the connection evictable until
+	// the dialer proves its identity in step three.
 	if err := connection.SetDeadline(overallDeadline); err != nil {
 		connection.Close()
 		return nil, err
@@ -1461,6 +1459,9 @@ func (bounceTor *Network) handshakeListenerWith(listenerAddress string, connecti
 	if !ok {
 		connection.Close()
 		return nil, errors.New("invalid dialer session signature")
+	}
+	if onFirstFlight != nil {
+		onFirstFlight()
 	}
 
 	// Clear the handshake budget before handing the socket to the engine, which

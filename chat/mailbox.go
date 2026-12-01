@@ -190,11 +190,22 @@ func (b *Bounce) groupThreadSecrets(groupID ID) [][]byte {
 			rotationSecrets = append(rotationSecrets, gk.Secret)
 		}
 	}
-	for _, gk := range chain {
-		for i, first := range rotationSecrets {
+	// Limit concurrent-rotation combinations to a small recent window so mailbox derivation stays bounded
+	// instead of growing O(N^3) with group history.
+	const recentRotationWindow = 4
+	recentChain := chain
+	if len(recentChain) > recentRotationWindow {
+		recentChain = recentChain[len(recentChain)-recentRotationWindow:]
+	}
+	recentSecrets := rotationSecrets
+	if len(recentSecrets) > recentRotationWindow {
+		recentSecrets = recentSecrets[len(recentSecrets)-recentRotationWindow:]
+	}
+	for _, gk := range recentChain {
+		for i, first := range recentSecrets {
 			candidate := ratchetGroupKey(gk.Key, first)
 			add(candidate)
-			for j, second := range rotationSecrets {
+			for j, second := range recentSecrets {
 				if i != j {
 					add(ratchetGroupKey(candidate, second))
 				}

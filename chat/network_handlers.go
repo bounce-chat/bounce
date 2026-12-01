@@ -22,6 +22,8 @@ func (b *Bounce) networkOnline() {
 		go b.acceptConnections()
 		if !b.encrypted {
 			b.background(b.peer)
+		} else {
+			b.background(b.keepRemoteDevicesPruned)
 		}
 	}
 	if !b.encrypted {
