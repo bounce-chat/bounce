@@ -483,7 +483,7 @@ var buildRevision string
 var buildModified string
 
 func (b *Bounce) VersionString() string {
-	version := "Bounce Version 0.3.0"
+	version := "Bounce Version 0.4.0"
 
 	// The toolchain's own record wins where it exists, so an ordinary `go build`
 	// behaves exactly as it did before these variables were added.
