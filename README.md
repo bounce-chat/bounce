@@ -20,9 +20,7 @@ Each instance of Bounce includes a Tor hidden service, and all connections betwe
 
 ## Status
 
-I am actively working through a comprehensive vulnerability assessment.  During this time the protocol, including the format of user profiles, may undergo breaking changes.  Once this process is done the protocol will be guaranteed backwards compatible and updates will not be as critical, but until then all clients must be on the latest release (not master) to communicate.
-
-Please open an issue if a feature in the UI is not behaving as expected.
+Bounce is under active development, and some breaking changes are still expected, notably around the post-quantum cryptography migration.  Clients should all be on the latest release to communicate, and upgrade paths are not yet guaranteed.  Bounce has been thoroughly audited by Fable 5.2 and Gemini Neon.  Please open an issue if a feature in the UI is not behaving as expected.
 
 |Platform|Status|Notes|
 |---|---|---|
@@ -46,7 +44,7 @@ Please open an issue if a feature in the UI is not behaving as expected.
 
 Bounce uses submodules, and should be cloned with:
 
-`git clone --recurse-submodules git@github.com:bounce-chat/bounce.git`
+`git clone --recurse-submodules https://github.com/bounce-chat/bounce`
 
 Then, `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform.  This will require the rust compiler.  If you plan to cross-compile windows, also run `make lib GOOS=windows`, and if you plan to build android also run `make android` in `network/tor/go-arti`.
 
