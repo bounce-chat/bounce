@@ -22,9 +22,8 @@ type groupCreation struct {
 	Data      []byte `gorm:"not null"` // Original group structure, msgpacked
 
 	// The secret that establishes the group's first key, wrapped for the creator (see group_key.go)
-	KeyEphemeralKey []byte
-	KeyWraps        []groupKeyWrap `gorm:"serializer:json"`
-	KeySecretHash   []byte
+	KeyWraps      []groupKeyWrap `gorm:"serializer:json"`
+	KeySecretHash []byte
 }
 
 func (gc *groupCreation) getNonce() nonce {
@@ -36,14 +35,14 @@ func (gc *groupCreation) generateID() ID {
 		int64(gc.Timestamp).
 		bytes(gc.Data).
 		bytes([]byte(gc.Signer))
-	return hashGroupKeyMaterial(hasher, gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash).generate()
+	return hashGroupKeyMaterial(hasher, gc.KeyWraps, gc.KeySecretHash).generate()
 }
 
 func (gc *groupCreation) BeforeCreate(tx *gorm.DB) error {
 	if gc.Signer == "" || !idMatchesContent(gc) {
 		return errors.New("group creation ID is not generated from its content")
 	}
-	if err := validGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash); err != nil {
+	if err := validGroupKeyMaterial(gc.KeyWraps, gc.KeySecretHash); err != nil {
 		return err
 	}
 	gc.SavedAt = time.Now().Unix()
@@ -191,7 +190,7 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 	}
 
 	// The creation wraps the group's first secret for its creator, who is the only member, and for nobody else
-	if err := validGroupKeyMaterial(gc.KeyEphemeralKey, gc.KeyWraps, gc.KeySecretHash); err != nil || len(gc.KeyWraps) > 1 {
+	if err := validGroupKeyMaterial(gc.KeyWraps, gc.KeySecretHash); err != nil || len(gc.KeyWraps) > 1 {
 		log.WithFields(log.Fields{
 			"peer":     peer,
 			"group_id": g.ID,

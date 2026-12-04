@@ -28,7 +28,7 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 		OfferDevice:     me.network.Address(),
 		RequesterDevice: carol.network.Address(),
 	}
-	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = me.network.Sign(digest)
 	au.RequesterSignature = carol.network.Sign(digest)
 	au.ID = au.generateID()

@@ -88,7 +88,6 @@ type updateGroup struct {
 
 	// Group key material, see group_key.go.  Updates that shrink the membership, and explicit key rotations, carry a
 	// fresh secret wrapped for every remaining member; invites carry the chain so far wrapped for the invitee.
-	KeyEphemeralKey []byte
 	KeyWraps        []groupKeyWrap `gorm:"serializer:json"`
 	KeySecretHash   []byte
 	KeyBaseEpoch    ID
@@ -113,14 +112,14 @@ func (ug *updateGroup) generateID() ID {
 		uint16(ug.Type).
 		bytes(ug.Data).
 		bytes([]byte(ug.Signer))
-	return hashGroupKeyMaterial(hasher, ug.KeyEphemeralKey, ug.KeyWraps, ug.KeySecretHash).id(ug.KeyBaseEpoch).generate()
+	return hashGroupKeyMaterial(hasher, ug.KeyWraps, ug.KeySecretHash).id(ug.KeyBaseEpoch).generate()
 }
 
 func (ug *updateGroup) BeforeCreate(tx *gorm.DB) error {
 	if ug.Signer == "" || !idMatchesContent(ug) {
 		return errors.New("update group ID is not generated from its content")
 	}
-	if err := validGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, ug.KeySecretHash); err != nil {
+	if err := validGroupKeyMaterial(ug.KeyWraps, ug.KeySecretHash); err != nil {
 		return err
 	}
 	ug.SavedAt = time.Now().Unix()
@@ -263,7 +262,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 	// Key material is stored as it arrives, so its shape and size are checked here, and only the updates that have
 	// a use for it may carry any: an invite carries the chain, and a removal, a revoked invite or a rotation carries
 	// a secret
-	if validGroupKeyMaterial(ug.KeyEphemeralKey, ug.KeyWraps, ug.KeySecretHash) != nil {
+	if validGroupKeyMaterial(ug.KeyWraps, ug.KeySecretHash) != nil {
 		return false
 	}
 	switch ug.Type {

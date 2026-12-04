@@ -29,7 +29,7 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 		OfferDevice:     offerBounce.network.Address(),
 		RequesterDevice: requesterBounce.network.Address(),
 	}
-	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = offerBounce.network.Sign(digest)
 	au.RequesterSignature = requesterBounce.network.Sign(digest)
 	au.ID = au.generateID()
@@ -61,7 +61,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	// Mallory cannot unilaterally re-mint origAU with a new nonce (even with her own fresh signature).
 	reminted := origAU
 	reminted.Nonce = newNonce()
-	remintedDigest := addUserSignatureDigest(reminted.Nonce, reminted.Timestamp, reminted.OfferUser, reminted.RequesterUser, reminted.OfferDevice, reminted.RequesterDevice)
+	remintedDigest := addUserSignatureDigest(reminted.Nonce, reminted.Timestamp, reminted.OfferUser, reminted.RequesterUser, reminted.OfferDevice, reminted.RequesterDevice, reminted.DMKeyData)
 	reminted.RequesterSignature = mallory.network.Sign(remintedDigest)
 	reminted.ID = reminted.generateID()
 	remintedBytes, err := msgpack.Marshal(&reminted)
@@ -79,7 +79,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	padded := origAU
 	padded.Nonce = newNonce()
 	padded.OfferUser = paddedBytes
-	paddedDigest := addUserSignatureDigest(padded.Nonce, padded.Timestamp, padded.OfferUser, padded.RequesterUser, padded.OfferDevice, padded.RequesterDevice)
+	paddedDigest := addUserSignatureDigest(padded.Nonce, padded.Timestamp, padded.OfferUser, padded.RequesterUser, padded.OfferDevice, padded.RequesterDevice, padded.DMKeyData)
 	padded.RequesterSignature = mallory.network.Sign(paddedDigest)
 	padded.ID = padded.generateID()
 	paddedBytesFrame, err := msgpack.Marshal(&padded)
@@ -236,12 +236,14 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 	assert.Error(t, validUserRecord(cu))
 	cu.EncryptedDevices = ""
 
-	// PublicECDHKey length bound
-	cu.PublicECDHKey = make([]byte, 32)
+	// PublicKEMKey validation
+	validPub, _, err := generateKEMKey()
+	assert.NoError(t, err)
+	cu.PublicKEMKey = validPub
 	assert.NoError(t, validUserRecord(cu))
-	cu.PublicECDHKey = make([]byte, 64)
+	cu.PublicKEMKey = make([]byte, 64)
 	assert.Error(t, validUserRecord(cu))
-	cu.PublicECDHKey = nil
+	cu.PublicKEMKey = nil
 
 	// Oversized OfferUser / RequesterUser rejected before unmarshalling in handleAddUser
 	oversized := addUser{

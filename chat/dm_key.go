@@ -1,0 +1,550 @@
+package chat
+
+import (
+	"bytes"
+	"crypto/rand"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/Basekick-Labs/msgpack/v6"
+	log "github.com/sirupsen/logrus"
+	"github.com/zeebo/blake3"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// DM keys
+//
+// Each direct message pair shares a symmetric 32-byte secret used to derive their DM mailbox label, per-copy DEK wrap
+// key, and deduplication tag on encrypted devices.  Unlike static-static ECDH, ML-KEM is asymmetric (encapsulate /
+// decapsulate), so DM secrets are generated explicitly and ML-KEM-1024-wrapped once for each of the two participants:
+//
+//   - Contacts added via addUser receive their initial DM secret atomically inside the mutually signed addUser frame.
+//   - Users who meet through a shared group (without addUser) establish their first DM secret on demand via a
+//     setDMSecret updateDM frame, which can bootstrap asynchronously through a shared group's mailbox.
+//   - Whenever either user rotates their user KEM key (for example after revoking a device), they emit a fresh
+//     setDMSecret updateDM wrapped to their new KEM public key and the counterparty's KEM public key.  That frame is
+//     sealed into the previous DM mailbox on encrypted devices: a revoked device holding the old DM secret still
+//     cannot decapsulate either ML-KEM wrap inside the frame, so the DM heals asynchronously.
+//
+// Every derived DM secret is kept in dm_keys so historical frames on encrypted devices remain readable across
+// rotations and concurrent setDMSecret frames.
+
+const dmKeySize = 32
+const dmKeyWrapInfo = "bounce-dm-key-wrap"
+const dmKeyDomainSecret = "bounce-dm-key-secret"
+const maximumDMSecretPayloadBytes = 8 * 1024
+
+var errInvalidDMSecretPayload = errors.New("invalid DM secret payload")
+var errDMKeyUnavailable = errors.New("DM key not available")
+
+var dmKeyMutex sync.Mutex
+
+// A key in a DM pair's secret history, persisted so that frames sealed under older secrets remain readable and so
+// mailbox derivation does not need to decapsulate ML-KEM wraps on every lookup.
+type dmKey struct {
+	ID        ID `gorm:"primary_key;"`
+	Thread    ID `gorm:"uniqueIndex:idx_dm_keys_thread_epoch,priority:1"`
+	Epoch     ID `gorm:"uniqueIndex:idx_dm_keys_thread_epoch,priority:2"`
+	Key       []byte
+	Timestamp int64
+	SavedAt   int64
+}
+
+func (dk *dmKey) BeforeCreate(tx *gorm.DB) error {
+	if dk.ID == NilID {
+		dk.ID = NewID()
+	}
+	dk.SavedAt = time.Now().Unix()
+	return nil
+}
+
+type dmKeyWrap struct {
+	UserID        ID
+	KEMCiphertext []byte
+	Ciphertext    []byte
+}
+
+type dmSecretPayload struct {
+	SecretHash []byte
+	Wraps      []dmKeyWrap
+}
+
+func dmKeyWrapAdditionalData(thread ID, userID ID) []byte {
+	aad := make([]byte, 0, len(dmKeyDomainSecret)+len(thread)+len(userID))
+	aad = append(aad, []byte(dmKeyDomainSecret)...)
+	aad = append(aad, thread[:]...)
+	aad = append(aad, userID[:]...)
+	return aad
+}
+
+func newDMSecret() ([]byte, []byte) {
+	secret := make([]byte, dmKeySize)
+	if _, err := rand.Read(secret); err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error generating DM key secret")
+	}
+	hash := blake3.Sum256(secret)
+	return secret, hash[:]
+}
+
+func dmSecretMatchesHash(secret []byte, hash []byte) bool {
+	sum := blake3.Sum256(secret)
+	return bytes.Equal(sum[:], hash)
+}
+
+func validDMSecretPayload(data []byte) (dmSecretPayload, error) {
+	if len(data) == 0 || len(data) > maximumDMSecretPayloadBytes {
+		return dmSecretPayload{}, errInvalidDMSecretPayload
+	}
+	var p dmSecretPayload
+	if err := unmarshalMsgpack(data, &p); err != nil {
+		return dmSecretPayload{}, errInvalidDMSecretPayload
+	}
+	if len(p.SecretHash) != 32 || len(p.Wraps) != 2 {
+		return dmSecretPayload{}, errInvalidDMSecretPayload
+	}
+	if p.Wraps[0].UserID == NilID || p.Wraps[1].UserID == NilID || p.Wraps[0].UserID == p.Wraps[1].UserID {
+		return dmSecretPayload{}, errInvalidDMSecretPayload
+	}
+	for _, w := range p.Wraps {
+		if len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > 128 {
+			return dmSecretPayload{}, errInvalidDMSecretPayload
+		}
+	}
+	return p, nil
+}
+
+func dmSecretPayloadMatchesUsers(p dmSecretPayload, a ID, b ID) bool {
+	if len(p.Wraps) != 2 || a == NilID || b == NilID || a == b {
+		return false
+	}
+	u0, u1 := p.Wraps[0].UserID, p.Wraps[1].UserID
+	return (u0 == a && u1 == b) || (u0 == b && u1 == a)
+}
+
+func createDMSecretPayload(thread ID, first user, second user) ([]byte, []byte, error) {
+	if first.ID == NilID || second.ID == NilID || first.ID == second.ID {
+		return nil, nil, errInvalidDMSecretPayload
+	}
+	if !validKEMPublicKey(first.PublicKEMKey) || !validKEMPublicKey(second.PublicKEMKey) {
+		return nil, nil, errInvalidKeyMaterial
+	}
+	secret, hash := newDMSecret()
+	wraps := make([]dmKeyWrap, 0, 2)
+	for _, recipient := range []user{first, second} {
+		kemCT, ct, err := kemSeal(recipient.PublicKEMKey, secret, dmKeyWrapAdditionalData(thread, recipient.ID), dmKeyWrapInfo)
+		if err != nil {
+			return nil, nil, err
+		}
+		wraps = append(wraps, dmKeyWrap{
+			UserID:        recipient.ID,
+			KEMCiphertext: kemCT,
+			Ciphertext:    ct,
+		})
+	}
+	payload, err := msgpack.Marshal(dmSecretPayload{
+		SecretHash: hash,
+		Wraps:      wraps,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return secret, payload, nil
+}
+
+func unwrapDMSecretWithKey(p dmSecretPayload, thread ID, userID ID, privateKey []byte) ([]byte, bool) {
+	var mine *dmKeyWrap
+	for i := range p.Wraps {
+		if p.Wraps[i].UserID == userID {
+			mine = &p.Wraps[i]
+			break
+		}
+	}
+	if mine == nil {
+		return nil, false
+	}
+	secret, ok := kemOpen(privateKey, mine.KEMCiphertext, mine.Ciphertext, dmKeyWrapAdditionalData(thread, userID), dmKeyWrapInfo)
+	if !ok || len(secret) != dmKeySize || !dmSecretMatchesHash(secret, p.SecretHash) {
+		return nil, false
+	}
+	return secret, true
+}
+
+func (b *Bounce) unwrapDMSecret(data []byte, thread ID) ([]byte, bool) {
+	p, err := validDMSecretPayload(data)
+	if err != nil {
+		return nil, false
+	}
+	me, ok := b.currentUser()
+	if !ok || len(me.PrivateKEMKey) == 0 {
+		return nil, false
+	}
+	if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, me.PrivateKEMKey); ok {
+		return secret, true
+	}
+	for _, old := range b.encryptionKeyHistory() {
+		if bytes.Equal(old, me.PrivateKEMKey) {
+			continue
+		}
+		if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, old); ok {
+			return secret, true
+		}
+	}
+	return nil, false
+}
+
+func (b *Bounce) storeDMKey(thread ID, epoch ID, key []byte, timestamp int64) {
+	if thread == NilID || epoch == NilID || len(key) != dmKeySize {
+		return
+	}
+	dk := dmKey{
+		Thread:    thread,
+		Epoch:     epoch,
+		Key:       key,
+		Timestamp: timestamp,
+	}
+	err := b.database.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "thread"}, {Name: "epoch"}},
+		DoNothing: true,
+	}).Create(&dk).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"thread": thread,
+			"error":  err.Error(),
+		}).Fatal("database error saving DM key")
+	}
+}
+
+// applyDMKeyPayload unwraps a DM secret payload (from an addUser or setDMSecret updateDM) and stores the key.
+func (b *Bounce) applyDMKeyPayload(thread ID, epoch ID, timestamp int64, data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	secret, ok := b.unwrapDMSecret(data, thread)
+	if !ok {
+		return false
+	}
+	b.storeDMKey(thread, epoch, secret, timestamp)
+	go b.refreshMailboxRequests()
+	return true
+}
+
+func (b *Bounce) dmKeysForThread(thread ID) []dmKey {
+	var keys []dmKey
+	err := b.database.Where("thread = ?", thread).Order("timestamp desc, epoch desc").Find(&keys).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"thread": thread,
+			"error":  err.Error(),
+		}).Fatal("database error loading DM keys")
+	}
+	return keys
+}
+
+func (b *Bounce) currentDMKey(counterpartyID ID) (dmKey, bool) {
+	meID := b.currentUserID()
+	if meID == NilID || counterpartyID == NilID || counterpartyID == meID {
+		return dmKey{}, false
+	}
+	var dk dmKey
+	err := b.database.Where("thread = ?", xor(meID, counterpartyID)).Order("timestamp desc, epoch desc").Take(&dk).Error
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.WithFields(log.Fields{
+				"counterparty": counterpartyID,
+				"error":        err.Error(),
+			}).Fatal("database error loading current DM key")
+		}
+		return dmKey{}, false
+	}
+	return dk, true
+}
+
+// previousDMKey returns the newest DM key for thread established strictly before (timestamp, epoch), so a
+// setDMSecret rotation is sealed into its predecessor DM mailbox rather than deadlocking on the new secret it
+// introduces or on a later rotation.
+func (b *Bounce) previousDMKey(thread ID, timestamp int64, excludeEpoch ID) (dmKey, bool) {
+	var dk dmKey
+	err := b.database.
+		Where("thread = ? AND epoch != ? AND (timestamp < ? OR (timestamp = ? AND epoch < ?))", thread, excludeEpoch, timestamp, timestamp, excludeEpoch).
+		Order("timestamp desc, epoch desc").
+		Take(&dk).Error
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.WithFields(log.Fields{
+				"thread": thread,
+				"error":  err.Error(),
+			}).Fatal("database error loading previous DM key")
+		}
+		return dmKey{}, false
+	}
+	return dk, true
+}
+
+// dmThreadSecrets returns every stored DM mailbox secret for a counterparty, newest first.
+func (b *Bounce) dmThreadSecrets(counterpartyID ID) [][]byte {
+	meID := b.currentUserID()
+	if meID == NilID || counterpartyID == NilID || counterpartyID == meID {
+		return nil
+	}
+	keys := b.dmKeysForThread(xor(meID, counterpartyID))
+	secrets := make([][]byte, 0, len(keys))
+	for _, k := range keys {
+		if len(k.Key) == dmKeySize {
+			secrets = append(secrets, k.Key)
+		}
+	}
+	return secrets
+}
+
+// ensureDMKey returns the current DM key for counterpartyID, creating and broadcasting an initial setDMSecret
+// updateDM if none exists yet and both users have KEM public keys.
+func (b *Bounce) ensureDMKey(counterpartyID ID) (dmKey, bool) {
+	if dk, ok := b.currentDMKey(counterpartyID); ok {
+		return dk, true
+	}
+	dmKeyMutex.Lock()
+	if dk, ok := b.currentDMKey(counterpartyID); ok {
+		dmKeyMutex.Unlock()
+		return dk, true
+	}
+	ud, dk, err := b.createDMKeyUpdate(counterpartyID)
+	dmKeyMutex.Unlock()
+	if err != nil {
+		return dmKey{}, false
+	}
+	go b.refreshMailboxRequests()
+	b.broadcast(ud)
+	return dk, true
+}
+
+// rotateDMKey establishes and broadcasts a fresh DM secret with counterpartyID wrapped under both users' current
+// ML-KEM public keys.
+func (b *Bounce) rotateDMKey(counterpartyID ID) (dmKey, error) {
+	dmKeyMutex.Lock()
+	ud, dk, err := b.createDMKeyUpdate(counterpartyID)
+	dmKeyMutex.Unlock()
+	if err != nil {
+		return dmKey{}, err
+	}
+	go b.refreshMailboxRequests()
+	b.broadcast(ud)
+	return dk, nil
+}
+
+func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) {
+	me, ok := b.currentUser()
+	if !ok || !validKEMPublicKey(me.PublicKEMKey) {
+		return nil, dmKey{}, errUserNotFound
+	}
+	if counterpartyID == NilID || counterpartyID == me.ID {
+		return nil, dmKey{}, errDMKeyUnavailable
+	}
+	var counterparty user
+	err := b.database.Select("id", "public_kem_key").First(&counterparty, "id = ?", counterpartyID).Error
+	if err != nil {
+		return nil, dmKey{}, err
+	}
+	if !validKEMPublicKey(counterparty.PublicKEMKey) {
+		return nil, dmKey{}, errDMKeyUnavailable
+	}
+
+	thread := xor(me.ID, counterparty.ID)
+	secret, payload, err := createDMSecretPayload(thread, me, counterparty)
+	if err != nil {
+		return nil, dmKey{}, err
+	}
+
+	timestamp := nowUnix()
+	if latest, hasLatest := b.currentDMKey(counterparty.ID); hasLatest && latest.Timestamp >= timestamp {
+		timestamp = latest.Timestamp + 1
+	}
+
+	ud := &updateDM{
+		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		Nonce:       newNonce(),
+		Actor:       me.ID,
+		Target:      thread,
+		Timestamp:   timestamp,
+		Type:        updateDMTypeSetDMSecret,
+		Data:        payload,
+	}
+	ud.ID = ud.generateID()
+	ud.OriginalPayload, err = msgpack.Marshal(ud)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error marshalling setDMSecret update DM")
+	}
+	sc := b.createSignedContainer(typeUpdateDM, ud.OriginalPayload)
+	ud.Signature = sc.Signature
+	ud.Signer = sc.Signer
+
+	updateDMMutex.Lock()
+	err = b.database.Create(ud).Error
+	if err == nil {
+		b.pruneUpdateDMHistory(ud)
+	}
+	updateDMMutex.Unlock()
+	if err != nil {
+		return nil, dmKey{}, err
+	}
+
+	dk := dmKey{
+		Thread:    thread,
+		Epoch:     ud.ID,
+		Key:       secret,
+		Timestamp: ud.Timestamp,
+	}
+	b.storeDMKey(thread, ud.ID, secret, ud.Timestamp)
+	return ud, dk, nil
+}
+
+// rotateAllDMKeys rotates the DM secret for every non-blocked contact we already hold a DM key with, called after
+// rolling our user KEM key so a revoked device cannot read future DM traffic via encrypted devices.
+func (b *Bounce) rotateAllDMKeys() {
+	meID := b.currentUserID()
+	if meID == NilID {
+		return
+	}
+	var threads []ID
+	err := b.database.Model(&dmKey{}).Distinct("thread").Pluck("thread", &threads).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error loading DM threads to rotate")
+	}
+	for _, thread := range threads {
+		counterpartyID := xor(meID, thread)
+		if counterpartyID == NilID || counterpartyID == meID || blockedUser(counterpartyID) {
+			continue
+		}
+		if _, err := b.rotateDMKey(counterpartyID); err != nil {
+			log.WithFields(log.Fields{
+				"counterparty": counterpartyID,
+				"error":        err.Error(),
+			}).Warn("could not rotate DM key after user key roll")
+		}
+	}
+}
+
+// syncDMKeysFromUpdates retries unwrapping stored addUser and setDMSecret frames whenever our device gains a new
+// user KEM private key (e.g. after receiving a ReplaceKeys frame that arrived after a setDMSecret).
+func (b *Bounce) syncDMKeysFromUpdates() {
+	var updates []updateDM
+	err := b.database.Where("type = ?", updateDMTypeSetDMSecret).Find(&updates).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error loading setDMSecret updates")
+	}
+	anyNew := false
+	for _, ud := range updates {
+		var existing dmKey
+		if err := b.database.Select("id").Where("thread = ? AND epoch = ?", ud.Target, ud.ID).Take(&existing).Error; err == nil {
+			continue
+		}
+		if secret, ok := b.unwrapDMSecret(ud.Data, ud.Target); ok {
+			b.storeDMKey(ud.Target, ud.ID, secret, ud.Timestamp)
+			anyNew = true
+		}
+	}
+
+	var adds []addUser
+	err = b.database.Select("id", "xor", "timestamp", "dm_key_data").Where("length(dm_key_data) > 0").Find(&adds).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error loading add users for DM key sync")
+	}
+	for _, au := range adds {
+		var existing dmKey
+		if err := b.database.Select("id").Where("thread = ? AND epoch = ?", au.Xor, au.ID).Take(&existing).Error; err == nil {
+			continue
+		}
+		if secret, ok := b.unwrapDMSecret(au.DMKeyData, au.Xor); ok {
+			b.storeDMKey(au.Xor, au.ID, secret, au.Timestamp)
+			anyNew = true
+		}
+	}
+	if anyNew {
+		go b.refreshMailboxRequests()
+	}
+}
+
+// sharedGroupKeysWith returns the current group mailbox secrets for every group we share with counterpartyID (as
+// member or invitee), used to bootstrap a first setDMSecret asynchronously between group co-members who never ran
+// addUser.
+func (b *Bounce) sharedGroupKeysWith(counterpartyID ID) []threadSecret {
+	meID := b.currentUserID()
+	if meID == NilID || counterpartyID == NilID || counterpartyID == meID {
+		return nil
+	}
+	var groupIDs []ID
+	err := b.database.Model(&groupKey{}).Distinct("group_id").Order("group_id").Pluck("group_id", &groupIDs).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error loading groups for DM key bootstrap")
+	}
+	secrets := []threadSecret{}
+	for _, groupID := range groupIDs {
+		gs, err := b.currentGroupState(groupID)
+		if err != nil {
+			continue
+		}
+		if !(gs.isMember(meID) || gs.isInvited(meID)) || !(gs.isMember(counterpartyID) || gs.isInvited(counterpartyID)) {
+			continue
+		}
+		gk, ok := b.currentGroupKey(groupID)
+		if !ok {
+			continue
+		}
+		secrets = append(secrets, threadSecret{secret: gk.Key, group: groupID})
+	}
+	return secrets
+}
+
+// extractAuthenticatedKEMPublicKey inspects the signed updateUser frames carried on a wire user record and returns
+// the newest valid ReplaceKEMPublicKey signed by one of the user's devices.
+func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
+	if len(u.UserUpdates) == 0 {
+		return nil
+	}
+	userDevices := make(map[string]bool, len(u.Devices))
+	for _, d := range u.Devices {
+		userDevices[d.Address] = true
+	}
+	limit := min(len(u.UserUpdates), maximumCarriedUserUpdates)
+	var bestTimestamp int64
+	var bestID ID
+	var bestKey []byte
+	for _, raw := range u.UserUpdates[:limit] {
+		sc, err := b.unpackSignedContainer(typeUpdateUser, raw)
+		if err != nil || !userDevices[sc.Signer] {
+			continue
+		}
+		var uu updateUser
+		if err := unmarshalMsgpack(sc.Payload, &uu); err != nil {
+			continue
+		}
+		uu.OriginalPayload = sc.Payload
+		uu.Signature = sc.Signature
+		uu.Signer = sc.Signer
+		if uu.Target != u.ID || uu.Type != updateUserTypeReplaceKEMPublicKey || !idMatchesContent(&uu) {
+			continue
+		}
+		if !validKEMPublicKey(uu.Data) {
+			continue
+		}
+		if bestKey == nil || uu.Timestamp > bestTimestamp || (uu.Timestamp == bestTimestamp && bytes.Compare(uu.ID[:], bestID[:]) > 0) {
+			bestTimestamp = uu.Timestamp
+			bestID = uu.ID
+			bestKey = uu.Data
+		}
+	}
+	return bestKey
+}

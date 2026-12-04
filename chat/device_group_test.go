@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -563,7 +561,7 @@ func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
 		OfferDevice:     omitted.Address,
 		RequesterDevice: me.network.Address(),
 	}
-	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = omittedKey.sign(digest)
 	au.RequesterSignature = me.network.Sign(digest)
 	au.ID = au.generateID()
@@ -639,7 +637,7 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 		OfferDevice:     listed.Address,
 		RequesterDevice: me.network.Address(),
 	}
-	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = listedKey.sign(digest)
 	au.RequesterSignature = me.network.Sign(digest)
 	au.ID = au.generateID()
@@ -662,7 +660,7 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	au.Nonce = newNonce()
 	au.OfferUser = offerBytes
 	au.OfferDevice = omitted.Address
-	digest = addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest = addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = omittedKey.sign(digest)
 	au.RequesterSignature = me.network.Sign(digest)
 	au.ID = au.generateID()
@@ -1604,25 +1602,24 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.NoError(t, third.RequestToSync(alice.GetNewSyncString()))
 	awaitSyncDeviceCall(t, thirdUI, "SyncDeviceRequestAccepted")
 
-	// Wait for Alice to record both sync devices and Third's initial ECDH public key.
+	// Wait for Alice to record both sync devices and Third's initial KEM public key.
 	var thirdDev device
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		_, hasSecond := alice.getDeviceFromAddress(second.network.Address())
 		td, hasThird := alice.getDeviceFromAddress(third.network.Address())
-		if hasSecond && hasThird && len(td.ECDHPublicKey) > 0 {
+		if hasSecond && hasThird && len(td.KEMPublicKey) > 0 {
 			thirdDev = td
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.True(t, len(thirdDev.ECDHPublicKey) > 0, "expected Alice to have Third's initial ECDH public key")
-	origPubKey := append([]byte(nil), thirdDev.ECDHPublicKey...)
+	assert.True(t, len(thirdDev.KEMPublicKey) > 0, "expected Alice to have Third's initial KEM public key")
+	origPubKey := append([]byte(nil), thirdDev.KEMPublicKey...)
 
-	// Second (a compromised sibling device of the same user) tries to overwrite Third's ECDH public key.
-	attackerKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	// Second (a compromised sibling device of the same user) tries to overwrite Third's KEM public key.
+	attackerPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
-	attackerPub := attackerKey.PublicKey().Bytes()
 
 	forged := updateDevice{
 		SignedFrame: SignedFrame{Signer: second.network.Address()},
@@ -1643,7 +1640,7 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.NoError(t, err)
 
 	_, accepted := alice.handleUpdateDevice(second.network.Address(), forgedFrame, false)
-	assert.False(t, accepted, "a sibling sync device must not be allowed to overwrite another device's ECDH public key")
+	assert.False(t, accepted, "a sibling sync device must not be allowed to overwrite another device's KEM public key")
 
 	var storedCount int64
 	assert.NoError(t, alice.database.Model(&updateDevice{}).Where("id = ?", forged.ID).Count(&storedCount).Error)
@@ -1651,19 +1648,18 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 
 	afterReject, ok := alice.getDeviceFromAddress(third.network.Address())
 	assert.True(t, ok)
-	assert.Equal(t, origPubKey, afterReject.ECDHPublicKey)
+	assert.Equal(t, origPubKey, afterReject.KEMPublicKey)
 
 	// Defense-in-depth: even if such a row existed in update_devices, updateDeviceState must ignore it.
 	assert.NoError(t, alice.database.Create(&forged).Error)
 	alice.updateDeviceState(thirdDev.ID)
 	afterReplay, ok := alice.getDeviceFromAddress(third.network.Address())
 	assert.True(t, ok)
-	assert.Equal(t, origPubKey, afterReplay.ECDHPublicKey)
+	assert.Equal(t, origPubKey, afterReplay.KEMPublicKey)
 
-	// Control: Third itself can still rotate its own ECDH public key.
-	rotatedKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	// Control: Third itself can still rotate its own KEM public key.
+	rotatedPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
-	rotatedPub := rotatedKey.PublicKey().Bytes()
 
 	valid := updateDevice{
 		SignedFrame: SignedFrame{Signer: third.network.Address()},
@@ -1681,8 +1677,8 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.NoError(t, err)
 
 	_, accepted = alice.handleUpdateDevice(third.network.Address(), validFrame, false)
-	assert.True(t, accepted, "the target device must be able to update its own ECDH public key")
+	assert.True(t, accepted, "the target device must be able to update its own KEM public key")
 	afterRotate, ok := alice.getDeviceFromAddress(third.network.Address())
 	assert.True(t, ok)
-	assert.Equal(t, rotatedPub, afterRotate.ECDHPublicKey)
+	assert.Equal(t, rotatedPub, afterRotate.KEMPublicKey)
 }

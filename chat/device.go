@@ -18,20 +18,20 @@ var handleDevicesMutex sync.Mutex
 
 // A device represents an instance of bounce
 type device struct {
-	ID             ID `gorm:"primary_key;"`
-	Nonce          nonce
-	Name           string `msgpack:"-"`
-	UserID         ID
-	Address        string `gorm:"uniqueIndex"`
-	Network        string
-	Timestamp      int64
-	SavedAt        int64  `msgpack:"-"`
-	LastSeen       int64  `msgpack:"-"`
-	RevokedAt      int64  `msgpack:"-"`
-	ECDHPublicKey  []byte `msgpack:"-"`
-	ECDHPrivateKey []byte `msgpack:"-"`
-	Signature      *introductionSignature
-	SelfSignature  []byte
+	ID            ID `gorm:"primary_key;"`
+	Nonce         nonce
+	Name          string `msgpack:"-"`
+	UserID        ID
+	Address       string `gorm:"uniqueIndex"`
+	Network       string
+	Timestamp     int64
+	SavedAt       int64  `msgpack:"-"`
+	LastSeen      int64  `msgpack:"-"`
+	RevokedAt     int64  `msgpack:"-"`
+	KEMPublicKey  []byte `msgpack:"-"`
+	KEMPrivateKey []byte `msgpack:"-"`
+	Signature     *introductionSignature
+	SelfSignature []byte
 }
 
 func (d *device) getNonce() nonce {
@@ -354,14 +354,22 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 	var existingDevice device
 	err = b.database.Preload(clause.Associations).Where("address = ?", d.Address).First(&existingDevice).Error
 	if err == nil {
-		peerDev, known := b.getDeviceFromAddress(peer)
-		entitled := known &&
-			peerDev.RevokedAt == 0 &&
-			!blockedUser(peerDev.UserID) &&
-			(peerDev.UserID == b.currentUserID() ||
+		var peerUserID ID
+		peerAllowed := false
+		if peerDev, known := b.getDeviceFromAddress(peer); known {
+			if peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID) {
+				peerUserID = peerDev.UserID
+				peerAllowed = true
+			}
+		} else if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
+			peerUserID = encOwner
+			peerAllowed = true
+		}
+		entitled := peerAllowed &&
+			(peerUserID == b.currentUserID() ||
 				existingDevice.UserID == b.currentUserID() ||
-				existingDevice.UserID == peerDev.UserID ||
-				b.usersShareGroup(peerDev.UserID, existingDevice.UserID))
+				existingDevice.UserID == peerUserID ||
+				b.usersShareGroup(peerUserID, existingDevice.UserID))
 		if !entitled {
 			return nil, false
 		}
