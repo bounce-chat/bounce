@@ -151,8 +151,9 @@ func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
 	dropped.KeyWraps = rotation.KeyWraps[:1]
 	assert.NotEqual(t, rotation.ID, dropped.generateID())
 	rekeyed := rotation
-	rekeyed.KeyEphemeralKey = append([]byte{}, rotation.KeyEphemeralKey...)
-	rekeyed.KeyEphemeralKey[0] ^= 1
+	rekeyed.KeyWraps = append([]groupKeyWrap{}, rotation.KeyWraps...)
+	rekeyed.KeyWraps[0].KEMCiphertext = append([]byte{}, rotation.KeyWraps[0].KEMCiphertext...)
+	rekeyed.KeyWraps[0].KEMCiphertext[0] ^= 1
 	assert.NotEqual(t, rotation.ID, rekeyed.generateID())
 
 	// Alice takes the real rotation; Bob, handed another commitment under the same ID, refuses it
@@ -189,7 +190,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	}
 
 	assert.True(t, stored(alice, rotation(func(ug *updateGroup) {})), "a well formed rotation is stored")
-	assert.False(t, stored(alice, rotation(func(ug *updateGroup) { ug.KeyEphemeralKey = []byte("short") })))
+	assert.False(t, stored(alice, rotation(func(ug *updateGroup) { ug.KeyWraps[0].KEMCiphertext = []byte("short") })))
 	assert.False(t, stored(alice, rotation(func(ug *updateGroup) { ug.KeySecretHash = make([]byte, 31) })))
 	assert.False(t, stored(alice, rotation(func(ug *updateGroup) { ug.KeyWraps[0].Ciphertext = nil })))
 	assert.False(t, stored(alice, rotation(func(ug *updateGroup) {
@@ -204,15 +205,15 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	assert.False(t, stored(alice, rename))
 
 	// The same rules stand between any update and the table
-	malformed := rotation(func(ug *updateGroup) { ug.KeyEphemeralKey = []byte("short") })
+	malformed := rotation(func(ug *updateGroup) { ug.KeyWraps[0].KEMCiphertext = []byte("short") })
 	assert.Error(t, bob.database.Create(&malformed).Error)
 
 	// A creation wraps its secret for its creator and for nobody else
 	var original groupCreation
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
 	foreign := groupCreation{SignedFrame: SignedFrame{Signer: me.network.Address()}, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
-		KeyEphemeralKey: original.KeyEphemeralKey, KeySecretHash: original.KeySecretHash,
-		KeyWraps: []groupKeyWrap{{UserID: alice.currentUserID(), Ciphertext: original.KeyWraps[0].Ciphertext}}}
+		KeySecretHash: original.KeySecretHash,
+		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
 	foreign.ID = foreign.generateID()
 	foreign.OriginalPayload, err = msgpack.Marshal(foreign)
 	assert.NoError(t, err)
@@ -268,7 +269,7 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 		OfferDevice:     them.addr(),
 		RequesterDevice: me.network.Address(),
 	}
-	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.RequesterSignature = me.network.Sign(digest)
 	au.OfferSignature = them.sign(digest)
 	au.ID = au.generateID()
@@ -913,7 +914,7 @@ func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
 		client, server := net.Pipe()
 		header := make([]byte, headerSize)
 		binary.BigEndian.PutUint16(header[:typeSize], ft)
-		binary.BigEndian.PutUint32(header[typeSize:], 2*1024*1024)
+		binary.BigEndian.PutUint32(header[typeSize:], maximumPayloadByFrameType[ft]+1)
 		go func() {
 			_, _ = client.Write(header)
 			_ = client.Close()

@@ -2,7 +2,6 @@ package chat
 
 import (
 	"bytes"
-	"crypto/ecdh"
 	"crypto/rand"
 	"fmt"
 	"os"
@@ -221,19 +220,20 @@ func TestMailboxWrapKeyIsUniquePerCopyAndBoundToCopyID(t *testing.T) {
 	assert.NotEqual(t, first.ID, second.ID)
 
 	// Two copies of the same conversation use distinct wrap keys derived from the copy ID
-	secret, err := me.dmThreadSecret(mustCurrentUser(me).PrivateECDHKey, mustCurrentUser(alice).PublicECDHKey)
-	assert.NoError(t, err)
+	dk, ok := me.currentDMKey(alice.currentUserID())
+	assert.True(t, ok)
+	secret := dk.Key
 	assert.False(t, bytes.Equal(mailboxWrapKey(secret, first.ID), mailboxWrapKey(secret, second.ID)))
 
 	// Both open normally, but transplanting WrappedDEK onto a different copy ID fails to unwrap
-	_, ok := openWith(alice, first)
+	_, ok = openWith(alice, first)
 	assert.True(t, ok)
 	_, ok = openWith(alice, second)
 	assert.True(t, ok)
 
 	transplanted := receivesOf(first)[0]
 	transplanted.ID = second.ID
-	_, err = alice.mailboxIndex().open(transplanted)
+	_, err := alice.mailboxIndex().open(transplanted)
 	assert.Error(t, err)
 }
 
@@ -369,7 +369,7 @@ func TestOfflineSiblingDeviceBootstrapsNewContactsAndGroupsFromOwnersHost(t *tes
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
 
-	mySyncSecret := syncThreadSecret(mustCurrentUser(me).PrivateECDHKey)
+	mySyncSecret := syncThreadSecret(mustCurrentUser(me).PrivateKEMKey)
 	mySyncLabel := mailboxLabel(mySyncSecret)
 	siblingSyncOnly := &mailboxIndex{
 		byLabel: map[string]mailbox{
@@ -483,9 +483,9 @@ func TestAHostLearnsAboutNewConversationsWithoutReconnecting(t *testing.T) {
 	}
 	after := host.peerLabels(bob.network.Address())
 	assert.True(t, len(after) > before)
-	secret, err := bob.dmThreadSecret(mustCurrentUser(bob).PrivateECDHKey, mustCurrentUser(alice).PublicECDHKey)
-	assert.NoError(t, err)
-	assert.True(t, after[string(mailboxLabel(secret))])
+	dk, ok := bob.currentDMKey(alice.currentUserID())
+	assert.True(t, ok)
+	assert.True(t, after[string(mailboxLabel(dk.Key))])
 
 	// Nothing changed since, so another audit sends nothing
 	bob.refreshMailboxRequests()
@@ -758,8 +758,8 @@ func TestTheHostStoresNothingThatNamesAnyone(t *testing.T) {
 		everything = append(everything, entry.WrappedDEK...)
 	}
 	for name, secret := range map[string][]byte{
-		"alice's public key": aliceUser.PublicECDHKey,
-		"bob's public key":   bobUser.PublicECDHKey,
+		"alice's public key": aliceUser.PublicKEMKey,
+		"bob's public key":   bobUser.PublicKEMKey,
 		"the frame's id":     dm.ID[:],
 		"the conversation":   threadID[:],
 		"the text":           []byte("stored on bob's host"),
@@ -847,42 +847,38 @@ func TestAnOfflineOwnerReceivesThroughTheHostAfterReconnecting(t *testing.T) {
 type opaque struct{ broadcastable }
 
 // The update that replaces a user's keys must not be readable with the key it replaces, so it is sealed to the
-// mailboxes two of the user's own devices share.  There is one way to seal a frame, used for a live broadcast and
-// for a catch up alike, so a re-key a host asks for later is sealed the same way as one pushed to it live.
-func TestAReKeyFrameIsSealedToDeviceMailboxesHoweverItReachesAHost(t *testing.T) {
+// A re-key frame carries the new user keySet ML-KEM-wrapped individually for each unrevoked sibling device, and is
+// sealed into our sync mailboxes (including prior keys' sync mailboxes so offline siblings can pull it) on our own
+// hosts only.  A revoked device reading the old sync mailbox still cannot decapsulate the new user keys.
+func TestAReKeyFrameIsWrappedPerDeviceAndSealedToSyncMailboxes(t *testing.T) {
 	me, _, _, _ := createUsersAndGroups(t)
 
-	// Give me a second device with a key of its own
-	siblingKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	// Give me a legitimate sibling device and a revoked device, each with its own ML-KEM keypair
+	siblingPub, siblingPriv, err := generateKEMKey()
 	assert.NoError(t, err)
 	sibling := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
-	sibling.ECDHPublicKey = siblingKey.PublicKey().Bytes()
+	sibling.KEMPublicKey = siblingPub
 	assert.NoError(t, me.database.Create(&sibling).Error)
-	var myDevice device
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		myDevice, _ = me.getDeviceFromAddress(me.network.Address())
-		if len(myDevice.ECDHPrivateKey) > 0 {
-			break
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	assert.True(t, len(myDevice.ECDHPrivateKey) > 0)
 
-	// Roll the keys in a later second than the profile got its first ones: updates to a user that share a second are
-	// applied in ID order, and the roll has to be the later of the two
+	revokedPub, revokedPriv, err := generateKEMKey()
+	assert.NoError(t, err)
+	revoked := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
+	revoked.KEMPublicKey = revokedPub
+	assert.NoError(t, me.database.Create(&revoked).Error)
+	assert.NoError(t, me.database.Model(&revoked).Update("revoked_at", time.Now().Unix()).Error)
+
+	myDevice, ok := me.getDeviceFromAddress(me.network.Address())
+	assert.True(t, ok)
+	assert.True(t, len(myDevice.KEMPrivateKey) > 0)
+
+	// Roll the keys in a later second than the profile got its first ones
 	waitForTheNextSecond(t)
 	before := mustCurrentUser(me)
 	assert.NoError(t, me.rollKeys())
 	var reKey updateUser
-	assert.NoError(t, me.database.Where("target = ? AND type = ?", me.currentUserID(), updateUserTypeReplaceKeys).First(&reKey).Error)
-	// The new keys are applied to the profile shortly after the update is stored
+	assert.NoError(t, me.database.Where("target = ? AND type = ?", me.currentUserID(), updateUserTypeReplaceKeys).Order("timestamp desc").First(&reKey).Error)
 	after := mustCurrentUser(me)
-	for time.Now().Before(deadline) && bytes.Equal(before.PrivateECDHKey, after.PrivateECDHKey) {
-		time.Sleep(25 * time.Millisecond)
-		after = mustCurrentUser(me)
-	}
-	assert.NotEqual(t, before.PrivateECDHKey, after.PrivateECDHKey)
+	assert.NotEqual(t, before.PrivateKEMKey, after.PrivateKEMKey)
 
 	// It is recognised as a re-key whether we hold the update itself or only its signed payload
 	isReKey, err := me.replacesUserKeys(&reKey)
@@ -892,38 +888,49 @@ func TestAReKeyFrameIsSealedToDeviceMailboxesHoweverItReachesAHost(t *testing.T)
 	assert.NoError(t, err)
 	assert.True(t, isReKey, "the payload of an update user is a signed container, which has to be unpacked to see its type")
 
-	// Sealed for one of our own hosts, it sits in the mailbox the two devices share and nowhere else
-	shared, err := me.deviceThreadSecret(myDevice.ECDHPrivateKey, sibling.ECDHPublicKey)
-	assert.NoError(t, err)
+	// Sealed for one of our own hosts, it sits in our sync mailboxes (including the old user key's sync mailbox so
+	// an offline sibling holding only the old user key can fetch it).
+	oldSync := syncThreadSecret(before.PrivateKEMKey)
 	myHostOne := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
 	myHostTwo := fakeEncryptedDeviceOf(t, me.currentUserID()).Address()
 	for _, frame := range []broadcastable{&reKey, opaque{&reKey}} {
 		ef := me.sealForHost(frame, myHostOne)
 		assert.True(t, ef != nil)
-		assert.Equal(t, 1, len(ef.Mailboxes))
-		assert.Equal(t, mailboxLabel(shared), ef.Mailboxes[0].Label)
-
-		// The sibling opens it with the secret it derives from its own device key
-		theirs, err := me.deviceThreadSecret(siblingKey.Bytes(), myDevice.ECDHPublicKey)
-		assert.NoError(t, err)
-		mb := mailbox{Label: mailboxLabel(theirs), Secret: theirs}
+		mb := mailbox{Label: mailboxLabel(oldSync), Secret: oldSync}
 		index := &mailboxIndex{byLabel: map[string]mailbox{string(mb.Label): mb}}
-		opened, err := index.open(receivesOf(ef)[0])
-		assert.NoError(t, err)
-		assert.Equal(t, reKey.ID, opened.ID)
-		assert.Equal(t, typeUpdateUser, opened.Type)
-
-		// Neither the old user key nor the new one names a mailbox it is in
-		for _, userKey := range [][]byte{before.PrivateECDHKey, after.PrivateECDHKey} {
-			assert.NotEqual(t, mailboxLabel(syncThreadSecret(userKey)), ef.Mailboxes[0].Label)
+		var opened frameResult
+		found := false
+		for _, er := range receivesOf(ef) {
+			if fr, err := index.open(er); err == nil {
+				opened = frameResult{id: fr.ID, frameType: fr.Type}
+				found = true
+				break
+			}
 		}
+		assert.True(t, found, "an offline sibling holding the old sync mailbox must be able to pull the re-key frame")
+		assert.Equal(t, reKey.ID, opened.id)
+		assert.Equal(t, typeUpdateUser, opened.frameType)
 	}
+
+	// The legitimate sibling decapsulates the new user keys; the revoked device cannot
+	unwrapped, ok := unwrapKeySetForDevice(reKey.Data, sibling.ID, siblingPriv)
+	assert.True(t, ok, "unrevoked sibling device must decapsulate the new user keySet")
+	assert.Equal(t, after.PrivateKEMKey, unwrapped.PrivateKEMKey)
+	assert.Equal(t, after.PrivateSigningKey, unwrapped.PrivateSigningKey)
+
+	_, revokedOK := unwrapKeySetForDevice(reKey.Data, revoked.ID, revokedPriv)
+	assert.False(t, revokedOK, "revoked device must not be able to decapsulate the new user keySet")
 
 	// Every host gets a copy of its own, so two hosts cannot tell they hold the same frame
 	one := me.sealForHost(&reKey, myHostOne)
 	other := me.sealForHost(&reKey, myHostTwo)
 	assert.NotEqual(t, one.ID, other.ID)
 	assert.NotEqual(t, one.Payload, other.Payload)
+}
+
+type frameResult struct {
+	id        ID
+	frameType uint16
 }
 
 // Frames scoped to a user's own devices never leave for anyone else's host, and a host hands a copy only to a peer
@@ -998,6 +1005,12 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 		assert.NoError(t, me.database.Create(&theirs).Error)
 		outsider.applyCarriedUserUpdates("", mine)
 		me.applyCarriedUserUpdates("", theirs)
+		secret, _ := newDMSecret()
+		epoch := NewID()
+		ts := nowUnix() - 4
+		thread := xor(meUser.ID, outsiderUser.ID)
+		me.storeDMKey(thread, epoch, secret, ts)
+		outsider.storeDMKey(thread, epoch, secret, ts)
 		outsiders = append(outsiders, outsider)
 	}
 	assert.Equal(t, 3+len(outsiders), len(me.getUsersInGlobalScope(me.currentUserID())), "nobody I know is left out of scope")
@@ -1352,8 +1365,9 @@ func TestClearingHistoryPreservesPersistentStateAndOtherMailboxes(t *testing.T) 
 	host.handleEncryptedFrame(me.network.Address(), efAttachmentPayload, false)
 
 	// An expiring copy placed in both Group G and DM(me, carol) to verify per-mailbox entry removal
-	dmSecret, err := me.dmThreadSecret(mustCurrentUser(me).PrivateECDHKey, mustCurrentUser(carol).PublicECDHKey)
-	assert.NoError(t, err)
+	dmKeyCarol, ok := me.currentDMKey(carol.currentUserID())
+	assert.True(t, ok)
+	dmSecret := dmKeyCarol.Key
 	groupKey, ok := me.currentGroupKey(groupID)
 	assert.True(t, ok)
 	efMultiExpiring, err := sealFrame(signedDM(me, carol.currentUserID(), "multi"), [][]byte{dmSecret, groupKey.Key}, copySettings{Expires: true, Slot: randomSlot()})
@@ -1482,16 +1496,16 @@ func TestMailboxRequestToAnotherUsersHostIsScopedToSharedConversations(t *testin
 
 	// Compute the labels we expect to see vs. stay hidden on Alice's host
 	myUser := mustCurrentUser(me)
-	syncLabel := mailboxLabel(syncThreadSecret(myUser.PrivateECDHKey))
-	dmAliceSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(alice).PublicECDHKey)
-	assert.NoError(t, err)
-	dmAliceLabel := mailboxLabel(dmAliceSecret)
-	dmBobSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(bob).PublicECDHKey)
-	assert.NoError(t, err)
-	dmBobLabel := mailboxLabel(dmBobSecret)
-	dmCarolSecret, err := me.dmThreadSecret(myUser.PrivateECDHKey, mustCurrentUser(carol).PublicECDHKey)
-	assert.NoError(t, err)
-	dmCarolLabel := mailboxLabel(dmCarolSecret)
+	syncLabel := mailboxLabel(syncThreadSecret(myUser.PrivateKEMKey))
+	dmAliceKey, ok := me.currentDMKey(alice.currentUserID())
+	assert.True(t, ok)
+	dmAliceLabel := mailboxLabel(dmAliceKey.Key)
+	dmBobKey, ok := me.currentDMKey(bob.currentUserID())
+	assert.True(t, ok)
+	dmBobLabel := mailboxLabel(dmBobKey.Key)
+	dmCarolKey, ok := me.currentDMKey(carol.currentUserID())
+	assert.True(t, ok)
+	dmCarolLabel := mailboxLabel(dmCarolKey.Key)
 	sharedGroupKey, ok := me.currentGroupKey(sharedGroupID)
 	assert.True(t, ok)
 	sharedGroupLabel := mailboxLabel(sharedGroupKey.Key)
@@ -1628,4 +1642,403 @@ func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
 	assert.False(t, host.ownerCanReadAnyLabel([][]byte{l2}), "least recently requested label must be evicted at cap")
 	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l3}))
 	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l4}))
+}
+
+// Adding a user via RequestToAddUser atomically establishes an ML-KEM-wrapped shared DM key inside the
+// mutually signed addUser frame, so asynchronous DMs through an encrypted host work immediately.
+func TestAddUserEstablishesSharedDMKeyForEncryptedHost(t *testing.T) {
+	alice := newBounceUser("Alice")
+	aliceDown := false
+	t.Cleanup(func() {
+		if !aliceDown {
+			alice.Shutdown()
+		}
+	})
+
+	bobPlatform, bobNet := newPersistentTestInstall(t)
+	bobEngine, err := Open(bobNet, bobPlatform, "")
+	assert.NoError(t, err)
+	bob := bobEngine.(*Bounce)
+	bobDown := false
+	t.Cleanup(func() {
+		if !bobDown {
+			bob.Shutdown()
+		}
+	})
+	assert.NoError(t, bob.setProfile("Bob", []byte{}, "bob-device"))
+
+	assert.NoError(t, alice.requestToAddUser(bob.newAddUserString()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ak, aOK := alice.currentDMKey(bob.currentUserID())
+		bk, bOK := bob.currentDMKey(alice.currentUserID())
+		if aOK && bOK && ak.Epoch == bk.Epoch {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	aliceKey, aOK := alice.currentDMKey(bob.currentUserID())
+	bobKey, bOK := bob.currentDMKey(alice.currentUserID())
+	assert.True(t, aOK, "Alice must derive the DM key from addUser")
+	assert.True(t, bOK, "Bob must derive the DM key from addUser")
+	assert.Equal(t, aliceKey.Epoch, bobKey.Epoch)
+	assert.Equal(t, aliceKey.Key, bobKey.Key)
+	assert.Equal(t, 32, len(aliceKey.Key))
+
+	bobsHost, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, bob, bobsHost, setupKey)
+	dmLabel := mailboxLabel(aliceKey.Key)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !bobsHost.ownerCanReadAnyLabel([][]byte{dmLabel}) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, bobsHost.ownerCanReadAnyLabel([][]byte{dmLabel}), "Bob's host must register the addUser DM mailbox")
+	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), bobsHost.network.Address())
+	connectTo(t, alice, bobsHost.network.Address())
+
+	// Take Bob offline and have Alice send a DM that lands on Bob's encrypted host
+	bobDown = true
+	bob.Shutdown()
+	offlineTestnet(bobNet.Address())
+
+	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "pq hello via addUser dm key", nil, NewID()))
+	var sentDM directMessage
+	assert.NoError(t, alice.database.First(&sentDM, "text = ?", "pq hello via addUser dm key").Error)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if alice.frameIsDeliveredTo(sentDM.ID, typeDirectMessage, bobsHost.network.Address()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, alice.frameIsDeliveredTo(sentDM.ID, typeDirectMessage, bobsHost.network.Address()), "DM must reach Bob's encrypted host")
+
+	// Take Alice offline and bring Bob back online so Bob can only pull from his encrypted host
+	aliceDown = true
+	alice.Shutdown()
+	offlineTestnet(alice.network.Address())
+
+	bobReopened, err := Open(reopenTestnet(t, bobNet), bobPlatform, "")
+	assert.NoError(t, err)
+	t.Cleanup(bobReopened.Shutdown)
+	bob2 := bobReopened.(*Bounce)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var got directMessage
+		if bob2.database.First(&got, "id = ?", sentDM.ID).Error == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	var got directMessage
+	assert.NoError(t, bob2.database.First(&got, "id = ?", sentDM.ID).Error, "Bob must receive the offline DM using the addUser DM key")
+	assert.Equal(t, "pq hello via addUser dm key", got.Text)
+}
+
+// Two users who only share a group (never ran addUser) bootstrap their first DM key asynchronously via
+// a setDMSecret updateDM sealed into their shared group mailbox. Third-party group members cannot unwrap
+// the DM secret and do not adopt any dm_keys row from it.
+func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
+	quickReferenceRetries(t)
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	carol := newBounceUser("Carol")
+	carolDown := false
+	t.Cleanup(func() {
+		if !carolDown {
+			carol.Shutdown()
+		}
+	})
+
+	bobPlatform, bobNet := newPersistentTestInstall(t)
+	bobEngine, err := Open(bobNet, bobPlatform, "")
+	assert.NoError(t, err)
+	bob := bobEngine.(*Bounce)
+	bobDown := false
+	t.Cleanup(func() {
+		if !bobDown {
+			bob.Shutdown()
+		}
+	})
+	assert.NoError(t, bob.setProfile("Bob", []byte{}, "bob-device"))
+
+	// Alice adds Bob and Carol separately; Bob and Carol never add each other directly.
+	assert.NoError(t, alice.requestToAddUser(bob.newAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, aKnowsBob := alice.currentDMKey(bob.currentUserID())
+		_, aKnowsCarol := alice.currentDMKey(carol.currentUserID())
+		_, bKnowsAlice := bob.currentDMKey(alice.currentUserID())
+		_, cKnowsAlice := carol.currentDMKey(alice.currentUserID())
+		if aKnowsBob && aKnowsCarol && bKnowsAlice && cKnowsAlice {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Alice creates a shared group with Bob and Carol; both accept while no encrypted hosts exist yet.
+	assert.NoError(t, alice.createGroup(NewGroup{
+		Name:           "Bootstrap Group",
+		InitialInvites: []ID{bob.currentUserID(), carol.currentUserID()},
+	}))
+	var grp group
+	assert.NoError(t, alice.database.First(&grp, "name = ?", "Bootstrap Group").Error)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		bGS, bErr := bob.currentGroupState(grp.ID)
+		cGS, cErr := carol.currentGroupState(grp.ID)
+		if bErr == nil && cErr == nil && bGS.isInvited(bob.currentUserID()) && cGS.isInvited(carol.currentUserID()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	waitForTheNextSecond(t)
+	waitForTheNextSecond(t)
+	assert.NoError(t, bob.acceptInvite(grp.ID))
+	assert.NoError(t, carol.acceptInvite(grp.ID))
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		bGS, bErr := bob.currentGroupState(grp.ID)
+		cGS, cErr := carol.currentGroupState(grp.ID)
+		_, bHasGK := bob.currentGroupKey(grp.ID)
+		_, cHasGK := carol.currentGroupKey(grp.ID)
+		var bobOnCarol user
+		hasBob := carol.database.First(&bobOnCarol, "id = ?", bob.currentUserID()).Error == nil && validKEMPublicKey(bobOnCarol.PublicKEMKey)
+		if bErr == nil && cErr == nil && hasBob && bHasGK && cHasGK &&
+			bGS.isMember(bob.currentUserID()) && bGS.isMember(carol.currentUserID()) &&
+			cGS.isMember(bob.currentUserID()) && cGS.isMember(carol.currentUserID()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Confirm Bob and Carol have no pre-existing DM key with each other before Bob goes offline
+	_, bHasDMKey := bob.currentDMKey(carol.currentUserID())
+	_, cHasDMKey := carol.currentDMKey(bob.currentUserID())
+	assert.False(t, bHasDMKey, "Bob must not have a DM key with Carol before first DM")
+	assert.False(t, cHasDMKey, "Carol must not have a DM key with Bob before first DM")
+
+	// Take Bob offline BEFORE Carol claims her encrypted host and sends her first DM, so the setDMSecret
+	// bootstrap and the DM itself can only reach Bob asynchronously through Carol's encrypted host.
+	bobDown = true
+	bob.Shutdown()
+	offlineTestnet(bobNet.Address())
+
+	carolsHost, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, carol, carolsHost, setupKey)
+	waitForOwnerMailboxes(t, carolsHost)
+	waitForUserToKnowEncryptedDevice(t, alice, carol.currentUserID(), carolsHost.network.Address())
+
+	assert.NoError(t, carol.sendDirectMessage(bob.currentUserID(), "first dm via group bootstrap", nil, NewID()))
+	threadID := xor(carol.currentUserID(), bob.currentUserID())
+	var sentDM directMessage
+	assert.NoError(t, carol.database.First(&sentDM, "text = ?", "first dm via group bootstrap").Error)
+
+	// Wait until Carol creates setDMSecret and delivers both setDMSecret (in the shared group mailbox) and
+	// the DM (in the new DM mailbox) to Carol's encrypted host.
+	var setDM updateDM
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if carol.database.Order("timestamp desc").First(&setDM, "type = ? AND target = ?", updateDMTypeSetDMSecret, threadID).Error == nil &&
+			carol.frameIsDeliveredTo(setDM.ID, typeUpdateDM, carolsHost.network.Address()) &&
+			carol.frameIsDeliveredTo(sentDM.ID, typeDirectMessage, carolsHost.network.Address()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.NotEqual(t, NilID, setDM.ID, "sending a DM to a group co-member must create a setDMSecret updateDM")
+	assert.True(t, carol.frameIsDeliveredTo(setDM.ID, typeUpdateDM, carolsHost.network.Address()))
+	assert.True(t, carol.frameIsDeliveredTo(sentDM.ID, typeDirectMessage, carolsHost.network.Address()))
+
+	// Alice (third member of the same group) cannot unwrap Carol/Bob's setDMSecret payload and ignores it if delivered
+	_, unwrapped := alice.unwrapDMSecret(setDM.Data, threadID)
+	assert.False(t, unwrapped, "third-party group member must not be able to decapsulate another pair's DM secret")
+	br, accepted := alice.handleUpdateDM(carol.network.Address(), setDM.getPayload(), false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+
+	// Take Carol offline; Bob comes back online, learns Carol's host via Alice (who holds neither setDM nor sentDM),
+	// pulls setDMSecret from the shared group mailbox on Carol's host, refreshes mailboxes, and receives Carol's DM.
+	carolDown = true
+	carol.Shutdown()
+	offlineTestnet(carol.network.Address())
+
+	bobReopened, err := Open(reopenTestnet(t, bobNet), bobPlatform, "")
+	assert.NoError(t, err)
+	t.Cleanup(bobReopened.Shutdown)
+	bob2 := bobReopened.(*Bounce)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var got directMessage
+		if bob2.database.First(&got, "id = ?", sentDM.ID).Error == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	var got directMessage
+	assert.NoError(t, bob2.database.First(&got, "id = ?", sentDM.ID).Error, "Bob must unwrap setDMSecret from the group mailbox, refresh mailboxes, and receive Carol's DM")
+	assert.Equal(t, "first dm via group bootstrap", got.Text)
+
+	bobKey, ok := bob2.currentDMKey(carol.currentUserID())
+	assert.True(t, ok)
+	assert.Equal(t, setDM.ID, bobKey.Epoch)
+}
+
+// Revoking a device rolls the user's ML-KEM key and rotates all DM keys via setDMSecret sealed into the
+// predecessor DM mailbox. An offline contact unwraps the new DM secret and receives post-revocation DMs,
+// while the revoked device (holding only the old user KEM key and old DM secret) cannot unwrap the new
+// DM secret or read post-revocation DMs.
+func TestDMKeyRotatesOnDeviceRevocationAndLocksOutRevokedDevice(t *testing.T) {
+	quickReferenceRetries(t)
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+	})
+
+	alice1 := newBounceUser("Alice")
+	alice1Down := false
+	t.Cleanup(func() {
+		if !alice1Down {
+			alice1.Shutdown()
+		}
+	})
+
+	bobPlatform, bobNet := newPersistentTestInstall(t)
+	bobEngine, err := Open(bobNet, bobPlatform, "")
+	assert.NoError(t, err)
+	bob := bobEngine.(*Bounce)
+	bobDown := false
+	t.Cleanup(func() {
+		if !bobDown {
+			bob.Shutdown()
+		}
+	})
+	assert.NoError(t, bob.setProfile("Bob", []byte{}, "bob-device"))
+
+	assert.NoError(t, alice1.requestToAddUser(bob.newAddUserString()))
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ak, aOK := alice1.currentDMKey(bob.currentUserID())
+		bk, bOK := bob.currentDMKey(alice1.currentUserID())
+		if aOK && bOK && ak.Epoch == bk.Epoch {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	initialKey, ok := alice1.currentDMKey(bob.currentUserID())
+	assert.True(t, ok)
+
+	alicesHost, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, alice1, alicesHost, setupKey)
+	waitForOwnerMailboxes(t, alicesHost)
+	waitForUserToKnowEncryptedDevice(t, bob, alice1.currentUserID(), alicesHost.network.Address())
+
+	// Sync a second device alice2 that will be revoked
+	alice2 := newBounce()
+	t.Cleanup(alice2.Shutdown)
+	assert.NoError(t, alice2.requestToSync(alice1.newSyncString()))
+	awaitEventOfType(t, alice2, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, a1KnowsA2 := alice1.getDeviceFromAddress(alice2.network.Address())
+		_, a2HasDMKey := alice2.currentDMKey(bob.currentUserID())
+		if a1KnowsA2 && a2HasDMKey && waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	a2Dev, found := alice1.getDeviceFromAddress(alice2.network.Address())
+	assert.True(t, found)
+
+	// Take Bob offline and disconnect alice2 so alice2 only retains the pre-revocation keys
+	bobDown = true
+	bob.Shutdown()
+	offlineTestnet(bobNet.Address())
+	disconnectFrom(t, alice2, alice1)
+	disconnectFrom(t, alice2, alicesHost)
+
+	// Revoke alice2: rolls Alice's ML-KEM/ML-DSA keys and rotates the DM key with Bob
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice1.revokeDevice(a2Dev.ID))
+
+	rotatedKey, ok := alice1.currentDMKey(bob.currentUserID())
+	assert.True(t, ok)
+	assert.NotEqual(t, initialKey.Epoch, rotatedKey.Epoch, "revoking a device must rotate the DM key epoch")
+	assert.NotEqual(t, initialKey.Key, rotatedKey.Key, "revoking a device must produce a fresh DM secret")
+
+	var setDM updateDM
+	assert.NoError(t, alice1.database.First(&setDM, "id = ?", rotatedKey.Epoch).Error)
+	assert.Equal(t, updateDMTypeSetDMSecret, setDM.Type)
+
+	// Revoked alice2 (holding only Alice's old PrivateKEMKey) cannot decapsulate the rotated DM secret
+	_, unwrapped := alice2.unwrapDMSecret(setDM.Data, xor(alice1.currentUserID(), bob.currentUserID()))
+	assert.False(t, unwrapped, "revoked device must not be able to decapsulate the post-revocation DM secret")
+
+	// Alice sends a post-revocation DM and waits for both setDMSecret and the DM to land on her encrypted host
+	assert.NoError(t, alice1.sendDirectMessage(bob.currentUserID(), "dm after revocation", nil, NewID()))
+	var postDM directMessage
+	assert.NoError(t, alice1.database.First(&postDM, "text = ?", "dm after revocation").Error)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if alice1.frameIsDeliveredTo(setDM.ID, typeUpdateDM, alicesHost.network.Address()) &&
+			alice1.frameIsDeliveredTo(postDM.ID, typeDirectMessage, alicesHost.network.Address()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, alice1.frameIsDeliveredTo(setDM.ID, typeUpdateDM, alicesHost.network.Address()))
+	assert.True(t, alice1.frameIsDeliveredTo(postDM.ID, typeDirectMessage, alicesHost.network.Address()))
+
+	// Verify alice2's stale mailbox index cannot open the post-revocation DM stored on the host
+	var storedFrames []encryptedFrame
+	assert.NoError(t, alicesHost.database.Preload("Mailboxes").Find(&storedFrames).Error)
+	alice2Index := alice2.mailboxIndex()
+	for _, ef := range storedFrames {
+		for _, entry := range ef.Mailboxes {
+			fr, openErr := alice2Index.open(encryptedReceive{
+				ID:         ef.ID,
+				Payload:    ef.Payload,
+				Label:      entry.Label,
+				WrappedDEK: entry.WrappedDEK,
+			})
+			if openErr == nil && fr.Type == typeDirectMessage {
+				assert.NotEqual(t, postDM.ID, fr.ID, "revoked device must not be able to open the post-revocation DM")
+			}
+		}
+	}
+
+	// Take alice1 offline and bring Bob back online: Bob must pull setDMSecret from the predecessor DM
+	// mailbox on alicesHost, unwrap the new DM secret, refresh mailboxes, and receive the post-revocation DM.
+	alice1Down = true
+	alice1.Shutdown()
+	offlineTestnet(alice1.network.Address())
+
+	bobReopened, err := Open(reopenTestnet(t, bobNet), bobPlatform, "")
+	assert.NoError(t, err)
+	t.Cleanup(bobReopened.Shutdown)
+	bob2 := bobReopened.(*Bounce)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var got directMessage
+		if bob2.database.First(&got, "id = ?", postDM.ID).Error == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	var got directMessage
+	assert.NoError(t, bob2.database.First(&got, "id = ?", postDM.ID).Error, "offline Bob must receive the post-revocation DM after pulling setDMSecret")
+	assert.Equal(t, "dm after revocation", got.Text)
+	bobNewKey, ok := bob2.currentDMKey(alice1.currentUserID())
+	assert.True(t, ok)
+	assert.Equal(t, rotatedKey.Epoch, bobNewKey.Epoch)
+	assert.Equal(t, rotatedKey.Key, bobNewKey.Key)
 }

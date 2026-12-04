@@ -795,6 +795,19 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	bob.applyCarriedUserUpdates("", mu)
 	bob.applyCarriedUserUpdates("", au)
 
+	// Seed initial shared DM keys between each pair of fixture users (as an addUser handshake would establish)
+	seedPairDMKey := func(a, b *Bounce) {
+		secret, _ := newDMSecret()
+		epoch := NewID()
+		ts := nowUnix() - 4
+		thread := xor(a.currentUserID(), b.currentUserID())
+		a.storeDMKey(thread, epoch, secret, ts)
+		b.storeDMKey(thread, epoch, secret, ts)
+	}
+	seedPairDMKey(me, alice)
+	seedPairDMKey(me, bob)
+	seedPairDMKey(alice, bob)
+
 	gc := me.createGroupCreation(NewGroup{
 		Name: "Test Group",
 	})

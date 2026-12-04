@@ -318,7 +318,7 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 
 	// He claims a host, and his history goes to it sealed, a few copies at a time, without waiting for him to
 	// connect to it again
-	sample, err := sealFrame(&sent[0], [][]byte{syncThreadSecret(mustCurrentUser(bob).PrivateECDHKey)}, copySettings{})
+	sample, err := sealFrame(&sent[0], [][]byte{syncThreadSecret(mustCurrentUser(bob).PrivateKEMKey)}, copySettings{})
 	assert.NoError(t, err)
 	smallBudget(t, 4*len(sample.getPayload()))
 	host, key := newEncryptedDevice(t)

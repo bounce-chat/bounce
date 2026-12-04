@@ -25,6 +25,7 @@ const updateDMTypeSetAlias = uint16(6)
 const updateDMTypeSetNotes = uint16(7)
 const updateDMTypeSetBlocked = uint16(8)
 const updateDMTypeOfferRetention = uint16(9)
+const updateDMTypeSetDMSecret = uint16(10)
 
 var errUpdateDMWithUnknownType = errors.New("update DM has unknown update type")
 var errInvalidNotes = errors.New("notes are not valid text or are too long")
@@ -106,7 +107,7 @@ func (ud *updateDM) getID() ID {
 }
 
 func (ud *updateDM) getScope(_ ID) int {
-	if ud.Target != NilID && (ud.Type == updateDMTypeChangeRetention || ud.Type == updateDMTypeSetClearBefore || ud.Type == updateDMTypeOfferRetention) {
+	if ud.Target != NilID && (ud.Type == updateDMTypeChangeRetention || ud.Type == updateDMTypeSetClearBefore || ud.Type == updateDMTypeOfferRetention || ud.Type == updateDMTypeSetDMSecret) {
 		return scopeUser
 	}
 
@@ -203,6 +204,13 @@ func (ud *updateDM) validPayload() error {
 		notes := string(ud.Data)
 		if !utf8.ValidString(notes) || utf8.RuneCountInString(notes) > MaximumNotesCharacters {
 			return errInvalidNotes
+		}
+	case updateDMTypeSetDMSecret:
+		if ud.Target == NilID {
+			return errInvalidDMSecretPayload
+		}
+		if _, err := validDMSecretPayload(ud.Data); err != nil {
+			return err
 		}
 	default:
 		return errUpdateDMWithUnknownType
@@ -332,6 +340,16 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 		}).Warn("ignoring update DM with invalid data")
 		return nil, false
 	}
+	if ud.Type == updateDMTypeSetDMSecret {
+		p, err := validDMSecretPayload(ud.Data)
+		if err != nil || !dmSecretPayloadMatchesUsers(p, b.currentUserID(), counterparty) {
+			log.WithFields(log.Fields{
+				"id":   ud.ID,
+				"peer": peer,
+			}).Warn("ignoring setDMSecret update DM whose wraps do not match participants")
+			return nil, false
+		}
+	}
 
 	// Find the user this applies to
 	var targetUser user
@@ -372,6 +390,10 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 			"error": err.Error(),
 		}).Error("error saving update DM")
 		return nil, false
+	}
+
+	if ud.Type == updateDMTypeSetDMSecret {
+		b.applyDMKeyPayload(ud.Target, ud.ID, ud.Timestamp, ud.Data)
 	}
 
 	// Inform the UI
@@ -490,6 +512,8 @@ func (b *Bounce) updateDMState(userID ID) {
 					counterpartyDefaultRetention = int64(binary.LittleEndian.Uint64(ud.Data))
 				}
 			}
+		case updateDMTypeSetDMSecret:
+			// DM mailbox keys are stored in dm_keys and do not change UI DM settings
 		default:
 			log.WithFields(log.Fields{
 				"type": ud.Type,
@@ -747,6 +771,9 @@ func (b *Bounce) informUIOfUpdateDM(ud *updateDM) {
 		// No UI status changes for blocking users
 	case updateDMTypeOfferRetention:
 		// No UI changes for determining retention
+	case updateDMTypeSetDMSecret:
+		// DM mailbox key rotation does not affect the UI or conversation activity order
+		return
 	default:
 		log.WithFields(log.Fields{
 			"type": ud.Type,
