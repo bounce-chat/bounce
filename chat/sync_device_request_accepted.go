@@ -210,12 +210,38 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		setWaitingForInitialSyncFrom(peer)
 	}
 
-	// Inform the UI
-	b.emit(SyncDeviceRequestAcceptedEvent{
-		User:       sdra.Profile.exportedUser(),
-		Devices:    devices,
-		References: sdra.References,
-	})
+	// Inform the UI of the accepted profile, its open self-DM, and its settings
+	b.emit(
+		SyncDeviceRequestAcceptedEvent{
+			User:       sdra.Profile.exportedUser(),
+			Devices:    devices,
+			References: sdra.References,
+		},
+		SetDMStateEvent{
+			ID: sdra.Profile.ID,
+			State: DMState{
+				Open:                           true,
+				Retention:                      sdra.Settings.DefaultDMRetention,
+				MutedUntil:                     0,
+				OverrideReadReceiptSetting:     false,
+				ReadReceiptsEnabled:            sdra.Settings.DefaultSendReadReceipts,
+				OverrideTypingIndicatorSetting: false,
+				TypingIndicatorsEnabled:        sdra.Settings.DefaultSendTypingIndicators,
+			},
+		},
+		SetSettingsEvent{
+			Settings: Settings{
+				DefaultGroupRetention:          sdra.Settings.DefaultGroupRetention,
+				DefaultSendReadReceipts:        sdra.Settings.DefaultSendReadReceipts,
+				DefaultSendTypingIndicators:    sdra.Settings.DefaultSendTypingIndicators,
+				NewGroupRestrictUserManagement: sdra.Settings.NewGroupRestrictUserManagement,
+				NewGroupRestrictGroupEdits:     sdra.Settings.NewGroupRestrictGroupEdits,
+				NewGroupRestrictPosting:        sdra.Settings.NewGroupRestrictPosting,
+				AutoJoinGroups:                 sdra.Settings.AutoJoinGroups,
+				DefaultDMRetention:             sdra.Settings.DefaultDMRetention,
+			},
+		},
+	)
 
 	// Connect to any other sync devices now
 	b.auditPeers()

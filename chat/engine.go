@@ -25,7 +25,6 @@ type Engine interface {
 	GetDMHistory(userID ID) InitialState
 	GetFileData(fileID ID) ([]byte, error)
 	GetFilePath(fileID ID) (string, error)
-	GetInitialState() InitialState
 	GetNewAddUserString() string
 	GetNewSyncString() string
 	GroupConnectionDesired(id ID)

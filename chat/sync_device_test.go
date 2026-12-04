@@ -51,6 +51,8 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
+	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
+	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
 
 	profile, exists := requester.currentUser()
 	assert.True(t, exists)
@@ -208,6 +210,8 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
+	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
+	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
 	assert.Equal(t, 1, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 }
 
@@ -614,7 +618,7 @@ func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	}
 
 	// Engine remains open and usable for the foreground UI
-	state := e.GetInitialState()
+	state := e.(*Bounce).getInitialState()
 	assert.Equal(t, "Interactive", state.Profile.Name)
 }
 

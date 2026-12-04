@@ -896,26 +896,6 @@ func (a *Engine) TypingInGroup(groupID string) error {
 // Reading state
 // ---------------------------------------------------------------------------
 
-// GetInitialState returns the entire UI state as JSON.
-//
-// BLOCKING: reads the whole database and marshals it. On a heavy account this
-// can be megabytes; call it once at startup, off the main thread.
-func (a *Engine) GetInitialState() (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	st := e.GetInitialState()
-	if st.Profile != nil {
-		a.setUserID(st.Profile.ID.String())
-	}
-	b, err := json.Marshal(&st)
-	if err != nil {
-		return "", fmt.Errorf("marshalling initial state: %w", err)
-	}
-	return string(b), nil
-}
-
 // GetDMHistory returns the message history for one DM thread as JSON, in the
 // same InitialState shape.
 func (a *Engine) GetDMHistory(userID string) (string, error) {

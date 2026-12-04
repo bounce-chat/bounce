@@ -119,12 +119,9 @@ class EngineEventPump(
             )
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
-                // A sync brings over users, groups, settings and drafts through
-                // paths that emit no per-object callback, so load a fresh
-                // snapshot first, apply any pending device name from pairing,
-                // and only then mark the sync complete so onboarding exits into
-                // a populated repository.
-                repo.load(client)
+                // Users, groups, settings, drafts and messages have already
+                // arrived incrementally on the stream during catch-up; apply
+                // any pending device name from pairing and exit onboarding.
                 applyPendingDeviceName()
                 repo.setInitialSync(InitialSyncState.Complete)
             }

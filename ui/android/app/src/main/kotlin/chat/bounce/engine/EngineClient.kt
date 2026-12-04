@@ -218,9 +218,6 @@ class EngineClient(
 
     // --- state -------------------------------------------------------------
 
-    suspend fun initialState(): InitialState =
-        call("initialState") { json.decodeFromString<InitialState>(it.initialState) }
-
     suspend fun dmHistory(userId: String): InitialState =
         call("dmHistory") { json.decodeFromString<InitialState>(it.getDMHistory(userId)) }
 

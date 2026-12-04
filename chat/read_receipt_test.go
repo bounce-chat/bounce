@@ -52,7 +52,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 		Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	state := me.GetInitialState()
+	state := me.getInitialState()
 	var receiptCount int
 	for _, gm := range state.GroupMessages {
 		if gm.ID == sent.ID {

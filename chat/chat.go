@@ -264,7 +264,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 
 	// Snapshot initial state and enqueue it as the first event on the stream before starting the network or
 	// background loops so consumers always receive InitialState first with no startup race.
-	b.events.emitInitial(b.GetInitialState())
+	b.events.emitInitial(b.getInitialState())
 
 	go func() {
 		if !b.deviceIsRevoked() {
