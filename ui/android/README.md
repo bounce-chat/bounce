@@ -35,18 +35,18 @@ directly.
   │       │            EngineEventPump             │ JNI          │
   │       │                  ▲                     ▼              │
   │       │           EngineBridge  ◄────  goengine.aar (Go)      │
-  │       │          (EventSink +                  │              │
-  │  StateFlow       NotificationSink)         chat.Engine        │
+  │       │            (EventSink)                 │              │
+  │  StateFlow                                 chat.Engine        │
   │                          │                     │              │
   │                    MessageNotifier         Tor network        │
   └──────────────────────────────────────────────────────────────┘
         BounceService holds the foreground lifetime around all of it
 ```
 
-- **`goengine/`** (Go) — the gomobile binding. Typed methods in, a push sink
-  out. See its package doc for the type rules that shape it.
-- **`EngineBridge`** implements the two Go interfaces. Go calls *into* Kotlin
-  here, on Go-owned threads, so each method does one `Channel.trySend` and
+- **`goengine/`** (Go) — the gomobile binding. Typed methods in, a single JSON
+  event stream out. See its package doc for the type rules that shape it.
+- **`EngineBridge`** implements `EventSink`. Go drains `chat.Engine.Events()`
+  sequentially into Kotlin here, so `onEvent` does one `Channel.trySend` and
   returns.
 - **`EngineEventPump`** is the single ordered consumer of that channel.
 - **`BounceService`** is a lifetime anchor, not an IPC endpoint. It exists to
