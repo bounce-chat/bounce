@@ -1375,73 +1375,74 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 	return nil
 }
 
-func (b *Bounce) informUIOfUpdateGroup(ug updateGroup) {
+func updateGroupEvent(ug updateGroup) (Event, bool) {
 	switch ug.Type {
 	case updateGroupTypeChangeName:
-		b.informUIUpdateGroupChangeName(ug)
+		return updateGroupChangeNameEvent(ug)
 	case updateGroupTypeInviteUser:
-		b.informUIUpdateGroupInviteUser(ug)
+		return updateGroupInviteUserEvent(ug)
 	case updateGroupTypeRemoveUser:
-		b.informUIUpdateGroupRemoveUser(ug)
+		return updateGroupRemoveUserEvent(ug)
 	case updateGroupTypeChangeRetention:
-		b.informUIUpdateGroupChangeRetention(ug)
+		return updateGroupChangeRetentionEvent(ug)
 	case updateGroupTypeChangeMutedUntil:
-		return
+		return nil, false
 	case updateGroupTypeSetClearBefore:
-		b.informUIUpdateGroupSetClearBefore(ug)
+		return updateGroupSetClearBeforeEvent(ug)
 	case updateGroupTypePromoteAdmin:
-		b.informUIUpdateGroupPromoteAdmin(ug)
+		return updateGroupPromoteAdminEvent(ug)
 	case updateGroupTypeDemoteAdmin:
-		b.informUIUpdateGroupDemoteAdmin(ug)
+		return updateGroupDemoteAdminEvent(ug)
 	case updateGroupTypeChangeUserManagementPermission:
-		b.informUIUpdateGroupChangeUserManagementPermission(ug)
+		return updateGroupChangeUserManagementPermissionEvent(ug)
 	case updateGroupTypeChangeGroupEditsPermission:
-		b.informUIUpdateGroupChangeGroupEditsPermission(ug)
+		return updateGroupChangeGroupEditsPermissionEvent(ug)
 	case updateGroupTypeChangePostingPermission:
-		b.informUIUpdateGroupChangePostingPermission(ug)
+		return updateGroupChangePostingPermissionEvent(ug)
 	case updateGroupTypeDelete:
-		return
+		return nil, false
 	case updateGroupTypeBlock:
-		b.informUIUpdateGroupBlock(ug)
+		return updateGroupBlockEvent(ug)
 	case updateGroupTypeSetReadReceiptSettings:
-		return
+		return nil, false
 	case updateGroupTypeSetTypingIndicatorSettings:
-		return
+		return nil, false
 	case updateGroupTypeSetImage:
-		b.informUIUpdateGroupSetImage(ug)
+		return updateGroupSetImageEvent(ug)
 	case updateGroupTypeRevokeInvite:
-		b.informUIUpdateGroupRevokeInvite(ug)
+		return updateGroupRevokeInviteEvent(ug)
 	case updateGroupTypeRespondToInvite:
-		b.informUIUpdateGroupRespondToInvite(ug)
+		return updateGroupRespondToInviteEvent(ug)
 	case updateGroupTypeRotateKey:
-		return
+		return nil, false
 	default:
 		log.WithFields(log.Fields{
 			"type": ug.Type,
 		}).Warn("cannot inform UI of update group with unknown type")
+		return nil, false
 	}
 }
 
-func (b *Bounce) informUIUpdateGroupChangeName(ug updateGroup) {
+func updateGroupChangeNameEvent(ug updateGroup) (Event, bool) {
 	newName := string(ug.Data)
 	if !validGroupName(newName) {
 		log.WithFields(log.Fields{
 			"name": newName,
 		}).Error("cannot inform UI of update group with invalid name")
-		return
+		return nil, false
 	}
 
-	b.ui.RenameGroup(UpdateGroupName{
+	return UpdateGroupName{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		Name:      newName,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupInviteUser(ug updateGroup) {
+func updateGroupInviteUserEvent(ug updateGroup) (Event, bool) {
 	// Unmarshall the new user
 	var u user
 	err := unmarshalMsgpack(ug.Data, &u)
@@ -1449,25 +1450,23 @@ func (b *Bounce) informUIUpdateGroupInviteUser(ug updateGroup) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling user")
-		return
+		return nil, false
 	}
 
-	// Notify the UI
-	b.ui.InviteUser(
-		UpdateGroupInviteUser{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-			User: User{
-				ID:   u.ID,
-				Name: u.Name,
-			},
-		})
+	return UpdateGroupInviteUser{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+		User: User{
+			ID:   u.ID,
+			Name: u.Name,
+		},
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupRemoveUser(ug updateGroup) {
+func updateGroupRemoveUserEvent(ug updateGroup) (Event, bool) {
 	// Parse the user ID
 	userID, err := IDFromBytes(ug.Data)
 	if err != nil {
@@ -1476,51 +1475,49 @@ func (b *Bounce) informUIUpdateGroupRemoveUser(ug updateGroup) {
 			"actor":   ug.Actor,
 			"user_id": ug.Data,
 		}).Error("update group attempted to remove user with invalid ID")
-		return
+		return nil, false
 	}
 
-	// Notify the UI
-	b.ui.RemoveUser(
-		UpdateGroupRemoveUser{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-			User:      userID,
-		})
+	return UpdateGroupRemoveUser{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+		User:      userID,
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupChangeRetention(ug updateGroup) {
+func updateGroupChangeRetentionEvent(ug updateGroup) (Event, bool) {
 	if len(ug.Data) != 8 {
 		log.WithFields(log.Fields{
 			"id": ug.ID,
 		}).Error("cannot inform UI of update group with invalid payload")
-		return
+		return nil, false
 	}
 
-	b.ui.GroupRetentionChanged(UpdateGroupRetention{
+	return UpdateGroupRetention{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		Retention: int64(binary.LittleEndian.Uint64(ug.Data)),
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupSetClearBefore(ug updateGroup) {
-	b.ui.GroupChatHistoryCleared(UpdateGroupClearHistory{
+func updateGroupSetClearBeforeEvent(ug updateGroup) (Event, bool) {
+	return UpdateGroupClearHistory{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		ClearTime: ug.Timestamp,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupPromoteAdmin(ug updateGroup) {
+func updateGroupPromoteAdminEvent(ug updateGroup) (Event, bool) {
 	// Parse the ID
 	userID, err := IDFromBytes(ug.Data)
 	if err != nil {
@@ -1529,21 +1526,20 @@ func (b *Bounce) informUIUpdateGroupPromoteAdmin(ug updateGroup) {
 			"actor":   ug.Actor,
 			"user_id": ug.Data,
 		}).Error("update group attempted to promote admin with invalid ID")
-		return
+		return nil, false
 	}
 
-	// Notify the UI
-	b.ui.AdminPromoted(UpdateGroupAdminPromoted{
+	return UpdateGroupAdminPromoted{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		UserID:    userID,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupDemoteAdmin(ug updateGroup) {
+func updateGroupDemoteAdminEvent(ug updateGroup) (Event, bool) {
 	// Parse the ID
 	userID, err := IDFromBytes(ug.Data)
 	if err != nil {
@@ -1552,113 +1548,109 @@ func (b *Bounce) informUIUpdateGroupDemoteAdmin(ug updateGroup) {
 			"actor":   ug.Actor,
 			"user_id": ug.Data,
 		}).Error("update group attempted to demote admin with invalid ID")
-		return
+		return nil, false
 	}
 
-	// Notify the UI
-	b.ui.AdminDemoted(UpdateGroupAdminDemoted{
+	return UpdateGroupAdminDemoted{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		UserID:    userID,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupChangeUserManagementPermission(ug updateGroup) {
+func updateGroupChangeUserManagementPermissionEvent(ug updateGroup) (Event, bool) {
 	restricted, err := ug.permissionPayloadIsRestricted()
 	if err != nil {
-		return
+		return nil, false
 	}
 	if restricted {
-		b.ui.UserManagementRestricted(UpdateGroupUserManagementRestricted{
+		return UpdateGroupUserManagementRestricted{
 			ID:        ug.ID,
 			Thread:    ug.Target,
 			Actor:     ug.Actor,
 			Timestamp: ug.Timestamp,
 			Seen:      ug.Seen,
-		})
-	} else {
-		b.ui.UserManagementUnrestricted(UpdateGroupUserManagementUnrestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
+		}, true
 	}
-}
-
-func (b *Bounce) informUIUpdateGroupChangeGroupEditsPermission(ug updateGroup) {
-	restricted, err := ug.permissionPayloadIsRestricted()
-	if err != nil {
-		return
-	}
-	if restricted {
-		b.ui.GroupEditsRestricted(UpdateGroupEditsRestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
-	} else {
-		b.ui.GroupEditsUnrestricted(UpdateGroupEditsUnrestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
-	}
-}
-
-func (b *Bounce) informUIUpdateGroupChangePostingPermission(ug updateGroup) {
-	restricted, err := ug.permissionPayloadIsRestricted()
-	if err != nil {
-		return
-	}
-	if restricted {
-		b.ui.PostingRestricted(UpdateGroupPostingRestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
-	} else {
-		b.ui.PostingUnrestricted(UpdateGroupPostingUnrestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
-	}
-}
-
-func (b *Bounce) informUIUpdateGroupBlock(ug updateGroup) {
-	b.ui.UserBlockedGroup(UserBlockedGroup{
+	return UpdateGroupUserManagementUnrestricted{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupSetImage(ug updateGroup) {
-	b.ui.UserChangedGroupImage(UpdateGroupUserChangedGroupImage{
+func updateGroupChangeGroupEditsPermissionEvent(ug updateGroup) (Event, bool) {
+	restricted, err := ug.permissionPayloadIsRestricted()
+	if err != nil {
+		return nil, false
+	}
+	if restricted {
+		return UpdateGroupEditsRestricted{
+			ID:        ug.ID,
+			Thread:    ug.Target,
+			Actor:     ug.Actor,
+			Timestamp: ug.Timestamp,
+			Seen:      ug.Seen,
+		}, true
+	}
+	return UpdateGroupEditsUnrestricted{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupRevokeInvite(ug updateGroup) {
+func updateGroupChangePostingPermissionEvent(ug updateGroup) (Event, bool) {
+	restricted, err := ug.permissionPayloadIsRestricted()
+	if err != nil {
+		return nil, false
+	}
+	if restricted {
+		return UpdateGroupPostingRestricted{
+			ID:        ug.ID,
+			Thread:    ug.Target,
+			Actor:     ug.Actor,
+			Timestamp: ug.Timestamp,
+			Seen:      ug.Seen,
+		}, true
+	}
+	return UpdateGroupPostingUnrestricted{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+	}, true
+}
+
+func updateGroupBlockEvent(ug updateGroup) (Event, bool) {
+	return UserBlockedGroup{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+	}, true
+}
+
+func updateGroupSetImageEvent(ug updateGroup) (Event, bool) {
+	return UpdateGroupUserChangedGroupImage{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+	}, true
+}
+
+func updateGroupRevokeInviteEvent(ug updateGroup) (Event, bool) {
 	// Parse the ID
 	userID, err := IDFromBytes(ug.Data)
 	if err != nil {
@@ -1667,25 +1659,25 @@ func (b *Bounce) informUIUpdateGroupRevokeInvite(ug updateGroup) {
 			"actor":   ug.Actor,
 			"user_id": ug.Data,
 		}).Error("update group attempted to revoke invite with invalid ID")
-		return
+		return nil, false
 	}
 
-	b.ui.GroupInviteRevoked(UpdateGroupInviteRevoked{
+	return UpdateGroupInviteRevoked{
 		ID:        ug.ID,
 		Thread:    ug.Target,
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
 		UserID:    userID,
-	})
+	}, true
 }
 
-func (b *Bounce) informUIUpdateGroupRespondToInvite(ug updateGroup) {
+func updateGroupRespondToInviteEvent(ug updateGroup) (Event, bool) {
 	if len(ug.Data) != 1 {
 		log.WithFields(log.Fields{
 			"id": ug.ID,
 		}).Error("invalid payload length for update group respond to invite")
-		return
+		return nil, false
 	}
 	rejected := ug.Data[0] == rejectInvite
 	accepted := ug.Data[0] == acceptInvite
@@ -1695,26 +1687,24 @@ func (b *Bounce) informUIUpdateGroupRespondToInvite(ug updateGroup) {
 			"id":      ug.ID,
 			"payload": ug.Data[0],
 		}).Error("invalid payload for update group respond to invite")
-		return
+		return nil, false
 	}
 
 	if accepted {
-		b.ui.GroupInviteAccepted(UpdateGroupInviteAccepted{
+		return UpdateGroupInviteAccepted{
 			ID:        ug.ID,
 			Thread:    ug.Target,
 			Actor:     ug.Actor,
 			Timestamp: ug.Timestamp,
 			Seen:      ug.Seen,
-		})
+		}, true
 	}
 
-	if rejected {
-		b.ui.GroupInviteRejected(UpdateGroupInviteRejected{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		})
-	}
+	return UpdateGroupInviteRejected{
+		ID:        ug.ID,
+		Thread:    ug.Target,
+		Actor:     ug.Actor,
+		Timestamp: ug.Timestamp,
+		Seen:      ug.Seen,
+	}, true
 }

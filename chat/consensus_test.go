@@ -1098,16 +1098,8 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 // and its consensus state go, its updates stay for our sync devices under a sync scope, and the UI is told.  The
 // rebuilt history no longer says who invited us, so this used to fall into the branch for a stranger's group,
 // which deleted the creation and updates and left the group row, the consensus state and the thread behind.
-type rollbackCapturingUI struct {
-	*testUI
-	rolledBack chan ID
-}
-
-func (r *rollbackCapturingUI) RollbackGroup(id ID) { r.rolledBack <- id }
-
 func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
-	capture := &rollbackCapturingUI{testUI: newTestUI(), rolledBack: make(chan ID, 2)}
-	me, alice, bob, _ := createUsersAndGroupsFor(t, newBounceUserWithUI("Me", capture))
+	me, alice, bob, _ := createUsersAndGroups(t)
 	aliceID, bobID := alice.currentUserID(), bob.currentUserID()
 	base := time.Now().Unix() - 10
 
@@ -1152,12 +1144,8 @@ func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
 	assert.False(t, tracked, "the consensus state is gone")
 	assert.Equal(t, int64(0), count("update_groups", "target = ? AND custom_scope = ?", groupID, NilID), "no update is left in the group's scope")
 	assert.NotEqual(t, int64(0), count("update_groups", "target = ? AND custom_scope != ?", groupID, NilID), "the updates are kept for our sync devices")
-	select {
-	case id := <-capture.rolledBack:
-		assert.Equal(t, groupID, id)
-	case <-time.After(2 * time.Second):
-		t.Fatal("the UI was not told to take the group down")
-	}
+	ev := awaitEventOfType(t, me, "RollbackGroup", 2*time.Second)
+	assert.Equal(t, groupID, ev.(RollbackGroupEvent).ID)
 }
 
 func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
@@ -1193,15 +1181,14 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 	assert.True(t, ok)
 
 	// Pair a real second device onto Alice via GetNewSyncString / RequestToSync.
-	aliceSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
-	aliceSync := newBounceWithUI(aliceSyncUI)
+	aliceSync := newBounce()
 	t.Cleanup(aliceSync.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
 	assert.NoError(t, aliceSync.RequestToSync(alice.GetNewSyncString()))
-	awaitSyncDeviceCall(t, aliceSyncUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, aliceSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until both Alice and Me store Alice's second device.
 	deadline = time.Now().Add(5 * time.Second)
@@ -2400,29 +2387,38 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 }
 
 func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) {
-	ui := &testUI{called: make(chan call, 64)}
-	me := newBounceUserWithUI("Me", ui)
+	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
+	recorder := recorderFor(me)
 
-	// Drain any startup UI calls so we only observe group notifications below.
-	drainNotifications := func() []string {
-		var msgs []string
-		for {
-			select {
-			case c := <-ui.called:
-				if c.function == "PostNotification" && len(c.args) >= 3 {
-					if body, ok := c.args[2].(string); ok {
-						msgs = append(msgs, body)
+	// Wait for the SetGroupStateEvent that ends each setGroupStateInDatabase call so any
+	// PostNotificationEvent emitted ahead of it is already in the recorder, then collect
+	// notifications since the previous reset.
+	collectNotificationsForGroup := func(groupID ID) []string {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			events := recorder.snapshot()
+			for _, ev := range events {
+				if gs, ok := ev.(SetGroupStateEvent); ok && gs.ID == groupID {
+					var msgs []string
+					for _, e := range events {
+						if n, ok := e.(PostNotificationEvent); ok {
+							msgs = append(msgs, n.Content)
+						}
 					}
+					recorder.reset()
+					return msgs
 				}
-			default:
-				return msgs
 			}
+			time.Sleep(5 * time.Millisecond)
 		}
+		t.Fatalf("timeout waiting for SetGroupStateEvent for group %s", groupID)
+		return nil
 	}
-	drainNotifications()
+	awaitEventOfType(t, me, "ProfileSet", 2*time.Second)
+	recorder.reset()
 
 	myID := me.currentUserID()
 	aliceID := alice.currentUserID()
@@ -2444,7 +2440,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		admins: []ID{myID},
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(ownGroup, []user{myUser}, ownState, nil))
-	assert.Equal(t, 0, len(drainNotifications()), "must not notify when syncing a group we created")
+	assert.Equal(t, 0, len(collectNotificationsForGroup(ownGroupID)), "must not notify when syncing a group we created")
 
 	// Case 2: A group we created, left, and were later re-invited to by Alice (invited).
 	reinvitedGroupID := NewID()
@@ -2463,7 +2459,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(reinvitedGroup, []user{aliceUser, myUser}, reinvitedState, nil))
-	assert.Equal(t, []string{"You have been invited to a group"}, drainNotifications(), "must notify when re-invited to own group by someone else")
+	assert.Equal(t, []string{"You have been invited to a group"}, collectNotificationsForGroup(reinvitedGroupID), "must notify when re-invited to own group by someone else")
 
 	// Case 3: A group we created, left, and were re-added to by Alice (e.g. auto-accepted / accepted on another device).
 	readdedGroupID := NewID()
@@ -2481,7 +2477,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(readdedGroup, []user{aliceUser, myUser}, readdedState, nil))
-	assert.Equal(t, []string{"You have been added to a group"}, drainNotifications(), "must notify when re-added to own group by someone else")
+	assert.Equal(t, []string{"You have been added to a group"}, collectNotificationsForGroup(readdedGroupID), "must notify when re-added to own group by someone else")
 
 	// Case 4: A group created by Alice where we are already a member (auto-join).
 	otherGroupID := NewID()
@@ -2499,7 +2495,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(otherGroup, []user{aliceUser, myUser}, otherState, nil))
-	assert.Equal(t, []string{"You have been added to a group"}, drainNotifications(), "must still notify for groups created by someone else")
+	assert.Equal(t, []string{"You have been added to a group"}, collectNotificationsForGroup(otherGroupID), "must still notify for groups created by someone else")
 }
 
 func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T) {

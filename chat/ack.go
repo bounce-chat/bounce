@@ -139,7 +139,7 @@ func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
 	switch fr.Type {
 	case typeDirectMessage:
 		if owner, ok := b.peerOwner(peer); ok {
-			b.ui.MessageDelivered(fr.FrameID, owner)
+			b.emit(MessageDeliveredEvent{MessageID: fr.FrameID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -155,7 +155,7 @@ func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
 		dmDeliveryNotificationMutex.Unlock()
 	case typeGroupMessage:
 		if owner, ok := b.peerOwner(peer); ok {
-			b.ui.MessageDelivered(fr.FrameID, owner)
+			b.emit(MessageDeliveredEvent{MessageID: fr.FrameID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,

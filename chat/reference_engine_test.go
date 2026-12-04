@@ -341,7 +341,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	t.Cleanup(alice.Shutdown)
 
 	// Pair sync device me2 onto Me, then sever Me <-> me2 so me2 does not learn about Alice from Me
-	me2 := newBounceWithUI(newTestUI())
+	me2 := newBounce()
 	t.Cleanup(me2.Shutdown)
 	assert.NoError(t, me2.RequestToSync(me.GetNewSyncString()))
 	deadline := time.Now().Add(5 * time.Second)

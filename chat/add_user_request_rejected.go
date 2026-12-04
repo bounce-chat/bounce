@@ -25,6 +25,6 @@ func (b *Bounce) handleAddUserRequestRejected(peer string, payload []byte, _ boo
 		}).Warn("ignoring add user request rejected from a peer we did not recently send a request to")
 		return nil, false
 	}
-	b.ui.AddUserRequestRejected(peer)
+	b.emit(AddUserRequestRejectedEvent{Peer: peer})
 	return nil, false
 }

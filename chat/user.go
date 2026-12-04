@@ -433,19 +433,19 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		}
 	}
 
-	go func() {
-		b.ui.ProfileSet(
-			u.exportedUser(),
-			Device{
+	b.emit(
+		ProfileSetEvent{
+			User: u.exportedUser(),
+			Device: Device{
 				ID:        d.ID,
 				Address:   d.Address,
 				CreatedAt: d.Timestamp,
 				Local:     true,
 			},
-		)
-		b.ui.SetDMState(
-			u.ID,
-			DMState{
+		},
+		SetDMStateEvent{
+			ID: u.ID,
+			State: DMState{
 				Open:                           true,
 				Retention:                      u.ProfileSettings.DefaultDMRetention,
 				MutedUntil:                     0,
@@ -454,7 +454,10 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 				OverrideTypingIndicatorSetting: false,
 				TypingIndicatorsEnabled:        u.ProfileSettings.DefaultSendTypingIndicators,
 			},
-		)
+		},
+	)
+
+	go func() {
 		b.updateSettingsState()
 		b.RenameDevice(d.ID, deviceName)
 		b.createAndShareDeviceECDHKey()

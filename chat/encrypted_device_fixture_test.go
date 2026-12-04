@@ -24,7 +24,6 @@ func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 		encrypted:      true,
 		platform:       platform,
 		network:        network,
-		ui:             newTestUI(),
 		referenceState: newReferenceState(),
 		devicePool: &devicePool{
 			deviceMutex:        sync.Mutex{},

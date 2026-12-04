@@ -690,7 +690,7 @@ func TestCopiesLeftUnfinishedAreRemovedAtStart(t *testing.T) {
 	blob := directory + "/blobs/" + NewID().String()
 	assert.NoError(t, os.WriteFile(blob, []byte("a file the engine holds"), 0600))
 
-	engine, err := Open(newTestUI(), newTestnet(), Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
+	engine, err := Open(newTestnet(), Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
 	assert.NoError(t, err)
 	t.Cleanup(engine.Shutdown)
 

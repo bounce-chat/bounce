@@ -839,10 +839,10 @@ func (b *Bounce) updateUserOnlineStatus(address string) {
 		// Update the UI and cache if there's a state change
 		if online && !knownOnline {
 			b.devicePool.deviceOnlineStatus[deviceID] = true
-			b.ui.DeviceOnline(deviceID)
+			b.emit(DeviceOnlineEvent{ID: deviceID})
 		} else if !online && knownOnline {
 			b.devicePool.deviceOnlineStatus[deviceID] = false
-			b.ui.DeviceOffline(deviceID)
+			b.emit(DeviceOfflineEvent{ID: deviceID})
 		}
 	} else {
 		// Get the current state for this user
@@ -855,10 +855,10 @@ func (b *Bounce) updateUserOnlineStatus(address string) {
 		// Update the UI and cache if there's a state change
 		if online && !knownOnline {
 			b.devicePool.userOnlineStatus[deviceOwner] = true
-			b.ui.UserOnline(deviceOwner)
+			b.emit(UserOnlineEvent{ID: deviceOwner})
 		} else if !online && knownOnline {
 			b.devicePool.userOnlineStatus[deviceOwner] = false
-			b.ui.UserOffline(deviceOwner)
+			b.emit(UserOfflineEvent{ID: deviceOwner})
 		}
 	}
 }

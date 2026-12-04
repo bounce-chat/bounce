@@ -363,7 +363,7 @@ func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
 
 	running := runningEngines.Load()
 	for password, expected := range map[string]error{"": ErrPasswordRequired, "wrong horse": ErrWrongPassword} {
-		engine, err := Open(newTestUI(), newTestnet(), platform, password)
+		engine, err := Open(newTestnet(), platform, password)
 		assert.True(t, errors.Is(err, expected), "got %v", err)
 		assert.Equal(t, nil, engine)
 		_, err = os.Stat(directory + "/.pid")
@@ -371,7 +371,7 @@ func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
 		assert.Equal(t, running, runningEngines.Load())
 	}
 
-	engine, err := Open(newTestUI(), newTestnet(), platform, "correct horse")
+	engine, err := Open(newTestnet(), platform, "correct horse")
 	assert.NoError(t, err)
 	t.Cleanup(engine.Shutdown)
 	pid, err := os.ReadFile(directory + "/.pid")

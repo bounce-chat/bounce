@@ -18,6 +18,7 @@ type Engine interface {
 	DeleteGroup(groupID ID) error
 	DemoteGroupAdmin(groupID ID, userID ID) error
 	DownloadFileToDisk(fileID ID, destination string)
+	Events() <-chan Event
 	FileDownloaded(fileID ID) bool
 	FileEmbedded(fileID ID) bool
 	FileWanted(fileID ID) bool

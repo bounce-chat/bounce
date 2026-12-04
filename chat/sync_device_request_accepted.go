@@ -70,7 +70,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling sync device request accepted")
-		b.ui.SyncDeviceProfileRefused("its answer could not be read")
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "its answer could not be read"})
 		return nil, false
 	}
 
@@ -78,7 +78,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Error("sdra contains invalid key sizes")
-		b.ui.SyncDeviceProfileRefused("its keys are not valid")
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "its keys are not valid"})
 		return nil, false
 	}
 
@@ -95,7 +95,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			"peer":  peer,
 			"error": err.Error(),
 		}).Error("sdra contains invalid profile record")
-		b.ui.SyncDeviceProfileRefused("its profile is not valid: " + err.Error())
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "its profile is not valid: " + err.Error()})
 		return nil, false
 	}
 
@@ -110,7 +110,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Warn("rejecting sync device request accepted with an invalid provisional device")
-			b.ui.SyncDeviceProfileRefused("the record it made for this device is not valid")
+			b.emit(SyncDeviceProfileRefusedEvent{Reason: "the record it made for this device is not valid"})
 			return nil, false
 		}
 		localDeviceIndex = i
@@ -120,12 +120,12 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("rejecting sync device request accepted that does not contain this device in the device group")
-		b.ui.SyncDeviceProfileRefused("its profile does not include this device")
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "its profile does not include this device"})
 		return nil, false
 	}
 	if !b.hasValidDeviceGroup(sdra.Profile) {
 		log.Error("sdra contains profile with invalid device group")
-		b.ui.SyncDeviceProfileRefused("a device in its profile is not valid")
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "a device in its profile is not valid"})
 		return nil, false
 	}
 
@@ -140,7 +140,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("rejecting sync device request accepted that does not contain the peer in the device group")
-		b.ui.SyncDeviceProfileRefused("its profile does not include the device that answered")
+		b.emit(SyncDeviceProfileRefusedEvent{Reason: "its profile does not include the device that answered"})
 		return nil, false
 	}
 
@@ -205,17 +205,21 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		}
 	}
 
+	// Mark that we're now waiting for a catch up for this device before emitting the event or auditing peers
+	if sdra.References {
+		setWaitingForInitialSyncFrom(peer)
+	}
+
 	// Inform the UI
-	b.ui.SyncDeviceRequestAccepted(sdra.Profile.exportedUser(), devices, sdra.References)
+	b.emit(SyncDeviceRequestAcceptedEvent{
+		User:       sdra.Profile.exportedUser(),
+		Devices:    devices,
+		References: sdra.References,
+	})
 
 	// Connect to any other sync devices now
 	b.auditPeers()
 	b.updateUserOnlineStatus(peer)
-
-	// Mark that we're now waiting for a catch up for this device
-	if sdra.References {
-		setWaitingForInitialSyncFrom(peer)
-	}
 
 	return nil, false
 }

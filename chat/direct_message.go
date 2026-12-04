@@ -333,7 +333,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 			})
 		}
 
-		b.ui.DisplayDirectMessage(DirectMessage{
+		b.emit(DisplayDirectMessageEvent{DirectMessage: DirectMessage{
 			ID:               dm.ID,
 			Author:           dm.Author,
 			Thread:           dm.getDestination(b.currentUserID()),
@@ -344,23 +344,23 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 			Text:             dm.Text,
 			ImageAttachments: uiImageAttachments,
 			FileAttachments:  uiFileAttachments,
-		})
+		}})
 
 		if b.shouldNotifyDM(&dm) {
 			title, content, err := b.getDMNotificationContent(&dm)
 			if err == nil {
-				b.ui.PostNotification(
-					dm.ID.String(),
-					title,
-					content,
-					dm.getDestination(b.currentUserID()).String(),
-					b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
-				)
+				b.emit(PostNotificationEvent{
+					ID:         dm.ID.String(),
+					Title:      title,
+					Content:    content,
+					OpenThread: dm.getDestination(b.currentUserID()).String(),
+					Icon:       b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
+				})
 			}
 		}
 
 		if owner, ok := b.peerOwner(peer); ok {
-			b.ui.MessageDelivered(dm.ID, owner)
+			b.emit(MessageDeliveredEvent{MessageID: dm.ID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -540,24 +540,22 @@ func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []Outgoin
 	}
 	b.background(func() { b.checkIfDirectMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), dm.ID) })
 
-	go func() {
-		b.ui.DisplaySentDirectMessage(DirectMessage{
-			ID:               dm.ID,
-			Author:           dm.Author,
-			Thread:           dm.getDestination(b.currentUserID()),
-			WrittenAt:        dm.WrittenAt,
-			SavedAt:          dm.SavedAt,
-			ExpiresAt:        dm.DeleteAt,
-			Text:             dm.Text,
-			Seen:             dm.Seen,
-			Undeliverable:    dm.Undeliverable,
-			ImageAttachments: attached.imageDTOs,
-			FileAttachments:  attached.fileDTOs,
-			ClientRef:        clientRef,
-		})
+	b.emit(DisplaySentDirectMessageEvent{DirectMessage: DirectMessage{
+		ID:               dm.ID,
+		Author:           dm.Author,
+		Thread:           dm.getDestination(b.currentUserID()),
+		WrittenAt:        dm.WrittenAt,
+		SavedAt:          dm.SavedAt,
+		ExpiresAt:        dm.DeleteAt,
+		Text:             dm.Text,
+		Seen:             dm.Seen,
+		Undeliverable:    dm.Undeliverable,
+		ImageAttachments: attached.imageDTOs,
+		FileAttachments:  attached.fileDTOs,
+		ClientRef:        clientRef,
+	}})
 
-		b.broadcast(dm)
-	}()
+	go b.broadcast(dm)
 	return nil
 }
 
@@ -578,7 +576,7 @@ func (b *Bounce) deleteDirectMessageAt(timestamp int64, id ID) {
 	}
 
 	// Delete from the UI
-	b.ui.DeleteItem(id)
+	b.emit(DeleteItemEvent{ID: id})
 }
 
 // checkIfDirectMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
@@ -644,6 +642,6 @@ func (b *Bounce) checkIfDirectMessageUndeliverableAt(timestamp int64, id ID) {
 				"error":      err.Error(),
 			}).Fatal("error updating undeliverable field of undeliverable direct message")
 		}
-		b.ui.MarkMessageUndeliverable(dm.ID)
+		b.emit(MarkMessageUndeliverableEvent{ID: dm.ID})
 	}
 }

@@ -160,15 +160,14 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 
 		// Pair a second sync device for Me while read receipts are still enabled globally.
-		meSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
-		meSync := newBounceWithUI(meSyncUI)
+		meSync := newBounce()
 		t.Cleanup(meSync.Shutdown)
 		t.Cleanup(func() {
 			setWaitingForInitialSyncFrom("")
 			initialSyncAnnounced.Store(false)
 		})
 		assert.NoError(t, meSync.RequestToSync(me.GetNewSyncString()))
-		awaitSyncDeviceCall(t, meSyncUI, "SyncDeviceRequestAccepted")
+		awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
 		// Wait until meSync has the group and Alice's DM thread ready.
 		deadline := time.Now().Add(5 * time.Second)

@@ -2,7 +2,6 @@ package chat
 
 import (
 	"encoding/binary"
-	"sync"
 	"testing"
 	"time"
 
@@ -144,22 +143,9 @@ func TestNothingIsSealedForABlockedUser(t *testing.T) {
 // from them are kept, and the ones that fall off the end leave the UI too, so a chatty or hostile contact cannot
 // fill the disk one small row at a time.
 
-// deletionRecordingUI is the fixture UI plus a record of which items it was told to delete
-type deletionRecordingUI struct {
-	*testUI
-	sync.Mutex
-	deleted []ID
-}
-
-func (ui *deletionRecordingUI) DeleteItem(id ID) {
-	ui.Lock()
-	ui.deleted = append(ui.deleted, id)
-	ui.Unlock()
-}
-
 func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
-	recorder := &deletionRecordingUI{testUI: newTestUI()}
-	me, alice, _, _ := createUsersAndGroupsFor(t, newBounceUserWithUI("Me", recorder))
+	me, alice, _, _ := createUsersAndGroups(t)
+	recorder := recorderFor(me)
 	target := xor(alice.currentUserID(), me.currentUserID())
 	retention := func(seconds uint64) []byte {
 		data := make([]byte, 8)
@@ -194,9 +180,20 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	assert.Equal(t, sent[len(sent)-1], kept[len(kept)-1].ID)
 
 	// The pruned ones were removed from the UI, in order, and nothing else was
-	recorder.Lock()
-	deleted := append([]ID{}, recorder.deleted...)
-	recorder.Unlock()
+	var deleted []ID
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		deleted = deleted[:0]
+		for _, ev := range recorder.snapshot() {
+			if del, ok := ev.(DeleteItemEvent); ok {
+				deleted = append(deleted, del.ID)
+			}
+		}
+		if len(deleted) >= extra {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	assert.Equal(t, sent[:extra], deleted)
 
 	// The bound is per kind: a single clear from Alice sits alongside the hundred retention changes untouched

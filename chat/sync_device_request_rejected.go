@@ -28,6 +28,6 @@ func (b *Bounce) handleSyncDeviceRequestRejected(peer string, payload []byte, ca
 	if waitingForInitialSyncFrom() == peer {
 		setWaitingForInitialSyncFrom("")
 	}
-	b.ui.SyncDeviceRequestRejected(peer)
+	b.emit(SyncDeviceRequestRejectedEvent{Peer: peer})
 	return nil, false
 }

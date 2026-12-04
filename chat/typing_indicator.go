@@ -459,12 +459,12 @@ func (b *Bounce) updateFrontendTypingIndicators() {
 		for u, status := range users {
 			if status.uiIndicating && status.lastIndicated < time.Now().Unix()-typingIndicatorDisplayForSeconds {
 				status.uiIndicating = false
-				b.ui.HideTypingIndicator(u, thread)
+				b.emit(HideTypingIndicatorEvent{UserID: u, ThreadID: thread})
 			}
 			if !status.uiIndicating && status.lastIndicated > time.Now().Unix()-typingIndicatorDisplayForSeconds {
 				if b.typingIndicatorsEnabledForThread(thread) {
 					status.uiIndicating = true
-					b.ui.ShowTypingIndicator(u, thread)
+					b.emit(ShowTypingIndicatorEvent{UserID: u, ThreadID: thread})
 				}
 			}
 

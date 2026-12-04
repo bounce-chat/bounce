@@ -118,7 +118,7 @@ var initialSyncAnnounced atomic.Bool
 func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	if waitingForInitialSyncFrom() == peer {
 		if initialSyncAnnounced.CompareAndSwap(false, true) {
-			b.ui.InitialSyncStarting()
+			b.emit(InitialSyncStartingEvent{})
 		}
 
 		initialSyncMutex.Lock()
@@ -350,13 +350,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 
 		if waitingForInitialSyncFrom() == peer {
 			if i%progressMod == 0 {
-				b.ui.InitialSyncProgress(float64(i) / float64(frameCount))
+				b.emit(InitialSyncProgressEvent{Progress: float64(i) / float64(frameCount)})
 			}
 		}
 	}
 
 	if waitingForInitialSyncFrom() == peer {
-		b.ui.InitialSyncPreparing()
+		b.emit(InitialSyncPreparingEvent{})
 	}
 
 	for deviceID, _ := range devicesToUpdate {
@@ -378,7 +378,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	if draftsUpdated {
 		draftMutex.Lock()
 		for _, d := range draftCache {
-			b.ui.UpdateDraft(Draft{Thread: d.Thread, Text: d.Text})
+			b.emit(UpdateDraftEvent{Draft: Draft{Thread: d.Thread, Text: d.Text}})
 		}
 		draftMutex.Unlock()
 		b.syncDrafts()
@@ -717,19 +717,19 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			}
 		}
 	}
-	b.ui.CatchUpMessages(bulkUpdate, waitingForInitialSyncFrom() == peer)
+	b.emit(CatchUpMessagesEvent{Update: bulkUpdate, InitialSync: waitingForInitialSyncFrom() == peer})
 
 	for _, dm := range mostRecentUnseenDMs {
 		if b.shouldNotifyDM(dm) {
 			title, content, err := b.getDMNotificationContent(dm)
 			if err == nil {
-				b.ui.PostNotification(
-					dm.ID.String(),
-					title,
-					content,
-					dm.getDestination(b.currentUserID()).String(),
-					b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
-				)
+				b.emit(PostNotificationEvent{
+					ID:         dm.ID.String(),
+					Title:      title,
+					Content:    content,
+					OpenThread: dm.getDestination(b.currentUserID()).String(),
+					Icon:       b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
+				})
 			}
 		}
 	}
@@ -737,13 +737,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		if b.shouldNotifyGM(gm) {
 			title, content, err := b.getGMNotificationContent(gm)
 			if err == nil {
-				b.ui.PostNotification(
-					gm.ID.String(),
-					title,
-					content,
-					gm.Destination.String(),
-					b.getNotificationIcon(gm.Destination.String()),
-				)
+				b.emit(PostNotificationEvent{
+					ID:         gm.ID.String(),
+					Title:      title,
+					Content:    content,
+					OpenThread: gm.Destination.String(),
+					Icon:       b.getNotificationIcon(gm.Destination.String()),
+				})
 			}
 		}
 	}
@@ -784,7 +784,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	if waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
-		b.ui.InitialSyncComplete()
+		b.emit(InitialSyncCompleteEvent{})
 	}
 
 	// If this is an encrypted device (and we aren't), check if we manage it, and if so check if we need to re-key it,
