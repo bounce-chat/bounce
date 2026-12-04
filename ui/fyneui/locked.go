@@ -62,7 +62,7 @@ func lockedMessage(text string) *widget.Label {
 func (ui *ui) open(password string) {
 	ui.window.SetContent(lockedScreen("opening..."))
 	go func() {
-		engine, err := chat.Open(ui, &tor.Network{}, ui.platform, password)
+		engine, err := chat.Open(&tor.Network{}, ui.platform, password)
 		fyne.Do(func() {
 			if err != nil {
 				ui.showOpenError(err, password)

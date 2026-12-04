@@ -184,7 +184,7 @@ func Main() {
 	// Most installs open with nothing asked.  One that needs its password, its recovery code or a decision from the
 	// user gets the window with the screen for that in it, and the main user interface is built once it is open.
 	ui.platform = platform.Get()
-	engine, err := chat.Open(ui, &tor.Network{}, ui.platform, "")
+	engine, err := chat.Open(&tor.Network{}, ui.platform, "")
 	ui.build()
 	if err == nil {
 		ui.engineOpened(engine)
@@ -199,14 +199,13 @@ func Main() {
 	}
 }
 
-// engineOpened builds the main user interface around the engine that has opened the install, and loads its state
+// engineOpened builds the main user interface around the engine that has opened the install, and starts consuming
+// its event stream (whose first event is InitialState).
 func (ui *ui) engineOpened(engine chat.Engine) {
 	ui.bounce = engine
 	ui.buildWidgets()
 	ui.showMainContainer()
-	go func() {
-		ui.loadInitialState(ui.bounce.GetInitialState())
-	}()
+	go ui.consumeEvents(engine.Events())
 }
 
 // build makes the app and its window, which is everything that does not need the install to be open
