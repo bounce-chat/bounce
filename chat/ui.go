@@ -100,6 +100,7 @@ type DirectMessage struct {
 }
 
 type UpdateDMRetention struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -109,6 +110,7 @@ type UpdateDMRetention struct {
 }
 
 type UpdateDMClearHistory struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -171,6 +173,7 @@ type GroupMessage struct {
 }
 
 type UpdateGroupRetention struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -180,6 +183,7 @@ type UpdateGroupRetention struct {
 }
 
 type UpdateGroupName struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -189,6 +193,7 @@ type UpdateGroupName struct {
 }
 
 type UpdateGroupInviteUser struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -198,6 +203,7 @@ type UpdateGroupInviteUser struct {
 }
 
 type UpdateGroupRemoveUser struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -207,6 +213,7 @@ type UpdateGroupRemoveUser struct {
 }
 
 type UpdateGroupClearHistory struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -216,6 +223,7 @@ type UpdateGroupClearHistory struct {
 }
 
 type UpdateGroupAdminPromoted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -225,6 +233,7 @@ type UpdateGroupAdminPromoted struct {
 }
 
 type UpdateGroupAdminDemoted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -234,6 +243,7 @@ type UpdateGroupAdminDemoted struct {
 }
 
 type UpdateGroupUserManagementRestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -242,6 +252,7 @@ type UpdateGroupUserManagementRestricted struct {
 }
 
 type UpdateGroupUserManagementUnrestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -250,6 +261,7 @@ type UpdateGroupUserManagementUnrestricted struct {
 }
 
 type UpdateGroupEditsRestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -258,6 +270,7 @@ type UpdateGroupEditsRestricted struct {
 }
 
 type UpdateGroupEditsUnrestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -266,6 +279,7 @@ type UpdateGroupEditsUnrestricted struct {
 }
 
 type UpdateGroupPostingRestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -274,6 +288,7 @@ type UpdateGroupPostingRestricted struct {
 }
 
 type UpdateGroupPostingUnrestricted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -282,16 +297,19 @@ type UpdateGroupPostingUnrestricted struct {
 }
 
 type RemovedFromGroup struct {
+	baseEvent
 	Group ID
 	Actor ID
 }
 
 type GroupDeleted struct {
+	baseEvent
 	Group ID
 	Actor ID
 }
 
 type UserBlockedGroup struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -300,6 +318,7 @@ type UserBlockedGroup struct {
 }
 
 type UpdateGroupUserChangedGroupImage struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -308,6 +327,7 @@ type UpdateGroupUserChangedGroupImage struct {
 }
 
 type UpdateGroupInviteRevoked struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -317,6 +337,7 @@ type UpdateGroupInviteRevoked struct {
 }
 
 type UpdateGroupInviteAccepted struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -325,6 +346,7 @@ type UpdateGroupInviteAccepted struct {
 }
 
 type UpdateGroupInviteRejected struct {
+	baseEvent
 	ID        ID
 	Thread    ID
 	Actor     ID
@@ -333,6 +355,7 @@ type UpdateGroupInviteRejected struct {
 }
 
 type UpdateUserUpdateName struct {
+	baseEvent
 	ID        ID
 	User      ID
 	OldName   string
@@ -341,6 +364,7 @@ type UpdateUserUpdateName struct {
 }
 
 type UpdateUserUpdateImage struct {
+	baseEvent
 	ID        ID
 	User      ID
 	Timestamp int64
@@ -371,6 +395,7 @@ type BulkUpdate struct {
 }
 
 type InitialState struct {
+	baseEvent
 	DeviceRevoked                          bool
 	NetworkOnline                          bool
 	Profile                                *User

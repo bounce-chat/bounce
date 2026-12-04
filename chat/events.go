@@ -9,6 +9,12 @@ type Event interface {
 	isEvent()
 }
 
+// baseEvent is embedded anonymously by every Event struct so the interface stays
+// sealed to package chat without repeating an empty isEvent method on each type.
+type baseEvent struct{}
+
+func (baseEvent) isEvent() {}
+
 // MarshalEvent returns an event's type name and its JSON payload.
 func MarshalEvent(ev Event) (string, []byte, error) {
 	payload, err := json.Marshal(ev)
@@ -21,431 +27,395 @@ func MarshalEvent(ev Event) (string, []byte, error) {
 // --- App lifecycle -----------------------------------------------------------
 
 func (InitialState) EventType() string { return "InitialState" }
-func (InitialState) isEvent()          {}
 
-type AnotherDeviceActive struct{}
+type AnotherDeviceActive struct{ baseEvent }
 
 func (AnotherDeviceActive) EventType() string { return "AnotherDeviceActive" }
-func (AnotherDeviceActive) isEvent()          {}
 
-type NoOtherDeviceActive struct{}
+type NoOtherDeviceActive struct{ baseEvent }
 
 func (NoOtherDeviceActive) EventType() string { return "NoOtherDeviceActive" }
-func (NoOtherDeviceActive) isEvent()          {}
 
-type Quit struct{}
+type Quit struct{ baseEvent }
 
 func (Quit) EventType() string { return "Quit" }
-func (Quit) isEvent()          {}
 
 // --- Network state -----------------------------------------------------------
 
-type NetworkOnline struct{}
+type NetworkOnline struct{ baseEvent }
 
 func (NetworkOnline) EventType() string { return "NetworkOnline" }
-func (NetworkOnline) isEvent()          {}
 
-type NetworkOffline struct{}
+type NetworkOffline struct{ baseEvent }
 
 func (NetworkOffline) EventType() string { return "NetworkOffline" }
-func (NetworkOffline) isEvent()          {}
 
 // --- Profile creation and device pairing -------------------------------------
 
 type ProfileSet struct {
+	baseEvent
 	User   User
 	Device Device
 }
 
 func (ProfileSet) EventType() string { return "ProfileSet" }
-func (ProfileSet) isEvent()          {}
 
-type NewSyncDeviceAdded struct{}
+type NewSyncDeviceAdded struct{ baseEvent }
 
 func (NewSyncDeviceAdded) EventType() string { return "NewSyncDeviceAdded" }
-func (NewSyncDeviceAdded) isEvent()          {}
 
 type SyncDeviceRequestAccepted struct {
+	baseEvent
 	User       User
 	Devices    []Device
 	References bool
 }
 
 func (SyncDeviceRequestAccepted) EventType() string { return "SyncDeviceRequestAccepted" }
-func (SyncDeviceRequestAccepted) isEvent()          {}
 
 type SyncDeviceRequestRejected struct {
+	baseEvent
 	Peer string
 }
 
 func (SyncDeviceRequestRejected) EventType() string { return "SyncDeviceRequestRejected" }
-func (SyncDeviceRequestRejected) isEvent()          {}
 
 type SyncDeviceProfileRefused struct {
+	baseEvent
 	Reason string
 }
 
 func (SyncDeviceProfileRefused) EventType() string { return "SyncDeviceProfileRefused" }
-func (SyncDeviceProfileRefused) isEvent()          {}
 
-type InitialSyncStarting struct{}
+type InitialSyncStarting struct{ baseEvent }
 
 func (InitialSyncStarting) EventType() string { return "InitialSyncStarting" }
-func (InitialSyncStarting) isEvent()          {}
 
 type InitialSyncProgress struct {
+	baseEvent
 	Progress float64
 }
 
 func (InitialSyncProgress) EventType() string { return "InitialSyncProgress" }
-func (InitialSyncProgress) isEvent()          {}
 
-type InitialSyncPreparing struct{}
+type InitialSyncPreparing struct{ baseEvent }
 
 func (InitialSyncPreparing) EventType() string { return "InitialSyncPreparing" }
-func (InitialSyncPreparing) isEvent()          {}
 
-type InitialSyncComplete struct{}
+type InitialSyncComplete struct{ baseEvent }
 
 func (InitialSyncComplete) EventType() string { return "InitialSyncComplete" }
-func (InitialSyncComplete) isEvent()          {}
 
 // --- Device management -------------------------------------------------------
 
 type DeviceOnline struct {
+	baseEvent
 	ID ID
 }
 
 func (DeviceOnline) EventType() string { return "DeviceOnline" }
-func (DeviceOnline) isEvent()          {}
 
 type DeviceOffline struct {
+	baseEvent
 	ID ID
 }
 
 func (DeviceOffline) EventType() string { return "DeviceOffline" }
-func (DeviceOffline) isEvent()          {}
 
 type DeviceAdded struct {
+	baseEvent
 	Device
 }
 
 func (DeviceAdded) EventType() string { return "DeviceAdded" }
-func (DeviceAdded) isEvent()          {}
 
 type DeviceRevoked struct {
+	baseEvent
 	ID ID
 }
 
 func (DeviceRevoked) EventType() string { return "DeviceRevoked" }
-func (DeviceRevoked) isEvent()          {}
 
 type DeviceRenamed struct {
+	baseEvent
 	ID   ID
 	Name string
 }
 
 func (DeviceRenamed) EventType() string { return "DeviceRenamed" }
-func (DeviceRenamed) isEvent()          {}
 
 type DeviceLastSeen struct {
+	baseEvent
 	ID       ID
 	LastSeen int64
 }
 
 func (DeviceLastSeen) EventType() string { return "DeviceLastSeen" }
-func (DeviceLastSeen) isEvent()          {}
 
-type EncryptedDeviceAdded struct{}
+type EncryptedDeviceAdded struct{ baseEvent }
 
 func (EncryptedDeviceAdded) EventType() string { return "EncryptedDeviceAdded" }
-func (EncryptedDeviceAdded) isEvent()          {}
 
-type EncryptedDeviceRejected struct{}
+type EncryptedDeviceRejected struct{ baseEvent }
 
 func (EncryptedDeviceRejected) EventType() string { return "EncryptedDeviceRejected" }
-func (EncryptedDeviceRejected) isEvent()          {}
 
 type EncryptedDeviceUnmanageable struct {
+	baseEvent
 	ID ID
 }
 
 func (EncryptedDeviceUnmanageable) EventType() string { return "EncryptedDeviceUnmanageable" }
-func (EncryptedDeviceUnmanageable) isEvent()          {}
 
 type EncryptedDeviceManageable struct {
+	baseEvent
 	ID ID
 }
 
 func (EncryptedDeviceManageable) EventType() string { return "EncryptedDeviceManageable" }
-func (EncryptedDeviceManageable) isEvent()          {}
 
 // --- User management ---------------------------------------------------------
 
 type AddUserRequestRejected struct {
+	baseEvent
 	Peer string
 }
 
 func (AddUserRequestRejected) EventType() string { return "AddUserRequestRejected" }
-func (AddUserRequestRejected) isEvent()          {}
 
 type UserAdded struct {
+	baseEvent
 	User
 }
 
 func (UserAdded) EventType() string { return "UserAdded" }
-func (UserAdded) isEvent()          {}
 
 // --- Direct messages ---------------------------------------------------------
 
 type DisplayDirectMessage struct {
+	baseEvent
 	DirectMessage
 }
 
 func (DisplayDirectMessage) EventType() string { return "DisplayDirectMessage" }
-func (DisplayDirectMessage) isEvent()          {}
 
 type DisplaySentDirectMessage struct {
+	baseEvent
 	DirectMessage
 }
 
 func (DisplaySentDirectMessage) EventType() string { return "DisplaySentDirectMessage" }
-func (DisplaySentDirectMessage) isEvent()          {}
 
 type SetDMState struct {
+	baseEvent
 	ID    ID
 	State DMState
 }
 
 func (SetDMState) EventType() string { return "SetDMState" }
-func (SetDMState) isEvent()          {}
 
 func (UpdateDMRetention) EventType() string { return "DMRetentionChanged" }
-func (UpdateDMRetention) isEvent()          {}
 
 func (UpdateDMClearHistory) EventType() string { return "DMChatHistoryCleared" }
-func (UpdateDMClearHistory) isEvent()          {}
 
 // --- Group chats -------------------------------------------------------------
 
 type OpenNewGroupChat struct {
+	baseEvent
 	Group
 }
 
 func (OpenNewGroupChat) EventType() string { return "OpenNewGroupChat" }
-func (OpenNewGroupChat) isEvent()          {}
 
 type SetGroupState struct {
+	baseEvent
 	Group
 }
 
 func (SetGroupState) EventType() string { return "SetGroupState" }
-func (SetGroupState) isEvent()          {}
 
 type DisplayGroupMessage struct {
+	baseEvent
 	GroupMessage
 }
 
 func (DisplayGroupMessage) EventType() string { return "DisplayGroupMessage" }
-func (DisplayGroupMessage) isEvent()          {}
 
 type DisplaySentGroupMessage struct {
+	baseEvent
 	GroupMessage
 }
 
 func (DisplaySentGroupMessage) EventType() string { return "DisplaySentGroupMessage" }
-func (DisplaySentGroupMessage) isEvent()          {}
 
 func (UpdateGroupInviteUser) EventType() string { return "InviteUser" }
-func (UpdateGroupInviteUser) isEvent()          {}
 
 func (UpdateGroupRemoveUser) EventType() string { return "RemoveUser" }
-func (UpdateGroupRemoveUser) isEvent()          {}
 
 func (RemovedFromGroup) EventType() string { return "RemovedFromGroup" }
-func (RemovedFromGroup) isEvent()          {}
 
 func (GroupDeleted) EventType() string { return "GroupDeleted" }
-func (GroupDeleted) isEvent()          {}
 
 func (UpdateGroupName) EventType() string { return "RenameGroup" }
-func (UpdateGroupName) isEvent()          {}
 
 func (UpdateGroupRetention) EventType() string { return "GroupRetentionChanged" }
-func (UpdateGroupRetention) isEvent()          {}
 
 func (UpdateGroupClearHistory) EventType() string { return "GroupChatHistoryCleared" }
-func (UpdateGroupClearHistory) isEvent()          {}
 
 func (UpdateGroupAdminPromoted) EventType() string { return "AdminPromoted" }
-func (UpdateGroupAdminPromoted) isEvent()          {}
 
 func (UpdateGroupAdminDemoted) EventType() string { return "AdminDemoted" }
-func (UpdateGroupAdminDemoted) isEvent()          {}
 
 func (UpdateGroupUserManagementRestricted) EventType() string { return "UserManagementRestricted" }
-func (UpdateGroupUserManagementRestricted) isEvent()          {}
 
 func (UpdateGroupUserManagementUnrestricted) EventType() string { return "UserManagementUnrestricted" }
-func (UpdateGroupUserManagementUnrestricted) isEvent()          {}
 
 func (UpdateGroupEditsRestricted) EventType() string { return "GroupEditsRestricted" }
-func (UpdateGroupEditsRestricted) isEvent()          {}
 
 func (UpdateGroupEditsUnrestricted) EventType() string { return "GroupEditsUnrestricted" }
-func (UpdateGroupEditsUnrestricted) isEvent()          {}
 
 func (UpdateGroupPostingRestricted) EventType() string { return "PostingRestricted" }
-func (UpdateGroupPostingRestricted) isEvent()          {}
 
 func (UpdateGroupPostingUnrestricted) EventType() string { return "PostingUnrestricted" }
-func (UpdateGroupPostingUnrestricted) isEvent()          {}
 
 func (UserBlockedGroup) EventType() string { return "UserBlockedGroup" }
-func (UserBlockedGroup) isEvent()          {}
 
 func (UpdateGroupUserChangedGroupImage) EventType() string { return "UserChangedGroupImage" }
-func (UpdateGroupUserChangedGroupImage) isEvent()          {}
 
 func (UpdateGroupInviteRevoked) EventType() string { return "GroupInviteRevoked" }
-func (UpdateGroupInviteRevoked) isEvent()          {}
 
 func (UpdateGroupInviteAccepted) EventType() string { return "GroupInviteAccepted" }
-func (UpdateGroupInviteAccepted) isEvent()          {}
 
 func (UpdateGroupInviteRejected) EventType() string { return "GroupInviteRejected" }
-func (UpdateGroupInviteRejected) isEvent()          {}
 
 type RollbackGroup struct {
+	baseEvent
 	ID ID
 }
 
 func (RollbackGroup) EventType() string { return "RollbackGroup" }
-func (RollbackGroup) isEvent()          {}
 
 // --- Generic thread items ----------------------------------------------------
 
 type DeleteItem struct {
+	baseEvent
 	ID ID
 }
 
 func (DeleteItem) EventType() string { return "DeleteItem" }
-func (DeleteItem) isEvent()          {}
 
 type MessageDelivered struct {
+	baseEvent
 	MessageID ID
 	UserID    ID
 }
 
 func (MessageDelivered) EventType() string { return "MessageDelivered" }
-func (MessageDelivered) isEvent()          {}
 
 type MarkMessageUndeliverable struct {
+	baseEvent
 	ID ID
 }
 
 func (MarkMessageUndeliverable) EventType() string { return "MarkMessageUndeliverable" }
-func (MarkMessageUndeliverable) isEvent()          {}
 
 type MessageSeen struct {
+	baseEvent
 	ID ID
 }
 
 func (MessageSeen) EventType() string { return "MessageSeen" }
-func (MessageSeen) isEvent()          {}
 
 type ReceivedReadReceipt struct {
+	baseEvent
 	ReadReceipt
 }
 
 func (ReceivedReadReceipt) EventType() string { return "ReceivedReadReceipt" }
-func (ReceivedReadReceipt) isEvent()          {}
 
 type ShowTypingIndicator struct {
+	baseEvent
 	UserID   ID
 	ThreadID ID
 }
 
 func (ShowTypingIndicator) EventType() string { return "ShowTypingIndicator" }
-func (ShowTypingIndicator) isEvent()          {}
 
 type HideTypingIndicator struct {
+	baseEvent
 	UserID   ID
 	ThreadID ID
 }
 
 func (HideTypingIndicator) EventType() string { return "HideTypingIndicator" }
-func (HideTypingIndicator) isEvent()          {}
 
 type CatchUpMessages struct {
+	baseEvent
 	Update      BulkUpdate
 	InitialSync bool
 }
 
 func (CatchUpMessages) EventType() string { return "CatchUpMessages" }
-func (CatchUpMessages) isEvent()          {}
 
 type SetDraft struct {
+	baseEvent
 	Draft
 }
 
 func (SetDraft) EventType() string { return "SetDraft" }
-func (SetDraft) isEvent()          {}
 
 // --- User settings and status ------------------------------------------------
 
 type SetUserState struct {
+	baseEvent
 	User
 }
 
 func (SetUserState) EventType() string { return "SetUserState" }
-func (SetUserState) isEvent()          {}
 
 func (UpdateUserUpdateName) EventType() string { return "UserNameUpdated" }
-func (UpdateUserUpdateName) isEvent()          {}
 
 func (UpdateUserUpdateImage) EventType() string { return "UserImageUpdated" }
-func (UpdateUserUpdateImage) isEvent()          {}
 
 type UserOnline struct {
+	baseEvent
 	ID ID
 }
 
 func (UserOnline) EventType() string { return "UserOnline" }
-func (UserOnline) isEvent()          {}
 
 type UserOffline struct {
+	baseEvent
 	ID ID
 }
 
 func (UserOffline) EventType() string { return "UserOffline" }
-func (UserOffline) isEvent()          {}
 
 // --- Settings ----------------------------------------------------------------
 
 type SetSettings struct {
+	baseEvent
 	Settings
 }
 
 func (SetSettings) EventType() string { return "SetSettings" }
-func (SetSettings) isEvent()          {}
 
 // --- File management ---------------------------------------------------------
 
 type FileCompleted struct {
+	baseEvent
 	ID ID
 }
 
 func (FileCompleted) EventType() string { return "FileCompleted" }
-func (FileCompleted) isEvent()          {}
 
 type FileDownloadProgress struct {
+	baseEvent
 	ID       ID
 	Progress float64
 }
 
 func (FileDownloadProgress) EventType() string { return "FileDownloadProgress" }
-func (FileDownloadProgress) isEvent()          {}
 
 // --- Notifications -----------------------------------------------------------
 
@@ -453,6 +423,7 @@ func (FileDownloadProgress) isEvent()          {}
 // for a later ClearNotification, OpenThread is the thread to open when it is
 // activated, and Icon is PNG bytes that may be empty.
 type PostNotification struct {
+	baseEvent
 	ID         string
 	Title      string
 	Content    string
@@ -461,11 +432,10 @@ type PostNotification struct {
 }
 
 func (PostNotification) EventType() string { return "PostNotification" }
-func (PostNotification) isEvent()          {}
 
 type ClearNotification struct {
+	baseEvent
 	ID string
 }
 
 func (ClearNotification) EventType() string { return "ClearNotification" }
-func (ClearNotification) isEvent()          {}
