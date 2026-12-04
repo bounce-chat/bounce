@@ -526,7 +526,7 @@ func (b *Bounce) VersionString() string {
 func (b *Bounce) fatalShutdown() {
 	// Close the UI
 	if !b.encrypted {
-		b.emit(QuitEvent{})
+		b.emit(Quit{})
 	}
 
 	// Close the database connection, if the Fatal did not fire while it was being opened
@@ -580,7 +580,7 @@ func (b *Bounce) handleInterrupts() {
 				b.fatalShutdown()
 				os.Exit(0)
 			} else {
-				b.emit(QuitEvent{})
+				b.emit(Quit{})
 			}
 		}
 	}

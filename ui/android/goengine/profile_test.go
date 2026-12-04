@@ -25,13 +25,13 @@ func TestTheProfileIDIsLearnedFromEitherProfileEvent(t *testing.T) {
 	}
 
 	created := chat.NewID()
-	forwardEvent(chat.ProfileSetEvent{User: chat.User{ID: created}}, droppedEvents{}, engine.setUserID)
+	forwardEvent(chat.ProfileSet{User: chat.User{ID: created}}, droppedEvents{}, engine.setUserID)
 	if id, err := engine.CurrentUserID(); err != nil || id != created.String() {
 		t.Fatalf("after ProfileSet: id=%q err=%v", id, err)
 	}
 
 	synced := chat.NewID()
-	forwardEvent(chat.SyncDeviceRequestAcceptedEvent{User: chat.User{ID: synced}}, droppedEvents{}, engine.setUserID)
+	forwardEvent(chat.SyncDeviceRequestAccepted{User: chat.User{ID: synced}}, droppedEvents{}, engine.setUserID)
 	if id, err := engine.CurrentUserID(); err != nil || id != synced.String() {
 		t.Fatalf("after SyncDeviceRequestAccepted: id=%q err=%v", id, err)
 	}

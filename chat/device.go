@@ -441,9 +441,9 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 		}
 
 		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.network.Address(), d.Address)) {
-			b.emit(NewSyncDeviceAddedEvent{})
+			b.emit(NewSyncDeviceAdded{})
 		}
-		b.emit(DeviceAddedEvent{Device: Device{
+		b.emit(DeviceAdded{Device: Device{
 			ID:        d.ID,
 			Name:      d.Name,
 			Address:   d.Address,

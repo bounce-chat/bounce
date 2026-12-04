@@ -21,9 +21,9 @@ func forwardEvent(ev chat.Event, sink EventSink, profileKnown func(id string)) {
 			if e.Profile != nil {
 				profileKnown(e.Profile.ID.String())
 			}
-		case chat.ProfileSetEvent:
+		case chat.ProfileSet:
 			profileKnown(e.User.ID.String())
-		case chat.SyncDeviceRequestAcceptedEvent:
+		case chat.SyncDeviceRequestAccepted:
 			profileKnown(e.User.ID.String())
 		}
 	}

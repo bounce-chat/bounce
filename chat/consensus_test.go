@@ -1145,7 +1145,7 @@ func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
 	assert.Equal(t, int64(0), count("update_groups", "target = ? AND custom_scope = ?", groupID, NilID), "no update is left in the group's scope")
 	assert.NotEqual(t, int64(0), count("update_groups", "target = ? AND custom_scope != ?", groupID, NilID), "the updates are kept for our sync devices")
 	ev := awaitEventOfType(t, me, "RollbackGroup", 2*time.Second)
-	assert.Equal(t, groupID, ev.(RollbackGroupEvent).ID)
+	assert.Equal(t, groupID, ev.(RollbackGroup).ID)
 }
 
 func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
@@ -2393,18 +2393,18 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 	t.Cleanup(alice.Shutdown)
 	recorder := recorderFor(me)
 
-	// Wait for the SetGroupStateEvent that ends each setGroupStateInDatabase call so any
-	// PostNotificationEvent emitted ahead of it is already in the recorder, then collect
+	// Wait for the SetGroupState that ends each setGroupStateInDatabase call so any
+	// PostNotification emitted ahead of it is already in the recorder, then collect
 	// notifications since the previous reset.
 	collectNotificationsForGroup := func(groupID ID) []string {
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
 			events := recorder.snapshot()
 			for _, ev := range events {
-				if gs, ok := ev.(SetGroupStateEvent); ok && gs.ID == groupID {
+				if gs, ok := ev.(SetGroupState); ok && gs.ID == groupID {
 					var msgs []string
 					for _, e := range events {
-						if n, ok := e.(PostNotificationEvent); ok {
+						if n, ok := e.(PostNotification); ok {
 							msgs = append(msgs, n.Content)
 						}
 					}
@@ -2414,7 +2414,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
-		t.Fatalf("timeout waiting for SetGroupStateEvent for group %s", groupID)
+		t.Fatalf("timeout waiting for SetGroupState for group %s", groupID)
 		return nil
 	}
 	awaitEventOfType(t, me, "ProfileSet", 2*time.Second)

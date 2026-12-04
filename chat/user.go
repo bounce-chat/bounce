@@ -434,7 +434,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 	}
 
 	b.emit(
-		ProfileSetEvent{
+		ProfileSet{
 			User: u.exportedUser(),
 			Device: Device{
 				ID:        d.ID,
@@ -443,7 +443,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 				Local:     true,
 			},
 		},
-		SetDMStateEvent{
+		SetDMState{
 			ID: u.ID,
 			State: DMState{
 				Open:                           true,

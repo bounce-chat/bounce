@@ -28,7 +28,7 @@ func (b *Bounce) networkOnline() {
 	}
 	if !b.encrypted {
 		b.auditPeers()
-		b.emit(NetworkOnlineEvent{})
+		b.emit(NetworkOnline{})
 	}
 }
 
@@ -51,7 +51,7 @@ func (b *Bounce) networkOffline() {
 	}
 
 	if !b.encrypted {
-		b.emit(NetworkOfflineEvent{})
+		b.emit(NetworkOffline{})
 	}
 }
 

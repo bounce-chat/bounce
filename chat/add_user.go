@@ -465,7 +465,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		if err != nil || stored.RevokedAt != 0 {
 			continue
 		}
-		b.emit(DeviceAddedEvent{Device: Device{
+		b.emit(DeviceAdded{Device: Device{
 			ID:        dev.ID,
 			Name:      dev.Name,
 			Address:   dev.Address,
@@ -588,7 +588,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 
 	// Inform the UI that a new friend has been added
 	if userIsNew {
-		b.emit(UserAddedEvent{User: counterparty.exportedUser()})
+		b.emit(UserAdded{User: counterparty.exportedUser()})
 		b.updateDMState(counterparty.ID)
 	}
 

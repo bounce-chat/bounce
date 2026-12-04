@@ -93,7 +93,7 @@ func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
 	assert.NoError(t, offer.database.Model(&device{}).Where("address = ?", offer.network.Address()).Update("network", "a network from before").Error)
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
-	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefusedEvent)
+	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefused)
 	assert.Equal(t, "a device in its profile is not valid", refused.Reason)
 	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 	_, exists := requester.currentUser()
@@ -286,7 +286,7 @@ func awaitNotificationWithContent(r *testEventRecorder, substr string) bool {
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		for _, ev := range r.snapshot() {
-			if n, ok := ev.(PostNotificationEvent); ok && n.Content == substr {
+			if n, ok := ev.(PostNotification); ok && n.Content == substr {
 				return true
 			}
 		}

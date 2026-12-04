@@ -496,7 +496,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Warn("encrypted device management acceptance had invalid binding signature")
-			b.emit(EncryptedDeviceRejectedEvent{})
+			b.emit(EncryptedDeviceRejected{})
 			return nil, false
 		}
 		err := b.addEncryptedDevice(peer, edmr.Signature)
@@ -516,7 +516,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			}).Error("cannot find local sync device that was just created")
 		} else {
 			b.emit(
-				DeviceAddedEvent{Device: Device{
+				DeviceAdded{Device: Device{
 					ID:        newESD.ID,
 					Address:   peer,
 					LastSeen:  time.Now().Unix(),
@@ -525,7 +525,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 					Encrypted: true,
 					Online:    true,
 				}},
-				EncryptedDeviceAddedEvent{},
+				EncryptedDeviceAdded{},
 			)
 			b.updateUserOnlineStatus(peer)
 
@@ -534,7 +534,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			go b.sendMailboxRequest(peer)
 		}
 	} else {
-		b.emit(EncryptedDeviceRejectedEvent{})
+		b.emit(EncryptedDeviceRejected{})
 	}
 
 	return nil, false
@@ -1670,9 +1670,9 @@ func (b *Bounce) updateManageableWarning(peer string, manageable bool) {
 	err := b.database.First(&esd, "address = ?", peer).Error
 	if err == nil {
 		if manageable {
-			b.emit(EncryptedDeviceManageableEvent{ID: esd.ID})
+			b.emit(EncryptedDeviceManageable{ID: esd.ID})
 		} else {
-			b.emit(EncryptedDeviceUnmanageableEvent{ID: esd.ID})
+			b.emit(EncryptedDeviceUnmanageable{ID: esd.ID})
 		}
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{

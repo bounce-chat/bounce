@@ -17,9 +17,9 @@ type progressCoalesceKey struct {
 
 func coalesceKeyFor(ev Event) (progressCoalesceKey, bool) {
 	switch e := ev.(type) {
-	case FileDownloadProgressEvent:
+	case FileDownloadProgress:
 		return progressCoalesceKey{kind: "file", fileID: e.ID}, true
-	case InitialSyncProgressEvent:
+	case InitialSyncProgress:
 		return progressCoalesceKey{kind: "initialsync"}, true
 	default:
 		return progressCoalesceKey{}, false

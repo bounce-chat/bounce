@@ -185,7 +185,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	for time.Now().Before(deadline) {
 		deleted = deleted[:0]
 		for _, ev := range recorder.snapshot() {
-			if del, ok := ev.(DeleteItemEvent); ok {
+			if del, ok := ev.(DeleteItem); ok {
 				deleted = append(deleted, del.ID)
 			}
 		}

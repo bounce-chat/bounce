@@ -636,7 +636,7 @@ func (b *Bounce) updateDMState(userID ID) {
 
 	// Inform the UI of the current state
 	b.emit(
-		SetDMStateEvent{
+		SetDMState{
 			ID: userID,
 			State: DMState{
 				Open:                           open,
@@ -648,7 +648,7 @@ func (b *Bounce) updateDMState(userID ID) {
 				TypingIndicatorsEnabled:        typingIndicatorsEnabled,
 			},
 		},
-		SetUserStateEvent{User: updated.exportedUser()},
+		SetUserState{User: updated.exportedUser()},
 	)
 }
 
@@ -780,7 +780,7 @@ func (b *Bounce) informUIUpdateDMSetClearBefore(u user, ud *updateDM) {
 				"id":    dm.ID,
 			}).Fatal("error deleting direct message while clearing chat history")
 		}
-		b.emit(DeleteItemEvent{ID: dm.ID})
+		b.emit(DeleteItem{ID: dm.ID})
 	}
 	b.emit(UpdateDMClearHistory{
 		ID:        ud.ID,
@@ -1012,6 +1012,6 @@ func (b *Bounce) pruneUpdateDMHistory(ud *updateDM) {
 				"error": err.Error(),
 			}).Fatal("database error pruning update DM")
 		}
-		b.emit(DeleteItemEvent{ID: old.ID})
+		b.emit(DeleteItem{ID: old.ID})
 	}
 }

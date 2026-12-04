@@ -1084,7 +1084,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
 	ev := awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
-	uiDevices := ev.(SyncDeviceRequestAcceptedEvent).Devices
+	uiDevices := ev.(SyncDeviceRequestAccepted).Devices
 
 	// SyncDeviceRequestAccepted fires before any initial catch-up completes, so both revoked devices must already be
 	// excluded from the UI list and marked revoked in the database and device pool.

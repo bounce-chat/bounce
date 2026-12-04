@@ -333,7 +333,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 			})
 		}
 
-		b.emit(DisplayDirectMessageEvent{DirectMessage: DirectMessage{
+		b.emit(DisplayDirectMessage{DirectMessage: DirectMessage{
 			ID:               dm.ID,
 			Author:           dm.Author,
 			Thread:           dm.getDestination(b.currentUserID()),
@@ -349,7 +349,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		if b.shouldNotifyDM(&dm) {
 			title, content, err := b.getDMNotificationContent(&dm)
 			if err == nil {
-				b.emit(PostNotificationEvent{
+				b.emit(PostNotification{
 					ID:         dm.ID.String(),
 					Title:      title,
 					Content:    content,
@@ -360,7 +360,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		}
 
 		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDeliveredEvent{MessageID: dm.ID, UserID: owner})
+			b.emit(MessageDelivered{MessageID: dm.ID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -540,7 +540,7 @@ func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []Outgoin
 	}
 	b.background(func() { b.checkIfDirectMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), dm.ID) })
 
-	b.emit(DisplaySentDirectMessageEvent{DirectMessage: DirectMessage{
+	b.emit(DisplaySentDirectMessage{DirectMessage: DirectMessage{
 		ID:               dm.ID,
 		Author:           dm.Author,
 		Thread:           dm.getDestination(b.currentUserID()),
@@ -576,7 +576,7 @@ func (b *Bounce) deleteDirectMessageAt(timestamp int64, id ID) {
 	}
 
 	// Delete from the UI
-	b.emit(DeleteItemEvent{ID: id})
+	b.emit(DeleteItem{ID: id})
 }
 
 // checkIfDirectMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
@@ -642,6 +642,6 @@ func (b *Bounce) checkIfDirectMessageUndeliverableAt(timestamp int64, id ID) {
 				"error":      err.Error(),
 			}).Fatal("error updating undeliverable field of undeliverable direct message")
 		}
-		b.emit(MarkMessageUndeliverableEvent{ID: dm.ID})
+		b.emit(MarkMessageUndeliverable{ID: dm.ID})
 	}
 }

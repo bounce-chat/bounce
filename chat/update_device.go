@@ -391,7 +391,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 			}).Fatal("database error updating device name")
 		}
 
-		b.emit(DeviceRenamedEvent{ID: deviceID, Name: name})
+		b.emit(DeviceRenamed{ID: deviceID, Name: name})
 	}
 
 	groupsToUpdate := map[ID]int64{}
@@ -410,7 +410,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 				}).Fatal("database error updating device revoked at")
 			}
 			go b.goOfflineAfterRevocation()
-			b.emit(DeviceRevokedEvent{ID: deviceID})
+			b.emit(DeviceRevoked{ID: deviceID})
 		} else {
 			devicesToKeep, err := introducedDevicesToKeep(revokeFrame)
 			if err != nil {
@@ -436,7 +436,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 			b.revokeUnauthorizedDeviceActions(d.Address, revokedAt, devicesToKeep, groupsToUpdate, usersToUpdate)
 
 			if d.UserID == b.currentUserID() {
-				b.emit(DeviceRevokedEvent{ID: deviceID})
+				b.emit(DeviceRevoked{ID: deviceID})
 			}
 
 			if sendDirect {
@@ -488,7 +488,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 				"error": err.Error(),
 			}).Fatal("error deleting unauthorized group message")
 		}
-		b.emit(DeleteItemEvent{ID: gm.ID})
+		b.emit(DeleteItem{ID: gm.ID})
 	}
 
 	// Find any update groups signed by this device after it was revoked so consensus can be reloaded once
@@ -545,7 +545,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 				"error": err.Error(),
 			}).Fatal("error deleting unauthorized update user")
 		}
-		b.emit(DeleteItemEvent{ID: uu.ID})
+		b.emit(DeleteItem{ID: uu.ID})
 	}
 
 	// Find devices this device introduced that the revoke did not retain, and recursively clear their actions as well
@@ -576,7 +576,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			}).Fatal("database error deleting unauthorized devices")
 		}
 		if dev.UserID == b.currentUserID() {
-			b.emit(DeviceRevokedEvent{ID: dev.ID})
+			b.emit(DeviceRevoked{ID: dev.ID})
 		}
 
 		b.revokeUnauthorizedDeviceActions(dev.Address, 0, nil, groupsToUpdate, usersToUpdate)

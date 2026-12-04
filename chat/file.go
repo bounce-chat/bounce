@@ -1929,7 +1929,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 		progress += int64(len(c.Data))
 		fileDataDownloaded[c.FileID] = progress
 		fileDataDownloadedMutex.Unlock()
-		b.emit(FileDownloadProgressEvent{ID: c.FileID, Progress: float64(progress) / float64(f.Size)})
+		b.emit(FileDownloadProgress{ID: c.FileID, Progress: float64(progress) / float64(f.Size)})
 	}
 
 	// Update the download status
@@ -1996,7 +1996,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 			}
 		}
 
-		b.emit(FileCompletedEvent{ID: c.FileID})
+		b.emit(FileCompleted{ID: c.FileID})
 	}
 }
 
@@ -2481,7 +2481,7 @@ func (b *Bounce) DownloadFileToDisk(fileID ID, destination string) {
 	fileDataDownloadedMutex.Lock()
 	fileDataDownloaded[fileID] = 0
 	fileDataDownloadedMutex.Unlock()
-	b.emit(FileDownloadProgressEvent{ID: fileID, Progress: 0})
+	b.emit(FileDownloadProgress{ID: fileID, Progress: 0})
 }
 
 // hashFileAt hashes what is at a location as the contents of a file, and reports whether anything readable was there

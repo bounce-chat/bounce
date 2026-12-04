@@ -677,7 +677,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				if err != nil {
 					return err
 				}
-				b.emit(DeleteItemEvent{ID: ug.ID})
+				b.emit(DeleteItem{ID: ug.ID})
 			}
 		}
 	}
@@ -1001,7 +1001,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
 				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
 					if gs.isMember(b.currentUserID()) {
-						b.emit(PostNotificationEvent{
+						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
 							Title:      initialGroup.Name,
 							Content:    "You have been added to a group",
@@ -1009,7 +1009,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 							Icon:       []byte{},
 						})
 					} else {
-						b.emit(PostNotificationEvent{
+						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
 							Title:      initialGroup.Name,
 							Content:    "You have been invited to a group",
@@ -1257,7 +1257,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	}
 
 	batch := make([]Event, 0, 1+len(ugsToNotify))
-	batch = append(batch, SetGroupStateEvent{Group: Group{
+	batch = append(batch, SetGroupState{Group: Group{
 		ID:                             g.ID,
 		Name:                           g.Name,
 		Images:                         gs.images,
@@ -1616,7 +1616,7 @@ func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
 				"id":    gm.ID,
 			}).Fatal("error deleting group message while clearing chat history")
 		}
-		b.emit(DeleteItemEvent{ID: gm.ID})
+		b.emit(DeleteItem{ID: gm.ID})
 	}
 }
 
@@ -1883,7 +1883,7 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 func (b *Bounce) rollbackInvitedGroup(groupID ID) {
 	b.cleanupRolledBackInvite(groupID)
 	delete(b.consensusStore.groups, groupID)
-	b.emit(RollbackGroupEvent{ID: groupID})
+	b.emit(RollbackGroup{ID: groupID})
 }
 
 func (b *Bounce) cleanupRolledBackInvite(groupID ID) {

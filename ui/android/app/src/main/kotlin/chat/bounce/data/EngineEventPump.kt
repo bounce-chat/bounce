@@ -241,7 +241,7 @@ class EngineEventPump(
             // only runs when something is already wrong.
             "CatchUpMessages" -> repo.applyBulkUpdate(decodeBulkUpdate(payload))
 
-            "UpdateDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
+            "SetDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
 
             // --- DM thread updates ----------------------------------------------
             "DMRetentionChanged" -> decode<UpdateDMRetention>(payload).let {

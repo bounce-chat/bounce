@@ -353,7 +353,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 
 	// Inform the UI about the new message
 	if !catchUp {
-		b.emit(DisplayGroupMessageEvent{GroupMessage: GroupMessage{
+		b.emit(DisplayGroupMessage{GroupMessage: GroupMessage{
 			ID:               gm.ID,
 			Author:           gm.Author,
 			Thread:           gm.Destination,
@@ -369,7 +369,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 		if b.shouldNotifyGM(&gm) {
 			title, content, err := b.getGMNotificationContent(&gm)
 			if err == nil {
-				b.emit(PostNotificationEvent{
+				b.emit(PostNotification{
 					ID:         gm.ID.String(),
 					Title:      title,
 					Content:    content,
@@ -380,7 +380,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 		}
 
 		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDeliveredEvent{MessageID: gm.ID, UserID: owner})
+			b.emit(MessageDelivered{MessageID: gm.ID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -579,7 +579,7 @@ func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []Outgoing
 	}
 	b.background(func() { b.checkIfGroupMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), gm.ID) })
 
-	b.emit(DisplaySentGroupMessageEvent{GroupMessage: GroupMessage{
+	b.emit(DisplaySentGroupMessage{GroupMessage: GroupMessage{
 		ID:               gm.ID,
 		Author:           gm.Author,
 		Thread:           gm.getDestination(b.currentUserID()),
@@ -615,7 +615,7 @@ func (b *Bounce) deleteGroupMessageAt(timestamp int64, id ID) {
 	}
 
 	// Delete from the UI
-	b.emit(DeleteItemEvent{ID: id})
+	b.emit(DeleteItem{ID: id})
 }
 
 // checkIfGroupMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
@@ -681,6 +681,6 @@ func (b *Bounce) checkIfGroupMessageUndeliverableAt(timestamp int64, id ID) {
 				"error":      err.Error(),
 			}).Fatal("error updating undeliverable field of undeliverable group message")
 		}
-		b.emit(MarkMessageUndeliverableEvent{ID: gm.ID})
+		b.emit(MarkMessageUndeliverable{ID: gm.ID})
 	}
 }

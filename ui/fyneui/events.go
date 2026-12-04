@@ -18,73 +18,73 @@ func (ui *ui) handleEvent(ev chat.Event) {
 	// App lifecycle
 	case chat.InitialState:
 		ui.loadInitialState(e)
-	case chat.AnotherDeviceActiveEvent:
+	case chat.AnotherDeviceActive:
 		ui.AnotherDeviceActive()
-	case chat.NoOtherDeviceActiveEvent:
+	case chat.NoOtherDeviceActive:
 		ui.NoOtherDeviceActive()
-	case chat.QuitEvent:
+	case chat.Quit:
 		ui.Quit()
 
 	// Network state
-	case chat.NetworkOnlineEvent:
+	case chat.NetworkOnline:
 		ui.NetworkOnline()
-	case chat.NetworkOfflineEvent:
+	case chat.NetworkOffline:
 		ui.NetworkOffline()
 
 	// Profile creation and device pairing
-	case chat.ProfileSetEvent:
+	case chat.ProfileSet:
 		ui.ProfileSet(e.User, e.Device)
-	case chat.NewSyncDeviceAddedEvent:
+	case chat.NewSyncDeviceAdded:
 		ui.NewSyncDeviceAdded()
-	case chat.SyncDeviceRequestAcceptedEvent:
+	case chat.SyncDeviceRequestAccepted:
 		ui.SyncDeviceRequestAccepted(e.User, e.Devices, e.References)
-	case chat.SyncDeviceRequestRejectedEvent:
+	case chat.SyncDeviceRequestRejected:
 		ui.SyncDeviceRequestRejected(e.Peer)
-	case chat.SyncDeviceProfileRefusedEvent:
+	case chat.SyncDeviceProfileRefused:
 		ui.SyncDeviceProfileRefused(e.Reason)
-	case chat.InitialSyncStartingEvent:
+	case chat.InitialSyncStarting:
 		ui.InitialSyncStarting()
-	case chat.InitialSyncProgressEvent:
+	case chat.InitialSyncProgress:
 		ui.InitialSyncProgress(e.Progress)
-	case chat.InitialSyncPreparingEvent:
+	case chat.InitialSyncPreparing:
 		ui.InitialSyncPreparing()
-	case chat.InitialSyncCompleteEvent:
+	case chat.InitialSyncComplete:
 		ui.InitialSyncComplete()
 
 	// Device management
-	case chat.DeviceOnlineEvent:
+	case chat.DeviceOnline:
 		ui.DeviceOnline(e.ID)
-	case chat.DeviceOfflineEvent:
+	case chat.DeviceOffline:
 		ui.DeviceOffline(e.ID)
-	case chat.DeviceAddedEvent:
+	case chat.DeviceAdded:
 		ui.DeviceAdded(e.Device)
-	case chat.DeviceRevokedEvent:
+	case chat.DeviceRevoked:
 		ui.DeviceRevoked(e.ID)
-	case chat.DeviceRenamedEvent:
+	case chat.DeviceRenamed:
 		ui.DeviceRenamed(e.ID, e.Name)
-	case chat.DeviceLastSeenEvent:
+	case chat.DeviceLastSeen:
 		ui.DeviceLastSeen(e.ID, e.LastSeen)
-	case chat.EncryptedDeviceAddedEvent:
+	case chat.EncryptedDeviceAdded:
 		ui.EncryptedDeviceAdded()
-	case chat.EncryptedDeviceRejectedEvent:
+	case chat.EncryptedDeviceRejected:
 		ui.EncryptedDeviceRejected()
-	case chat.EncryptedDeviceUnmanageableEvent:
+	case chat.EncryptedDeviceUnmanageable:
 		ui.EncryptedDeviceUnmanageable(e.ID)
-	case chat.EncryptedDeviceManageableEvent:
+	case chat.EncryptedDeviceManageable:
 		ui.EncryptedDeviceManageable(e.ID)
 
 	// User management
-	case chat.AddUserRequestRejectedEvent:
+	case chat.AddUserRequestRejected:
 		ui.AddUserRequestRejected(e.Peer)
-	case chat.UserAddedEvent:
+	case chat.UserAdded:
 		ui.UserAdded(e.User)
 
 	// Direct messages
-	case chat.DisplayDirectMessageEvent:
+	case chat.DisplayDirectMessage:
 		ui.DisplayDirectMessage(e.DirectMessage)
-	case chat.DisplaySentDirectMessageEvent:
+	case chat.DisplaySentDirectMessage:
 		ui.DisplaySentDirectMessage(e.DirectMessage)
-	case chat.SetDMStateEvent:
+	case chat.SetDMState:
 		ui.SetDMState(e.ID, e.State)
 	case chat.UpdateDMRetention:
 		ui.DMRetentionChanged(e)
@@ -92,13 +92,13 @@ func (ui *ui) handleEvent(ev chat.Event) {
 		ui.DMChatHistoryCleared(e)
 
 	// Group chats
-	case chat.OpenNewGroupChatEvent:
+	case chat.OpenNewGroupChat:
 		ui.OpenNewGroupChat(e.Group)
-	case chat.SetGroupStateEvent:
+	case chat.SetGroupState:
 		ui.SetGroupState(e.Group)
-	case chat.DisplayGroupMessageEvent:
+	case chat.DisplayGroupMessage:
 		ui.DisplayGroupMessage(e.GroupMessage)
-	case chat.DisplaySentGroupMessageEvent:
+	case chat.DisplaySentGroupMessage:
 		ui.DisplaySentGroupMessage(e.GroupMessage)
 	case chat.UpdateGroupInviteUser:
 		ui.InviteUser(e)
@@ -140,55 +140,55 @@ func (ui *ui) handleEvent(ev chat.Event) {
 		ui.GroupInviteAccepted(e)
 	case chat.UpdateGroupInviteRejected:
 		ui.GroupInviteRejected(e)
-	case chat.RollbackGroupEvent:
+	case chat.RollbackGroup:
 		ui.RollbackGroup(e.ID)
 
 	// Generic thread items
-	case chat.DeleteItemEvent:
+	case chat.DeleteItem:
 		ui.DeleteItem(e.ID)
-	case chat.MessageDeliveredEvent:
+	case chat.MessageDelivered:
 		ui.MessageDelivered(e.MessageID, e.UserID)
-	case chat.MarkMessageUndeliverableEvent:
+	case chat.MarkMessageUndeliverable:
 		ui.MarkMessageUndeliverable(e.ID)
-	case chat.MessageSeenEvent:
+	case chat.MessageSeen:
 		ui.MessageSeen(e.ID)
-	case chat.ReceivedReadReceiptEvent:
+	case chat.ReceivedReadReceipt:
 		ui.ReceivedReadReceipt(e.ReadReceipt)
-	case chat.ShowTypingIndicatorEvent:
+	case chat.ShowTypingIndicator:
 		ui.ShowTypingIndicator(e.UserID, e.ThreadID)
-	case chat.HideTypingIndicatorEvent:
+	case chat.HideTypingIndicator:
 		ui.HideTypingIndicator(e.UserID, e.ThreadID)
-	case chat.CatchUpMessagesEvent:
+	case chat.CatchUpMessages:
 		ui.CatchUpMessages(e.Update, e.InitialSync)
-	case chat.UpdateDraftEvent:
+	case chat.SetDraft:
 		ui.UpdateDraft(e.Draft)
 
 	// User settings and status
-	case chat.SetUserStateEvent:
+	case chat.SetUserState:
 		ui.SetUserState(e.User)
 	case chat.UpdateUserUpdateName:
 		ui.UserNameUpdated(e)
 	case chat.UpdateUserUpdateImage:
 		ui.UserImageUpdated(e)
-	case chat.UserOnlineEvent:
+	case chat.UserOnline:
 		ui.UserOnline(e.ID)
-	case chat.UserOfflineEvent:
+	case chat.UserOffline:
 		ui.UserOffline(e.ID)
 
 	// Settings
-	case chat.SetSettingsEvent:
+	case chat.SetSettings:
 		ui.SetSettings(e.Settings)
 
 	// File management
-	case chat.FileCompletedEvent:
+	case chat.FileCompleted:
 		ui.FileCompleted(e.ID)
-	case chat.FileDownloadProgressEvent:
+	case chat.FileDownloadProgress:
 		ui.FileDownloadProgress(e.ID, e.Progress)
 
 	// Notifications
-	case chat.PostNotificationEvent:
+	case chat.PostNotification:
 		ui.PostNotification(e.ID, e.Title, e.Content, e.OpenThread, e.Icon)
-	case chat.ClearNotificationEvent:
+	case chat.ClearNotification:
 		ui.ClearNotification(e.ID)
 
 	default:

@@ -478,7 +478,7 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
 				}).Fatal("database error pruning update user")
 			}
 			if old.Type == updateUserTypeUpdateName || old.Type == updateUserTypeUpdateImage {
-				b.emit(DeleteItemEvent{ID: old.ID})
+				b.emit(DeleteItem{ID: old.ID})
 			}
 		}
 	}
@@ -773,7 +773,7 @@ func (b *Bounce) updateUserState(userID ID) {
 					continue
 				}
 
-				b.emit(DeviceRenamedEvent{ID: esd.ID, Name: desiredDeviceName})
+				b.emit(DeviceRenamed{ID: esd.ID, Name: desiredDeviceName})
 			}
 		}
 	}
@@ -827,7 +827,7 @@ func (b *Bounce) updateUserState(userID ID) {
 			"error":   err.Error(),
 		}).Fatal("database error reloading user after applying update users")
 	}
-	b.emit(SetUserStateEvent{User: updated.exportedUser()})
+	b.emit(SetUserState{User: updated.exportedUser()})
 }
 
 func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
@@ -852,7 +852,7 @@ func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
 						"error": err.Error(),
 					}).Error("database error creating encrypted sync device")
 				} else {
-					b.emit(DeviceAddedEvent{Device: Device{
+					b.emit(DeviceAdded{Device: Device{
 						ID:        esd.ID,
 						Address:   addr,
 						CreatedAt: esd.CreatedAt,
@@ -884,7 +884,7 @@ func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
 					"error": err.Error(),
 				}).Error("database error deleting encrypted sync device")
 			} else {
-				b.emit(DeviceRevokedEvent{ID: esd.ID})
+				b.emit(DeviceRevoked{ID: esd.ID})
 			}
 		}
 	}

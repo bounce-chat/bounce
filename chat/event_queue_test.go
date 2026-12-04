@@ -16,8 +16,8 @@ func TestEventQueueInitialEventIsAlwaysFirst(t *testing.T) {
 
 	id1 := NewID()
 	id2 := NewID()
-	q.emit(DeleteItemEvent{ID: id1})
-	q.emit(DeleteItemEvent{ID: id2})
+	q.emit(DeleteItem{ID: id1})
+	q.emit(DeleteItem{ID: id2})
 
 	// Nothing is delivered before emitInitial.
 	select {
@@ -36,8 +36,8 @@ func TestEventQueueInitialEventIsAlwaysFirst(t *testing.T) {
 	assert.Equal(t, 3, len(got))
 	assert.Equal(t, "InitialState", got[0].EventType())
 	assert.True(t, got[0].(InitialState).NetworkOnline)
-	assert.Equal(t, id1, got[1].(DeleteItemEvent).ID)
-	assert.Equal(t, id2, got[2].(DeleteItemEvent).ID)
+	assert.Equal(t, id1, got[1].(DeleteItem).ID)
+	assert.Equal(t, id2, got[2].(DeleteItem).ID)
 }
 
 func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
@@ -47,13 +47,13 @@ func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
 	fileB := NewID()
 
 	// Emit before initialReady so all items sit unread in pending and coalesce deterministically.
-	q.emit(FileDownloadProgressEvent{ID: fileA, Progress: 0.1})
-	q.emit(FileDownloadProgressEvent{ID: fileB, Progress: 0.2})
-	q.emit(FileDownloadProgressEvent{ID: fileA, Progress: 0.5})
-	q.emit(FileDownloadProgressEvent{ID: fileA, Progress: 0.9})
-	q.emit(InitialSyncProgressEvent{Progress: 0.25})
-	q.emit(InitialSyncProgressEvent{Progress: 0.75})
-	q.emit(FileCompletedEvent{ID: fileA})
+	q.emit(FileDownloadProgress{ID: fileA, Progress: 0.1})
+	q.emit(FileDownloadProgress{ID: fileB, Progress: 0.2})
+	q.emit(FileDownloadProgress{ID: fileA, Progress: 0.5})
+	q.emit(FileDownloadProgress{ID: fileA, Progress: 0.9})
+	q.emit(InitialSyncProgress{Progress: 0.25})
+	q.emit(InitialSyncProgress{Progress: 0.75})
+	q.emit(FileCompleted{ID: fileA})
 
 	q.emitInitial(InitialState{})
 	q.close()
@@ -64,10 +64,10 @@ func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
 	}
 	assert.Equal(t, 5, len(got))
 	assert.Equal(t, "InitialState", got[0].EventType())
-	assert.Equal(t, Event(FileDownloadProgressEvent{ID: fileA, Progress: 0.9}), got[1])
-	assert.Equal(t, Event(FileDownloadProgressEvent{ID: fileB, Progress: 0.2}), got[2])
-	assert.Equal(t, Event(InitialSyncProgressEvent{Progress: 0.75}), got[3])
-	assert.Equal(t, Event(FileCompletedEvent{ID: fileA}), got[4])
+	assert.Equal(t, Event(FileDownloadProgress{ID: fileA, Progress: 0.9}), got[1])
+	assert.Equal(t, Event(FileDownloadProgress{ID: fileB, Progress: 0.2}), got[2])
+	assert.Equal(t, Event(InitialSyncProgress{Progress: 0.75}), got[3])
+	assert.Equal(t, Event(FileCompleted{ID: fileA}), got[4])
 }
 
 func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
@@ -81,14 +81,14 @@ func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < total; i++ {
 			id := NewID()
-			q.emit(UserOnlineEvent{ID: id}, UserOfflineEvent{ID: id})
+			q.emit(UserOnline{ID: id}, UserOffline{ID: id})
 		}
 	}()
 	go func() {
 		defer wg.Done()
 		for i := 0; i < total; i++ {
 			id := NewID()
-			q.emit(DeviceOnlineEvent{ID: id}, DeviceOfflineEvent{ID: id})
+			q.emit(DeviceOnline{ID: id}, DeviceOffline{ID: id})
 		}
 	}()
 	wg.Wait()
@@ -104,13 +104,13 @@ func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
 	// Every emitted batch of (Online, Offline) must stay adjacent and never interleave.
 	for i := 1; i < len(got); i += 2 {
 		switch first := got[i].(type) {
-		case UserOnlineEvent:
-			second, ok := got[i+1].(UserOfflineEvent)
-			assert.True(t, ok, "UserOnlineEvent must be immediately followed by UserOfflineEvent")
+		case UserOnline:
+			second, ok := got[i+1].(UserOffline)
+			assert.True(t, ok, "UserOnline must be immediately followed by UserOffline")
 			assert.Equal(t, first.ID, second.ID)
-		case DeviceOnlineEvent:
-			second, ok := got[i+1].(DeviceOfflineEvent)
-			assert.True(t, ok, "DeviceOnlineEvent must be immediately followed by DeviceOfflineEvent")
+		case DeviceOnline:
+			second, ok := got[i+1].(DeviceOffline)
+			assert.True(t, ok, "DeviceOnline must be immediately followed by DeviceOffline")
 			assert.Equal(t, first.ID, second.ID)
 		default:
 			t.Fatalf("unexpected event at index %d: %T", i, got[i])
@@ -139,41 +139,41 @@ func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
 	id := NewID()
 	events := []Event{
 		InitialState{NetworkOnline: true},
-		AnotherDeviceActiveEvent{},
-		NoOtherDeviceActiveEvent{},
-		QuitEvent{},
-		NetworkOnlineEvent{},
-		NetworkOfflineEvent{},
-		ProfileSetEvent{User: User{ID: id, Name: "Alice"}, Device: Device{ID: id, Name: "Phone"}},
-		NewSyncDeviceAddedEvent{},
-		SyncDeviceRequestAcceptedEvent{User: User{ID: id}, Devices: []Device{{ID: id}}, References: true},
-		SyncDeviceRequestRejectedEvent{Peer: "peer"},
-		SyncDeviceProfileRefusedEvent{Reason: "bad"},
-		InitialSyncStartingEvent{},
-		InitialSyncProgressEvent{Progress: 0.5},
-		InitialSyncPreparingEvent{},
-		InitialSyncCompleteEvent{},
-		DeviceOnlineEvent{ID: id},
-		DeviceOfflineEvent{ID: id},
-		DeviceAddedEvent{Device: Device{ID: id, Name: "Phone"}},
-		DeviceRevokedEvent{ID: id},
-		DeviceRenamedEvent{ID: id, Name: "Laptop"},
-		DeviceLastSeenEvent{ID: id, LastSeen: 123},
-		EncryptedDeviceAddedEvent{},
-		EncryptedDeviceRejectedEvent{},
-		EncryptedDeviceUnmanageableEvent{ID: id},
-		EncryptedDeviceManageableEvent{ID: id},
-		AddUserRequestRejectedEvent{Peer: "peer"},
-		UserAddedEvent{User: User{ID: id, Name: "Bob"}},
-		DisplayDirectMessageEvent{DirectMessage: DirectMessage{ID: id, Text: "hi"}},
-		DisplaySentDirectMessageEvent{DirectMessage: DirectMessage{ID: id, Text: "hi", ClientRef: id}},
-		SetDMStateEvent{ID: id, State: DMState{Open: true}},
+		AnotherDeviceActive{},
+		NoOtherDeviceActive{},
+		Quit{},
+		NetworkOnline{},
+		NetworkOffline{},
+		ProfileSet{User: User{ID: id, Name: "Alice"}, Device: Device{ID: id, Name: "Phone"}},
+		NewSyncDeviceAdded{},
+		SyncDeviceRequestAccepted{User: User{ID: id}, Devices: []Device{{ID: id}}, References: true},
+		SyncDeviceRequestRejected{Peer: "peer"},
+		SyncDeviceProfileRefused{Reason: "bad"},
+		InitialSyncStarting{},
+		InitialSyncProgress{Progress: 0.5},
+		InitialSyncPreparing{},
+		InitialSyncComplete{},
+		DeviceOnline{ID: id},
+		DeviceOffline{ID: id},
+		DeviceAdded{Device: Device{ID: id, Name: "Phone"}},
+		DeviceRevoked{ID: id},
+		DeviceRenamed{ID: id, Name: "Laptop"},
+		DeviceLastSeen{ID: id, LastSeen: 123},
+		EncryptedDeviceAdded{},
+		EncryptedDeviceRejected{},
+		EncryptedDeviceUnmanageable{ID: id},
+		EncryptedDeviceManageable{ID: id},
+		AddUserRequestRejected{Peer: "peer"},
+		UserAdded{User: User{ID: id, Name: "Bob"}},
+		DisplayDirectMessage{DirectMessage: DirectMessage{ID: id, Text: "hi"}},
+		DisplaySentDirectMessage{DirectMessage: DirectMessage{ID: id, Text: "hi", ClientRef: id}},
+		SetDMState{ID: id, State: DMState{Open: true}},
 		UpdateDMRetention{ID: id, Retention: 10},
 		UpdateDMClearHistory{ID: id, ClearTime: 10},
-		OpenNewGroupChatEvent{Group: Group{ID: id, Name: "G"}},
-		SetGroupStateEvent{Group: Group{ID: id, Name: "G"}},
-		DisplayGroupMessageEvent{GroupMessage: GroupMessage{ID: id, Text: "hi"}},
-		DisplaySentGroupMessageEvent{GroupMessage: GroupMessage{ID: id, Text: "hi", ClientRef: id}},
+		OpenNewGroupChat{Group: Group{ID: id, Name: "G"}},
+		SetGroupState{Group: Group{ID: id, Name: "G"}},
+		DisplayGroupMessage{GroupMessage: GroupMessage{ID: id, Text: "hi"}},
+		DisplaySentGroupMessage{GroupMessage: GroupMessage{ID: id, Text: "hi", ClientRef: id}},
 		UpdateGroupInviteUser{ID: id},
 		UpdateGroupRemoveUser{ID: id},
 		RemovedFromGroup{Group: id, Actor: id},
@@ -194,26 +194,26 @@ func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
 		UpdateGroupInviteRevoked{ID: id},
 		UpdateGroupInviteAccepted{ID: id},
 		UpdateGroupInviteRejected{ID: id},
-		RollbackGroupEvent{ID: id},
-		DeleteItemEvent{ID: id},
-		MessageDeliveredEvent{MessageID: id, UserID: id},
-		MarkMessageUndeliverableEvent{ID: id},
-		MessageSeenEvent{ID: id},
-		ReceivedReadReceiptEvent{ReadReceipt: ReadReceipt{ID: id, Actor: id, Target: id}},
-		ShowTypingIndicatorEvent{UserID: id, ThreadID: id},
-		HideTypingIndicatorEvent{UserID: id, ThreadID: id},
-		CatchUpMessagesEvent{Update: BulkUpdate{Source: id}, InitialSync: true},
-		UpdateDraftEvent{Draft: Draft{Thread: id, Text: "wip"}},
-		SetUserStateEvent{User: User{ID: id, Name: "Alice"}},
+		RollbackGroup{ID: id},
+		DeleteItem{ID: id},
+		MessageDelivered{MessageID: id, UserID: id},
+		MarkMessageUndeliverable{ID: id},
+		MessageSeen{ID: id},
+		ReceivedReadReceipt{ReadReceipt: ReadReceipt{ID: id, Actor: id, Target: id}},
+		ShowTypingIndicator{UserID: id, ThreadID: id},
+		HideTypingIndicator{UserID: id, ThreadID: id},
+		CatchUpMessages{Update: BulkUpdate{Source: id}, InitialSync: true},
+		SetDraft{Draft: Draft{Thread: id, Text: "wip"}},
+		SetUserState{User: User{ID: id, Name: "Alice"}},
 		UpdateUserUpdateName{ID: id, Name: "Alice2"},
 		UpdateUserUpdateImage{ID: id},
-		UserOnlineEvent{ID: id},
-		UserOfflineEvent{ID: id},
-		SetSettingsEvent{Settings: Settings{DefaultGroupRetention: 5}},
-		FileCompletedEvent{ID: id},
-		FileDownloadProgressEvent{ID: id, Progress: 0.4},
-		PostNotificationEvent{ID: "n1", Title: "T", Content: "C", OpenThread: id.String(), Icon: []byte{1, 2, 3}},
-		ClearNotificationEvent{ID: "n1"},
+		UserOnline{ID: id},
+		UserOffline{ID: id},
+		SetSettings{Settings: Settings{DefaultGroupRetention: 5}},
+		FileCompleted{ID: id},
+		FileDownloadProgress{ID: id, Progress: 0.4},
+		PostNotification{ID: "n1", Title: "T", Content: "C", OpenThread: id.String(), Icon: []byte{1, 2, 3}},
+		ClearNotification{ID: "n1"},
 	}
 
 	seenTypes := map[string]bool{}

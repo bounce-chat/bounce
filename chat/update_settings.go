@@ -367,7 +367,7 @@ func (b *Bounce) updateSettingsState() {
 	}
 
 	// Inform the UI of the current state
-	b.emit(SetSettingsEvent{
+	b.emit(SetSettings{
 		Settings: Settings{
 			DefaultGroupRetention:          defaultGroupRetention,
 			DefaultSendReadReceipts:        defaultSendReadReceipts,
