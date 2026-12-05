@@ -49,7 +49,6 @@ import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineHolder
-import chat.bounce.engine.SecurityStatus
 import chat.bounce.service.PollInterval
 import chat.bounce.service.PollingPreference
 import chat.bounce.ui.components.Avatar
@@ -82,7 +81,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val themeChoice by ThemePreference.choice.collectAsStateWithLifecycle()
     val pollingEnabled by PollingPreference.enabled.collectAsStateWithLifecycle()
     val pollInterval by PollingPreference.interval.collectAsStateWithLifecycle()
-    var securityStatus by remember { mutableStateOf<SecurityStatus?>(null) }
+    val securityStatus by ChatRepository.securityStatus.collectAsStateWithLifecycle()
     // Blank for the frame or two before the engine answers, which reads better
     // than a placeholder that flickers into a real version.
     val engineVersion by produceState("") {
@@ -193,7 +192,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.security_title))
-            SecuritySection(onStatusChanged = { securityStatus = it })
+            SecuritySection()
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_background_sync))

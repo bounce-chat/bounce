@@ -122,7 +122,7 @@ fun QrCodeImage(content: String, modifier: Modifier = Modifier) {
 
 /**
  * Cheap shape check for the strings produced by the engine's
- * `GetNewAddUserString` / `GetNewSyncString`: a network scheme (`tor://`), a v3
+ * `RequestAddUserString` / `RequestSyncString`: a network scheme (`tor://`), a v3
  * onion service ID, a colon, and a hex secret.
  *
  * This exists so the scanner can ignore unrelated QR codes (a Wi-Fi config, a

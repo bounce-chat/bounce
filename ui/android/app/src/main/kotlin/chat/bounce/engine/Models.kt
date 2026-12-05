@@ -122,8 +122,8 @@ data class DirectMessage(
     @SerialName("FileAttachments") val fileAttachments: List<FileAttachment> = emptyList(),
     @SerialName("ReadReceipts") val readReceipts: List<ReadReceipt> = emptyList(),
     @SerialName("DeliveredTo") val deliveredTo: List<String> = emptyList(),
-    /** Only on DisplaySent*: the clientRef passed to the send that produced this message, else all zeros. */
-    @SerialName("ClientRef") val clientRef: String = "",
+    /** Only on DisplaySent*: the actionID passed to the send that produced this message, else all zeros. */
+    @SerialName("ActionID") val actionId: String = "",
 )
 
 @Serializable
@@ -141,8 +141,8 @@ data class GroupMessage(
     @SerialName("FileAttachments") val fileAttachments: List<FileAttachment> = emptyList(),
     @SerialName("ReadReceipts") val readReceipts: List<ReadReceipt> = emptyList(),
     @SerialName("DeliveredTo") val deliveredTo: List<String> = emptyList(),
-    /** Only on DisplaySent*: the clientRef passed to the send that produced this message, else all zeros. */
-    @SerialName("ClientRef") val clientRef: String = "",
+    /** Only on DisplaySent*: the actionID passed to the send that produced this message, else all zeros. */
+    @SerialName("ActionID") val actionId: String = "",
 )
 
 @Serializable
@@ -340,13 +340,14 @@ data class BulkUpdate(
 )
 
 /**
- * The whole UI state, returned by Engine.getInitialState() and (scoped to one
- * thread) by Engine.getDMHistory().
+ * The whole UI state, emitted as the first event on the engine stream and
+ * (scoped to one thread) inside DMHistory when a closed DM is reopened.
  */
 @Serializable
 data class InitialState(
     @SerialName("DeviceRevoked") val deviceRevoked: Boolean = false,
     @SerialName("NetworkOnline") val networkOnline: Boolean = false,
+    @SerialName("SecurityStatus") val securityStatus: SecurityStatus = SecurityStatus(),
     @SerialName("Profile") val profile: User? = null,
     @SerialName("Settings") val settings: Settings = Settings(),
     @SerialName("SyncDevices") val syncDevices: List<Device> = emptyList(),
@@ -396,4 +397,13 @@ data class OutgoingAttachment(
     @SerialName("size") val size: Long = 0,
     @SerialName("inPlace") val inPlace: Boolean = false,
     @SerialName("copyIn") val copyIn: Boolean = false,
+)
+
+/** Emitted by the engine when a tracked asynchronous action finishes. */
+@Serializable
+data class ActionResultPayload(
+    @SerialName("ActionID") val actionId: String = "",
+    @SerialName("OK") val ok: Boolean = false,
+    @SerialName("ErrorCode") val errorCode: String = "",
+    @SerialName("Error") val error: String = "",
 )

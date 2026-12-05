@@ -7,6 +7,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonElement
+import chat.bounce.engine.ActionResultPayload
 import chat.bounce.engine.BulkUpdate
 import chat.bounce.engine.DMState
 import chat.bounce.engine.Device
@@ -20,6 +21,7 @@ import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.GroupMessage
 import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
+import chat.bounce.engine.SecurityStatus
 import chat.bounce.engine.Settings
 import chat.bounce.engine.UpdateDMClearHistory
 import chat.bounce.engine.UpdateDMRetention
@@ -64,38 +66,44 @@ class EngineEventPump(
     private val notifier: MessageNotifier,
 ) {
     private val initialStateApplied = CompletableDeferred<Unit>()
+    private var pumpScope: CoroutineScope? = null
 
     /** Suspends until the opening InitialState event has been applied to [repo]. */
     suspend fun awaitInitialState() = initialStateApplied.await()
 
-    fun start(scope: CoroutineScope): Job = scope.launch(Dispatchers.Default) {
-        try {
-            for (signal in bridge.signals) {
-                try {
-                    handleEvent(signal.eventType, signal.payload)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (t: Throwable) {
-                    if (signal.eventType == "InitialState" && !initialStateApplied.isCompleted) {
-                        initialStateApplied.completeExceptionally(t)
+    fun start(scope: CoroutineScope): Job {
+        pumpScope = scope
+        return scope.launch(Dispatchers.Default) {
+            try {
+                for (signal in bridge.signals) {
+                    try {
+                        handleEvent(signal.eventType, signal.payload)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (t: Throwable) {
+                        if (signal.eventType == "InitialState" && !initialStateApplied.isCompleted) {
+                            initialStateApplied.completeExceptionally(t)
+                        }
+                        // One malformed or unexpected event must not stop the stream; the
+                        // alternative is a silently dead app that still holds a
+                        // foreground notification saying it is connected.
+                        Log.e(TAG, "failed to apply engine signal ${describe(signal)}", t)
                     }
-                    // One malformed or unexpected event must not stop the stream; the
-                    // alternative is a silently dead app that still holds a
-                    // foreground notification saying it is connected.
-                    Log.e(TAG, "failed to apply engine signal ${describe(signal)}", t)
                 }
+                if (!initialStateApplied.isCompleted) {
+                    initialStateApplied.completeExceptionally(
+                        IllegalStateException("engine signal stream closed before InitialState arrived"),
+                    )
+                }
+                Log.i(TAG, "engine signal stream closed")
+            } catch (t: Throwable) {
+                if (!initialStateApplied.isCompleted) {
+                    initialStateApplied.completeExceptionally(t)
+                }
+                throw t
+            } finally {
+                client.cancelPending(CancellationException("engine signal stream closed"))
             }
-            if (!initialStateApplied.isCompleted) {
-                initialStateApplied.completeExceptionally(
-                    IllegalStateException("engine signal stream closed before InitialState arrived"),
-                )
-            }
-            Log.i(TAG, "engine signal stream closed")
-        } catch (t: Throwable) {
-            if (!initialStateApplied.isCompleted) {
-                initialStateApplied.completeExceptionally(t)
-            }
-            throw t
         }
     }
 
@@ -214,13 +222,13 @@ class EngineEventPump(
             "DisplayDirectMessage" ->
                 repo.addItem(decode<DirectMessage>(payload).toConversationItem(repo.currentUserId))
             "DisplaySentDirectMessage" -> decode<DirectMessage>(payload).let {
-                repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.clientRef)
+                repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.actionId)
             }
 
             "DisplayGroupMessage" ->
                 repo.addItem(decode<GroupMessage>(payload).toConversationItem(repo.currentUserId))
             "DisplaySentGroupMessage" -> decode<GroupMessage>(payload).let {
-                repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.clientRef)
+                repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.actionId)
             }
 
             "DeleteItem" -> repo.deleteItem(decode<IdPayload>(payload).id)
@@ -422,6 +430,17 @@ class EngineEventPump(
             }
             "ClearNotification" -> notifier.onNotificationClear(decode<IdPayload>(payload).id)
 
+            // --- async action results and responses ------------------------------
+            "ActionResult" -> client.onActionResult(decode<ActionResultPayload>(payload))
+            "SetSecurityStatus" -> repo.setSecurityStatus(decode<SetSecurityStatusPayload>(payload).status)
+            "RecoveryCodeCreated" -> decode<RecoveryCodeCreatedPayload>(payload).let {
+                client.onStringResult(it.actionId, it.code)
+            }
+            "AddUserString", "SyncString" -> decode<OfferStringPayload>(payload).let {
+                client.onStringResult(it.actionId, it.value)
+            }
+            "DMHistory" -> repo.applyHistory(decode<DMHistoryPayload>(payload).history)
+
             else -> Log.w(TAG, "ignoring unknown engine event type '$eventType'")
         }
     }
@@ -522,7 +541,7 @@ class EngineEventPump(
      * Broadcasts the device name chosen during the "link to an existing profile"
      * onboarding flow once this device's row exists and initial sync has finished.
      */
-    private suspend fun applyPendingDeviceName() {
+    private fun applyPendingDeviceName() {
         val wanted = repo.consumePendingLinkDeviceName()?.trim().orEmpty()
         if (wanted.isBlank()) return
         val local = repo.devices.value.firstOrNull { it.local }
@@ -531,8 +550,12 @@ class EngineEventPump(
             return
         }
         if (wanted == local.name) return
-        runCatching { client.renameDevice(local.id, wanted) }
-            .onFailure { Log.w(TAG, "failed to rename newly linked device", it) }
+        // Launch off the event pump loop so awaiting renameDevice's ActionResult
+        // cannot block the pump that delivers it.
+        pumpScope?.launch {
+            runCatching { client.renameDevice(local.id, wanted) }
+                .onFailure { Log.w(TAG, "failed to rename newly linked device", it) }
+        }
     }
 
     /** Log without dumping message text into logcat. */
@@ -636,4 +659,27 @@ private data class PostNotificationPayload(
     @SerialName("Content") val content: String = "",
     @SerialName("OpenThread") val openThread: String = "",
     @SerialName("Icon") val icon: String? = null,
+)
+
+@Serializable
+private data class SetSecurityStatusPayload(
+    @SerialName("Status") val status: SecurityStatus = SecurityStatus(),
+)
+
+@Serializable
+private data class RecoveryCodeCreatedPayload(
+    @SerialName("ActionID") val actionId: String = "",
+    @SerialName("Code") val code: String = "",
+)
+
+@Serializable
+private data class OfferStringPayload(
+    @SerialName("ActionID") val actionId: String = "",
+    @SerialName("Value") val value: String = "",
+)
+
+@Serializable
+private data class DMHistoryPayload(
+    @SerialName("UserID") val userId: String = "",
+    @SerialName("History") val history: InitialState = InitialState(),
 )
