@@ -144,12 +144,14 @@ func (ui *ui) buildNewGroup() {
 			RestrictPosting:        ui.widgets.newGroup.postingRestrictedCheck.Checked,
 		}
 
-		err := ui.bounce.CreateGroup(newGroup)
-		if err != nil {
-			ui.showDialog(dialog.NewError(errors.New("Error creating group: "+err.Error()), ui.window), nil)
-		}
-		ui.widgets.newGroup.createButton.Enable()
-		ui.widgets.newGroup.nameEntry.Enable()
+		id := ui.onAction(func(res chat.ActionResult) {
+			if !res.OK {
+				ui.showDialog(dialog.NewError(errors.New("Error creating group: "+res.Error), ui.window), nil)
+			}
+			ui.widgets.newGroup.createButton.Enable()
+			ui.widgets.newGroup.nameEntry.Enable()
+		})
+		ui.bounce.CreateGroup(newGroup, id)
 	})
 	ui.widgets.newGroup.createButton.Importance = widget.HighImportance
 	cancelButton := widget.NewButton("Cancel", func() {

@@ -1,14 +1,10 @@
 package fyneui
 
 import (
-	"bytes"
-	"image"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/mobile"
 	"github.com/bounce-chat/bounce/chat"
-	"github.com/rymdport/go-qrcode"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -185,44 +181,10 @@ func (ui *ui) mobileBack() {
 	case viewTypeMenu:
 		ui.setContent(displayView.viewType, ui.views.mobileMenu)
 	case viewTypeDisplaySyncString:
-		newSyncString := ui.bounce.GetNewSyncString()
-		ui.widgets.addSyncDevice.entry.SetText(newSyncString)
-		qrData, err := qrcode.Encode(newSyncString, qrcode.Medium, 256)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error QR encoding add device string")
-		} else {
-			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error decoding QR data as image")
-			} else {
-				ui.widgets.addSyncDevice.qrCode.Image = qrImg
-				ui.widgets.addSyncDevice.qrCode.Refresh()
-			}
-		}
+		ui.refreshSyncString()
 		ui.setContent(displayView.viewType, ui.views.addSyncDevice)
 	case viewTypeAddUser:
-		newAddUserString := ui.bounce.GetNewAddUserString()
-		ui.widgets.addUser.displayEntry.SetText(newAddUserString)
-		qrData, err := qrcode.Encode(newAddUserString, qrcode.Medium, 256)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error QR encoding add user string")
-		} else {
-			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error decoding QR data as image")
-			} else {
-				ui.widgets.addUser.qrCode.Image = qrImg
-				ui.widgets.addUser.qrCode.Refresh()
-			}
-		}
+		ui.refreshAddUserString()
 		ui.setContent(displayView.viewType, ui.views.addUser)
 	case viewTypeAbout:
 		ui.setContent(displayView.viewType, ui.views.about)

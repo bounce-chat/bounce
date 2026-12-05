@@ -218,7 +218,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	entry := newThreadEntry(5, func() bool { return len(dm.pendingMessageAttachments.files) > 0 })
 	dm.entry = entry
 	entry.OnChanged = func(str string) {
-		go ui.bounce.TypingInDirectMessage(dm.user.id)
+		ui.bounce.TypingInDirectMessage(dm.user.id)
 		if utf8.RuneCountInString(str) > chat.MaximumMessageCharacters {
 			runes := []rune(str)
 			truncated := runes[0:chat.MaximumMessageCharacters]
@@ -226,7 +226,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 			str = string(truncated)
 		}
 		entry.Refresh()
-		go ui.bounce.UpdateDraft(dm.user.id, str)
+		ui.bounce.UpdateDraft(dm.user.id, str)
 		dm.buttonData.setDraft(str)
 		ui.containers.threads.Refresh()
 	}
@@ -237,7 +237,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 
 		entry.Text = ""
 		entry.Refresh()
-		go ui.bounce.UpdateDraft(dm.user.id, "")
+		ui.bounce.UpdateDraft(dm.user.id, "")
 		dm.buttonData.setDraft("")
 
 		// Shown only if the engine takes a while, see pending_send.go
@@ -253,15 +253,15 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 				FileAttachments:  files,
 			})
 		})
-		go func() {
-			err := ui.bounce.SendDirectMessage(dm.user.id, text, outgoing, pending.handle)
-			if err != nil {
+		ui.onActionID(pending.handle, func(res chat.ActionResult) {
+			if !res.OK {
 				log.WithFields(log.Fields{
-					"error": err.Error(),
+					"error": res.Error,
 				}).Error("message was not sent") // TODO: tell the user
 				ui.failPendingSend(pending)
 			}
-		}()
+		})
+		ui.bounce.SendDirectMessage(dm.user.id, text, outgoing, pending.handle)
 	}
 	entry.customOnSubmitted = sendMessage
 
@@ -383,7 +383,7 @@ func (ui *ui) DisplaySentDirectMessage(dm chat.DirectMessage) {
 	if reloaded {
 		// The DM was closed and we opened it and reloaded all of this history,
 		// which would have included this message
-		fyne.DoAndWait(func() { ui.completePendingSend(dmThread, dm.ClientRef) })
+		fyne.DoAndWait(func() { ui.completePendingSend(dmThread, dm.ActionID) })
 		return
 	}
 
@@ -396,7 +396,7 @@ func (ui *ui) DisplaySentDirectMessage(dm chat.DirectMessage) {
 	}
 
 	fyne.DoAndWait(func() {
-		ui.completePendingSend(dmThread, dm.ClientRef)
+		ui.completePendingSend(dmThread, dm.ActionID)
 		ui.appendThreadItem(dmThread, ti)
 		dmThread.chatHistoryScroll().ScrollToBottom()
 		ui.containers.chat.Refresh()
@@ -467,7 +467,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 				// TODO: make sure data is a valid image, allow for editing, etc
 				// TODO: don't actually set it until they hit save?
 
-				ui.bounce.UpdateProfileImage(data)
+				ui.bounce.UpdateProfileImage(data, chat.NilID)
 			}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 		}
 	} else {
@@ -524,7 +524,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	})
 	nameEditButton.Importance = widget.LowImportance
 	nameSaveButton := widget.NewButtonWithIcon("", theme.DocumentSaveIcon(), func() {
-		ui.bounce.AliasUser(dm.user.id, usernameEntry.Text)
+		ui.bounce.AliasUser(dm.user.id, usernameEntry.Text, chat.NilID)
 		usernameEntry.Hide()
 		nameSaveOrCancelButtons.Hide()
 		dm.username.Show()
@@ -578,19 +578,13 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	// Button to clear all message history, with confirm dialog
 	//
 	returnToThread := false
-	var showError error
 	confirmClearHistory := dialog.NewConfirm(
 		"Clear all message history?",
 		"Are you sure you want to permanently delete all chat history on all devices?",
 		func(confirmed bool) {
 			returnToThread = confirmed
-			showError = nil
 			if confirmed {
-				err := ui.bounce.ClearDMChatHistory(dm.user.id)
-				if err != nil {
-					showError = errors.New("error clearing chat history: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.ClearDMChatHistory(dm.user.id, ui.onActionError("error clearing chat history: ", nil))
 			}
 		},
 		ui.window,
@@ -603,9 +597,6 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 				ui.showMainContainer()
 			}
 			ui.window.Canvas().Focus(dm.getEntry())
-		}
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
 		}
 	}
 	clearHistoryButton := widget.NewButton("Clear history", func() {
@@ -625,7 +616,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		} else {
 			ui.showMainContainer()
 		}
-		ui.bounce.SetOpenDM(dm.user.id, false)
+		ui.bounce.SetOpenDM(dm.user.id, false, chat.NilID)
 	})
 
 	blockUserDialogCleanup := func() {
@@ -636,9 +627,6 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			} else {
 				ui.showMainContainer()
 			}
-		}
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
 		}
 	}
 	dm.blockUserButton = widget.NewButton("Block", func() {
@@ -655,13 +643,8 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			"Are you sure you want to block this user?"+groupsWarning,
 			func(confirmed bool) {
 				returnToThread = confirmed
-				showError = nil
 				if confirmed {
-					err := ui.bounce.BlockUser(dm.user.id)
-					if err != nil {
-						showError = errors.New("error blocking user: " + err.Error())
-						returnToThread = false
-					}
+					ui.bounce.BlockUser(dm.user.id, ui.onActionError("error blocking user: ", nil))
 				}
 			},
 			ui.window,
@@ -677,9 +660,6 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			}
 			ui.window.Canvas().Focus(dm.getEntry())
 		}
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
-		}
 	}
 	dm.unblockUserButton = widget.NewButton("Unblock", func() {
 		confirmUnblockUser := dialog.NewConfirm(
@@ -687,13 +667,8 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			"Are you sure you want to unblock this user?",
 			func(confirmed bool) {
 				returnToThread = confirmed
-				showError = nil
 				if confirmed {
-					err := ui.bounce.UnblockUser(dm.user.id)
-					if err != nil {
-						showError = errors.New("error unblocking user: " + err.Error())
-						returnToThread = false
-					}
+					ui.bounce.UnblockUser(dm.user.id, ui.onActionError("error unblocking user: ", nil))
 				}
 			},
 			ui.window,
@@ -735,7 +710,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	})
 	editNotesButton.Importance = widget.LowImportance
 	saveNotesButton := widget.NewButtonWithIcon("", theme.DocumentSaveIcon(), func() {
-		ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text)
+		ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text, chat.NilID)
 		dm.notesEntry.Disable()
 		saveOrCancelNotesButtons.Hide()
 		editNotesButton.Show()
@@ -781,7 +756,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			return
 		} else {
 			if dm.retention != selectedRetentionValue {
-				ui.bounce.SetDMRetention(dm.user.id, selectedRetentionValue) // TODO: this should return an error if the user ID is nonsense
+				ui.bounce.SetDMRetention(dm.user.id, selectedRetentionValue, chat.NilID)
 			}
 		}
 
@@ -798,11 +773,11 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		// Set values if needed
 		if switchedReadReceiptDefault || switchedReadReceiptEnabled {
 			if defaultReadReceiptSelected {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, false, true) // TODO: error check all of these
+				ui.bounce.SetDMReadReceiptSettings(dm.user.id, false, true, chat.NilID)
 			} else if readReceiptSelection == on {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, true)
+				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, true, chat.NilID)
 			} else if readReceiptSelection == off {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, false)
+				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, false, chat.NilID)
 			} else {
 				log.WithFields(log.Fields{
 					"user_id":   dm.user.id,
@@ -812,11 +787,11 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		}
 		if switchedTypingIndicatorDefault || switchedTypingIndicatorEnabled {
 			if defaultTypingIndicatorSelected {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, false, true)
+				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, false, true, chat.NilID)
 			} else if typingIndicatorSelection == on {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, true)
+				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, true, chat.NilID)
 			} else if typingIndicatorSelection == off {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, false)
+				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, false, chat.NilID)
 			} else {
 				log.WithFields(log.Fields{
 					"user_id":   dm.user.id,
@@ -827,7 +802,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 
 		// Do the alias saving, if it's being edited
 		if nameSaveOrCancelButtons.Visible() {
-			ui.bounce.AliasUser(dm.user.id, usernameEntry.Text)
+			ui.bounce.AliasUser(dm.user.id, usernameEntry.Text, chat.NilID)
 			usernameEntry.Hide()
 			nameSaveOrCancelButtons.Hide()
 			dm.username.Show()
@@ -835,7 +810,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		}
 
 		if saveOrCancelNotesButtons.Visible() {
-			ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text)
+			ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text, chat.NilID)
 			dm.notesEntry.Disable()
 			saveOrCancelNotesButtons.Hide()
 			editNotesButton.Show()
@@ -957,11 +932,7 @@ func (ui *ui) SetDMState(userID chat.ID, state chat.DMState) {
 
 	fyne.DoAndWait(func() {
 		if state.Open && !alreadyOpen {
-			dm = ui.openAndPopulateDM(u)
-			if dm == nil {
-				log.Error("cannot create dm")
-				return
-			}
+			dm = ui.openDMView(u)
 			ui.containers.threads.Refresh()
 		} else if !state.Open && alreadyOpen {
 			ui.threads.remove(dm.user.id)
@@ -998,72 +969,27 @@ func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 		dm.muteButton.Text = "Unmute"
 		dm.muteButton.Icon = nil
 		dm.muteButton.OnTapped = func() {
-			err := ui.bounce.SetDMMutedUntil(dm.user.id, 0)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-			}
+			ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("error updating mute settings: ", nil))
 		}
 	} else if dm.notificationsMutedUntil == 0 || dm.notificationsMutedUntil < time.Now().Unix() {
 		dm.muteButton.Text = "Mute"
 		dm.muteButton.Icon = nil
 		dm.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
+			muteFor := func(until int64) {
+				ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("error updating mute settings: ", nil))
+				if fyne.CurrentDevice().IsMobile() {
+					ui.mobileBack()
+				} else {
+					muteMenu.Dismiss()
+				}
+			}
 			content := container.NewVBox(
-				widget.NewButton("Mute for 5 mins", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, time.Now().Unix()+60*5)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
-					if fyne.CurrentDevice().IsMobile() {
-						ui.mobileBack()
-					} else {
-						muteMenu.Dismiss()
-					}
-				}),
-				widget.NewButton("Mute for 1 hour", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, time.Now().Unix()+60*60)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
-					if fyne.CurrentDevice().IsMobile() {
-						ui.mobileBack()
-					} else {
-						muteMenu.Dismiss()
-					}
-				}),
-				widget.NewButton("Mute for 1 day", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, time.Now().Unix()+60*60*24)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
-					if fyne.CurrentDevice().IsMobile() {
-						ui.mobileBack()
-					} else {
-						muteMenu.Dismiss()
-					}
-				}),
-				widget.NewButton("Mute for 1 week", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, time.Now().Unix()+60*60*24*7)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
-					if fyne.CurrentDevice().IsMobile() {
-						ui.mobileBack()
-					} else {
-						muteMenu.Dismiss()
-					}
-				}),
-				widget.NewButton("Mute forever", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, chat.MutedForever)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
-					if fyne.CurrentDevice().IsMobile() {
-						ui.mobileBack()
-					} else {
-						muteMenu.Dismiss()
-					}
-				}),
+				widget.NewButton("Mute for 5 mins", func() { muteFor(time.Now().Unix() + 60*5) }),
+				widget.NewButton("Mute for 1 hour", func() { muteFor(time.Now().Unix() + 60*60) }),
+				widget.NewButton("Mute for 1 day", func() { muteFor(time.Now().Unix() + 60*60*24) }),
+				widget.NewButton("Mute for 1 week", func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
+				widget.NewButton("Mute forever", func() { muteFor(chat.MutedForever) }),
 				widget.NewButton("Cancel", func() {
 					if fyne.CurrentDevice().IsMobile() {
 						ui.mobileBack()
@@ -1083,10 +1009,7 @@ func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 			content := container.NewHBox(
 				widget.NewLabel("Muted until "+timestampString(dm.notificationsMutedUntil, time.Now())),
 				widget.NewButton("Unmute Now", func() {
-					err := ui.bounce.SetDMMutedUntil(dm.user.id, 0)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating mute settings: "+err.Error()), ui.window), nil)
-					}
+					ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("error updating mute settings: ", nil))
 					if fyne.CurrentDevice().IsMobile() {
 						ui.mobileBack()
 					} else {
@@ -1162,7 +1085,6 @@ func (ui *ui) DMRetentionChanged(udr chat.UpdateDMRetention) {
 }
 
 func (ui *ui) getOrReloadDM(id chat.ID) (*directMessage, bool, error) {
-	reloaded := false
 	dm, ok := ui.threads.getDM(id)
 	if !ok {
 		u, ok := ui.users.get(id)
@@ -1174,85 +1096,106 @@ func (ui *ui) getOrReloadDM(id chat.ID) (*directMessage, bool, error) {
 		if !ok {
 			return nil, false, errUnknownUser
 		}
-		reloaded = true
 	}
 
-	return dm, reloaded, nil
+	return dm, false, nil
 }
 
-// Open DM and broadcast sync frame instructing all other devices to open as well
+// openDM opens the DM view immediately so clicks feel responsive, then tells the engine to mark it open
+// (which emits DMHistory to populate the thread in place).
 func (ui *ui) openDM(u *user) *directMessage {
-	dm := ui.openAndPopulateDM(u)
-	if dm != nil {
-		go ui.bounce.SetOpenDM(u.id, true)
-	}
+	dm := ui.openDMView(u)
+	ui.bounce.SetOpenDM(u.id, true, chat.NilID)
 	return dm
 }
 
-func (ui *ui) openAndPopulateDM(u *user) *directMessage {
-	state := ui.bounce.GetDMHistory(u.id)
-	if len(state.Users) != 1 {
-		log.Error("loading DM history did not return state with one user")
-		return nil
+func (ui *ui) openDMView(u *user) *directMessage {
+	if dm, ok := ui.threads.getDM(u.id); ok {
+		return dm
 	}
-	chatUser := state.Users[0]
-
-	ui.NewDirectMessage(chatUser)
+	ui.NewDirectMessage(chat.User{
+		ID:               u.id,
+		Name:             u.name,
+		Images:           u.images,
+		IntroductionTime: u.introductionTime,
+		Alias:            u.alias,
+		Notes:            u.notes,
+		Blocked:          u.blocked,
+	})
 	dm, ok := ui.threads.getDM(u.id)
 	if !ok {
 		log.Fatal("DM doesn't exist immediately after creation")
 	}
-
-	tis := []*threadItem{}
-	for _, dm := range state.DirectMessages {
-		dmti, err := ui.newDirectMessage(dm)
-		if err != nil {
-			log.Error(err.Error())
-		} else {
-			tis = append(tis, dmti)
-		}
-	}
-	for _, udmr := range state.UpdateDMRetentions {
-		udmrItem, err := ui.newUpdateDMRetention(udmr)
-		if err != nil {
-			log.Error(err.Error())
-		} else {
-			tis = append(tis, udmrItem)
-		}
-	}
-
-	for _, udmch := range state.UpdateDMClearHistories {
-		udmchItem, err := ui.newUpdateDMClearHistory(udmch)
-		if err != nil {
-			log.Error(err.Error())
-		} else {
-			tis = append(tis, udmchItem)
-		}
-	}
-	for _, uuun := range state.UpdateUserUpdateNames {
-		uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
-		if err != nil {
-			log.Error(err.Error())
-		} else {
-			tis = append(tis, uuunItem)
-		}
-	}
-	for _, uuui := range state.UpdateUserUpdateImages {
-		uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
-		if err != nil {
-			log.Error(err.Error())
-		} else {
-			tis = append(tis, uuuiItem)
-		}
-	}
-	ui.populateInitialItems(dm, tis)
 	ui.containers.threads.Refresh()
-	for _, fp := range state.FileProgress {
-		ui.FileDownloadProgress(fp.ID, fp.Progress)
-	}
-	for _, d := range state.Drafts {
-		go ui.UpdateDraft(d)
-	}
-
 	return dm
+}
+
+func (ui *ui) applyDMHistory(userID chat.ID, state chat.InitialState) {
+	fyne.DoAndWait(func() {
+		dm, ok := ui.threads.getDM(userID)
+		if !ok {
+			if len(state.Users) == 1 {
+				ui.NewDirectMessage(state.Users[0])
+				dm, ok = ui.threads.getDM(userID)
+			}
+			if !ok {
+				if u, exists := ui.users.get(userID); exists {
+					dm = ui.openDMView(u)
+				} else {
+					log.WithFields(log.Fields{"user_id": userID}).Error("DMHistory received for unknown user")
+					return
+				}
+			}
+		}
+
+		tis := []*threadItem{}
+		for _, m := range state.DirectMessages {
+			dmti, err := ui.newDirectMessage(m)
+			if err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, dmti)
+			}
+		}
+		for _, udmr := range state.UpdateDMRetentions {
+			udmrItem, err := ui.newUpdateDMRetention(udmr)
+			if err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, udmrItem)
+			}
+		}
+		for _, udmch := range state.UpdateDMClearHistories {
+			udmchItem, err := ui.newUpdateDMClearHistory(udmch)
+			if err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, udmchItem)
+			}
+		}
+		for _, uuun := range state.UpdateUserUpdateNames {
+			uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
+			if err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, uuunItem)
+			}
+		}
+		for _, uuui := range state.UpdateUserUpdateImages {
+			uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
+			if err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, uuuiItem)
+			}
+		}
+		ui.populateInitialItems(dm, tis)
+		ui.containers.threads.Refresh()
+		for _, fp := range state.FileProgress {
+			ui.FileDownloadProgress(fp.ID, fp.Progress)
+		}
+		for _, d := range state.Drafts {
+			ui.UpdateDraft(d)
+		}
+	})
 }
