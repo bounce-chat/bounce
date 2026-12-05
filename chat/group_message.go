@@ -353,7 +353,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 
 	// Inform the UI about the new message
 	if !catchUp {
-		b.ui.DisplayGroupMessage(GroupMessage{
+		b.emit(DisplayGroupMessage{GroupMessage: GroupMessage{
 			ID:               gm.ID,
 			Author:           gm.Author,
 			Thread:           gm.Destination,
@@ -364,23 +364,23 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 			Text:             gm.Text,
 			ImageAttachments: uiImageAttachments,
 			FileAttachments:  uiFileAttachments,
-		})
+		}})
 
 		if b.shouldNotifyGM(&gm) {
 			title, content, err := b.getGMNotificationContent(&gm)
 			if err == nil {
-				b.ui.PostNotification(
-					gm.ID.String(),
-					title,
-					content,
-					gm.Destination.String(),
-					b.getNotificationIcon(gm.Destination.String()),
-				)
+				b.emit(PostNotification{
+					ID:         gm.ID.String(),
+					Title:      title,
+					Content:    content,
+					OpenThread: gm.Destination.String(),
+					Icon:       b.getNotificationIcon(gm.Destination.String()),
+				})
 			}
 		}
 
 		if owner, ok := b.peerOwner(peer); ok {
-			b.ui.MessageDelivered(gm.ID, owner)
+			b.emit(MessageDelivered{MessageID: gm.ID, UserID: owner})
 		} else {
 			log.WithFields(log.Fields{
 				"peer": peer,
@@ -579,24 +579,22 @@ func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []Outgoing
 	}
 	b.background(func() { b.checkIfGroupMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), gm.ID) })
 
-	go func() {
-		b.ui.DisplaySentGroupMessage(GroupMessage{
-			ID:               gm.ID,
-			Author:           gm.Author,
-			Thread:           gm.getDestination(b.currentUserID()),
-			WrittenAt:        gm.WrittenAt,
-			SavedAt:          gm.SavedAt,
-			ExpiresAt:        gm.DeleteAt,
-			Text:             gm.Text,
-			Seen:             gm.Seen,
-			Undeliverable:    gm.Undeliverable,
-			ImageAttachments: attached.imageDTOs,
-			FileAttachments:  attached.fileDTOs,
-			ClientRef:        clientRef,
-		})
+	b.emit(DisplaySentGroupMessage{GroupMessage: GroupMessage{
+		ID:               gm.ID,
+		Author:           gm.Author,
+		Thread:           gm.getDestination(b.currentUserID()),
+		WrittenAt:        gm.WrittenAt,
+		SavedAt:          gm.SavedAt,
+		ExpiresAt:        gm.DeleteAt,
+		Text:             gm.Text,
+		Seen:             gm.Seen,
+		Undeliverable:    gm.Undeliverable,
+		ImageAttachments: attached.imageDTOs,
+		FileAttachments:  attached.fileDTOs,
+		ClientRef:        clientRef,
+	}})
 
-		b.broadcast(gm)
-	}()
+	go b.broadcast(gm)
 	return nil
 }
 
@@ -617,7 +615,7 @@ func (b *Bounce) deleteGroupMessageAt(timestamp int64, id ID) {
 	}
 
 	// Delete from the UI
-	b.ui.DeleteItem(id)
+	b.emit(DeleteItem{ID: id})
 }
 
 // checkIfGroupMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
@@ -683,6 +681,6 @@ func (b *Bounce) checkIfGroupMessageUndeliverableAt(timestamp int64, id ID) {
 				"error":      err.Error(),
 			}).Fatal("error updating undeliverable field of undeliverable group message")
 		}
-		b.ui.MarkMessageUndeliverable(gm.ID)
+		b.emit(MarkMessageUndeliverable{ID: gm.ID})
 	}
 }

@@ -90,13 +90,13 @@ func (b *Bounce) updateOtherDeviceActive() {
 	for _, ts := range mostRecentActiveReports {
 		if ts+secondsUntilDeviceInactive > now {
 			anotherDeviceIsActive.Store(true)
-			b.ui.AnotherDeviceActive()
+			b.emit(AnotherDeviceActive{})
 			return
 		}
 	}
 
 	anotherDeviceIsActive.Store(false)
-	b.ui.NoOtherDeviceActive()
+	b.emit(NoOtherDeviceActive{})
 }
 
 func resetActiveDevices() {

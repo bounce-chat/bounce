@@ -443,7 +443,7 @@ func (b *Bounce) keepDatabasePruned() {
 	}
 }
 
-func (b *Bounce) GetInitialState() InitialState {
+func (b *Bounce) getInitialState() InitialState {
 	// Prune the database
 	b.pruneDirectMessages()
 	b.pruneGroupMessages()

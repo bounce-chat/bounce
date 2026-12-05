@@ -812,24 +812,12 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 	assert.Equal(t, []ID{good}, corrupt.images())
 }
 
-type carriedRevocationSyncUI struct {
-	*testUI
-	acceptedDevices chan []Device
-}
-
-func (u *carriedRevocationSyncUI) SyncDeviceRequestAccepted(_ User, devices []Device, _ bool) {
-	copied := make([]Device, len(devices))
-	copy(copied, devices)
-	u.acceptedDevices <- copied
-}
-
 func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	bob := newBounceUser("Bob")
 	t.Cleanup(bob.Shutdown)
-	bobSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
-	bobSync := newBounceWithUI(bobSyncUI)
+	bobSync := newBounce()
 	t.Cleanup(bobSync.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
@@ -838,7 +826,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 
 	// Pair bobSync with bob first, then take bobSync offline so it cannot receive later revokes via reference flow.
 	assert.NoError(t, bobSync.RequestToSync(bob.GetNewSyncString()))
-	awaitSyncDeviceCall(t, bobSyncUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, bobSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := bob.getDeviceFromAddress(bobSync.network.Address()); found {
@@ -1087,11 +1075,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 
 	assert.NoError(t, offer.RevokeDevice(mid.ID))
 
-	ui := &carriedRevocationSyncUI{
-		testUI:          newTestUI(),
-		acceptedDevices: make(chan []Device, 1),
-	}
-	requester := newBounceWithUI(ui)
+	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
@@ -1099,12 +1083,8 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 	})
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
-	var uiDevices []Device
-	select {
-	case uiDevices = <-ui.acceptedDevices:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timeout waiting for SyncDeviceRequestAccepted")
-	}
+	ev := awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
+	uiDevices := ev.(SyncDeviceRequestAccepted).Devices
 
 	// SyncDeviceRequestAccepted fires before any initial catch-up completes, so both revoked devices must already be
 	// excluded from the UI list and marked revoked in the database and device pool.
@@ -1508,15 +1488,14 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	assert.NoError(t, bob.database.Create(&aliceForBob).Error)
 
 	// Pair a real second device with Alice so the introducer signs using the engine's real introduction format.
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
-	second := newBounceWithUI(ui)
+	second := newBounce()
 	t.Cleanup(second.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
 	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
-	awaitSyncDeviceCall(t, ui, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	var honest device
 	assert.NoError(t, second.database.Preload("Signature").Where("address = ?", second.network.Address()).First(&honest).Error)
@@ -1592,17 +1571,15 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 		initialSyncAnnounced.Store(false)
 	})
 
-	secondUI := &syncDeviceTestUI{testUI: newTestUI()}
-	second := newBounceWithUI(secondUI)
+	second := newBounce()
 	t.Cleanup(second.Shutdown)
 	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
-	awaitSyncDeviceCall(t, secondUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
-	thirdUI := &syncDeviceTestUI{testUI: newTestUI()}
-	third := newBounceWithUI(thirdUI)
+	third := newBounce()
 	t.Cleanup(third.Shutdown)
 	assert.NoError(t, third.RequestToSync(alice.GetNewSyncString()))
-	awaitSyncDeviceCall(t, thirdUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, third, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait for Alice to record both sync devices and Third's initial ECDH public key.
 	var thirdDev device

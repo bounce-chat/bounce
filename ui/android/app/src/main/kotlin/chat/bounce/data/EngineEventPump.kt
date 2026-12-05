@@ -1,6 +1,8 @@
 package chat.bounce.data
 
+import android.util.Base64
 import android.util.Log
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -16,6 +18,7 @@ import chat.bounce.engine.EngineSignal
 import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.GroupMessage
+import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.Settings
 import chat.bounce.engine.UpdateDMClearHistory
@@ -29,6 +32,7 @@ import chat.bounce.engine.UpdateUserUpdateImage
 import chat.bounce.engine.UpdateUserUpdateName
 import chat.bounce.engine.User
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,10 +54,8 @@ import kotlinx.serialization.json.Json
  * Runs on Dispatchers.Default: the work is JSON parsing and immutable-collection
  * rebuilding, both CPU-bound, and none of it may run on the main thread.
  *
- * Call ChatRepository.load first. Incoming messages are tagged outgoing by
- * comparing their author to the local profile ID, which is only known once the
- * snapshot has been applied; starting the pump against an empty repository
- * would render our own first messages as though someone else sent them.
+ * The engine guarantees InitialState is always the first event on the stream,
+ * so the repository is populated before any live event arrives.
  */
 class EngineEventPump(
     private val client: EngineClient,
@@ -61,52 +63,49 @@ class EngineEventPump(
     private val repo: ChatRepository,
     private val notifier: MessageNotifier,
 ) {
+    private val initialStateApplied = CompletableDeferred<Unit>()
+
+    /** Suspends until the opening InitialState event has been applied to [repo]. */
+    suspend fun awaitInitialState() = initialStateApplied.await()
 
     fun start(scope: CoroutineScope): Job = scope.launch(Dispatchers.Default) {
-        for (signal in bridge.signals) {
-            try {
-                dispatch(signal)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (t: Throwable) {
-                // One malformed or unexpected event must not stop the stream; the
-                // alternative is a silently dead app that still holds a
-                // foreground notification saying it is connected.
-                Log.e(TAG, "failed to apply engine signal ${describe(signal)}", t)
-            }
-        }
-        Log.i(TAG, "engine signal stream closed")
-    }
-
-    private suspend fun dispatch(signal: EngineSignal) {
-        when (signal) {
-            is EngineSignal.Raw -> handleRaw(signal.kind, signal.payload)
-
-            is EngineSignal.Typing ->
-                repo.setTyping(signal.userId, signal.threadId, signal.typing)
-
-            is EngineSignal.Presence ->
-                if (signal.isUser) repo.setUserOnline(signal.id, signal.online)
-                else repo.setDeviceOnline(signal.id, signal.online)
-
-            is EngineSignal.Progress ->
-                if (signal.isInitialSync) {
-                    repo.setInitialSync(InitialSyncState.Progress(signal.fraction))
-                } else {
-                    repo.setFileProgress(signal.id, signal.fraction)
+        try {
+            for (signal in bridge.signals) {
+                try {
+                    handleEvent(signal.eventType, signal.payload)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (t: Throwable) {
+                    if (signal.eventType == "InitialState" && !initialStateApplied.isCompleted) {
+                        initialStateApplied.completeExceptionally(t)
+                    }
+                    // One malformed or unexpected event must not stop the stream; the
+                    // alternative is a silently dead app that still holds a
+                    // foreground notification saying it is connected.
+                    Log.e(TAG, "failed to apply engine signal ${describe(signal)}", t)
                 }
-
-            // Reached only after every earlier signal has been applied, so the
-            // message this refers to is already in the repository.
-            is EngineSignal.NotificationPost -> notifier.onNotificationPost(signal)
-
-            is EngineSignal.NotificationClear -> notifier.onNotificationClear(signal.id)
+            }
+            if (!initialStateApplied.isCompleted) {
+                initialStateApplied.completeExceptionally(
+                    IllegalStateException("engine signal stream closed before InitialState arrived"),
+                )
+            }
+            Log.i(TAG, "engine signal stream closed")
+        } catch (t: Throwable) {
+            if (!initialStateApplied.isCompleted) {
+                initialStateApplied.completeExceptionally(t)
+            }
+            throw t
         }
     }
 
-    private suspend fun handleRaw(kind: String, payload: String) {
-        when (kind) {
+    private suspend fun handleEvent(eventType: String, payload: String) {
+        when (eventType) {
             // --- app and network lifecycle -----------------------------------
+            "InitialState" -> {
+                repo.applyInitialState(decode<InitialState>(payload))
+                initialStateApplied.complete(Unit)
+            }
             "AnotherDeviceActive" -> repo.setAnotherDeviceActive(true)
             "NoOtherDeviceActive" -> repo.setAnotherDeviceActive(false)
             "Quit" -> repo.emit(RepositoryEffect.EngineQuit)
@@ -115,14 +114,14 @@ class EngineEventPump(
 
             // --- initial sync -------------------------------------------------
             "InitialSyncStarting" -> repo.setInitialSync(InitialSyncState.Starting)
+            "InitialSyncProgress" -> repo.setInitialSync(
+                InitialSyncState.Progress(decode<InitialSyncProgressPayload>(payload).progress),
+            )
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
-                // A sync brings over users, groups, settings and drafts through
-                // paths that emit no per-object callback, so load a fresh
-                // snapshot first, apply any pending device name from pairing,
-                // and only then mark the sync complete so onboarding exits into
-                // a populated repository.
-                repo.load(client)
+                // Users, groups, settings, drafts and messages have already
+                // arrived incrementally on the stream during catch-up; apply
+                // any pending device name from pairing and exit onboarding.
                 applyPendingDeviceName()
                 repo.setInitialSync(InitialSyncState.Complete)
             }
@@ -242,7 +241,7 @@ class EngineEventPump(
             // only runs when something is already wrong.
             "CatchUpMessages" -> repo.applyBulkUpdate(decodeBulkUpdate(payload))
 
-            "UpdateDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
+            "SetDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
 
             // --- DM thread updates ----------------------------------------------
             "DMRetentionChanged" -> decode<UpdateDMRetention>(payload).let {
@@ -386,11 +385,44 @@ class EngineEventPump(
             "GroupInviteAccepted" -> addGroupActorEvent(payload, SystemEventKind.INVITE_ACCEPTED)
             "GroupInviteRejected" -> addGroupActorEvent(payload, SystemEventKind.INVITE_REJECTED)
 
-            // --- settings and files ------------------------------------------------
+            // --- presence, typing, settings, files and notifications ----------------
+            "DeviceOnline" -> repo.setDeviceOnline(decode<IdPayload>(payload).id, true)
+            "DeviceOffline" -> repo.setDeviceOnline(decode<IdPayload>(payload).id, false)
+            "UserOnline" -> repo.setUserOnline(decode<IdPayload>(payload).id, true)
+            "UserOffline" -> repo.setUserOnline(decode<IdPayload>(payload).id, false)
+
+            "ShowTypingIndicator" -> decode<TypingPayload>(payload).let {
+                repo.setTyping(it.userId, it.threadId, true)
+            }
+            "HideTypingIndicator" -> decode<TypingPayload>(payload).let {
+                repo.setTyping(it.userId, it.threadId, false)
+            }
+
             "SetSettings" -> repo.setSettings(decode<Settings>(payload))
             "FileCompleted" -> repo.fileCompleted(decode<IdPayload>(payload).id)
+            "FileDownloadProgress" -> decode<FileProgressPayload>(payload).let {
+                repo.setFileProgress(it.id, it.progress)
+            }
 
-            else -> Log.w(TAG, "ignoring unknown engine event kind '$kind'")
+            // Reached only after every earlier signal has been applied, so the
+            // message this refers to is already in the repository.
+            "PostNotification" -> decode<PostNotificationPayload>(payload).let {
+                val icon = it.icon?.takeIf(String::isNotEmpty)?.let { b64 ->
+                    runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
+                }
+                notifier.onNotificationPost(
+                    EngineSignal.NotificationPost(
+                        id = it.id,
+                        title = it.title,
+                        content = it.content,
+                        openThread = it.openThread,
+                        icon = icon,
+                    ),
+                )
+            }
+            "ClearNotification" -> notifier.onNotificationClear(decode<IdPayload>(payload).id)
+
+            else -> Log.w(TAG, "ignoring unknown engine event type '$eventType'")
         }
     }
 
@@ -466,7 +498,7 @@ class EngineEventPump(
     private fun decodeBulkUpdate(payload: String): BulkUpdate =
         runCatching { decode<CatchUpPayload>(payload).update }.getOrElse { strict ->
             Log.e(TAG, "catch-up payload did not parse as a whole; salvaging per message", strict)
-            val root = runCatching { json.parseToJsonElement(payload).jsonObject["update"]?.jsonObject }
+            val root = runCatching { json.parseToJsonElement(payload).jsonObject["Update"]?.jsonObject }
                 .getOrNull() ?: return BulkUpdate()
 
             fun <T> salvage(field: String, decodeOne: (JsonElement) -> T): Map<String, List<T>> =
@@ -504,10 +536,7 @@ class EngineEventPump(
     }
 
     /** Log without dumping message text into logcat. */
-    private fun describe(signal: EngineSignal): String = when (signal) {
-        is EngineSignal.Raw -> "Raw(${signal.kind})"
-        else -> signal::class.simpleName.orEmpty()
-    }
+    private fun describe(signal: EngineSignal): String = signal.eventType
 
     private companion object {
         const val TAG = "BouncePump"
@@ -528,44 +557,83 @@ class EngineEventPump(
 
 // --- envelope payloads ---------------------------------------------------------
 //
-// goengine/events.go wraps every callback whose arguments are not a single chat
-// struct, so that Kotlin always receives a JSON object. Field names are the Go
-// json tags verbatim and are lowerCamelCase, unlike the struct DTOs in Models.kt
-// which use Go field names.
+// Every event struct in chat/events.go marshals with Go's default PascalCase
+// field names, matching the DTOs in Models.kt.
 
 @Serializable
-private data class IdPayload(val id: String = "")
+private data class IdPayload(@SerialName("ID") val id: String = "")
 
 @Serializable
-private data class PeerPayload(val peer: String = "")
+private data class PeerPayload(@SerialName("Peer") val peer: String = "")
 
 @Serializable
-private data class ReasonPayload(val reason: String = "")
+private data class ReasonPayload(@SerialName("Reason") val reason: String = "")
 
 @Serializable
-private data class ProfileSetPayload(val user: User = User(), val device: Device = Device())
-
-@Serializable
-private data class SyncAcceptedPayload(
-    val user: User = User(),
-    val devices: List<Device> = emptyList(),
-    val references: Boolean = false,
+private data class ProfileSetPayload(
+    @SerialName("User") val user: User = User(),
+    @SerialName("Device") val device: Device = Device(),
 )
 
 @Serializable
-private data class DeviceNamePayload(val id: String = "", val name: String = "")
+private data class SyncAcceptedPayload(
+    @SerialName("User") val user: User = User(),
+    @SerialName("Devices") val devices: List<Device> = emptyList(),
+    @SerialName("References") val references: Boolean = false,
+)
 
 @Serializable
-private data class DeviceLastSeenPayload(val id: String = "", val lastSeen: Long = 0)
+private data class DeviceNamePayload(
+    @SerialName("ID") val id: String = "",
+    @SerialName("Name") val name: String = "",
+)
 
 @Serializable
-private data class DMStatePayload(val id: String = "", val state: DMState = DMState())
+private data class DeviceLastSeenPayload(
+    @SerialName("ID") val id: String = "",
+    @SerialName("LastSeen") val lastSeen: Long = 0,
+)
 
 @Serializable
-private data class MessageDeliveredPayload(val messageId: String = "", val userId: String = "")
+private data class DMStatePayload(
+    @SerialName("ID") val id: String = "",
+    @SerialName("State") val state: DMState = DMState(),
+)
+
+@Serializable
+private data class MessageDeliveredPayload(
+    @SerialName("MessageID") val messageId: String = "",
+    @SerialName("UserID") val userId: String = "",
+)
 
 @Serializable
 private data class CatchUpPayload(
-    val update: BulkUpdate = BulkUpdate(),
-    val initialSync: Boolean = false,
+    @SerialName("Update") val update: BulkUpdate = BulkUpdate(),
+    @SerialName("InitialSync") val initialSync: Boolean = false,
+)
+
+@Serializable
+private data class TypingPayload(
+    @SerialName("UserID") val userId: String = "",
+    @SerialName("ThreadID") val threadId: String = "",
+)
+
+@Serializable
+private data class FileProgressPayload(
+    @SerialName("ID") val id: String = "",
+    @SerialName("Progress") val progress: Double = 0.0,
+)
+
+@Serializable
+private data class InitialSyncProgressPayload(
+    @SerialName("Progress") val progress: Double = 0.0,
+)
+
+@Serializable
+private data class PostNotificationPayload(
+    @SerialName("ID") val id: String = "",
+    @SerialName("Title") val title: String = "",
+    @SerialName("Content") val content: String = "",
+    @SerialName("OpenThread") val openThread: String = "",
+    @SerialName("Icon") val icon: String? = null,
 )

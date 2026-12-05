@@ -313,17 +313,7 @@ object ChatRepository {
 
     // --- bulk load -------------------------------------------------------------
 
-    /**
-     * Replaces everything with a fresh snapshot from the engine.
-     *
-     * BLOCKING in Go; [EngineClient.initialState] already moves it to
-     * Dispatchers.IO.
-     */
-    suspend fun load(client: EngineClient) {
-        applyInitialState(client.initialState())
-    }
-
-    /** Full replace. [load] is the normal entry point; this is split out for tests. */
+    /** Full replace applied from the opening InitialState event on the stream. */
     fun applyInitialState(state: InitialState) {
         val myId = state.profile?.id.orEmpty()
 
@@ -514,6 +504,9 @@ object ChatRepository {
         _users.update { current ->
             val existing = current[userId] ?: return@update current
             current + (userId to existing.copy(state = state))
+        }
+        _profile.update { current ->
+            if (current != null && current.id == userId) current.copy(state = state) else current
         }
     }
 

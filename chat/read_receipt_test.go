@@ -52,7 +52,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 		Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	state := me.GetInitialState()
+	state := me.getInitialState()
 	var receiptCount int
 	for _, gm := range state.GroupMessages {
 		if gm.ID == sent.ID {
@@ -160,15 +160,14 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 
 		// Pair a second sync device for Me while read receipts are still enabled globally.
-		meSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
-		meSync := newBounceWithUI(meSyncUI)
+		meSync := newBounce()
 		t.Cleanup(meSync.Shutdown)
 		t.Cleanup(func() {
 			setWaitingForInitialSyncFrom("")
 			initialSyncAnnounced.Store(false)
 		})
 		assert.NoError(t, meSync.RequestToSync(me.GetNewSyncString()))
-		awaitSyncDeviceCall(t, meSyncUI, "SyncDeviceRequestAccepted")
+		awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
 		// Wait until meSync has the group and Alice's DM thread ready.
 		deadline := time.Now().Add(5 * time.Second)

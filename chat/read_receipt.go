@@ -277,16 +277,16 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 		if rr.Actor == b.currentUserID() {
 			b.markSeenInDatabase(rr.Target, targetTypeString)
 			if !catchUp {
-				b.ui.MessageSeen(rr.Target)
+				b.emit(MessageSeen{ID: rr.Target})
 			}
-			b.ui.ClearNotification(rr.Target.String())
+			b.emit(ClearNotification{ID: rr.Target.String()})
 		} else if author == b.currentUserID() {
 			if rr.Scope != scopeSync && !catchUp {
-				b.ui.ReceivedReadReceipt(ReadReceipt{
+				b.emit(ReceivedReadReceipt{ReadReceipt: ReadReceipt{
 					ID:     rr.ID,
 					Actor:  rr.Actor,
 					Target: rr.Target,
-				})
+				}})
 			}
 		}
 
@@ -455,9 +455,9 @@ func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, noti
 			b.markSeenInDatabase(rr.Target, targetTypeString)
 			seen = true
 			if notify {
-				b.ui.MessageSeen(rr.Target)
+				b.emit(MessageSeen{ID: rr.Target})
 			}
-			b.ui.ClearNotification(rr.Target.String())
+			b.emit(ClearNotification{ID: rr.Target.String()})
 		} else if author == b.currentUserID() {
 			if rr.Scope != scopeSync {
 				exportedRR := ReadReceipt{
@@ -467,7 +467,7 @@ func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, noti
 				}
 				rrsToNotify = append(rrsToNotify, exportedRR)
 				if notify {
-					b.ui.ReceivedReadReceipt(exportedRR)
+					b.emit(ReceivedReadReceipt{ReadReceipt: exportedRR})
 				}
 			}
 		}
@@ -704,7 +704,7 @@ func (b *Bounce) markSeenInDatabase(id ID, frameType string) error {
 }
 
 func (b *Bounce) MarkAsRead(id ID, frameType string) {
-	b.ui.ClearNotification(id.String())
+	b.emit(ClearNotification{ID: id.String()})
 
 	err := b.markSeenInDatabase(id, frameType)
 	if err != nil {

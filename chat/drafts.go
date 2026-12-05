@@ -182,7 +182,7 @@ func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadca
 	draftMutex.Unlock()
 
 	if !catchUp {
-		b.ui.UpdateDraft(Draft{Thread: d.Thread, Text: d.Text})
+		b.emit(SetDraft{Draft: Draft{Thread: d.Thread, Text: d.Text}})
 	}
 	return &d, true
 }

@@ -351,7 +351,7 @@ func (c *countingVerifyNetwork) VerifySignature(address string, message []byte, 
 
 func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T) {
 	net := &countingVerifyNetwork{testnet: newTestnet()}
-	me := newBounceOnNetwork(newTestUI(), net)
+	me := newBounceOnNetwork(net)
 	me.SetProfile("Me", []byte{}, "test")
 
 	_, alice, _, groupID := createUsersAndGroupsFor(t, me)

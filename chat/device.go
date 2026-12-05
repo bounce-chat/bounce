@@ -441,9 +441,9 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 		}
 
 		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.network.Address(), d.Address)) {
-			b.ui.NewSyncDeviceAdded()
+			b.emit(NewSyncDeviceAdded{})
 		}
-		b.ui.DeviceAdded(Device{
+		b.emit(DeviceAdded{Device: Device{
 			ID:        d.ID,
 			Name:      d.Name,
 			Address:   d.Address,
@@ -451,7 +451,7 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 			LastSeen:  lastSeen,
 			Local:     false,
 			Online:    online,
-		})
+		}})
 		b.updateUserOnlineStatus(d.Address)
 		go b.sendReferences(d.Address)
 	}

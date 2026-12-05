@@ -496,7 +496,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Warn("encrypted device management acceptance had invalid binding signature")
-			b.ui.EncryptedDeviceRejected()
+			b.emit(EncryptedDeviceRejected{})
 			return nil, false
 		}
 		err := b.addEncryptedDevice(peer, edmr.Signature)
@@ -515,16 +515,18 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 				"error":   err.Error(),
 			}).Error("cannot find local sync device that was just created")
 		} else {
-			b.ui.DeviceAdded(Device{
-				ID:        newESD.ID,
-				Address:   peer,
-				LastSeen:  time.Now().Unix(),
-				CreatedAt: newESD.CreatedAt,
-				Local:     false,
-				Encrypted: true,
-				Online:    true,
-			})
-			b.ui.EncryptedDeviceAdded()
+			b.emit(
+				DeviceAdded{Device: Device{
+					ID:        newESD.ID,
+					Address:   peer,
+					LastSeen:  time.Now().Unix(),
+					CreatedAt: newESD.CreatedAt,
+					Local:     false,
+					Encrypted: true,
+					Online:    true,
+				}},
+				EncryptedDeviceAdded{},
+			)
 			b.updateUserOnlineStatus(peer)
 
 			// It was a stranger when we connected to it, so it was told nothing then.  Now that it is ours, tell it
@@ -532,7 +534,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			go b.sendMailboxRequest(peer)
 		}
 	} else {
-		b.ui.EncryptedDeviceRejected()
+		b.emit(EncryptedDeviceRejected{})
 	}
 
 	return nil, false
@@ -1668,9 +1670,9 @@ func (b *Bounce) updateManageableWarning(peer string, manageable bool) {
 	err := b.database.First(&esd, "address = ?", peer).Error
 	if err == nil {
 		if manageable {
-			b.ui.EncryptedDeviceManageable(esd.ID)
+			b.emit(EncryptedDeviceManageable{ID: esd.ID})
 		} else {
-			b.ui.EncryptedDeviceUnmanageable(esd.ID)
+			b.emit(EncryptedDeviceUnmanageable{ID: esd.ID})
 		}
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{

@@ -42,7 +42,6 @@ type Bounce struct {
 	platform             Platform
 	database             *gorm.DB
 	referenceDatabase    *gorm.DB
-	ui                   UI
 	network              Network
 	referenceState       *referenceState
 	devicePool           *devicePool
@@ -64,9 +63,9 @@ type Bounce struct {
 	backgroundMutex   sync.Mutex
 	backgroundStopped bool
 
-	// uiNotifications carries UI calls that must reach the UI in the order the engine decided them, without the
-	// engine waiting on the UI.  One goroutine drains it; see notifyUI.
-	uiNotifications chan func()
+	// events carries every asynchronous engine update to the UI in FIFO order without
+	// blocking engine goroutines.  Nil on headless encrypted devices.
+	events *eventQueue
 
 	// handlersMutex guards registration with runningHandlers so that an Add can never
 	// overlap the Wait in Shutdown. See startHandler.
@@ -196,7 +195,7 @@ func unregisterFatalShutdown(b *Bounce) {
 // ErrKeystoreUnavailable, ErrKeyFileMissing and ErrKeyFileDamaged, matched with errors.Is.  When Open returns an
 // error nothing has been started and it can simply be called again, which is how a password is asked for: call it
 // with an empty password first, and again with what the user typed after ErrPasswordRequired.
-func Open(ui UI, network Network, platform Platform, password string) (Engine, error) {
+func Open(network Network, platform Platform, password string) (Engine, error) {
 	if os.Getenv("REPORT_CALLER") == "true" {
 		log.SetReportCaller(true)
 
@@ -212,7 +211,6 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 	b := &Bounce{
 		platform:       platform,
 		network:        network,
-		ui:             ui,
 		referenceState: newReferenceState(),
 		devicePool: &devicePool{
 			devices:            make(map[string]*remoteDevice),
@@ -227,9 +225,9 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 		consensusStore: &consensusStore{
 			groups: make(map[ID]*canonicalStack),
 		},
-		done:            make(chan struct{}),
-		uiNotifications: make(chan func(), 1024),
-		handlerSlots:    make(chan struct{}, maximumRunningHandlersGlobal),
+		done:         make(chan struct{}),
+		events:       newEventQueue(),
+		handlerSlots: make(chan struct{}, maximumRunningHandlersGlobal),
 	}
 	b.ensureOnlyOneInstance()
 
@@ -237,6 +235,7 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 	databaseFile := b.platform.ConfigDirectory + "/bounce.db"
 	kf, keys, err := unlock(platform, databaseFile, password)
 	if err != nil {
+		b.events.close()
 		b.releaseInstance()
 		runningEngines.Add(-1)
 		return nil, err
@@ -263,6 +262,10 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 	b.network.Load(b.platform.ConfigDirectory, networkKey)
 	b.loadChunkEngine()
 
+	// Snapshot initial state and enqueue it as the first event on the stream before starting the network or
+	// background loops so consumers always receive InitialState first with no startup race.
+	b.events.emitInitial(b.getInitialState())
+
 	go func() {
 		if !b.deviceIsRevoked() {
 			b.network.Start(
@@ -276,38 +279,28 @@ func Open(ui UI, network Network, platform Platform, password string) (Engine, e
 
 	b.background(b.keepDraftsSynced)
 	b.background(b.keepDatabasePruned)
-	b.background(b.deliverUINotifications)
 
 	return b, nil
 }
 
-// notifyUI queues a UI call to be made after every one queued before it.  Group consensus can decide several things
-// about one group in quick succession, a new state and then its deletion for instance, and separate goroutines would
-// let the UI see them in either order.  The queue keeps the engine's order without making it wait on the UI.  During
-// shutdown the call is dropped, since the UI is going too.
-func (b *Bounce) notifyUI(call func()) {
-	select {
-	case b.uiNotifications <- call:
-	case <-b.done:
+// Events returns the ordered stream of asynchronous events emitted by the engine.
+// The first event on the stream is always InitialState.  The channel is closed
+// after Shutdown finishes stopping handlers and background tasks.
+func (b *Bounce) Events() <-chan Event {
+	if b.events == nil {
+		return nil
 	}
+	return b.events.events()
 }
 
-func (b *Bounce) deliverUINotifications() {
-	for {
-		select {
-		case <-b.done:
-			for {
-				select {
-				case call := <-b.uiNotifications:
-					call()
-				default:
-					return
-				}
-			}
-		case call := <-b.uiNotifications:
-			call()
-		}
+// emit queues one or more events for asynchronous delivery to the UI in FIFO order.
+// Safe to call from any goroutine (including while holding engine locks) and a no-op
+// on headless encrypted devices or after shutdown has closed the event stream.
+func (b *Bounce) emit(events ...Event) {
+	if b.events == nil {
+		return
 	}
+	b.events.emit(events...)
 }
 
 // Gracefully stop all Bounce.  Used when a fatal error is encountered or the user interface is closed
@@ -431,6 +424,11 @@ func (b *Bounce) Shutdown() {
 		log.Warn("network shutdown took longer than 2 seconds, giving up")
 	}
 
+	// Close the event stream once all handlers, background tasks, and network callbacks have stopped.
+	if b.events != nil {
+		b.events.close()
+	}
+
 	// Close the database
 	if !testing.Testing() {
 		log.Info("closing the database")
@@ -528,7 +526,7 @@ func (b *Bounce) VersionString() string {
 func (b *Bounce) fatalShutdown() {
 	// Close the UI
 	if !b.encrypted {
-		b.ui.Quit()
+		b.emit(Quit{})
 	}
 
 	// Close the database connection, if the Fatal did not fire while it was being opened
@@ -582,7 +580,7 @@ func (b *Bounce) handleInterrupts() {
 				b.fatalShutdown()
 				os.Exit(0)
 			} else {
-				b.ui.Quit()
+				b.emit(Quit{})
 			}
 		}
 	}

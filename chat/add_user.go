@@ -465,14 +465,14 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		if err != nil || stored.RevokedAt != 0 {
 			continue
 		}
-		b.ui.DeviceAdded(Device{
+		b.emit(DeviceAdded{Device: Device{
 			ID:        dev.ID,
 			Name:      dev.Name,
 			Address:   dev.Address,
 			CreatedAt: dev.Timestamp,
 			Local:     false,
 			Online:    b.getRemoteDevice(dev.Address).connectedSockets() > 0,
-		})
+		}})
 	}
 
 	// Check if we are already aware of this user
@@ -588,7 +588,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 
 	// Inform the UI that a new friend has been added
 	if userIsNew {
-		b.ui.UserAdded(counterparty.exportedUser())
+		b.emit(UserAdded{User: counterparty.exportedUser()})
 		b.updateDMState(counterparty.ID)
 	}
 

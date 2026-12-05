@@ -39,8 +39,8 @@
 //
 // Every bound call is a synchronous JNI->cgo call that blocks the calling
 // thread. Treat the whole of Engine as Dispatchers.IO on the Kotlin side.
-// Sink callbacks run on Go-owned threads attached to the JVM, never on the
-// Android main looper, and possibly several at once; see EventSink.
+// Sink callbacks run sequentially on a single Go-owned thread attached to the
+// JVM, never on the Android main looper; see EventSink.
 //
 //go:generate gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg chat.bounce -o ../app/libs/goengine.aar -ldflags=-checklinkname=0 github.com/bounce-chat/bounce/ui/android/goengine
 package goengine
@@ -53,7 +53,7 @@ import (
 
 // BindingVersion is checked by the Kotlin layer at startup so an .aar that is
 // out of step with the app fails loudly instead of as a NoSuchMethodError.
-const BindingVersion = 8
+const BindingVersion = 9
 
 // DefaultBackgroundSyncTimeoutMs is chat.DefaultBackgroundSyncTimeout in
 // milliseconds, re-exported so the Android polling job shares the engine's

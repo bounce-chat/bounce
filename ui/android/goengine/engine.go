@@ -20,9 +20,10 @@ var errNotStarted = errors.New("engine not started")
 // gobind generates getters and setters for exported struct fields and we want
 // none of that surface.
 type Engine struct {
-	mu  sync.RWMutex
-	e   chat.Engine
-	net *tor.Network
+	mu         sync.RWMutex
+	e          chat.Engine
+	net        *tor.Network
+	eventsDone chan struct{}
 
 	// syncMu guards syncCancel for the active WaitForSync call so
 	// CancelWaitForSync can unblock it from another thread without taking mu.
@@ -36,7 +37,7 @@ type Engine struct {
 	// userID caches the local profile's ID. chat.Engine.CurrentUserID() calls
 	// log.Fatal when no profile row exists, which would take the whole process
 	// down, so this package never calls it speculatively - it is populated from
-	// SetProfile and from GetInitialState instead.
+	// InitialState, ProfileSet, SyncDeviceRequestAccepted and SetProfile instead.
 	userID string
 }
 
@@ -69,7 +70,7 @@ func DefaultConfigDir() string { return platform.GetConfigDirectory() }
 // BLOCKING: unlocks and opens the sqlite database, loads keys and starts the
 // embedded Tor stack. This takes seconds, not milliseconds. Never call it on
 // the main thread.
-func (a *Engine) Start(configDir string, password string, secrets SecretStore, files FileStore, events EventSink, notes NotificationSink, deferHiddenService bool) error {
+func (a *Engine) Start(configDir string, password string, secrets SecretStore, files FileStore, events EventSink, deferHiddenService bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -79,9 +80,6 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	if events == nil {
 		return errors.New("an event sink is required")
 	}
-	if notes == nil {
-		return errors.New("a notification sink is required")
-	}
 
 	// Before chat.Open, so the Tor bootstrap is visible. chat.Open only sets a
 	// level and adds its file hook, so it will not undo this.
@@ -90,13 +88,16 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	install := installPlatform(configDir, secrets)
 	install.Files = boundFileStore{store: files}
 	net := &tor.Network{DeferHiddenService: deferHiddenService}
-	engine, err := chat.Open(&uiAdapter{sink: events, notes: notes, profileKnown: a.setUserID}, net, install, password)
+	engine, err := chat.Open(net, install, password)
 	if err != nil {
 		return coded(err)
 	}
+	eventsDone := make(chan struct{})
 	a.files = install.Files
 	a.net = net
 	a.e = engine
+	a.eventsDone = eventsDone
+	go pumpEvents(engine.Events(), events, a.setUserID, eventsDone)
 	return nil
 }
 
@@ -113,17 +114,28 @@ func (a *Engine) PublishHiddenService() {
 	}
 }
 
-// Stop shuts the engine down. Safe to call more than once.
+// Stop shuts the engine down and waits for the event pump to finish delivering
+// any remaining buffered events to EventSink. Safe to call more than once.
 func (a *Engine) Stop() {
 	a.CancelWaitForSync()
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.e != nil {
-		a.e.Shutdown()
-		a.e = nil
-	}
+	e := a.e
+	eventsDone := a.eventsDone
+	a.e = nil
 	a.net = nil
+	a.eventsDone = nil
+	a.mu.Unlock()
+
+	if e != nil {
+		e.Shutdown()
+	}
+	if eventsDone != nil {
+		<-eventsDone
+	}
+
+	a.mu.Lock()
 	a.userID = ""
+	a.mu.Unlock()
 }
 
 // WaitForSync blocks until at least one sync device (regular or encrypted)
@@ -883,26 +895,6 @@ func (a *Engine) TypingInGroup(groupID string) error {
 // ---------------------------------------------------------------------------
 // Reading state
 // ---------------------------------------------------------------------------
-
-// GetInitialState returns the entire UI state as JSON.
-//
-// BLOCKING: reads the whole database and marshals it. On a heavy account this
-// can be megabytes; call it once at startup, off the main thread.
-func (a *Engine) GetInitialState() (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	st := e.GetInitialState()
-	if st.Profile != nil {
-		a.setUserID(st.Profile.ID.String())
-	}
-	b, err := json.Marshal(&st)
-	if err != nil {
-		return "", fmt.Errorf("marshalling initial state: %w", err)
-	}
-	return string(b), nil
-}
 
 // GetDMHistory returns the message history for one DM thread as JSON, in the
 // same InitialState shape.

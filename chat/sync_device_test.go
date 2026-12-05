@@ -12,41 +12,14 @@ import (
 	"github.com/alecthomas/assert/v2"
 )
 
-type syncDeviceTestUI struct {
-	*testUI
-}
-
-func (u *syncDeviceTestUI) SyncDeviceRequestAccepted(User, []Device, bool) {
-	u.called <- call{function: "SyncDeviceRequestAccepted"}
-}
-
-func (u *syncDeviceTestUI) InitialSyncComplete() {
-	u.called <- call{function: "InitialSyncComplete"}
-}
-
-func (u *syncDeviceTestUI) SyncDeviceProfileRefused(reason string) {
-	u.called <- call{function: "SyncDeviceProfileRefused", args: []interface{}{reason}}
-}
-
-func awaitSyncDeviceCall(t *testing.T, ui *syncDeviceTestUI, function string) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		ui.Lock()
-		found := false
-		for _, c := range ui.calls {
-			if c.function == function {
-				found = true
-				break
-			}
+func countRecordedEvents(b *Bounce, eventType string) int {
+	count := 0
+	for _, ev := range recorderFor(b).snapshot() {
+		if ev.EventType() == eventType {
+			count++
 		}
-		ui.Unlock()
-		if found {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("timeout waiting for " + function)
+	return count
 }
 
 func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
@@ -69,8 +42,7 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
-	requester := newBounceWithUI(ui)
+	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
@@ -78,7 +50,9 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	})
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
-	awaitSyncDeviceCall(t, ui, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
+	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
+	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
 
 	profile, exists := requester.currentUser()
 	assert.True(t, exists)
@@ -99,7 +73,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 		if found {
 			assert.Equal(t, localDevice.ID, stored.ID)
 			assert.True(t, offer.hasValidSelfSignature(stored))
-			awaitSyncDeviceCall(t, ui, "InitialSyncComplete")
+			awaitEventOfType(t, requester, "InitialSyncComplete", 3*time.Second)
 			return
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -112,24 +86,16 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
-	requester := newBounceWithUI(ui)
+	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 
 	// The offer device's own record no longer matches its ID, the way a record from an older version does not
 	assert.NoError(t, offer.database.Model(&device{}).Where("address = ?", offer.network.Address()).Update("network", "a network from before").Error)
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
-	awaitSyncDeviceCall(t, ui, "SyncDeviceProfileRefused")
-
-	ui.Lock()
-	for _, c := range ui.calls {
-		assert.NotEqual(t, "SyncDeviceRequestAccepted", c.function)
-		if c.function == "SyncDeviceProfileRefused" {
-			assert.Equal(t, []interface{}{"a device in its profile is not valid"}, c.args)
-		}
-	}
-	ui.Unlock()
+	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefused)
+	assert.Equal(t, "a device in its profile is not valid", refused.Reason)
+	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "a refused profile was saved")
 }
@@ -176,26 +142,13 @@ func awaitHeld(t *testing.T, n *heldNetwork, place string) {
 	}
 }
 
-func syncDeviceCalls(ui *syncDeviceTestUI, function string) int {
-	ui.Lock()
-	defer ui.Unlock()
-	count := 0
-	for _, c := range ui.calls {
-		if c.function == function {
-			count++
-		}
-	}
-	return count
-}
-
 // A request that is cancelled while it is still dialling sends nothing: the offer it was for is still there to be
 // used, which it would not be had the request gone out.  Once an answer has been accepted there is nothing to cancel.
 func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
 	network := newHeldNetwork()
-	requester := newBounceOnNetwork(ui, network)
+	requester := newBounceOnNetwork(network)
 	t.Cleanup(requester.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
@@ -214,7 +167,7 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 
 	// The same offer still works, so the cancelled request never reached the device that made it
 	assert.NoError(t, requester.RequestToSync(code))
-	awaitSyncDeviceCall(t, ui, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
 	_, exists := requester.currentUser()
 	assert.True(t, exists)
 	assert.False(t, requester.CancelSyncRequest(), "a request whose answer was accepted was reported as cancelled")
@@ -226,8 +179,7 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
-	requester := newBounceWithUI(ui)
+	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
@@ -254,11 +206,13 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "the answer to a cancelled request was accepted")
-	assert.Equal(t, 0, syncDeviceCalls(ui, "SyncDeviceRequestAccepted"))
+	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
-	awaitSyncDeviceCall(t, ui, "SyncDeviceRequestAccepted")
-	assert.Equal(t, 1, syncDeviceCalls(ui, "SyncDeviceRequestAccepted"))
+	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
+	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
+	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
+	assert.Equal(t, 1, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 }
 
 // A cancel that arrives while the answer is being checked wins: the handler has already decided the answer is one it
@@ -266,9 +220,8 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
-	ui := &syncDeviceTestUI{testUI: newTestUI()}
 	network := newHeldNetwork()
-	requester := newBounceOnNetwork(ui, network)
+	requester := newBounceOnNetwork(network)
 	t.Cleanup(requester.Shutdown)
 
 	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
@@ -281,7 +234,7 @@ func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "a profile was saved for a request that had been cancelled")
-	assert.Equal(t, 0, syncDeviceCalls(ui, "SyncDeviceRequestAccepted"))
+	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 	_, found := offer.getDeviceFromAddress(requester.network.Address())
 	assert.False(t, found, "the offer device saved a device that never accepted its answer")
 }
@@ -329,53 +282,50 @@ func newPersistentTestInstall(t *testing.T) (Platform, *testnet) {
 	}, netw
 }
 
-func awaitNotificationWithContent(ui *testUI, substr string) bool {
+func awaitNotificationWithContent(r *testEventRecorder, substr string) bool {
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		ui.Lock()
-		for _, c := range ui.calls {
-			if c.function == "PostNotification" && len(c.args) >= 3 {
-				if content, ok := c.args[2].(string); ok && content == substr {
-					ui.Unlock()
-					return true
-				}
+		for _, ev := range r.snapshot() {
+			if n, ok := ev.(PostNotification); ok && n.Content == substr {
+				return true
 			}
 		}
-		ui.Unlock()
 		time.Sleep(5 * time.Millisecond)
 	}
 	return false
 }
 
-func runBackgroundSync(ui UI, network Network, platform Platform, timeout time.Duration) (bool, error) {
-	engine, err := Open(ui, network, platform, "")
+func runBackgroundSync(network Network, platform Platform, timeout time.Duration) (*testEventRecorder, bool, error) {
+	engine, err := Open(network, platform, "")
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
+	rec := attachTestRecorder(engine.(*Bounce))
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	synced := engine.WaitForSync(ctx)
 	cancel()
 	engine.Shutdown()
-	return synced, nil
+	<-rec.done
+	return rec, synced, nil
 }
 
 func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(newTestUI(), netw, platform, "")
+	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
 	assert.NoError(t, e.SetProfile("Me", []byte{}, "Phone"))
 	assert.NoError(t, e.SetPassword("", "hunter2"))
 	e.Shutdown()
 
 	freshNet := reopenTestnet(t, netw)
-	synced, err := runBackgroundSync(newTestUI(), freshNet, platform, 5*time.Second)
+	_, synced, err := runBackgroundSync(freshNet, platform, 5*time.Second)
 	assert.False(t, synced)
 	assert.IsError(t, err, ErrPasswordRequired)
 }
 
 func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(newTestUI(), netw, platform, "")
+	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
 	assert.NoError(t, e.SetProfile("Solo", []byte{}, "Phone"))
 
@@ -399,16 +349,15 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	assert.NoError(t, alice.SendDirectMessage(soloID, "hello solo", nil, NewID()))
 
 	// Solo has no other sync devices, so Sync runs for the timeout window and picks up Alice's DM in the meantime
-	ui := newTestUI()
 	freshNet := reopenTestnet(t, netw)
 	start := time.Now()
-	synced, err := runBackgroundSync(ui, freshNet, platform, 600*time.Millisecond)
+	rec, synced, err := runBackgroundSync(freshNet, platform, 600*time.Millisecond)
 	elapsed := time.Since(start)
 
 	assert.NoError(t, err)
 	assert.False(t, synced, "with no sync devices, Sync should wait out the timeout and report synced=false")
 	assert.True(t, elapsed >= 500*time.Millisecond, "Sync returned too early (%v) with no sync devices", elapsed)
-	assert.True(t, awaitNotificationWithContent(ui, "hello solo"), "contacts should still deliver messages during the timeout window")
+	assert.True(t, awaitNotificationWithContent(rec, "hello solo"), "contacts should still deliver messages during the timeout window")
 }
 
 func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
@@ -430,15 +379,15 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 
 	// Pair a second device (me2) on a persistent install so we can shut it down and reopen via Sync
 	platform, me2Net := newPersistentTestInstall(t)
-	pairUI := &syncDeviceTestUI{testUI: newTestUI()}
-	e2, err := Open(pairUI, me2Net, platform, "")
+	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
+	attachTestRecorder(e2.(*Bounce))
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
 	assert.NoError(t, e2.RequestToSync(me1.GetNewSyncString()))
-	awaitSyncDeviceCall(t, pairUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until pairing and initial catch-up settle on both me1 and me2
 	deadline = time.Now().Add(3 * time.Second)
@@ -459,7 +408,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 
 	// Case 1: Already up to date (empty reference offers in both directions) completes well under retry interval
 	upToDateStart := time.Now()
-	synced, err := runBackgroundSync(newTestUI(), reopenTestnet(t, me2Net), platform, 5*time.Second)
+	_, synced, err := runBackgroundSync(reopenTestnet(t, me2Net), platform, 5*time.Second)
 	assert.NoError(t, err)
 	assert.True(t, synced, "Sync should complete quickly when already up to date with a regular sync device")
 	assert.True(t, time.Since(upToDateStart) < 4*time.Second, "empty-offer sync took too long: %v", time.Since(upToDateStart))
@@ -488,7 +437,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	hostsMutex.Unlock()
 
 	offlineNet := reopenTestnet(t, me2Net)
-	e2Offline, err := Open(newTestUI(), offlineNet, platform, "")
+	e2Offline, err := Open(offlineNet, platform, "")
 	assert.NoError(t, err)
 	assert.NoError(t, e2Offline.SendDirectMessage(alice.currentUserID(), "from me2 offline", nil, NewID()))
 	var outboundDM directMessage
@@ -501,17 +450,16 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	hosts[me1Addr] = me1Host
 	hostsMutex.Unlock()
 
-	syncUI := newTestUI()
-	synced, err = runBackgroundSync(syncUI, reopenTestnet(t, me2Net), platform, 5*time.Second)
+	syncRec, synced, err := runBackgroundSync(reopenTestnet(t, me2Net), platform, 5*time.Second)
 	assert.NoError(t, err)
 	assert.True(t, synced, "Sync should complete after bidirectional reference flow with regular sync device")
-	assert.True(t, awaitNotificationWithContent(syncUI, "from alice via me1"), "Sync should fire notification for inbound DM")
+	assert.True(t, awaitNotificationWithContent(syncRec, "from alice via me1"), "Sync should fire notification for inbound DM")
 
 	// Verify both directions landed before Sync returned
 	var me1Copy directMessage
 	assert.NoError(t, me1.database.First(&me1Copy, "id = ?", outboundDM.ID).Error, "me1 must have received me2's outbound DM before Sync returned")
 
-	verifyEngine, err := Open(newTestUI(), reopenTestnet(t, me2Net), platform, "")
+	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
 	assert.NoError(t, err)
 	defer verifyEngine.Shutdown()
 	var me2Copy directMessage
@@ -552,15 +500,15 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// Pair me2 on a persistent install so it inherits the encrypted sync device
 	platform, me2Net := newPersistentTestInstall(t)
-	pairUI := &syncDeviceTestUI{testUI: newTestUI()}
-	e2, err := Open(pairUI, me2Net, platform, "")
+	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
+	attachTestRecorder(e2.(*Bounce))
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
 	assert.NoError(t, e2.RequestToSync(me1.GetNewSyncString()))
-	awaitSyncDeviceCall(t, pairUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until me2 knows both Alice and the encrypted sync device
 	deadline = time.Now().Add(3 * time.Second)
@@ -623,14 +571,13 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// Run Sync on me2: it must discover the new group via sync mailbox, refresh its mailbox request,
 	// pull the group message and DM, and finish cleanly.
-	syncUI := newTestUI()
-	synced, err := runBackgroundSync(syncUI, reopenTestnet(t, me2Net), platform, 5*time.Second)
+	syncRec, synced, err := runBackgroundSync(reopenTestnet(t, me2Net), platform, 5*time.Second)
 	assert.NoError(t, err)
 	assert.True(t, synced, "Sync should complete with the encrypted sync device")
-	assert.True(t, awaitNotificationWithContent(syncUI, "dm via encrypted host"), "Sync should notify on DM from encrypted host")
+	assert.True(t, awaitNotificationWithContent(syncRec, "dm via encrypted host"), "Sync should notify on DM from encrypted host")
 
 	// Verify both the DM and the group message inside the newly discovered group were saved before Sync returned
-	verifyEngine, err := Open(newTestUI(), reopenTestnet(t, me2Net), platform, "")
+	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
 	assert.NoError(t, err)
 	var savedDM directMessage
 	assert.NoError(t, verifyEngine.(*Bounce).database.First(&savedDM, "id = ?", dm.ID).Error)
@@ -641,7 +588,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// A second Sync when nothing new is waiting should also succeed quickly
 	start := time.Now()
-	synced, err = runBackgroundSync(newTestUI(), reopenTestnet(t, me2Net), platform, 5*time.Second)
+	_, synced, err = runBackgroundSync(reopenTestnet(t, me2Net), platform, 5*time.Second)
 	assert.NoError(t, err)
 	assert.True(t, synced)
 	assert.True(t, time.Since(start) < 4*time.Second, "already-caught-up encrypted sync took too long: %v", time.Since(start))
@@ -649,7 +596,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(newTestUI(), netw, platform, "")
+	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
 	defer e.Shutdown()
 	assert.NoError(t, e.SetProfile("Interactive", []byte{}, "Phone"))
@@ -671,7 +618,7 @@ func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	}
 
 	// Engine remains open and usable for the foreground UI
-	state := e.GetInitialState()
+	state := e.(*Bounce).getInitialState()
 	assert.Equal(t, "Interactive", state.Profile.Name)
 }
 

@@ -478,7 +478,7 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
 				}).Fatal("database error pruning update user")
 			}
 			if old.Type == updateUserTypeUpdateName || old.Type == updateUserTypeUpdateImage {
-				b.ui.DeleteItem(old.ID)
+				b.emit(DeleteItem{ID: old.ID})
 			}
 		}
 	}
@@ -543,7 +543,7 @@ func (b *Bounce) previousName(uu updateUser) (string, error) {
 }
 
 func (b *Bounce) informUIUpdateUserUpdateName(uu updateUser) {
-	go b.ui.UserNameUpdated(UpdateUserUpdateName{
+	b.emit(UpdateUserUpdateName{
 		ID:        uu.ID,
 		User:      uu.Target,
 		Name:      string(uu.Data),
@@ -553,7 +553,7 @@ func (b *Bounce) informUIUpdateUserUpdateName(uu updateUser) {
 }
 
 func (b *Bounce) informUIUpdateUserUpdateImage(uu updateUser) {
-	go b.ui.UserImageUpdated(UpdateUserUpdateImage{
+	b.emit(UpdateUserUpdateImage{
 		ID:        uu.ID,
 		User:      uu.Target,
 		Timestamp: uu.Timestamp,
@@ -773,7 +773,7 @@ func (b *Bounce) updateUserState(userID ID) {
 					continue
 				}
 
-				go b.ui.DeviceRenamed(esd.ID, desiredDeviceName)
+				b.emit(DeviceRenamed{ID: esd.ID, Name: desiredDeviceName})
 			}
 		}
 	}
@@ -827,7 +827,7 @@ func (b *Bounce) updateUserState(userID ID) {
 			"error":   err.Error(),
 		}).Fatal("database error reloading user after applying update users")
 	}
-	go b.ui.SetUserState(updated.exportedUser())
+	b.emit(SetUserState{User: updated.exportedUser()})
 }
 
 func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
@@ -852,14 +852,14 @@ func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
 						"error": err.Error(),
 					}).Error("database error creating encrypted sync device")
 				} else {
-					go b.ui.DeviceAdded(Device{
+					b.emit(DeviceAdded{Device: Device{
 						ID:        esd.ID,
 						Address:   addr,
 						CreatedAt: esd.CreatedAt,
 						Local:     false,
 						Encrypted: true,
 						Online:    false,
-					})
+					}})
 				}
 			} else {
 				log.WithFields(log.Fields{
@@ -884,7 +884,7 @@ func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
 					"error": err.Error(),
 				}).Error("database error deleting encrypted sync device")
 			} else {
-				go b.ui.DeviceRevoked(esd.ID)
+				b.emit(DeviceRevoked{ID: esd.ID})
 			}
 		}
 	}

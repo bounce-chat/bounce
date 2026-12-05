@@ -367,8 +367,8 @@ func (b *Bounce) updateSettingsState() {
 	}
 
 	// Inform the UI of the current state
-	go b.ui.SetSettings(
-		Settings{
+	b.emit(SetSettings{
+		Settings: Settings{
 			DefaultGroupRetention:          defaultGroupRetention,
 			DefaultSendReadReceipts:        defaultSendReadReceipts,
 			DefaultSendTypingIndicators:    defaultSendTypingIndicators,
@@ -378,7 +378,7 @@ func (b *Bounce) updateSettingsState() {
 			AutoJoinGroups:                 autoJoinGroups,
 			DefaultDMRetention:             defaultDMRetention,
 		},
-	)
+	})
 }
 
 func (b *Bounce) SetNewGroupRetention(value int64) {

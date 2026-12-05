@@ -323,75 +323,102 @@ func getID(frameType uint16, payload []byte) (ID, bool, error) {
 }
 */
 
-type call struct {
-	function string
-	args     []interface{}
-}
-
-type testUI struct {
+type testEventRecorder struct {
 	sync.Mutex
 
-	bounce  *Bounce
-	closer  chan bool
-	called  chan call
-	calls   []call
-	waiting map[string]chan bool
+	events  []Event
+	waiting map[string][]chan Event
+	done    chan struct{}
 }
 
-func newTestUI() *testUI {
-	ui := &testUI{
-		closer:  make(chan bool),
-		called:  make(chan call, 100),
-		calls:   []call{},
-		waiting: make(map[string]chan bool),
+var (
+	testRecordersMu sync.Mutex
+	testRecorders   = map[*Bounce]*testEventRecorder{}
+)
+
+func attachTestRecorder(b *Bounce) *testEventRecorder {
+	r := &testEventRecorder{
+		waiting: make(map[string][]chan Event),
+		done:    make(chan struct{}),
 	}
+	testRecordersMu.Lock()
+	testRecorders[b] = r
+	testRecordersMu.Unlock()
 
 	go func() {
-		for {
-			c := <-ui.called
-
-			ui.Lock()
-			if waiter, ok := ui.waiting[c.function]; ok { // TODO: match args
-				waiter <- true
-				delete(ui.waiting, c.function)
+		defer close(r.done)
+		for ev := range b.Events() {
+			r.Lock()
+			r.events = append(r.events, ev)
+			if waiters, ok := r.waiting[ev.EventType()]; ok {
+				for _, ch := range waiters {
+					ch <- ev
+				}
+				delete(r.waiting, ev.EventType())
 			}
-			ui.calls = append(ui.calls, c)
-			ui.Unlock()
+			r.Unlock()
 		}
 	}()
 
-	return ui
+	return r
 }
 
-func await(t *testing.T, b *Bounce, function string, args ...interface{}) {
-	ui := b.ui.(*testUI)
+func recorderFor(b *Bounce) *testEventRecorder {
+	testRecordersMu.Lock()
+	r := testRecorders[b]
+	testRecordersMu.Unlock()
+	if r == nil {
+		return attachTestRecorder(b)
+	}
+	return r
+}
 
-	ui.Lock()
-	for _, c := range ui.calls {
-		// TODO: match args
-		if c.function == function {
-			ui.Unlock()
-			return
+func (r *testEventRecorder) reset() {
+	r.Lock()
+	r.events = nil
+	r.Unlock()
+}
+
+func (r *testEventRecorder) snapshot() []Event {
+	r.Lock()
+	out := make([]Event, len(r.events))
+	copy(out, r.events)
+	r.Unlock()
+	return out
+}
+
+func await(t *testing.T, b *Bounce, eventType string, args ...interface{}) {
+	t.Helper()
+	awaitEventOfType(t, b, eventType, 2*time.Second)
+}
+
+func awaitEventOfType(t *testing.T, b *Bounce, eventType string, timeout time.Duration) Event {
+	t.Helper()
+	r := recorderFor(b)
+
+	r.Lock()
+	for _, ev := range r.events {
+		if ev.EventType() == eventType {
+			r.Unlock()
+			return ev
 		}
 	}
 
-	if _, ok := ui.waiting[function]; ok {
-		log.Fatal("already awaiting " + function)
-	}
-
-	waiter := make(chan bool)
-	ui.waiting[function] = waiter
-	ui.Unlock()
+	waiter := make(chan Event, 1)
+	r.waiting[eventType] = append(r.waiting[eventType], waiter)
+	r.Unlock()
 
 	select {
-	case <-waiter:
-	case <-time.After(2 * time.Second):
+	case ev := <-waiter:
+		return ev
+	case <-time.After(timeout):
 		details := ""
 		_, file, no, ok := runtime.Caller(1)
 		if ok {
 			details = fmt.Sprintf(", from %s:%d", file, no)
 		}
-		t.Fatal("timeout waiting for UI" + details)
+		t.Fatal("timeout waiting for UI event " + eventType + details)
+		return nil
 	}
 }
 
@@ -400,131 +427,23 @@ func firstAddress(b *Bounce) string {
 	return u.Devices[0].Address
 }
 
-func (t *testUI) LoadInitialState(InitialState) {}
-
-func (t *testUI) Run() {
-	<-t.closer
-}
-
-func (t *testUI) Quit() {
-	t.closer <- true
-}
-
-func (t *testUI) NetworkOnline()                                 {}
-func (t *testUI) NetworkOffline()                                {}
-func (t *testUI) NewSyncDeviceAdded()                            {}
-func (t *testUI) SyncDeviceRequestAccepted(User, []Device, bool) {}
-func (t *testUI) SyncDeviceRequestRejected(peer string)          {}
-func (t *testUI) SyncDeviceProfileRefused(reason string)         {}
-func (t *testUI) ProfileSet(User, Device)                        {}
-func (t *testUI) InitialSyncStarting()                           {}
-func (t *testUI) InitialSyncProgress(float64)                    {}
-func (t *testUI) InitialSyncPreparing()                          {}
-func (t *testUI) InitialSyncComplete()                           {}
-func (t *testUI) AddUserRequestRejected(string)                  {}
-func (t *testUI) UserAdded(u User) {
-	t.called <- call{function: "UserAdded", args: []interface{}{u}}
-}
-func (t *testUI) DeleteItem(ID)                             {}
-func (t *testUI) MarkMessageUndeliverable(ID)               {}
-func (t *testUI) DisplayDirectMessage(DirectMessage)        {}
-func (t *testUI) DisplaySentDirectMessage(DirectMessage)    {}
-func (t *testUI) SetDMState(ID, DMState)                    {}
-func (t *testUI) DMRetentionChanged(UpdateDMRetention)      {}
-func (t *testUI) DMChatHistoryCleared(UpdateDMClearHistory) {}
-func (t *testUI) SetUserName(ID, string)                    {}
-func (t *testUI) UserNameUpdated(UpdateUserUpdateName)      {}
-func (t *testUI) OpenNewGroupChat(Group)                    {}
-func (t *testUI) NewGroupChat(g Group) {
-	t.called <- call{function: "NewGroupChat", args: []interface{}{g}}
-}
-func (t *testUI) SetGroupState(g Group) {
-	t.called <- call{function: "SetGroupState", args: []interface{}{g}}
-}
-func (t *testUI) DisplaySentGroupMessage(GroupMessage) {}
-func (t *testUI) DisplayGroupMessage(GroupMessage)     {}
-func (t *testUI) RemoveUser(ugru UpdateGroupRemoveUser) {
-	t.called <- call{function: "RemoveUser", args: []interface{}{ugru}}
-}
-func (t *testUI) RemovedFromGroup(RemovedFromGroup) {}
-func (t *testUI) GroupDeleted(GroupDeleted)         {}
-func (t *testUI) UserBlockedGroup(UserBlockedGroup) {}
-func (t *testUI) RenameGroup(u UpdateGroupName) {
-	t.called <- call{function: "RenameGroup", args: []interface{}{u}}
-}
-func (t *testUI) GroupRetentionChanged(UpdateGroupRetention)                       {}
-func (t *testUI) GroupChatHistoryCleared(UpdateGroupClearHistory)                  {}
-func (t *testUI) AdminPromoted(UpdateGroupAdminPromoted)                           {}
-func (t *testUI) AdminDemoted(UpdateGroupAdminDemoted)                             {}
-func (t *testUI) UserManagementRestricted(UpdateGroupUserManagementRestricted)     {}
-func (t *testUI) UserManagementUnrestricted(UpdateGroupUserManagementUnrestricted) {}
-func (t *testUI) GroupEditsRestricted(UpdateGroupEditsRestricted)                  {}
-func (t *testUI) GroupEditsUnrestricted(UpdateGroupEditsUnrestricted)              {}
-func (t *testUI) PostingRestricted(UpdateGroupPostingRestricted)                   {}
-func (t *testUI) PostingUnrestricted(UpdateGroupPostingUnrestricted)               {}
-func (t *testUI) InviteUser(UpdateGroupInviteUser)                                 {}
-func (t *testUI) RollbackGroup(ID)                                                 {}
-func (t *testUI) GroupInviteRevoked(UpdateGroupInviteRevoked)                      {}
-func (t *testUI) GroupInviteAccepted(UpdateGroupInviteAccepted)                    {}
-func (t *testUI) GroupInviteRejected(UpdateGroupInviteRejected)                    {}
-func (t *testUI) ShowTypingIndicator(userID, threadID ID)                          {}
-func (t *testUI) HideTypingIndicator(userID, threadID ID)                          {}
-func (t *testUI) UserOnline(userID ID)                                             {}
-func (t *testUI) UserOffline(userID ID)                                            {}
-func (t *testUI) DeviceOnline(ID)                                                  {}
-func (t *testUI) DeviceOffline(ID)                                                 {}
-func (t *testUI) DeviceAdded(Device)                                               {}
-func (t *testUI) DeviceRevoked(ID)                                                 {}
-func (t *testUI) DeviceRenamed(ID, string)                                         {}
-func (t *testUI) DeviceLastSeen(ID, int64)                                         {}
-func (t *testUI) MessageSeen(ID)                                                   {}
-func (t *testUI) ReceivedReadReceipt(ReadReceipt)                                  {}
-func (t *testUI) SetSettings(Settings)                                             {}
-func (t *testUI) MessageDelivered(messageID, userID ID)                            {}
-func (t *testUI) SetDarkMode(value bool)                                           {}
-func (t *testUI) SetUserState(User)                                                {}
-func (t *testUI) FileCompleted(ID)                                                 {}
-func (t *testUI) UserChangedGroupImage(UpdateGroupUserChangedGroupImage)           {}
-func (t *testUI) UserImageUpdated(UpdateUserUpdateImage)                           {}
-func (t *testUI) FileDownloadProgress(ID, float64)                                 {}
-func (t *testUI) CatchUpMessages(BulkUpdate, bool)                                 {}
-func (t *testUI) AnotherDeviceActive()                                             {}
-func (t *testUI) NoOtherDeviceActive()                                             {}
-func (t *testUI) EncryptedDeviceAdded()                                            {}
-func (t *testUI) EncryptedDeviceRejected()                                         {}
-func (t *testUI) EncryptedDeviceManageable(ID)                                     {}
-func (t *testUI) EncryptedDeviceUnmanageable(ID)                                   {}
-func (t *testUI) UpdateDraft(Draft)                                                {}
-
-func (t *testUI) PostNotification(id, title, content, openThread string, icon []byte) {
-	t.called <- call{function: "PostNotification", args: []interface{}{id, title, content, openThread}}
-}
-
-func (t *testUI) ClearNotification(id string) {
-	t.called <- call{function: "ClearNotification", args: []interface{}{id}}
-}
-
 func newBounce() *Bounce {
-	return newBounceWithUI(newTestUI())
-}
-
-// newBounceWithUI opens an engine on the given UI.  A test that wants to observe UI callbacks must supply its UI
-// here rather than assign b.ui afterwards: the engine's goroutines read that field from the moment it is opened.
-func newBounceWithUI(ui UI) *Bounce {
-	return newBounceOnNetwork(ui, newTestnet())
+	return newBounceOnNetwork(newTestnet())
 }
 
 // newBounceOnNetwork opens an engine on a network the test made, for tests that stand in the network's way
-func newBounceOnNetwork(ui UI, network Network) *Bounce {
+func newBounceOnNetwork(network Network) *Bounce {
 	configDirectory := os.TempDir() + "/bounce-test-" + NewID().String()
 	os.MkdirAll(configDirectory, 0700)
 	os.MkdirAll(configDirectory+"/blobs/", 0700)
 
-	engine, err := Open(ui, network, Platform{ConfigDirectory: configDirectory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
+	engine, err := Open(network, Platform{ConfigDirectory: configDirectory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
 	if err != nil {
 		panic("the test engine could not be opened: " + err.Error())
 	}
-	return engine.(*Bounce)
+	b := engine.(*Bounce)
+	attachTestRecorder(b)
+	return b
 }
 
 // A testSecretStore is a keystore held in memory, so no test ever reaches the real one.  Setting unavailable makes
@@ -682,12 +601,6 @@ func receiveFile(t *testing.T, b *Bounce, messageID ID, fileID ID) {
 
 func newBounceUser(name string) *Bounce {
 	b := newBounce()
-	b.SetProfile(name, []byte{}, "test")
-	return b
-}
-
-func newBounceUserWithUI(name string, ui UI) *Bounce {
-	b := newBounceWithUI(ui)
 	b.SetProfile(name, []byte{}, "test")
 	return b
 }
@@ -881,22 +794,11 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		os.RemoveAll(bob.platform.ConfigDirectory)
 	})
 
-	me.ui.(callRecorder).resetCalls()
-	alice.ui.(callRecorder).resetCalls()
-	bob.ui.(callRecorder).resetCalls()
+	recorderFor(me).reset()
+	recorderFor(alice).reset()
+	recorderFor(bob).reset()
 
 	return me, alice, bob, groupID
-}
-
-// callRecorder is what the fixture needs of a UI: *testUI, or anything that embeds one
-type callRecorder interface {
-	resetCalls()
-}
-
-func (t *testUI) resetCalls() {
-	t.Lock()
-	t.calls = []call{}
-	t.Unlock()
 }
 
 func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {

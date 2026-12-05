@@ -18,13 +18,13 @@ type Engine interface {
 	DeleteGroup(groupID ID) error
 	DemoteGroupAdmin(groupID ID, userID ID) error
 	DownloadFileToDisk(fileID ID, destination string)
+	Events() <-chan Event
 	FileDownloaded(fileID ID) bool
 	FileEmbedded(fileID ID) bool
 	FileWanted(fileID ID) bool
 	GetDMHistory(userID ID) InitialState
 	GetFileData(fileID ID) ([]byte, error)
 	GetFilePath(fileID ID) (string, error)
-	GetInitialState() InitialState
 	GetNewAddUserString() string
 	GetNewSyncString() string
 	GroupConnectionDesired(id ID)

@@ -268,7 +268,6 @@ object EngineHolder {
                     secretStore(configDir),
                     ContentFileStore(appContext),
                     newBridge,
-                    newBridge,
                     deferHiddenService,
                 )
             } catch (e: Exception) {
@@ -283,25 +282,25 @@ object EngineHolder {
         } ?: return@withLock null
 
         val (newEngine, newBridge, newClient) = opened
+        val newNotifier = BounceMessageNotifier(appContext, newClient, ChatRepository)
+        val pump = EngineEventPump(newClient, newBridge, ChatRepository, newNotifier)
+        val newPump = pump.start(BounceApplication.scope)
         try {
-            // Engine start -> repository snapshot -> event pump, in that order.
-            // The bridge channel is UNLIMITED, so signals emitted while the
-            // snapshot is being read are buffered and replayed in order once
-            // the pump starts.
-            ChatRepository.load(newClient)
+            // The engine always emits InitialState as the first event on the
+            // stream before any live network or handler events, so waiting for
+            // it guarantees the repository is populated before callers proceed.
+            pump.awaitInitialState()
         } catch (t: Throwable) {
             Log.e(TAG, "initial state load failed after engine start", t)
             withContext(Dispatchers.IO) {
                 newEngine.stop()
                 newBridge.close()
             }
+            newPump.join()
+            BounceMessageNotifier.clearActive(newNotifier)
             notOpenBecause.value = t.message?.takeIf { it.isNotBlank() } ?: t.toString()
             return@withLock null
         }
-
-        val newNotifier = BounceMessageNotifier(appContext, newClient, ChatRepository)
-        val newPump = EngineEventPump(newClient, newBridge, ChatRepository, newNotifier)
-            .start(BounceApplication.scope)
 
         engine = newEngine
         bridge = newBridge

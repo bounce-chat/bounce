@@ -468,11 +468,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 
 		// Inform the UI
-		b.notifyUI(func() {
-			b.ui.GroupDeleted(GroupDeleted{
-				Group: groupID,
-				Actor: b.currentUserID(),
-			})
+		b.emit(GroupDeleted{
+			Group: groupID,
+			Actor: b.currentUserID(),
 		})
 
 		// Delete the group
@@ -570,11 +568,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 
 			// Inform the UI
-			b.notifyUI(func() {
-				b.ui.GroupDeleted(GroupDeleted{
-					Group: groupID,
-					Actor: finalState.ug.Actor,
-				})
+			b.emit(GroupDeleted{
+				Group: groupID,
+				Actor: finalState.ug.Actor,
 			})
 		}
 
@@ -627,11 +623,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 
 			// Inform the UI
-			b.notifyUI(func() {
-				b.ui.RemovedFromGroup(RemovedFromGroup{
-					Group: groupID,
-					Actor: finalState.removedBy.Actor,
-				})
+			b.emit(RemovedFromGroup{
+				Group: groupID,
+				Actor: finalState.removedBy.Actor,
 			})
 		}
 
@@ -683,8 +677,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				if err != nil {
 					return err
 				}
-				id := ug.ID
-				b.notifyUI(func() { b.ui.DeleteItem(id) })
+				b.emit(DeleteItem{ID: ug.ID})
 			}
 		}
 	}
@@ -1008,9 +1001,21 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
 				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
 					if gs.isMember(b.currentUserID()) {
-						b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been added to a group", initialGroup.ID.String(), []byte{})
+						b.emit(PostNotification{
+							ID:         initialGroup.ID.String(),
+							Title:      initialGroup.Name,
+							Content:    "You have been added to a group",
+							OpenThread: initialGroup.ID.String(),
+							Icon:       []byte{},
+						})
 					} else {
-						b.ui.PostNotification(initialGroup.ID.String(), initialGroup.Name, "You have been invited to a group", initialGroup.ID.String(), []byte{})
+						b.emit(PostNotification{
+							ID:         initialGroup.ID.String(),
+							Title:      initialGroup.Name,
+							Content:    "You have been invited to a group",
+							OpenThread: initialGroup.ID.String(),
+							Icon:       []byte{},
+						})
 					}
 				}
 			}
@@ -1251,39 +1256,40 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 		}
 	}
 
-	b.notifyUI(func() {
-		b.ui.SetGroupState(Group{
-			ID:                             g.ID,
-			Name:                           g.Name,
-			Images:                         gs.images,
-			Users:                          finalUsers,
-			Admins:                         gs.admins,
-			Invites:                        finalInvites,
-			InvitedBy:                      gs.invitedBy,
-			InvitedAt:                      gs.invitedAt,
-			AcceptedAt:                     gs.acceptedAt,
-			BlockedUsers:                   gs.blockedUsers,
-			Retention:                      g.Retention,
-			MutedUntil:                     g.MutedUntil,
-			LastActivity:                   g.LastActivity,
-			CreatedBy:                      g.CreatedBy,
-			CreatedAt:                      g.CreatedAt,
-			RestrictUserManagement:         g.RestrictUserManagement,
-			RestrictGroupEdits:             g.RestrictGroupEdits,
-			RestrictPosting:                g.RestrictPosting,
-			OverrideReadReceiptSetting:     g.ReadReceiptsOverridden,
-			ReadReceiptsEnabled:            g.ReadReceiptsEnabled,
-			OverrideTypingIndicatorSetting: g.TypingIndicatorsOverridden,
-			TypingIndicatorsEnabled:        g.TypingIndicatorsEnabled,
-		})
-
-		for _, ug := range ugsToNotify {
-			if gs.acceptedAt != 0 && ug.Timestamp < gs.acceptedAt {
-				ug.Seen = true
-			}
-			b.informUIOfUpdateGroup(ug)
+	batch := make([]Event, 0, 1+len(ugsToNotify))
+	batch = append(batch, SetGroupState{Group: Group{
+		ID:                             g.ID,
+		Name:                           g.Name,
+		Images:                         gs.images,
+		Users:                          finalUsers,
+		Admins:                         gs.admins,
+		Invites:                        finalInvites,
+		InvitedBy:                      gs.invitedBy,
+		InvitedAt:                      gs.invitedAt,
+		AcceptedAt:                     gs.acceptedAt,
+		BlockedUsers:                   gs.blockedUsers,
+		Retention:                      g.Retention,
+		MutedUntil:                     g.MutedUntil,
+		LastActivity:                   g.LastActivity,
+		CreatedBy:                      g.CreatedBy,
+		CreatedAt:                      g.CreatedAt,
+		RestrictUserManagement:         g.RestrictUserManagement,
+		RestrictGroupEdits:             g.RestrictGroupEdits,
+		RestrictPosting:                g.RestrictPosting,
+		OverrideReadReceiptSetting:     g.ReadReceiptsOverridden,
+		ReadReceiptsEnabled:            g.ReadReceiptsEnabled,
+		OverrideTypingIndicatorSetting: g.TypingIndicatorsOverridden,
+		TypingIndicatorsEnabled:        g.TypingIndicatorsEnabled,
+	}})
+	for _, ug := range ugsToNotify {
+		if gs.acceptedAt != 0 && ug.Timestamp < gs.acceptedAt {
+			ug.Seen = true
 		}
-	})
+		if ev, ok := updateGroupEvent(ug); ok {
+			batch = append(batch, ev)
+		}
+	}
+	b.emit(batch...)
 
 	for id, created := range newUsers {
 		if created {
@@ -1610,8 +1616,7 @@ func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
 				"id":    gm.ID,
 			}).Fatal("error deleting group message while clearing chat history")
 		}
-		id := gm.ID
-		b.notifyUI(func() { b.ui.DeleteItem(id) })
+		b.emit(DeleteItem{ID: gm.ID})
 	}
 }
 
@@ -1878,7 +1883,7 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 func (b *Bounce) rollbackInvitedGroup(groupID ID) {
 	b.cleanupRolledBackInvite(groupID)
 	delete(b.consensusStore.groups, groupID)
-	b.notifyUI(func() { b.ui.RollbackGroup(groupID) })
+	b.emit(RollbackGroup{ID: groupID})
 }
 
 func (b *Bounce) cleanupRolledBackInvite(groupID ID) {

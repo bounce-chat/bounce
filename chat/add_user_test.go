@@ -111,15 +111,14 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	t.Cleanup(mallory.Shutdown)
 
 	// Pair a sync device first, then take it offline so we can test sync-delivered addUser for a blocked contact.
-	meSyncUI := &syncDeviceTestUI{testUI: newTestUI()}
-	meSync := newBounceWithUI(meSyncUI)
+	meSync := newBounce()
 	t.Cleanup(meSync.Shutdown)
 	t.Cleanup(func() {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
 	assert.NoError(t, meSync.RequestToSync(me.GetNewSyncString()))
-	awaitSyncDeviceCall(t, meSyncUI, "SyncDeviceRequestAccepted")
+	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := me.getDeviceFromAddress(meSync.network.Address()); found {

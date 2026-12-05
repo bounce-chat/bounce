@@ -70,7 +70,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling sync device request accepted")
-		b.ui.SyncDeviceProfileRefused("its answer could not be read")
+		b.emit(SyncDeviceProfileRefused{Reason: "its answer could not be read"})
 		return nil, false
 	}
 
@@ -78,7 +78,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Error("sdra contains invalid key sizes")
-		b.ui.SyncDeviceProfileRefused("its keys are not valid")
+		b.emit(SyncDeviceProfileRefused{Reason: "its keys are not valid"})
 		return nil, false
 	}
 
@@ -95,7 +95,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			"peer":  peer,
 			"error": err.Error(),
 		}).Error("sdra contains invalid profile record")
-		b.ui.SyncDeviceProfileRefused("its profile is not valid: " + err.Error())
+		b.emit(SyncDeviceProfileRefused{Reason: "its profile is not valid: " + err.Error()})
 		return nil, false
 	}
 
@@ -110,7 +110,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Warn("rejecting sync device request accepted with an invalid provisional device")
-			b.ui.SyncDeviceProfileRefused("the record it made for this device is not valid")
+			b.emit(SyncDeviceProfileRefused{Reason: "the record it made for this device is not valid"})
 			return nil, false
 		}
 		localDeviceIndex = i
@@ -120,12 +120,12 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("rejecting sync device request accepted that does not contain this device in the device group")
-		b.ui.SyncDeviceProfileRefused("its profile does not include this device")
+		b.emit(SyncDeviceProfileRefused{Reason: "its profile does not include this device"})
 		return nil, false
 	}
 	if !b.hasValidDeviceGroup(sdra.Profile) {
 		log.Error("sdra contains profile with invalid device group")
-		b.ui.SyncDeviceProfileRefused("a device in its profile is not valid")
+		b.emit(SyncDeviceProfileRefused{Reason: "a device in its profile is not valid"})
 		return nil, false
 	}
 
@@ -140,7 +140,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("rejecting sync device request accepted that does not contain the peer in the device group")
-		b.ui.SyncDeviceProfileRefused("its profile does not include the device that answered")
+		b.emit(SyncDeviceProfileRefused{Reason: "its profile does not include the device that answered"})
 		return nil, false
 	}
 
@@ -205,17 +205,47 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		}
 	}
 
-	// Inform the UI
-	b.ui.SyncDeviceRequestAccepted(sdra.Profile.exportedUser(), devices, sdra.References)
+	// Mark that we're now waiting for a catch up for this device before emitting the event or auditing peers
+	if sdra.References {
+		setWaitingForInitialSyncFrom(peer)
+	}
+
+	// Inform the UI of the accepted profile, its open self-DM, and its settings
+	b.emit(
+		SyncDeviceRequestAccepted{
+			User:       sdra.Profile.exportedUser(),
+			Devices:    devices,
+			References: sdra.References,
+		},
+		SetDMState{
+			ID: sdra.Profile.ID,
+			State: DMState{
+				Open:                           true,
+				Retention:                      sdra.Settings.DefaultDMRetention,
+				MutedUntil:                     0,
+				OverrideReadReceiptSetting:     false,
+				ReadReceiptsEnabled:            sdra.Settings.DefaultSendReadReceipts,
+				OverrideTypingIndicatorSetting: false,
+				TypingIndicatorsEnabled:        sdra.Settings.DefaultSendTypingIndicators,
+			},
+		},
+		SetSettings{
+			Settings: Settings{
+				DefaultGroupRetention:          sdra.Settings.DefaultGroupRetention,
+				DefaultSendReadReceipts:        sdra.Settings.DefaultSendReadReceipts,
+				DefaultSendTypingIndicators:    sdra.Settings.DefaultSendTypingIndicators,
+				NewGroupRestrictUserManagement: sdra.Settings.NewGroupRestrictUserManagement,
+				NewGroupRestrictGroupEdits:     sdra.Settings.NewGroupRestrictGroupEdits,
+				NewGroupRestrictPosting:        sdra.Settings.NewGroupRestrictPosting,
+				AutoJoinGroups:                 sdra.Settings.AutoJoinGroups,
+				DefaultDMRetention:             sdra.Settings.DefaultDMRetention,
+			},
+		},
+	)
 
 	// Connect to any other sync devices now
 	b.auditPeers()
 	b.updateUserOnlineStatus(peer)
-
-	// Mark that we're now waiting for a catch up for this device
-	if sdra.References {
-		setWaitingForInitialSyncFrom(peer)
-	}
 
 	return nil, false
 }

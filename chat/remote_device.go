@@ -456,10 +456,10 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 				lastSeenRecorded = time.Now()
 				lastSeen := lastSeenRecorded.Unix()
 				if deviceIsEncrypted {
-					b.ui.DeviceLastSeen(esd.ID, lastSeen)
+					b.emit(DeviceLastSeen{ID: esd.ID, LastSeen: lastSeen})
 				} else {
 					if dev.UserID == profile.ID {
-						b.ui.DeviceLastSeen(dev.ID, lastSeen)
+						b.emit(DeviceLastSeen{ID: dev.ID, LastSeen: lastSeen})
 					}
 				}
 

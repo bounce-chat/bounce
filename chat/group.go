@@ -296,8 +296,8 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 		uiGroup.Images = []ID{icon.ID}
 	}
 
+	b.emit(OpenNewGroupChat{Group: uiGroup})
 	go func() {
-		b.ui.OpenNewGroupChat(uiGroup)
 		b.broadcast(&gc)
 		for _, i := range ng.InitialInvites {
 			err := b.InviteUserToGroup(g.ID, i)

@@ -624,20 +624,6 @@ func (b *Bounce) updateDMState(userID ID) {
 		cacheUnblockedUser(userID)
 	}
 
-	// Inform the UI of the current state
-	b.ui.SetDMState(
-		userID,
-		DMState{
-			Open:                           open,
-			Retention:                      retention,
-			MutedUntil:                     mutedUntil,
-			OverrideReadReceiptSetting:     readReceiptsOverridden,
-			ReadReceiptsEnabled:            readReceiptsEnabled,
-			OverrideTypingIndicatorSetting: typingIndicatorsOverridden,
-			TypingIndicatorsEnabled:        typingIndicatorsEnabled,
-		},
-	)
-
 	// Update the user in case the alias or notes changed, from the row as just written
 	var updated user
 	err = b.database.Where("id = ?", userID).Take(&updated).Error
@@ -647,7 +633,23 @@ func (b *Bounce) updateDMState(userID ID) {
 			"error":   err.Error(),
 		}).Fatal("database error reloading user after updating DM fields")
 	}
-	b.ui.SetUserState(updated.exportedUser())
+
+	// Inform the UI of the current state
+	b.emit(
+		SetDMState{
+			ID: userID,
+			State: DMState{
+				Open:                           open,
+				Retention:                      retention,
+				MutedUntil:                     mutedUntil,
+				OverrideReadReceiptSetting:     readReceiptsOverridden,
+				ReadReceiptsEnabled:            readReceiptsEnabled,
+				OverrideTypingIndicatorSetting: typingIndicatorsOverridden,
+				TypingIndicatorsEnabled:        typingIndicatorsEnabled,
+			},
+		},
+		SetUserState{User: updated.exportedUser()},
+	)
 }
 
 func (b *Bounce) saveAndDisplayUpdateDM(ud *updateDM) error {
@@ -749,7 +751,7 @@ func (b *Bounce) informUIUpdateDMChangeRetention(u user, ud *updateDM) {
 	retention := int64(binary.LittleEndian.Uint64(ud.Data))
 
 	// Inform the UI
-	b.ui.DMRetentionChanged(UpdateDMRetention{
+	b.emit(UpdateDMRetention{
 		ID:        ud.ID,
 		Thread:    u.ID,
 		Actor:     ud.Actor,
@@ -778,9 +780,9 @@ func (b *Bounce) informUIUpdateDMSetClearBefore(u user, ud *updateDM) {
 				"id":    dm.ID,
 			}).Fatal("error deleting direct message while clearing chat history")
 		}
-		b.ui.DeleteItem(dm.ID)
+		b.emit(DeleteItem{ID: dm.ID})
 	}
-	b.ui.DMChatHistoryCleared(UpdateDMClearHistory{
+	b.emit(UpdateDMClearHistory{
 		ID:        ud.ID,
 		Thread:    u.ID,
 		Actor:     ud.Actor,
@@ -1010,6 +1012,6 @@ func (b *Bounce) pruneUpdateDMHistory(ud *updateDM) {
 				"error": err.Error(),
 			}).Fatal("database error pruning update DM")
 		}
-		b.ui.DeleteItem(old.ID)
+		b.emit(DeleteItem{ID: old.ID})
 	}
 }
