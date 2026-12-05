@@ -26,20 +26,25 @@ func resetNotificationContext() {
 }
 
 func (b *Bounce) SetForeground(value bool) {
-	uiIsInForeground.Store(value)
+	b.enqueueAction(func() {
+		uiIsInForeground.Store(value)
+	})
 }
 
 func (b *Bounce) SetActiveThread(threadID ID) {
-	notificationContextMutex.Lock()
-	activeThread = threadID
-	notificationContextMutex.Unlock()
+	b.enqueueAction(func() {
+		notificationContextMutex.Lock()
+		activeThread = threadID
+		notificationContextMutex.Unlock()
+	})
 }
 
 func (b *Bounce) SetScrolledDown(id ID, value bool) {
-	notificationContextMutex.Lock()
-	defer notificationContextMutex.Unlock()
-
-	scrolledDown[id] = value
+	b.enqueueAction(func() {
+		notificationContextMutex.Lock()
+		scrolledDown[id] = value
+		notificationContextMutex.Unlock()
+	})
 }
 
 func autoscrolling(threadID ID) bool {
@@ -57,10 +62,12 @@ func autoscrolling(threadID ID) bool {
 }
 
 func (b *Bounce) SetNotificationIcon(threadID string, data []byte) {
-	notificationIconsMutex.Lock()
-	defer notificationIconsMutex.Unlock()
-
-	notificationIcons[threadID] = data
+	cloned := cloneBytes(data)
+	b.enqueueAction(func() {
+		notificationIconsMutex.Lock()
+		notificationIcons[threadID] = cloned
+		notificationIconsMutex.Unlock()
+	})
 }
 
 func (b *Bounce) getNotificationIcon(threadID string) []byte {

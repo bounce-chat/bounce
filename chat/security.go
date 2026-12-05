@@ -36,7 +36,7 @@ type SecurityStatus struct {
 	RecoveryCodeCreatedAt int64
 }
 
-func (b *Bounce) SecurityStatus() (SecurityStatus, error) {
+func (b *Bounce) securityStatus() (SecurityStatus, error) {
 	keyFileMutex.Lock()
 	defer keyFileMutex.Unlock()
 
@@ -44,16 +44,20 @@ func (b *Bounce) SecurityStatus() (SecurityStatus, error) {
 	if err != nil {
 		return SecurityStatus{}, err
 	}
+	return securityStatusFromKeyFile(kf), nil
+}
+
+func securityStatusFromKeyFile(kf *keyFile) SecurityStatus {
 	return SecurityStatus{
 		KeystoreUsed:          kf.KeystoreUsed,
 		PasswordSet:           kf.PasswordUsed,
 		RecoveryCodeCreatedAt: kf.RecoveryCreatedAt,
-	}, nil
+	}
 }
 
 // SetPassword sets, changes or removes the password Open asks for.  currentPassword is the one in use, empty when
 // there is none, and newPassword is the one wanted, empty to remove it.  When currentPassword is not the password in
-// use nothing is changed and the error is ErrWrongPassword, or ErrPasswordRequired when it was left empty.
+// use nothing is changed and the ActionResult carries ErrorWrongPassword, or ErrorPasswordRequired when it was left empty.
 //
 // A password only changes how the master key is wrapped, so it takes effect at once and nothing is encrypted again.
 // The first password on an install that had no protection is the exception: its master key has been on disk in the
@@ -61,78 +65,121 @@ func (b *Bounce) SecurityStatus() (SecurityStatus, error) {
 //
 // Removing the password from an install with no keystore leaves it with no protection, and its recovery code is
 // dropped with it.
-func (b *Bounce) SetPassword(currentPassword string, newPassword string) error {
+func (b *Bounce) SetPassword(currentPassword string, newPassword string, actionID ID) {
+	b.enqueueAction(func() {
+		status, err := b.setPasswordWithStatus(currentPassword, newPassword)
+		if err != nil {
+			b.emitActionResult(actionID, err)
+			return
+		}
+		b.emit(
+			SetSecurityStatus{Status: status},
+			ActionResult{ActionID: actionID, OK: true},
+		)
+	})
+}
+
+func (b *Bounce) setPassword(currentPassword string, newPassword string) error {
+	_, err := b.setPasswordWithStatus(currentPassword, newPassword)
+	return err
+}
+
+func (b *Bounce) setPasswordWithStatus(currentPassword string, newPassword string) (SecurityStatus, error) {
 	keyFileMutex.Lock()
 	defer keyFileMutex.Unlock()
 
 	kf, err := readKeyFile(b.platform.ConfigDirectory)
 	if err != nil {
-		return err
+		return SecurityStatus{}, err
 	}
 	keys, err := openKeyFile(kf, b.platform, currentPassword)
 	if err != nil {
-		return err
+		return SecurityStatus{}, err
 	}
 	if newPassword == "" && !kf.PasswordUsed {
-		return nil
+		return securityStatusFromKeyFile(kf), nil
 	}
 
 	if !kf.wrapped() {
 		// A key set has room for one previous key
 		if keys.previous != nil {
-			return ErrRollUnfinished
+			return SecurityStatus{}, ErrRollUnfinished
 		}
 		keys = masterKeySet{master: make([]byte, masterKeySize), previous: keys.master}
 		_, err = rand.Read(keys.master)
 		if err != nil {
-			return err
+			return SecurityStatus{}, err
 		}
 	}
 
 	err = kf.wrapWith(kf.keystoreSecret, newPassword)
 	if err != nil {
-		return err
+		return SecurityStatus{}, err
 	}
 	if !kf.wrapped() {
 		kf.dropRecovery()
 	}
-	return kf.save(b.platform.ConfigDirectory, keys)
+	if err := kf.save(b.platform.ConfigDirectory, keys); err != nil {
+		return SecurityStatus{}, err
+	}
+	return securityStatusFromKeyFile(kf), nil
 }
 
-// CreateRecoveryCode makes a recovery code for the install and returns it to be shown to the user, once: it is not
-// kept, so it cannot be shown again.  A new code replaces the one before it, which stops working.  password is the
-// install's password when it has one, asked for again because the code opens everything the password does.
+// CreateRecoveryCode makes a recovery code for the install and delivers it in a RecoveryCodeCreated event to be shown
+// to the user once: it is not kept, so it cannot be shown again.  A new code replaces the one before it, which stops
+// working.  password is the install's password when it has one, asked for again because the code opens everything the
+// password does.
 //
-// An install with no keystore and no password gets ErrInstallUnwrapped.
-func (b *Bounce) CreateRecoveryCode(password string) (string, error) {
+// An install with no keystore and no password receives ActionResult with ErrorInstallUnwrapped.
+func (b *Bounce) CreateRecoveryCode(password string, actionID ID) {
+	b.enqueueAction(func() {
+		code, status, err := b.createRecoveryCodeWithStatus(password)
+		if err != nil {
+			b.emitActionResult(actionID, err)
+			return
+		}
+		b.emit(
+			SetSecurityStatus{Status: status},
+			RecoveryCodeCreated{ActionID: actionID, Code: code},
+			ActionResult{ActionID: actionID, OK: true},
+		)
+	})
+}
+
+func (b *Bounce) createRecoveryCode(password string) (string, error) {
+	code, _, err := b.createRecoveryCodeWithStatus(password)
+	return code, err
+}
+
+func (b *Bounce) createRecoveryCodeWithStatus(password string) (string, SecurityStatus, error) {
 	keyFileMutex.Lock()
 	defer keyFileMutex.Unlock()
 
 	kf, err := readKeyFile(b.platform.ConfigDirectory)
 	if err != nil {
-		return "", err
+		return "", SecurityStatus{}, err
 	}
 	if !kf.wrapped() {
-		return "", ErrInstallUnwrapped
+		return "", SecurityStatus{}, ErrInstallUnwrapped
 	}
 	keys, err := openKeyFile(kf, b.platform, password)
 	if err != nil {
-		return "", err
+		return "", SecurityStatus{}, err
 	}
 
 	code, recoverySecret, err := newRecoveryCode()
 	if err != nil {
-		return "", err
+		return "", SecurityStatus{}, err
 	}
 	err = kf.sealRecovery(keys, recoverySecret, time.Now().Unix())
 	if err != nil {
-		return "", err
+		return "", SecurityStatus{}, err
 	}
 	err = kf.save(b.platform.ConfigDirectory, keys)
 	if err != nil {
-		return "", err
+		return "", SecurityStatus{}, err
 	}
-	return code, nil
+	return code, securityStatusFromKeyFile(kf), nil
 }
 
 // Recover opens an install with its recovery code and wraps its master key afresh, for a user who has forgotten

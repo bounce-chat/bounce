@@ -16,7 +16,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
-	err := b.RestrictPosting(groupID)
+	err := b.restrictPosting(groupID)
 	assert.NoError(t, err)
 
 	// Create an update group to unrestrict posting
@@ -151,7 +151,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
-	err := b.RestrictPosting(groupID)
+	err := b.restrictPosting(groupID)
 	assert.NoError(t, err)
 
 	// Create an update group to make Alice an admin
@@ -220,12 +220,12 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
-	err := b.RestrictPosting(groupID)
+	err := b.restrictPosting(groupID)
 	assert.NoError(t, err)
 
 	// Make Alice an admin
 	aliceID := alice.currentUserID()
-	err = b.PromoteGroupAdmin(groupID, aliceID)
+	err = b.promoteGroupAdmin(groupID, aliceID)
 	assert.NoError(t, err)
 
 	// Create an update group to demote Alice
@@ -687,7 +687,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 	b, _, _, _ := createUsersAndGroups(t)
 
 	carol := newBounceUser("Carol")
-	assert.NoError(t, carol.CreateGroup(NewGroup{
+	assert.NoError(t, carol.createGroup(NewGroup{
 		Name: "Test Group",
 	}))
 
@@ -748,7 +748,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 
 	// Carol exists and created a group
 	carol := newBounceUser("Carol")
-	assert.NoError(t, carol.CreateGroup(NewGroup{
+	assert.NoError(t, carol.createGroup(NewGroup{
 		Name: "Carol Group",
 	}))
 
@@ -1153,7 +1153,7 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 	aliceID, bobID := alice.currentUserID(), bob.currentUserID()
 
 	// Promote invited member Alice to admin, and have Alice remove Bob.
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, aliceID))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, aliceID))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, err := alice.currentGroupState(groupID)
@@ -1162,7 +1162,7 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.NoError(t, alice.RemoveUserFromGroup(groupID, bobID))
+	assert.NoError(t, alice.removeUserFromGroup(groupID, bobID))
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, err := me.currentGroupState(groupID)
@@ -1187,7 +1187,7 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	assert.NoError(t, aliceSync.RequestToSync(alice.GetNewSyncString()))
+	assert.NoError(t, aliceSync.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, aliceSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until both Alice and Me store Alice's second device.
@@ -1330,7 +1330,7 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 	assert.Equal(t, me.currentUserID(), aliceStack.addressMap[me.network.Address()])
 	alice.consensusStore.Unlock()
 
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	meState, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
 	assert.False(t, meState.isMember(bob.currentUserID()))
@@ -1991,8 +1991,8 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 
 		// Send two messages and wait for all members to hold them.
-		assert.NoError(t, me.SendGroupMessage(groupID, "hello 1", nil, NilID))
-		assert.NoError(t, alice.SendGroupMessage(groupID, "hello 2", nil, NilID))
+		assert.NoError(t, me.sendGroupMessage(groupID, "hello 1", nil, NilID))
+		assert.NoError(t, alice.sendGroupMessage(groupID, "hello 2", nil, NilID))
 
 		var gm1, gm2 groupMessage
 		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "hello 1").First(&gm1).Error)
@@ -2013,7 +2013,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		preLeaveFrames := snapshotGroupFrames(t, alice, groupID)
 
 		// Bob leaves the group; wait until all peers ack and Bob's custom-scoped leave row is deleted.
-		assert.NoError(t, bob.RemoveUserFromGroup(groupID, bob.currentUserID()))
+		assert.NoError(t, bob.removeUserFromGroup(groupID, bob.currentUserID()))
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			var gCount, ugCount int64
@@ -2073,7 +2073,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 
 		// Genuine re-invite with a strictly later timestamp must still succeed.
 		waitForTheNextSecond(t)
-		assert.NoError(t, me.InviteUserToGroup(groupID, bob.currentUserID()))
+		assert.NoError(t, me.inviteUserToGroup(groupID, bob.currentUserID()))
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			gs, gsErr := bob.currentGroupState(groupID)
@@ -2090,8 +2090,8 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 	t.Run("admin_delete_replayed_does_not_resurrect_or_spread", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 
-		assert.NoError(t, me.SendGroupMessage(groupID, "secret 1", nil, NilID))
-		assert.NoError(t, alice.SendGroupMessage(groupID, "secret 2", nil, NilID))
+		assert.NoError(t, me.sendGroupMessage(groupID, "secret 1", nil, NilID))
+		assert.NoError(t, alice.sendGroupMessage(groupID, "secret 2", nil, NilID))
 
 		var gm1, gm2 groupMessage
 		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "secret 1").First(&gm1).Error)
@@ -2111,7 +2111,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		preDeleteFrames := snapshotGroupFrames(t, alice, groupID)
 
 		// Admin deletes the group; wait until all three devices have 0 rows for the group.
-		assert.NoError(t, me.DeleteGroup(groupID))
+		assert.NoError(t, me.deleteGroup(groupID))
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			allCleared := true
@@ -2154,8 +2154,8 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		aliceID, bobID := alice.currentUserID(), bob.currentUserID()
 
 		if restricted {
-			assert.NoError(t, me.RestrictUserManagement(groupID))
-			assert.NoError(t, me.PromoteGroupAdmin(groupID, aliceID))
+			assert.NoError(t, me.restrictUserManagement(groupID))
+			assert.NoError(t, me.promoteGroupAdmin(groupID, aliceID))
 			deadline := time.Now().Add(3 * time.Second)
 			for time.Now().Before(deadline) {
 				aliceState, err1 := alice.currentGroupState(groupID)
@@ -2167,7 +2167,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 			}
 		}
 
-		assert.NoError(t, me.SendGroupMessage(groupID, "before split", nil, NilID))
+		assert.NoError(t, me.sendGroupMessage(groupID, "before split", nil, NilID))
 		var gm1 groupMessage
 		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "before split").First(&gm1).Error)
 		deadline := time.Now().Add(3 * time.Second)
@@ -2193,7 +2193,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 			assert.NoError(t, err)
 			assert.False(t, meState.isAdmin(aliceID), "Me must demote Alice")
 		} else {
-			assert.NoError(t, me.RemoveUserFromGroup(groupID, aliceID))
+			assert.NoError(t, me.removeUserFromGroup(groupID, aliceID))
 		}
 
 		// Attacker Alice signs RemoveUser(Bob) with a timestamp AFTER her demotion/removal and delivers
@@ -2245,7 +2245,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		assert.True(t, bobState.isMember(bobID), "Bob must be a member again after self-healing")
 
 		// Subsequent messages from Me must reach Bob normally.
-		assert.NoError(t, me.SendGroupMessage(groupID, "after heal", nil, NilID))
+		assert.NoError(t, me.sendGroupMessage(groupID, "after heal", nil, NilID))
 		var gm2 groupMessage
 		assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "after heal").First(&gm2).Error)
 		deadline = time.Now().Add(3 * time.Second)
@@ -2293,7 +2293,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	assert.NoError(t, carol.database.Create(&mu).Error)
 	me.UserConnectionDesired(carolUser.ID)
 	carol.UserConnectionDesired(meUser.ID)
-	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupID, carol.currentUserID()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var gCount int64
@@ -2306,7 +2306,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	}
 	// Ensure AcceptInvite has a strictly later timestamp than InviteUser so it cannot sort before it.
 	waitForTheNextSecond(t)
-	assert.NoError(t, carol.AcceptInvite(groupID))
+	assert.NoError(t, carol.acceptInvite(groupID))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		meState, err1 := me.currentGroupState(groupID)
@@ -2317,8 +2317,8 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	assert.NoError(t, me.SendGroupMessage(groupID, "message 1", nil, NilID))
-	assert.NoError(t, bob.SendGroupMessage(groupID, "message 2", nil, NilID))
+	assert.NoError(t, me.sendGroupMessage(groupID, "message 1", nil, NilID))
+	assert.NoError(t, bob.sendGroupMessage(groupID, "message 2", nil, NilID))
 
 	var gm1, gm2 groupMessage
 	assert.NoError(t, me.database.Where("destination = ? AND text = ?", groupID, "message 1").First(&gm1).Error)
@@ -2341,7 +2341,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	bob.networkOffline()
 	carol.networkOffline()
 	waitForTheNextSecond(t)
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, aliceID))
+	assert.NoError(t, me.removeUserFromGroup(groupID, aliceID))
 
 	// Removed Alice pushes SetClearBefore directly to lagging Bob BEFORE Bob learns of Alice's removal.
 	prematureClear := bnc01BuildUG(alice, aliceID, groupID, nowUnix()+5, updateGroupTypeSetClearBefore, nil)

@@ -467,13 +467,13 @@ func TestAMessagesAttachmentsArePartOfItsContent(t *testing.T) {
 
 func TestASentMessageCarriesItsContentID(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
-	me.SendGroupMessage(groupID, "hello everyone", nil, NilID)
+	me.sendGroupMessage(groupID, "hello everyone", nil, NilID)
 	var sent groupMessage
 	assert.NoError(t, me.database.Preload("FileAttachments").Preload("ImageAttachments").Where("author = ? AND text = ?", me.currentUserID(), "hello everyone").First(&sent).Error)
 	assert.True(t, idMatchesContent(&sent))
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
-	me.SendDirectMessage(alice.currentUserID(), "just you", nil, NilID)
+	me.sendDirectMessage(alice.currentUserID(), "just you", nil, NilID)
 	var dm directMessage
 	assert.NoError(t, me.database.Where("author = ? AND text = ?", me.currentUserID(), "just you").First(&dm).Error)
 	assert.True(t, idMatchesContent(&dm))
@@ -547,7 +547,7 @@ func TestAnUpdateDeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 
 func TestAReadReceiptCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
-	me.SendGroupMessage(groupID, "read me", nil, NilID)
+	me.sendGroupMessage(groupID, "read me", nil, NilID)
 	var sent groupMessage
 	assert.NoError(t, me.database.Where("text = ?", "read me").First(&sent).Error)
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
@@ -610,7 +610,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 func TestAFileCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	data := []byte("the minutes of the meeting")
-	assert.NoError(t, me.SendGroupMessage(groupID, "minutes attached", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "minutes attached", []OutgoingAttachment{{
 		Name: "minutes.txt", Size: int64(len(data)), Reader: io.NopCloser(bytes.NewReader(data)),
 	}}, NilID))
 	var sent groupMessage
@@ -649,7 +649,7 @@ func TestAnIconIsPreparedBeforeWhatCarriesIt(t *testing.T) {
 	image := onePixelPNG(t)
 
 	// A new group names its icon in the creation, and the icon's file carries the content ID and is attached to the group
-	assert.NoError(t, me.CreateGroup(NewGroup{Name: "Iconic", Image: image, Retention: 3600}))
+	assert.NoError(t, me.createGroup(NewGroup{Name: "Iconic", Image: image, Retention: 3600}))
 	var g group
 	assert.NoError(t, me.database.First(&g, "name = ?", "Iconic").Error)
 	iconID, err := ParseID(g.Images)

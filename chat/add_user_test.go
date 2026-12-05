@@ -47,7 +47,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	t.Cleanup(carol.Shutdown)
 
 	// Complete a real friend-add handshake between me (offerer) and mallory (requester).
-	assert.NoError(t, mallory.RequestToAddUser(me.GetNewAddUserString()))
+	assert.NoError(t, mallory.requestToAddUser(me.newAddUserString()))
 	var origAU addUser
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -117,7 +117,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	assert.NoError(t, meSync.RequestToSync(me.GetNewSyncString()))
+	assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -151,7 +151,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 
 	// Block Mallory, wait for the async updateDM to persist, and remove the existing add_users row
 	// so the block check itself is exercised.
-	assert.NoError(t, me.BlockUser(mallory.currentUserID()))
+	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	t.Cleanup(func() {
 		blockedUsersMutex.Lock()
 		delete(blockedUsers, mallory.currentUserID())
@@ -271,8 +271,8 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	}
 
 	// Generating a second offer must not invalidate the first while within the window.
-	first := secretOf(me.GetNewAddUserString())
-	second := secretOf(me.GetNewAddUserString())
+	first := secretOf(me.newAddUserString())
+	second := secretOf(me.newAddUserString())
 	assert.NotEqual(t, first, second)
 
 	_, found, repeat := me.claimAddUserOffer(first)
@@ -294,7 +294,7 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	// Generating more than maximumActiveAddUserOffers keeps only the newest cap.
 	generated := make([]string, maximumActiveAddUserOffers+2)
 	for i := range generated {
-		generated[i] = secretOf(me.GetNewAddUserString())
+		generated[i] = secretOf(me.newAddUserString())
 	}
 
 	var count int64

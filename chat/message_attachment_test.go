@@ -14,7 +14,7 @@ import (
 func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 	me, _, bob, groupID := createUsersAndGroups(t)
 	data := []byte("the original attachment")
-	assert.NoError(t, me.SendGroupMessage(groupID, "original", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "original", []OutgoingAttachment{{
 		Name: "original.txt", Size: int64(len(data)), Reader: io.NopCloser(bytes.NewReader(data)),
 	}}, NilID))
 	var original groupMessage
@@ -55,7 +55,7 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 	me, _, bob, groupID := createUsersAndGroups(t)
 	data := []byte("the original image")
-	assert.NoError(t, me.SendGroupMessage(groupID, "original image", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "original image", []OutgoingAttachment{{
 		Name: "original.png", Size: int64(len(data)), Reader: io.NopCloser(bytes.NewReader(data)),
 		Image: &ImageInfo{Width: 1, Height: 1, BlurHash: "placeholder"},
 	}}, NilID))
@@ -233,13 +233,13 @@ func TestSendingRejectsInvalidAttachments(t *testing.T) {
 			Name: "file.txt", Size: 1, Reader: io.NopCloser(bytes.NewReader([]byte("x"))),
 		}
 	}
-	assert.Equal(t, errInvalidMessageAttachments, me.SendGroupMessage(groupID, "too many", tooMany, NilID))
+	assert.Equal(t, errInvalidMessageAttachments, me.sendGroupMessage(groupID, "too many", tooMany, NilID))
 
 	badImage := []OutgoingAttachment{{
 		Name: "image.png", Size: 1, Reader: io.NopCloser(bytes.NewReader([]byte("x"))),
 		Image: &ImageInfo{Width: maximumAttachmentDimension + 1, Height: 1},
 	}}
-	assert.Equal(t, errInvalidMessageAttachments, me.SendDirectMessage(alice.currentUserID(), "bad image", badImage, NilID))
+	assert.Equal(t, errInvalidMessageAttachments, me.sendDirectMessage(alice.currentUserID(), "bad image", badImage, NilID))
 
 	var directMessages int64
 	assert.NoError(t, me.database.Model(&directMessage{}).Where("text = ?", "bad image").Count(&directMessages).Error)
@@ -334,7 +334,7 @@ func TestALargeAttachmentCanBeCopiedIntoTheBlobsDirectory(t *testing.T) {
 	entries, err = os.ReadDir(blobs)
 	assert.NoError(t, err)
 	assert.Equal(t, 1, len(entries))
-	err = me.SendGroupMessage(groupID, "refused", []OutgoingAttachment{{
+	err = me.sendGroupMessage(groupID, "refused", []OutgoingAttachment{{
 		Name: strings.Repeat("n", maximumAttachmentNameLength+1), Size: int64(len(data)),
 		Reader: io.NopCloser(bytes.NewReader(data)), CopyIn: true,
 	}}, NilID)
@@ -362,7 +362,7 @@ func TestAnAttachmentWithNowhereToBeServedFromIsOnlyReadAsFarAsTheEmbeddedLimit(
 	counted := &countingReader{source: bytes.NewReader(data)}
 
 	// No size is given, as for a file shared from another app that does not say how large it is
-	assert.NoError(t, me.SendGroupMessage(groupID, "too large to embed", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "too large to embed", []OutgoingAttachment{{
 		Name: "large.bin", Reader: io.NopCloser(counted),
 	}}, NilID))
 	var gm groupMessage

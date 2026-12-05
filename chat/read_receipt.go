@@ -704,6 +704,12 @@ func (b *Bounce) markSeenInDatabase(id ID, frameType string) error {
 }
 
 func (b *Bounce) MarkAsRead(id ID, frameType string) {
+	b.enqueueAction(func() {
+		b.markAsRead(id, frameType)
+	})
+}
+
+func (b *Bounce) markAsRead(id ID, frameType string) {
 	b.emit(ClearNotification{ID: id.String()})
 
 	err := b.markSeenInDatabase(id, frameType)
@@ -727,6 +733,12 @@ func (b *Bounce) MarkAsRead(id ID, frameType string) {
 }
 
 func (b *Bounce) MarkAllGroupMessagesAsRead(groupID ID) {
+	b.enqueueAction(func() {
+		b.markAllGroupMessagesAsRead(groupID)
+	})
+}
+
+func (b *Bounce) markAllGroupMessagesAsRead(groupID ID) {
 	var gms []groupMessage
 	err := b.database.Select("id").Where("destination = ? AND seen = ?", groupID, false).Find(&gms).Error
 	if err != nil {
@@ -762,6 +774,12 @@ func (b *Bounce) MarkAllGroupMessagesAsRead(groupID ID) {
 }
 
 func (b *Bounce) MarkAllDirectMessagesAsRead(userID ID) {
+	b.enqueueAction(func() {
+		b.markAllDirectMessagesAsRead(userID)
+	})
+}
+
+func (b *Bounce) markAllDirectMessagesAsRead(userID ID) {
 	var dms []directMessage
 	err := b.database.Select("id").Where("xor = ? AND seen = ?", xor(userID, b.currentUserID()), false).Find(&dms).Error
 	if err != nil {

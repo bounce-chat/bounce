@@ -592,6 +592,13 @@ func (b *Bounce) updateDMState(userID ID) {
 		}
 	}
 
+	// Capture whether the DM was previously closed so reopening it can deliver its history atomically with SetDMState.
+	var prevUser user
+	wasOpen := true
+	if err := b.database.Select("open_dm").Where("id = ?", userID).Take(&prevUser).Error; err == nil {
+		wasOpen = prevUser.OpenDM
+	}
+
 	// Set the values in the database.  An update never reports not found, only how many rows it touched.
 	result := b.database.Model(&user{}).Where("id = ?", userID).Updates(map[string]interface{}{
 		"open_dm":                      open,
@@ -635,7 +642,7 @@ func (b *Bounce) updateDMState(userID ID) {
 	}
 
 	// Inform the UI of the current state
-	b.emit(
+	events := []Event{
 		SetDMState{
 			ID: userID,
 			State: DMState{
@@ -649,7 +656,14 @@ func (b *Bounce) updateDMState(userID ID) {
 			},
 		},
 		SetUserState{User: updated.exportedUser()},
-	)
+	}
+	if !wasOpen && open {
+		events = append(events, DMHistory{
+			UserID:  userID,
+			History: b.getDMHistory(userID),
+		})
+	}
+	b.emit(events...)
 }
 
 func (b *Bounce) saveAndDisplayUpdateDM(ud *updateDM) error {
@@ -791,7 +805,13 @@ func (b *Bounce) informUIUpdateDMSetClearBefore(u user, ud *updateDM) {
 	})
 }
 
-func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64) error {
+func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setDMMutedUntil(userID, mutedUntil)
+	})
+}
+
+func (b *Bounce) setDMMutedUntil(userID ID, mutedUntil int64) error {
 	payload := make([]byte, 8)
 	binary.LittleEndian.PutUint64(payload, uint64(mutedUntil))
 
@@ -805,7 +825,13 @@ func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64) error {
 	})
 }
 
-func (b *Bounce) SetDMRetention(userID ID, retention int64) error {
+func (b *Bounce) SetDMRetention(userID ID, retention int64, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setDMRetention(userID, retention)
+	})
+}
+
+func (b *Bounce) setDMRetention(userID ID, retention int64) error {
 	payload := make([]byte, 8)
 	binary.LittleEndian.PutUint64(payload, uint64(retention))
 
@@ -819,7 +845,13 @@ func (b *Bounce) SetDMRetention(userID ID, retention int64) error {
 	})
 }
 
-func (b *Bounce) ClearDMChatHistory(userID ID) error {
+func (b *Bounce) ClearDMChatHistory(userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.clearDMChatHistory(userID)
+	})
+}
+
+func (b *Bounce) clearDMChatHistory(userID ID) error {
 	go b.updateEncryptedClearBefore(xor(userID, b.currentUserID()), time.Now().Unix())
 
 	return b.applyAndBroadcastUpdateDM(&updateDM{
@@ -831,7 +863,13 @@ func (b *Bounce) ClearDMChatHistory(userID ID) error {
 	})
 }
 
-func (b *Bounce) SetDMReadReceiptSettings(userID ID, override bool, enabled bool) error {
+func (b *Bounce) SetDMReadReceiptSettings(userID ID, override bool, enabled bool, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setDMReadReceiptSettings(userID, override, enabled)
+	})
+}
+
+func (b *Bounce) setDMReadReceiptSettings(userID ID, override bool, enabled bool) error {
 	payload := []byte{}
 	if override {
 		payload = append(payload, readReceiptsOverriddenValue)
@@ -855,7 +893,13 @@ func (b *Bounce) SetDMReadReceiptSettings(userID ID, override bool, enabled bool
 	})
 }
 
-func (b *Bounce) SetDMTypingIndicatorSettings(userID ID, override bool, enabled bool) error {
+func (b *Bounce) SetDMTypingIndicatorSettings(userID ID, override bool, enabled bool, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setDMTypingIndicatorSettings(userID, override, enabled)
+	})
+}
+
+func (b *Bounce) setDMTypingIndicatorSettings(userID ID, override bool, enabled bool) error {
 	payload := []byte{}
 	if override {
 		payload = append(payload, typingIndicatorsOverriddenValue)
@@ -879,7 +923,13 @@ func (b *Bounce) SetDMTypingIndicatorSettings(userID ID, override bool, enabled 
 	})
 }
 
-func (b *Bounce) SetOpenDM(userID ID, open bool) error {
+func (b *Bounce) SetOpenDM(userID ID, open bool, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setOpenDM(userID, open)
+	})
+}
+
+func (b *Bounce) setOpenDM(userID ID, open bool) error {
 	payload := []byte{}
 	if open {
 		payload = append(payload, dmOpen)
@@ -897,7 +947,13 @@ func (b *Bounce) SetOpenDM(userID ID, open bool) error {
 	})
 }
 
-func (b *Bounce) AliasUser(userID ID, alias string) error {
+func (b *Bounce) AliasUser(userID ID, alias string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.aliasUser(userID, alias)
+	})
+}
+
+func (b *Bounce) aliasUser(userID ID, alias string) error {
 	return b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
 		Actor:     b.currentUserID(),
@@ -908,7 +964,13 @@ func (b *Bounce) AliasUser(userID ID, alias string) error {
 	})
 }
 
-func (b *Bounce) SetUserNotes(userID ID, notes string) error {
+func (b *Bounce) SetUserNotes(userID ID, notes string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setUserNotes(userID, notes)
+	})
+}
+
+func (b *Bounce) setUserNotes(userID ID, notes string) error {
 	return b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
 		Actor:     b.currentUserID(),
@@ -919,7 +981,13 @@ func (b *Bounce) SetUserNotes(userID ID, notes string) error {
 	})
 }
 
-func (b *Bounce) BlockUser(userID ID) error {
+func (b *Bounce) BlockUser(userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.blockUser(userID)
+	})
+}
+
+func (b *Bounce) blockUser(userID ID) error {
 	if userID == b.currentUserID() {
 		return errCannotBlockSelf
 	}
@@ -943,7 +1011,13 @@ func (b *Bounce) BlockUser(userID ID) error {
 	return nil
 }
 
-func (b *Bounce) UnblockUser(userID ID) error {
+func (b *Bounce) UnblockUser(userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.unblockUser(userID)
+	})
+}
+
+func (b *Bounce) unblockUser(userID ID) error {
 	if userID == b.currentUserID() {
 		return errCannotBlockSelf
 	}
@@ -966,26 +1040,23 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	ud.Signer = b.network.Address()
 	ud.ID = ud.generateID()
 
-	// Called in a goroutine since the UI can't be called back from main
-	go func() {
-		updateDMMutex.Lock()
-		// Save and display the update the UI
-		err := b.saveAndDisplayUpdateDM(ud)
-		if err != nil {
-			updateDMMutex.Unlock()
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error applying update DM")
-			return
-		}
-
-		// Update the database
-		b.updateDMState(xor(ud.Target, b.currentUserID()))
+	updateDMMutex.Lock()
+	// Save and display the update to the UI
+	err := b.saveAndDisplayUpdateDM(ud)
+	if err != nil {
 		updateDMMutex.Unlock()
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("error applying update DM")
+		return err
+	}
 
-		// Broadcast
-		b.broadcast(ud)
-	}()
+	// Update the database
+	b.updateDMState(xor(ud.Target, b.currentUserID()))
+	updateDMMutex.Unlock()
+
+	// Broadcast
+	go b.broadcast(ud)
 
 	return nil
 }

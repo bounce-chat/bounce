@@ -382,115 +382,131 @@ func (b *Bounce) updateSettingsState() {
 }
 
 func (b *Bounce) SetNewGroupRetention(value int64) {
-	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(value))
+	b.enqueueAction(func() {
+		payload := make([]byte, 8)
+		binary.LittleEndian.PutUint64(payload, uint64(value))
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetDefaultGroupRetention,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetDefaultGroupRetention,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetReadReceiptsByDefault(value bool) {
-	payload := []byte{}
-	if value {
-		payload = append(payload, enabled)
-	} else {
-		payload = append(payload, disabled)
-	}
+	b.enqueueAction(func() {
+		payload := []byte{}
+		if value {
+			payload = append(payload, enabled)
+		} else {
+			payload = append(payload, disabled)
+		}
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetDefaultReadReceipts,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetDefaultReadReceipts,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetTypingIndicatorsByDefault(value bool) {
-	payload := []byte{}
-	if value {
-		payload = append(payload, enabled)
-	} else {
-		payload = append(payload, disabled)
-	}
+	b.enqueueAction(func() {
+		payload := []byte{}
+		if value {
+			payload = append(payload, enabled)
+		} else {
+			payload = append(payload, disabled)
+		}
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetDefaultTypingIndicators,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetDefaultTypingIndicators,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetNewGroupRestrictUserManagement(value bool) {
-	payload := []byte{}
-	if value {
-		payload = append(payload, enabled)
-	} else {
-		payload = append(payload, disabled)
-	}
+	b.enqueueAction(func() {
+		payload := []byte{}
+		if value {
+			payload = append(payload, enabled)
+		} else {
+			payload = append(payload, disabled)
+		}
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetNewGroupRestrictUserManagement,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetNewGroupRestrictUserManagement,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetNewGroupRestrictGroupEdits(value bool) {
-	payload := []byte{}
-	if value {
-		payload = append(payload, enabled)
-	} else {
-		payload = append(payload, disabled)
-	}
+	b.enqueueAction(func() {
+		payload := []byte{}
+		if value {
+			payload = append(payload, enabled)
+		} else {
+			payload = append(payload, disabled)
+		}
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetNewGroupRestrictGroupEdits,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetNewGroupRestrictGroupEdits,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetNewGroupRestrictPosting(value bool) {
-	payload := []byte{}
-	if value {
-		payload = append(payload, enabled)
-	} else {
-		payload = append(payload, disabled)
-	}
+	b.enqueueAction(func() {
+		payload := []byte{}
+		if value {
+			payload = append(payload, enabled)
+		} else {
+			payload = append(payload, disabled)
+		}
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetNewGroupRestrictPosting,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetNewGroupRestrictPosting,
+			Data:      payload,
+		})
 	})
 }
 
 func (b *Bounce) SetAutoJoinGroups(value int) {
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetAutoJoinGroups,
-		Data:      []byte{byte(value)},
+	b.enqueueAction(func() {
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetAutoJoinGroups,
+			Data:      []byte{byte(value)},
+		})
 	})
 }
 
 func (b *Bounce) SetNewDMRetention(value int64) {
-	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(value))
+	b.enqueueAction(func() {
+		payload := make([]byte, 8)
+		binary.LittleEndian.PutUint64(payload, uint64(value))
 
-	b.applyAndBroadcastUpdateSettings(updateSettings{
-		Nonce:     newNonce(),
-		Timestamp: nowUnix(),
-		Type:      updateSettingsTypeSetDefaultDMRetention,
-		Data:      payload,
+		b.applyAndBroadcastUpdateSettings(updateSettings{
+			Nonce:     newNonce(),
+			Timestamp: nowUnix(),
+			Type:      updateSettingsTypeSetDefaultDMRetention,
+			Data:      payload,
+		})
 	})
 }
 

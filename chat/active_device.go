@@ -57,6 +57,10 @@ func (b *Bounce) handleActiveDevice(peer string, _ []byte, _ bool) (broadcastabl
 }
 
 func (b *Bounce) CurrentDeviceActive() {
+	b.enqueueAction(b.currentDeviceActive)
+}
+
+func (b *Bounce) currentDeviceActive() {
 	now := time.Now().Unix()
 	if lastActiveReport.Load()+minimumSecondsBetweenActiveReports > now {
 		return

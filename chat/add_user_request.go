@@ -218,7 +218,13 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 	return nil, false
 }
 
-func (b *Bounce) RequestToAddUser(offer string) error {
+func (b *Bounce) RequestToAddUser(offer string, actionID ID) {
+	b.spawnTrackedAction(actionID, func() error {
+		return b.requestToAddUser(offer)
+	})
+}
+
+func (b *Bounce) requestToAddUser(offer string) error {
 	// Parse the offer, which may have been pasted with surrounding whitespace
 	address, secret, err := b.parseSyncString(offer)
 	if err != nil {

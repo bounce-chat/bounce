@@ -11,7 +11,7 @@ import (
 func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 
-	me.SendGroupMessage(groupID, "read me once", nil, NilID)
+	me.sendGroupMessage(groupID, "read me once", nil, NilID)
 	var sent groupMessage
 	assert.NoError(t, me.database.Where("text = ?", "read me once").First(&sent).Error)
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
@@ -64,6 +64,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	// Local MarkAsRead repeated on the same message must also remain idempotent under the unique constraint.
 	alice.MarkAsRead(sent.ID, TypeGroupMessage)
 	alice.MarkAsRead(sent.ID, TypeGroupMessage)
+	drainActions(t, alice)
 	assert.NoError(t, alice.database.Model(&readReceipt{}).
 		Where("actor = ? AND target = ? AND target_type = ?", alice.currentUserID(), sent.ID, typeGroupMessage).
 		Count(&count).Error)
@@ -166,7 +167,7 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 			setWaitingForInitialSyncFrom("")
 			initialSyncAnnounced.Store(false)
 		})
-		assert.NoError(t, meSync.RequestToSync(me.GetNewSyncString()))
+		assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 		awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
 		// Wait until meSync has the group and Alice's DM thread ready.
@@ -182,8 +183,8 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		}
 
 		// Deliver a DM from Alice and a group message from Bob to both Me and meSync.
-		assert.NoError(t, alice.SendDirectMessage(me.currentUserID(), "private dm "+mode, nil, NilID))
-		assert.NoError(t, bob.SendGroupMessage(groupID, "private gm "+mode, nil, NilID))
+		assert.NoError(t, alice.sendDirectMessage(me.currentUserID(), "private dm "+mode, nil, NilID))
+		assert.NoError(t, bob.sendGroupMessage(groupID, "private gm "+mode, nil, NilID))
 
 		var dm directMessage
 		var gm groupMessage
@@ -212,11 +213,12 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		switch mode {
 		case "global_off":
 			me.SetReadReceiptsByDefault(false)
+			drainActions(t, me)
 			targetID = dm.ID
 			targetType = TypeDirectMessage
 			peerToCheck = alice
 		case "per_dm_off":
-			assert.NoError(t, me.SetDMReadReceiptSettings(alice.currentUserID(), true, false))
+			assert.NoError(t, me.setDMReadReceiptSettings(alice.currentUserID(), true, false))
 			deadline = time.Now().Add(2 * time.Second)
 			for time.Now().Before(deadline) {
 				var u user
@@ -230,7 +232,7 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 			targetType = TypeDirectMessage
 			peerToCheck = alice
 		case "per_group_off":
-			assert.NoError(t, me.SetGroupReadReceiptSettings(groupID, true, false))
+			assert.NoError(t, me.setGroupReadReceiptSettings(groupID, true, false))
 			targetID = gm.ID
 			targetType = TypeGroupMessage
 			peerToCheck = bob
@@ -238,6 +240,7 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 
 		// Mark the message read on Me; Me must produce a Private=true, Scope=scopeSync receipt.
 		me.MarkAsRead(targetID, targetType)
+		drainActions(t, me)
 		var meRR readReceipt
 		assert.NoError(t, me.database.Where("actor = ? AND target = ?", me.currentUserID(), targetID).First(&meRR).Error)
 		assert.True(t, meRR.Private, "receipt authored while read receipts are off must be signed Private=true")

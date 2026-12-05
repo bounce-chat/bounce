@@ -30,7 +30,16 @@ func (auo *addUserOffer) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-func (b *Bounce) GetNewAddUserString() string {
+func (b *Bounce) RequestAddUserString(actionID ID) {
+	b.enqueueAction(func() {
+		b.emit(AddUserString{
+			ActionID: actionID,
+			Value:    b.newAddUserString(),
+		})
+	})
+}
+
+func (b *Bounce) newAddUserString() string {
 	// Generate a secret
 	secretBytes := make([]byte, 16)
 	if _, err := rand.Read(secretBytes); err != nil {

@@ -322,7 +322,14 @@ func (b *Bounce) blockedGroups() []ID {
 
 	return blocked
 }
-func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string) error {
+func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string, actionID ID) {
+	cloned := cloneBytes(image)
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setProfile(profileName, cloned, deviceName)
+	})
+}
+
+func (b *Bounce) setProfile(profileName string, image []byte, deviceName string) error {
 	if !validUserName(profileName) {
 		return errInvalidUserName
 	}
@@ -459,7 +466,7 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 
 	go func() {
 		b.updateSettingsState()
-		b.RenameDevice(d.ID, deviceName)
+		b.renameDevice(d.ID, deviceName)
 		b.createAndShareDeviceECDHKey()
 
 		// Set the keys to their current values in an updateUser, just to keep a permanent copy
@@ -621,6 +628,12 @@ func (b *Bounce) peerIsBlocked(address string) bool {
 }
 
 func (b *Bounce) SetDMLastOpened(userID ID, timestamp int64) {
+	b.enqueueAction(func() {
+		b.setDMLastOpened(userID, timestamp)
+	})
+}
+
+func (b *Bounce) setDMLastOpened(userID ID, timestamp int64) {
 	err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"last_opened": timestamp}).Error
 	if err != nil {
 		log.WithFields(log.Fields{

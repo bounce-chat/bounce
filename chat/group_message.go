@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -479,9 +480,18 @@ func (b *Bounce) getGMNotificationContent(gm *groupMessage) (string, string, err
 	return g.Name, content, nil
 }
 
-// SendGroupMessage sends a message to a group.  Attachments that cannot be read or are too large to embed are left
-// out and the rest of the message is still sent; an error means nothing was sent.
-func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []OutgoingAttachment, clientRef ID) error {
+// SendGroupMessage sends a message to a group asynchronously.  Attachments that cannot be read or are too large to
+// embed are left out and the rest of the message is still sent; an ActionResult with OK=false means nothing was sent.
+func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID) {
+	cloned := slices.Clone(attachments)
+	if !b.enqueueAction(func() {
+		b.emitActionResult(actionID, b.sendGroupMessage(thread, text, cloned, actionID))
+	}) {
+		closeAttachments(cloned)
+	}
+}
+
+func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID) error {
 	if utf8.RuneCountInString(text) > MaximumMessageCharacters {
 		log.Error("refusing to send message that is too long")
 		closeAttachments(attachments)
@@ -591,7 +601,7 @@ func (b *Bounce) SendGroupMessage(thread ID, text string, attachments []Outgoing
 		Undeliverable:    gm.Undeliverable,
 		ImageAttachments: attached.imageDTOs,
 		FileAttachments:  attached.fileDTOs,
-		ClientRef:        clientRef,
+		ActionID:         actionID,
 	}})
 
 	go b.broadcast(gm)

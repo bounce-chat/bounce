@@ -233,6 +233,7 @@ func TestAFileSavedOutOfTheBlobsDirectoryIsWrittenAsItIs(t *testing.T) {
 	// The blobs directory is not somewhere a download can be sent
 	inside := me.platform.ConfigDirectory + "/blobs/" + NewID().String()
 	me.DownloadFileToDisk(f.ID, inside)
+	drainActions(t, me)
 	_, err := os.Stat(inside)
 	assert.True(t, os.IsNotExist(err))
 	var unchanged file
@@ -242,6 +243,7 @@ func TestAFileSavedOutOfTheBlobsDirectoryIsWrittenAsItIs(t *testing.T) {
 	// Anywhere else is the user's, and what lands there is the file itself
 	destination := scratchDirectory(t) + "/notes.txt"
 	me.DownloadFileToDisk(f.ID, destination)
+	drainActions(t, me)
 	saved, err := os.ReadFile(destination)
 	assert.NoError(t, err)
 	assert.True(t, bytes.Equal(data, saved))

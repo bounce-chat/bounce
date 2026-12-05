@@ -213,11 +213,33 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 	return nil, false
 }
 
-func (b *Bounce) RequestToSync(data string) error {
-	// Note how many requests have been cancelled, before anything that takes time: the dial below can run for over a
-	// minute, and a cancel made at any point from here on has to find this request
+func (b *Bounce) RequestToSync(data string, actionID ID) {
+	// Capture the cancel counter synchronously before spawning so a CancelSyncRequest called immediately after
+	// RequestToSync returns still cancels this request even before the dial goroutine begins executing.
 	syncRequestCancelMutex.Lock()
 	cancelled := syncRequestsCancelled
+	syncRequestCancelMutex.Unlock()
+
+	b.spawnTrackedAction(actionID, func() error {
+		return b.requestToSyncFrom(data, cancelled)
+	})
+}
+
+func (b *Bounce) requestToSync(data string) error {
+	syncRequestCancelMutex.Lock()
+	cancelled := syncRequestsCancelled
+	syncRequestCancelMutex.Unlock()
+
+	return b.requestToSyncFrom(data, cancelled)
+}
+
+func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
+	// Bail out early if cancelled before we even started dialling
+	syncRequestCancelMutex.Lock()
+	if syncRequestsCancelled != cancelled {
+		syncRequestCancelMutex.Unlock()
+		return ErrSyncRequestCancelled
+	}
 	syncRequestCancelMutex.Unlock()
 
 	// Make sure we don't have a profile before trying to become a sync device for another profile

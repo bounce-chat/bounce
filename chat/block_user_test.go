@@ -79,7 +79,7 @@ func TestABlockedUsersEncryptedDeviceGetsNoSocket(t *testing.T) {
 	assert.Equal(t, 1, dialAndCount(t, malloryHost, me))
 	me.getRemoteDevice(malloryHost.Address()).shutdown()
 
-	assert.NoError(t, me.BlockUser(mallory.currentUserID()))
+	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	assert.True(t, me.peerIsBlocked(malloryHost.Address()))
 	assert.True(t, me.peerIsBlocked(mallory.network.Address()))
 
@@ -96,7 +96,7 @@ func TestBlockingACoMemberLeavesTheSharedGroup(t *testing.T) {
 
 	// The block is in force the moment the call returns, so the consensus pass it triggers sees it and injects
 	// our departure
-	assert.NoError(t, me.BlockUser(mallory.currentUserID()))
+	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	gs, _ = me.currentGroupState(groupID)
 	assert.False(t, gs.isMember(me.currentUserID()))
 
@@ -132,7 +132,7 @@ func TestNothingIsSealedForABlockedUser(t *testing.T) {
 	}
 	assert.True(t, recipients()[mallory.currentUserID()])
 
-	assert.NoError(t, me.BlockUser(mallory.currentUserID()))
+	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	assert.False(t, recipients()[mallory.currentUserID()], "no copy on any encrypted device is wrapped for her")
 	for _, addr := range me.getBroadcastScope(profileUpdate, false) {
 		assert.NotEqual(t, mallory.network.Address(), addr)
@@ -220,11 +220,11 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	target := xor(me.currentUserID(), malloryID)
 
 	// Send a pre-block DM so we can verify a blocked SetClearBefore does not wipe history.
-	assert.NoError(t, me.SendDirectMessage(malloryID, "keep this message", nil, NilID))
+	assert.NoError(t, me.sendDirectMessage(malloryID, "keep this message", nil, NilID))
 	var preBlockDM directMessage
 	assert.NoError(t, me.database.Where("xor = ?", target).First(&preBlockDM).Error)
 
-	assert.NoError(t, me.BlockUser(malloryID))
+	assert.NoError(t, me.blockUser(malloryID))
 	t.Cleanup(func() {
 		blockedUsersMutex.Lock()
 		delete(blockedUsers, malloryID)
@@ -320,7 +320,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	assert.True(t, found)
 
 	// Block Bob on Me while keeping Alice as an unblocked contact
-	assert.NoError(t, me.BlockUser(bob.currentUserID()))
+	assert.NoError(t, me.blockUser(bob.currentUserID()))
 	assert.True(t, blockedUser(bob.currentUserID()))
 
 	wasAcked := func(frameType uint16, frameID ID) bool {

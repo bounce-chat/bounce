@@ -1,6 +1,9 @@
 package chat
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
 
 // Event is an asynchronous update emitted by the chat engine.  Every concrete Event
 // marshals directly to JSON using Go's default PascalCase field names.
@@ -392,3 +395,97 @@ type ClearNotification struct {
 }
 
 func (ClearNotification) EventType() string { return "ClearNotification" }
+
+// --- Action results and async responses --------------------------------------
+
+// ErrorCode is a machine-readable error classification attached to ActionResult
+// when a UI needs to branch on why an action failed (for example, showing a
+// specific message on ErrorWrongPassword or suppressing errors on
+// ErrorSyncRequestCancelled).  Empty when an action succeeded or failed with an
+// untyped error.
+type ErrorCode string
+
+const (
+	ErrorNone                  ErrorCode = ""
+	ErrorWrongPassword         ErrorCode = "WrongPassword"
+	ErrorPasswordRequired      ErrorCode = "PasswordRequired"
+	ErrorKeystoreUnavailable   ErrorCode = "KeystoreUnavailable"
+	ErrorKeystoreSecretMissing ErrorCode = "KeystoreSecretMissing"
+	ErrorRollUnfinished        ErrorCode = "RollUnfinished"
+	ErrorInstallUnwrapped      ErrorCode = "InstallUnwrapped"
+	ErrorSyncRequestCancelled  ErrorCode = "SyncRequestCancelled"
+	ErrorFileTooBig            ErrorCode = "FileTooBig"
+	ErrorFileEmpty             ErrorCode = "FileEmpty"
+)
+
+func errorCodeFor(err error) ErrorCode {
+	switch {
+	case errors.Is(err, ErrWrongPassword):
+		return ErrorWrongPassword
+	case errors.Is(err, ErrPasswordRequired):
+		return ErrorPasswordRequired
+	case errors.Is(err, ErrKeystoreUnavailable):
+		return ErrorKeystoreUnavailable
+	case errors.Is(err, ErrKeystoreSecretMissing):
+		return ErrorKeystoreSecretMissing
+	case errors.Is(err, ErrRollUnfinished):
+		return ErrorRollUnfinished
+	case errors.Is(err, ErrInstallUnwrapped):
+		return ErrorInstallUnwrapped
+	case errors.Is(err, ErrSyncRequestCancelled):
+		return ErrorSyncRequestCancelled
+	case errors.Is(err, ErrFileTooBig):
+		return ErrorFileTooBig
+	case errors.Is(err, ErrFileEmpty):
+		return ErrorFileEmpty
+	default:
+		return ErrorNone
+	}
+}
+
+// ActionResult reports the completion of a tracked asynchronous Engine action.
+// ActionID echoes back the ID supplied by the caller.
+type ActionResult struct {
+	ActionID  ID
+	OK        bool
+	ErrorCode ErrorCode
+	Error     string
+}
+
+func (ActionResult) EventType() string { return "ActionResult" }
+
+type SetSecurityStatus struct {
+	Status SecurityStatus
+}
+
+func (SetSecurityStatus) EventType() string { return "SetSecurityStatus" }
+
+type RecoveryCodeCreated struct {
+	ActionID ID
+	Code     string
+}
+
+func (RecoveryCodeCreated) EventType() string { return "RecoveryCodeCreated" }
+
+type AddUserString struct {
+	ActionID ID
+	Value    string
+}
+
+func (AddUserString) EventType() string { return "AddUserString" }
+
+type SyncString struct {
+	ActionID ID
+	Value    string
+}
+
+func (SyncString) EventType() string { return "SyncString" }
+
+// DMHistory delivers the saved conversation history for a DM thread when it
+// transitions from closed to open.
+type DMHistory struct {
+	UserID  ID
+	History InitialState
+}
+
+func (DMHistory) EventType() string { return "DMHistory" }

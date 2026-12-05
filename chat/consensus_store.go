@@ -219,10 +219,10 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 		updateDMMutex.Unlock()
 	}
 	for _, u := range followUp.carriedUsers {
-		b.UserConnectionDesired(u.ID)
+		b.userConnectionDesired(u.ID)
 	}
 	if followUp.groupCreated {
-		b.GroupConnectionDesired(groupID)
+		b.groupConnectionDesired(groupID)
 	}
 	if followUp.groupCreated || followUp.retryRefusedRefs {
 		b.background(b.retryRefusedKnownReferences)
@@ -991,7 +991,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			if followUp != nil {
 				followUp.groupCreated = true
 			} else {
-				b.GroupConnectionDesired(g.ID)
+				b.groupConnectionDesired(g.ID)
 			}
 
 			// Do not notify when syncing a group we created, unless someone else has
@@ -1364,7 +1364,7 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID) bool {
 	b.applyCarriedUserUpdates("", u)
 
 	// Attempt to make a connection to the user
-	b.UserConnectionDesired(u.ID)
+	b.userConnectionDesired(u.ID)
 
 	return created
 }

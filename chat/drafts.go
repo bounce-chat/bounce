@@ -188,6 +188,12 @@ func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadca
 }
 
 func (b *Bounce) UpdateDraft(threadID ID, text string) {
+	b.enqueueAction(func() {
+		b.updateDraft(threadID, text)
+	})
+}
+
+func (b *Bounce) updateDraft(threadID ID, text string) {
 	if utf8.RuneCountInString(text) > MaximumMessageCharacters {
 		log.Warn("ignoring draft that is too long")
 		return

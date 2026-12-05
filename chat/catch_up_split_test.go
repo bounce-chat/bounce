@@ -184,7 +184,7 @@ func TestABacklogSyncsInStagesOverTheNetwork(t *testing.T) {
 	// Alice goes offline and I write her twenty messages
 	sever(t, me, alice)
 	for i := 0; i < 20; i++ {
-		me.SendDirectMessage(alice.currentUserID(), fmt.Sprintf("while you were out %02d", i), nil, NilID)
+		me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("while you were out %02d", i), nil, NilID)
 	}
 
 	// She comes back; the reference flow delivers all twenty in several catch ups, each requested only after the
@@ -265,7 +265,7 @@ func TestABacklogOnAHostReachesItsOwnerInStages(t *testing.T) {
 	disconnectFrom(t, bob, alice)
 	disconnectFrom(t, bob, host)
 	for i := 0; i < 20; i++ {
-		assert.NoError(t, alice.SendDirectMessage(bob.currentUserID(), fmt.Sprintf("held for you %02d", i), nil, NilID))
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("held for you %02d", i), nil, NilID))
 	}
 	var sent []directMessage
 	assert.NoError(t, alice.database.Where("text LIKE ?", "held for you%").Find(&sent).Error)
@@ -310,7 +310,7 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 
 	// Bob has twenty messages before he has anywhere to store them
 	for i := 0; i < 20; i++ {
-		assert.NoError(t, bob.SendDirectMessage(alice.currentUserID(), fmt.Sprintf("before the host %02d", i), nil, NilID))
+		assert.NoError(t, bob.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("before the host %02d", i), nil, NilID))
 	}
 	var sent []directMessage
 	assert.NoError(t, bob.database.Where("text LIKE ?", "before the host%").Order("saved_at asc").Find(&sent).Error)

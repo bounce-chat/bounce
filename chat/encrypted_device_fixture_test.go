@@ -67,7 +67,7 @@ func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 // of its devices and has proven itself to the host
 func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string) {
 	t.Helper()
-	if err := owner.RequestToManageEncryptedDevice(host.buildSyncString(key)); err != nil {
+	if err := owner.requestToManageEncryptedDevice(host.buildSyncString(key)); err != nil {
 		t.Fatalf("claiming encrypted device: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)

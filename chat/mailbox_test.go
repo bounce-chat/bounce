@@ -137,7 +137,7 @@ func TestARemovedMemberCannotOpenFramesSealedAfterTheirRemoval(t *testing.T) {
 	before := sealFor(t, me, signedGroupMessage(me, groupID, "while bob was here"))
 	bobsPreRemovalIndex := bob.mailboxIndex()
 
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	waitForGroupKeys(t, alice, groupID, 2)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
@@ -176,7 +176,7 @@ func TestANewMemberOpensFramesSealedBeforeTheyJoined(t *testing.T) {
 	carol := newBounceUser("Carol")
 	t.Cleanup(carol.Shutdown)
 	introduce(t, me, carol)
-	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupID, carol.currentUserID()))
 	waitForGroupKeys(t, carol, groupID, 1)
 
 	// The invite carried the whole chain, so the history on encrypted devices is as readable to Carol as the
@@ -425,11 +425,11 @@ func TestOfflineSiblingDeviceBootstrapsNewContactsAndGroupsFromOwnersHost(t *tes
 	assert.False(t, hasLabel(gcOnAlices, mySyncLabel))
 
 	// 3. Invite updateGroup addressed to us: sync entry on our own host, absent on Alice's host
-	assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Alice Group"}))
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Alice Group"}))
 	var aliceGroup group
 	assert.NoError(t, alice.database.First(&aliceGroup, "name = ?", "Alice Group").Error)
 	waitForGroupKeys(t, alice, aliceGroup.ID, 1)
-	assert.NoError(t, alice.InviteUserToGroup(aliceGroup.ID, me.currentUserID()))
+	assert.NoError(t, alice.inviteUserToGroup(aliceGroup.ID, me.currentUserID()))
 
 	var invite updateGroup
 	deadline := time.Now().Add(5 * time.Second)
@@ -447,7 +447,7 @@ func TestOfflineSiblingDeviceBootstrapsNewContactsAndGroupsFromOwnersHost(t *tes
 	assert.NotEqual(t, NilID, invite.ID)
 	waitForGroupKeys(t, me, aliceGroup.ID, 1)
 	waitForTheNextSecond(t)
-	assert.NoError(t, me.AcceptInvite(aliceGroup.ID))
+	assert.NoError(t, me.acceptInvite(aliceGroup.ID))
 
 	inviteOnMine := me.sealForHost(&invite, myHost)
 	assert.True(t, inviteOnMine != nil)
@@ -739,7 +739,7 @@ func TestTheHostStoresNothingThatNamesAnyone(t *testing.T) {
 
 	// Bob stays connected to his host but not to Alice, so the only copy on the host is the one Alice sealed
 	disconnectFrom(t, bob, alice)
-	assert.NoError(t, alice.SendDirectMessage(bob.currentUserID(), "stored on bob's host", nil, NilID))
+	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "stored on bob's host", nil, NilID))
 	var dm directMessage
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "stored on bob's host").Error)
 	stored := waitForStoredCopyOf(t, host, bob, dm.ID)
@@ -818,7 +818,7 @@ func TestAnOfflineOwnerReceivesThroughTheHostAfterReconnecting(t *testing.T) {
 	disconnectFrom(t, bob, host)
 
 	// Alice writes to him; only the host can take it
-	assert.NoError(t, alice.SendDirectMessage(bob.currentUserID(), "read this later", nil, NilID))
+	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "read this later", nil, NilID))
 	var dm directMessage
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "read this later").Error)
 	stored := waitForStoredCopyOf(t, host, alice, dm.ID)
@@ -1002,7 +1002,7 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 	}
 	assert.Equal(t, 3+len(outsiders), len(me.getUsersInGlobalScope(me.currentUserID())), "nobody I know is left out of scope")
 
-	assert.NoError(t, me.UpdateProfileName("A New Name"))
+	assert.NoError(t, me.updateProfileName("A New Name"))
 	var renamed updateUser
 	assert.NoError(t, me.database.Where("target = ? AND type = ?", me.currentUserID(), updateUserTypeUpdateName).First(&renamed).Error)
 	labelsOf := func(ef *encryptedFrame) []string {
@@ -1066,6 +1066,7 @@ func TestAFrameFromAnEncryptedDeviceIsNeverAckedByItsOwnID(t *testing.T) {
 	// away with an ack to whoever sent it
 	thread := NewID()
 	me.UpdateDraft(thread, "what I am typing now")
+	drainActions(t, me)
 	older := signedDraft(me, thread, "what I typed a minute ago", time.Now().Unix()-60)
 	served := receivesOf(sealFor(t, me, older))
 	assert.Equal(t, 1, len(served))
@@ -1129,9 +1130,9 @@ func TestAnOfflineMemberReceivesAGroupRotationAndFollowUpMessageThroughAHost(t *
 	disconnectFrom(t, alice, host)
 	disconnectFrom(t, bob, host)
 
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	waitForGroupKeys(t, me, groupID, 2)
-	assert.NoError(t, me.SendGroupMessage(groupID, "after bob was removed", nil, NilID))
+	assert.NoError(t, me.sendGroupMessage(groupID, "after bob was removed", nil, NilID))
 
 	// Wait until both the removal update and the follow-up message have been stored on Me's host
 	var removal updateGroup
@@ -1198,11 +1199,11 @@ func TestAnOfflineUserReceivesAGroupInviteThroughAnEncryptedDevice(t *testing.T)
 		disconnectFrom(t, alice, carol)
 		disconnectFrom(t, carol, hostC)
 
-		assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Offline Invite Group"}))
+		assert.NoError(t, alice.createGroup(NewGroup{Name: "Offline Invite Group"}))
 		var g group
 		assert.NoError(t, alice.database.First(&g, "name = ?", "Offline Invite Group").Error)
 		waitForGroupKeys(t, alice, g.ID, 1)
-		assert.NoError(t, alice.InviteUserToGroup(g.ID, carol.currentUserID()))
+		assert.NoError(t, alice.inviteUserToGroup(g.ID, carol.currentUserID()))
 
 		var invite updateGroup
 		assert.NoError(t, alice.database.Where("target = ? AND type = ?", g.ID, updateGroupTypeInviteUser).First(&invite).Error)
@@ -1236,7 +1237,7 @@ func TestAnOfflineUserReceivesAGroupInviteThroughAnEncryptedDevice(t *testing.T)
 		waitForUserToKnowEncryptedDevice(t, dave, alice.currentUserID(), hostA.network.Address())
 
 		// Alice creates the group BEFORE inviting Dave, so groupCreation is stored on hostA under K_0 alone
-		assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Preexisting Group"}))
+		assert.NoError(t, alice.createGroup(NewGroup{Name: "Preexisting Group"}))
 		var g group
 		assert.NoError(t, alice.database.First(&g, "name = ?", "Preexisting Group").Error)
 		waitForGroupKeys(t, alice, g.ID, 1)
@@ -1249,7 +1250,7 @@ func TestAnOfflineUserReceivesAGroupInviteThroughAnEncryptedDevice(t *testing.T)
 		// Dave goes offline; Alice invites Dave, the invite reaches hostA, then Alice goes offline
 		disconnectFrom(t, alice, dave)
 		disconnectFrom(t, dave, hostA)
-		assert.NoError(t, alice.InviteUserToGroup(g.ID, dave.currentUserID()))
+		assert.NoError(t, alice.inviteUserToGroup(g.ID, dave.currentUserID()))
 		var invite updateGroup
 		assert.NoError(t, alice.database.Where("target = ? AND type = ?", g.ID, updateGroupTypeInviteUser).First(&invite).Error)
 		deadline = time.Now().Add(5 * time.Second)
@@ -1461,7 +1462,7 @@ func TestMailboxRequestToAnotherUsersHostIsScopedToSharedConversations(t *testin
 	introduce(t, me, carol)
 
 	// A group with Carol only (Alice is not in it)
-	assert.NoError(t, me.CreateGroup(NewGroup{Name: "Me and Carol", InitialInvites: []ID{carol.currentUserID()}}))
+	assert.NoError(t, me.createGroup(NewGroup{Name: "Me and Carol", InitialInvites: []ID{carol.currentUserID()}}))
 	var privateGroup group
 	assert.NoError(t, me.database.First(&privateGroup, "name = ?", "Me and Carol").Error)
 	privateGroupID := privateGroup.ID
