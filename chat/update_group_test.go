@@ -151,7 +151,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Remove Bob from the group and wait until he is no longer a member or invitee in Me's consensus state.
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, err := me.currentGroupState(groupID)
@@ -275,7 +275,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 	// Carol is unknown to me; Carol creates a group, invites Alice (my contact), and Alice invites me.
 	carol := newBounceUser("Carol")
 	t.Cleanup(carol.Shutdown)
-	assert.NoError(t, carol.CreateGroup(NewGroup{Name: "Carol Group"}))
+	assert.NoError(t, carol.createGroup(NewGroup{Name: "Carol Group"}))
 
 	var gc groupCreation
 	assert.NoError(t, carol.database.First(&gc).Error)
@@ -352,7 +352,7 @@ func (c *countingVerifyNetwork) VerifySignature(address string, message []byte, 
 func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T) {
 	net := &countingVerifyNetwork{testnet: newTestnet()}
 	me := newBounceOnNetwork(net)
-	me.SetProfile("Me", []byte{}, "test")
+	me.setProfile("Me", []byte{}, "test")
 
 	_, alice, _, groupID := createUsersAndGroupsFor(t, me)
 	now := time.Now().Unix()

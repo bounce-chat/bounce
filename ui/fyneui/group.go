@@ -1,7 +1,6 @@
 package fyneui
 
 import (
-	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -223,7 +222,6 @@ func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
 
 	closeEdit := false
 	returnToThread := false
-	var showError error
 	confirmDialogCleanup := func() {
 		if closeEdit {
 			d, _ := ui.getEditUserDialog(g, userID)
@@ -236,9 +234,6 @@ func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
 				ui.showMainContainer()
 			}
 		}
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
-		}
 	}
 
 	confirmRemoveUser := dialog.NewConfirm(
@@ -248,11 +243,7 @@ func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
 			closeEdit = confirmed
 			if confirmed {
 				returnToThread = ui.state.profile.id == userID
-				err := ui.bounce.RemoveUserFromGroup(g.id, userID)
-				if err != nil {
-					showError = errors.New("error removing user: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.RemoveUserFromGroup(g.id, userID, ui.onActionError("error removing user: ", nil))
 			}
 		},
 		ui.window,
@@ -313,33 +304,20 @@ func (ui *ui) getEditUserDialog(g *group, userID chat.ID) (dialog.Dialog, func()
 		g.getAdminCheck(u.id),
 	)
 
-	var showError error
-	dialogCleanup := func() {
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
-		}
-	}
 	userDetailsDialog = dialog.NewCustomConfirm(u.getDisplayName(), "Apply", "Cancel", editUserContainer, func(apply bool) { // TODO: add listener to update name when it changes
-		showError = nil
 		if apply {
 			if g.getAdminCheck(u.id).Checked && !g.isAdmin(u.id) {
-				err := ui.bounce.PromoteGroupAdmin(g.id, u.id)
-				if err != nil {
-					showError = errors.New("error promoting admin: " + err.Error())
-				}
+				ui.bounce.PromoteGroupAdmin(g.id, u.id, ui.onActionError("error promoting admin: ", nil))
 			} else if !g.getAdminCheck(u.id).Checked && g.isAdmin(u.id) {
-				err := ui.bounce.DemoteGroupAdmin(g.id, u.id)
-				if err != nil {
-					showError = errors.New("error demoting admin: " + err.Error())
-				}
+				ui.bounce.DemoteGroupAdmin(g.id, u.id, ui.onActionError("error demoting admin: ", nil))
 			}
 		}
 		g.getAdminCheck(u.id).SetChecked(g.isAdmin(u.id))
 	}, ui.window)
 
-	g.editUserDialogs[userID] = dialogWithCallback{dialog: userDetailsDialog, callback: dialogCleanup}
+	g.editUserDialogs[userID] = dialogWithCallback{dialog: userDetailsDialog, callback: nil}
 
-	return userDetailsDialog, dialogCleanup
+	return userDetailsDialog, nil
 }
 
 func (ui *ui) OpenNewGroupChat(bounceGroup chat.Group) { // TODO: rename "create and open"?
@@ -486,7 +464,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 	entry := newThreadEntry(5, func() bool { return len(g.pendingMessageAttachments.files) > 0 })
 	g.entry = entry
 	entry.OnChanged = func(str string) {
-		go ui.bounce.TypingInGroup(g.id)
+		ui.bounce.TypingInGroup(g.id)
 		if utf8.RuneCountInString(str) > chat.MaximumMessageCharacters {
 			runes := []rune(str)
 			truncated := runes[0:chat.MaximumMessageCharacters]
@@ -494,7 +472,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 			str = string(truncated)
 		}
 		entry.Refresh()
-		go ui.bounce.UpdateDraft(g.id, str)
+		ui.bounce.UpdateDraft(g.id, str)
 		g.buttonData.setDraft(str)
 		ui.containers.threads.Refresh()
 	}
@@ -505,7 +483,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 
 		entry.Text = ""
 		entry.Refresh()
-		go ui.bounce.UpdateDraft(g.id, "")
+		ui.bounce.UpdateDraft(g.id, "")
 		g.buttonData.setDraft("")
 
 		// Shown only if the engine takes a while, see pending_send.go
@@ -521,15 +499,15 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 				FileAttachments:  files,
 			})
 		})
-		go func() {
-			err := ui.bounce.SendGroupMessage(g.id, text, outgoing, pending.handle)
-			if err != nil {
+		ui.onActionID(pending.handle, func(res chat.ActionResult) {
+			if !res.OK {
 				log.WithFields(log.Fields{
-					"error": err.Error(),
+					"error": res.Error,
 				}).Error("message was not sent") // TODO: tell the user
 				ui.failPendingSend(pending)
 			}
-		}()
+		})
+		ui.bounce.SendGroupMessage(g.id, text, outgoing, pending.handle)
 	}
 	entry.customOnSubmitted = sendMessage
 
@@ -858,52 +836,23 @@ func (ui *ui) setGroupMutedUntilButton(g *group) {
 		g.muteButton.Text = "Unmute"
 		g.muteButton.Icon = nil
 		g.muteButton.OnTapped = func() {
-			err := ui.bounce.SetGroupMutedUntil(g.id, 0)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-			}
+			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("error updating group mute settings: ", nil))
 		}
 	} else if g.notificationsMutedUntil == 0 || g.notificationsMutedUntil < time.Now().Unix() {
 		g.muteButton.Text = "Mute"
 		g.muteButton.Icon = nil
 		g.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
+			muteFor := func(until int64) {
+				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("error updating group mute settings: ", nil))
+				muteMenu.Dismiss()
+			}
 			content := container.NewVBox(
-				widget.NewButton("Mute for 5 mins", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, time.Now().Unix()+60*5)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
-					muteMenu.Dismiss()
-				}),
-				widget.NewButton("Mute for 1 hour", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, time.Now().Unix()+60*60)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
-					muteMenu.Dismiss()
-				}),
-				widget.NewButton("Mute for 1 day", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, time.Now().Unix()+60*60*24)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
-					muteMenu.Dismiss()
-				}),
-				widget.NewButton("Mute for 1 week", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, time.Now().Unix()+60*60*24*7)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
-					muteMenu.Dismiss()
-				}),
-				widget.NewButton("Mute forever", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, chat.MutedForever)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
-					muteMenu.Dismiss()
-				}),
+				widget.NewButton("Mute for 5 mins", func() { muteFor(time.Now().Unix() + 60*5) }),
+				widget.NewButton("Mute for 1 hour", func() { muteFor(time.Now().Unix() + 60*60) }),
+				widget.NewButton("Mute for 1 day", func() { muteFor(time.Now().Unix() + 60*60*24) }),
+				widget.NewButton("Mute for 1 week", func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
+				widget.NewButton("Mute forever", func() { muteFor(chat.MutedForever) }),
 				widget.NewButton("Cancel", func() {
 					muteMenu.Dismiss()
 				}),
@@ -919,10 +868,7 @@ func (ui *ui) setGroupMutedUntilButton(g *group) {
 			content := container.NewHBox(
 				widget.NewLabel("Muted until "+timestampString(g.notificationsMutedUntil, time.Now())),
 				widget.NewButton("Unmute Now", func() {
-					err := ui.bounce.SetGroupMutedUntil(g.id, 0)
-					if err != nil {
-						ui.showDialog(dialog.NewError(errors.New("error updating group mute settings: "+err.Error()), ui.window), nil)
-					}
+					ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("error updating group mute settings: ", nil))
 					muteMenu.Dismiss()
 				}),
 				widget.NewButton("Cancel", func() {
@@ -975,7 +921,7 @@ func (ui *ui) DisplaySentGroupMessage(gm chat.GroupMessage) {
 	}
 
 	fyne.DoAndWait(func() {
-		ui.completePendingSend(g, gm.ClientRef)
+		ui.completePendingSend(g, gm.ActionID)
 		ui.appendThreadItem(g, ti)
 		g.chatHistoryScroll().ScrollToBottom()
 		ui.containers.chat.Refresh()

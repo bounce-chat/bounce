@@ -483,7 +483,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 	// Without a profile there are no keys to claim a device with
 	nobody := newBounce()
 	t.Cleanup(nobody.Shutdown)
-	assert.Error(t, nobody.RequestToManageEncryptedDevice(host.network.Address()+":"+setup))
+	assert.Error(t, nobody.requestToManageEncryptedDevice(host.network.Address()+":"+setup))
 	assert.False(t, host.encryptedManagerProvisioned())
 
 	// An acceptance is only taken from a device we asked recently, and must carry a valid binding signature from it
@@ -571,7 +571,7 @@ func TestAFramePushedByAHostIsRecordedAndPassedOn(t *testing.T) {
 
 	// Bob can only be reached through his host, which pushes him what Alice leaves there
 	disconnectFrom(t, bob, alice)
-	assert.NoError(t, alice.SendDirectMessage(bob.currentUserID(), "pushed through the host", nil, NilID))
+	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "pushed through the host", nil, NilID))
 	var dm directMessage
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "pushed through the host").Error)
 
@@ -846,7 +846,7 @@ func TestAnEncryptedDeviceIsGivenANameWithAColonInIt(t *testing.T) {
 
 	var esd encryptedSyncDevice
 	assert.NoError(t, bob.database.First(&esd, "address = ?", host.network.Address()).Error)
-	assert.NoError(t, bob.RenameDevice(esd.ID, "attic: the old laptop"))
+	assert.NoError(t, bob.renameDevice(esd.ID, "attic: the old laptop"))
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -875,7 +875,7 @@ func TestAFileReachesAnOfflineUserThroughTheirEncryptedDevice(t *testing.T) {
 	disconnectFrom(t, bob, alice)
 	disconnectFrom(t, bob, host)
 	data := []byte("what the attachment holds " + NewID().String())
-	assert.NoError(t, alice.SendDirectMessage(bob.currentUserID(), "with a file", []OutgoingAttachment{{
+	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "with a file", []OutgoingAttachment{{
 		Name:   "notes.txt",
 		Size:   int64(len(data)),
 		Reader: io.NopCloser(bytes.NewReader(data)),
@@ -1036,7 +1036,7 @@ func TestAnEncryptedDeviceCannotProbeInnerFramesViaReferenceOffer(t *testing.T) 
 func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe(t *testing.T) {
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
-	assert.NoError(t, me.CreateGroup(NewGroup{Name: "Tag Group"}))
+	assert.NoError(t, me.createGroup(NewGroup{Name: "Tag Group"}))
 	var g group
 	assert.NoError(t, me.database.First(&g, "name = ?", "Tag Group").Error)
 	waitForGroupKeys(t, me, g.ID, 1)
@@ -1058,7 +1058,7 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 	// Disconnect Me so UpdateProfileName does not live-broadcast to host before we stage the contact-first race
 	// (host still remembers Me as owner until housekeeping runs).
 	disconnectFrom(t, me, host)
-	assert.NoError(t, me.UpdateProfileName("Upgraded Name"))
+	assert.NoError(t, me.updateProfileName("Upgraded Name"))
 	var profileUpdate updateUser
 	assert.NoError(t, me.database.Where("target = ? AND type = ?", me.currentUserID(), updateUserTypeUpdateName).First(&profileUpdate).Error)
 	ownerCopy := sealForHost(t, me, &profileUpdate, host)

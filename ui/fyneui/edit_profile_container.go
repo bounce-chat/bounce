@@ -98,28 +98,19 @@ func (ui *ui) updateDeviceStatus() {
 			createdAtString := time.Unix(dev.CreatedAt, 0).Format("1/2 2006")
 
 			var editDeviceDialog dialog.Dialog
-			var showError error
 			var hideEditDialog bool
 			confirmRevokeCleanup := func() {
 				if hideEditDialog {
 					editDeviceDialog.Hide()
-				}
-				if showError != nil {
-					ui.showDialog(dialog.NewError(showError, ui.window), nil)
 				}
 			}
 			confirmRevokeDialog := dialog.NewConfirm(
 				"Revoke Device?",
 				"Are you sure you want to permanently revoke this device?",
 				func(confirmed bool) {
-					showError = nil
 					hideEditDialog = confirmed
 					if confirmed {
-						err := ui.bounce.RevokeDevice(dev.ID)
-						if err != nil {
-							showError = errors.New("error revoking device: " + err.Error())
-							hideEditDialog = false
-						}
+						ui.bounce.RevokeDevice(dev.ID, ui.onActionError("error revoking device: ", nil))
 					}
 				},
 				ui.window,
@@ -166,16 +157,12 @@ func (ui *ui) updateDeviceStatus() {
 				if !applied {
 					nameEntry.Text = dev.Name
 				}
-				if showError != nil {
-					ui.showDialog(dialog.NewError(showError, ui.window), nil)
-				}
 			}
 			editDeviceDialog = dialog.NewCustomConfirm("Edit Device", "Apply", "Cancel", editDeviceContainer, func(apply bool) {
 				applied = apply
-				showError = nil
 				if apply {
 					if dev.Name != nameEntry.Text {
-						showError = ui.bounce.RenameDevice(dev.ID, strings.TrimSpace(nameEntry.Text))
+						ui.bounce.RenameDevice(dev.ID, strings.TrimSpace(nameEntry.Text), ui.onActionError("", nil))
 					}
 				}
 			}, ui.window)
@@ -258,7 +245,7 @@ func (ui *ui) buildEditProfile() {
 			// TODO: make sure data is a valid image, allow for editing, etc
 			// TODO: don't actually set it until they hit save?
 
-			ui.bounce.UpdateProfileImage(data)
+			ui.bounce.UpdateProfileImage(data, chat.NilID)
 		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 	})
 
@@ -283,16 +270,18 @@ func (ui *ui) buildEditProfile() {
 	}
 
 	saveProfileButton := widget.NewButton("Update", func() {
-		err := ui.bounce.UpdateProfileName(strings.TrimSpace(ui.widgets.editProfile.profileNameEntry.Text))
-		if err != nil {
-			ui.showDialog(dialog.NewError(errors.New("error updating name: "+err.Error()), ui.window), nil)
-		} else {
-			ui.showMainContainer()
-			t, ok := ui.threads.get(ui.state.activeThread)
-			if ok && t.getEntry() != nil {
-				ui.window.Canvas().Focus(t.getEntry())
+		id := ui.onAction(func(res chat.ActionResult) {
+			if !res.OK {
+				ui.showDialog(dialog.NewError(errors.New("error updating name: "+res.Error), ui.window), nil)
+			} else {
+				ui.showMainContainer()
+				t, ok := ui.threads.get(ui.state.activeThread)
+				if ok && t.getEntry() != nil {
+					ui.window.Canvas().Focus(t.getEntry())
+				}
 			}
-		}
+		})
+		ui.bounce.UpdateProfileName(strings.TrimSpace(ui.widgets.editProfile.profileNameEntry.Text), id)
 	})
 	saveProfileButton.Importance = widget.HighImportance
 

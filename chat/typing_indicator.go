@@ -560,6 +560,12 @@ func (b *Bounce) typingIndicatorsEnabledForUser(userID ID) bool {
 }
 
 func (b *Bounce) TypingInDirectMessage(userID ID) {
+	b.enqueueAction(func() {
+		b.typingInDirectMessage(userID)
+	})
+}
+
+func (b *Bounce) typingInDirectMessage(userID ID) {
 	if !b.typingIndicatorsEnabledForUser(userID) {
 		return
 	}
@@ -605,6 +611,12 @@ func (b *Bounce) typingIndicatorsEnabledForGroup(groupID ID) bool {
 }
 
 func (b *Bounce) TypingInGroup(groupID ID) { // TODO: merge with typing in DM?
+	b.enqueueAction(func() {
+		b.typingInGroup(groupID)
+	})
+}
+
+func (b *Bounce) typingInGroup(groupID ID) {
 	if !b.typingIndicatorsEnabledForGroup(groupID) {
 		return
 	}

@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/ui/assets"
 	go_qr "github.com/piglig/go-qr"
 	"github.com/rymdport/go-qrcode"
@@ -37,29 +38,36 @@ type addSyncDevice struct {
 	videoStream     *canvas.Image
 }
 
+func (ui *ui) refreshSyncString() {
+	ui.widgets.addSyncDevice.entry.SetText("")
+	id := ui.onSyncString(func(newDeviceString string) {
+		ui.widgets.addSyncDevice.entry.SetText(newDeviceString)
+
+		qrData, err := qrcode.Encode(newDeviceString, qrcode.Medium, 256)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error QR encoding add device string")
+		} else {
+			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("error decoding QR data as image")
+			} else {
+				ui.widgets.addSyncDevice.qrCode.Image = qrImg
+				ui.widgets.addSyncDevice.qrCode.Refresh()
+			}
+		}
+	})
+	ui.bounce.RequestSyncString(id)
+}
+
 func (ui *ui) showDisplaySyncString() {
 	if fyne.CurrentDevice().IsMobile() {
 		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeDisplaySyncString})
 	}
-	newDeviceString := ui.bounce.GetNewSyncString()
-	ui.widgets.addSyncDevice.entry.SetText(newDeviceString)
-
-	qrData, err := qrcode.Encode(newDeviceString, qrcode.Medium, 256)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error QR encoding add device string")
-	} else {
-		qrImg, _, err := image.Decode(bytes.NewReader(qrData))
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error decoding QR data as image")
-		} else {
-			ui.widgets.addSyncDevice.qrCode.Image = qrImg
-			ui.widgets.addSyncDevice.qrCode.Refresh()
-		}
-	}
+	ui.refreshSyncString()
 
 	ui.widgets.addSyncDevice.encryptedEntry.Text = ""
 	ui.widgets.addSyncDevice.encryptedEntry.Refresh()
@@ -186,17 +194,17 @@ func (ui *ui) buildInputEncryptedSyncString() {
 				ui.widgets.addSyncDevice.currentStep.Refresh()
 				ui.widgets.addSyncDevice.currentStep.Show()
 			})
-			err := ui.bounce.RequestToManageEncryptedDevice(strings.TrimSpace(str))
-			fyne.Do(func() {
-				if err != nil {
+			id := ui.onAction(func(res chat.ActionResult) {
+				if !res.OK {
 					ui.resetEncryptedDeviceRequest()
-					ui.showDialog(dialog.NewError(errors.New("Error sending management request: "+err.Error()), ui.window), ui.scanForEncryptedDevice)
+					ui.showDialog(dialog.NewError(errors.New("Error sending management request: "+res.Error), ui.window), ui.scanForEncryptedDevice)
 				} else {
 					ui.widgets.addSyncDevice.currentStep.Text = "Waiting for response..."
 					ui.widgets.addSyncDevice.currentStep.Refresh()
 					ui.views.addSyncDevice.Refresh()
 				}
 			})
+			ui.bounce.RequestToManageEncryptedDevice(strings.TrimSpace(str), id)
 		}()
 	}
 

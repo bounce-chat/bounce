@@ -25,7 +25,7 @@ func TestDeletingAMessageDeletesAllFileData(t *testing.T) {
 
 	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09}
 	text := "this message contains an embedded file"
-	assert.NoError(t, b.SendGroupMessage(groupID, text, []OutgoingAttachment{{
+	assert.NoError(t, b.sendGroupMessage(groupID, text, []OutgoingAttachment{{
 		Name:   "filename",
 		Size:   int64(len(data)),
 		Reader: io.NopCloser(bytes.NewReader(data)),
@@ -80,7 +80,7 @@ func TestDeletingManyMessagesDeletesAllOfTheirFileData(t *testing.T) {
 			data := []byte(text + " " + name)
 			attachments = append(attachments, OutgoingAttachment{Name: name, Size: int64(len(data)), Reader: io.NopCloser(bytes.NewReader(data))})
 		}
-		assert.NoError(t, b.SendGroupMessage(groupID, text, attachments, NilID))
+		assert.NoError(t, b.sendGroupMessage(groupID, text, attachments, NilID))
 		var gm groupMessage
 		assert.NoError(t, b.database.Preload("FileAttachments").First(&gm, "text = ?", text).Error)
 		assert.Equal(t, 2, len(gm.FileAttachments))
@@ -120,7 +120,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 
 	// Remove Bob from the shared group so he is still a known, unblocked user on Me,
 	// but no longer a member of groupID and no longer sharing any group with Alice.
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	await(t, alice, "SetGroupState")
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -290,7 +290,7 @@ func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
 	img.Set(0, 0, color.RGBA{R: 255, A: 255})
 	var buf bytes.Buffer
 	assert.NoError(t, png.Encode(&buf, img))
-	assert.NoError(t, alice.SetGroupImage(groupID, buf.Bytes()))
+	assert.NoError(t, alice.setGroupImage(groupID, buf.Bytes()))
 
 	// Locate the icon file, offer, and SetImage update Alice created and wait for Me to process the update
 	var iconFile file
@@ -351,7 +351,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 
 	// Bob sends a private DM attachment to Me so Me holds its downloaded chunk on disk.
 	secretData := []byte("top secret me-bob DM attachment bytes " + NewID().String())
-	assert.NoError(t, bob.SendDirectMessage(me.currentUserID(), "private dm", []OutgoingAttachment{{
+	assert.NoError(t, bob.sendDirectMessage(me.currentUserID(), "private dm", []OutgoingAttachment{{
 		Name:   "secret.txt",
 		Size:   int64(len(secretData)),
 		Reader: io.NopCloser(bytes.NewReader(secretData)),
@@ -479,7 +479,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 
 	// Removed group member cannot pull a group attachment either directly or via a DM wrapper
 	groupData := []byte("confidential group attachment bytes " + NewID().String())
-	assert.NoError(t, me.SendGroupMessage(groupID, "group secret", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "group secret", []OutgoingAttachment{{
 		Name:   "group.txt",
 		Size:   int64(len(groupData)),
 		Reader: io.NopCloser(bytes.NewReader(groupData)),
@@ -491,7 +491,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	assert.NoError(t, me.database.First(&groupFile, "id = ?", groupFileID).Error)
 	groupHash := groupFile.HashList
 
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
 	assert.False(t, gs.isMember(bob.currentUserID()))
@@ -556,7 +556,7 @@ func TestMultiChunkAndRepeatedContentFileTransfer(t *testing.T) {
 	assert.NoError(t, err)
 
 	sendAndVerify := func(text string) ID {
-		assert.NoError(t, me.SendDirectMessage(alice.currentUserID(), text, []OutgoingAttachment{{
+		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), text, []OutgoingAttachment{{
 			Name:   "multi.bin",
 			Size:   int64(len(payload)),
 			Reader: io.NopCloser(bytes.NewReader(payload)),
@@ -664,6 +664,7 @@ func TestDownloadingToAnotherPlaceRemovesWhatTheFirstDownloadLeft(t *testing.T) 
 	// The record can only follow one download, and the chunks of the first cannot be carried over to the second
 	second := downloads + "/second.bin"
 	me.DownloadFileToDisk(f.ID, second)
+	drainActions(t, me)
 	var moved file
 	assert.NoError(t, me.database.First(&moved, "id = ?", f.ID).Error)
 	assert.Equal(t, second, moved.Path)
@@ -674,6 +675,7 @@ func TestDownloadingToAnotherPlaceRemovesWhatTheFirstDownloadLeft(t *testing.T) 
 
 	// Cancelling leaves nothing at the second place either
 	me.CancelDownload(f.ID)
+	drainActions(t, me)
 	_, err = os.Stat(second + downloadExtension)
 	assert.True(t, os.IsNotExist(err))
 	_, err = os.Stat(second)
@@ -795,6 +797,7 @@ func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
 	// destination, the partial file and the finished file are one and the same, and a cancel must tell them apart.
 	_, sent := sendFile(t, me, groupID, "sent", OutgoingAttachment{Name: "large.bin", Size: int64(len(data)), Source: source})
 	me.CancelDownload(sent.ID)
+	drainActions(t, me)
 	kept, err := os.ReadFile(source)
 	assert.NoError(t, err)
 	assert.True(t, bytes.Equal(data, kept), "the file the user attached is never removed")
@@ -806,6 +809,7 @@ func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
 	assert.NoError(t, os.WriteFile(saved, data, 0600))
 	assert.NoError(t, me.database.Model(&file{}).Where("id = ?", received.ID).Updates(map[string]interface{}{"path": saved, "wanted": true, "downloaded": true}).Error)
 	me.CancelDownload(received.ID)
+	drainActions(t, me)
 	kept, err = os.ReadFile(saved)
 	assert.NoError(t, err)
 	assert.True(t, bytes.Equal(data, kept), "a finished download is never removed")
@@ -816,6 +820,7 @@ func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
 	assert.NoError(t, os.WriteFile(underWay, data[:fileChunkSize], 0600))
 	assert.NoError(t, me.database.Model(&file{}).Where("id = ?", received.ID).Updates(map[string]interface{}{"path": underWay, "wanted": true, "downloaded": false}).Error)
 	me.CancelDownload(received.ID)
+	drainActions(t, me)
 	_, err = os.Stat(underWay)
 	assert.True(t, os.IsNotExist(err))
 	assert.Equal(t, []string{underWay}, files.removed)

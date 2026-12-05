@@ -53,7 +53,7 @@ import (
 
 // BindingVersion is checked by the Kotlin layer at startup so an .aar that is
 // out of step with the app fails loudly instead of as a NoSuchMethodError.
-const BindingVersion = 9
+const BindingVersion = 10
 
 // DefaultBackgroundSyncTimeoutMs is chat.DefaultBackgroundSyncTimeout in
 // milliseconds, re-exported so the Android polling job shares the engine's

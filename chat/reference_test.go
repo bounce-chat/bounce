@@ -145,7 +145,7 @@ func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
 
 	// A real group attachment, with the chunk offer the engine creates for it
 	data := []byte("group attachment payload")
-	assert.NoError(t, me.SendGroupMessage(groupID, "group attachment", []OutgoingAttachment{{
+	assert.NoError(t, me.sendGroupMessage(groupID, "group attachment", []OutgoingAttachment{{
 		Name:   "f.bin",
 		Size:   int64(len(data)),
 		Reader: io.NopCloser(bytes.NewReader(data)),

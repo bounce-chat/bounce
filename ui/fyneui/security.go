@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
-	log "github.com/sirupsen/logrus"
 )
 
 // How the install is protected on this device, and the user's side of it: the password, the recovery code, and the
@@ -24,20 +23,20 @@ const securityDialogWidth = float32(420)
 const recoveryCodeExplanation = "A recovery code opens Bounce if you forget your password, or if this device's keystore loses the key to Bounce's data.  It is shown once, to be written down and kept somewhere safe."
 
 // securityErrorText is what the user is told when a change to how the install is protected was refused
-func securityErrorText(err error) string {
-	switch {
-	case errors.Is(err, chat.ErrWrongPassword):
+func securityErrorText(res chat.ActionResult) string {
+	switch res.ErrorCode {
+	case chat.ErrorWrongPassword:
 		return "That password is not right."
-	case errors.Is(err, chat.ErrPasswordRequired):
+	case chat.ErrorPasswordRequired:
 		return "Enter your password."
-	case errors.Is(err, chat.ErrKeystoreUnavailable):
+	case chat.ErrorKeystoreUnavailable:
 		return "This device's keystore could not be reached.  Unlock it and try again."
-	case errors.Is(err, chat.ErrKeystoreSecretMissing):
+	case chat.ErrorKeystoreSecretMissing:
 		return "This device's keystore no longer holds the key to Bounce's data."
-	case errors.Is(err, chat.ErrRollUnfinished):
+	case chat.ErrorRollUnfinished:
 		return "Bounce has to be restarted before a password can be set again."
 	}
-	return err.Error()
+	return res.Error
 }
 
 // buildSecurity makes the security section of the settings and the recovery code banner of the main view.  Both
@@ -63,15 +62,12 @@ func (ui *ui) buildSecurity() {
 	ui.containers.recoveryBanner.Hide()
 }
 
-// refreshSecurity brings the security section and the banner in line with how the install is protected now
+// refreshSecurity brings the security section and the banner in line with the latest known security status.
 func (ui *ui) refreshSecurity() {
-	status, err := ui.bounce.SecurityStatus()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error reading how the install is protected")
-		return
-	}
+	ui.applySecurityStatus(ui.state.security)
+}
+
+func (ui *ui) applySecurityStatus(status chat.SecurityStatus) {
 	ui.state.security = status
 	protected := status.KeystoreUsed || status.PasswordSet
 
@@ -159,20 +155,17 @@ func (ui *ui) showSetPassword() {
 		password := passwordEntry.Text
 		message.Hide()
 		saveButton.Disable()
-		go func() {
-			err := ui.bounce.SetPassword(current, password)
-			fyne.Do(func() {
-				if err != nil {
-					message.SetText(securityErrorText(err))
-					message.Show()
-					saveButton.Enable()
-					return
-				}
-				setPasswordDialog.Hide()
-				ui.refreshSecurity()
-				ui.showPasswordSet(before, password)
-			})
-		}()
+		id := ui.onAction(func(res chat.ActionResult) {
+			if !res.OK {
+				message.SetText(securityErrorText(res))
+				message.Show()
+				saveButton.Enable()
+				return
+			}
+			setPasswordDialog.Hide()
+			ui.showPasswordSet(before, password)
+		})
+		ui.bounce.SetPassword(current, password, id)
 	})
 	saveButton.Importance = widget.HighImportance
 	cancelButton := widget.NewButton("Cancel", func() {
@@ -227,17 +220,17 @@ func (ui *ui) showPasswordSet(before chat.SecurityStatus, password string) {
 				if !create {
 					return
 				}
-				go func() {
-					code, err := ui.bounce.CreateRecoveryCode(password)
-					fyne.Do(func() {
-						if err != nil {
-							ui.showDialog(dialog.NewError(errors.New("Error creating a recovery code: "+securityErrorText(err)), ui.window), nil)
-							return
-						}
-						ui.refreshSecurity()
+				id := ui.onRecoveryCode(
+					func(code string) {
 						ui.showRecoveryCode(code)
-					})
-				}()
+					},
+					func(res chat.ActionResult) {
+						if !res.OK {
+							ui.showDialog(dialog.NewError(errors.New("Error creating a recovery code: "+securityErrorText(res)), ui.window), nil)
+						}
+					},
+				)
+				ui.bounce.CreateRecoveryCode(password, id)
 			},
 			ui.window,
 		),
@@ -261,19 +254,16 @@ func (ui *ui) showRemovePassword() {
 		current := currentEntry.Text
 		message.Hide()
 		removeButton.Disable()
-		go func() {
-			err := ui.bounce.SetPassword(current, "")
-			fyne.Do(func() {
-				if err != nil {
-					message.SetText(securityErrorText(err))
-					message.Show()
-					removeButton.Enable()
-					return
-				}
-				removePasswordDialog.Hide()
-				ui.refreshSecurity()
-			})
-		}()
+		id := ui.onAction(func(res chat.ActionResult) {
+			if !res.OK {
+				message.SetText(securityErrorText(res))
+				message.Show()
+				removeButton.Enable()
+				return
+			}
+			removePasswordDialog.Hide()
+		})
+		ui.bounce.SetPassword(current, "", id)
 	})
 	removeButton.Importance = widget.DangerImportance
 	cancelButton := widget.NewButton("Cancel", func() {
@@ -313,20 +303,20 @@ func (ui *ui) showCreateRecoveryCode() {
 		password := passwordEntry.Text
 		message.Hide()
 		createButton.Disable()
-		go func() {
-			code, err := ui.bounce.CreateRecoveryCode(password)
-			fyne.Do(func() {
-				if err != nil {
-					message.SetText(securityErrorText(err))
+		id := ui.onRecoveryCode(
+			func(code string) {
+				createDialog.Hide()
+				ui.showRecoveryCode(code)
+			},
+			func(res chat.ActionResult) {
+				if !res.OK {
+					message.SetText(securityErrorText(res))
 					message.Show()
 					createButton.Enable()
-					return
 				}
-				createDialog.Hide()
-				ui.refreshSecurity()
-				ui.showRecoveryCode(code)
-			})
-		}()
+			},
+		)
+		ui.bounce.CreateRecoveryCode(password, id)
 	})
 	createButton.Importance = widget.HighImportance
 	cancelButton := widget.NewButton("Cancel", func() {

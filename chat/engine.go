@@ -3,90 +3,88 @@ package chat
 import "context"
 
 type Engine interface {
-	AcceptInvite(groupID ID) error
-	AliasUser(userID ID, alias string) error
-	BlockGroup(groupID ID) error
-	BlockUser(userID ID) error
+	AcceptInvite(groupID ID, actionID ID)
+	AliasUser(userID ID, alias string, actionID ID)
+	BlockGroup(groupID ID, actionID ID)
+	BlockUser(userID ID, actionID ID)
 	CancelDownload(fileID ID)
 	CancelSyncRequest() bool
-	ClearDMChatHistory(userID ID) error
-	ClearGroupChatHistory(groupID ID) error
-	CreateGroup(ng NewGroup) error
-	CreateRecoveryCode(password string) (string, error)
+	ClearDMChatHistory(userID ID, actionID ID)
+	ClearGroupChatHistory(groupID ID, actionID ID)
+	CreateGroup(ng NewGroup, actionID ID)
+	CreateRecoveryCode(password string, actionID ID)
 	CurrentDeviceActive()
 	CurrentUserID() ID
-	DeleteGroup(groupID ID) error
-	DemoteGroupAdmin(groupID ID, userID ID) error
+	DeleteGroup(groupID ID, actionID ID)
+	DemoteGroupAdmin(groupID ID, userID ID, actionID ID)
 	DownloadFileToDisk(fileID ID, destination string)
 	Events() <-chan Event
 	FileDownloaded(fileID ID) bool
 	FileEmbedded(fileID ID) bool
 	FileWanted(fileID ID) bool
-	GetDMHistory(userID ID) InitialState
 	GetFileData(fileID ID) ([]byte, error)
 	GetFilePath(fileID ID) (string, error)
-	GetNewAddUserString() string
-	GetNewSyncString() string
 	GroupConnectionDesired(id ID)
-	InviteUserToGroup(groupID ID, userID ID) error
+	InviteUserToGroup(groupID ID, userID ID, actionID ID)
 	MarkAllDirectMessagesAsRead(userID ID)
 	MarkAllGroupMessagesAsRead(groupID ID)
 	MarkAsRead(id ID, frameType string)
 	NetworkOnline() bool
 	OpenFile(fileID ID) (FileReader, error)
-	PromoteGroupAdmin(groupID ID, userID ID) error
-	RejectInvite(groupID ID) error
-	RemoveUserFromGroup(groupID ID, userID ID) error
-	RenameDevice(deviceID ID, name string) error
-	RenameGroup(groupID ID, newName string) error
-	RequestToAddUser(offer string) error
-	RequestToManageEncryptedDevice(data string) error
-	RequestToSync(data string) error
-	RestrictGroupEdits(groupID ID) error
-	RestrictPosting(groupID ID) error
-	RestrictUserManagement(groupID ID) error
-	RevokeDevice(deviceID ID) error
-	RevokeInvite(groupID ID, userID ID) error
-	SecurityStatus() (SecurityStatus, error)
-	SendDirectMessage(thread ID, text string, attachments []OutgoingAttachment, clientRef ID) error
-	SendGroupMessage(thread ID, text string, attachments []OutgoingAttachment, clientRef ID) error
+	PromoteGroupAdmin(groupID ID, userID ID, actionID ID)
+	RejectInvite(groupID ID, actionID ID)
+	RemoveUserFromGroup(groupID ID, userID ID, actionID ID)
+	RenameDevice(deviceID ID, name string, actionID ID)
+	RenameGroup(groupID ID, newName string, actionID ID)
+	RequestAddUserString(actionID ID)
+	RequestSyncString(actionID ID)
+	RequestToAddUser(offer string, actionID ID)
+	RequestToManageEncryptedDevice(data string, actionID ID)
+	RequestToSync(data string, actionID ID)
+	RestrictGroupEdits(groupID ID, actionID ID)
+	RestrictPosting(groupID ID, actionID ID)
+	RestrictUserManagement(groupID ID, actionID ID)
+	RevokeDevice(deviceID ID, actionID ID)
+	RevokeInvite(groupID ID, userID ID, actionID ID)
+	SendDirectMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID)
+	SendGroupMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID)
 	SetActiveThread(id ID)
 	SetAutoJoinGroups(value int)
 	SetDMLastOpened(userID ID, timestamp int64)
-	SetDMMutedUntil(userID ID, mutedUntil int64) error
-	SetDMReadReceiptSettings(userID ID, override bool, enabled bool) error
-	SetDMRetention(userID ID, retention int64) error
-	SetDMTypingIndicatorSettings(userID ID, override bool, enabled bool) error
+	SetDMMutedUntil(userID ID, mutedUntil int64, actionID ID)
+	SetDMReadReceiptSettings(userID ID, override bool, enabled bool, actionID ID)
+	SetDMRetention(userID ID, retention int64, actionID ID)
+	SetDMTypingIndicatorSettings(userID ID, override bool, enabled bool, actionID ID)
 	SetForeground(bool)
-	SetGroupImage(groupID ID, image []byte) error
+	SetGroupImage(groupID ID, image []byte, actionID ID)
 	SetGroupLastOpened(groupID ID, timestamp int64)
-	SetGroupMutedUntil(groupID ID, mutedUntil int64) error
-	SetGroupReadReceiptSettings(groupID ID, override bool, enabled bool) error
-	SetGroupRetention(groupID ID, retention int64) error
-	SetGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool) error
+	SetGroupMutedUntil(groupID ID, mutedUntil int64, actionID ID)
+	SetGroupReadReceiptSettings(groupID ID, override bool, enabled bool, actionID ID)
+	SetGroupRetention(groupID ID, retention int64, actionID ID)
+	SetGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool, actionID ID)
 	SetNewDMRetention(value int64)
 	SetNewGroupRestrictGroupEdits(value bool)
 	SetNewGroupRestrictPosting(value bool)
 	SetNewGroupRestrictUserManagement(value bool)
 	SetNewGroupRetention(value int64)
 	SetNotificationIcon(thread string, icon []byte)
-	SetOpenDM(userID ID, open bool) error
-	SetPassword(currentPassword string, newPassword string) error
-	SetProfile(profileName string, image []byte, deviceName string) error
+	SetOpenDM(userID ID, open bool, actionID ID)
+	SetPassword(currentPassword string, newPassword string, actionID ID)
+	SetProfile(profileName string, image []byte, deviceName string, actionID ID)
 	SetReadReceiptsByDefault(value bool)
 	SetScrolledDown(id ID, value bool)
 	SetTypingIndicatorsByDefault(value bool)
-	SetUserNotes(userID ID, notes string) error
+	SetUserNotes(userID ID, notes string, actionID ID)
 	Shutdown()
 	TypingInDirectMessage(userID ID)
 	TypingInGroup(groupID ID)
-	UnblockUser(userID ID) error
-	UnrestrictGroupEdits(groupID ID) error
-	UnrestrictPosting(groupID ID) error
-	UnrestrictUserManagement(groupID ID) error
+	UnblockUser(userID ID, actionID ID)
+	UnrestrictGroupEdits(groupID ID, actionID ID)
+	UnrestrictPosting(groupID ID, actionID ID)
+	UnrestrictUserManagement(groupID ID, actionID ID)
 	UpdateDraft(threadID ID, text string)
-	UpdateProfileImage(newImage []byte) error
-	UpdateProfileName(newName string) error
+	UpdateProfileImage(newImage []byte, actionID ID)
+	UpdateProfileName(newName string, actionID ID)
 	UserConnectionDesired(id ID)
 	VersionString() string
 	WaitForSync(ctx context.Context) bool

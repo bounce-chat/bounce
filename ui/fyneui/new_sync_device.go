@@ -303,22 +303,20 @@ func (ui *ui) buildNewSyncDevice() {
 				ui.widgets.newSyncDevice.infiniteProgressBar.Show()
 			})
 
-			err := ui.bounce.RequestToSync(strings.TrimSpace(str))
-			if errors.Is(err, chat.ErrSyncRequestCancelled) {
-				// The user backed out while the request was dialling, which is not an error to show them
-				return
-			}
-			if err == nil {
-				fyne.Do(func() {
+			id := ui.onAction(func(res chat.ActionResult) {
+				if res.ErrorCode == chat.ErrorSyncRequestCancelled {
+					// The user backed out while the request was dialling, which is not an error to show them
+					return
+				}
+				if res.OK {
 					ui.widgets.newSyncDevice.currentStep.Text = "Waiting for sync response..."
 					ui.widgets.newSyncDevice.currentStep.Refresh()
-				})
-			} else {
-				fyne.Do(func() {
+				} else {
 					ui.resetNewSyncDeviceRequest()
-					ui.showDialog(dialog.NewError(errors.New("Error sending sync request: "+err.Error()), ui.window), ui.scanForNewSyncDevice)
-				})
-			}
+					ui.showDialog(dialog.NewError(errors.New("Error sending sync request: "+res.Error), ui.window), ui.scanForNewSyncDevice)
+				}
+			})
+			ui.bounce.RequestToSync(strings.TrimSpace(str), id)
 		}()
 	}
 
@@ -411,12 +409,8 @@ func (ui *ui) InitialSyncComplete() {
 		if ui.devices.local == nil {
 			log.Error("local device is nil after initial sync")
 		} else {
-			err := ui.bounce.RenameDevice(ui.devices.local.ID, strings.TrimSpace(newDeviceName))
-			if err != nil {
-				fyne.DoAndWait(func() {
-					ui.showDialog(dialog.NewError(errors.New("Error setting new device name: "+err.Error()), ui.window), nil)
-				})
-			}
+			id := ui.onActionError("Error setting new device name: ", nil)
+			ui.bounce.RenameDevice(ui.devices.local.ID, strings.TrimSpace(newDeviceName), id)
 		}
 	}
 }

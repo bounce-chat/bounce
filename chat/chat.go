@@ -67,6 +67,10 @@ type Bounce struct {
 	// blocking engine goroutines.  Nil on headless encrypted devices.
 	events *eventQueue
 
+	// actions executes UI-initiated mutations asynchronously without blocking UI callers.
+	// Nil on headless encrypted devices.
+	actions *actionQueue
+
 	// handlersMutex guards registration with runningHandlers so that an Add can never
 	// overlap the Wait in Shutdown. See startHandler.
 	handlersMutex   sync.Mutex
@@ -227,6 +231,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 		},
 		done:         make(chan struct{}),
 		events:       newEventQueue(),
+		actions:      newActionQueue(),
 		handlerSlots: make(chan struct{}, maximumRunningHandlersGlobal),
 	}
 	b.ensureOnlyOneInstance()
@@ -235,6 +240,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	databaseFile := b.platform.ConfigDirectory + "/bounce.db"
 	kf, keys, err := unlock(platform, databaseFile, password)
 	if err != nil {
+		b.actions.closeFIFO(2 * time.Second)
 		b.events.close()
 		b.releaseInstance()
 		runningEngines.Add(-1)
@@ -303,6 +309,44 @@ func (b *Bounce) emit(events ...Event) {
 	b.events.emit(events...)
 }
 
+func (b *Bounce) enqueueAction(fn func()) bool {
+	if b.actions == nil {
+		return false
+	}
+	return b.actions.enqueue(fn)
+}
+
+func (b *Bounce) enqueueTrackedAction(actionID ID, fn func() error) {
+	b.enqueueAction(func() {
+		b.emitActionResult(actionID, fn())
+	})
+}
+
+func (b *Bounce) spawnTrackedAction(actionID ID, fn func() error) {
+	if b.actions == nil {
+		return
+	}
+	b.actions.spawn(func() {
+		b.emitActionResult(actionID, fn())
+	})
+}
+
+func (b *Bounce) emitActionResult(actionID ID, err error) {
+	if err == nil {
+		b.emit(ActionResult{
+			ActionID: actionID,
+			OK:       true,
+		})
+		return
+	}
+	b.emit(ActionResult{
+		ActionID:  actionID,
+		OK:        false,
+		ErrorCode: errorCodeFor(err),
+		Error:     err.Error(),
+	})
+}
+
 // Gracefully stop all Bounce.  Used when a fatal error is encountered or the user interface is closed
 func (b *Bounce) Shutdown() {
 	lastEngine := false
@@ -315,6 +359,11 @@ func (b *Bounce) Shutdown() {
 	// Tell every engine-lifetime loop to return. They are joined further down, once
 	// the connections they may be using have been closed.
 	b.stopBackgroundTasks()
+
+	// Stop accepting new UI actions and finish draining the local FIFO before flushing drafts or closing resources.
+	if b.actions != nil {
+		b.actions.closeFIFO(2 * time.Second)
+	}
 
 	// Save all drafts to the database
 	draftMutex.Lock()
@@ -422,6 +471,11 @@ func (b *Bounce) Shutdown() {
 	case <-networkShutdown:
 	case <-time.After(2 * time.Second):
 		log.Warn("network shutdown took longer than 2 seconds, giving up")
+	}
+
+	// Wait for any spawned actions (such as pairing dials unblocked by network shutdown) before closing events/DB.
+	if b.actions != nil {
+		b.actions.waitSpawned(2 * time.Second)
 	}
 
 	// Close the event stream once all handlers, background tasks, and network callbacks have stopped.

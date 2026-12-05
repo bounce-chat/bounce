@@ -1,9 +1,7 @@
 package goengine
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/platform"
@@ -13,22 +11,26 @@ import (
 // At-rest protection: the keystore, the password and the recovery code
 // ---------------------------------------------------------------------------
 
-// The errors a user interface has to act on. gobind carries nothing of a Go
-// error across but its text, so each of these crosses to Kotlin as an exception
-// whose whole message is the code, and Kotlin compares messages against these
-// constants. Any other error crosses with its own text.
+// The errors a user interface has to act on. For pre-engine calls (Start and
+// Recover), gobind carries only an error's text, so each crosses to Kotlin as
+// an exception whose whole message is the code. For running-engine async
+// actions, ActionResult.ErrorCode carries the exact same string values so
+// Kotlin compares against one set of constants everywhere.
 const (
-	ErrorPasswordRequired      = "password_required"
-	ErrorWrongPassword         = "wrong_password"
-	ErrorKeystoreSecretMissing = "keystore_secret_missing"
-	ErrorKeystoreUnavailable   = "keystore_unavailable"
-	ErrorKeyFileMissing        = "key_file_missing"
-	ErrorKeyFileDamaged        = "key_file_damaged"
-	ErrorWrongRecoveryCode     = "wrong_recovery_code"
-	ErrorMistypedRecoveryCode  = "mistyped_recovery_code"
-	ErrorNoRecoveryCode        = "no_recovery_code"
-	ErrorInstallUnwrapped      = "install_unwrapped"
-	ErrorRollUnfinished        = "roll_unfinished"
+	ErrorPasswordRequired      = string(chat.ErrorPasswordRequired)
+	ErrorWrongPassword         = string(chat.ErrorWrongPassword)
+	ErrorKeystoreSecretMissing = string(chat.ErrorKeystoreSecretMissing)
+	ErrorKeystoreUnavailable   = string(chat.ErrorKeystoreUnavailable)
+	ErrorKeyFileMissing        = "KeyFileMissing"
+	ErrorKeyFileDamaged        = "KeyFileDamaged"
+	ErrorWrongRecoveryCode     = "WrongRecoveryCode"
+	ErrorMistypedRecoveryCode  = "MistypedRecoveryCode"
+	ErrorNoRecoveryCode        = "NoRecoveryCode"
+	ErrorInstallUnwrapped      = string(chat.ErrorInstallUnwrapped)
+	ErrorRollUnfinished        = string(chat.ErrorRollUnfinished)
+	ErrorSyncRequestCancelled  = string(chat.ErrorSyncRequestCancelled)
+	ErrorFileTooBig            = string(chat.ErrorFileTooBig)
+	ErrorFileEmpty             = string(chat.ErrorFileEmpty)
 )
 
 var errorCodes = []struct {
@@ -129,48 +131,36 @@ func Reset(configDir string) error {
 	return chat.Reset(installPlatform(configDir, nil))
 }
 
-// SecurityStatus returns how the install is protected, as the JSON of
-// chat.SecurityStatus.
-func (a *Engine) SecurityStatus() (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	status, err := e.SecurityStatus()
-	if err != nil {
-		return "", err
-	}
-	b, err := json.Marshal(&status)
-	if err != nil {
-		return "", fmt.Errorf("marshalling security status: %w", err)
-	}
-	return string(b), nil
-}
-
-// SetPassword sets, changes or removes the password Start asks for.
-// currentPassword is empty when none is set, and an empty newPassword removes
-// it.
-//
-// BLOCKING: stretches both passwords, which takes about a second each.
-func (a *Engine) SetPassword(currentPassword string, newPassword string) error {
+// SetPassword sets, changes or removes the password Start asks for
+// asynchronously. currentPassword is empty when none is set, and an empty
+// newPassword removes it. The result arrives as an ActionResult (and on
+// success a SetSecurityStatus event) carrying actionID.
+func (a *Engine) SetPassword(currentPassword string, newPassword string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return coded(e.SetPassword(currentPassword, newPassword))
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetPassword(currentPassword, newPassword, aid)
+	return nil
 }
 
-// CreateRecoveryCode makes a new recovery code, which replaces the one before
-// it, and returns it to be shown once. password is the install's password when
-// it has one.
-func (a *Engine) CreateRecoveryCode(password string) (string, error) {
+// CreateRecoveryCode asynchronously creates a new recovery code, which replaces
+// the one before it. On success the engine emits SetSecurityStatus,
+// RecoveryCodeCreated (carrying actionID and the one-time code), and
+// ActionResult{OK: true}; on failure it emits ActionResult with ErrorCode.
+func (a *Engine) CreateRecoveryCode(password string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
-		return "", err
+		return err
 	}
-	code, err := e.CreateRecoveryCode(password)
+	aid, err := parseActionID(actionID)
 	if err != nil {
-		return "", coded(err)
+		return err
 	}
-	return code, nil
+	e.CreateRecoveryCode(password, aid)
+	return nil
 }

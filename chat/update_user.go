@@ -890,7 +890,14 @@ func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
 	}
 }
 
-func (b *Bounce) UpdateProfileImage(newImage []byte) error {
+func (b *Bounce) UpdateProfileImage(newImage []byte, actionID ID) {
+	cloned := cloneBytes(newImage)
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.updateProfileImage(cloned)
+	})
+}
+
+func (b *Bounce) updateProfileImage(newImage []byte) error {
 	currentUser, ok := b.currentUser()
 	if !ok {
 		return errUserNotFound
@@ -914,7 +921,13 @@ func (b *Bounce) UpdateProfileImage(newImage []byte) error {
 	})
 }
 
-func (b *Bounce) UpdateProfileName(newName string) error {
+func (b *Bounce) UpdateProfileName(newName string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.updateProfileName(newName)
+	})
+}
+
+func (b *Bounce) updateProfileName(newName string) error {
 	currentUser, ok := b.currentUser()
 	if !ok {
 		return errUserNotFound

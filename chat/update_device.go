@@ -583,7 +583,13 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 	}
 }
 
-func (b *Bounce) RenameDevice(deviceID ID, name string) error {
+func (b *Bounce) RenameDevice(deviceID ID, name string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.renameDevice(deviceID, name)
+	})
+}
+
+func (b *Bounce) renameDevice(deviceID ID, name string) error {
 	var esd encryptedSyncDevice
 	err := b.database.First(&esd, "id = ?", deviceID).Error
 	if err == nil {
@@ -626,7 +632,13 @@ func (b *Bounce) goOfflineAfterRevocation() {
 	b.network.Shutdown()
 }
 
-func (b *Bounce) RevokeDevice(deviceID ID) error {
+func (b *Bounce) RevokeDevice(deviceID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.revokeDevice(deviceID)
+	})
+}
+
+func (b *Bounce) revokeDevice(deviceID ID) error {
 	var esd encryptedSyncDevice
 	err := b.database.First(&esd, "id = ?", deviceID).Error
 	if err == nil {

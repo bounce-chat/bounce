@@ -172,18 +172,16 @@ func measureImage(r io.Reader) (width, height int, hash string, ok bool) {
 	return width, height, hash, true
 }
 
-// SendDirectMessage sends a DM.
+// SendDirectMessage enqueues a DM to be sent asynchronously.
 //
 // The message ID is assigned by the engine - chat.Bounce.SendDirectMessage
 // calls log.Fatal if the caller sets one - so this takes the thread and text
 // rather than a whole serialized message.
 //
-// clientRef is an ID of the caller's choosing, or "", echoed back as ClientRef
-// on the DisplaySentDirectMessage event for this message so the caller can
-// match the report to the send that produced it.
-//
-// BLOCKING: database write plus attachment spooling.
-func (a *Engine) SendDirectMessage(threadID string, text string, attachmentsJSON string, clientRef string) error {
+// actionID is an ID of the caller's choosing, or "", echoed back as ActionID
+// on both DisplaySentDirectMessage and ActionResult so the caller can match
+// the outcome to the send that produced it.
+func (a *Engine) SendDirectMessage(threadID string, text string, attachmentsJSON string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -192,7 +190,7 @@ func (a *Engine) SendDirectMessage(threadID string, text string, attachmentsJSON
 	if err != nil {
 		return err
 	}
-	ref, err := parseClientRef(clientRef)
+	aid, err := parseActionID(actionID)
 	if err != nil {
 		return err
 	}
@@ -201,11 +199,12 @@ func (a *Engine) SendDirectMessage(threadID string, text string, attachmentsJSON
 		return err
 	}
 
-	return e.SendDirectMessage(tid, text, attachments, ref)
+	e.SendDirectMessage(tid, text, attachments, aid)
+	return nil
 }
 
-// SendGroupMessage sends a group message. See SendDirectMessage.
-func (a *Engine) SendGroupMessage(threadID string, text string, attachmentsJSON string, clientRef string) error {
+// SendGroupMessage enqueues a group message to be sent asynchronously. See SendDirectMessage.
+func (a *Engine) SendGroupMessage(threadID string, text string, attachmentsJSON string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -214,7 +213,7 @@ func (a *Engine) SendGroupMessage(threadID string, text string, attachmentsJSON 
 	if err != nil {
 		return err
 	}
-	ref, err := parseClientRef(clientRef)
+	aid, err := parseActionID(actionID)
 	if err != nil {
 		return err
 	}
@@ -223,13 +222,14 @@ func (a *Engine) SendGroupMessage(threadID string, text string, attachmentsJSON 
 		return err
 	}
 
-	return e.SendGroupMessage(tid, text, attachments, ref)
+	e.SendGroupMessage(tid, text, attachments, aid)
+	return nil
 }
 
-// parseClientRef reads an optional client reference: "" means none.
-func parseClientRef(s string) (chat.ID, error) {
+// parseActionID reads an optional caller-supplied action ID: "" means chat.NilID.
+func parseActionID(s string) (chat.ID, error) {
 	if s == "" {
 		return chat.NilID, nil
 	}
-	return parseID("clientRef", s)
+	return parseID("actionID", s)
 }

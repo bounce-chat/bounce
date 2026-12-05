@@ -125,7 +125,7 @@ func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
 	// Alice goes offline and I write her ten messages, more than one offer names
 	sever(t, me, alice)
 	for i := 0; i < 10; i++ {
-		me.SendDirectMessage(alice.currentUserID(), fmt.Sprintf("part of a long story %02d", i), nil, NilID)
+		me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("part of a long story %02d", i), nil, NilID)
 	}
 	offer := me.getReferenceOfferFor(alice.network.Address())
 	assert.Equal(t, 4, len(offer.References))
@@ -343,7 +343,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	// Pair sync device me2 onto Me, then sever Me <-> me2 so me2 does not learn about Alice from Me
 	me2 := newBounce()
 	t.Cleanup(me2.Shutdown)
-	assert.NoError(t, me2.RequestToSync(me.GetNewSyncString()))
+	assert.NoError(t, me2.requestToSync(me.newSyncString()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := me.getDeviceFromAddress(me2.network.Address()); found && waitingForInitialSyncFrom() == "" {
@@ -369,7 +369,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 		hostsMutex.Unlock()
 	})
 
-	assert.NoError(t, alice.RequestToAddUser(me.GetNewAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(me.newAddUserString()))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := alice.getDeviceFromAddress(me2Addr); found {
@@ -384,7 +384,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	assert.False(t, me2KnowsAliceBefore, "me2 should not know Alice yet")
 
 	for i := 0; i < 6; i++ {
-		assert.NoError(t, alice.SendDirectMessage(me.currentUserID(), fmt.Sprintf("handoff dm %02d", i), nil, NilID))
+		assert.NoError(t, alice.sendDirectMessage(me.currentUserID(), fmt.Sprintf("handoff dm %02d", i), nil, NilID))
 	}
 
 	// Bring me2 back online (still severed from Me) and connect Alice -> me2: Alice's first referenceOffer

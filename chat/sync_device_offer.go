@@ -30,7 +30,16 @@ func (sdo *syncDeviceOffer) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-func (b *Bounce) GetNewSyncString() string {
+func (b *Bounce) RequestSyncString(actionID ID) {
+	b.enqueueAction(func() {
+		b.emit(SyncString{
+			ActionID: actionID,
+			Value:    b.newSyncString(),
+		})
+	})
+}
+
+func (b *Bounce) newSyncString() string {
 	// Generate a secret
 	secretBytes := make([]byte, 16)
 	if _, err := rand.Read(secretBytes); err != nil {

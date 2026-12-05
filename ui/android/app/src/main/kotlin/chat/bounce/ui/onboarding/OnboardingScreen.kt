@@ -488,8 +488,8 @@ private fun LinkDeviceFlow(
                     }
                     runCatching { engine.requestToSync(code) }.onFailure {
                         // A request given up while it was dialling comes back
-                        // as a failure, and is not one the user is waiting on.
-                        if (mine != attempt) return@onFailure
+                        // as ErrorSyncRequestCancelled, and is not one the user is waiting on.
+                        if (mine != attempt || it.message == chat.bounce.goengine.Goengine.ErrorSyncRequestCancelled) return@onFailure
                         Log.w(TAG, "requestToSync failed", it)
                         requestError = it.message
                         requestFailed = true

@@ -1,9 +1,136 @@
 package fyneui
 
 import (
+	"errors"
+	"sync"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
 	"github.com/bounce-chat/bounce/chat"
 	log "github.com/sirupsen/logrus"
 )
+
+type pendingActions struct {
+	mu            sync.Mutex
+	actions       map[chat.ID]func(chat.ActionResult)
+	recoveryCodes map[chat.ID]func(string)
+	addUserStrs   map[chat.ID]func(string)
+	syncStrs      map[chat.ID]func(string)
+}
+
+func newPendingActions() *pendingActions {
+	return &pendingActions{
+		actions:       make(map[chat.ID]func(chat.ActionResult)),
+		recoveryCodes: make(map[chat.ID]func(string)),
+		addUserStrs:   make(map[chat.ID]func(string)),
+		syncStrs:      make(map[chat.ID]func(string)),
+	}
+}
+
+// onAction allocates a new action ID and registers cb to be invoked on the Fyne
+// main thread when the engine emits ActionResult for that ID.
+func (ui *ui) onAction(cb func(chat.ActionResult)) chat.ID {
+	id := chat.NewID()
+	ui.onActionID(id, cb)
+	return id
+}
+
+// onActionID registers cb for an existing caller-chosen action ID (such as a pending send handle).
+func (ui *ui) onActionID(id chat.ID, cb func(chat.ActionResult)) {
+	if cb == nil {
+		return
+	}
+	ui.pendingActions.mu.Lock()
+	ui.pendingActions.actions[id] = cb
+	ui.pendingActions.mu.Unlock()
+}
+
+// onActionError allocates an action ID that shows an error dialog with prefix + res.Error on failure.
+func (ui *ui) onActionError(prefix string, onDismiss func()) chat.ID {
+	return ui.onAction(func(res chat.ActionResult) {
+		if !res.OK {
+			ui.showDialog(dialog.NewError(errors.New(prefix+res.Error), ui.window), onDismiss)
+		}
+	})
+}
+
+func (ui *ui) onRecoveryCode(onCode func(string), onResult func(chat.ActionResult)) chat.ID {
+	id := chat.NewID()
+	ui.pendingActions.mu.Lock()
+	if onCode != nil {
+		ui.pendingActions.recoveryCodes[id] = onCode
+	}
+	if onResult != nil {
+		ui.pendingActions.actions[id] = onResult
+	}
+	ui.pendingActions.mu.Unlock()
+	return id
+}
+
+func (ui *ui) onAddUserString(cb func(string)) chat.ID {
+	id := chat.NewID()
+	ui.pendingActions.mu.Lock()
+	ui.pendingActions.addUserStrs[id] = cb
+	ui.pendingActions.mu.Unlock()
+	return id
+}
+
+func (ui *ui) onSyncString(cb func(string)) chat.ID {
+	id := chat.NewID()
+	ui.pendingActions.mu.Lock()
+	ui.pendingActions.syncStrs[id] = cb
+	ui.pendingActions.mu.Unlock()
+	return id
+}
+
+func (ui *ui) dispatchActionResult(res chat.ActionResult) {
+	ui.pendingActions.mu.Lock()
+	cb := ui.pendingActions.actions[res.ActionID]
+	delete(ui.pendingActions.actions, res.ActionID)
+	if !res.OK {
+		delete(ui.pendingActions.recoveryCodes, res.ActionID)
+	}
+	ui.pendingActions.mu.Unlock()
+	if cb != nil {
+		fyne.Do(func() { cb(res) })
+	} else if !res.OK {
+		log.WithFields(log.Fields{
+			"action_id":  res.ActionID,
+			"error_code": res.ErrorCode,
+			"error":      res.Error,
+		}).Warn("untracked engine action failed")
+	}
+}
+
+func (ui *ui) dispatchRecoveryCode(ev chat.RecoveryCodeCreated) {
+	ui.pendingActions.mu.Lock()
+	cb := ui.pendingActions.recoveryCodes[ev.ActionID]
+	delete(ui.pendingActions.recoveryCodes, ev.ActionID)
+	ui.pendingActions.mu.Unlock()
+	if cb != nil {
+		fyne.Do(func() { cb(ev.Code) })
+	}
+}
+
+func (ui *ui) dispatchAddUserString(ev chat.AddUserString) {
+	ui.pendingActions.mu.Lock()
+	cb := ui.pendingActions.addUserStrs[ev.ActionID]
+	delete(ui.pendingActions.addUserStrs, ev.ActionID)
+	ui.pendingActions.mu.Unlock()
+	if cb != nil {
+		fyne.Do(func() { cb(ev.Value) })
+	}
+}
+
+func (ui *ui) dispatchSyncString(ev chat.SyncString) {
+	ui.pendingActions.mu.Lock()
+	cb := ui.pendingActions.syncStrs[ev.ActionID]
+	delete(ui.pendingActions.syncStrs, ev.ActionID)
+	ui.pendingActions.mu.Unlock()
+	if cb != nil {
+		fyne.Do(func() { cb(ev.Value) })
+	}
+}
 
 // consumeEvents reads the engine's ordered event stream sequentially until the
 // channel closes on shutdown.  The first event is always chat.InitialState.
@@ -190,6 +317,20 @@ func (ui *ui) handleEvent(ev chat.Event) {
 		ui.PostNotification(e.ID, e.Title, e.Content, e.OpenThread, e.Icon)
 	case chat.ClearNotification:
 		ui.ClearNotification(e.ID)
+
+	// Action results and async responses
+	case chat.ActionResult:
+		ui.dispatchActionResult(e)
+	case chat.SetSecurityStatus:
+		fyne.Do(func() { ui.applySecurityStatus(e.Status) })
+	case chat.RecoveryCodeCreated:
+		ui.dispatchRecoveryCode(e)
+	case chat.AddUserString:
+		ui.dispatchAddUserString(e)
+	case chat.SyncString:
+		ui.dispatchSyncString(e)
+	case chat.DMHistory:
+		ui.applyDMHistory(e.UserID, e.History)
 
 	default:
 		log.WithFields(log.Fields{

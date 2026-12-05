@@ -876,7 +876,13 @@ func (b *Bounce) processEarlyConfirmations(ug updateGroup) {
 	}
 }
 
-func (b *Bounce) RenameGroup(groupID ID, newName string) error {
+func (b *Bounce) RenameGroup(groupID ID, newName string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.renameGroup(groupID, newName)
+	})
+}
+
+func (b *Bounce) renameGroup(groupID ID, newName string) error {
 	if !validGroupName(newName) {
 		return errInvalidGroupName
 	}
@@ -890,7 +896,14 @@ func (b *Bounce) RenameGroup(groupID ID, newName string) error {
 	})
 }
 
-func (b *Bounce) SetGroupImage(groupID ID, image []byte) error {
+func (b *Bounce) SetGroupImage(groupID ID, image []byte, actionID ID) {
+	cloned := cloneBytes(image)
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setGroupImage(groupID, cloned)
+	})
+}
+
+func (b *Bounce) setGroupImage(groupID ID, image []byte) error {
 	if !validImage(image) {
 		return errInvalidImage
 	}
@@ -909,7 +922,13 @@ func (b *Bounce) SetGroupImage(groupID ID, image []byte) error {
 	})
 }
 
-func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64) error {
+func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setGroupMutedUntil(groupID, mutedUntil)
+	})
+}
+
+func (b *Bounce) setGroupMutedUntil(groupID ID, mutedUntil int64) error {
 	payload := make([]byte, 8)
 	binary.LittleEndian.PutUint64(payload, uint64(mutedUntil))
 
@@ -922,7 +941,13 @@ func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64) error {
 	})
 }
 
-func (b *Bounce) SetGroupRetention(groupID ID, retention int64) error {
+func (b *Bounce) SetGroupRetention(groupID ID, retention int64, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setGroupRetention(groupID, retention)
+	})
+}
+
+func (b *Bounce) setGroupRetention(groupID ID, retention int64) error {
 	payload := make([]byte, 8)
 	binary.LittleEndian.PutUint64(payload, uint64(retention))
 
@@ -935,7 +960,13 @@ func (b *Bounce) SetGroupRetention(groupID ID, retention int64) error {
 	})
 }
 
-func (b *Bounce) ClearGroupChatHistory(groupID ID) error {
+func (b *Bounce) ClearGroupChatHistory(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.clearGroupChatHistory(groupID)
+	})
+}
+
+func (b *Bounce) clearGroupChatHistory(groupID ID) error {
 	go b.updateEncryptedClearBefore(groupID, time.Now().Unix())
 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
@@ -946,7 +977,13 @@ func (b *Bounce) ClearGroupChatHistory(groupID ID) error {
 	})
 }
 
-func (b *Bounce) InviteUserToGroup(groupID, userID ID) error {
+func (b *Bounce) InviteUserToGroup(groupID, userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.inviteUserToGroup(groupID, userID)
+	})
+}
+
+func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 	// Look up the user to add with all associations
 	var newUser user
 	err := b.database.
@@ -991,7 +1028,7 @@ func (b *Bounce) InviteUserToGroup(groupID, userID ID) error {
 	}
 
 	// Connect to this new user to send the new group
-	b.UserConnectionDesired(userID)
+	b.userConnectionDesired(userID)
 
 	// Do a reference flow with any devices we're currently connected to
 	for _, dev := range newUser.Devices {
@@ -1001,7 +1038,13 @@ func (b *Bounce) InviteUserToGroup(groupID, userID ID) error {
 	return nil
 }
 
-func (b *Bounce) RemoveUserFromGroup(groupID, userID ID) error {
+func (b *Bounce) RemoveUserFromGroup(groupID, userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.removeUserFromGroup(groupID, userID)
+	})
+}
+
+func (b *Bounce) removeUserFromGroup(groupID, userID ID) error {
 	// Create an update group
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
@@ -1058,7 +1101,13 @@ func (b *Bounce) RemoveUserFromGroup(groupID, userID ID) error {
 	return nil
 }
 
-func (b *Bounce) DeleteGroup(groupID ID) error {
+func (b *Bounce) DeleteGroup(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.deleteGroup(groupID)
+	})
+}
+
+func (b *Bounce) deleteGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1067,7 +1116,13 @@ func (b *Bounce) DeleteGroup(groupID ID) error {
 	})
 }
 
-func (b *Bounce) PromoteGroupAdmin(groupID, userID ID) error {
+func (b *Bounce) PromoteGroupAdmin(groupID, userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.promoteGroupAdmin(groupID, userID)
+	})
+}
+
+func (b *Bounce) promoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1077,7 +1132,13 @@ func (b *Bounce) PromoteGroupAdmin(groupID, userID ID) error {
 	})
 }
 
-func (b *Bounce) DemoteGroupAdmin(groupID, userID ID) error {
+func (b *Bounce) DemoteGroupAdmin(groupID, userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.demoteGroupAdmin(groupID, userID)
+	})
+}
+
+func (b *Bounce) demoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1087,7 +1148,13 @@ func (b *Bounce) DemoteGroupAdmin(groupID, userID ID) error {
 	})
 }
 
-func (b *Bounce) RestrictUserManagement(groupID ID) error {
+func (b *Bounce) RestrictUserManagement(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.restrictUserManagement(groupID)
+	})
+}
+
+func (b *Bounce) restrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1097,7 +1164,13 @@ func (b *Bounce) RestrictUserManagement(groupID ID) error {
 	})
 }
 
-func (b *Bounce) UnrestrictUserManagement(groupID ID) error {
+func (b *Bounce) UnrestrictUserManagement(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.unrestrictUserManagement(groupID)
+	})
+}
+
+func (b *Bounce) unrestrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1107,7 +1180,13 @@ func (b *Bounce) UnrestrictUserManagement(groupID ID) error {
 	})
 }
 
-func (b *Bounce) RestrictGroupEdits(groupID ID) error {
+func (b *Bounce) RestrictGroupEdits(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.restrictGroupEdits(groupID)
+	})
+}
+
+func (b *Bounce) restrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1117,7 +1196,13 @@ func (b *Bounce) RestrictGroupEdits(groupID ID) error {
 	})
 }
 
-func (b *Bounce) UnrestrictGroupEdits(groupID ID) error {
+func (b *Bounce) UnrestrictGroupEdits(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.unrestrictGroupEdits(groupID)
+	})
+}
+
+func (b *Bounce) unrestrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1127,7 +1212,13 @@ func (b *Bounce) UnrestrictGroupEdits(groupID ID) error {
 	})
 }
 
-func (b *Bounce) RestrictPosting(groupID ID) error {
+func (b *Bounce) RestrictPosting(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.restrictPosting(groupID)
+	})
+}
+
+func (b *Bounce) restrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1137,7 +1228,13 @@ func (b *Bounce) RestrictPosting(groupID ID) error {
 	})
 }
 
-func (b *Bounce) UnrestrictPosting(groupID ID) error {
+func (b *Bounce) UnrestrictPosting(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.unrestrictPosting(groupID)
+	})
+}
+
+func (b *Bounce) unrestrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1147,7 +1244,13 @@ func (b *Bounce) UnrestrictPosting(groupID ID) error {
 	})
 }
 
-func (b *Bounce) BlockGroup(groupID ID) error {
+func (b *Bounce) BlockGroup(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.blockGroup(groupID)
+	})
+}
+
+func (b *Bounce) blockGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1156,7 +1259,13 @@ func (b *Bounce) BlockGroup(groupID ID) error {
 	})
 }
 
-func (b *Bounce) SetGroupReadReceiptSettings(groupID ID, override bool, enabled bool) error {
+func (b *Bounce) SetGroupReadReceiptSettings(groupID ID, override bool, enabled bool, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setGroupReadReceiptSettings(groupID, override, enabled)
+	})
+}
+
+func (b *Bounce) setGroupReadReceiptSettings(groupID ID, override bool, enabled bool) error {
 	payload := []byte{}
 	if override {
 		payload = append(payload, readReceiptsOverriddenValue)
@@ -1179,7 +1288,13 @@ func (b *Bounce) SetGroupReadReceiptSettings(groupID ID, override bool, enabled 
 	})
 }
 
-func (b *Bounce) SetGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool) error {
+func (b *Bounce) SetGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.setGroupTypingIndicatorSettings(groupID, override, enabled)
+	})
+}
+
+func (b *Bounce) setGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool) error {
 	payload := []byte{}
 	if override {
 		payload = append(payload, typingIndicatorsOverriddenValue)
@@ -1202,7 +1317,13 @@ func (b *Bounce) SetGroupTypingIndicatorSettings(groupID ID, override bool, enab
 	})
 }
 
-func (b *Bounce) RevokeInvite(groupID, userID ID) error {
+func (b *Bounce) RevokeInvite(groupID, userID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.revokeInvite(groupID, userID)
+	})
+}
+
+func (b *Bounce) revokeInvite(groupID, userID ID) error {
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -1252,7 +1373,13 @@ func (b *Bounce) RevokeInvite(groupID, userID ID) error {
 	return nil
 }
 
-func (b *Bounce) AcceptInvite(groupID ID) error {
+func (b *Bounce) AcceptInvite(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.acceptInvite(groupID)
+	})
+}
+
+func (b *Bounce) acceptInvite(groupID ID) error {
 	gs, err := b.currentGroupState(groupID)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1290,7 +1417,13 @@ func (b *Bounce) acceptUsersOf(gs groupState) {
 	}
 }
 
-func (b *Bounce) RejectInvite(groupID ID) error {
+func (b *Bounce) RejectInvite(groupID ID, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.rejectInvite(groupID)
+	})
+}
+
+func (b *Bounce) rejectInvite(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,

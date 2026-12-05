@@ -69,10 +69,7 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 	i.icon = newDefaultImage(i.id, i.images, i.initial, 128, ui.bounce.GetFileData, nil)
 
 	acceptButton := widget.NewButton("Join Group", func() {
-		err := ui.bounce.AcceptInvite(i.id)
-		if err != nil {
-			ui.showDialog(dialog.NewError(err, ui.window), nil)
-		}
+		ui.bounce.AcceptInvite(i.id, ui.onActionError("", nil))
 	})
 	acceptButton.Importance = widget.HighImportance
 
@@ -86,14 +83,11 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 			return
 		}
 
-		var err error
+		id := ui.onActionError("", nil)
 		if blockCheck.Checked {
-			err = ui.bounce.BlockGroup(i.id)
+			ui.bounce.BlockGroup(i.id, id)
 		} else {
-			err = ui.bounce.RejectInvite(i.id)
-		}
-		if err != nil {
-			ui.showDialog(dialog.NewError(err, ui.window), nil)
+			ui.bounce.RejectInvite(i.id, id)
 		}
 	}, ui.window)
 	rejectButton := widget.NewButton("Reject Group", func() {

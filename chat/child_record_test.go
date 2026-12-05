@@ -70,7 +70,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	image := []byte("image attachment")
 	file := []byte("file attachment")
-	assert.NoError(t, me.SendGroupMessage(groupID, "original attachments", []OutgoingAttachment{
+	assert.NoError(t, me.sendGroupMessage(groupID, "original attachments", []OutgoingAttachment{
 		{
 			Name: "image.png", Size: int64(len(image)), Reader: io.NopCloser(bytes.NewReader(image)),
 			Image: &ImageInfo{Width: 1, Height: 1, BlurHash: "placeholder"},

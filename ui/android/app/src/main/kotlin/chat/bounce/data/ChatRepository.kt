@@ -10,6 +10,7 @@ import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
+import chat.bounce.engine.SecurityStatus
 import chat.bounce.engine.Settings
 import chat.bounce.engine.User
 import kotlinx.coroutines.CoroutineScope
@@ -166,6 +167,9 @@ object ChatRepository {
     private val _networkOnline = MutableStateFlow(false)
     val networkOnline: StateFlow<Boolean> = _networkOnline.asStateFlow()
 
+    private val _securityStatus = MutableStateFlow<SecurityStatus?>(null)
+    val securityStatus: StateFlow<SecurityStatus?> = _securityStatus.asStateFlow()
+
     /**
      * True once the network has connected at least once during the current
      * engine session. Distinguishes the initial startup bootstrap ("Connecting
@@ -319,6 +323,7 @@ object ChatRepository {
 
         _profile.value = state.profile
         _settings.value = state.settings
+        _securityStatus.value = state.securityStatus
         _networkOnline.value = state.networkOnline
         _networkHasBeenOnline.value = state.networkOnline
         _devices.value = state.syncDevices
@@ -351,11 +356,15 @@ object ChatRepository {
     }
 
     /**
-     * Merges a scoped snapshot - what [EngineClient.dmHistory] returns - into the
-     * existing item lists without touching users, groups or settings.
+     * Merges a scoped snapshot - delivered by the engine's `DMHistory` event -
+     * into the existing item lists without touching users, groups or settings.
      */
     fun applyHistory(state: InitialState) {
         addItems(conversationItemsFrom(state, currentUserId))
+    }
+
+    fun setSecurityStatus(status: SecurityStatus) {
+        _securityStatus.value = status
     }
 
     /** Applies the aggregate the engine sends after replaying a catch-up. */
@@ -450,6 +459,7 @@ object ChatRepository {
     fun clear() {
         _profile.value = null
         _settings.value = Settings()
+        _securityStatus.value = null
         _users.value = emptyMap()
         _groups.value = emptyMap()
         _devices.value = emptyList()
@@ -716,14 +726,14 @@ object ChatRepository {
     }
 
     /**
-     * The engine reported a message this device sent, echoing the handle the send was given as [clientRef]: it
+     * The engine reported a message this device sent, echoing the handle the send was given as [actionId]: it
      * replaces that pending send. Sends on one thread finish in any order, so the oldest is not necessarily it. A
      * report that references no pending send - one sent from another of this user's devices - is just added.
      */
-    fun completePendingSend(real: ConversationItem.Message, clientRef: String) {
+    fun completePendingSend(real: ConversationItem.Message, actionId: String) {
         val finished = synchronized(pendingSends) {
             val queue = pendingSends[real.threadId]
-            val ps = queue?.firstOrNull { it.item.id == clientRef }
+            val ps = queue?.firstOrNull { it.item.id == actionId }
             if (ps != null) queue.remove(ps)
             ps
         }
