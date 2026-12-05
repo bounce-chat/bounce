@@ -1,7 +1,11 @@
 package chat
 
 import (
-	"crypto/ecdh"
+	"crypto/hkdf"
+	"crypto/mldsa"
+	"crypto/mlkem"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"sync"
@@ -10,6 +14,129 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+const (
+	kemPublicKeySize      = mlkem.EncapsulationKeySize1024
+	kemPrivateKeySize     = mlkem.SeedSize
+	kemCiphertextSize     = mlkem.CiphertextSize1024
+	signingPublicKeySize  = mldsa.MLDSA87PublicKeySize
+	signingPrivateKeySize = mldsa.PrivateKeySize
+	signingSignatureSize  = mldsa.MLDSA87SignatureSize
+)
+
+func generateKEMKey() (publicKey []byte, privateSeed []byte, err error) {
+	dk, err := mlkem.GenerateKey1024()
+	if err != nil {
+		return nil, nil, err
+	}
+	return dk.EncapsulationKey().Bytes(), dk.Bytes(), nil
+}
+
+func validKEMPublicKey(key []byte) bool {
+	if len(key) != kemPublicKeySize {
+		return false
+	}
+	_, err := mlkem.NewEncapsulationKey1024(key)
+	return err == nil
+}
+
+func validKEMPrivateKey(seed []byte) bool {
+	if len(seed) != kemPrivateKeySize {
+		return false
+	}
+	_, err := mlkem.NewDecapsulationKey1024(seed)
+	return err == nil
+}
+
+func generateSigningKey() (publicKey []byte, privateSeed []byte, err error) {
+	sk, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		return nil, nil, err
+	}
+	return sk.PublicKey().Bytes(), sk.Bytes(), nil
+}
+
+func validSigningPublicKey(key []byte) bool {
+	if len(key) != signingPublicKeySize {
+		return false
+	}
+	_, err := mldsa.NewPublicKey(mldsa.MLDSA87(), key)
+	return err == nil
+}
+
+func validSigningPrivateKey(seed []byte) bool {
+	if len(seed) != signingPrivateKeySize {
+		return false
+	}
+	_, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
+	return err == nil
+}
+
+func signWithSigningKey(privateSeed []byte, message []byte, context string) ([]byte, error) {
+	sk, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), privateSeed)
+	if err != nil {
+		return nil, err
+	}
+	return sk.Sign(rand.Reader, message, &mldsa.Options{Context: context})
+}
+
+func verifyWithSigningKey(publicKey []byte, message []byte, signature []byte, context string) bool {
+	if len(signature) != signingSignatureSize {
+		return false
+	}
+	pk, err := mldsa.NewPublicKey(mldsa.MLDSA87(), publicKey)
+	if err != nil {
+		return false
+	}
+	return mldsa.Verify(pk, message, signature, &mldsa.Options{Context: context}) == nil
+}
+
+// kemSeal encapsulates a fresh ML-KEM-1024 shared key to recipientPublicKey, derives an AES-256-GCM key bound to the
+// KEM ciphertext and domain info, and seals plaintext with aad.
+func kemSeal(recipientPublicKey []byte, plaintext []byte, aad []byte, info string) ([]byte, []byte, error) {
+	ek, err := mlkem.NewEncapsulationKey1024(recipientPublicKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	shared, kemCT := ek.Encapsulate()
+	kek, err := hkdf.Key(sha256.New, shared, kemCT, info, 32)
+	if err != nil {
+		return nil, nil, err
+	}
+	gcm, err := newGCM(kek)
+	if err != nil {
+		return nil, nil, err
+	}
+	return kemCT, gcm.Seal(nil, []byte{}, plaintext, aad), nil
+}
+
+// kemOpen decapsulates kemCT with privateSeed and opens ciphertext under the derived AES-256-GCM key and aad.
+func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, info string) ([]byte, bool) {
+	if len(kemCT) != kemCiphertextSize || len(ciphertext) == 0 {
+		return nil, false
+	}
+	dk, err := mlkem.NewDecapsulationKey1024(privateSeed)
+	if err != nil {
+		return nil, false
+	}
+	shared, err := dk.Decapsulate(kemCT)
+	if err != nil {
+		return nil, false
+	}
+	kek, err := hkdf.Key(sha256.New, shared, kemCT, info, 32)
+	if err != nil {
+		return nil, false
+	}
+	gcm, err := newGCM(kek)
+	if err != nil {
+		return nil, false
+	}
+	plaintext, err := gcm.Open(nil, []byte{}, ciphertext, aad)
+	if err != nil {
+		return nil, false
+	}
+	return plaintext, true
+}
 
 var encryptedDeviceCache = map[string]ID{}
 var encryptedDeviceCacheMutex sync.Mutex
@@ -20,25 +147,6 @@ type encryptedSyncDevice struct {
 	Name      string
 	CreatedAt int64
 	LastSeen  int64
-}
-
-// ecdhSharedSecret is the X25519 agreement between a private key and a counterparty's public key.  It is input to a
-// key derivation, never a key: everything made from it goes through HKDF with a label of its own (see mailbox.go
-// and referenceOfferChallengeKey), so that no two uses of the same agreement share a key.
-func ecdhSharedSecret(privateKey, counterpartyPublicKeyBytes []byte) ([]byte, error) {
-	curve := ecdh.X25519()
-
-	counterpartyPublicKey, err := curve.NewPublicKey(counterpartyPublicKeyBytes)
-	if err != nil {
-		return []byte{}, err
-	}
-
-	myPrivateKey, err := curve.NewPrivateKey(privateKey)
-	if err != nil {
-		return []byte{}, err
-	}
-
-	return myPrivateKey.ECDH(counterpartyPublicKey)
 }
 
 // sendToEncryptedDevices stores a frame, sealed, on every online encrypted device of every user in scope.  Each
@@ -76,9 +184,10 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 	}
 }
 
-// replacesUserKeys reports whether a frame is the update that replaces our user keys.  That frame must not be
-// readable with the key it replaces, so it is sealed to device mailboxes instead of a conversation's.  An update
-// user we cannot classify is an error, so that it is never sealed the ordinary way by default.
+// replacesUserKeys reports whether a frame is the update that replaces our user keys.  That frame carries the new
+// keySet wrapped individually under each unrevoked sibling device's ML-KEM public key, so it is sealed into our
+// sync mailboxes (including prior user keys' sync mailboxes so offline siblings can fetch it) on our own hosts only.
+// An update user we cannot classify is an error, so that it is never sealed the ordinary way by default.
 func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
 	if br.getType() != typeUpdateUser {
 		return false, nil
@@ -201,36 +310,37 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 	return ef
 }
 
-// reKeySecrets returns the secrets a frame that replaces our user keys is sealed to: one per other device of ours
-// that does not have it yet, each derived from the two devices' own keys rather than the user key being replaced
+// reKeySecrets returns the secrets a frame that replaces our user keys is sealed to on our own hosts: our sync
+// mailbox(es) (current and historical user KEM keys) whenever at least one unrevoked sibling device still needs the
+// frame.  The new keySet inside the frame is ML-KEM-wrapped per unrevoked sibling device, so a revoked device that
+// reads from an old sync mailbox still cannot decapsulate the new user keys.
 func (b *Bounce) reKeySecrets(br broadcastable) [][]byte {
-	myDevice, ok := b.getDeviceFromAddress(b.network.Address())
-	if !ok {
-		log.Error("cannot seal re-key frames with no current device")
+	me, ok := b.currentUser()
+	if !ok || len(me.PrivateKEMKey) == 0 {
+		log.Error("cannot seal re-key frames with no current user")
+		return nil
+	}
+
+	needsDelivery := false
+	for _, addr := range b.getBroadcastScope(br, true) {
+		recipientDevice, ok := b.getDeviceFromAddress(addr)
+		if !ok {
+			continue
+		}
+		if recipientDevice.UserID != me.ID {
+			log.Error("refusing to seal a re-key frame for a device that isn't mine")
+			continue
+		}
+		needsDelivery = true
+		break
+	}
+	if !needsDelivery {
 		return nil
 	}
 
 	secrets := [][]byte{}
-	for _, addr := range b.getBroadcastScope(br, true) {
-		recipientDevice, ok := b.getDeviceFromAddress(addr)
-		if !ok {
-			log.WithFields(log.Fields{
-				"address": addr,
-			}).Warn("device in broadcast scope not found for re-key encryption")
-			continue
-		}
-		if recipientDevice.UserID != myDevice.UserID {
-			log.Error("refusing to seal a re-key frame for a device that isn't mine")
-			continue
-		}
-		secret, err := b.deviceThreadSecret(myDevice.ECDHPrivateKey, recipientDevice.ECDHPublicKey)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error deriving device thread secret for re-key frame")
-			continue
-		}
-		secrets = append(secrets, secret)
+	for _, priv := range b.ownPrivateKEMKeys(me.PrivateKEMKey) {
+		secrets = append(secrets, syncThreadSecret(priv))
 	}
 	return secrets
 }
@@ -265,7 +375,7 @@ func (b *Bounce) copySettingsFor(br broadcastable) copySettings {
 	case typeDraft:
 		if item, ok := br.(*draft); ok {
 			if me, ok := b.currentUser(); ok {
-				settings.Slot = draftSlot(syncThreadSecret(me.PrivateECDHKey), item.Thread)
+				settings.Slot = draftSlot(syncThreadSecret(me.PrivateKEMKey), item.Thread)
 				settings.Version = item.Timestamp
 			}
 		}

@@ -1,9 +1,6 @@
 package chat
 
 import (
-	"crypto/ecdh"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -15,20 +12,20 @@ import (
 	"github.com/alecthomas/assert/v2"
 )
 
-func makeValidKeySet(t *testing.T, kek []byte) []byte {
+func makeValidWrappedKeySet(t *testing.T, owner *Bounce, kek []byte) []byte {
 	t.Helper()
-	pubECDSA, privECDSA, err := ed25519.GenerateKey(rand.Reader)
+	pubSign, privSign, err := generateSigningKey()
 	assert.NoError(t, err)
-	privECDH, err := ecdh.X25519().GenerateKey(rand.Reader)
+	pubKEM, privKEM, err := generateKEMKey()
 	assert.NoError(t, err)
 	ks := keySet{
-		PrivateECDSAKey: privECDSA,
-		PublicECDSAKey:  pubECDSA,
-		PrivateECDHKey:  privECDH.Bytes(),
-		PublicECDHKey:   privECDH.PublicKey().Bytes(),
-		Kek:             kek,
+		PrivateSigningKey: privSign,
+		PublicSigningKey:  pubSign,
+		PrivateKEMKey:     privKEM,
+		PublicKEMKey:      pubKEM,
+		Kek:               kek,
 	}
-	data, err := msgpack.Marshal(&ks)
+	data, err := owner.wrapKeySetForOwnDevices(ks)
 	assert.NoError(t, err)
 	return data
 }
@@ -43,7 +40,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),
 		Type:        updateUserTypeReplaceKeys,
-		Data:        makeValidKeySet(t, make([]byte, 32)),
+		Data:        makeValidWrappedKeySet(t, alice, make([]byte, 32)),
 	}
 	replaceKeys.ID = replaceKeys.generateID()
 	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, replaceKeys), false)
@@ -69,25 +66,23 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 		Count(&syncCount).Error)
 	assert.Equal(t, int64(0), syncCount)
 
-	// ReplaceKeys with a bad Kek size or bloated Data must fail validation even for our own user.
-	badKek := updateUser{
-		SignedFrame: SignedFrame{Signer: me.network.Address()},
-		Nonce:       newNonce(),
-		Target:      me.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeReplaceKeys,
-		Data:        makeValidKeySet(t, make([]byte, 64)),
-	}
-	badKek.ID = badKek.generateID()
-	assert.True(t, errors.Is(badKek.validPayload(), errInvalidKeyMaterial))
+	// ReplaceKeys with a bad inner Kek must not be applied when unwrapped, and bloated Data must fail validation.
+	badKekData := makeValidWrappedKeySet(t, me, make([]byte, 64))
+	_, unwrappedOK := me.unwrapKeySet(badKekData)
+	assert.False(t, unwrappedOK)
 
+	bloatedPayload, err := msgpack.Marshal(wrappedKeySet{
+		Payload: make([]byte, 32*1024),
+		Wraps:   []deviceKeyWrap{{DeviceID: NewID(), KEMCiphertext: make([]byte, kemCiphertextSize), Ciphertext: make([]byte, 60)}},
+	})
+	assert.NoError(t, err)
 	hugeKek := updateUser{
 		SignedFrame: SignedFrame{Signer: me.network.Address()},
 		Nonce:       newNonce(),
 		Target:      me.currentUserID(),
 		Timestamp:   time.Now().Unix(),
 		Type:        updateUserTypeReplaceKeys,
-		Data:        makeValidKeySet(t, make([]byte, 128*1024)),
+		Data:        bloatedPayload,
 	}
 	hugeKek.ID = hugeKek.generateID()
 	assert.True(t, errors.Is(hugeKek.validPayload(), errInvalidKeyMaterial))
@@ -102,10 +97,10 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	go func() {
 		header := make([]byte, headerSize)
 		binary.BigEndian.PutUint16(header[:typeSize], typeUpdateUser)
-		binary.BigEndian.PutUint32(header[typeSize:], maximumSmallControlFramePayload+1)
+		binary.BigEndian.PutUint32(header[typeSize:], maximumUpdateUserFramePayload+1)
 		_, _ = client.Write(header)
 	}()
-	_, _, err := readFrame(server, true)
+	_, _, err = readFrame(server, true)
 	assert.True(t, errors.Is(err, errFrameTypePayloadTooLarge))
 }
 
@@ -263,7 +258,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	assert.True(t, br != nil)
 }
 
-func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
+func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	// Allow Alice to invite users so her invite is accepted by consensus.
@@ -282,11 +277,10 @@ func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
 
-	// Alice (malicious group inviter) crafts a carried user record for Carol with an attacker ECDH public key
+	// Alice (malicious group inviter) crafts a carried user record for Carol with an attacker KEM public key
 	// and a squatted encrypted device address, without any signed updateUser from Carol.
-	attackerKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	attackerPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
-	attackerPub := attackerKey.PublicKey().Bytes()
 	squattedHost := bnc01NewOnion().addr()
 
 	tamperedBytes, err := msgpack.Marshal(map[string]interface{}{
@@ -294,7 +288,7 @@ func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
 		"Name":             carolUser.Name,
 		"Images":           carolUser.Images,
 		"EncryptedDevices": squattedHost,
-		"PublicECDHKey":    attackerPub,
+		"PublicKEMKey":     attackerPub,
 		"Devices":          carolUser.Devices,
 	})
 	assert.NoError(t, err)
@@ -305,18 +299,147 @@ func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
 
 	var storedCarol user
 	assert.NoError(t, me.database.First(&storedCarol, "id = ?", carolUser.ID).Error)
-	assert.Equal(t, 0, len(storedCarol.PublicECDHKey), "unsigned PublicECDHKey in a carried user record must not be stored")
+	assert.Equal(t, 0, len(storedCarol.PublicKEMKey), "unsigned PublicKEMKey in a carried user record must not be stored")
 	assert.Equal(t, "", storedCarol.EncryptedDevices, "unsigned EncryptedDevices in a carried user record must not be stored")
 
 	// Control: when Carol herself adds Me via the real addUser handshake, her signed carried update populates
-	// her genuine PublicECDHKey even though Me already had a user row for Carol from the group invite.
+	// her genuine PublicKEMKey even though Me already had a user row for Carol from the group invite.
 	assert.NoError(t, carol.RequestToAddUser(me.GetNewAddUserString()))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if me.database.First(&storedCarol, "id = ?", carolUser.ID).Error == nil && len(storedCarol.PublicECDHKey) > 0 {
+		if me.database.First(&storedCarol, "id = ?", carolUser.ID).Error == nil && len(storedCarol.PublicKEMKey) > 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.Equal(t, carolUser.PublicECDHKey, storedCarol.PublicECDHKey, "Carol's genuine signed ECDH key must be applied once authenticated")
+	assert.Equal(t, carolUser.PublicKEMKey, storedCarol.PublicKEMKey, "Carol's genuine signed KEM key must be applied once authenticated")
+}
+
+// Revoking a device emits a single ReplaceKeys updateUser whose DEK is ML-KEM-wrapped once per unrevoked
+// own device and sealed into our sync mailbox. An offline legitimate sibling device pulls ReplaceKeys from
+// our encrypted sync device, decapsulates its wrap, installs the new user ML-KEM/ML-DSA keys, and retains
+// the prior keys in user_key_histories; the revoked device cannot unwrap it.
+func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
+	quickReferenceRetries(t)
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+	})
+
+	alice1 := newBounceUser("Alice")
+	alice1Down := false
+	t.Cleanup(func() {
+		if !alice1Down {
+			alice1.Shutdown()
+		}
+	})
+	oldUser, ok := alice1.currentUser()
+	assert.True(t, ok)
+
+	alicesHost, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, alice1, alicesHost, setupKey)
+	waitForOwnerMailboxes(t, alicesHost)
+
+	// Pair honest sibling alice2 on a persistent install
+	alice2Platform, alice2Net := newPersistentTestInstall(t)
+	alice2UI := &syncDeviceTestUI{testUI: newTestUI()}
+	e2, err := Open(alice2UI, alice2Net, alice2Platform, "")
+	assert.NoError(t, err)
+	alice2 := e2.(*Bounce)
+	assert.NoError(t, alice2.RequestToSync(alice1.GetNewSyncString()))
+	awaitSyncDeviceCall(t, alice2UI, "SyncDeviceRequestAccepted")
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		a2Dev, a1KnowsA2 := alice1.getDeviceFromAddress(alice2.network.Address())
+		var esd encryptedSyncDevice
+		a2KnowsHost := alice2.database.First(&esd, "address = ?", alicesHost.network.Address()).Error == nil
+		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	a2Dev, ok := alice1.getDeviceFromAddress(alice2.network.Address())
+	assert.True(t, ok)
+	assert.True(t, validKEMPublicKey(a2Dev.KEMPublicKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
+
+	// Pair alice3 (to be revoked)
+	alice3UI := &syncDeviceTestUI{testUI: newTestUI()}
+	alice3 := newBounceWithUI(alice3UI)
+	t.Cleanup(alice3.Shutdown)
+	assert.NoError(t, alice3.RequestToSync(alice1.GetNewSyncString()))
+	awaitSyncDeviceCall(t, alice3UI, "SyncDeviceRequestAccepted")
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, a1KnowsA3 := alice1.getDeviceFromAddress(alice3.network.Address())
+		if a1KnowsA3 && waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	a3Dev, ok := alice1.getDeviceFromAddress(alice3.network.Address())
+	assert.True(t, ok)
+
+	// Take honest alice2 offline and disconnect alice3
+	alice2.Shutdown()
+	offlineTestnet(alice2Net.Address())
+	disconnectFrom(t, alice3, alice1)
+	disconnectFrom(t, alice3, alicesHost)
+
+	// Revoke alice3 -> triggers rollKeys()
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice1.RevokeDevice(a3Dev.ID))
+
+	newUser, ok := alice1.currentUser()
+	assert.True(t, ok)
+	assert.NotEqual(t, oldUser.PublicKEMKey, newUser.PublicKEMKey)
+	assert.NotEqual(t, oldUser.PublicSigningKey, newUser.PublicSigningKey)
+
+	var replaceUpdate updateUser
+	assert.NoError(t, alice1.database.Order("timestamp desc").First(&replaceUpdate, "target = ? AND type = ?", alice1.currentUserID(), updateUserTypeReplaceKeys).Error)
+
+	// Revoked alice3 must NOT be able to unwrap ReplaceKeys
+	_, unwrapped := alice3.unwrapKeySet(replaceUpdate.Data)
+	assert.False(t, unwrapped, "revoked device must not have a wrap in ReplaceKeys")
+
+	// Wait until ReplaceKeys is delivered to alicesHost (sealed in the historical sync mailbox)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.network.Address()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.network.Address()), "ReplaceKeys must be uploaded to Alice's encrypted sync device")
+
+	// Take alice1 offline and bring alice2 back online: alice2 can only pull ReplaceKeys from alicesHost
+	alice1Down = true
+	alice1.Shutdown()
+	offlineTestnet(alice1.network.Address())
+
+	alice2Reopened, err := Open(newTestUI(), reopenTestnet(t, alice2Net), alice2Platform, "")
+	assert.NoError(t, err)
+	t.Cleanup(alice2Reopened.Shutdown)
+	alice2Live := alice2Reopened.(*Bounce)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		u, exists := alice2Live.currentUser()
+		if exists && string(u.PublicKEMKey) == string(newUser.PublicKEMKey) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	syncedUser, ok := alice2Live.currentUser()
+	assert.True(t, ok)
+	assert.Equal(t, newUser.PublicKEMKey, syncedUser.PublicKEMKey, "offline sibling device must unwrap and install the rotated ML-KEM public key")
+	assert.Equal(t, newUser.PrivateKEMKey, syncedUser.PrivateKEMKey, "offline sibling device must unwrap and install the rotated ML-KEM private key")
+	assert.Equal(t, newUser.PublicSigningKey, syncedUser.PublicSigningKey, "offline sibling device must unwrap and install the rotated ML-DSA public key")
+	assert.Equal(t, newUser.PrivateSigningKey, syncedUser.PrivateSigningKey, "offline sibling device must unwrap and install the rotated ML-DSA private key")
+
+	// Verify old user KEM key is preserved in alice2's user_key_histories so it can still read older sync frames
+	var histCount int64
+	assert.NoError(t, alice2Live.database.Model(&userKeyHistory{}).Where("private_kem_key = ?", oldUser.PrivateKEMKey).Count(&histCount).Error)
+	assert.True(t, histCount >= 1, "previous user ML-KEM private key must remain in user_key_histories")
 }

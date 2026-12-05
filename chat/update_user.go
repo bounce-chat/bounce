@@ -2,8 +2,6 @@ package chat
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"regexp"
@@ -14,11 +12,17 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
+	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const maximumUpdateUserHistoryPerType = 100
-const maximumReplaceKeysDataSize = 1024
+const maximumReplaceKeysDataSize = 2 * 1024 * 1024
+
+const replaceKeysWrapInfo = "bounce-replace-keys-wrap"
+const replaceKeysPayloadDomain = "bounce-replace-keys-payload"
+const replaceKeysDEKDomain = "bounce-replace-keys-dek"
 
 var (
 	updateUserRateLimitCount  = 30
@@ -39,7 +43,7 @@ var updateUserTypeAddEncryptedDevice = uint16(2)
 var updateUserTypeRemoveEncryptedDevice = uint16(3)
 var updateUserTypeSetEncryptedDeviceName = uint16(4)
 var updateUserTypeReplaceKeys = uint16(5)
-var updateUserTypeReplaceECDHPublicKey = uint16(6)
+var updateUserTypeReplaceKEMPublicKey = uint16(6)
 
 var errUnsupportedUpdateUserType = errors.New("unsupported update user type")
 var errInvalidKeyMaterial = errors.New("key material has the wrong size")
@@ -49,11 +53,210 @@ var errInvalidEncryptedDeviceSignature = errors.New("invalid encrypted device bi
 var onionAddressRegex = regexp.MustCompile(`^[a-z2-7]{56}$`)
 
 type keySet struct {
-	PrivateECDSAKey []byte
-	PublicECDSAKey  []byte
-	PrivateECDHKey  []byte
-	PublicECDHKey   []byte
-	Kek             []byte
+	PrivateSigningKey []byte
+	PublicSigningKey  []byte
+	PrivateKEMKey     []byte
+	PublicKEMKey      []byte
+	Kek               []byte
+}
+
+// Local-only history of our own user keypairs so we can unwrap historical group/DM keys and re-key encrypted devices
+// that were offline across earlier rolls, even on sibling devices that joined after an older ReplaceKeys frame.
+type userKeyHistory struct {
+	ID                ID     `gorm:"primary_key;"`
+	PublicKEMHash     string `gorm:"uniqueIndex"`
+	PublicSigningKey  []byte
+	PrivateSigningKey []byte
+	PublicKEMKey      []byte
+	PrivateKEMKey     []byte
+	SavedAt           int64
+}
+
+func (ukh *userKeyHistory) BeforeCreate(tx *gorm.DB) error {
+	if ukh.ID == NilID {
+		ukh.ID = NewID()
+	}
+	ukh.SavedAt = time.Now().Unix()
+	return nil
+}
+
+type deviceKeyWrap struct {
+	DeviceID      ID
+	KEMCiphertext []byte
+	Ciphertext    []byte
+}
+
+type wrappedKeySet struct {
+	Payload []byte
+	Wraps   []deviceKeyWrap
+}
+
+func validKeySet(ks keySet) bool {
+	if !validSigningPrivateKey(ks.PrivateSigningKey) || !validSigningPublicKey(ks.PublicSigningKey) {
+		return false
+	}
+	if !validKEMPrivateKey(ks.PrivateKEMKey) || !validKEMPublicKey(ks.PublicKEMKey) {
+		return false
+	}
+	if len(ks.Kek) != 0 && len(ks.Kek) != 32 {
+		return false
+	}
+	return true
+}
+
+func validWrappedKeySet(data []byte) error {
+	if len(data) == 0 || len(data) > maximumReplaceKeysDataSize {
+		return errInvalidKeyMaterial
+	}
+	var wks wrappedKeySet
+	if err := unmarshalMsgpack(data, &wks); err != nil {
+		return err
+	}
+	if len(wks.Payload) == 0 || len(wks.Payload) > 16*1024 {
+		return errInvalidKeyMaterial
+	}
+	if len(wks.Wraps) == 0 || len(wks.Wraps) > maximumDevicesPerUser {
+		return errInvalidKeyMaterial
+	}
+	for _, w := range wks.Wraps {
+		if w.DeviceID == NilID || len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > 128 {
+			return errInvalidKeyMaterial
+		}
+	}
+	return nil
+}
+
+func (b *Bounce) storeUserKeyHistory(ks keySet) {
+	if !validKeySet(ks) {
+		return
+	}
+	row := userKeyHistory{
+		PublicKEMHash:     hashString(blake3.Sum256(ks.PublicKEMKey)),
+		PublicSigningKey:  ks.PublicSigningKey,
+		PrivateSigningKey: ks.PrivateSigningKey,
+		PublicKEMKey:      ks.PublicKEMKey,
+		PrivateKEMKey:     ks.PrivateKEMKey,
+	}
+	err := b.database.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "public_kem_hash"}},
+		DoNothing: true,
+	}).Create(&row).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error saving user key history")
+	}
+}
+
+func (b *Bounce) loadUserKeyHistory() []keySet {
+	var rows []userKeyHistory
+	err := b.database.Order("saved_at asc").Find(&rows).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error loading user key history")
+	}
+	history := make([]keySet, 0, len(rows))
+	for _, r := range rows {
+		history = append(history, keySet{
+			PublicSigningKey:  r.PublicSigningKey,
+			PrivateSigningKey: r.PrivateSigningKey,
+			PublicKEMKey:      r.PublicKEMKey,
+			PrivateKEMKey:     r.PrivateKEMKey,
+		})
+	}
+	return history
+}
+
+func (b *Bounce) wrapKeySetForOwnDevices(ks keySet) ([]byte, error) {
+	plaintext, err := msgpack.Marshal(&ks)
+	if err != nil {
+		return nil, err
+	}
+	dek := make([]byte, 32)
+	if _, err := rand.Read(dek); err != nil {
+		return nil, err
+	}
+	payloadGCM, err := newGCM(dek)
+	if err != nil {
+		return nil, err
+	}
+	payloadCT := payloadGCM.Seal(nil, []byte{}, plaintext, []byte(replaceKeysPayloadDomain))
+
+	var devices []device
+	err = b.database.Where("user_id = ? AND revoked_at = 0", b.currentUserID()).Find(&devices).Error
+	if err != nil {
+		return nil, err
+	}
+	wraps := make([]deviceKeyWrap, 0, len(devices))
+	for _, d := range devices {
+		if !validKEMPublicKey(d.KEMPublicKey) {
+			continue
+		}
+		aad := append([]byte(replaceKeysDEKDomain), d.ID[:]...)
+		kemCT, ct, err := kemSeal(d.KEMPublicKey, dek, aad, replaceKeysWrapInfo)
+		if err != nil {
+			continue
+		}
+		wraps = append(wraps, deviceKeyWrap{
+			DeviceID:      d.ID,
+			KEMCiphertext: kemCT,
+			Ciphertext:    ct,
+		})
+	}
+	if len(wraps) == 0 {
+		return nil, errInvalidKeyMaterial
+	}
+	return msgpack.Marshal(wrappedKeySet{
+		Payload: payloadCT,
+		Wraps:   wraps,
+	})
+}
+
+func unwrapKeySetForDevice(data []byte, deviceID ID, devicePrivateKEMKey []byte) (keySet, bool) {
+	if deviceID == NilID || !validKEMPrivateKey(devicePrivateKEMKey) {
+		return keySet{}, false
+	}
+	var wks wrappedKeySet
+	if err := unmarshalMsgpack(data, &wks); err != nil {
+		return keySet{}, false
+	}
+	var mine *deviceKeyWrap
+	for i := range wks.Wraps {
+		if wks.Wraps[i].DeviceID == deviceID {
+			mine = &wks.Wraps[i]
+			break
+		}
+	}
+	if mine == nil {
+		return keySet{}, false
+	}
+	aad := append([]byte(replaceKeysDEKDomain), deviceID[:]...)
+	dek, ok := kemOpen(devicePrivateKEMKey, mine.KEMCiphertext, mine.Ciphertext, aad, replaceKeysWrapInfo)
+	if !ok || len(dek) != 32 {
+		return keySet{}, false
+	}
+	payloadGCM, err := newGCM(dek)
+	if err != nil {
+		return keySet{}, false
+	}
+	plaintext, err := payloadGCM.Open(nil, []byte{}, wks.Payload, []byte(replaceKeysPayloadDomain))
+	if err != nil {
+		return keySet{}, false
+	}
+	var ks keySet
+	if err := unmarshalMsgpack(plaintext, &ks); err != nil || !validKeySet(ks) {
+		return keySet{}, false
+	}
+	return ks, true
+}
+
+func (b *Bounce) unwrapKeySet(data []byte) (keySet, bool) {
+	myDevice, ok := b.getDeviceFromAddress(b.network.Address())
+	if !ok {
+		return keySet{}, false
+	}
+	return unwrapKeySetForDevice(data, myDevice.ID, myDevice.KEMPrivateKey)
 }
 
 type updateUser struct {
@@ -171,28 +374,9 @@ func (uu *updateUser) validPayload() error {
 			return errInvalidDeviceName
 		}
 	case updateUserTypeReplaceKeys:
-		if len(uu.Data) > maximumReplaceKeysDataSize {
-			return errInvalidKeyMaterial
-		}
-		var ks keySet
-		if err := unmarshalMsgpack(uu.Data, &ks); err != nil {
-			return err
-		}
-		if len(ks.PrivateECDSAKey) != ed25519.PrivateKeySize || len(ks.PublicECDSAKey) != ed25519.PublicKeySize {
-			return errInvalidKeyMaterial
-		}
-		curve := ecdh.X25519()
-		if _, err := curve.NewPrivateKey(ks.PrivateECDHKey); err != nil {
-			return errInvalidKeyMaterial
-		}
-		if _, err := curve.NewPublicKey(ks.PublicECDHKey); err != nil {
-			return errInvalidKeyMaterial
-		}
-		if len(ks.Kek) != 0 && len(ks.Kek) != 32 {
-			return errInvalidKeyMaterial
-		}
-	case updateUserTypeReplaceECDHPublicKey:
-		if _, err := ecdh.X25519().NewPublicKey(uu.Data); err != nil {
+		return validWrappedKeySet(uu.Data)
+	case updateUserTypeReplaceKEMPublicKey:
+		if !validKEMPublicKey(uu.Data) {
 			return errInvalidKeyMaterial
 		}
 	default:
@@ -214,7 +398,7 @@ func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (string, error) 
 }
 
 func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
-	if len(payload) > maximumSmallControlFramePayload {
+	if len(payload) > maximumUpdateUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
 			"size": len(payload),
@@ -239,6 +423,14 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling update user")
+		return nil, false
+	}
+	if uu.Type != updateUserTypeReplaceKeys && len(payload) > maximumSmallControlFramePayload {
+		log.WithFields(log.Fields{
+			"peer": peer,
+			"type": uu.Type,
+			"size": len(payload),
+		}).Warn("ignoring update user larger than maximum allowed control frame size")
 		return nil, false
 	}
 	uu.OriginalPayload = sc.Payload
@@ -500,7 +692,7 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
 		// Setting encrypted device name doesn't create status change
 	case updateUserTypeReplaceKeys:
 		// Changing keys does not create a status change
-	case updateUserTypeReplaceECDHPublicKey:
+	case updateUserTypeReplaceKEMPublicKey:
 		// Changing keys does not create a status change
 	}
 
@@ -590,10 +782,10 @@ func (b *Bounce) updateUserState(userID ID) {
 	}
 	encryptedDevices := map[string]bool{}
 	encryptedDeviceNames := map[string]string{}
-	privateECDSA := u.PrivateECDSAKey
-	publicECDSA := u.PublicECDSAKey
-	privateECDH := u.PrivateECDHKey
-	publicECDH := u.PublicECDHKey
+	privateSigning := u.PrivateSigningKey
+	publicSigning := u.PublicSigningKey
+	privateKEM := u.PrivateKEMKey
+	publicKEM := u.PublicKEMKey
 
 	// Get all update users for this user
 	var uus []updateUser
@@ -683,21 +875,17 @@ func (b *Bounce) updateUserState(userID ID) {
 			}
 			encryptedDeviceNames[address] = name
 		case updateUserTypeReplaceKeys:
-			var ks keySet
-			err = unmarshalMsgpack(uu.Data, &ks)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("invalid key set in update user")
+			ks, ok := b.unwrapKeySet(uu.Data)
+			if !ok {
 				continue
 			}
-
-			publicECDSA = ks.PublicECDSAKey
-			privateECDSA = ks.PrivateECDSAKey
-			publicECDH = ks.PublicECDHKey
-			privateECDH = ks.PrivateECDHKey
-		case updateUserTypeReplaceECDHPublicKey:
-			publicECDH = uu.Data
+			b.storeUserKeyHistory(ks)
+			publicSigning = ks.PublicSigningKey
+			privateSigning = ks.PrivateSigningKey
+			publicKEM = ks.PublicKEMKey
+			privateKEM = ks.PrivateKEMKey
+		case updateUserTypeReplaceKEMPublicKey:
+			publicKEM = uu.Data
 		default:
 			log.WithFields(log.Fields{
 				"id":      uu.ID,
@@ -778,8 +966,9 @@ func (b *Bounce) updateUserState(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(privateECDSA, u.PrivateECDSAKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_ecdsa_key": privateECDSA}).Error
+	privateKEMChanged := false
+	if !bytes.Equal(privateSigning, u.PrivateSigningKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_signing_key": privateSigning}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -788,8 +977,8 @@ func (b *Bounce) updateUserState(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(publicECDSA, u.PublicECDSAKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_ecdsa_key": publicECDSA}).Error
+	if !bytes.Equal(publicSigning, u.PublicSigningKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_signing_key": publicSigning}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -798,8 +987,9 @@ func (b *Bounce) updateUserState(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(privateECDH, u.PrivateECDHKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_ecdh_key": privateECDH}).Error
+	if !bytes.Equal(privateKEM, u.PrivateKEMKey) {
+		privateKEMChanged = true
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_kem_key": privateKEM}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -808,14 +998,19 @@ func (b *Bounce) updateUserState(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(publicECDH, u.PublicECDHKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_ecdh_key": publicECDH}).Error
+	if !bytes.Equal(publicKEM, u.PublicKEMKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_kem_key": publicKEM}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
 				"user_id": userID,
 			}).Fatal("database error updating user")
 		}
+	}
+
+	if privateKEMChanged && userID == b.currentUserID() {
+		b.syncDMKeysFromUpdates()
+		go b.refreshMailboxRequests()
 	}
 
 	// Hand the UI the row as just written
@@ -955,38 +1150,36 @@ func (b *Bounce) rollKeys() error {
 	if !ok {
 		return errors.New("cannot roll keys without existing current user")
 	}
-	oldECDSA := cu.PrivateECDSAKey
+	oldSigningKey := cu.PrivateSigningKey
 
-	// Generate new user keys
-	curve := ecdh.X25519()
-	privateECDHKey, err := curve.GenerateKey(rand.Reader)
+	// Generate new user ML-KEM-1024 and ML-DSA-87 keys
+	publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating x25519 private key")
+		}).Fatal("error generating user ML-KEM keypair")
 	}
-	publicECDHKey := privateECDHKey.PublicKey()
-	publicECDSAKey, privateECDSAKey, err := ed25519.GenerateKey(rand.Reader)
+	publicSigningKey, privateSigningKey, err := generateSigningKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating ECDSA keypair")
+		}).Fatal("error generating user ML-DSA keypair")
 	}
 	kek := make([]byte, 32)
 	rand.Read(kek)
 
 	ks := keySet{
-		PublicECDSAKey:  []byte(publicECDSAKey),
-		PrivateECDSAKey: privateECDSAKey,
-		PublicECDHKey:   publicECDHKey.Bytes(),
-		PrivateECDHKey:  privateECDHKey.Bytes(),
-		Kek:             kek,
+		PublicSigningKey:  publicSigningKey,
+		PrivateSigningKey: privateSigningKey,
+		PublicKEMKey:      publicKEMKey,
+		PrivateKEMKey:     privateKEMKey,
+		Kek:               kek,
 	}
-	keySetData, err := msgpack.Marshal(&ks)
+	keySetData, err := b.wrapKeySetForOwnDevices(ks)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Error("failed to marshal key set")
+		}).Error("failed to wrap key set")
 		return err
 	}
 
@@ -995,7 +1188,7 @@ func (b *Bounce) rollKeys() error {
 	var latestKeyUpdate updateUser
 	err = b.database.
 		Select("timestamp").
-		Where("target = ? AND type IN ?", b.currentUserID(), []uint16{updateUserTypeReplaceKeys, updateUserTypeReplaceECDHPublicKey}).
+		Where("target = ? AND type IN ?", b.currentUserID(), []uint16{updateUserTypeReplaceKeys, updateUserTypeReplaceKEMPublicKey}).
 		Order("timestamp DESC").
 		Take(&latestKeyUpdate).Error
 	if err == nil && latestKeyUpdate.Timestamp >= rollTimestamp {
@@ -1006,7 +1199,9 @@ func (b *Bounce) rollKeys() error {
 		}).Fatal("database error looking up latest key update timestamp")
 	}
 
-	// Apply and broadcast the new keys locally first so our own user record already holds the new ECDH key before
+	b.storeUserKeyHistory(ks)
+
+	// Apply and broadcast the new keys locally first so our own user record already holds the new keys before
 	// we ask online encrypted devices to rotate (and re-challenge us under the new key).
 	err = b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
@@ -1025,15 +1220,19 @@ func (b *Bounce) rollKeys() error {
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
 		Timestamp: rollTimestamp,
-		Type:      updateUserTypeReplaceECDHPublicKey,
-		Data:      publicECDHKey.Bytes(),
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      publicKEMKey,
 	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Error("failed to apply and broadcast new ECDH key")
+		}).Error("failed to apply and broadcast new KEM public key")
 		return err
 	}
+
+	// Rotate every existing DM mailbox secret under our new user KEM key so a revoked device holding the old
+	// user key and old DM secrets cannot read future DM traffic on encrypted devices.
+	b.rotateAllDMKeys()
 
 	// Update any encrypted devices that are currently online
 	var allESDs []encryptedSyncDevice
@@ -1047,8 +1246,7 @@ func (b *Bounce) rollKeys() error {
 		rd := b.getRemoteDevice(esd.Address)
 		if rd.connectedSockets() > 0 {
 			esdks := keySet{
-				PublicECDSAKey: ks.PublicECDSAKey,
-				PublicECDHKey:  ks.PublicECDHKey,
+				PublicSigningKey: ks.PublicSigningKey,
 			}
 			esdKeySetData, err := msgpack.Marshal(&esdks)
 			if err != nil {
@@ -1069,7 +1267,13 @@ func (b *Bounce) rollKeys() error {
 				}).Error("error encoding encrypted device management action")
 				continue
 			}
-			signature := ed25519.Sign(oldECDSA, encoded)
+			signature, err := signWithSigningKey(oldSigningKey, encoded, manageEncryptedDeviceContext)
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("error signing encrypted device management action")
+				continue
+			}
 
 			med := manageEncryptedDevice{
 				ID:        NewID(),
@@ -1120,14 +1324,14 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	return nil
 }
 
-// attachUserUpdates attaches signed updateUser frames that authenticate u.PublicECDHKey and u.EncryptedDevices
-// so recipients never trust unsigned wire fields for ECDH keys or encrypted device ownership.
+// attachUserUpdates attaches signed updateUser frames that authenticate u.PublicKEMKey and u.EncryptedDevices
+// so recipients never trust unsigned wire fields for KEM keys or encrypted device ownership.
 func (b *Bounce) attachUserUpdates(u *user) {
 	u.UserUpdates = nil
 
 	var updates []updateUser
 	err := b.database.
-		Where("target = ? AND type IN ?", u.ID, []uint16{updateUserTypeReplaceECDHPublicKey, updateUserTypeAddEncryptedDevice}).
+		Where("target = ? AND type IN ?", u.ID, []uint16{updateUserTypeReplaceKEMPublicKey, updateUserTypeAddEncryptedDevice}).
 		Order("timestamp desc, id desc").
 		Find(&updates).Error
 	if err != nil {
@@ -1155,11 +1359,11 @@ func (b *Bounce) attachUserUpdates(u *user) {
 			continue
 		}
 		switch uu.Type {
-		case updateUserTypeReplaceECDHPublicKey:
+		case updateUserTypeReplaceKEMPublicKey:
 			if haveKey {
 				continue
 			}
-			if len(u.PublicECDHKey) > 0 && !bytes.Equal(uu.Data, u.PublicECDHKey) {
+			if len(u.PublicKEMKey) > 0 && !bytes.Equal(uu.Data, u.PublicKEMKey) {
 				continue
 			}
 			haveKey = true
@@ -1201,7 +1405,7 @@ type carriedUserUpdate struct {
 	payload   []byte
 }
 
-// applyCarriedUserUpdates verifies and applies signed ECDH public key and encrypted device updates bundled with a
+// applyCarriedUserUpdates verifies and applies signed KEM public key and encrypted device updates bundled with a
 // carried user record.  Must be called after saving the user's carried devices and applying carried revocations,
 // and outside b.consensusStore's lock.
 func (b *Bounce) applyCarriedUserUpdates(peer string, u user) {
@@ -1233,7 +1437,7 @@ func (b *Bounce) applyCarriedUserUpdates(peer string, u user) {
 			}).Warn("ignoring carried user update that failed to unmarshal")
 			continue
 		}
-		if uu.Target != u.ID || (uu.Type != updateUserTypeReplaceECDHPublicKey && uu.Type != updateUserTypeAddEncryptedDevice) {
+		if uu.Target != u.ID || (uu.Type != updateUserTypeReplaceKEMPublicKey && uu.Type != updateUserTypeAddEncryptedDevice) {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
 				"target":  uu.Target,

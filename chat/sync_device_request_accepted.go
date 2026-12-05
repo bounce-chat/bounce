@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"crypto/ed25519"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -12,13 +11,14 @@ import (
 // device as a new sync device.  It contains the full profile that the requester device is being added to, this includes the
 // requester device in the device group.
 type syncDeviceRequestAccepted struct {
-	Profile         user
-	PrivateECDHKey  []byte
-	PublicECDHKey   []byte
-	PrivateECDSAKey []byte
-	PublicECDSAKey  []byte
-	Settings        *profileSettings
-	References      bool // TODO: just send the actual offer in here?
+	Profile           user
+	PrivateKEMKey     []byte
+	PublicKEMKey      []byte
+	PrivateSigningKey []byte
+	PublicSigningKey  []byte
+	KeyHistory        []keySet
+	Settings          *profileSettings
+	References        bool // TODO: just send the actual offer in here?
 }
 
 func (sdra *syncDeviceRequestAccepted) getType() uint16 {
@@ -74,7 +74,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		return nil, false
 	}
 
-	if len(sdra.PrivateECDSAKey) != ed25519.PrivateKeySize || len(sdra.PublicECDSAKey) != ed25519.PublicKeySize || len(sdra.PrivateECDHKey) != 32 || len(sdra.PublicECDHKey) != 32 {
+	if !validSigningPrivateKey(sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.PublicKEMKey) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Error("sdra contains invalid key sizes")
@@ -84,10 +84,10 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 
 	// Profile is excluded in msgpack, make sure it is set here
 	sdra.Profile.Profile = true
-	sdra.Profile.PrivateECDHKey = sdra.PrivateECDHKey
-	sdra.Profile.PublicECDHKey = sdra.PublicECDHKey
-	sdra.Profile.PrivateECDSAKey = sdra.PrivateECDSAKey
-	sdra.Profile.PublicECDSAKey = sdra.PublicECDSAKey
+	sdra.Profile.PrivateKEMKey = sdra.PrivateKEMKey
+	sdra.Profile.PublicKEMKey = sdra.PublicKEMKey
+	sdra.Profile.PrivateSigningKey = sdra.PrivateSigningKey
+	sdra.Profile.PublicSigningKey = sdra.PublicSigningKey
 
 	// Make sure the profile has valid fields
 	if err := validUserRecord(sdra.Profile); err != nil {
@@ -170,10 +170,21 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	for _, imageID := range sdra.Profile.images() {
 		b.activateReferencedFile(imageID)
 	}
+	b.storeUserKeyHistory(keySet{
+		PublicSigningKey:  sdra.PublicSigningKey,
+		PrivateSigningKey: sdra.PrivateSigningKey,
+		PublicKEMKey:      sdra.PublicKEMKey,
+		PrivateKEMKey:     sdra.PrivateKEMKey,
+	})
+	for _, hist := range sdra.KeyHistory {
+		if validKeySet(hist) {
+			b.storeUserKeyHistory(hist)
+		}
+	}
 	b.applyCarriedDeviceRevocations(peer, sdra.Profile)
 	b.applyCarriedUserUpdates(peer, sdra.Profile)
 	b.broadcast(&sdra.Profile.Devices[localDeviceIndex])
-	b.createAndShareDeviceECDHKey()
+	b.createAndShareDeviceKEMKey()
 
 	// Collect the sync devices for the UI from the database so any carried revocations are reflected
 	var storedDevices []device

@@ -1,9 +1,6 @@
 package chat
 
 import (
-	"crypto/ecdh"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"strings"
 	"sync"
@@ -42,10 +39,10 @@ type user struct {
 	Images                     string
 	Profile                    bool   `gorm:"index:,where:profile = true" msgpack:"-"`
 	EncryptedDevices           string `msgpack:"-"`
-	PublicECDSAKey             []byte `msgpack:"-"`
-	PrivateECDSAKey            []byte `msgpack:"-"`
-	PublicECDHKey              []byte `msgpack:"-"`
-	PrivateECDHKey             []byte `msgpack:"-"`
+	PublicSigningKey           []byte `msgpack:"-"`
+	PrivateSigningKey          []byte `msgpack:"-"`
+	PublicKEMKey               []byte `msgpack:"-"`
+	PrivateKEMKey              []byte `msgpack:"-"`
 	OpenDM                     bool   `msgpack:"-"`
 	LastOpened                 int64  `msgpack:"-"`
 	Retention                  int64  `msgpack:"-"`
@@ -136,7 +133,7 @@ func validUserRecord(u user) error {
 	if !validEncryptedDeviceList(u.EncryptedDevices) {
 		return errInvalidEncryptedDevices
 	}
-	if len(u.PublicECDHKey) != 0 && len(u.PublicECDHKey) != 32 {
+	if len(u.PublicKEMKey) != 0 && !validKEMPublicKey(u.PublicKEMKey) {
 		return errInvalidKeyMaterial
 	}
 	if len(u.DeviceRevocations) > maximumDevicesPerUser {
@@ -357,29 +354,36 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 	d.ID = d.generateID()
 	b.signDevice(&d)
 
-	curve := ecdh.X25519()
-	privateECDHKey, err := curve.GenerateKey(rand.Reader)
+	deviceKEMPublicKey, deviceKEMPrivateKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating x25519 private key")
+		}).Fatal("error generating device ML-KEM keypair")
 	}
-	publicECDHKey := privateECDHKey.PublicKey()
-	publicECDSAKey, privateECDSAKey, err := ed25519.GenerateKey(rand.Reader)
+	d.KEMPublicKey = deviceKEMPublicKey
+	d.KEMPrivateKey = deviceKEMPrivateKey
+
+	publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating ECDSA keypair")
+		}).Fatal("error generating user ML-KEM keypair")
+	}
+	publicSigningKey, privateSigningKey, err := generateSigningKey()
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error generating user ML-DSA keypair")
 	}
 
 	u := &user{
 		ID:                 newID,
 		Name:               profileName,
 		Profile:            true,
-		PublicECDSAKey:     []byte(publicECDSAKey),
-		PrivateECDSAKey:    privateECDSAKey,
-		PublicECDHKey:      publicECDHKey.Bytes(),
-		PrivateECDHKey:     privateECDHKey.Bytes(),
+		PublicSigningKey:   publicSigningKey,
+		PrivateSigningKey:  privateSigningKey,
+		PublicKEMKey:       publicKEMKey,
+		PrivateKEMKey:      privateKEMKey,
 		OpenDM:             true,
 		Accepted:           true,
 		IntroductionMethod: userIntroductionProfile,
@@ -399,30 +403,37 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 		return err
 	}
 
-	// Persist a signed ReplaceECDHPublicKey frame synchronously so any carried user record created immediately
-	// after SetProfile authenticates our ECDH public key to peers without relying on unsigned wire fields.
-	initialECDH := updateUser{
+	b.storeUserKeyHistory(keySet{
+		PublicSigningKey:  u.PublicSigningKey,
+		PrivateSigningKey: u.PrivateSigningKey,
+		PublicKEMKey:      u.PublicKEMKey,
+		PrivateKEMKey:     u.PrivateKEMKey,
+	})
+
+	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
+	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
+	initialKEM := updateUser{
 		SignedFrame: SignedFrame{Signer: b.network.Address()},
 		Nonce:       newNonce(),
 		Target:      u.ID,
 		Timestamp:   d.Timestamp,
-		Type:        updateUserTypeReplaceECDHPublicKey,
-		Data:        u.PublicECDHKey,
+		Type:        updateUserTypeReplaceKEMPublicKey,
+		Data:        u.PublicKEMKey,
 	}
-	initialECDH.ID = initialECDH.generateID()
-	initialECDH.OriginalPayload, err = msgpack.Marshal(&initialECDH)
+	initialKEM.ID = initialKEM.generateID()
+	initialKEM.OriginalPayload, err = msgpack.Marshal(&initialKEM)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling initial ECDH public key update")
+		}).Fatal("error marshalling initial KEM public key update")
 	}
-	initialECDHSC := b.createSignedContainer(typeUpdateUser, initialECDH.OriginalPayload)
-	initialECDH.Signature = initialECDHSC.Signature
-	initialECDH.Signer = initialECDHSC.Signer
-	if err = b.database.Create(&initialECDH).Error; err != nil {
+	initialKEMSC := b.createSignedContainer(typeUpdateUser, initialKEM.OriginalPayload)
+	initialKEM.Signature = initialKEMSC.Signature
+	initialKEM.Signer = initialKEMSC.Signer
+	if err = b.database.Create(&initialKEM).Error; err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error saving initial ECDH public key update")
+		}).Fatal("error saving initial KEM public key update")
 	}
 	if icon != nil {
 		err := b.publishFile(icon, u.ID, u.ID)
@@ -460,21 +471,21 @@ func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string)
 	go func() {
 		b.updateSettingsState()
 		b.RenameDevice(d.ID, deviceName)
-		b.createAndShareDeviceECDHKey()
+		b.shareDeviceKEMKey(d.ID, d.KEMPublicKey)
 
-		// Set the keys to their current values in an updateUser, just to keep a permanent copy
-		// in the database, in case we need to re-key an encrypted sync device later
+		// Set the keys to their current values in an updateUser, wrapped for our own device, to keep a
+		// permanent copy in update_users as well
 		ks := keySet{
-			PublicECDSAKey:  u.PublicECDSAKey,
-			PrivateECDSAKey: u.PrivateECDSAKey,
-			PublicECDHKey:   u.PublicECDHKey,
-			PrivateECDHKey:  u.PrivateECDHKey,
+			PublicSigningKey:  u.PublicSigningKey,
+			PrivateSigningKey: u.PrivateSigningKey,
+			PublicKEMKey:      u.PublicKEMKey,
+			PrivateKEMKey:     u.PrivateKEMKey,
 		}
-		keySetData, err := msgpack.Marshal(&ks)
+		keySetData, err := b.wrapKeySetForOwnDevices(ks)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
-			}).Error("failed to marshal key set")
+			}).Error("failed to wrap initial key set")
 			return
 		}
 

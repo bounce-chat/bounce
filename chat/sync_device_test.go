@@ -510,13 +510,14 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	assert.NoError(t, e2.RequestToSync(me1.GetNewSyncString()))
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
-	// Wait until me2 knows both Alice and the encrypted sync device
+	// Wait until me2 finishes its initial sync and knows Alice, the DM key, and the encrypted sync device
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		var esd encryptedSyncDevice
 		esdKnown := e2.(*Bounce).database.First(&esd, "address = ?", host.network.Address()).Error == nil
 		_, aliceKnown := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
-		if esdKnown && aliceKnown {
+		_, dmKeyKnown := e2.(*Bounce).currentDMKey(alice.currentUserID())
+		if esdKnown && aliceKnown && dmKeyKnown && waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)

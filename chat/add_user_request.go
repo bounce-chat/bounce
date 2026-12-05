@@ -207,12 +207,24 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 	}
 	auNonce := newNonce()
 	auTimestamp := time.Now().Unix()
-	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.network.Address(), peer)
+	var dmKeyData []byte
+	requesterKEMPub := b.extractAuthenticatedKEMPublicKey(requesterUser)
+	if validKEMPublicKey(offerUser.PublicKEMKey) && validKEMPublicKey(requesterKEMPub) {
+		_, dmKeyData, err = createDMSecretPayload(xor(offerUser.ID, requesterUser.ID), offerUser, user{ID: requesterUser.ID, PublicKEMKey: requesterKEMPub})
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Warn("could not wrap initial DM key for add user")
+			dmKeyData = nil
+		}
+	}
+	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.network.Address(), peer, dmKeyData)
 	b.sendDirect(peer, &addUserRequestAccepted{
 		Nonce:          auNonce,
 		Timestamp:      auTimestamp,
 		OfferUser:      offerBytes,
 		OfferSignature: b.network.Sign(signatureDigest),
+		DMKeyData:      dmKeyData,
 	})
 
 	return nil, false

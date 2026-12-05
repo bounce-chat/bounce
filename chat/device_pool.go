@@ -388,7 +388,7 @@ func (b *Bounce) hasUndeliveredDirectContentFor(address string, userID ID) bool 
 		Where(
 			"delivery_records.id IS NULL AND update_dms.target = ? AND update_dms.type IN (?)",
 			thread,
-			[]uint16{updateDMTypeChangeRetention, updateDMTypeSetClearBefore, updateDMTypeOfferRetention},
+			[]uint16{updateDMTypeChangeRetention, updateDMTypeSetClearBefore, updateDMTypeOfferRetention, updateDMTypeSetDMSecret},
 		).
 		Limit(1).
 		Count(&undelivered).Error

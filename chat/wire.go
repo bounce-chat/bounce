@@ -32,7 +32,8 @@ const maximumDraftFramePayload = 128 * 1024
 const maximumMessageFramePayload = 2 * 1024 * 1024
 const maximumFileFramePayload = 72 * 1024 * 1024
 const maximumAddUserFramePayload = 1024 * 1024
-const maximumUpdateGroupFramePayload = maximumUserRecordBytes + 64*1024
+const maximumUpdateUserFramePayload = maximumReplaceKeysDataSize + maximumSmallControlFramePayload
+const maximumUpdateGroupFramePayload = maximumUserRecordBytes + maximumGroupKeyMaterialBytes + 64*1024
 const maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
 
 var maximumPayloadByFrameType = map[uint16]uint32{
@@ -44,7 +45,7 @@ var maximumPayloadByFrameType = map[uint16]uint32{
 	typeSyncDeviceRequestRejected:               maximumSmallControlFramePayload,
 	typeSyncDeviceRequestAccepted:               maximumUpdateGroupFramePayload,
 	typeDevice:                                  maximumSmallControlFramePayload,
-	typeUpdateUser:                              maximumSmallControlFramePayload,
+	typeUpdateUser:                              maximumUpdateUserFramePayload,
 	typeUpdateDevice:                            maximumSmallControlFramePayload,
 	typeUpdateDM:                                maximumSmallControlFramePayload,
 	typeUpdateSettings:                          maximumSmallControlFramePayload,

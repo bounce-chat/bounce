@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -112,23 +114,30 @@ func (b *Bounce) isSyncDeviceAddress(peer string) bool {
 
 // noteMailboxRequestSent records the mailbox digest sent to an encrypted host so inbound sync does not complete
 // before the host answers our latest set of mailboxes.
-func (b *Bounce) noteMailboxRequestSent(peer string, digest [32]byte) {
+func (b *Bounce) noteMailboxRequestSent(peer string, digest [32]byte) uint64 {
 	b.referenceState.syncProgressMutex.Lock()
 	defer b.referenceState.syncProgressMutex.Unlock()
 
 	ps := b.peerSyncStateLocked(peer)
 	if ps.hasSentDigest && ps.sentDigest == digest {
-		return
+		return ps.mailboxGen
+	}
+	var buf [8]byte
+	var gen uint64
+	for gen == 0 || gen == ps.mailboxGen {
+		_, _ = rand.Read(buf[:])
+		gen = binary.BigEndian.Uint64(buf[:])
 	}
 	ps.sentDigest = digest
 	ps.hasSentDigest = true
-	ps.mailboxGen++
+	ps.mailboxGen = gen
 	ps.inboundDone = false
 	ps.outboundDone = false
+	return ps.mailboxGen
 }
 
 // noteSyncOfferReceived captures which mailboxRequest generation a host's referenceOffer is answering.
-func (b *Bounce) noteSyncOfferReceived(peer string) {
+func (b *Bounce) noteSyncOfferReceived(peer string, mailboxGen uint64) {
 	b.referenceState.syncProgressMutex.Lock()
 	defer b.referenceState.syncProgressMutex.Unlock()
 
@@ -136,7 +145,9 @@ func (b *Bounce) noteSyncOfferReceived(peer string) {
 		return
 	}
 	ps := b.peerSyncStateLocked(peer)
-	ps.offerGen = ps.mailboxGen
+	if mailboxGen == 0 || mailboxGen == ps.mailboxGen {
+		ps.offerGen = ps.mailboxGen
+	}
 }
 
 // noteSyncInboundComplete records that we have processed everything peer offered (or an empty offer) with nothing

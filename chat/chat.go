@@ -82,6 +82,7 @@ type Bounce struct {
 
 	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
 	peerMailboxLabels      map[string]map[string]bool
+	peerMailboxGeneration  map[string]uint64
 	peerMailboxLabelsMutex sync.Mutex
 
 	// encryptedUploadBatches tracks in-flight sealed upload catch-up batches per encrypted device peer so

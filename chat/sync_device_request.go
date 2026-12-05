@@ -196,13 +196,14 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.network.Address(), peer))
 
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
-			Profile:         profile,
-			PrivateECDHKey:  profile.PrivateECDHKey,
-			PublicECDHKey:   profile.PublicECDHKey,
-			PrivateECDSAKey: profile.PrivateECDSAKey,
-			PublicECDSAKey:  profile.PublicECDSAKey,
-			Settings:        profile.ProfileSettings,
-			References:      b.hasAnyReferencesForUser(peer, profile.ID),
+			Profile:           profile,
+			PrivateKEMKey:     profile.PrivateKEMKey,
+			PublicKEMKey:      profile.PublicKEMKey,
+			PrivateSigningKey: profile.PrivateSigningKey,
+			PublicSigningKey:  profile.PublicSigningKey,
+			KeyHistory:        b.loadUserKeyHistory(),
+			Settings:          profile.ProfileSettings,
+			References:        b.hasAnyReferencesForUser(peer, profile.ID),
 		})
 	}
 

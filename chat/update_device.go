@@ -2,8 +2,6 @@ package chat
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/rand"
 	"errors"
 	"sort"
 	"sync"
@@ -130,7 +128,7 @@ func (ud *updateDevice) validPayload() error {
 			return errInvalidDeviceName
 		}
 	case updateDeviceTypeSetPublicKey:
-		if _, err := ecdh.X25519().NewPublicKey(ud.Data); err != nil {
+		if !validKEMPublicKey(ud.Data) {
 			return errInvalidKeyMaterial
 		}
 	case updateDeviceTypeRevoke:
@@ -216,7 +214,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
-	// Only the target device itself may set or rotate its own ECDH public key
+	// Only the target device itself may set or rotate its own KEM public key
 	if ud.Type == updateDeviceTypeSetPublicKey && ud.Signer != d.Address {
 		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
@@ -446,7 +444,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	}
 
 	if len(publicKey) > 0 && d.Address != b.network.Address() {
-		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"ecdh_public_key": publicKey}).Error
+		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"kem_public_key": publicKey}).Error
 		if err != nil {
 			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
@@ -726,40 +724,39 @@ func (b *Bounce) RevokeDevice(deviceID ID) error {
 	return nil
 }
 
-func (b *Bounce) createAndShareDeviceECDHKey() {
-	d, ok := b.getDeviceFromAddress(b.network.Address())
-	if !ok {
-		log.Error("cannot set device ECDH key before device exists")
-		return
-	}
-
-	curve := ecdh.X25519()
-	privateKey, err := curve.GenerateKey(rand.Reader)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating x25519 private key")
-	}
-	publicKey := privateKey.PublicKey()
-
-	privateKeyBytes := privateKey.Bytes()
-	publicKeyBytes := publicKey.Bytes()
-
-	err = b.database.Table("devices").Where("address = ?", b.network.Address()).Updates(map[string]interface{}{"ecdh_public_key": publicKeyBytes, "ecdh_private_key": privateKeyBytes}).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error setting device ECDH key")
-	}
-
+func (b *Bounce) shareDeviceKEMKey(deviceID ID, publicKeyBytes []byte) {
 	b.applyAndBroadcastUpdateDevice(updateDevice{
 		Nonce:     newNonce(),
-		Target:    d.ID,
+		Target:    deviceID,
 		Type:      updateDeviceTypeSetPublicKey,
 		Data:      publicKeyBytes,
 		Timestamp: time.Now().Unix(),
 		Author:    b.currentUserID(),
 	})
+}
+
+func (b *Bounce) createAndShareDeviceKEMKey() {
+	d, ok := b.getDeviceFromAddress(b.network.Address())
+	if !ok {
+		log.Error("cannot set device KEM key before device exists")
+		return
+	}
+
+	publicKeyBytes, privateKeyBytes, err := generateKEMKey()
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error generating device ML-KEM keypair")
+	}
+
+	err = b.database.Table("devices").Where("address = ?", b.network.Address()).Updates(map[string]interface{}{"kem_public_key": publicKeyBytes, "kem_private_key": privateKeyBytes}).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error setting device KEM key")
+	}
+
+	b.shareDeviceKEMKey(d.ID, publicKeyBytes)
 }
 
 func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {

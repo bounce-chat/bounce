@@ -18,9 +18,9 @@ const addUserSignatureDomain = "bounce-add-user-signature:"
 
 var handleAddUsersMutex sync.Mutex
 
-// addUserSignatureDigest binds both user records, the nonce, timestamp, and both signing device addresses under a
-// domain tag so neither party can re-mint an addUser frame unilaterally.
-func addUserSignatureDigest(n nonce, timestamp int64, offerUser, requesterUser []byte, offerDevice, requesterDevice string) []byte {
+// addUserSignatureDigest binds both user records, the nonce, timestamp, DM key material, and both signing device
+// addresses under a domain tag so neither party can re-mint an addUser frame unilaterally.
+func addUserSignatureDigest(n nonce, timestamp int64, offerUser, requesterUser []byte, offerDevice, requesterDevice string, dmKeyData []byte) []byte {
 	hasher := blake3.New()
 	hasher.Write([]byte(addUserSignatureDomain))
 	hasher.Write(n[:])
@@ -33,6 +33,8 @@ func addUserSignatureDigest(n nonce, timestamp int64, offerUser, requesterUser [
 	hasher.Write([]byte(offerDevice))
 	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(requesterDevice))))
 	hasher.Write([]byte(requesterDevice))
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(dmKeyData))))
+	hasher.Write(dmKeyData)
 	return hasher.Sum(nil)
 }
 
@@ -50,6 +52,7 @@ type addUser struct {
 	RequesterDevice    string
 	OfferSignature     []byte
 	RequesterSignature []byte
+	DMKeyData          []byte
 }
 
 func (au *addUser) getNonce() nonce {
@@ -57,7 +60,8 @@ func (au *addUser) getNonce() nonce {
 }
 
 // An add user's ID is generated from everything in it: the two user records, which are packed as the bytes they
-// travel as, the two devices that made the introduction, and their signatures over the records
+// travel as, the two devices that made the introduction, their signatures over the records, and any initial DM key
+// material
 func (au *addUser) generateID() ID {
 	return newContentHasher(typeAddUser, au.Nonce).
 		id(au.Xor).
@@ -68,6 +72,7 @@ func (au *addUser) generateID() ID {
 		bytes([]byte(au.RequesterDevice)).
 		bytes(au.OfferSignature).
 		bytes(au.RequesterSignature).
+		bytes(au.DMKeyData).
 		generate()
 }
 
@@ -205,7 +210,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 	}
 
 	// Ensure that both signatures cover the full mutual addUser digest
-	signatureDigest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice)
+	signatureDigest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	ok := b.network.VerifySignature(au.RequesterDevice, signatureDigest, au.RequesterSignature)
 	if !ok {
 		log.Warn("add user has invalid requester signature")
@@ -256,6 +261,16 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 			"requester_user_id": requesterUser.ID,
 		}).Warn("rejecting add user with invalid xor")
 		return nil, false
+	}
+	if len(au.DMKeyData) > 0 {
+		p, err := validDMSecretPayload(au.DMKeyData)
+		if err != nil || !dmSecretPayloadMatchesUsers(p, offerUser.ID, requesterUser.ID) {
+			log.WithFields(log.Fields{
+				"peer": peer,
+				"id":   au.ID,
+			}).Warn("rejecting add user with invalid DM key material")
+			return nil, false
+		}
 	}
 
 	// Ensure that the devices that did the signing are part of the users in the structure
@@ -367,17 +382,25 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		}
 	}
 
-	// Only our own non-revoked devices or a device belonging to the counterparty (known or listed in the
-	// mutually signed record) may deliver this addUser.
+	// Only our own non-revoked devices (including our own encrypted sync devices) or a device belonging to the
+	// counterparty (known, encrypted, or listed in the mutually signed record) may deliver this addUser.
 	fromOwnSyncDevice := false
 	if fromPeer {
 		peerAllowed := false
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
-			if peerDev.UserID == b.currentUserID() {
-				peerAllowed = true
-				fromOwnSyncDevice = true
-			} else if peerDev.UserID == counterparty.ID {
-				peerAllowed = true
+		if owner := b.encryptedDeviceOwner(peer); owner == b.currentUserID() {
+			peerAllowed = true
+			fromOwnSyncDevice = true
+		} else if owner == counterparty.ID {
+			peerAllowed = true
+		}
+		if !peerAllowed {
+			if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+				if peerDev.UserID == b.currentUserID() {
+					peerAllowed = true
+					fromOwnSyncDevice = true
+				} else if peerDev.UserID == counterparty.ID {
+					peerAllowed = true
+				}
 			}
 		}
 		if !peerAllowed {
@@ -518,6 +541,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		if err == nil {
 			b.applyCarriedDeviceRevocations(peer, counterparty)
 			b.applyCarriedUserUpdates(peer, counterparty)
+			b.applyDMKeyPayload(au.Xor, au.ID, au.Timestamp, au.DMKeyData)
 			for _, dev := range counterparty.Devices {
 				if fromPeer {
 					go b.sendAck(peer, typeDevice, dev.ID)
@@ -551,7 +575,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		counterparty.Accepted = true
 		counterparty.Blocked = blockedUser(counterparty.ID)
 		counterparty.EncryptedDevices = ""
-		counterparty.PublicECDHKey = nil
+		counterparty.PublicKEMKey = nil
 		err = b.database.Omit("Devices").Create(&counterparty).Error
 		if err != nil {
 			log.WithFields(log.Fields{
@@ -566,6 +590,7 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 	}
 	b.applyCarriedDeviceRevocations(peer, counterparty)
 	b.applyCarriedUserUpdates(peer, counterparty)
+	b.applyDMKeyPayload(au.Xor, au.ID, au.Timestamp, au.DMKeyData)
 
 	// Ack and delivery track only devices we accepted
 	for _, dev := range counterparty.Devices {

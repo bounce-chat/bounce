@@ -108,6 +108,12 @@ func introduce(t *testing.T, a, b *Bounce) {
 	assert.NoError(t, b.database.Create(&aCopy).Error)
 	a.applyCarriedUserUpdates("", bCopy)
 	b.applyCarriedUserUpdates("", aCopy)
+	secret, _ := newDMSecret()
+	epoch := NewID()
+	ts := nowUnix() - 4
+	thread := xor(aUser.ID, bUser.ID)
+	a.storeDMKey(thread, epoch, secret, ts)
+	b.storeDMKey(thread, epoch, secret, ts)
 	a.UserConnectionDesired(bUser.ID)
 	b.UserConnectionDesired(aUser.ID)
 
@@ -197,7 +203,7 @@ func TestRemovingAUserRotatesTheKeyAwayFromThem(t *testing.T) {
 
 	// Bob cannot unwrap the rotation secret, and once he applies his removal his group keys are cleared
 	bobUser, _ := bob.currentUser()
-	_, ok := bob.unwrapGroupKeyMaterial(removal.KeyEphemeralKey, removal.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateECDHKey)
+	_, ok := bob.unwrapGroupKeyMaterial(removal.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
 	assert.False(t, ok)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
@@ -273,16 +279,16 @@ func TestConcurrentRemovalsComposeUnderConsensus(t *testing.T) {
 	// their group keys.
 	final := mine[len(mine)-1].Key
 	bobUser, _ := bob.currentUser()
-	bobSecret, bobCanUnwrapAlice := bob.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyEphemeralKey, aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateECDHKey)
+	bobSecret, bobCanUnwrapAlice := bob.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
 	assert.True(t, bobCanUnwrapAlice)
-	_, bobCanUnwrapMe := bob.unwrapGroupKeyMaterial(meRemovesBob.KeyEphemeralKey, meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateECDHKey)
+	_, bobCanUnwrapMe := bob.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
 	assert.False(t, bobCanUnwrapMe)
 	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, bobSecret), final))
 
 	carolUser, _ := carol.currentUser()
-	carolSecret, carolCanUnwrapMe := carol.unwrapGroupKeyMaterial(meRemovesBob.KeyEphemeralKey, meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateECDHKey)
+	carolSecret, carolCanUnwrapMe := carol.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateKEMKey)
 	assert.True(t, carolCanUnwrapMe)
-	_, carolCanUnwrapAlice := carol.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyEphemeralKey, aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateECDHKey)
+	_, carolCanUnwrapAlice := carol.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateKEMKey)
 	assert.False(t, carolCanUnwrapAlice)
 	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, carolSecret), final))
 
@@ -414,27 +420,24 @@ func TestAMemberGivenADifferentSecretDetectsTheFork(t *testing.T) {
 	meUser, _ := me.currentUser()
 	aliceUser, _ := alice.currentUser()
 	var meRow, aliceRow user
-	me.database.Select("id", "public_ecdh_key").First(&meRow, "id = ?", meUser.ID)
-	me.database.Select("id", "public_ecdh_key").First(&aliceRow, "id = ?", aliceUser.ID)
+	me.database.Select("id", "public_kem_key").First(&meRow, "id = ?", meUser.ID)
+	me.database.Select("id", "public_kem_key").First(&aliceRow, "id = ?", aliceUser.ID)
 
 	honest, hash := newGroupKeySecret()
 	forged, _ := newGroupKeySecret()
-	ephemeralForMe, meWraps, err := wrapGroupKeyMaterial(honest, groupKeyDomainSecret, groupID, []user{meRow})
+	meWraps, err := wrapGroupKeyMaterial(honest, groupKeyDomainSecret, groupID, []user{meRow})
 	assert.NoError(t, err)
-	_, aliceWraps, err := wrapGroupKeyMaterial(forged, groupKeyDomainSecret, groupID, []user{aliceRow})
+	aliceWraps, err := wrapGroupKeyMaterial(forged, groupKeyDomainSecret, groupID, []user{aliceRow})
 	assert.NoError(t, err)
-	// Both wraps claim the same ephemeral key; only Me's actually opens under it, Alice's opens under its own
-	// ephemeral, which we splice in to simulate an author handing out two secrets
+	// Me's wrap opens to the committed secret; Alice's opens to a different secret that does not match hash
 	rotation := &updateGroup{Actor: me.currentUserID(), Target: groupID, Timestamp: nowUnix(), Type: updateGroupTypeRotateKey,
-		KeyEphemeralKey: ephemeralForMe, KeyWraps: append(meWraps, aliceWraps...), KeySecretHash: hash}
+		KeyWraps: append(meWraps, aliceWraps...), KeySecretHash: hash}
 	frame := signUpdateGroup(me, rotation)
 
 	me.handleUpdateGroup(me.network.Address(), frame, false)
 	alice.handleUpdateGroup(me.network.Address(), frame, false)
 
 	assert.Equal(t, 2, len(me.groupKeyChain(groupID)))
-	// Alice's wrap does not open under the frame's ephemeral key at all, which is one way a forged secret
-	// fails; a wrap that opens to a secret with the wrong hash fails the same way
 	assert.Equal(t, 1, len(alice.groupKeyChain(groupID)))
 }
 
@@ -478,7 +481,7 @@ func TestAGroupKeyResponseCannotOverwriteExistingKeysOrInjectEpochs(t *testing.T
 	// Alice sends an unsolicited key response attempting both to overwrite our canonical initial key and to inject
 	// a bogus high-index epoch.
 	var meRow user
-	assert.NoError(t, alice.database.Select("id", "public_ecdh_key").First(&meRow, "id = ?", me.currentUserID()).Error)
+	assert.NoError(t, alice.database.Select("id", "public_kem_key").First(&meRow, "id = ?", me.currentUserID()).Error)
 	forgedInitial, _ := newGroupKeySecret()
 	forgedExtra, _ := newGroupKeySecret()
 	bogusEpoch := NewID()
@@ -490,9 +493,9 @@ func TestAGroupKeyResponseCannotOverwriteExistingKeysOrInjectEpochs(t *testing.T
 	}
 	plaintext, err := msgpack.Marshal(export)
 	assert.NoError(t, err)
-	ephemeral, wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, groupID, []user{meRow})
+	wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, groupID, []user{meRow})
 	assert.NoError(t, err)
-	response := groupKeyResponse{GroupID: groupID, KeyEphemeralKey: ephemeral, Wrap: wraps[0]}
+	response := groupKeyResponse{GroupID: groupID, Wrap: wraps[0]}
 	me.handleGroupKeyResponse(alice.network.Address(), response.getPayload(), false)
 
 	after := me.groupKeyChain(groupID)
@@ -633,12 +636,12 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	assert.True(t, sameKeys(rotated, bobs), "a re-invited member who still holds K_0 must extract K_1 from their re-invite")
 }
 
-func TestGroupKeysStillUnwrapAfterRollingUserECDHKey(t *testing.T) {
+func TestGroupKeysStillUnwrapAfterRollingUserKEMKey(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
 
-	// Alice prepares a rotation wrapped for Me's current (soon to be old) ECDH key before learning Me rolled keys
+	// Alice prepares a rotation wrapped for Me's current (soon to be old) KEM key before learning Me rolled keys
 	aliceState, err := alice.currentGroupState(groupID)
 	assert.NoError(t, err)
 	rotation := &updateGroup{
@@ -652,13 +655,13 @@ func TestGroupKeysStillUnwrapAfterRollingUserECDHKey(t *testing.T) {
 
 	// Me rolls user keys before receiving Alice's rotation
 	waitForTheNextSecond(t)
-	beforeKey := mustCurrentUser(me).PrivateECDHKey
+	beforeKey := mustCurrentUser(me).PrivateKEMKey
 	assert.NoError(t, me.rollKeys())
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && bytes.Equal(beforeKey, mustCurrentUser(me).PrivateECDHKey) {
+	for time.Now().Before(deadline) && bytes.Equal(beforeKey, mustCurrentUser(me).PrivateKEMKey) {
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.NotEqual(t, beforeKey, mustCurrentUser(me).PrivateECDHKey)
+	assert.NotEqual(t, beforeKey, mustCurrentUser(me).PrivateKEMKey)
 
 	// Applying the rotation wrapped for Me's previous key still derives the new epoch
 	me.handleUpdateGroup(alice.network.Address(), rotationFrame, false)
@@ -764,18 +767,17 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		bobUser, ok := bob.currentUser()
 		assert.True(t, ok)
 		poisonSecret, poisonHash := newGroupKeySecret()
-		ephemeral, bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicECDHKey: bobUser.PublicECDHKey}})
+		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicKEMKey: bobUser.PublicKEMKey}})
 		assert.NoError(t, err)
 
 		waitForTheNextSecond(t)
 		poison := &updateGroup{
-			Actor:           bob.currentUserID(),
-			Target:          groupID,
-			Timestamp:       nowUnix(),
-			Type:            updateGroupTypeRotateKey,
-			KeyEphemeralKey: ephemeral,
-			KeyWraps:        bobOnlyWraps,
-			KeySecretHash:   poisonHash,
+			Actor:         bob.currentUserID(),
+			Target:        groupID,
+			Timestamp:     nowUnix(),
+			Type:          updateGroupTypeRotateKey,
+			KeyWraps:      bobOnlyWraps,
+			KeySecretHash: poisonHash,
 		}
 		poisonFrame := signUpdateGroup(bob, poison)
 		me.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
@@ -827,19 +829,18 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		bobUser, ok := bob.currentUser()
 		assert.True(t, ok)
 		poisonSecret, poisonHash := newGroupKeySecret()
-		ephemeral, bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicECDHKey: bobUser.PublicECDHKey}})
+		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicKEMKey: bobUser.PublicKEMKey}})
 		assert.NoError(t, err)
 
 		waitForTheNextSecond(t)
 		poisonTime := nowUnix()
 		poison := &updateGroup{
-			Actor:           bob.currentUserID(),
-			Target:          groupID,
-			Timestamp:       poisonTime,
-			Type:            updateGroupTypeRotateKey,
-			KeyEphemeralKey: ephemeral,
-			KeyWraps:        bobOnlyWraps,
-			KeySecretHash:   poisonHash,
+			Actor:         bob.currentUserID(),
+			Target:        groupID,
+			Timestamp:     poisonTime,
+			Type:          updateGroupTypeRotateKey,
+			KeyWraps:      bobOnlyWraps,
+			KeySecretHash: poisonHash,
 		}
 		poisonFrame := signUpdateGroup(bob, poison)
 
@@ -913,13 +914,12 @@ func TestGroupKeyWrapCannotBeReplayedAcrossGroups(t *testing.T) {
 	// Replay Group A's exact key wraps verbatim inside a RotateKey targeting Group B.
 	waitForTheNextSecond(t)
 	replayed := &updateGroup{
-		Actor:           alice.currentUserID(),
-		Target:          groupB,
-		Timestamp:       nowUnix(),
-		Type:            updateGroupTypeRotateKey,
-		KeyEphemeralKey: rotA.KeyEphemeralKey,
-		KeyWraps:        rotA.KeyWraps,
-		KeySecretHash:   rotA.KeySecretHash,
+		Actor:         alice.currentUserID(),
+		Target:        groupB,
+		Timestamp:     nowUnix(),
+		Type:          updateGroupTypeRotateKey,
+		KeyWraps:      rotA.KeyWraps,
+		KeySecretHash: rotA.KeySecretHash,
 	}
 	me.handleUpdateGroup(alice.network.Address(), signUpdateGroup(alice, replayed), false)
 

@@ -2,15 +2,10 @@ package chat
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/ecdh"
-	"crypto/ed25519"
 	"crypto/rand"
 	"io"
 	"net"
 	"os"
-	"slices"
 	"testing"
 	"time"
 
@@ -34,26 +29,12 @@ func readUntil(t *testing.T, conn net.Conn, wanted uint16) []byte {
 	}
 }
 
-func opens(key []byte, ciphertext []byte, additionalData []byte) bool {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return false
-	}
-	gcm, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return false
-	}
-	_, err = gcm.Open(nil, []byte{}, ciphertext, additionalData)
-	return err == nil
-}
-
-// Anyone can pose a reference offer challenge, choosing both the public key the user agrees with and the bytes the
-// user seals.  The answer is sealed under a key derived for that purpose alone, so posing one with a contact's public
-// key gets nothing sealed under the agreement itself or under the keys that wrap the conversation with that contact.
-func TestAChallengeIsAnsweredUnderAKeyOfItsOwn(t *testing.T) {
-	me, alice, _, _ := createUsersAndGroups(t)
+// Anyone can pose a reference offer challenge, choosing the challenge bytes the user signs.  The signature is bound
+// to the session addresses and to the challenge ML-DSA context, so it cannot be replayed against a different host or
+// reused as a management action signature, and a stranger posing a challenge is never sent mailbox labels.
+func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
+	me, _, _, _ := createUsersAndGroups(t)
 	meUser := mustCurrentUser(me)
-	aliceUser := mustCurrentUser(alice)
 
 	stranger := newTestnet()
 	conn, err := stranger.Dial(me.network.Address())
@@ -62,17 +43,12 @@ func TestAChallengeIsAnsweredUnderAKeyOfItsOwn(t *testing.T) {
 
 	chosen := make([]byte, 32)
 	rand.Read(chosen)
-	challenge := &encryptedReferenceOfferChallenge{Key: aliceUser.PublicECDHKey, Challenge: chosen}
+	challenge := &encryptedReferenceOfferChallenge{Challenge: chosen}
 	assert.NoError(t, writeFrame(conn, typeEncryptedReferenceOfferChallenge, challenge.getPayload()))
 
 	var response encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedReferenceOfferResponse), &response))
-	session := slices.Concat([]byte(stranger.Address()), []byte(me.network.Address()))
 
-	agreement, err := ecdhSharedSecret(meUser.PrivateECDHKey, aliceUser.PublicECDHKey)
-	assert.NoError(t, err)
-	conversation, err := me.dmThreadSecret(meUser.PrivateECDHKey, aliceUser.PublicECDHKey)
-	assert.NoError(t, err)
 	// A stranger posing a challenge learns nothing else: our mailboxes are only told to encrypted devices we know of
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
@@ -83,19 +59,13 @@ func TestAChallengeIsAnsweredUnderAKeyOfItsOwn(t *testing.T) {
 		assert.NotEqual(t, typeMailboxRequest, frameType, "a stranger was told which mailboxes we can read")
 	}
 
-	assert.False(t, opens(agreement, response.Response, session), "the answer was sealed under the bare agreement between two user keys")
-	assert.False(t, opens(conversation, response.Response, session))
-	assert.False(t, opens(mailboxWrapKey(conversation, NewID()), response.Response, session))
-	assert.True(t, opens(referenceOfferChallengeKey(agreement), response.Response, session))
-
-	// A host, which holds the private half of the key it posed, derives the same key from its side
-	hostKey, err := ecdh.X25519().GenerateKey(rand.Reader)
-	assert.NoError(t, err)
-	fromUser, err := ecdhSharedSecret(meUser.PrivateECDHKey, hostKey.PublicKey().Bytes())
-	assert.NoError(t, err)
-	fromHost, err := ecdhSharedSecret(hostKey.Bytes(), meUser.PublicECDHKey)
-	assert.NoError(t, err)
-	assert.Equal(t, referenceOfferChallengeKey(fromUser), referenceOfferChallengeKey(fromHost))
+	assert.Equal(t, meUser.PublicSigningKey, response.SigningKey)
+	msg := referenceOfferChallengeMessage(chosen, stranger.Address(), me.network.Address())
+	assert.True(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, referenceOfferChallengeContext))
+	assert.False(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, manageEncryptedDeviceContext), "challenge signature must not verify under management context")
+	assert.False(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, ""), "challenge signature must not verify with empty context")
+	wrongHost := referenceOfferChallengeMessage(chosen, newTestnet().Address(), me.network.Address())
+	assert.False(t, verifyWithSigningKey(response.SigningKey, wrongHost, response.Signature, referenceOfferChallengeContext), "challenge signature must be bound to the host address")
 }
 
 // newEncryptedDeviceDatabase opens the database an encrypted device runs on, in a temporary directory with a blobs
@@ -300,7 +270,7 @@ func TestAChunkStorageRequestIsCheckedTheSameOnBothPaths(t *testing.T) {
 	assert.NoError(t, host.database.First(&owner).Error)
 	ownersDevice := newTestnet().Address()
 	peerUserKeyMutex.Lock()
-	peerUserKeys[ownersDevice] = owner.PublicKey
+	peerUserKeys[ownersDevice] = owner.SigningKey
 	peerUserKeyMutex.Unlock()
 	t.Cleanup(func() {
 		peerUserKeyMutex.Lock()
@@ -408,9 +378,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
-	signingPublic, signingPrivate, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
-	userKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	signingPublic, signingPrivate, err := generateSigningKey()
 	assert.NoError(t, err)
 
 	claim := func(request encryptedDeviceManagementRequest) encryptedDeviceManagementResponse {
@@ -420,15 +388,17 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 		return response
 	}
 	ownerID := NewID()
-	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: signingPublic, Pubkey: []byte("not a key")}).Accepted)
-	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: NilID, Secret: setup, SigningKey: signingPublic, Pubkey: userKey.PublicKey().Bytes()}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: []byte("not a key")}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: NilID, Secret: setup, SigningKey: signingPublic}).Accepted)
 	assert.False(t, host.encryptedManagerProvisioned(), "a device was claimed with a key nobody could ever prove they hold")
-	accepted := claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: signingPublic, Pubkey: userKey.PublicKey().Bytes()})
+	accepted := claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: signingPublic})
 	assert.True(t, accepted.Accepted)
 	assert.True(t, host.network.VerifySignature(host.network.Address(), encryptedDeviceBindingHash(host.network.Address(), ownerID), accepted.Signature))
 
 	act := func(action []byte) encryptedDeviceManagementActionResponse {
-		med := manageEncryptedDevice{ID: NewID(), Action: action, Signature: ed25519.Sign(signingPrivate, action)}
+		sig, err := signWithSigningKey(signingPrivate, action, manageEncryptedDeviceContext)
+		assert.NoError(t, err)
+		med := manageEncryptedDevice{ID: NewID(), Action: action, Signature: sig}
 		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, med.getPayload()))
 		var response encryptedDeviceManagementActionResponse
 		assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedDeviceManagementActionResponse), &response))
@@ -453,28 +423,24 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	assert.True(t, response.Authorized)
 	assert.False(t, response.Applied)
 
-	// A change to keys that could verify nothing is refused, and the device stays on the keys it had
-	newSigningPublic, _, err := ed25519.GenerateKey(rand.Reader)
-	assert.NoError(t, err)
-	newUserKey, err := ecdh.X25519().GenerateKey(rand.Reader)
+	// A change to a key that could verify nothing is refused, and the device stays on the key it had
+	newSigningPublic, _, err := generateSigningKey()
 	assert.NoError(t, err)
 	for _, unusable := range []keySet{
-		{PublicECDSAKey: []byte("short"), PublicECDHKey: newUserKey.PublicKey().Bytes()},
-		{PublicECDSAKey: newSigningPublic, PublicECDHKey: []byte("short")},
+		{PublicSigningKey: []byte("short")},
 		{},
 	} {
 		response = act(changeKeyTo(unusable))
 		assert.True(t, response.Authorized)
 		assert.False(t, response.Applied)
-		assert.Equal(t, []byte(signingPublic), storedKeys().SigningKey, "the device was re-keyed to a key that cannot manage it")
+		assert.Equal(t, signingPublic, storedKeys().SigningKey, "the device was re-keyed to a key that cannot manage it")
 	}
 
 	// A real change is applied
-	response = act(changeKeyTo(keySet{PublicECDSAKey: newSigningPublic, PublicECDHKey: newUserKey.PublicKey().Bytes()}))
+	response = act(changeKeyTo(keySet{PublicSigningKey: newSigningPublic}))
 	assert.True(t, response.Authorized)
 	assert.True(t, response.Applied)
-	assert.Equal(t, []byte(newSigningPublic), storedKeys().SigningKey)
-	assert.Equal(t, newUserKey.PublicKey().Bytes(), storedKeys().PublicKey)
+	assert.Equal(t, newSigningPublic, storedKeys().SigningKey)
 }
 
 func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
@@ -500,7 +466,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 	// Even within the window, an acceptance without a valid binding signature from the device is refused
 	for _, badSig := range [][]byte{
 		nil,
-		make([]byte, ed25519.SignatureSize),
+		make([]byte, networkSignatureSize),
 		host.network.Sign(encryptedDeviceBindingHash(host.network.Address(), NewID())),
 		bob.network.Sign(encryptedDeviceBindingHash(host.network.Address(), bob.currentUserID())),
 	} {
@@ -544,9 +510,9 @@ func TestAHostForgetsPeersThatHaveGone(t *testing.T) {
 	assert.False(t, host.peerIsOwner(bob.network.Address()), "a peer that left is still taken for the owner")
 	assert.Equal(t, 0, len(host.peerLabels(bob.network.Address())))
 	referenceOfferChallengeMutex.Lock()
-	_, challengeKept := referenceOfferKeyMap[bob.network.Address()]
+	_, challengeKept := referenceOfferChallengeMap[bob.network.Address()]
 	referenceOfferChallengeMutex.Unlock()
-	assert.False(t, challengeKept, "the private key of a challenge outlived the peer it was posed to")
+	assert.False(t, challengeKept, "the challenge outlived the peer it was posed to")
 
 	// Back again, it proves itself and names its mailboxes afresh
 	connectTo(t, bob, host.network.Address())
@@ -794,7 +760,6 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 
 	clear, err := msgpack.Marshal(encryptedClearBefore{ID: NewID(), Timestamp: time.Now().Unix() + 10, Labels: [][]byte{randomTestBytes(mailboxLabelSize)}})
 	assert.NoError(t, err)
-	_, challengeKey := eroChallengeKey()
 	// In this order: the mailbox request is what gives the device something to answer the request after it with
 	handlers := []struct {
 		of     string
@@ -813,7 +778,7 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 			host.handleGetManagementKeyHash(hostPeer, nil, false)
 		}},
 		{"a reference offer challenge", func() {
-			bob.handleEncryptedReferenceOfferChallenge(bobPeer, (&encryptedReferenceOfferChallenge{Key: challengeKey, Challenge: randomTestBytes(32)}).getPayload(), false)
+			bob.handleEncryptedReferenceOfferChallenge(bobPeer, (&encryptedReferenceOfferChallenge{Challenge: randomTestBytes(32)}).getPayload(), false)
 		}},
 		{"an encrypted catch up", func() {
 			bob.handleEncryptedCatchUp(bobPeer, (&encryptedCatchUp{}).getPayload(), false)
@@ -939,8 +904,9 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	waitForOwnerMailboxes(t, host)
 
 	// Prepare a fake management action response (Authorized=false) and seal it inside the (Alice, Bob) DM mailbox
-	secret, err := alice.dmThreadSecret(mustCurrentUser(alice).PrivateECDHKey, mustCurrentUser(bob).PublicECDHKey)
-	assert.NoError(t, err)
+	dk, ok := alice.currentDMKey(bob.currentUserID())
+	assert.True(t, ok)
+	secret := dk.Key
 	forgedControl := &encryptedDeviceManagementActionResponse{
 		ID:         NewID(),
 		Type:       actionTypeChangeManagementKey,
@@ -1191,7 +1157,7 @@ func TestReKeyingAHostRevokesOwnerPrivilegesOfConnectedDevicesHoldingTheOldKey(t
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	peerUserKeyMutex.Lock()
-	peerUserKeys[revokedPeer.Address()] = oldUser.PublicECDHKey
+	peerUserKeys[revokedPeer.Address()] = oldUser.PublicSigningKey
 	peerUserKeyMutex.Unlock()
 	t.Cleanup(func() {
 		peerUserKeyMutex.Lock()
@@ -1208,14 +1174,14 @@ func TestReKeyingAHostRevokesOwnerPrivilegesOfConnectedDevicesHoldingTheOldKey(t
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var au authorizedUser
-		if host.database.First(&au).Error == nil && !bytes.Equal(au.PublicKey, oldUser.PublicECDHKey) && host.peerIsOwner(legit.network.Address()) {
+		if host.database.First(&au).Error == nil && !bytes.Equal(au.SigningKey, oldUser.PublicSigningKey) && host.peerIsOwner(legit.network.Address()) {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	var au authorizedUser
 	assert.NoError(t, host.database.First(&au).Error)
-	assert.NotEqual(t, oldUser.PublicECDHKey, au.PublicKey)
+	assert.NotEqual(t, oldUser.PublicSigningKey, au.SigningKey)
 	assert.True(t, host.peerIsOwner(legit.network.Address()), "legitimate device with new key must re-prove ownership")
 	assert.False(t, host.peerIsOwner(revokedPeer.Address()), "connected device holding only the old key must lose owner privileges immediately")
 }
@@ -1508,4 +1474,102 @@ func TestEncryptedDevicesAreDialedAlongsideOnlineRegularDevices(t *testing.T) {
 	}
 	me.devicePool.poolMutex.Unlock()
 	assert.True(t, inGroup, "dialed encrypted device should be associated with the group pool")
+}
+
+// ML-DSA-87 ownership challenges and management actions use distinct signature contexts so a signature
+// produced for one purpose cannot be replayed for the other, and tampered or unauthorized signatures fail.
+func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+	ownerUser, ok := owner.currentUser()
+	assert.True(t, ok)
+
+	host, key := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, host, key)
+	waitForOwnerMailboxes(t, host)
+
+	peer := newTestnet().Address()
+	seedChallenge := func() ([]byte, []byte) {
+		challenge := make([]byte, 32)
+		_, err := rand.Read(challenge)
+		assert.NoError(t, err)
+		referenceOfferChallengeMutex.Lock()
+		referenceOfferChallengeMap[peer] = challenge
+		referenceOfferChallengeTime[peer] = time.Now().Unix()
+		referenceOfferChallengeMutex.Unlock()
+		return challenge, referenceOfferChallengeMessage(challenge, host.network.Address(), peer)
+	}
+
+	// 1. Valid ML-DSA signature over the challenge message using the WRONG context (management context instead of challenge context)
+	_, msg := seedChallenge()
+	wrongContextSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, msg, manageEncryptedDeviceContext)
+	assert.NoError(t, err)
+	respBytes, err := msgpack.Marshal(&encryptedReferenceOfferResponse{
+		SigningKey: ownerUser.PublicSigningKey,
+		Signature:  wrongContextSig,
+	})
+	assert.NoError(t, err)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	assert.False(t, host.peerIsOwner(peer), "challenge response signed with management context must be rejected")
+
+	// 2. Signature bound to a different peer address must be rejected
+	challenge, _ := seedChallenge()
+	wrongPeerMsg := referenceOfferChallengeMessage(challenge, host.network.Address(), newTestnet().Address())
+	wrongPeerSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, wrongPeerMsg, referenceOfferChallengeContext)
+	assert.NoError(t, err)
+	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
+		SigningKey: ownerUser.PublicSigningKey,
+		Signature:  wrongPeerSig,
+	})
+	assert.NoError(t, err)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	assert.False(t, host.peerIsOwner(peer), "challenge response bound to a different peer address must be rejected")
+
+	// 3. Signature from a non-owner ML-DSA key under the right context does not grant ownership
+	_, msg = seedChallenge()
+	strangerPub, strangerPriv, err := generateSigningKey()
+	assert.NoError(t, err)
+	strangerSig, err := signWithSigningKey(strangerPriv, msg, referenceOfferChallengeContext)
+	assert.NoError(t, err)
+	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
+		SigningKey: strangerPub,
+		Signature:  strangerSig,
+	})
+	assert.NoError(t, err)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	assert.False(t, host.peerIsOwner(peer), "challenge response from an unauthorized signing key must not grant ownership")
+
+	// 4. Control: valid ML-DSA signature from the owner under the challenge context succeeds
+	_, msg = seedChallenge()
+	validSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, msg, referenceOfferChallengeContext)
+	assert.NoError(t, err)
+	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
+		SigningKey: ownerUser.PublicSigningKey,
+		Signature:  validSig,
+	})
+	assert.NoError(t, err)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	assert.True(t, host.peerIsOwner(peer), "valid ML-DSA challenge response from owner must succeed")
+
+	// 5. Management action signed with the challenge context instead of the management context must be rejected
+	keyPayload, err := msgpack.Marshal(keySet{PublicSigningKey: strangerPub})
+	assert.NoError(t, err)
+	actionBytes, err := msgpack.Marshal(encryptedDeviceManagementAction{
+		ActionType: actionTypeChangeManagementKey,
+		Data:       keyPayload,
+	})
+	assert.NoError(t, err)
+	med := manageEncryptedDevice{
+		ID:     NewID(),
+		Action: actionBytes,
+	}
+	med.Signature, err = signWithSigningKey(ownerUser.PrivateSigningKey, med.Action, referenceOfferChallengeContext)
+	assert.NoError(t, err)
+	medBytes, err := msgpack.Marshal(&med)
+	assert.NoError(t, err)
+	host.handleManageEncryptedDevice(owner.network.Address(), medBytes, false)
+
+	var au authorizedUser
+	assert.NoError(t, host.database.First(&au).Error)
+	assert.Equal(t, ownerUser.PublicSigningKey, au.SigningKey, "management action signed with challenge context must not rotate the owner signing key")
 }

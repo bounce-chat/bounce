@@ -148,6 +148,8 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&encryptedChunkOffer{},
 		&encryptedClearBefore{},
 		&groupKey{},
+		&dmKey{},
+		&userKeyHistory{},
 	)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1225,7 +1227,7 @@ func (b *Bounce) getInitialState() InitialState {
 			// Setting encrypted device name doesn't create status change
 		case updateUserTypeReplaceKeys:
 			// Changing keys does not create a status change
-		case updateUserTypeReplaceECDHPublicKey:
+		case updateUserTypeReplaceKEMPublicKey:
 			// Changing keys does not create a status change
 		default:
 			log.WithFields(log.Fields{
@@ -1550,7 +1552,7 @@ func (b *Bounce) GetDMHistory(userID ID) InitialState {
 			// Setting encrypted device name doesn't create status change
 		case updateUserTypeReplaceKeys:
 			// Changing keys does not create a status change
-		case updateUserTypeReplaceECDHPublicKey:
+		case updateUserTypeReplaceKEMPublicKey:
 			// Changing keys does not create a status change
 		default:
 			log.WithFields(log.Fields{
