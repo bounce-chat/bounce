@@ -38,6 +38,30 @@ type addUser struct {
 	videoStream  *canvas.Image
 }
 
+func (ui *ui) refreshAddUserString() {
+	ui.widgets.addUser.displayEntry.SetText("")
+	id := ui.onAddUserString(func(newAddUserString string) {
+		ui.widgets.addUser.displayEntry.SetText(newAddUserString)
+		qrData, err := qrcode.Encode(newAddUserString, qrcode.Medium, 256)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error QR encoding add user string")
+		} else {
+			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("error decoding QR data as image")
+			} else {
+				ui.widgets.addUser.qrCode.Image = qrImg
+				ui.widgets.addUser.qrCode.Refresh()
+			}
+		}
+	})
+	ui.bounce.RequestAddUserString(id)
+}
+
 func (ui *ui) showAddUser() {
 	if fyne.CurrentDevice().IsMobile() {
 		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeAddUser})
@@ -51,24 +75,7 @@ func (ui *ui) showAddUser() {
 	ui.widgets.addUser.currentStep.Refresh()
 	ui.widgets.addUser.currentStep.Hide()
 
-	newAddUserString := ui.bounce.GetNewAddUserString()
-	ui.widgets.addUser.displayEntry.SetText(newAddUserString)
-	qrData, err := qrcode.Encode(newAddUserString, qrcode.Medium, 256)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error QR encoding add user string")
-	} else {
-		qrImg, _, err := image.Decode(bytes.NewReader(qrData))
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error decoding QR data as image")
-		} else {
-			ui.widgets.addUser.qrCode.Image = qrImg
-			ui.widgets.addUser.qrCode.Refresh()
-		}
-	}
+	ui.refreshAddUserString()
 
 	ui.widgets.addUser.shareButton.Importance = widget.HighImportance
 	ui.widgets.addUser.shareButton.Refresh()
@@ -183,19 +190,17 @@ func (ui *ui) buildScanUser() {
 				ui.widgets.addUser.currentStep.Refresh()
 				ui.widgets.addUser.currentStep.Show()
 			})
-			err := ui.bounce.RequestToAddUser(strings.TrimSpace(str))
-			if err == nil {
-				fyne.Do(func() {
+			id := ui.onAction(func(res chat.ActionResult) {
+				if res.OK {
 					ui.widgets.addUser.currentStep.Text = "Waiting for response..."
 					ui.widgets.addUser.currentStep.Refresh()
 					ui.views.addUser.Refresh()
-				})
-			} else {
-				fyne.Do(func() {
+				} else {
 					ui.resetAddUserRequest()
-					ui.showDialog(dialog.NewError(errors.New("Error sending friend request: "+err.Error()), ui.window), ui.scanForAddUser)
-				})
-			}
+					ui.showDialog(dialog.NewError(errors.New("Error sending friend request: "+res.Error), ui.window), ui.scanForAddUser)
+				}
+			})
+			ui.bounce.RequestToAddUser(strings.TrimSpace(str), id)
 		}()
 	}
 

@@ -16,6 +16,7 @@ import (
 func setAutoJoin(t *testing.T, b *Bounce, value int) {
 	t.Helper()
 	b.SetAutoJoinGroups(value)
+	drainActions(t, b)
 	waitForTheNextSecond(t)
 }
 
@@ -24,7 +25,7 @@ func setAutoJoin(t *testing.T, b *Bounce, value int) {
 // exist, so the invitee only learns of the group through the reference flow; callers use quickReferenceRetries.
 func inviteToNewGroup(t *testing.T, creator, invitee *Bounce, name string, invitees ...ID) ID {
 	t.Helper()
-	assert.NoError(t, creator.CreateGroup(NewGroup{Name: name, InitialInvites: invitees, Retention: 3600}))
+	assert.NoError(t, creator.createGroup(NewGroup{Name: name, InitialInvites: invitees, Retention: 3600}))
 	var created group
 	assert.NoError(t, creator.database.Where("name = ?", name).First(&created).Error)
 	deadline := time.Now().Add(10 * time.Second)

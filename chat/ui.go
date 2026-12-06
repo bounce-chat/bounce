@@ -96,7 +96,7 @@ type DirectMessage struct {
 	FileAttachments  []FileAttachment
 	ReadReceipts     []ReadReceipt
 	DeliveredTo      []ID
-	ClientRef        ID // Only in DisplaySentDirectMessage: the clientRef the sender passed to SendDirectMessage
+	ActionID         ID // Only in DisplaySentDirectMessage: the actionID the sender passed to SendDirectMessage
 }
 
 type UpdateDMRetention struct {
@@ -167,7 +167,7 @@ type GroupMessage struct {
 	FileAttachments  []FileAttachment
 	ReadReceipts     []ReadReceipt
 	DeliveredTo      []ID
-	ClientRef        ID // Only in DisplaySentGroupMessage: the clientRef the sender passed to SendGroupMessage
+	ActionID         ID // Only in DisplaySentGroupMessage: the actionID the sender passed to SendGroupMessage
 }
 
 type UpdateGroupRetention struct {
@@ -373,6 +373,7 @@ type BulkUpdate struct {
 type InitialState struct {
 	DeviceRevoked                          bool
 	NetworkOnline                          bool
+	SecurityStatus                         SecurityStatus
 	Profile                                *User
 	Settings                               Settings
 	SyncDevices                            []Device

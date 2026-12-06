@@ -105,7 +105,7 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	// A hook on a model is handed the database and nothing else, so what a hook needs of the engine travels with it
 	b.database = b.database.WithContext(context.WithValue(context.Background(), platformContextKey{}, b.platform))
 
-	// Set max connections to 1 to avoid locks
+	// Keep a small SQLite WAL pool (4 connections) so concurrent reads don't wait behind each other; writes still serialize via _txlock=immediate.
 	sqliteDB, err := b.database.DB()
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1295,10 +1295,18 @@ func (b *Bounce) getInitialState() InitialState {
 		draftMutex.Unlock()
 	}
 
+	securityStatus, err := b.securityStatus()
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Warn("error loading security status for initial state")
+	}
+
 	// Create the initial state for the UI
 	return InitialState{
 		DeviceRevoked:                          b.deviceIsRevoked(),
 		NetworkOnline:                          b.networkIsOnline.Load(),
+		SecurityStatus:                         securityStatus,
 		Profile:                                profile,
 		Settings:                               settings,
 		SyncDevices:                            syncDevices,
@@ -1334,7 +1342,7 @@ func (b *Bounce) getInitialState() InitialState {
 }
 
 // Get all structures that could be threaded in a direct message
-func (b *Bounce) GetDMHistory(userID ID) InitialState {
+func (b *Bounce) getDMHistory(userID ID) InitialState {
 	// Load the user
 	var chatUsers []User
 	var u user

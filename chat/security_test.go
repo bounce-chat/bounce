@@ -27,12 +27,12 @@ func openTestInstall(b *Bounce, password string) (masterKeySet, error) {
 
 func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 	b, keys := newTestInstall(t, &testSecretStore{})
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
 
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	status, err = b.SecurityStatus()
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true, PasswordSet: true}, status)
 	_, err = openTestInstall(b, "")
@@ -44,29 +44,29 @@ func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 	// The password in use has to be given to change it
 	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
 	assert.NoError(t, err)
-	assert.True(t, errors.Is(b.SetPassword("wrong horse", "battery staple"), ErrWrongPassword))
-	assert.True(t, errors.Is(b.SetPassword("", "battery staple"), ErrPasswordRequired))
-	assert.True(t, errors.Is(b.SetPassword("wrong horse", ""), ErrWrongPassword), "and to remove it")
+	assert.True(t, errors.Is(b.setPassword("wrong horse", "battery staple"), ErrWrongPassword))
+	assert.True(t, errors.Is(b.setPassword("", "battery staple"), ErrPasswordRequired))
+	assert.True(t, errors.Is(b.setPassword("wrong horse", ""), ErrWrongPassword), "and to remove it")
 	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
 
-	assert.NoError(t, b.SetPassword("correct horse", "battery staple"))
+	assert.NoError(t, b.setPassword("correct horse", "battery staple"))
 	_, err = openTestInstall(b, "correct horse")
 	assert.True(t, errors.Is(err, ErrWrongPassword))
 	opened, err = openTestInstall(b, "battery staple")
 	assert.NoError(t, err)
 	assert.True(t, opened.equal(keys))
 
-	assert.NoError(t, b.SetPassword("battery staple", ""))
-	status, err = b.SecurityStatus()
+	assert.NoError(t, b.setPassword("battery staple", ""))
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
 	opened, err = openTestInstall(b, "")
 	assert.NoError(t, err)
 	assert.True(t, opened.equal(keys))
 
-	assert.NoError(t, b.SetPassword("", ""), "removing a password that is not set is nothing to do")
+	assert.NoError(t, b.setPassword("", ""), "removing a password that is not set is nothing to do")
 }
 
 func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
@@ -76,8 +76,8 @@ func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
 	assert.NoError(t, err)
 
 	store.unavailable = errors.New("the keyring is locked")
-	assert.True(t, errors.Is(b.SetPassword("", "correct horse"), ErrKeystoreUnavailable))
-	_, err = b.CreateRecoveryCode("")
+	assert.True(t, errors.Is(b.setPassword("", "correct horse"), ErrKeystoreUnavailable))
+	_, err = b.createRecoveryCode("")
 	assert.True(t, errors.Is(err, ErrKeystoreUnavailable))
 	store.unavailable = nil
 
@@ -90,12 +90,12 @@ func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
 // also puts a new master key beside the old one, for the next start to move everything to
 func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T) {
 	b, keys := newTestInstall(t, nil)
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{}, status)
 
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	status, err = b.SecurityStatus()
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{PasswordSet: true}, status)
 	opened, err := openTestInstall(b, "correct horse")
@@ -105,7 +105,7 @@ func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T)
 	assert.NotEqual(t, keys.master, opened.master)
 
 	// Changing the password after that is a rewrap like any other
-	assert.NoError(t, b.SetPassword("correct horse", "battery staple"))
+	assert.NoError(t, b.setPassword("correct horse", "battery staple"))
 	again, err := openTestInstall(b, "battery staple")
 	assert.NoError(t, err)
 	assert.True(t, again.equal(opened))
@@ -113,26 +113,26 @@ func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T)
 
 func TestRemovingTheOnlyProtectionDropsTheRecoveryCode(t *testing.T) {
 	b, _ := newTestInstall(t, nil)
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	code, err := b.CreateRecoveryCode("correct horse")
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	code, err := b.createRecoveryCode("correct horse")
 	assert.NoError(t, err)
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.True(t, status.RecoveryCodeCreatedAt > 0)
 
-	assert.NoError(t, b.SetPassword("correct horse", ""))
-	status, err = b.SecurityStatus()
+	assert.NoError(t, b.setPassword("correct horse", ""))
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{}, status)
 	assert.True(t, errors.Is(Recover(b.platform, code, ""), ErrNoRecoveryCode))
 
 	// On a device with a keystore the install is still protected without the password, and the code stays
 	b, _ = newTestInstall(t, &testSecretStore{})
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	_, err = b.CreateRecoveryCode("correct horse")
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	_, err = b.createRecoveryCode("correct horse")
 	assert.NoError(t, err)
-	assert.NoError(t, b.SetPassword("correct horse", ""))
-	status, err = b.SecurityStatus()
+	assert.NoError(t, b.setPassword("correct horse", ""))
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.True(t, status.KeystoreUsed)
 	assert.True(t, status.RecoveryCodeCreatedAt > 0)
@@ -141,24 +141,24 @@ func TestRemovingTheOnlyProtectionDropsTheRecoveryCode(t *testing.T) {
 func TestCreateRecoveryCodeReplacesTheCodeBefore(t *testing.T) {
 	b, keys := newTestInstall(t, &testSecretStore{})
 	started := time.Now().Unix()
-	first, err := b.CreateRecoveryCode("")
+	first, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.True(t, status.RecoveryCodeCreatedAt >= started && status.RecoveryCodeCreatedAt <= time.Now().Unix())
 
-	second, err := b.CreateRecoveryCode("")
+	second, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 	assert.NotEqual(t, first, second)
 	assert.True(t, errors.Is(Recover(b.platform, first, ""), ErrWrongRecoveryCode), "only the latest code works")
 
 	// With a password set it is asked for again, because the code opens everything the password does
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	_, err = b.CreateRecoveryCode("")
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	_, err = b.createRecoveryCode("")
 	assert.True(t, errors.Is(err, ErrPasswordRequired))
-	_, err = b.CreateRecoveryCode("wrong horse")
+	_, err = b.createRecoveryCode("wrong horse")
 	assert.True(t, errors.Is(err, ErrWrongPassword))
-	third, err := b.CreateRecoveryCode("correct horse")
+	third, err := b.createRecoveryCode("correct horse")
 	assert.NoError(t, err)
 	assert.True(t, errors.Is(Recover(b.platform, second, ""), ErrWrongRecoveryCode))
 
@@ -171,9 +171,9 @@ func TestCreateRecoveryCodeReplacesTheCodeBefore(t *testing.T) {
 
 func TestAnUnprotectedInstallHasNoRecoveryCode(t *testing.T) {
 	b, _ := newTestInstall(t, nil)
-	_, err := b.CreateRecoveryCode("")
+	_, err := b.createRecoveryCode("")
 	assert.True(t, errors.Is(err, ErrInstallUnwrapped))
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{}, status)
 }
@@ -181,10 +181,10 @@ func TestAnUnprotectedInstallHasNoRecoveryCode(t *testing.T) {
 func TestRecoverAfterAForgottenPassword(t *testing.T) {
 	store := &testSecretStore{}
 	b, keys := newTestInstall(t, store)
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	code, err := b.CreateRecoveryCode("correct horse")
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	code, err := b.createRecoveryCode("correct horse")
 	assert.NoError(t, err)
-	created, err := b.SecurityStatus()
+	created, err := b.securityStatus()
 	assert.NoError(t, err)
 
 	assert.NoError(t, Recover(b.platform, code, "battery staple"))
@@ -197,11 +197,11 @@ func TestRecoverAfterAForgottenPassword(t *testing.T) {
 	assert.True(t, errors.Is(err, os.ErrNotExist), "the instance lock is given back")
 
 	// The code is the same one afterwards, and can be used again, this time for no password at all
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, created.RecoveryCodeCreatedAt, status.RecoveryCodeCreatedAt)
 	assert.NoError(t, Recover(b.platform, code, ""))
-	status, err = b.SecurityStatus()
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true, RecoveryCodeCreatedAt: created.RecoveryCodeCreatedAt}, status)
 	opened, err = openTestInstall(b, "")
@@ -212,7 +212,7 @@ func TestRecoverAfterAForgottenPassword(t *testing.T) {
 func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
 	store := &testSecretStore{}
 	b, keys := newTestInstall(t, store)
-	code, err := b.CreateRecoveryCode("")
+	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 
 	lost := store.secret
@@ -232,14 +232,14 @@ func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
 // alone, which leaves it unprotected
 func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
 	b, keys := newTestInstall(t, &testSecretStore{})
-	code, err := b.CreateRecoveryCode("")
+	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 	b.platform.Secrets = nil
 	_, err = openTestInstall(b, "")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing))
 
 	assert.NoError(t, Recover(b.platform, code, "correct horse"))
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.False(t, status.KeystoreUsed)
 	assert.True(t, status.PasswordSet)
@@ -249,7 +249,7 @@ func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
 	assert.True(t, opened.equal(keys))
 
 	assert.NoError(t, Recover(b.platform, code, ""))
-	status, err = b.SecurityStatus()
+	status, err = b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{}, status, "with nothing protecting the install the code is dropped")
 	opened, err = openTestInstall(b, "")
@@ -267,7 +267,7 @@ func TestRecoverChangesNothingWithoutTheRightCode(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, errors.Is(Recover(b.platform, other, ""), ErrNoRecoveryCode), "an install that never had a code")
 
-	code, err := b.CreateRecoveryCode("")
+	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
 	assert.NoError(t, err)
@@ -300,7 +300,7 @@ func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
 	platform, kf, keys, rows := rollingTestInstall(t)
 	databaseFile := platform.ConfigDirectory + "/bounce.db"
 	b := &Bounce{platform: platform}
-	code, err := b.CreateRecoveryCode("")
+	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 
 	kf, keys, err = unlock(platform, databaseFile, "")
@@ -322,7 +322,7 @@ func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
 // A reset leaves nothing of the install behind but its log, and the start after it is a first run
 func TestResetDeletesTheInstallAndTheNextStartIsAFirstRun(t *testing.T) {
 	b, keys := newTestInstall(t, &testSecretStore{})
-	assert.NoError(t, b.SetPassword("", "long forgotten"))
+	assert.NoError(t, b.setPassword("", "long forgotten"))
 	directory := b.platform.ConfigDirectory
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	assert.NoError(t, os.MkdirAll(directory+"/tor/keys", 0700))
@@ -348,7 +348,7 @@ func TestResetDeletesTheInstallAndTheNextStartIsAFirstRun(t *testing.T) {
 	fresh, err := openTestInstall(b, "")
 	assert.NoError(t, err)
 	assert.False(t, fresh.equal(keys), "the new install has a master key of its own")
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
 }

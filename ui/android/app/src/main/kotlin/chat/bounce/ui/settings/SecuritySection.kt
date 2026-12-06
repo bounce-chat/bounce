@@ -20,9 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,7 +33,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.bounce.R
+import chat.bounce.data.ChatRepository
 import chat.bounce.engine.EngineHolder
 import chat.bounce.engine.SecurityStatus
 import chat.bounce.goengine.Goengine
@@ -49,21 +49,13 @@ import kotlinx.coroutines.launch
  * How the install is protected on this device, and the user's side of it: the
  * password and the recovery code.
  *
- * Unlike the rest of the settings, nothing here is echoed back by the engine,
- * so the status is read when the section appears and again after each change.
+ * The engine pushes the initial status inside `InitialState` and emits
+ * `SetSecurityStatus` after every password or recovery code change.
  */
 @Composable
-internal fun SecuritySection(
-    onStatusChanged: (SecurityStatus?) -> Unit = {},
-) {
+internal fun SecuritySection() {
     val context = LocalContext.current
-    var status by remember { mutableStateOf<SecurityStatus?>(null) }
-    var changes by remember { mutableIntStateOf(0) }
-    LaunchedEffect(changes) {
-        val loaded = runCatching { EngineHolder.client?.securityStatus() }.getOrNull()
-        status = loaded
-        onStatusChanged(loaded)
-    }
+    val status by ChatRepository.securityStatus.collectAsStateWithLifecycle()
 
     var dialog by remember { mutableStateOf<SecurityDialog>(SecurityDialog.None) }
 
@@ -155,7 +147,6 @@ internal fun SecuritySection(
                 if (PollingPreference.enabled.value) {
                     PollingPreference.setEnabled(context, false)
                 }
-                changes++
                 dialog = SecurityDialog.PasswordSet(shown.status, password)
             },
         )
@@ -165,7 +156,6 @@ internal fun SecuritySection(
             password = shown.password,
             onDismiss = { dialog = SecurityDialog.None },
             onCode = { code ->
-                changes++
                 dialog = SecurityDialog.ShowCode(code)
             },
         )
@@ -174,7 +164,6 @@ internal fun SecuritySection(
             status = shown.status,
             onDismiss = { dialog = SecurityDialog.None },
             onRemoved = {
-                changes++
                 dialog = SecurityDialog.None
             },
         )
@@ -183,7 +172,6 @@ internal fun SecuritySection(
             status = shown.status,
             onDismiss = { dialog = SecurityDialog.None },
             onCode = { code ->
-                changes++
                 dialog = SecurityDialog.ShowCode(code)
             },
         )

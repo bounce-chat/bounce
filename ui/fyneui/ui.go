@@ -93,11 +93,12 @@ type ui struct {
 	containers *containers
 	widgets    *widgets
 
-	users        *userStore
-	devices      *deviceStore
-	messages     *messageStore
-	threads      *threadStore
-	pendingSends *pendingSends
+	users          *userStore
+	devices        *deviceStore
+	messages       *messageStore
+	threads        *threadStore
+	pendingSends   *pendingSends
+	pendingActions *pendingActions
 }
 
 type widgets struct {
@@ -168,11 +169,12 @@ func Main() {
 		containers:   &containers{},
 		views:        &views{},
 		widgets:      &widgets{},
-		users:        newUserStore(),
-		devices:      newDeviceStore(),
-		messages:     newMessageStore(),
-		threads:      newThreadStore(),
-		pendingSends: newPendingSends(),
+		users:          newUserStore(),
+		devices:        newDeviceStore(),
+		messages:       newMessageStore(),
+		threads:        newThreadStore(),
+		pendingSends:   newPendingSends(),
+		pendingActions: newPendingActions(),
 		state: &state{
 			focused:      true,
 			networkState: newNetworkStatus(),
@@ -788,6 +790,8 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 		}
 
 		ui.containers.threads.Refresh()
+
+		ui.applySecurityStatus(state.SecurityStatus)
 
 		if state.DeviceRevoked {
 			ui.widgets.networkOfflineWarning.SetText("This device has been revoked")

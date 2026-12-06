@@ -284,7 +284,7 @@ func TestRevokeDeviceListsDevicesIntroducedByTheTarget(t *testing.T) {
 	_, accepted = alice.handleDevice(secondKey.addr(), introduced.getPayload(), false)
 	assert.True(t, accepted)
 
-	assert.NoError(t, alice.RevokeDevice(second.ID))
+	assert.NoError(t, alice.revokeDevice(second.ID))
 	var revoke updateDevice
 	assert.NoError(t, alice.database.Where("target = ? AND type = ?", second.ID, updateDeviceTypeRevoke).First(&revoke).Error)
 	devicesToKeep := []ID{}
@@ -793,8 +793,8 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 	// Our own profile is held to the same rules, so a peer never rejects a record we made
 	fresh := newBounce()
 	t.Cleanup(fresh.Shutdown)
-	assert.Error(t, fresh.SetProfile(" padded", []byte{}, "test"))
-	assert.NoError(t, fresh.SetProfile("Fresh", []byte{}, "test"))
+	assert.Error(t, fresh.setProfile(" padded", []byte{}, "test"))
+	assert.NoError(t, fresh.setProfile("Fresh", []byte{}, "test"))
 
 	// The invite path refuses to create the user, and nothing is written
 	cu.Images = "not-an-id"
@@ -825,7 +825,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	})
 
 	// Pair bobSync with bob first, then take bobSync offline so it cannot receive later revokes via reference flow.
-	assert.NoError(t, bobSync.RequestToSync(bob.GetNewSyncString()))
+	assert.NoError(t, bobSync.requestToSync(bob.newSyncString()))
 	awaitEventOfType(t, bobSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -847,18 +847,18 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	aliceRevoked := introducedByBounce(alice.currentUserID(), alice, aliceRevokedKey, now-200)
 	_, accepted := alice.handleDevice(alice.network.Address(), aliceRevoked.getPayload(), false)
 	assert.True(t, accepted)
-	assert.NoError(t, alice.RevokeDevice(aliceRevoked.ID))
+	assert.NoError(t, alice.revokeDevice(aliceRevoked.ID))
 
 	// Bob introduces and revokes a device while bobSync is offline.
 	bobRevokedKey := bnc01NewOnion()
 	bobRevoked := introducedByBounce(bob.currentUserID(), bob, bobRevokedKey, now-150)
 	_, accepted = bob.handleDevice(bob.network.Address(), bobRevoked.getPayload(), false)
 	assert.True(t, accepted)
-	assert.NoError(t, bob.RevokeDevice(bobRevoked.ID))
+	assert.NoError(t, bob.revokeDevice(bobRevoked.ID))
 
 	// Real add-user handshake between bob and alice; both sides carry revocations, and bob's re-marshalled
 	// requester user must still match alice's OfferSignature.
-	assert.NoError(t, bob.RequestToAddUser(alice.GetNewAddUserString()))
+	assert.NoError(t, bob.requestToAddUser(alice.newAddUserString()))
 	var au addUser
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -928,7 +928,7 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 
 	// Bob adds Alice and Alice adds Carol before any revocations exist, then sever all sockets so no reference flow
 	// can deliver updateDevice frames behind the scenes.
-	assert.NoError(t, bob.RequestToAddUser(alice.GetNewAddUserString()))
+	assert.NoError(t, bob.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		_, aHasB := alice.getDeviceFromAddress(bob.network.Address())
@@ -938,7 +938,7 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	assert.NoError(t, alice.RequestToAddUser(carol.GetNewAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		_, aHasC := alice.getDeviceFromAddress(carol.network.Address())
@@ -962,14 +962,14 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	aliceRevoked := introducedByBounce(alice.currentUserID(), alice, aliceRevokedKey, now-300)
 	_, accepted := alice.handleDevice(alice.network.Address(), aliceRevoked.getPayload(), false)
 	assert.True(t, accepted)
-	assert.NoError(t, alice.RevokeDevice(aliceRevoked.ID))
+	assert.NoError(t, alice.revokeDevice(aliceRevoked.ID))
 
 	// Carol introduces and revokes a device, and Alice learns of both (Bob has never met Carol).
 	carolRevokedKey := bnc01NewOnion()
 	carolRevoked := introducedByBounce(carol.currentUserID(), carol, carolRevokedKey, now-250)
 	_, accepted = carol.handleDevice(carol.network.Address(), carolRevoked.getPayload(), false)
 	assert.True(t, accepted)
-	assert.NoError(t, carol.RevokeDevice(carolRevoked.ID))
+	assert.NoError(t, carol.revokeDevice(carolRevoked.ID))
 	var carolRevokeUD updateDevice
 	assert.NoError(t, carol.database.Where("target = ? AND type = ?", carolRevoked.ID, updateDeviceTypeRevoke).First(&carolRevokeUD).Error)
 	_, accepted = alice.handleDevice(carol.network.Address(), carolRevoked.getPayload(), false)
@@ -978,11 +978,11 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	assert.True(t, accepted)
 
 	// Alice creates a group and invites Bob and Carol.
-	assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Carried Revocations"}))
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Carried Revocations"}))
 	var gc groupCreation
 	assert.NoError(t, alice.database.First(&gc).Error)
-	assert.NoError(t, alice.InviteUserToGroup(gc.ID, bob.currentUserID()))
-	assert.NoError(t, alice.InviteUserToGroup(gc.ID, carol.currentUserID()))
+	assert.NoError(t, alice.inviteUserToGroup(gc.ID, bob.currentUserID()))
+	assert.NoError(t, alice.inviteUserToGroup(gc.ID, carol.currentUserID()))
 
 	var invites []updateGroup
 	assert.NoError(t, alice.database.Where("target = ? AND type = ?", gc.ID, updateGroupTypeInviteUser).Order("timestamp asc, id asc").Find(&invites).Error)
@@ -1073,7 +1073,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 	_, accepted = offer.handleUpdateDevice(mid.Address, revokeLeafFrame, false)
 	assert.True(t, accepted)
 
-	assert.NoError(t, offer.RevokeDevice(mid.ID))
+	assert.NoError(t, offer.revokeDevice(mid.ID))
 
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
@@ -1082,7 +1082,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 		initialSyncAnnounced.Store(false)
 	})
 
-	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
+	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	ev := awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
 	uiDevices := ev.(SyncDeviceRequestAccepted).Devices
 
@@ -1178,7 +1178,7 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 	t.Cleanup(carol.Shutdown)
 
 	// Mallory is a contact of Victim; Victim has never met Carol.
-	assert.NoError(t, victim.RequestToAddUser(mallory.GetNewAddUserString()))
+	assert.NoError(t, victim.requestToAddUser(mallory.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		_, mHasV := mallory.getDeviceFromAddress(victim.network.Address())
@@ -1191,10 +1191,10 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 
 	// Mallory creates a bait group, invites Victim, and sends a forged invite claiming Carol's user ID with
 	// Mallory's own freshly self-signed root device.
-	assert.NoError(t, mallory.CreateGroup(NewGroup{Name: "Bait"}))
+	assert.NoError(t, mallory.createGroup(NewGroup{Name: "Bait"}))
 	var gc groupCreation
 	assert.NoError(t, mallory.database.First(&gc).Error)
-	assert.NoError(t, mallory.InviteUserToGroup(gc.ID, victim.currentUserID()))
+	assert.NoError(t, mallory.inviteUserToGroup(gc.ID, victim.currentUserID()))
 
 	var victimInvite updateGroup
 	assert.NoError(t, mallory.database.Where("target = ? AND type = ?", gc.ID, updateGroupTypeInviteUser).First(&victimInvite).Error)
@@ -1222,7 +1222,7 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 	assert.Equal(t, int64(0), carolCount, "squatted user row must not be stored")
 
 	// Victim can still legitimately add the real Carol.
-	assert.NoError(t, victim.RequestToAddUser(carol.GetNewAddUserString()))
+	assert.NoError(t, victim.requestToAddUser(carol.newAddUserString()))
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := victim.getDeviceFromAddress(carol.network.Address()); found {
@@ -1391,7 +1391,7 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	disposableDev := introducedByBounce(alice.currentUserID(), alice, disposableKey, now-300)
 	_, accepted := alice.handleDevice(alice.network.Address(), disposableDev.getPayload(), false)
 	assert.True(t, accepted)
-	assert.NoError(t, alice.RevokeDevice(disposableDev.ID))
+	assert.NoError(t, alice.revokeDevice(disposableDev.ID))
 
 	// Alice introduces a second active device that will author a group update before being revoked.
 	secondKey := bnc01NewOnion()
@@ -1403,17 +1403,17 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 
 	// Alice creates a group via the real CreateGroup path (which attaches disposableDev's revocation to the
 	// creator's carried user record) and invites Bob.
-	assert.NoError(t, alice.CreateGroup(NewGroup{Name: "Original Name"}))
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Original Name"}))
 	var gc groupCreation
 	assert.NoError(t, alice.database.First(&gc).Error)
 	groupID := gc.ID
-	assert.NoError(t, alice.InviteUserToGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, alice.inviteUserToGroup(groupID, bob.currentUserID()))
 	var inviteUG updateGroup
 	assert.NoError(t, alice.database.Where("target = ? AND type = ?", groupID, updateGroupTypeInviteUser).First(&inviteUG).Error)
 	bob.handleUpdateGroup(alice.network.Address(), inviteUG.getPayload(), false)
 	bob.handleGroupCreation(alice.network.Address(), gc.getPayload(), false)
 	waitForTheNextSecond(t)
-	assert.NoError(t, bob.AcceptInvite(groupID))
+	assert.NoError(t, bob.acceptInvite(groupID))
 
 	// Alice's second device renames the group on Bob after the invite/accept.
 	renameTime := time.Now().Unix() + 2
@@ -1494,7 +1494,7 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
+	assert.NoError(t, second.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	var honest device
@@ -1573,12 +1573,12 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 
 	second := newBounce()
 	t.Cleanup(second.Shutdown)
-	assert.NoError(t, second.RequestToSync(alice.GetNewSyncString()))
+	assert.NoError(t, second.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	third := newBounce()
 	t.Cleanup(third.Shutdown)
-	assert.NoError(t, third.RequestToSync(alice.GetNewSyncString()))
+	assert.NoError(t, third.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, third, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait for Alice to record both sync devices and Third's initial ECDH public key.

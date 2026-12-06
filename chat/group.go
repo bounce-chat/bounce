@@ -173,7 +173,19 @@ func (g *group) state() groupState {
 	return gs
 }
 
-func (b *Bounce) CreateGroup(ng NewGroup) error {
+func (b *Bounce) CreateGroup(ng NewGroup, actionID ID) {
+	ng.Image = cloneBytes(ng.Image)
+	if len(ng.InitialInvites) > 0 {
+		invites := make([]ID, len(ng.InitialInvites))
+		copy(invites, ng.InitialInvites)
+		ng.InitialInvites = invites
+	}
+	b.enqueueTrackedAction(actionID, func() error {
+		return b.createGroup(ng)
+	})
+}
+
+func (b *Bounce) createGroup(ng NewGroup) error {
 	if ng.Name == "" {
 		return errors.New("cannot create group without name")
 	}
@@ -300,7 +312,7 @@ func (b *Bounce) CreateGroup(ng NewGroup) error {
 	go func() {
 		b.broadcast(&gc)
 		for _, i := range ng.InitialInvites {
-			err := b.InviteUserToGroup(g.ID, i)
+			err := b.inviteUserToGroup(g.ID, i)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error":    err.Error(),
@@ -775,6 +787,12 @@ func (b *Bounce) updateConsensusForGroupsWithUser(userID ID) {
 }
 
 func (b *Bounce) SetGroupLastOpened(groupID ID, timestamp int64) {
+	b.enqueueAction(func() {
+		b.setGroupLastOpened(groupID, timestamp)
+	})
+}
+
+func (b *Bounce) setGroupLastOpened(groupID ID, timestamp int64) {
 	err := b.database.Table("groups").Where("id = ?", groupID).Updates(map[string]interface{}{"last_opened": timestamp}).Error
 	if err != nil {
 		log.WithFields(log.Fields{

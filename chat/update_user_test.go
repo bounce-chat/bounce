@@ -267,7 +267,7 @@ func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	// Allow Alice to invite users so her invite is accepted by consensus.
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, alice.currentUserID()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, err := alice.currentGroupState(groupID)
@@ -310,7 +310,7 @@ func TestCarriedUserCannotPoisonECDHKeyOrSquatEncryptedDevice(t *testing.T) {
 
 	// Control: when Carol herself adds Me via the real addUser handshake, her signed carried update populates
 	// her genuine PublicECDHKey even though Me already had a user row for Carol from the group invite.
-	assert.NoError(t, carol.RequestToAddUser(me.GetNewAddUserString()))
+	assert.NoError(t, carol.requestToAddUser(me.newAddUserString()))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if me.database.First(&storedCarol, "id = ?", carolUser.ID).Error == nil && len(storedCarol.PublicECDHKey) > 0 {

@@ -79,7 +79,7 @@ func (ui *ui) EncryptedDeviceUnmanageable(id chat.ID) {
 			),
 			func(remove bool) {
 				if remove {
-					ui.bounce.RevokeDevice(id)
+					ui.bounce.RevokeDevice(id, chat.NilID)
 				}
 			},
 			ui.window,

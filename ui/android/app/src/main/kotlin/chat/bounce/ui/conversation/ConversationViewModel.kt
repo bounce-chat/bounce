@@ -48,7 +48,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FileNotFoundException
 import java.io.InputStream
-import java.security.SecureRandom
 
 /**
  * State and engine plumbing for one open conversation.
@@ -300,9 +299,9 @@ class ConversationViewModel(
         // after hashing the whole file, and for one it has to copy in, after the copy. The message is shown
         // from the composer's own data if that takes noticeably long; a quick send is drawn once, as the real
         // message. See ChatRepository.beginPendingSend.
-        // The handle is also the send's client reference, which the engine echoes in the report so the report
-        // finds this pending send and not merely the oldest one on the thread.
-        val handle = newClientRef()
+        // The handle is also the send's action ID, which the engine echoes on both DisplaySent* and ActionResult
+        // so the report finds this pending send and not merely the oldest one on the thread.
+        val handle = EngineClient.newActionId()
         ChatRepository.beginPendingSend(
             ConversationItem.Message(
                 id = handle,
@@ -351,10 +350,6 @@ class ConversationViewModel(
             client.updateDraft(threadId, "")
         }
     }
-
-    /** A fresh engine-shaped ID (32 random bytes as lowercase hex) for a pending send. */
-    private fun newClientRef(): String =
-        ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     /**
      * Adds files the user picked with one of the composer's pickers.

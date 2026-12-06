@@ -49,7 +49,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 		initialSyncAnnounced.Store(false)
 	})
 
-	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
+	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
 	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
 	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
@@ -92,7 +92,7 @@ func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
 	// The offer device's own record no longer matches its ID, the way a record from an older version does not
 	assert.NoError(t, offer.database.Model(&device{}).Where("address = ?", offer.network.Address()).Update("network", "a network from before").Error)
 
-	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
+	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefused)
 	assert.Equal(t, "a device in its profile is not valid", refused.Reason)
 	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
@@ -154,11 +154,11 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	code := offer.GetNewSyncString()
+	code := offer.newSyncString()
 
 	network.holdDials.Store(true)
 	result := make(chan error, 1)
-	go func() { result <- requester.RequestToSync(code) }()
+	go func() { result <- requester.requestToSync(code) }()
 	awaitHeld(t, network, "dial")
 	assert.True(t, requester.CancelSyncRequest())
 	network.holdDials.Store(false)
@@ -166,7 +166,7 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 	assert.IsError(t, <-result, ErrSyncRequestCancelled)
 
 	// The same offer still works, so the cancelled request never reached the device that made it
-	assert.NoError(t, requester.RequestToSync(code))
+	assert.NoError(t, requester.requestToSync(code))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
 	_, exists := requester.currentUser()
 	assert.True(t, exists)
@@ -185,13 +185,13 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	code := offer.GetNewSyncString()
+	code := offer.newSyncString()
 	_, secret, err := offer.parseSyncString(code)
 	assert.NoError(t, err)
 
 	// The offer device is kept from answering until the request has been cancelled
 	syncDeviceRequestMutex.Lock()
-	err = requester.RequestToSync(code)
+	err = requester.requestToSync(code)
 	cancelled := err == nil && requester.CancelSyncRequest()
 	syncDeviceRequestMutex.Unlock()
 	assert.NoError(t, err)
@@ -208,7 +208,7 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	assert.False(t, exists, "the answer to a cancelled request was accepted")
 	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
 
-	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
+	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
 	awaitEventOfType(t, requester, "SetDMState", 3*time.Second)
 	awaitEventOfType(t, requester, "SetSettings", 3*time.Second)
@@ -224,7 +224,7 @@ func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
 	requester := newBounceOnNetwork(network)
 	t.Cleanup(requester.Shutdown)
 
-	assert.NoError(t, requester.RequestToSync(offer.GetNewSyncString()))
+	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	network.holdSigns.Store(true)
 	awaitHeld(t, network, "sign")
 	assert.True(t, requester.CancelSyncRequest())
@@ -313,8 +313,9 @@ func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
 	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
-	assert.NoError(t, e.SetProfile("Me", []byte{}, "Phone"))
-	assert.NoError(t, e.SetPassword("", "hunter2"))
+	attachTestRecorder(e.(*Bounce))
+	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Me", []byte{}, "Phone", id) })
+	mustAction(t, e.(*Bounce), func(id ID) { e.SetPassword("", "hunter2", id) })
 	e.Shutdown()
 
 	freshNet := reopenTestnet(t, netw)
@@ -327,11 +328,13 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
 	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
-	assert.NoError(t, e.SetProfile("Solo", []byte{}, "Phone"))
+	attachTestRecorder(e.(*Bounce))
+	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Solo", []byte{}, "Phone", id) })
 
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
-	assert.NoError(t, e.RequestToAddUser(alice.GetNewAddUserString()))
+	offer := getAddUserString(t, alice)
+	mustAction(t, e.(*Bounce), func(id ID) { e.RequestToAddUser(offer, id) })
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := e.(*Bounce).getDeviceFromAddress(alice.network.Address()); found {
@@ -346,7 +349,7 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	offlineTestnet(netw.Address())
 
 	// Alice writes a DM while Solo is offline
-	assert.NoError(t, alice.SendDirectMessage(soloID, "hello solo", nil, NewID()))
+	assert.NoError(t, alice.sendDirectMessage(soloID, "hello solo", nil, NewID()))
 
 	// Solo has no other sync devices, so Sync runs for the timeout window and picks up Alice's DM in the meantime
 	freshNet := reopenTestnet(t, netw)
@@ -366,7 +369,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 
-	assert.NoError(t, me1.RequestToAddUser(alice.GetNewAddUserString()))
+	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := me1.getDeviceFromAddress(alice.network.Address()); found {
@@ -386,7 +389,8 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	assert.NoError(t, e2.RequestToSync(me1.GetNewSyncString()))
+	syncOffer := getSyncString(t, me1)
+	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until pairing and initial catch-up settle on both me1 and me2
@@ -416,7 +420,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 
 	// Case 2: Bidirectional delta - me1 has a new DM from Alice, and me2 has a locally written DM to upload.
 	// Take Alice offline after me1 receives her message so me2 can only get it from me1.
-	assert.NoError(t, alice.SendDirectMessage(me1.currentUserID(), "from alice via me1", nil, NewID()))
+	assert.NoError(t, alice.sendDirectMessage(me1.currentUserID(), "from alice via me1", nil, NewID()))
 	var inboundDM directMessage
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -439,7 +443,8 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	offlineNet := reopenTestnet(t, me2Net)
 	e2Offline, err := Open(offlineNet, platform, "")
 	assert.NoError(t, err)
-	assert.NoError(t, e2Offline.SendDirectMessage(alice.currentUserID(), "from me2 offline", nil, NewID()))
+	attachTestRecorder(e2Offline.(*Bounce))
+	mustAction(t, e2Offline.(*Bounce), func(id ID) { e2Offline.SendDirectMessage(alice.currentUserID(), "from me2 offline", nil, id) })
 	var outboundDM directMessage
 	assert.NoError(t, e2Offline.(*Bounce).database.First(&outboundDM, "text = ?", "from me2 offline").Error)
 	e2Offline.Shutdown()
@@ -482,7 +487,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 		}
 	})
 
-	assert.NoError(t, me1.RequestToAddUser(alice.GetNewAddUserString()))
+	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := me1.getDeviceFromAddress(alice.network.Address()); found {
@@ -507,7 +512,8 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 		setWaitingForInitialSyncFrom("")
 		initialSyncAnnounced.Store(false)
 	})
-	assert.NoError(t, e2.RequestToSync(me1.GetNewSyncString()))
+	syncOffer := getSyncString(t, me1)
+	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until me2 knows both Alice and the encrypted sync device
@@ -526,7 +532,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// While me2 is offline: Alice sends a DM, and me1 creates a brand-new group and posts in it.
 	// Wait until all of those frames are stored on the encrypted host.
-	assert.NoError(t, alice.SendDirectMessage(me1.currentUserID(), "dm via encrypted host", nil, NewID()))
+	assert.NoError(t, alice.sendDirectMessage(me1.currentUserID(), "dm via encrypted host", nil, NewID()))
 	var dm directMessage
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -537,13 +543,13 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	}
 	assert.NotEqual(t, NilID, dm.ID)
 
-	assert.NoError(t, me1.CreateGroup(NewGroup{
+	assert.NoError(t, me1.createGroup(NewGroup{
 		Name:           "New Poll Group",
 		InitialInvites: []ID{alice.currentUserID()},
 	}))
 	var grp group
 	assert.NoError(t, me1.database.First(&grp, "name = ?", "New Poll Group").Error)
-	assert.NoError(t, me1.SendGroupMessage(grp.ID, "group msg via encrypted host", nil, NewID()))
+	assert.NoError(t, me1.sendGroupMessage(grp.ID, "group msg via encrypted host", nil, NewID()))
 	var gm groupMessage
 	assert.NoError(t, me1.database.First(&gm, "text = ?", "group msg via encrypted host").Error)
 
@@ -599,7 +605,8 @@ func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	e, err := Open(netw, platform, "")
 	assert.NoError(t, err)
 	defer e.Shutdown()
-	assert.NoError(t, e.SetProfile("Interactive", []byte{}, "Phone"))
+	attachTestRecorder(e.(*Bounce))
+	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Interactive", []byte{}, "Phone", id) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan bool, 1)
@@ -633,8 +640,8 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	}
 
 	// Generating a second offer must not invalidate the first while within the window.
-	first := secretOf(me.GetNewSyncString())
-	second := secretOf(me.GetNewSyncString())
+	first := secretOf(me.newSyncString())
+	second := secretOf(me.newSyncString())
 	assert.NotEqual(t, first, second)
 
 	_, found, repeat := me.claimSyncDeviceOffer(first)
@@ -656,7 +663,7 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	// Generating more than maximumActiveSyncDeviceOffers keeps only the newest cap.
 	generated := make([]string, maximumActiveSyncDeviceOffers+2)
 	for i := range generated {
-		generated[i] = secretOf(me.GetNewSyncString())
+		generated[i] = secretOf(me.newSyncString())
 	}
 
 	var count int64

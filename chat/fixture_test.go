@@ -323,12 +323,18 @@ func getID(frameType uint16, payload []byte) (ID, bool, error) {
 }
 */
 
+type testEventMatcher struct {
+	match func(Event) bool
+	ch    chan Event
+}
+
 type testEventRecorder struct {
 	sync.Mutex
 
-	events  []Event
-	waiting map[string][]chan Event
-	done    chan struct{}
+	events   []Event
+	waiting  map[string][]chan Event
+	matchers []*testEventMatcher
+	done     chan struct{}
 }
 
 var (
@@ -355,6 +361,17 @@ func attachTestRecorder(b *Bounce) *testEventRecorder {
 					ch <- ev
 				}
 				delete(r.waiting, ev.EventType())
+			}
+			if len(r.matchers) > 0 {
+				kept := r.matchers[:0]
+				for _, m := range r.matchers {
+					if m.match(ev) {
+						m.ch <- ev
+					} else {
+						kept = append(kept, m)
+					}
+				}
+				r.matchers = kept
 			}
 			r.Unlock()
 		}
@@ -419,6 +436,130 @@ func awaitEventOfType(t *testing.T, b *Bounce, eventType string, timeout time.Du
 		}
 		t.Fatal("timeout waiting for UI event " + eventType + details)
 		return nil
+	}
+}
+
+func awaitEventMatching(t *testing.T, b *Bounce, timeout time.Duration, match func(Event) bool) Event {
+	t.Helper()
+	r := recorderFor(b)
+
+	r.Lock()
+	for _, ev := range r.events {
+		if match(ev) {
+			r.Unlock()
+			return ev
+		}
+	}
+
+	m := &testEventMatcher{match: match, ch: make(chan Event, 1)}
+	r.matchers = append(r.matchers, m)
+	r.Unlock()
+
+	select {
+	case ev := <-m.ch:
+		return ev
+	case <-time.After(timeout):
+		t.Fatal("timeout waiting for matching engine event")
+		return nil
+	}
+}
+
+func doAction(t *testing.T, b *Bounce, call func(actionID ID)) ActionResult {
+	t.Helper()
+	id := NewID()
+	r := recorderFor(b)
+	m := &testEventMatcher{
+		match: func(ev Event) bool {
+			ar, ok := ev.(ActionResult)
+			return ok && ar.ActionID == id
+		},
+		ch: make(chan Event, 1),
+	}
+	r.Lock()
+	r.matchers = append(r.matchers, m)
+	r.Unlock()
+
+	call(id)
+
+	select {
+	case ev := <-m.ch:
+		return ev.(ActionResult)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for ActionResult")
+		return ActionResult{}
+	}
+}
+
+func mustAction(t *testing.T, b *Bounce, call func(actionID ID)) {
+	t.Helper()
+	res := doAction(t, b, call)
+	if !res.OK {
+		t.Fatalf("expected action to succeed, got error (%s): %s", res.ErrorCode, res.Error)
+	}
+}
+
+func getAddUserString(t *testing.T, b *Bounce) string {
+	t.Helper()
+	id := NewID()
+	r := recorderFor(b)
+	m := &testEventMatcher{
+		match: func(ev Event) bool {
+			s, ok := ev.(AddUserString)
+			return ok && s.ActionID == id
+		},
+		ch: make(chan Event, 1),
+	}
+	r.Lock()
+	r.matchers = append(r.matchers, m)
+	r.Unlock()
+
+	b.RequestAddUserString(id)
+
+	select {
+	case ev := <-m.ch:
+		return ev.(AddUserString).Value
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for AddUserString")
+		return ""
+	}
+}
+
+func getSyncString(t *testing.T, b *Bounce) string {
+	t.Helper()
+	id := NewID()
+	r := recorderFor(b)
+	m := &testEventMatcher{
+		match: func(ev Event) bool {
+			s, ok := ev.(SyncString)
+			return ok && s.ActionID == id
+		},
+		ch: make(chan Event, 1),
+	}
+	r.Lock()
+	r.matchers = append(r.matchers, m)
+	r.Unlock()
+
+	b.RequestSyncString(id)
+
+	select {
+	case ev := <-m.ch:
+		return ev.(SyncString).Value
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for SyncString")
+		return ""
+	}
+}
+
+func drainActions(t *testing.T, b *Bounce) {
+	t.Helper()
+	done := make(chan struct{})
+	if !b.enqueueAction(func() { close(done) }) {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout draining action queue")
 	}
 }
 
@@ -577,7 +718,9 @@ func scratchDirectory(t *testing.T) string {
 // sendFile sends a group message with one attachment and returns the message's ID and the file the engine made of it
 func sendFile(t *testing.T, b *Bounce, groupID ID, text string, attachment OutgoingAttachment) (ID, file) {
 	t.Helper()
-	assert.NoError(t, b.SendGroupMessage(groupID, text, []OutgoingAttachment{attachment}, NilID))
+	mustAction(t, b, func(id ID) {
+		b.SendGroupMessage(groupID, text, []OutgoingAttachment{attachment}, id)
+	})
 	var gm groupMessage
 	assert.NoError(t, b.database.Preload("FileAttachments").First(&gm, "text = ?", text).Error)
 	assert.Equal(t, 1, len(gm.FileAttachments))
@@ -601,7 +744,9 @@ func receiveFile(t *testing.T, b *Bounce, messageID ID, fileID ID) {
 
 func newBounceUser(name string) *Bounce {
 	b := newBounce()
-	b.SetProfile(name, []byte{}, "test")
+	if err := b.setProfile(name, []byte{}, "test"); err != nil {
+		panic("failed to set test profile: " + err.Error())
+	}
 	return b
 }
 

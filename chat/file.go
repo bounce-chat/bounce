@@ -2278,6 +2278,12 @@ func (b *Bounce) embedFile(data []byte, scope int, destination ID, fileType int,
 }
 
 func (b *Bounce) DownloadFileToDisk(fileID ID, destination string) {
+	b.enqueueAction(func() {
+		b.downloadFileToDisk(fileID, destination)
+	})
+}
+
+func (b *Bounce) downloadFileToDisk(fileID ID, destination string) {
 	// The file's download state is changed under the same lock that chunk writes hold, so a chunk landing while the
 	// download is set up or cancelled sees either the old state or the new, never half of each
 	chunkWritingMutex.Lock()
@@ -2509,6 +2515,12 @@ func (b *Bounce) hashFileAt(f file, location string) (bool, string) {
 }
 
 func (b *Bounce) CancelDownload(fileID ID) {
+	b.enqueueAction(func() {
+		b.cancelDownload(fileID)
+	})
+}
+
+func (b *Bounce) cancelDownload(fileID ID) {
 	chunkWritingMutex.Lock()
 	defer chunkWritingMutex.Unlock()
 	forgetDownloadProgress(fileID)

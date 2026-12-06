@@ -487,6 +487,12 @@ func (b *Bounce) dialMissingSockets() {
 }
 
 func (b *Bounce) UserConnectionDesired(id ID) {
+	b.enqueueAction(func() {
+		b.userConnectionDesired(id)
+	})
+}
+
+func (b *Bounce) userConnectionDesired(id ID) {
 	if id == b.currentUserID() {
 		// We always connect to sync devices, this is probably called because the UI
 		// opened a thread to ourselves, we can ignore
@@ -560,6 +566,12 @@ func (b *Bounce) UserConnectionDesired(id ID) {
 }
 
 func (b *Bounce) GroupConnectionDesired(id ID) {
+	b.enqueueAction(func() {
+		b.groupConnectionDesired(id)
+	})
+}
+
+func (b *Bounce) groupConnectionDesired(id ID) {
 	// Look up the group
 	var g group
 	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&g, "id = ?", id).Error

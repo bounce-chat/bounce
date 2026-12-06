@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -452,9 +453,18 @@ var errMessageEmpty = errors.New("message has no text or attachments")
 var errRecipientBlocked = errors.New("cannot send a message to a blocked user")
 var errAttachmentNotDistributed = errors.New("an attachment could not be distributed")
 
-// SendDirectMessage sends a message to a user.  Attachments that cannot be read or are too large to embed are left
-// out and the rest of the message is still sent; an error means nothing was sent.
-func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []OutgoingAttachment, clientRef ID) error {
+// SendDirectMessage sends a message to a user asynchronously.  Attachments that cannot be read or are too large to
+// embed are left out and the rest of the message is still sent; an ActionResult with OK=false means nothing was sent.
+func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID) {
+	cloned := slices.Clone(attachments)
+	if !b.enqueueAction(func() {
+		b.emitActionResult(actionID, b.sendDirectMessage(thread, text, cloned, actionID))
+	}) {
+		closeAttachments(cloned)
+	}
+}
+
+func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []OutgoingAttachment, actionID ID) error {
 	if utf8.RuneCountInString(text) > MaximumMessageCharacters {
 		log.Error("refusing to send message that is too long")
 		closeAttachments(attachments)
@@ -552,7 +562,7 @@ func (b *Bounce) SendDirectMessage(thread ID, text string, attachments []Outgoin
 		Undeliverable:    dm.Undeliverable,
 		ImageAttachments: attached.imageDTOs,
 		FileAttachments:  attached.fileDTOs,
-		ClientRef:        clientRef,
+		ActionID:         actionID,
 	}})
 
 	go b.broadcast(dm)

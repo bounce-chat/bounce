@@ -241,73 +241,104 @@ func parseID(field, s string) (chat.ID, error) {
 // Profile and setup
 // ---------------------------------------------------------------------------
 
-func (a *Engine) SetProfile(profileName string, image []byte, deviceName string) error {
+func (a *Engine) SetProfile(profileName string, image []byte, deviceName string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	if err := e.SetProfile(profileName, image, deviceName); err != nil {
+	aid, err := parseActionID(actionID)
+	if err != nil {
 		return err
 	}
-	// Safe now: SetProfile succeeded, so the profile row exists.
-	a.setUserID(e.CurrentUserID().String())
+	e.SetProfile(profileName, image, deviceName, aid)
 	return nil
 }
 
-func (a *Engine) UpdateProfileName(newName string) error {
+func (a *Engine) UpdateProfileName(newName string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return e.UpdateProfileName(newName)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.UpdateProfileName(newName, aid)
+	return nil
 }
 
-func (a *Engine) UpdateProfileImage(newImage []byte) error {
+func (a *Engine) UpdateProfileImage(newImage []byte, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return e.UpdateProfileImage(newImage)
-}
-
-func (a *Engine) GetNewAddUserString() (string, error) {
-	e, err := a.engine()
+	aid, err := parseActionID(actionID)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return e.GetNewAddUserString(), nil
+	e.UpdateProfileImage(newImage, aid)
+	return nil
 }
 
-func (a *Engine) RequestToAddUser(offer string) error {
+func (a *Engine) RequestAddUserString(actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return e.RequestToAddUser(offer)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RequestAddUserString(aid)
+	return nil
+}
+
+func (a *Engine) RequestToAddUser(offer string, actionID string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RequestToAddUser(offer, aid)
+	return nil
 }
 
 // ---------------------------------------------------------------------------
 // Devices and sync
 // ---------------------------------------------------------------------------
 
-func (a *Engine) GetNewSyncString() (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	return e.GetNewSyncString(), nil
-}
-
-func (a *Engine) RequestToSync(data string) error {
+func (a *Engine) RequestSyncString(actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return e.RequestToSync(data)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RequestSyncString(aid)
+	return nil
+}
+
+func (a *Engine) RequestToSync(data string, actionID string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RequestToSync(data, aid)
+	return nil
 }
 
 // CancelSyncRequest gives up on a pairing request that has not been answered. It returns at once even while
-// RequestToSync is still blocked in its dial: that call carries on, sends nothing, and returns an error.
+// RequestToSync is still dialling: that request carries on, sends nothing, and emits ActionResult with
+// ErrorSyncRequestCancelled.
 //
 // False means the answer was accepted first. The profile is on this device and the import has begun, so the caller
 // should carry on as it would after SyncDeviceRequestAccepted.
@@ -319,15 +350,20 @@ func (a *Engine) CancelSyncRequest() (bool, error) {
 	return e.CancelSyncRequest(), nil
 }
 
-func (a *Engine) RequestToManageEncryptedDevice(data string) error {
+func (a *Engine) RequestToManageEncryptedDevice(data string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
 	}
-	return e.RequestToManageEncryptedDevice(data)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RequestToManageEncryptedDevice(data, aid)
+	return nil
 }
 
-func (a *Engine) RenameDevice(deviceID string, name string) error {
+func (a *Engine) RenameDevice(deviceID string, name string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -336,10 +372,15 @@ func (a *Engine) RenameDevice(deviceID string, name string) error {
 	if err != nil {
 		return err
 	}
-	return e.RenameDevice(id, name)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RenameDevice(id, name, aid)
+	return nil
 }
 
-func (a *Engine) RevokeDevice(deviceID string) error {
+func (a *Engine) RevokeDevice(deviceID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -348,7 +389,12 @@ func (a *Engine) RevokeDevice(deviceID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RevokeDevice(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RevokeDevice(id, aid)
+	return nil
 }
 
 func (a *Engine) CurrentDeviceActive() {
@@ -361,7 +407,7 @@ func (a *Engine) CurrentDeviceActive() {
 // Users
 // ---------------------------------------------------------------------------
 
-func (a *Engine) AliasUser(userID string, alias string) error {
+func (a *Engine) AliasUser(userID string, alias string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -370,10 +416,15 @@ func (a *Engine) AliasUser(userID string, alias string) error {
 	if err != nil {
 		return err
 	}
-	return e.AliasUser(id, alias)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.AliasUser(id, alias, aid)
+	return nil
 }
 
-func (a *Engine) SetUserNotes(userID string, notes string) error {
+func (a *Engine) SetUserNotes(userID string, notes string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -382,10 +433,15 @@ func (a *Engine) SetUserNotes(userID string, notes string) error {
 	if err != nil {
 		return err
 	}
-	return e.SetUserNotes(id, notes)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetUserNotes(id, notes, aid)
+	return nil
 }
 
-func (a *Engine) BlockUser(userID string) error {
+func (a *Engine) BlockUser(userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -394,10 +450,15 @@ func (a *Engine) BlockUser(userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.BlockUser(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.BlockUser(id, aid)
+	return nil
 }
 
-func (a *Engine) UnblockUser(userID string) error {
+func (a *Engine) UnblockUser(userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -406,7 +467,12 @@ func (a *Engine) UnblockUser(userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.UnblockUser(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.UnblockUser(id, aid)
+	return nil
 }
 
 func (a *Engine) UserConnectionDesired(userID string) error {
@@ -439,7 +505,7 @@ func (a *Engine) GroupConnectionDesired(groupID string) error {
 // Direct message threads
 // ---------------------------------------------------------------------------
 
-func (a *Engine) SetOpenDM(userID string, open bool) error {
+func (a *Engine) SetOpenDM(userID string, open bool, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -448,10 +514,15 @@ func (a *Engine) SetOpenDM(userID string, open bool) error {
 	if err != nil {
 		return err
 	}
-	return e.SetOpenDM(id, open)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetOpenDM(id, open, aid)
+	return nil
 }
 
-func (a *Engine) SetDMRetention(userID string, retention int64) error {
+func (a *Engine) SetDMRetention(userID string, retention int64, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -460,10 +531,15 @@ func (a *Engine) SetDMRetention(userID string, retention int64) error {
 	if err != nil {
 		return err
 	}
-	return e.SetDMRetention(id, retention)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetDMRetention(id, retention, aid)
+	return nil
 }
 
-func (a *Engine) SetDMMutedUntil(userID string, mutedUntil int64) error {
+func (a *Engine) SetDMMutedUntil(userID string, mutedUntil int64, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -472,10 +548,15 @@ func (a *Engine) SetDMMutedUntil(userID string, mutedUntil int64) error {
 	if err != nil {
 		return err
 	}
-	return e.SetDMMutedUntil(id, mutedUntil)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetDMMutedUntil(id, mutedUntil, aid)
+	return nil
 }
 
-func (a *Engine) SetDMReadReceiptSettings(userID string, override bool, enabled bool) error {
+func (a *Engine) SetDMReadReceiptSettings(userID string, override bool, enabled bool, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -484,10 +565,15 @@ func (a *Engine) SetDMReadReceiptSettings(userID string, override bool, enabled 
 	if err != nil {
 		return err
 	}
-	return e.SetDMReadReceiptSettings(id, override, enabled)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetDMReadReceiptSettings(id, override, enabled, aid)
+	return nil
 }
 
-func (a *Engine) SetDMTypingIndicatorSettings(userID string, override bool, enabled bool) error {
+func (a *Engine) SetDMTypingIndicatorSettings(userID string, override bool, enabled bool, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -496,7 +582,12 @@ func (a *Engine) SetDMTypingIndicatorSettings(userID string, override bool, enab
 	if err != nil {
 		return err
 	}
-	return e.SetDMTypingIndicatorSettings(id, override, enabled)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetDMTypingIndicatorSettings(id, override, enabled, aid)
+	return nil
 }
 
 func (a *Engine) SetDMLastOpened(userID string, timestamp int64) error {
@@ -512,7 +603,7 @@ func (a *Engine) SetDMLastOpened(userID string, timestamp int64) error {
 	return nil
 }
 
-func (a *Engine) ClearDMChatHistory(userID string) error {
+func (a *Engine) ClearDMChatHistory(userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -521,7 +612,12 @@ func (a *Engine) ClearDMChatHistory(userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.ClearDMChatHistory(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.ClearDMChatHistory(id, aid)
+	return nil
 }
 
 func (a *Engine) MarkAllDirectMessagesAsRead(userID string) error {
@@ -556,8 +652,12 @@ func (a *Engine) TypingInDirectMessage(userID string) error {
 
 // CreateGroup takes chat.NewGroup as JSON with the avatar supplied separately,
 // so image bytes never pass through a JSON string.
-func (a *Engine) CreateGroup(newGroupJSON string, image []byte) error {
+func (a *Engine) CreateGroup(newGroupJSON string, image []byte, actionID string) error {
 	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	aid, err := parseActionID(actionID)
 	if err != nil {
 		return err
 	}
@@ -566,10 +666,11 @@ func (a *Engine) CreateGroup(newGroupJSON string, image []byte) error {
 		return fmt.Errorf("createGroup: bad NewGroup JSON: %w", err)
 	}
 	ng.Image = image
-	return e.CreateGroup(ng)
+	e.CreateGroup(ng, aid)
+	return nil
 }
 
-func (a *Engine) RenameGroup(groupID string, newName string) error {
+func (a *Engine) RenameGroup(groupID string, newName string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -578,10 +679,15 @@ func (a *Engine) RenameGroup(groupID string, newName string) error {
 	if err != nil {
 		return err
 	}
-	return e.RenameGroup(id, newName)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RenameGroup(id, newName, aid)
+	return nil
 }
 
-func (a *Engine) SetGroupImage(groupID string, image []byte) error {
+func (a *Engine) SetGroupImage(groupID string, image []byte, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -590,10 +696,15 @@ func (a *Engine) SetGroupImage(groupID string, image []byte) error {
 	if err != nil {
 		return err
 	}
-	return e.SetGroupImage(id, image)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetGroupImage(id, image, aid)
+	return nil
 }
 
-func (a *Engine) DeleteGroup(groupID string) error {
+func (a *Engine) DeleteGroup(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -602,10 +713,15 @@ func (a *Engine) DeleteGroup(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.DeleteGroup(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.DeleteGroup(id, aid)
+	return nil
 }
 
-func (a *Engine) BlockGroup(groupID string) error {
+func (a *Engine) BlockGroup(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -614,10 +730,15 @@ func (a *Engine) BlockGroup(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.BlockGroup(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.BlockGroup(id, aid)
+	return nil
 }
 
-func (a *Engine) AcceptInvite(groupID string) error {
+func (a *Engine) AcceptInvite(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -626,10 +747,15 @@ func (a *Engine) AcceptInvite(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.AcceptInvite(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.AcceptInvite(id, aid)
+	return nil
 }
 
-func (a *Engine) RejectInvite(groupID string) error {
+func (a *Engine) RejectInvite(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -638,10 +764,15 @@ func (a *Engine) RejectInvite(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RejectInvite(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RejectInvite(id, aid)
+	return nil
 }
 
-func (a *Engine) InviteUserToGroup(groupID string, userID string) error {
+func (a *Engine) InviteUserToGroup(groupID string, userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -654,10 +785,15 @@ func (a *Engine) InviteUserToGroup(groupID string, userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.InviteUserToGroup(gid, uid)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.InviteUserToGroup(gid, uid, aid)
+	return nil
 }
 
-func (a *Engine) RevokeInvite(groupID string, userID string) error {
+func (a *Engine) RevokeInvite(groupID string, userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -670,10 +806,15 @@ func (a *Engine) RevokeInvite(groupID string, userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RevokeInvite(gid, uid)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RevokeInvite(gid, uid, aid)
+	return nil
 }
 
-func (a *Engine) RemoveUserFromGroup(groupID string, userID string) error {
+func (a *Engine) RemoveUserFromGroup(groupID string, userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -686,10 +827,15 @@ func (a *Engine) RemoveUserFromGroup(groupID string, userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RemoveUserFromGroup(gid, uid)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RemoveUserFromGroup(gid, uid, aid)
+	return nil
 }
 
-func (a *Engine) PromoteGroupAdmin(groupID string, userID string) error {
+func (a *Engine) PromoteGroupAdmin(groupID string, userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -702,10 +848,15 @@ func (a *Engine) PromoteGroupAdmin(groupID string, userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.PromoteGroupAdmin(gid, uid)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.PromoteGroupAdmin(gid, uid, aid)
+	return nil
 }
 
-func (a *Engine) DemoteGroupAdmin(groupID string, userID string) error {
+func (a *Engine) DemoteGroupAdmin(groupID string, userID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -718,10 +869,15 @@ func (a *Engine) DemoteGroupAdmin(groupID string, userID string) error {
 	if err != nil {
 		return err
 	}
-	return e.DemoteGroupAdmin(gid, uid)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.DemoteGroupAdmin(gid, uid, aid)
+	return nil
 }
 
-func (a *Engine) RestrictUserManagement(groupID string) error {
+func (a *Engine) RestrictUserManagement(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -730,10 +886,15 @@ func (a *Engine) RestrictUserManagement(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RestrictUserManagement(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RestrictUserManagement(id, aid)
+	return nil
 }
 
-func (a *Engine) UnrestrictUserManagement(groupID string) error {
+func (a *Engine) UnrestrictUserManagement(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -742,10 +903,15 @@ func (a *Engine) UnrestrictUserManagement(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.UnrestrictUserManagement(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.UnrestrictUserManagement(id, aid)
+	return nil
 }
 
-func (a *Engine) RestrictGroupEdits(groupID string) error {
+func (a *Engine) RestrictGroupEdits(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -754,10 +920,15 @@ func (a *Engine) RestrictGroupEdits(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RestrictGroupEdits(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RestrictGroupEdits(id, aid)
+	return nil
 }
 
-func (a *Engine) UnrestrictGroupEdits(groupID string) error {
+func (a *Engine) UnrestrictGroupEdits(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -766,10 +937,15 @@ func (a *Engine) UnrestrictGroupEdits(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.UnrestrictGroupEdits(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.UnrestrictGroupEdits(id, aid)
+	return nil
 }
 
-func (a *Engine) RestrictPosting(groupID string) error {
+func (a *Engine) RestrictPosting(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -778,10 +954,15 @@ func (a *Engine) RestrictPosting(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.RestrictPosting(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.RestrictPosting(id, aid)
+	return nil
 }
 
-func (a *Engine) UnrestrictPosting(groupID string) error {
+func (a *Engine) UnrestrictPosting(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -790,10 +971,15 @@ func (a *Engine) UnrestrictPosting(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.UnrestrictPosting(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.UnrestrictPosting(id, aid)
+	return nil
 }
 
-func (a *Engine) SetGroupRetention(groupID string, retention int64) error {
+func (a *Engine) SetGroupRetention(groupID string, retention int64, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -802,10 +988,15 @@ func (a *Engine) SetGroupRetention(groupID string, retention int64) error {
 	if err != nil {
 		return err
 	}
-	return e.SetGroupRetention(id, retention)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetGroupRetention(id, retention, aid)
+	return nil
 }
 
-func (a *Engine) SetGroupMutedUntil(groupID string, mutedUntil int64) error {
+func (a *Engine) SetGroupMutedUntil(groupID string, mutedUntil int64, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -814,10 +1005,15 @@ func (a *Engine) SetGroupMutedUntil(groupID string, mutedUntil int64) error {
 	if err != nil {
 		return err
 	}
-	return e.SetGroupMutedUntil(id, mutedUntil)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetGroupMutedUntil(id, mutedUntil, aid)
+	return nil
 }
 
-func (a *Engine) SetGroupReadReceiptSettings(groupID string, override bool, enabled bool) error {
+func (a *Engine) SetGroupReadReceiptSettings(groupID string, override bool, enabled bool, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -826,10 +1022,15 @@ func (a *Engine) SetGroupReadReceiptSettings(groupID string, override bool, enab
 	if err != nil {
 		return err
 	}
-	return e.SetGroupReadReceiptSettings(id, override, enabled)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetGroupReadReceiptSettings(id, override, enabled, aid)
+	return nil
 }
 
-func (a *Engine) SetGroupTypingIndicatorSettings(groupID string, override bool, enabled bool) error {
+func (a *Engine) SetGroupTypingIndicatorSettings(groupID string, override bool, enabled bool, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -838,7 +1039,12 @@ func (a *Engine) SetGroupTypingIndicatorSettings(groupID string, override bool, 
 	if err != nil {
 		return err
 	}
-	return e.SetGroupTypingIndicatorSettings(id, override, enabled)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.SetGroupTypingIndicatorSettings(id, override, enabled, aid)
+	return nil
 }
 
 func (a *Engine) SetGroupLastOpened(groupID string, timestamp int64) error {
@@ -854,7 +1060,7 @@ func (a *Engine) SetGroupLastOpened(groupID string, timestamp int64) error {
 	return nil
 }
 
-func (a *Engine) ClearGroupChatHistory(groupID string) error {
+func (a *Engine) ClearGroupChatHistory(groupID string, actionID string) error {
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -863,7 +1069,12 @@ func (a *Engine) ClearGroupChatHistory(groupID string) error {
 	if err != nil {
 		return err
 	}
-	return e.ClearGroupChatHistory(id)
+	aid, err := parseActionID(actionID)
+	if err != nil {
+		return err
+	}
+	e.ClearGroupChatHistory(id, aid)
+	return nil
 }
 
 func (a *Engine) MarkAllGroupMessagesAsRead(groupID string) error {
@@ -895,25 +1106,6 @@ func (a *Engine) TypingInGroup(groupID string) error {
 // ---------------------------------------------------------------------------
 // Reading state
 // ---------------------------------------------------------------------------
-
-// GetDMHistory returns the message history for one DM thread as JSON, in the
-// same InitialState shape.
-func (a *Engine) GetDMHistory(userID string) (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	id, err := parseID("userID", userID)
-	if err != nil {
-		return "", err
-	}
-	st := e.GetDMHistory(id)
-	b, err := json.Marshal(&st)
-	if err != nil {
-		return "", fmt.Errorf("marshalling dm history: %w", err)
-	}
-	return string(b), nil
-}
 
 func (a *Engine) NetworkOnline() bool {
 	e, err := a.engine()

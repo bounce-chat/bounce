@@ -161,7 +161,7 @@ func TestAnInviteCarriesTheChainToTheInvitee(t *testing.T) {
 	t.Cleanup(carol.Shutdown)
 	introduce(t, me, carol)
 
-	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupID, carol.currentUserID()))
 
 	// The invite frame itself carries the chain wrapped for Carol, so she does not need to ask anyone
 	var invite updateGroup
@@ -179,7 +179,7 @@ func TestRemovingAUserRotatesTheKeyAwayFromThem(t *testing.T) {
 	waitForGroupKeys(t, alice, groupID, 1)
 	waitForGroupKeys(t, bob, groupID, 1)
 
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 
 	// The removal carries a secret wrapped for the members who remain, and not for Bob
 	var removal updateGroup
@@ -218,12 +218,12 @@ func TestConcurrentRemovalsComposeUnderConsensus(t *testing.T) {
 	for _, b := range []*Bounce{me, alice, bob} {
 		introduce(t, b, carol)
 	}
-	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupID, carol.currentUserID()))
 	waitForGroupInvite(t, carol, groupID)
 	waitForGroupKeys(t, carol, groupID, 1)
 	waitForTheNextSecond(t)
-	assert.NoError(t, carol.AcceptInvite(groupID))
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, carol.acceptInvite(groupID))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, alice.currentUserID()))
 	for _, b := range []*Bounce{me, alice, bob, carol} {
 		waitForGroupKeys(t, b, groupID, 1)
 	}
@@ -299,7 +299,7 @@ func TestLeavingMarksTheChainStaleUntilAMemberRotates(t *testing.T) {
 	}
 
 	// Bob leaves on his own.  He cannot be trusted to rotate for the others, so nothing rotates yet.
-	assert.NoError(t, bob.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, bob.removeUserFromGroup(groupID, bob.currentUserID()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, _ := me.currentGroupState(groupID)
@@ -344,7 +344,7 @@ func TestBlockingAGroupMarksTheChainStaleLikeLeavingIt(t *testing.T) {
 
 	// Bob blocks the group.  He held the chain and is gone without rotating it, so the next member to seal rotates.
 	waitForTheNextSecond(t)
-	assert.NoError(t, bob.BlockGroup(groupID))
+	assert.NoError(t, bob.blockGroup(groupID))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, _ = me.currentGroupState(groupID)
@@ -443,7 +443,7 @@ func TestKeysAreStableAcrossAConsensusReload(t *testing.T) {
 	for _, b := range []*Bounce{me, alice, bob} {
 		waitForGroupKeys(t, b, groupID, 1)
 	}
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	before := waitForGroupKeys(t, me, groupID, 2)
 
 	assert.NoError(t, me.reloadGroupConsensus(groupID))
@@ -459,9 +459,9 @@ func TestDemotingAnAdminDoesNotMarkTheGroupKeyStale(t *testing.T) {
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
 
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, alice.currentUserID()))
 	waitForTheNextSecond(t)
-	assert.NoError(t, me.DemoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, me.demoteGroupAdmin(groupID, alice.currentUserID()))
 
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -510,11 +510,11 @@ func TestCurrentGroupKeyFollowsConsensusAfterARollback(t *testing.T) {
 	for _, b := range []*Bounce{me, alice, bob} {
 		introduce(t, b, carol)
 	}
-	assert.NoError(t, me.InviteUserToGroup(groupID, carol.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupID, carol.currentUserID()))
 	waitForGroupInvite(t, carol, groupID)
 	waitForGroupKeys(t, carol, groupID, 1)
 	waitForTheNextSecond(t)
-	assert.NoError(t, carol.AcceptInvite(groupID))
+	assert.NoError(t, carol.acceptInvite(groupID))
 	for _, b := range []*Bounce{me, alice, bob, carol} {
 		waitForGroupKeys(t, b, groupID, 1)
 	}
@@ -524,8 +524,8 @@ func TestCurrentGroupKeyFollowsConsensusAfterARollback(t *testing.T) {
 	// Restrict user management so only admins can remove members, promote Alice, then have Alice remove Bob
 	// (introducing a new key epoch) at T+1 while Me demotes Alice at T.  In a 4-member group, Alice + Me is 50%
 	// (not a strict majority), so Me's earlier demotion rolls back Alice's removal when it arrives.
-	assert.NoError(t, me.RestrictUserManagement(groupID))
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, me.restrictUserManagement(groupID))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, alice.currentUserID()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, _ := alice.currentGroupState(groupID)
@@ -580,7 +580,7 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	}
 
 	// Remove Bob (rotating K_0 -> K_1 away from him)
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 	rotated := waitForGroupKeys(t, me, groupID, 2)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -677,7 +677,7 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 		waitForGroupKeys(t, b, groupID, 1)
 	}
 
-	assert.NoError(t, me.PromoteGroupAdmin(groupID, alice.currentUserID()))
+	assert.NoError(t, me.promoteGroupAdmin(groupID, alice.currentUserID()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gsA, errA := alice.currentGroupState(groupID)
@@ -795,7 +795,7 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 
 		// Removing Bob must recover the ratchet for Me and Alice and exclude Bob from the new key.
 		waitForTheNextSecond(t)
-		assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+		assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 
 		var meHead, aliceHead groupKey
 		deadline := time.Now().Add(5 * time.Second)
@@ -844,7 +844,7 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		poisonFrame := signUpdateGroup(bob, poison)
 
 		waitForTheNextSecond(t)
-		assert.NoError(t, me.RemoveUserFromGroup(groupID, bob.currentUserID()))
+		assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
 		waitForGroupKeys(t, me, groupID, 2)
 		waitForGroupKeys(t, alice, groupID, 2)
 
@@ -881,17 +881,17 @@ func TestGroupKeyWrapCannotBeReplayedAcrossGroups(t *testing.T) {
 	waitForGroupKeys(t, alice, groupA, 1)
 
 	// Create a second group B containing Me and Alice.
-	assert.NoError(t, me.CreateGroup(NewGroup{Name: "Group B"}))
+	assert.NoError(t, me.createGroup(NewGroup{Name: "Group B"}))
 	var gB group
 	assert.NoError(t, me.database.First(&gB, "name = ?", "Group B").Error)
 	groupB := gB.ID
 	assert.NotEqual(t, groupA, groupB)
 	waitForGroupKeys(t, me, groupB, 1)
-	assert.NoError(t, me.InviteUserToGroup(groupB, alice.currentUserID()))
+	assert.NoError(t, me.inviteUserToGroup(groupB, alice.currentUserID()))
 	waitForGroupInvite(t, alice, groupB)
 	waitForGroupKeys(t, alice, groupB, 1)
 	waitForTheNextSecond(t)
-	assert.NoError(t, alice.AcceptInvite(groupB))
+	assert.NoError(t, alice.acceptInvite(groupB))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		gs, err := me.currentGroupState(groupB)
@@ -903,7 +903,7 @@ func TestGroupKeyWrapCannotBeReplayedAcrossGroups(t *testing.T) {
 
 	// Produce a genuine key-carrying update in Group A (removing Bob).
 	waitForTheNextSecond(t)
-	assert.NoError(t, me.RemoveUserFromGroup(groupA, bob.currentUserID()))
+	assert.NoError(t, me.removeUserFromGroup(groupA, bob.currentUserID()))
 	waitForGroupKeys(t, me, groupA, 2)
 
 	var rotA updateGroup

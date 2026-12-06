@@ -4,35 +4,50 @@ import android.os.SystemClock
 import android.util.Log
 import chat.bounce.goengine.Engine
 import chat.bounce.goengine.FileReader
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
+ * Thrown when an asynchronous engine action completes with `OK = false`.
+ *
+ * [message] carries [errorCode] when one is present (matching the
+ * `Goengine.Error*` constants, just like pre-engine `Start`/`Recover` errors),
+ * and falls back to the human-readable [errorText] otherwise.
+ */
+class EngineActionException(
+    val errorCode: String,
+    val errorText: String,
+) : Exception(errorCode.ifEmpty { errorText })
+
+/**
  * Suspending facade over the gomobile [Engine].
  *
- * Every bound call is a synchronous JNI-to-cgo call that blocks the calling
- * thread until Go returns, and there is no async variant. Rather than audit
- * which of the ~80 methods are cheap, the rule here is uniform: the whole
- * engine is Dispatchers.IO. That is correct today and stays correct when a
- * method that looks like a setter later grows a database write.
+ * Tracked mutations enqueue non-blockingly onto the engine's internal FIFO (or
+ * spawn their own dial goroutine for pairing) with a caller-generated action ID
+ * and suspend without holding an IO thread until the matching `ActionResult`
+ * (or string response event) arrives on the event stream.
  *
- * [openFile] is the one exception, and says why.
+ * Synchronous file/media reads and lifecycle calls stay on [Dispatchers.IO].
+ * [openFile] is the one non-suspending exception, and says why.
  */
 class EngineClient(
     private val engine: Engine,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val pendingActions = ConcurrentHashMap<String, CompletableDeferred<ActionResultPayload>>()
+    private val pendingStrings = ConcurrentHashMap<String, CompletableDeferred<String>>()
+
     /**
-     * Every engine call funnels through here, so this is the one place that can
-     * see how long the JNI hop actually takes.
+     * Every JNI hop into Go funnels through here so slow hops surface in logs.
      *
-     * Worth timing because the cost is invisible from Kotlin: each call is a
-     * synchronous hop into Go, and the engine opens SQLite with
-     * SetMaxOpenConns(1) - so every database operation in the whole process
-     * serialises through a single connection, and a call that is normally
-     * instant can block behind an unrelated one.
+     * SQLite runs in WAL mode with SetMaxOpenConns(4) (concurrent reads,
+     * immediate-locked writes), and engine mutations enqueue non-blockingly
+     * onto the engine's internal FIFO.
      */
     private suspend fun <T> call(name: String, block: (Engine) -> T): T = withContext(io) {
         val startedAt = SystemClock.elapsedRealtime()
@@ -44,28 +59,116 @@ class EngineClient(
         }
     }
 
+    /**
+     * Enqueues a tracked async engine action with [actionId] (generating one
+     * when omitted) and suspends until the engine emits the matching
+     * `ActionResult`. Throws [EngineActionException] if the action fails.
+     */
+    private suspend fun awaitAction(
+        name: String,
+        actionId: String = "",
+        enqueue: (Engine, String) -> Unit,
+    ) {
+        val id = actionId.ifEmpty { newActionId() }
+        val deferred = CompletableDeferred<ActionResultPayload>()
+        pendingActions[id] = deferred
+        try {
+            call(name) { enqueue(it, id) }
+        } catch (t: Throwable) {
+            pendingActions.remove(id, deferred)
+            throw t
+        }
+        val result = try {
+            deferred.await()
+        } catch (t: Throwable) {
+            pendingActions.remove(id, deferred)
+            throw t
+        }
+        if (!result.ok) {
+            throw EngineActionException(result.errorCode, result.error)
+        }
+    }
+
+    /**
+     * Enqueues an async action whose success payload arrives as a string event
+     * (`AddUserString`, `SyncString`, or `RecoveryCodeCreated`) carrying the
+     * same `ActionID`. If an `ActionResult` arrives with `OK = false`, the
+     * awaiting coroutine receives [EngineActionException].
+     */
+    private suspend fun awaitString(
+        name: String,
+        enqueue: (Engine, String) -> Unit,
+    ): String {
+        val id = newActionId()
+        val deferred = CompletableDeferred<String>()
+        pendingStrings[id] = deferred
+        try {
+            call(name) { enqueue(it, id) }
+        } catch (t: Throwable) {
+            pendingStrings.remove(id, deferred)
+            throw t
+        }
+        return try {
+            deferred.await()
+        } catch (t: Throwable) {
+            pendingStrings.remove(id, deferred)
+            throw t
+        }
+    }
+
+    /** Called by EngineEventPump when an `ActionResult` event arrives. */
+    internal fun onActionResult(result: ActionResultPayload) {
+        pendingActions.remove(result.actionId)?.complete(result)
+        if (!result.ok) {
+            pendingStrings.remove(result.actionId)?.completeExceptionally(
+                EngineActionException(result.errorCode, result.error),
+            )
+        }
+    }
+
+    /** Called by EngineEventPump when `AddUserString`, `SyncString`, or `RecoveryCodeCreated` arrives. */
+    internal fun onStringResult(actionId: String, value: String) {
+        pendingStrings.remove(actionId)?.complete(value)
+    }
+
+    /** Fails every in-flight awaited action when the event stream closes on shutdown. */
+    internal fun cancelPending(cause: Throwable) {
+        pendingActions.keys.toList().forEach { id ->
+            pendingActions.remove(id)?.completeExceptionally(cause)
+        }
+        pendingStrings.keys.toList().forEach { id ->
+            pendingStrings.remove(id)?.completeExceptionally(cause)
+        }
+    }
+
     val isReady: Boolean get() = engine.ready()
 
     // --- profile -----------------------------------------------------------
 
     suspend fun setProfile(name: String, image: ByteArray, deviceName: String) =
-        call("setProfile") { it.setProfile(name, image, deviceName) }
+        awaitAction("setProfile") { e, id -> e.setProfile(name, image, deviceName, id) }
 
-    suspend fun updateProfileName(name: String) = call("updateProfileName") { it.updateProfileName(name) }
+    suspend fun updateProfileName(name: String) =
+        awaitAction("updateProfileName") { e, id -> e.updateProfileName(name, id) }
 
-    suspend fun updateProfileImage(image: ByteArray) = call("updateProfileImage") { it.updateProfileImage(image) }
+    suspend fun updateProfileImage(image: ByteArray) =
+        awaitAction("updateProfileImage") { e, id -> e.updateProfileImage(image, id) }
 
     suspend fun currentUserId(): String = call("currentUserId") { it.currentUserID() }
 
     // --- pairing and contacts ----------------------------------------------
 
-    suspend fun newAddUserString(): String = call("newAddUserString") { it.newAddUserString }
+    suspend fun newAddUserString(): String =
+        awaitString("requestAddUserString") { e, id -> e.requestAddUserString(id) }
 
-    suspend fun requestToAddUser(offer: String) = call("requestToAddUser") { it.requestToAddUser(offer) }
+    suspend fun requestToAddUser(offer: String) =
+        awaitAction("requestToAddUser") { e, id -> e.requestToAddUser(offer, id) }
 
-    suspend fun newSyncString(): String = call("newSyncString") { it.newSyncString }
+    suspend fun newSyncString(): String =
+        awaitString("requestSyncString") { e, id -> e.requestSyncString(id) }
 
-    suspend fun requestToSync(data: String) = call("requestToSync") { it.requestToSync(data) }
+    suspend fun requestToSync(data: String) =
+        awaitAction("requestToSync") { e, id -> e.requestToSync(data, id) }
 
     /**
      * Gives up on a pairing request that has not been answered. False means the
@@ -74,25 +177,31 @@ class EngineClient(
     suspend fun cancelSyncRequest(): Boolean = call("cancelSyncRequest") { it.cancelSyncRequest() }
 
     suspend fun requestToManageEncryptedDevice(data: String) =
-        call("requestToManageEncryptedDevice") { it.requestToManageEncryptedDevice(data) }
+        awaitAction("requestToManageEncryptedDevice") { e, id -> e.requestToManageEncryptedDevice(data, id) }
 
     // --- devices -----------------------------------------------------------
 
-    suspend fun renameDevice(deviceId: String, name: String) = call("renameDevice") { it.renameDevice(deviceId, name) }
+    suspend fun renameDevice(deviceId: String, name: String) =
+        awaitAction("renameDevice") { e, id -> e.renameDevice(deviceId, name, id) }
 
-    suspend fun revokeDevice(deviceId: String) = call("revokeDevice") { it.revokeDevice(deviceId) }
+    suspend fun revokeDevice(deviceId: String) =
+        awaitAction("revokeDevice") { e, id -> e.revokeDevice(deviceId, id) }
 
     suspend fun currentDeviceActive() = call("currentDeviceActive") { it.currentDeviceActive() }
 
     // --- users -------------------------------------------------------------
 
-    suspend fun aliasUser(userId: String, alias: String) = call("aliasUser") { it.aliasUser(userId, alias) }
+    suspend fun aliasUser(userId: String, alias: String) =
+        awaitAction("aliasUser") { e, id -> e.aliasUser(userId, alias, id) }
 
-    suspend fun setUserNotes(userId: String, notes: String) = call("setUserNotes") { it.setUserNotes(userId, notes) }
+    suspend fun setUserNotes(userId: String, notes: String) =
+        awaitAction("setUserNotes") { e, id -> e.setUserNotes(userId, notes, id) }
 
-    suspend fun blockUser(userId: String) = call("blockUser") { it.blockUser(userId) }
+    suspend fun blockUser(userId: String) =
+        awaitAction("blockUser") { e, id -> e.blockUser(userId, id) }
 
-    suspend fun unblockUser(userId: String) = call("unblockUser") { it.unblockUser(userId) }
+    suspend fun unblockUser(userId: String) =
+        awaitAction("unblockUser") { e, id -> e.unblockUser(userId, id) }
 
     suspend fun userConnectionDesired(userId: String) = call("userConnectionDesired") { it.userConnectionDesired(userId) }
 
@@ -100,24 +209,26 @@ class EngineClient(
 
     // --- DM threads --------------------------------------------------------
 
-    suspend fun setOpenDM(userId: String, open: Boolean) = call("setOpenDM") { it.setOpenDM(userId, open) }
+    suspend fun setOpenDM(userId: String, open: Boolean) =
+        awaitAction("setOpenDM") { e, id -> e.setOpenDM(userId, open, id) }
 
     suspend fun setDMRetention(userId: String, retention: Long) =
-        call("setDMRetention") { it.setDMRetention(userId, retention) }
+        awaitAction("setDMRetention") { e, id -> e.setDMRetention(userId, retention, id) }
 
     suspend fun setDMMutedUntil(userId: String, mutedUntil: Long) =
-        call("setDMMutedUntil") { it.setDMMutedUntil(userId, mutedUntil) }
+        awaitAction("setDMMutedUntil") { e, id -> e.setDMMutedUntil(userId, mutedUntil, id) }
 
     suspend fun setDMReadReceiptSettings(userId: String, override: Boolean, enabled: Boolean) =
-        call("setDMReadReceiptSettings") { it.setDMReadReceiptSettings(userId, override, enabled) }
+        awaitAction("setDMReadReceiptSettings") { e, id -> e.setDMReadReceiptSettings(userId, override, enabled, id) }
 
     suspend fun setDMTypingIndicatorSettings(userId: String, override: Boolean, enabled: Boolean) =
-        call("setDMTypingIndicatorSettings") { it.setDMTypingIndicatorSettings(userId, override, enabled) }
+        awaitAction("setDMTypingIndicatorSettings") { e, id -> e.setDMTypingIndicatorSettings(userId, override, enabled, id) }
 
     suspend fun setDMLastOpened(userId: String, timestamp: Long) =
         call("setDMLastOpened") { it.setDMLastOpened(userId, timestamp) }
 
-    suspend fun clearDMChatHistory(userId: String) = call("clearDMChatHistory") { it.clearDMChatHistory(userId) }
+    suspend fun clearDMChatHistory(userId: String) =
+        awaitAction("clearDMChatHistory") { e, id -> e.clearDMChatHistory(userId, id) }
 
     suspend fun markAllDirectMessagesAsRead(userId: String) =
         call("markAllDirectMessagesAsRead") { it.markAllDirectMessagesAsRead(userId) }
@@ -127,65 +238,76 @@ class EngineClient(
     // --- groups ------------------------------------------------------------
 
     suspend fun createGroup(newGroup: NewGroup, image: ByteArray = ByteArray(0)) =
-        call("createGroup") { it.createGroup(json.encodeToString(newGroup), image) }
+        awaitAction("createGroup") { e, id -> e.createGroup(json.encodeToString(newGroup), image, id) }
 
-    suspend fun renameGroup(groupId: String, name: String) = call("renameGroup") { it.renameGroup(groupId, name) }
+    suspend fun renameGroup(groupId: String, name: String) =
+        awaitAction("renameGroup") { e, id -> e.renameGroup(groupId, name, id) }
 
     suspend fun setGroupImage(groupId: String, image: ByteArray) =
-        call("setGroupImage") { it.setGroupImage(groupId, image) }
+        awaitAction("setGroupImage") { e, id -> e.setGroupImage(groupId, image, id) }
 
-    suspend fun deleteGroup(groupId: String) = call("deleteGroup") { it.deleteGroup(groupId) }
+    suspend fun deleteGroup(groupId: String) =
+        awaitAction("deleteGroup") { e, id -> e.deleteGroup(groupId, id) }
 
-    suspend fun blockGroup(groupId: String) = call("blockGroup") { it.blockGroup(groupId) }
+    suspend fun blockGroup(groupId: String) =
+        awaitAction("blockGroup") { e, id -> e.blockGroup(groupId, id) }
 
-    suspend fun acceptInvite(groupId: String) = call("acceptInvite") { it.acceptInvite(groupId) }
+    suspend fun acceptInvite(groupId: String) =
+        awaitAction("acceptInvite") { e, id -> e.acceptInvite(groupId, id) }
 
-    suspend fun rejectInvite(groupId: String) = call("rejectInvite") { it.rejectInvite(groupId) }
+    suspend fun rejectInvite(groupId: String) =
+        awaitAction("rejectInvite") { e, id -> e.rejectInvite(groupId, id) }
 
     suspend fun inviteUserToGroup(groupId: String, userId: String) =
-        call("inviteUserToGroup") { it.inviteUserToGroup(groupId, userId) }
+        awaitAction("inviteUserToGroup") { e, id -> e.inviteUserToGroup(groupId, userId, id) }
 
     suspend fun revokeInvite(groupId: String, userId: String) =
-        call("revokeInvite") { it.revokeInvite(groupId, userId) }
+        awaitAction("revokeInvite") { e, id -> e.revokeInvite(groupId, userId, id) }
 
     suspend fun removeUserFromGroup(groupId: String, userId: String) =
-        call("removeUserFromGroup") { it.removeUserFromGroup(groupId, userId) }
+        awaitAction("removeUserFromGroup") { e, id -> e.removeUserFromGroup(groupId, userId, id) }
 
     suspend fun promoteGroupAdmin(groupId: String, userId: String) =
-        call("promoteGroupAdmin") { it.promoteGroupAdmin(groupId, userId) }
+        awaitAction("promoteGroupAdmin") { e, id -> e.promoteGroupAdmin(groupId, userId, id) }
 
     suspend fun demoteGroupAdmin(groupId: String, userId: String) =
-        call("demoteGroupAdmin") { it.demoteGroupAdmin(groupId, userId) }
+        awaitAction("demoteGroupAdmin") { e, id -> e.demoteGroupAdmin(groupId, userId, id) }
 
-    suspend fun restrictUserManagement(groupId: String) = call("restrictUserManagement") { it.restrictUserManagement(groupId) }
+    suspend fun restrictUserManagement(groupId: String) =
+        awaitAction("restrictUserManagement") { e, id -> e.restrictUserManagement(groupId, id) }
 
     suspend fun unrestrictUserManagement(groupId: String) =
-        call("unrestrictUserManagement") { it.unrestrictUserManagement(groupId) }
+        awaitAction("unrestrictUserManagement") { e, id -> e.unrestrictUserManagement(groupId, id) }
 
-    suspend fun restrictGroupEdits(groupId: String) = call("restrictGroupEdits") { it.restrictGroupEdits(groupId) }
+    suspend fun restrictGroupEdits(groupId: String) =
+        awaitAction("restrictGroupEdits") { e, id -> e.restrictGroupEdits(groupId, id) }
 
-    suspend fun unrestrictGroupEdits(groupId: String) = call("unrestrictGroupEdits") { it.unrestrictGroupEdits(groupId) }
+    suspend fun unrestrictGroupEdits(groupId: String) =
+        awaitAction("unrestrictGroupEdits") { e, id -> e.unrestrictGroupEdits(groupId, id) }
 
-    suspend fun restrictPosting(groupId: String) = call("restrictPosting") { it.restrictPosting(groupId) }
+    suspend fun restrictPosting(groupId: String) =
+        awaitAction("restrictPosting") { e, id -> e.restrictPosting(groupId, id) }
 
-    suspend fun unrestrictPosting(groupId: String) = call("unrestrictPosting") { it.unrestrictPosting(groupId) }
+    suspend fun unrestrictPosting(groupId: String) =
+        awaitAction("unrestrictPosting") { e, id -> e.unrestrictPosting(groupId, id) }
 
     suspend fun setGroupRetention(groupId: String, retention: Long) =
-        call("setGroupRetention") { it.setGroupRetention(groupId, retention) }
+        awaitAction("setGroupRetention") { e, id -> e.setGroupRetention(groupId, retention, id) }
 
     suspend fun setGroupMutedUntil(groupId: String, mutedUntil: Long) =
-        call("setGroupMutedUntil") { it.setGroupMutedUntil(groupId, mutedUntil) }
+        awaitAction("setGroupMutedUntil") { e, id -> e.setGroupMutedUntil(groupId, mutedUntil, id) }
 
     suspend fun setGroupReadReceiptSettings(groupId: String, override: Boolean, enabled: Boolean) =
-        call("setGroupReadReceiptSettings") { it.setGroupReadReceiptSettings(groupId, override, enabled) }
+        awaitAction("setGroupReadReceiptSettings") { e, id -> e.setGroupReadReceiptSettings(groupId, override, enabled, id) }
 
     suspend fun setGroupTypingIndicatorSettings(groupId: String, override: Boolean, enabled: Boolean) =
-        call("setGroupTypingIndicatorSettings") { it.setGroupTypingIndicatorSettings(groupId, override, enabled) }
+        awaitAction("setGroupTypingIndicatorSettings") { e, id -> e.setGroupTypingIndicatorSettings(groupId, override, enabled, id) }
 
     suspend fun setGroupLastOpened(groupId: String, timestamp: Long) =
         call("setGroupLastOpened") { it.setGroupLastOpened(groupId, timestamp) }
 
-    suspend fun clearGroupChatHistory(groupId: String) = call("clearGroupChatHistory") { it.clearGroupChatHistory(groupId) }
+    suspend fun clearGroupChatHistory(groupId: String) =
+        awaitAction("clearGroupChatHistory") { e, id -> e.clearGroupChatHistory(groupId, id) }
 
     suspend fun markAllGroupMessagesAsRead(groupId: String) =
         call("markAllGroupMessagesAsRead") { it.markAllGroupMessagesAsRead(groupId) }
@@ -195,31 +317,32 @@ class EngineClient(
     // --- messages ----------------------------------------------------------
 
     /**
-     * [clientRef] is a 64-hex-character ID of the caller's choosing, echoed back as
-     * ClientRef on the DisplaySent* event for this message so the caller can match
-     * the report to the send; "" when the caller does not need to.
+     * [actionId] is a 64-hex-character ID of the caller's choosing, echoed back as
+     * ActionID on both DisplaySent* and ActionResult so the caller can match
+     * the outcome to the send; when empty a fresh ID is generated.
      */
     suspend fun sendDirectMessage(
         threadId: String,
         text: String,
         attachments: List<OutgoingAttachment> = emptyList(),
-        clientRef: String = "",
-    ) = call("sendDirectMessage") { it.sendDirectMessage(threadId, text, encodeAttachments(attachments), clientRef) }
+        actionId: String = "",
+    ) = awaitAction("sendDirectMessage", actionId) { e, id ->
+        e.sendDirectMessage(threadId, text, encodeAttachments(attachments), id)
+    }
 
     suspend fun sendGroupMessage(
         threadId: String,
         text: String,
         attachments: List<OutgoingAttachment> = emptyList(),
-        clientRef: String = "",
-    ) = call("sendGroupMessage") { it.sendGroupMessage(threadId, text, encodeAttachments(attachments), clientRef) }
+        actionId: String = "",
+    ) = awaitAction("sendGroupMessage", actionId) { e, id ->
+        e.sendGroupMessage(threadId, text, encodeAttachments(attachments), id)
+    }
 
     private fun encodeAttachments(attachments: List<OutgoingAttachment>): String =
         if (attachments.isEmpty()) "" else json.encodeToString(attachments)
 
     // --- state -------------------------------------------------------------
-
-    suspend fun dmHistory(userId: String): InitialState =
-        call("dmHistory") { json.decodeFromString<InitialState>(it.getDMHistory(userId)) }
 
     suspend fun networkOnline(): Boolean = call("networkOnline") { it.networkOnline() }
 
@@ -231,19 +354,18 @@ class EngineClient(
 
     // --- at-rest protection ------------------------------------------------
     //
-    // The three calls below throw with one of the Goengine.Error* codes as the
-    // exception's message when the engine refuses for a reason the user can do
-    // something about, such as a wrong password.
-
-    suspend fun securityStatus(): SecurityStatus =
-        call("securityStatus") { json.decodeFromString<SecurityStatus>(it.securityStatus()) }
+    // Both calls below throw EngineActionException (whose message is one of
+    // Goengine.Error*) when the engine refuses for a reason the user can act on,
+    // such as a wrong password. On success the engine also emits
+    // SetSecurityStatus, which updates ChatRepository.securityStatus.
 
     /** Sets, changes or removes the password: [current] is empty when none is set, an empty [new] removes it. */
-    suspend fun setPassword(current: String, new: String) = call("setPassword") { it.setPassword(current, new) }
+    suspend fun setPassword(current: String, new: String) =
+        awaitAction("setPassword") { e, id -> e.setPassword(current, new, id) }
 
     /** Returns the new code, which replaces the one before it and cannot be asked for again. */
     suspend fun createRecoveryCode(password: String): String =
-        call("createRecoveryCode") { it.createRecoveryCode(password) }
+        awaitString("createRecoveryCode") { e, id -> e.createRecoveryCode(password, id) }
 
     // --- read state, drafts, presence hints --------------------------------
 
@@ -358,6 +480,12 @@ class EngineClient(
          * which is sub-millisecond, and well under a stall a user would notice.
          */
         private const val SLOW_CALL_MS = 100L
+
+        private val secureRandom = SecureRandom()
+
+        /** Fresh 64-hex-character engine ID for correlating async engine actions. */
+        fun newActionId(): String =
+            ByteArray(32).also { secureRandom.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
         /**
          * ignoreUnknownKeys so a Go-side DTO that gains a field degrades to a

@@ -14,7 +14,7 @@ func TestCanRenameGroupAndConfirm(t *testing.T) {
 	userIDs := []ID{b.currentUserID(), alice.currentUserID(), bob.currentUserID()}
 
 	newName := "New Name"
-	b.RenameGroup(groupID, newName)
+	b.renameGroup(groupID, newName)
 	var ug updateGroup
 	err := b.database.Select("id").First(&ug, "target = ? AND type = ?", groupID, updateGroupTypeChangeName).Error
 	assert.NoError(t, err)
@@ -116,7 +116,7 @@ func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *test
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Trigger a real confirmation from Alice via RenameGroup.
-	assert.NoError(t, me.RenameGroup(groupID, "Signed Container Confirmed"))
+	assert.NoError(t, me.renameGroup(groupID, "Signed Container Confirmed"))
 	var ug updateGroup
 	assert.NoError(t, me.database.Select("id").First(&ug, "target = ? AND type = ?", groupID, updateGroupTypeChangeName).Error)
 	await(t, alice, "RenameGroup")

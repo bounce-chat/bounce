@@ -412,7 +412,13 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer string, payload []b
 	return nil, false
 }
 
-func (b *Bounce) RequestToManageEncryptedDevice(data string) error {
+func (b *Bounce) RequestToManageEncryptedDevice(data string, actionID ID) {
+	b.spawnTrackedAction(actionID, func() error {
+		return b.requestToManageEncryptedDevice(data)
+	})
+}
+
+func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 	currentUser, ok := b.currentUser()
 	if !ok {
 		log.Error("cannot manage encrypted device before profile creation")

@@ -156,7 +156,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 	// Add a non-member contact (Dave) who knows Me, so we can also test the never-a-member variant.
 	dave := newBounceUser("Dave")
 	t.Cleanup(dave.Shutdown)
-	assert.NoError(t, me.RequestToAddUser(dave.GetNewAddUserString()))
+	assert.NoError(t, me.requestToAddUser(dave.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, found := me.getDeviceFromAddress(dave.network.Address()); found {
@@ -175,7 +175,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 	me.networkOffline()
 
 	// Remove Bob, then rename the group at a strictly later timestamp so the control holds before any forgery.
-	assert.NoError(t, me.RemoveUserFromGroup(groupID, bobID))
+	assert.NoError(t, me.removeUserFromGroup(groupID, bobID))
 	var bobRemoval updateGroup
 	assert.NoError(t, me.database.Where("target = ? AND type = ? AND data = ?", groupID, updateGroupTypeRemoveUser, bobID[:]).First(&bobRemoval).Error)
 	assert.NoError(t, me.applyAndBroadcastUpdateGroup(&updateGroup{
@@ -206,7 +206,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 		me.handleUpdateGroup(aliceAddr, futureLeave.getPayload(), false)
 		assert.False(t, me.userIsInGroup(groupID, aliceID))
 
-		assert.NoError(t, me.RenameGroup(groupID, "After Alice Future Left"))
+		assert.NoError(t, me.renameGroup(groupID, "After Alice Future Left"))
 		var renameAfterAlice updateGroup
 		assert.NoError(t, me.database.Where("target = ? AND type = ? AND data = ?", groupID, updateGroupTypeChangeName, []byte("After Alice Future Left")).First(&renameAfterAlice).Error)
 

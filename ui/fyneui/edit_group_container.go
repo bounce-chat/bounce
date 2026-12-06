@@ -75,10 +75,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 			// TODO: make sure data is a valid image, allow for editing, etc
 			// TODO: don't actually set it until they hit save?
 
-			err = ui.bounce.SetGroupImage(g.id, data)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error setting group image: "+err.Error()), ui.window), nil)
-			}
+			ui.bounce.SetGroupImage(g.id, data, ui.onActionError("error setting group image: ", nil))
 		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 	})
 	g.editIcon.newBackgroundCallback = func() {
@@ -101,7 +98,6 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 
 	returnToThread := false
 	focusEntry := false
-	var showError error
 	confirmCleanup := func() {
 		if returnToThread {
 			if fyne.CurrentDevice().IsMobile() {
@@ -113,9 +109,6 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 				ui.window.Canvas().Focus(g.getEntry())
 			}
 		}
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
-		}
 	}
 
 	confirmClearHistory := dialog.NewConfirm(
@@ -124,13 +117,8 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = confirmed
-			showError = nil
 			if confirmed {
-				err := ui.bounce.ClearGroupChatHistory(g.id)
-				if err != nil {
-					showError = errors.New("error clearing chat history: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.ClearGroupChatHistory(g.id, ui.onActionError("error clearing chat history: ", nil))
 			}
 		},
 		ui.window,
@@ -145,13 +133,8 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
-			showError = nil
 			if confirmed {
-				err := ui.bounce.RemoveUserFromGroup(g.id, ui.state.profile.id)
-				if err != nil {
-					showError = errors.New("error leaving group: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.RemoveUserFromGroup(g.id, ui.state.profile.id, ui.onActionError("error leaving group: ", nil))
 			}
 		},
 		ui.window,
@@ -167,13 +150,8 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
-			showError = nil
 			if confirmed {
-				err := ui.bounce.DeleteGroup(g.id)
-				if err != nil {
-					showError = errors.New("error deleting group: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.DeleteGroup(g.id, ui.onActionError("error deleting group: ", nil))
 			}
 		},
 		ui.window,
@@ -188,13 +166,8 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
-			showError = nil
 			if confirmed {
-				err := ui.bounce.BlockGroup(g.id)
-				if err != nil {
-					showError = errors.New("error blocking group: " + err.Error())
-					returnToThread = false
-				}
+				ui.bounce.BlockGroup(g.id, ui.onActionError("error blocking group: ", nil))
 			}
 		},
 		ui.window,
@@ -207,11 +180,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		// Update the group name if it was changed
 		newThreadName := g.editThreadNameEntry.Text
 		if g.name != newThreadName {
-			err := ui.bounce.RenameGroup(g.id, strings.TrimSpace(newThreadName))
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error renaming group: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.RenameGroup(g.id, strings.TrimSpace(newThreadName), ui.onActionError("error renaming group: ", nil))
 		}
 
 		// Update the retention if it changed
@@ -221,56 +190,28 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 			dialog.ShowError(errors.New("invalid retention selection: "+selectedRetentionString), ui.window)
 		} else {
 			if g.retention != selectedRetentionValue {
-				err := ui.bounce.SetGroupRetention(g.id, selectedRetentionValue)
-				if err != nil {
-					ui.showDialog(dialog.NewError(errors.New("error setting new retention value: "+err.Error()), ui.window), nil)
-					return
-				}
+				ui.bounce.SetGroupRetention(g.id, selectedRetentionValue, ui.onActionError("error setting new retention value: ", nil))
 			}
 		}
 
 		// Update the permissions if needed
 		if g.restrictUserManagementCheck.Checked && !g.restrictUserManagement {
-			err := ui.bounce.RestrictUserManagement(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error restricting user management: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.RestrictUserManagement(g.id, ui.onActionError("error restricting user management: ", nil))
 		}
 		if !g.restrictUserManagementCheck.Checked && g.restrictUserManagement {
-			err := ui.bounce.UnrestrictUserManagement(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error unrestricting user management: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.UnrestrictUserManagement(g.id, ui.onActionError("error unrestricting user management: ", nil))
 		}
 		if g.restrictGroupEditsCheck.Checked && !g.restrictGroupEdits {
-			err := ui.bounce.RestrictGroupEdits(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error restricting group edits: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.RestrictGroupEdits(g.id, ui.onActionError("error restricting group edits: ", nil))
 		}
 		if !g.restrictGroupEditsCheck.Checked && g.restrictGroupEdits {
-			err := ui.bounce.UnrestrictGroupEdits(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error unrestricting group edits: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.UnrestrictGroupEdits(g.id, ui.onActionError("error unrestricting group edits: ", nil))
 		}
 		if g.restrictPostingCheck.Checked && !g.restrictPosting {
-			err := ui.bounce.RestrictPosting(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error restricting posting: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.RestrictPosting(g.id, ui.onActionError("error restricting posting: ", nil))
 		}
 		if !g.restrictPostingCheck.Checked && g.restrictPosting {
-			err := ui.bounce.UnrestrictPosting(g.id)
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error unrestricting posting: "+err.Error()), ui.window), nil)
-				return
-			}
+			ui.bounce.UnrestrictPosting(g.id, ui.onActionError("error unrestricting posting: ", nil))
 		}
 
 		// Capture read receipt selection state
@@ -285,41 +226,33 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		switchedTypingIndicatorEnabled := (typingIndicatorSelection == off && g.typingIndicatorsEnabled) || (typingIndicatorSelection == on && !g.typingIndicatorsEnabled)
 		// Set values if needed
 		if switchedReadReceiptDefault || switchedReadReceiptEnabled {
-			var err error
+			id := ui.onActionError("error setting read receipt preference: ", nil)
 			if defaultReadReceiptSelected {
-				err = ui.bounce.SetGroupReadReceiptSettings(g.id, false, true)
+				ui.bounce.SetGroupReadReceiptSettings(g.id, false, true, id)
 			} else if readReceiptSelection == on {
-				err = ui.bounce.SetGroupReadReceiptSettings(g.id, true, true)
+				ui.bounce.SetGroupReadReceiptSettings(g.id, true, true, id)
 			} else if readReceiptSelection == off {
-				err = ui.bounce.SetGroupReadReceiptSettings(g.id, true, false)
+				ui.bounce.SetGroupReadReceiptSettings(g.id, true, false, id)
 			} else {
 				log.WithFields(log.Fields{
 					"group_id":  g.id,
 					"selection": readReceiptSelection,
 				}).Error("invalid selection for read receipt override")
 			}
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error setting read receipt preference: "+err.Error()), ui.window), nil)
-				return
-			}
 		}
 		if switchedTypingIndicatorDefault || switchedTypingIndicatorEnabled {
-			var err error
+			id := ui.onActionError("error setting typing indicator preference: ", nil)
 			if defaultTypingIndicatorSelected {
-				err = ui.bounce.SetGroupTypingIndicatorSettings(g.id, false, true)
+				ui.bounce.SetGroupTypingIndicatorSettings(g.id, false, true, id)
 			} else if typingIndicatorSelection == on {
-				err = ui.bounce.SetGroupTypingIndicatorSettings(g.id, true, true)
+				ui.bounce.SetGroupTypingIndicatorSettings(g.id, true, true, id)
 			} else if typingIndicatorSelection == off {
-				err = ui.bounce.SetGroupTypingIndicatorSettings(g.id, true, false)
+				ui.bounce.SetGroupTypingIndicatorSettings(g.id, true, false, id)
 			} else {
 				log.WithFields(log.Fields{
 					"group_id":  g.id,
 					"selection": typingIndicatorSelection,
 				}).Error("invalid selection for typing indicator override")
-			}
-			if err != nil {
-				ui.showDialog(dialog.NewError(errors.New("error setting typing indicator preference: "+err.Error()), ui.window), nil)
-				return
 			}
 		}
 
@@ -404,20 +337,11 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		g.newUserSearchEntry.Text = ""
 		g.newUserSearchEntry.Refresh()
 		ui.refreshAvailableNewUsers(g, ui.users.search(g.newUserSearchEntry.Text))
-
-		if showError != nil {
-			ui.showDialog(dialog.NewError(showError, ui.window), nil)
-		}
 	}
 	addUsersDialog := dialog.NewCustomConfirm("Invite Users", "Save", "Cancel", newUserSelector, func(apply bool) {
-		showError = nil
 		if apply {
 			for _, thisUser := range g.pendingUsers.userList {
-				err := ui.bounce.InviteUserToGroup(g.id, thisUser.id)
-				if err != nil {
-					showError = errors.New("error inviting user: " + err.Error())
-					return
-				}
+				ui.bounce.InviteUserToGroup(g.id, thisUser.id, ui.onActionError("error inviting user: ", nil))
 			}
 		}
 	}, ui.window)
@@ -609,7 +533,7 @@ func (ui *ui) refreshCurrentAndPendingUsers(g *group) {
 				"Revoke invite for "+u.getDisplayName()+"?",
 				func(confirmed bool) {
 					if confirmed {
-						ui.bounce.RevokeInvite(g.id, u.id)
+						ui.bounce.RevokeInvite(g.id, u.id, chat.NilID)
 					}
 				},
 				ui.window,

@@ -146,7 +146,7 @@ func TestAPasswordProtectedInstallGainsTheKeystoreAndKeepsItsMasterKey(t *testin
 	databaseFile := directory + "/bounce.db"
 	keys := savedTestKeyFile(t, directory, nil, "correct horse")
 	noKeystore := &Bounce{platform: Platform{ConfigDirectory: directory}}
-	code, err := noKeystore.CreateRecoveryCode("correct horse")
+	code, err := noKeystore.createRecoveryCode("correct horse")
 	assert.NoError(t, err)
 
 	store := &testSecretStore{}
@@ -469,7 +469,7 @@ func TestAFirstPasswordReplacesTheMasterKeyAtTheNextStart(t *testing.T) {
 	assert.NoError(t, err)
 	rows := keyedTestDatabase(t, databaseFile, unprotected.databaseKey())
 	b := &Bounce{platform: platform}
-	assert.NoError(t, b.SetPassword("", "correct horse"))
+	assert.NoError(t, b.setPassword("", "correct horse"))
 	assert.True(t, databaseOpensUnder(databaseFile, unprotected.databaseKey()), "nothing is encrypted again while the engine runs")
 
 	// The next start
@@ -497,11 +497,11 @@ func TestASecondRollWaitsForTheFirst(t *testing.T) {
 	assert.NoError(t, err)
 	b := &Bounce{platform: platform}
 
-	assert.NoError(t, b.SetPassword("", "correct horse"))
-	assert.NoError(t, b.SetPassword("correct horse", ""))
+	assert.NoError(t, b.setPassword("", "correct horse"))
+	assert.NoError(t, b.setPassword("correct horse", ""))
 	before, err := os.ReadFile(directory + "/" + keyFileName)
 	assert.NoError(t, err)
-	assert.True(t, errors.Is(b.SetPassword("", "battery staple"), ErrRollUnfinished))
+	assert.True(t, errors.Is(b.setPassword("", "battery staple"), ErrRollUnfinished))
 	after, err := os.ReadFile(directory + "/" + keyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
@@ -510,7 +510,7 @@ func TestASecondRollWaitsForTheFirst(t *testing.T) {
 	kf, keys, err := unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 	rollMasterKey(kf, platform, &rekeyTestnet{testnet: newTestnet()}, databaseFile, keys)
-	assert.NoError(t, b.SetPassword("", "battery staple"))
+	assert.NoError(t, b.setPassword("", "battery staple"))
 	_, keys, err = unlock(platform, databaseFile, "battery staple")
 	assert.NoError(t, err)
 	assert.Equal(t, masterKeySize, len(keys.previous))
@@ -534,7 +534,7 @@ func TestOpenReplacesTheMasterKeyBeforeItOpensTheDatabase(t *testing.T) {
 	t.Cleanup(engine.Shutdown)
 	b := engine.(*Bounce)
 
-	status, err := b.SecurityStatus()
+	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
 	kf, err := readKeyFile(directory)
