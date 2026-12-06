@@ -9,6 +9,7 @@ import (
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/network/tor"
 	"github.com/bounce-chat/bounce/platform"
+	"github.com/bounce-chat/bounce/ui/i18n"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -16,7 +17,6 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/driver/mobile"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	log "github.com/sirupsen/logrus"
 )
@@ -74,6 +74,8 @@ const defaultChatHistoryHeight = float32(585.84375)
 const defaultChatHistoryWidth = float32(566)
 
 const darkMode = "darkMode"
+const themeModePref = "themeMode"
+const languagePref = "language"
 const sysTray = "sysTray"
 const neverAskForBatteryOptimizations = "neverAskForBatteryOptimizations"
 
@@ -105,7 +107,6 @@ type widgets struct {
 	networkOfflineWarning *widget.Label
 	recoveryBannerText    *widget.Label
 	newInstall            *newInstall
-	editProfile           *editProfile
 	newGroup              *newGroup
 	newSyncDevice         *newSyncDevice
 	addSyncDevice         *addSyncDevice
@@ -116,7 +117,6 @@ type widgets struct {
 }
 
 type containers struct {
-	profileOptions           *fyne.Container
 	defaultContainer         *fyne.Container
 	addUserContent           *fyne.Container
 	scanUser                 *fyne.Container
@@ -140,9 +140,8 @@ type views struct {
 	addUser           *fyne.Container
 	newProfileCreator *fyne.Container
 	databaseLoading   *fyne.Container
-	editProfile       *fyne.Container
+	devices           *fyne.Container
 	settings          *fyne.Container
-	about             *fyne.Container
 	newGroup          *fyne.Container
 	newDM             *fyne.Container
 	mobileMenu        *fyne.Container
@@ -216,6 +215,9 @@ func (ui *ui) build() {
 	ui.app = app.NewWithID("chat.bounce")
 	ui.app.SetIcon(newEmbeddedResource("icon.png"))
 
+	// Load saved language before creating any windows or widgets (default English).
+	ui.applyLocale(ui.currentLocaleTag())
+
 	// Keep track of the focused state and use focus to report if the device is active
 	var activeTicker *time.Ticker
 	var activeTickerCleanup chan bool
@@ -244,11 +246,8 @@ func (ui *ui) build() {
 		if !firstTime {
 			if fyne.CurrentDevice().IsMobile() {
 				go func() {
-					if ui.app.Preferences().Bool(darkMode) {
-						fyne.Do(func() { setStatusBar(true) })
-					} else {
-						fyne.Do(func() { setStatusBar(false) })
-					}
+					mode := ui.currentThemeMode()
+					fyne.Do(func() { ui.applyThemeMode(mode) })
 					if ui.bounce.NetworkOnline() {
 						ui.NetworkOnline()
 					} else {
@@ -274,27 +273,19 @@ func (ui *ui) build() {
 	})
 
 	// Set theme mode
-	if ui.app.Preferences().Bool(darkMode) {
-		ui.app.Settings().SetTheme(&forcedVariant{Theme: theme.DefaultTheme(), variant: theme.VariantDark})
-	} else {
-		ui.app.Settings().SetTheme(&forcedVariant{Theme: theme.DefaultTheme(), variant: theme.VariantLight})
-	}
+	ui.applyThemeMode(ui.currentThemeMode())
 
 	// For some reason, these calls don't work until after the UI is entirely up on Android
 	if fyne.CurrentDevice().IsMobile() {
 		go func() {
 			time.Sleep(1 * time.Second)
-
-			if ui.app.Preferences().Bool(darkMode) {
-				setStatusBar(true)
-			} else {
-				setStatusBar(false)
-			}
+			mode := ui.currentThemeMode()
+			fyne.Do(func() { ui.applyThemeMode(mode) })
 		}()
 	}
 
 	// Define the main window
-	ui.window = ui.app.NewWindow("Bounce")
+	ui.window = ui.app.NewWindow(i18n.AppName())
 	ui.window.SetMaster()
 	ui.window.SetCloseIntercept(func() {
 		// There's some bug in Fyne where the app will hang when the close button
@@ -310,8 +301,8 @@ func (ui *ui) build() {
 
 	if ui.app.Preferences().Bool(sysTray) {
 		if desk, ok := ui.app.(desktop.App); ok {
-			m := fyne.NewMenu("Bounce",
-				fyne.NewMenuItem("Show", func() {
+			m := fyne.NewMenu(i18n.AppName(),
+				fyne.NewMenuItem(i18n.TrayShow(), func() {
 					ui.window.Show()
 				}),
 			)
@@ -325,7 +316,7 @@ func (ui *ui) build() {
 }
 
 func (ui *ui) buildWidgets() {
-	ui.widgets.networkOfflineWarning = widget.NewLabelWithStyle("network is starting...", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	ui.widgets.networkOfflineWarning = widget.NewLabelWithStyle(i18n.ThreadsConnecting(), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
 
 	ui.buildMenu()
 	ui.buildNewSyncDeviceWidgets()
@@ -335,10 +326,9 @@ func (ui *ui) buildWidgets() {
 	ui.buildAddUser()
 	ui.buildNewProfileCreator()
 	ui.buildDatabaseLoading()
-	ui.buildEditProfile()
+	ui.buildDevices()
 	ui.buildDisplaySyncString()
 	ui.buildSettings()
-	ui.buildAbout()
 	ui.buildNewGroup()
 	ui.buildNewDM()
 	ui.buildMainContainer()
@@ -355,18 +345,18 @@ func (ui *ui) askToIgnoreBatteryOptimizations() {
 		if !batteryOptimizationsIgnored() {
 			var batteryDialog dialog.Dialog
 
-			batteryText := widget.NewRichTextWithText("Bounce can only notify you of new messages if it's running in the background.  Click \"Allow\" to be prompted to add Bounce to Android's list of allowed background apps.")
+			batteryText := widget.NewRichTextWithText(i18n.BatteryOptBody())
 			batteryText.Wrapping = fyne.TextWrapWord
-			batteryAllow := widget.NewButton("Allow", func() {
+			batteryAllow := widget.NewButton(i18n.ActionAllow(), func() {
 				batteryDialog.Hide()
 				requestIgnoreBatteryOptimizations()
 			})
 			batteryAllow.Importance = widget.HighImportance
-			batteryLater := widget.NewButton("Later", func() {
+			batteryLater := widget.NewButton(i18n.ActionLater(), func() {
 				batteryDialog.Hide()
 			})
 			batteryLater.Importance = widget.LowImportance
-			batteryNever := widget.NewButton("Never", func() {
+			batteryNever := widget.NewButton(i18n.ActionNever(), func() {
 				batteryDialog.Hide()
 				ui.app.Preferences().SetBool(neverAskForBatteryOptimizations, true)
 			})
@@ -380,7 +370,7 @@ func (ui *ui) askToIgnoreBatteryOptimizations() {
 			)
 
 			batteryDialog = dialog.NewCustomWithoutButtons(
-				"Allow Backgrounding",
+				i18n.BatteryOptTitle(),
 				batteryContent,
 				ui.window,
 			)
@@ -794,7 +784,7 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 		ui.applySecurityStatus(state.SecurityStatus)
 
 		if state.DeviceRevoked {
-			ui.widgets.networkOfflineWarning.SetText("This device has been revoked")
+			ui.widgets.networkOfflineWarning.SetText(i18n.ThreadsDeviceRevoked())
 			ui.widgets.networkOfflineWarning.Importance = widget.DangerImportance
 			ui.widgets.networkOfflineWarning.Refresh()
 		}
@@ -806,7 +796,49 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 	go ui.messages.writeCache()
 }
 
-func (ui *ui) PostNotification(_, title, content, _ string, _ []byte) {
+func (ui *ui) PostNotification(n chat.PostNotification) {
+	author := n.AuthorName
+	if u, ok := ui.users.get(n.AuthorID); ok && u.getDisplayName() != "" {
+		author = u.getDisplayName()
+	}
+	if author == "" {
+		author = i18n.ConvSysSomeone()
+	}
+
+	formatBody := func() string {
+		if n.Text != "" {
+			return n.Text
+		}
+		switch {
+		case n.ImageCount > 0 && n.FileCount > 0:
+			return i18n.NotificationAttachmentMixed()
+		case n.ImageCount > 0:
+			return i18n.NotificationAttachmentPhoto(n.ImageCount)
+		case n.FileCount > 0:
+			return i18n.NotificationAttachmentFile(n.FileCount)
+		default:
+			return ""
+		}
+	}
+
+	var title, content string
+	switch n.Kind {
+	case chat.NotificationGroupAdded:
+		title = n.GroupName
+		content = i18n.NotificationGroupAdded()
+	case chat.NotificationGroupInvited:
+		title = n.GroupName
+		content = i18n.NotificationGroupInvited()
+	case chat.NotificationGroupMessage:
+		title = n.GroupName
+		content = i18n.NotificationGroupMessage(author, formatBody())
+	default:
+		title = author
+		content = formatBody()
+	}
+	if title == "" {
+		title = i18n.AppName()
+	}
 	ui.app.SendNotification(fyne.NewNotification(title, content))
 }
 
@@ -848,7 +880,7 @@ func (ui *ui) NetworkOnline() {
 func (ui *ui) NetworkOffline() {
 	ui.state.networkState.set(networkStateOffline)
 	fyne.DoAndWait(func() {
-		ui.widgets.networkOfflineWarning.SetText("network connection lost, reconnecting...")
+		ui.widgets.networkOfflineWarning.SetText(i18n.ThreadsOffline())
 		ui.widgets.networkOfflineWarning.Show()
 	})
 }

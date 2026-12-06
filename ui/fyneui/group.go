@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -156,7 +157,7 @@ func (g *group) getAdminCheck(userID chat.ID) *widget.Check {
 		return check
 	}
 
-	check = widget.NewCheck("Admin", func(set bool) {})
+	check = widget.NewCheck(i18n.GroupInfoAdmin(), func(set bool) {})
 	check.SetChecked(g.isAdmin(userID))
 	g.adminChecks[userID] = check
 	return check
@@ -211,13 +212,17 @@ func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
 		return button
 	}
 
-	buttonText := "Remove From Group"
-	dialogHeader := "Remove User?"
-	dialogPrompt := "Are you sure you want to remove this user from the group?"
+	targetName := i18n.ConvSysSomeone()
+	if u, ok := g.users.get(userID); ok {
+		targetName = u.getDisplayName()
+	}
+	buttonText := i18n.GroupInfoRemoveMember()
+	dialogHeader := i18n.GroupInfoRemoveMemberTitle(targetName)
+	dialogPrompt := i18n.GroupInfoRemoveMemberBody()
 	if userID == ui.state.profile.id {
-		buttonText = "Leave Group"
-		dialogHeader = "Leave Group?"
-		dialogPrompt = "Are you sure you want to leave this group?"
+		buttonText = i18n.ThreadActionLeave()
+		dialogHeader = i18n.ConfirmLeaveTitle()
+		dialogPrompt = i18n.ConfirmLeaveBody()
 	}
 
 	closeEdit := false
@@ -243,7 +248,7 @@ func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
 			closeEdit = confirmed
 			if confirmed {
 				returnToThread = ui.state.profile.id == userID
-				ui.bounce.RemoveUserFromGroup(g.id, userID, ui.onActionError("error removing user: ", nil))
+				ui.bounce.RemoveUserFromGroup(g.id, userID, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
@@ -275,7 +280,7 @@ func (ui *ui) getEditUserDialog(g *group, userID chat.ID) (dialog.Dialog, func()
 
 	editUserContainer := container.NewVBox(
 		container.NewCenter(newDefaultImage(u.id, u.images, u.initials, 64, ui.bounce.GetFileData, nil)), // TODO: get size from theme
-		widget.NewButton("Direct Message", func() {
+		widget.NewButton(i18n.ContactMessage(), func() {
 			dm, ok := ui.threads.getDM(u.id)
 			if !ok {
 				dm = ui.openDM(u)
@@ -304,12 +309,12 @@ func (ui *ui) getEditUserDialog(g *group, userID chat.ID) (dialog.Dialog, func()
 		g.getAdminCheck(u.id),
 	)
 
-	userDetailsDialog = dialog.NewCustomConfirm(u.getDisplayName(), "Apply", "Cancel", editUserContainer, func(apply bool) { // TODO: add listener to update name when it changes
+	userDetailsDialog = dialog.NewCustomConfirm(u.getDisplayName(), i18n.ActionSave(), i18n.ActionCancel(), editUserContainer, func(apply bool) {
 		if apply {
 			if g.getAdminCheck(u.id).Checked && !g.isAdmin(u.id) {
-				ui.bounce.PromoteGroupAdmin(g.id, u.id, ui.onActionError("error promoting admin: ", nil))
+				ui.bounce.PromoteGroupAdmin(g.id, u.id, ui.onActionError("", nil))
 			} else if !g.getAdminCheck(u.id).Checked && g.isAdmin(u.id) {
-				ui.bounce.DemoteGroupAdmin(g.id, u.id, ui.onActionError("error demoting admin: ", nil))
+				ui.bounce.DemoteGroupAdmin(g.id, u.id, ui.onActionError("", nil))
 			}
 		}
 		g.getAdminCheck(u.id).SetChecked(g.isAdmin(u.id))
@@ -412,11 +417,11 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 		g.editThreadNameEntry.Refresh()
 	}
 
-	g.muteButton = widget.NewButton("Mute", func() {})
+	g.muteButton = widget.NewButton(i18n.ThreadActionMute(), func() {})
 
-	g.restrictUserManagementCheck = widget.NewCheck("Restrict User Management", func(_ bool) {})
-	g.restrictGroupEditsCheck = widget.NewCheck("Restrict Group Edits", func(_ bool) {})
-	g.restrictPostingCheck = widget.NewCheck("Restrict Posting", func(_ bool) {})
+	g.restrictUserManagementCheck = widget.NewCheck(i18n.NewGroupRestrictUserManagement(), func(_ bool) {})
+	g.restrictGroupEditsCheck = widget.NewCheck(i18n.NewGroupRestrictGroupEdits(), func(_ bool) {})
+	g.restrictPostingCheck = widget.NewCheck(i18n.NewGroupRestrictPosting(), func(_ bool) {})
 	g.restrictUserManagementCheck.SetChecked(g.restrictUserManagement)
 	g.restrictGroupEditsCheck.SetChecked(g.restrictGroupEdits)
 	g.restrictPostingCheck.SetChecked(g.restrictPosting)
@@ -833,49 +838,49 @@ func (ui *ui) SetGroupState(bounceGroup chat.Group) {
 
 func (ui *ui) setGroupMutedUntilButton(g *group) {
 	if g.notificationsMutedUntil == chat.MutedForever {
-		g.muteButton.Text = "Unmute"
+		g.muteButton.Text = i18n.ThreadActionUnmute()
 		g.muteButton.Icon = nil
 		g.muteButton.OnTapped = func() {
-			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("error updating group mute settings: ", nil))
+			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
 		}
 	} else if g.notificationsMutedUntil == 0 || g.notificationsMutedUntil < time.Now().Unix() {
-		g.muteButton.Text = "Mute"
+		g.muteButton.Text = i18n.ThreadActionMute()
 		g.muteButton.Icon = nil
 		g.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
 			muteFor := func(until int64) {
-				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("error updating group mute settings: ", nil))
+				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
 				muteMenu.Dismiss()
 			}
 			content := container.NewVBox(
-				widget.NewButton("Mute for 5 mins", func() { muteFor(time.Now().Unix() + 60*5) }),
-				widget.NewButton("Mute for 1 hour", func() { muteFor(time.Now().Unix() + 60*60) }),
-				widget.NewButton("Mute for 1 day", func() { muteFor(time.Now().Unix() + 60*60*24) }),
-				widget.NewButton("Mute for 1 week", func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
-				widget.NewButton("Mute forever", func() { muteFor(chat.MutedForever) }),
-				widget.NewButton("Cancel", func() {
+				widget.NewButton(i18n.Mute5Minutes(), func() { muteFor(time.Now().Unix() + 60*5) }),
+				widget.NewButton(i18n.Mute1Hour(), func() { muteFor(time.Now().Unix() + 60*60) }),
+				widget.NewButton(i18n.Mute1Day(), func() { muteFor(time.Now().Unix() + 60*60*24) }),
+				widget.NewButton(i18n.Mute1Week(), func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
+				widget.NewButton(i18n.MuteForever(), func() { muteFor(chat.MutedForever) }),
+				widget.NewButton(i18n.ActionCancel(), func() {
 					muteMenu.Dismiss()
 				}),
 			)
-			muteMenu = dialog.NewCustomWithoutButtons("Mute", content, ui.window)
+			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
 			ui.showDialog(muteMenu, nil)
 		}
 	} else {
-		g.muteButton.Text = "Muted"
+		g.muteButton.Text = i18n.ThreadMuted()
 		g.muteButton.Icon = theme.CalendarIcon()
 		g.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
 			content := container.NewHBox(
-				widget.NewLabel("Muted until "+timestampString(g.notificationsMutedUntil, time.Now())),
-				widget.NewButton("Unmute Now", func() {
-					ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("error updating group mute settings: ", nil))
+				widget.NewLabel(i18n.MuteUntil(timestampString(g.notificationsMutedUntil, time.Now()))),
+				widget.NewButton(i18n.MuteUnmuteNow(), func() {
+					ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
 					muteMenu.Dismiss()
 				}),
-				widget.NewButton("Cancel", func() {
+				widget.NewButton(i18n.ActionCancel(), func() {
 					muteMenu.Dismiss()
 				}),
 			)
-			muteMenu = dialog.NewCustomWithoutButtons("Mute", content, ui.window)
+			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
 			ui.showDialog(muteMenu, nil)
 
 		}
@@ -989,7 +994,7 @@ func (ui *ui) RemovedFromGroup(rfg chat.RemovedFromGroup) {
 					"actor": rfg.Actor,
 					"group": rfg.Group,
 				}).Error("unknown user removed us from a group")
-				actorName = "unknown user"
+				actorName = i18n.ConvSysSomeone()
 			}
 			t, ok := ui.threads.get(rfg.Group)
 			if !ok {
@@ -1001,13 +1006,13 @@ func (ui *ui) RemovedFromGroup(rfg chat.RemovedFromGroup) {
 			g, ok := t.(*group)
 			if ok {
 				if !ui.state.initialSyncIncomplete {
-					ui.showDialog(dialog.NewInformation("Removed From Group", actorName+" removed you from "+g.name, ui.window), nil)
+					ui.showDialog(dialog.NewInformation(i18n.GroupRemovedTitle(), i18n.GroupRemovedBody(actorName, g.name), ui.window), nil)
 				}
 			} else {
 				i, ok := t.(*invite)
 				if ok {
 					if !ui.state.initialSyncIncomplete {
-						ui.showDialog(dialog.NewInformation("Removed From Group", actorName+" removed your invite to "+i.name, ui.window), nil)
+						ui.showDialog(dialog.NewInformation(i18n.GroupRemovedTitle(), i18n.GroupInviteRemovedBody(actorName, i.name), ui.window), nil)
 					}
 				} else {
 					log.WithFields(log.Fields{
@@ -1043,7 +1048,7 @@ func (ui *ui) GroupDeleted(gd chat.GroupDeleted) {
 					"actor": gd.Actor,
 					"group": gd.Group,
 				}).Warn("unknown user deleted group")
-				actorName = "unknown user"
+				actorName = i18n.ConvSysSomeone()
 			}
 
 			t, ok := ui.threads.get(gd.Group)
@@ -1061,7 +1066,7 @@ func (ui *ui) GroupDeleted(gd chat.GroupDeleted) {
 				return
 			}
 			if !ui.state.initialSyncIncomplete {
-				ui.showDialog(dialog.NewInformation("Group Deleted", actorName+" deleted the group \""+g.name+"\"", ui.window), nil)
+				ui.showDialog(dialog.NewInformation(i18n.GroupDeletedTitle(), i18n.GroupDeletedBody(actorName, g.name), ui.window), nil)
 			}
 		}
 

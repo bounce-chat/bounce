@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -68,15 +69,15 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 
 	i.icon = newDefaultImage(i.id, i.images, i.initial, 128, ui.bounce.GetFileData, nil)
 
-	acceptButton := widget.NewButton("Join Group", func() {
+	acceptButton := widget.NewButton(i18n.GroupInviteJoin(), func() {
 		ui.bounce.AcceptInvite(i.id, ui.onActionError("", nil))
 	})
 	acceptButton.Importance = widget.HighImportance
 
-	blockWarning := widget.NewLabel("You can prevent groups that are harassing you from ever being able to invite you again by permanently blocking the group")
+	blockWarning := widget.NewLabel(i18n.GroupInviteRejectBody())
 	blockWarning.Wrapping = fyne.TextWrapWord
-	blockCheck := widget.NewCheck("Permanently block group", nil)
-	rejectConfirmDialog := dialog.NewCustomConfirm("Reject Group?", "Reject", "Cancel", container.NewVBox(blockWarning, blockCheck), func(confirmed bool) {
+	blockCheck := widget.NewCheck(i18n.GroupInviteBlockPermanently(), nil)
+	rejectConfirmDialog := dialog.NewCustomConfirm(i18n.GroupInviteRejectTitle(), i18n.GroupInviteReject(), i18n.ActionCancel(), container.NewVBox(blockWarning, blockCheck), func(confirmed bool) {
 		defer blockCheck.SetChecked(false)
 
 		if !confirmed {
@@ -90,7 +91,7 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 			ui.bounce.RejectInvite(i.id, id)
 		}
 	}, ui.window)
-	rejectButton := widget.NewButton("Reject Group", func() {
+	rejectButton := widget.NewButton(i18n.GroupInviteReject(), func() {
 		ui.showDialog(rejectConfirmDialog, nil)
 	})
 	rejectButton.Importance = widget.DangerImportance
@@ -175,7 +176,7 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 
 func (ui *ui) refreshInviteUsers(i *invite) {
 	userList := container.NewVBox()
-	userList.Add(widget.NewLabel("Current Users"))
+	userList.Add(widget.NewLabel(i18n.GroupInviteCurrentMembers()))
 
 	adminMap := map[chat.ID]bool{}
 	for _, adminID := range i.admins {
@@ -195,7 +196,7 @@ func (ui *ui) refreshInviteUsers(i *invite) {
 	}
 
 	if len(i.invited) > 0 {
-		userList.Add(widget.NewLabel("Invited Users"))
+		userList.Add(widget.NewLabel(i18n.GroupInvitePendingInvites()))
 	}
 
 	for _, invitedID := range i.invited {
@@ -227,11 +228,11 @@ func (ui *ui) refreshInviteUsers(i *invite) {
 }
 
 func (ui *ui) refreshInvitedBy(i *invite) {
-	invitedString := "you have been invited to join"
+	invitedString := i18n.GroupInviteGeneric()
 	if i.invitedBy != chat.NilID {
 		invitingUser, ok := ui.users.get(i.invitedBy)
 		if ok {
-			invitedString = invitingUser.getDisplayName() + " has invited you to join"
+			invitedString = i18n.GroupInviteBy(invitingUser.getDisplayName())
 		}
 	}
 

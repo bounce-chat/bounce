@@ -7,32 +7,30 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 func (ui *ui) buildMenu() {
 	ui.containers.mainMenu = fyne.NewMainMenu(
 		fyne.NewMenu(
-			"Bounce",
-			fyne.NewMenuItem("My Profile", func() {
-				ui.showEditProfile()
+			i18n.AppName(),
+			fyne.NewMenuItem(i18n.DevicesTitle(), func() {
+				ui.showDevices()
 			}),
-			fyne.NewMenuItem("Settings", func() {
+			fyne.NewMenuItem(i18n.SettingsTitle(), func() {
 				ui.showSettings()
-			}),
-			fyne.NewMenuItem("About", func() {
-				ui.showAbout()
 			}),
 		),
 		fyne.NewMenu(
-			"Chat",
-			fyne.NewMenuItem("New Group", func() {
-				ui.showNewGroup()
+			i18n.MenuChat(),
+			fyne.NewMenuItem(i18n.AddContact(), func() {
+				ui.showAddUser()
 			}),
-			fyne.NewMenuItem("Contacts", func() {
+			fyne.NewMenuItem(i18n.ContactsTitle(), func() {
 				ui.showNewDM()
 			}),
-			fyne.NewMenuItem("Add User", func() {
-				ui.showAddUser()
+			fyne.NewMenuItem(i18n.NewGroup(), func() {
+				ui.showNewGroup()
 			}),
 		),
 	)
@@ -65,12 +63,11 @@ func (ui *ui) buildMobileMenu() {
 		layout.NewBorderLayout(header, nil, nil, nil),
 		header,
 		container.NewVScroll(container.NewVBox(
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/my_profile.png")), "My Profile", 75, func() { ui.showEditProfile() }),
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/new_group.png")), "New Group", 75, func() { ui.showNewGroup() }),
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/add_contact.png")), "Add User", 75, func() { ui.showAddUser() }),
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/contacts.png")), "Contacts", 75, func() { ui.showNewDM() }),
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/settings.png")), "Settings", 75, func() { ui.showSettings() }),
-			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/about.png")), "About", 75, func() { ui.showAbout() }),
+			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/add_contact.png")), i18n.AddContact(), 75, func() { ui.showAddUser() }),
+			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/contacts.png")), i18n.ContactsTitle(), 75, func() { ui.showNewDM() }),
+			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/new_group.png")), i18n.NewGroup(), 75, func() { ui.showNewGroup() }),
+			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/my_profile.png")), i18n.DevicesTitle(), 75, func() { ui.showDevices() }),
+			newSettingsButton(canvas.NewImageFromResource(newEmbeddedResource("icons/menu/settings.png")), i18n.SettingsTitle(), 75, func() { ui.showSettings() }),
 		)),
 	)
 }

@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 func newUserButton(icon *defaultImage, name string, admin bool, clicked func()) *userButton {
@@ -33,7 +34,7 @@ func newUserButton(icon *defaultImage, name string, admin bool, clicked func()) 
 		},
 	}
 	if admin {
-		ub.admin.Text = "admin"
+		ub.admin.Text = i18n.GroupInfoAdmin()
 	}
 
 	ub.name.Truncation = fyne.TextTruncateEllipsis

@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -71,11 +72,9 @@ func newDeviceButton(name, address string, deviceStatus int, encrypted, hosted b
 		},
 	}
 	if deviceStatus == deviceStatusLocal {
-		db.features.Text = "current device"
-	} else if hosted {
-		db.features.Text = "hosted"
+		db.features.Text = i18n.DevicesThisDevice()
 	} else if encrypted {
-		db.features.Text = "encrypted"
+		db.features.Text = i18n.DevicesEncrypted()
 	}
 
 	db.name.Truncation = fyne.TextTruncateEllipsis

@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/bbrks/go-blurhash"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/image/draw"
 )
@@ -212,7 +213,7 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 		delivered:          delivered,
 		read:               read,
 		errorIcon:          errorIcon,
-		readMore:           newNoHoverButton("Read More", func() {}, nil),
+		readMore:           newNoHoverButton(i18n.ReadmoreReadMore(), func() {}, nil),
 		readMoreBackground: &canvas.Rectangle{},
 		fileIsDownloaded:   ui.bounce.FileDownloaded,
 		fileIsEmbedded:     ui.bounce.FileEmbedded,
@@ -233,7 +234,7 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
 						}).Error("error getting data for file attachment")
-						ui.showDialog(dialog.NewError(errors.New("error saving file: "+err.Error()), ui.window), nil)
+						ui.showDialog(dialog.NewError(errors.New(i18n.ConvSaveFailed()), ui.window), nil)
 					} else {
 						writer.Write(data)
 					}
@@ -346,7 +347,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				bubbleScroll,
 			)
 
-			displayFull = dialog.NewCustomWithoutButtons("Read More", content, cb.window)
+			displayFull = dialog.NewCustomWithoutButtons(i18n.ReadmoreDialogTitle(), content, cb.window)
 			displayFull.Resize(cb.window.Canvas().Size())
 			if fyne.CurrentDevice().IsMobile() {
 				displayFull.Resize(fyne.Size{Width: cb.window.Canvas().Size().Width - 50, Height: cb.window.Canvas().Size().Height - 150})
@@ -396,7 +397,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				newMinWidthLayout(150),
 				name,
 			)
-			message := widget.NewButton("Message", func() {
+			message := widget.NewButton(i18n.UserCardMessage(), func() {
 				dm, ok := cb.threads.getDM(m.author)
 				if !ok {
 					u, ok := cb.users.get(m.author)
@@ -415,7 +416,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				}
 				cb.openThread(dm)
 			})
-			editUser := widget.NewButton("Edit User", func() {
+			editUser := widget.NewButton(i18n.UserCardDetails(), func() {
 				dm, ok := cb.threads.getDM(m.author)
 				if !ok {
 					u, ok := cb.users.get(m.author)
@@ -434,7 +435,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				}
 				cb.showEditDMContainer(dm)
 			})
-			closeButton := widget.NewButton("Close", func() {
+			closeButton := widget.NewButton(i18n.ActionClose(), func() {
 				if fyne.CurrentDevice().IsMobile() {
 					cb.mobileBack()
 				} else {
@@ -448,7 +449,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				editUser,
 				closeButton,
 			)
-			d = dialog.NewCustomWithoutButtons("User Details", content, cb.window)
+			d = dialog.NewCustomWithoutButtons(i18n.ContactProfileTitle(), content, cb.window)
 			cb.showDialog(d, nil)
 		}
 		cb.icon.setBackground()

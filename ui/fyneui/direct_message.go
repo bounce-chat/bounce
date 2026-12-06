@@ -3,7 +3,6 @@ package fyneui
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -13,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -413,6 +413,7 @@ func (ui *ui) showEditDMContainer(dm *directMessage) {
 		dm.unblockUserButton.Hide()
 	}
 	if dm.user.id == ui.state.profile.id {
+		dm.muteButton.Hide()
 		dm.blockUserButton.Hide()
 		dm.unblockUserButton.Hide()
 	}
@@ -450,7 +451,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 					return
 				}
 				if size > chat.EmbeddedFileLimit {
-					ui.showDialog(dialog.NewError(errors.New("file is too large"), ui.window), nil)
+					ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
 					reader.Close()
 					return
 				}
@@ -560,7 +561,10 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		dm.realName,
 	)
 
-	dm.muteButton = widget.NewButton("Mute", func() {})
+	dm.muteButton = widget.NewButton(i18n.MuteTitle(), func() {})
+	if dm.user.id == ui.state.profile.id {
+		dm.muteButton.Hide()
+	}
 
 	//
 	// Selection for message retention
@@ -579,12 +583,12 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	//
 	returnToThread := false
 	confirmClearHistory := dialog.NewConfirm(
-		"Clear all message history?",
-		"Are you sure you want to permanently delete all chat history on all devices?",
+		i18n.ConfirmClearHistoryTitle(),
+		i18n.ConfirmClearHistoryBody(),
 		func(confirmed bool) {
 			returnToThread = confirmed
 			if confirmed {
-				ui.bounce.ClearDMChatHistory(dm.user.id, ui.onActionError("error clearing chat history: ", nil))
+				ui.bounce.ClearDMChatHistory(dm.user.id, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
@@ -599,11 +603,11 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			ui.window.Canvas().Focus(dm.getEntry())
 		}
 	}
-	clearHistoryButton := widget.NewButton("Clear history", func() {
+	clearHistoryButton := widget.NewButton(i18n.ThreadActionClearHistory(), func() {
 		ui.showDialog(confirmClearHistory, clearHistoryDialogCleanup)
 	})
 
-	hideThreadButton := widget.NewButton("Hide", func() {
+	hideThreadButton := widget.NewButton(i18n.ThreadActionHide(), func() {
 		ui.threads.remove(dm.user.id)
 		ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
 		ui.containers.chat.Refresh()
@@ -629,22 +633,14 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			}
 		}
 	}
-	dm.blockUserButton = widget.NewButton("Block", func() {
-		groupsWarning := ""
-		groupsToLeave := ui.threads.groupsWithUser(dm.user.id)
-		if groupsToLeave == 1 {
-			groupsWarning = "  You will be removed from 1 group you have in common."
-		} else if groupsToLeave > 1 {
-			groupsWarning = fmt.Sprintf("  You will be removed from %d groups you have in common.", groupsToLeave)
-		}
-
+	dm.blockUserButton = widget.NewButton(i18n.ThreadActionBlockUser(), func() {
 		confirmBlockUser := dialog.NewConfirm(
-			fmt.Sprintf("Block %s?", dm.user.getDisplayName()),
-			"Are you sure you want to block this user?"+groupsWarning,
+			i18n.ConfirmBlockUserNamedTitle(dm.user.getDisplayName()),
+			i18n.ConfirmBlockUserBody(),
 			func(confirmed bool) {
 				returnToThread = confirmed
 				if confirmed {
-					ui.bounce.BlockUser(dm.user.id, ui.onActionError("error blocking user: ", nil))
+					ui.bounce.BlockUser(dm.user.id, ui.onActionError("", nil))
 				}
 			},
 			ui.window,
@@ -661,14 +657,14 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			ui.window.Canvas().Focus(dm.getEntry())
 		}
 	}
-	dm.unblockUserButton = widget.NewButton("Unblock", func() {
+	dm.unblockUserButton = widget.NewButton(i18n.ThreadActionUnblockUser(), func() {
 		confirmUnblockUser := dialog.NewConfirm(
-			fmt.Sprintf("Unblock %s?", dm.user.getDisplayName()),
-			"Are you sure you want to unblock this user?",
+			i18n.ContactConfirmUnblockTitle(),
+			i18n.ContactConfirmUnblockBody(),
 			func(confirmed bool) {
 				returnToThread = confirmed
 				if confirmed {
-					ui.bounce.UnblockUser(dm.user.id, ui.onActionError("error unblocking user: ", nil))
+					ui.bounce.UnblockUser(dm.user.id, ui.onActionError("", nil))
 				}
 			},
 			ui.window,
@@ -681,6 +677,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		dm.unblockUserButton.Hide()
 	}
 	if dm.user.id == ui.state.profile.id {
+		dm.muteButton.Hide()
 		dm.blockUserButton.Hide()
 		dm.unblockUserButton.Hide()
 	}
@@ -696,7 +693,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	})
 	dm.notesEntry.SetText(dm.user.notes)
 	dm.notesEntry.Disable()
-	notesLabel := widget.NewLabel("Notes")
+	notesLabel := widget.NewLabel(i18n.ContactNotes())
 	notesLabelSection := container.New(
 		layout.NewBorderLayout(notesLabel, nil, nil, nil),
 		notesLabel,
@@ -747,12 +744,15 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	// Save and Cancel buttons
 	//
 
-	saveButton := widget.NewButton("Save", func() {
+	saveButton := widget.NewButton(i18n.ActionSave(), func() {
 		// Update message retention if the selection doesn't line up with what we have for this user
 		selectedRetentionString := dm.retentionSelection.Selected
 		selectedRetentionValue, ok := retentionValues[selectedRetentionString]
 		if !ok {
-			ui.showDialog(dialog.NewError(errors.New("invalid retention selection: "+selectedRetentionString), ui.window), nil)
+			log.WithFields(log.Fields{
+				"user_id":   dm.user.id,
+				"selection": selectedRetentionString,
+			}).Error("invalid retention selection")
 			return
 		} else {
 			if dm.retention != selectedRetentionValue {
@@ -858,7 +858,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 			}
 		}
 	}
-	cancelButton := widget.NewButton("Cancel", cancelChanges)
+	cancelButton := widget.NewButton(i18n.ActionCancel(), cancelChanges)
 
 	actionButtons := container.New(
 		layout.NewBorderLayout(nil, nil, cancelButton, saveButton),
@@ -874,12 +874,13 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		closeButton,
 	)
 
-	details := widget.NewLabel("User ID: " + dm.user.id.String() + ", introduced on " + time.Unix(dm.user.introductionTime, 0).Format(time.DateOnly))
-	details.Wrapping = fyne.TextWrapBreak
+	userIDLabel := widget.NewLabel(i18n.ContactUserId() + ": " + dm.user.id.String())
+	userIDLabel.Wrapping = fyne.TextWrapBreak
+	introducedLabel := widget.NewLabel(i18n.ContactIntroducedOn(time.Unix(dm.user.introductionTime, 0).Format(time.DateOnly)))
 	editDMFeatures := container.NewVBox(
 		container.NewCenter(dm.editIcon),
 		nameSection,
-		widget.NewLabel("Disappearing Messages"),
+		widget.NewLabel(i18n.SettingsDisappearing()),
 		dm.retentionSelection,
 		container.New(
 			layout.NewRowWrapLayout(),
@@ -892,13 +893,14 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 		notes,
 		widget.NewAccordion(
 			&widget.AccordionItem{
-				Title: "Advanced Options",
+				Title: i18n.ContactAdvanced(),
 				Detail: container.NewVBox(
-					widget.NewLabel("Read Receipts"),
+					widget.NewLabel(i18n.SettingsReadReceipts()),
 					dm.readReceiptOverrideSelection,
-					widget.NewLabel("Typing Indicators"),
+					widget.NewLabel(i18n.SettingsTypingIndicators()),
 					dm.typingIndicatorOverrideSelection,
-					details,
+					userIDLabel,
+					introducedLabel,
 				),
 			},
 		),
@@ -966,18 +968,18 @@ func (ui *ui) SetDMState(userID chat.ID, state chat.DMState) {
 
 func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 	if dm.notificationsMutedUntil == chat.MutedForever {
-		dm.muteButton.Text = "Unmute"
+		dm.muteButton.Text = i18n.ThreadActionUnmute()
 		dm.muteButton.Icon = nil
 		dm.muteButton.OnTapped = func() {
-			ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("error updating mute settings: ", nil))
+			ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("", nil))
 		}
 	} else if dm.notificationsMutedUntil == 0 || dm.notificationsMutedUntil < time.Now().Unix() {
-		dm.muteButton.Text = "Mute"
+		dm.muteButton.Text = i18n.ThreadActionMute()
 		dm.muteButton.Icon = nil
 		dm.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
 			muteFor := func(until int64) {
-				ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("error updating mute settings: ", nil))
+				ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("", nil))
 				if fyne.CurrentDevice().IsMobile() {
 					ui.mobileBack()
 				} else {
@@ -985,12 +987,12 @@ func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 				}
 			}
 			content := container.NewVBox(
-				widget.NewButton("Mute for 5 mins", func() { muteFor(time.Now().Unix() + 60*5) }),
-				widget.NewButton("Mute for 1 hour", func() { muteFor(time.Now().Unix() + 60*60) }),
-				widget.NewButton("Mute for 1 day", func() { muteFor(time.Now().Unix() + 60*60*24) }),
-				widget.NewButton("Mute for 1 week", func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
-				widget.NewButton("Mute forever", func() { muteFor(chat.MutedForever) }),
-				widget.NewButton("Cancel", func() {
+				widget.NewButton(i18n.Mute5Minutes(), func() { muteFor(time.Now().Unix() + 60*5) }),
+				widget.NewButton(i18n.Mute1Hour(), func() { muteFor(time.Now().Unix() + 60*60) }),
+				widget.NewButton(i18n.Mute1Day(), func() { muteFor(time.Now().Unix() + 60*60*24) }),
+				widget.NewButton(i18n.Mute1Week(), func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
+				widget.NewButton(i18n.MuteForever(), func() { muteFor(chat.MutedForever) }),
+				widget.NewButton(i18n.ActionCancel(), func() {
 					if fyne.CurrentDevice().IsMobile() {
 						ui.mobileBack()
 					} else {
@@ -998,25 +1000,25 @@ func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 					}
 				}),
 			)
-			muteMenu = dialog.NewCustomWithoutButtons("Mute", content, ui.window)
+			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
 			ui.showDialog(muteMenu, nil)
 		}
 	} else {
-		dm.muteButton.Text = "Muted"
+		dm.muteButton.Text = i18n.ThreadMuted()
 		dm.muteButton.Icon = theme.CalendarIcon()
 		dm.muteButton.OnTapped = func() {
 			var muteMenu dialog.Dialog
 			content := container.NewHBox(
-				widget.NewLabel("Muted until "+timestampString(dm.notificationsMutedUntil, time.Now())),
-				widget.NewButton("Unmute Now", func() {
-					ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("error updating mute settings: ", nil))
+				widget.NewLabel(i18n.MuteUntil(timestampString(dm.notificationsMutedUntil, time.Now()))),
+				widget.NewButton(i18n.MuteUnmuteNow(), func() {
+					ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("", nil))
 					if fyne.CurrentDevice().IsMobile() {
 						ui.mobileBack()
 					} else {
 						muteMenu.Dismiss()
 					}
 				}),
-				widget.NewButton("Cancel", func() {
+				widget.NewButton(i18n.ActionCancel(), func() {
 					if fyne.CurrentDevice().IsMobile() {
 						ui.mobileBack()
 					} else {
@@ -1024,7 +1026,7 @@ func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
 					}
 				}),
 			)
-			muteMenu = dialog.NewCustomWithoutButtons("Mute", content, ui.window)
+			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
 			ui.showDialog(muteMenu, nil)
 
 		}

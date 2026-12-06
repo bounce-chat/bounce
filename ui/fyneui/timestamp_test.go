@@ -7,13 +7,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 func TestTimestampsAreRelativeToTheCalendarDay(t *testing.T) {
 	now := time.Date(2026, time.March, 10, 15, 4, 0, 0, time.UTC) // a fixed zone, so a day is always 24 hours here
 	at := func(d time.Duration) int64 { return now.Add(d).Unix() }
 
-	assert.Equal(t, "Now", timestampString(at(-30*time.Second), now))
+	assert.Equal(t, i18n.TimeNow(), timestampString(at(-30*time.Second), now))
 	assert.Equal(t, "1:04PM", timestampString(at(-2*time.Hour), now), "earlier today is just the clock")
 	assert.Equal(t, "Mon 4:04PM", timestampString(at(-23*time.Hour), now), "yesterday within 24 hours is still yesterday")
 	assert.Equal(t, "Wed 3:04PM", timestampString(at(-6*24*time.Hour), now), "within a week the weekday is enough")

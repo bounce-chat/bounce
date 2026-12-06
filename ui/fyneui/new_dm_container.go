@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 type newDM struct {
@@ -62,12 +63,13 @@ func (ui *ui) buildNewDM() {
 	}
 
 	filters := container.NewHBox(
-		widget.NewCheck("Show Blocked", func(set bool) {
+		widget.NewCheck(i18n.ContactsShowBlocked(), func(set bool) {
 			ui.widgets.newDM.showBlocked = set
 			ui.refreshAllUsersDMLinks()
 		}),
 	)
 	ui.widgets.newDM.searchEntry = widget.NewEntry()
+	ui.widgets.newDM.searchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	ui.widgets.newDM.searchEntry.OnChanged = func(str string) {
 		ui.refreshAllUsersDMLinks()
 	}

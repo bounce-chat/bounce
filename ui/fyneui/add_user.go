@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/ui/assets"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	go_qr "github.com/piglig/go-qr"
 	"github.com/rymdport/go-qrcode"
 	log "github.com/sirupsen/logrus"
@@ -120,7 +121,7 @@ func (ui *ui) buildAddUser() {
 		)
 	}
 
-	ui.widgets.addUser.shareButton = widget.NewButton("Share", func() {
+	ui.widgets.addUser.shareButton = widget.NewButton(i18n.AddContactTabMyCode(), func() {
 		stopScanningFor(viewTypeAddUser)
 		ui.widgets.addUser.shareButton.Importance = widget.HighImportance
 		ui.widgets.addUser.shareButton.Refresh()
@@ -131,7 +132,7 @@ func (ui *ui) buildAddUser() {
 		ui.containers.addUserContent.Refresh()
 	})
 	ui.widgets.addUser.shareButton.Importance = widget.HighImportance
-	ui.widgets.addUser.scanButton = widget.NewButton("Scan", func() {
+	ui.widgets.addUser.scanButton = widget.NewButton(i18n.AddContactTabScan(), func() {
 		ui.widgets.addUser.scanButton.Importance = widget.HighImportance
 		ui.widgets.addUser.scanButton.Refresh()
 		ui.widgets.addUser.shareButton.Importance = widget.MediumImportance
@@ -174,7 +175,7 @@ func (ui *ui) buildScanUser() {
 		go func() {
 			if !ui.state.networkState.online() {
 				fyne.Do(func() {
-					ui.widgets.addUser.currentStep.Text = "Waiting for network..."
+					ui.widgets.addUser.currentStep.Text = i18n.OnboardingSyncWaitingNetwork()
 					ui.widgets.addUser.currentStep.Refresh()
 					ui.widgets.addUser.currentStep.Show()
 				})
@@ -186,18 +187,18 @@ func (ui *ui) buildScanUser() {
 			}
 
 			fyne.Do(func() {
-				ui.widgets.addUser.currentStep.Text = "Sending friend request..."
+				ui.widgets.addUser.currentStep.Text = i18n.AddContactSending()
 				ui.widgets.addUser.currentStep.Refresh()
 				ui.widgets.addUser.currentStep.Show()
 			})
 			id := ui.onAction(func(res chat.ActionResult) {
 				if res.OK {
-					ui.widgets.addUser.currentStep.Text = "Waiting for response..."
+					ui.widgets.addUser.currentStep.Text = i18n.AddContactWaitingResponse()
 					ui.widgets.addUser.currentStep.Refresh()
 					ui.views.addUser.Refresh()
 				} else {
 					ui.resetAddUserRequest()
-					ui.showDialog(dialog.NewError(errors.New("Error sending friend request: "+res.Error), ui.window), ui.scanForAddUser)
+					ui.showDialog(dialog.NewError(errors.New(i18n.AddContactFailed(res.Error)), ui.window), ui.scanForAddUser)
 				}
 			})
 			ui.bounce.RequestToAddUser(strings.TrimSpace(str), id)
@@ -235,8 +236,10 @@ func (ui *ui) buildScanUser() {
 			}
 		}()
 
+		scanLabel := widget.NewLabel(i18n.AddContactScanInstructions())
+		scanLabel.Wrapping = fyne.TextWrapWord
 		ui.containers.scanUser = container.NewVBox(
-			widget.NewLabel("Scan their QR code, or paste in the string to add friend"),
+			scanLabel,
 			container.NewCenter(container.NewStack(
 				ui.widgets.addUser.videoStream,
 				guide,
@@ -246,8 +249,10 @@ func (ui *ui) buildScanUser() {
 			ui.widgets.addUser.progressBar,
 		)
 	} else {
+		scanLabel := widget.NewLabel(i18n.AddContactScanInstructions())
+		scanLabel.Wrapping = fyne.TextWrapWord
 		ui.containers.scanUser = container.NewVBox(
-			widget.NewLabel("Paste in the string to add friend"),
+			scanLabel,
 			ui.widgets.addUser.scanEntry,
 			ui.widgets.addUser.currentStep,
 			ui.widgets.addUser.progressBar,
@@ -256,7 +261,8 @@ func (ui *ui) buildScanUser() {
 }
 
 func (ui *ui) buildDisplayAddUserString() {
-	title := widget.NewLabel("Scan or paste this on your friend's device:")
+	title := widget.NewLabel(i18n.AddContactShareInstructions())
+	title.Wrapping = fyne.TextWrapWord
 
 	ui.widgets.addUser.qrCode = &canvas.Image{
 		FillMode: canvas.ImageFillContain,
@@ -278,13 +284,14 @@ func (ui *ui) buildDisplayAddUserString() {
 
 func (ui *ui) UserAdded(u chat.User) {
 	fyne.DoAndWait(func() {
-		ui.widgets.addUser.currentStep.Text = "Success!"
+		ui.widgets.addUser.currentStep.Text = i18n.ActionDone()
 		ui.widgets.addUser.currentStep.Refresh()
 		ui.widgets.addUser.progressBar.Stop()
 		ui.widgets.addUser.progressBar.Hide()
 		newUser := makeUser(u)
 		ui.users.add(newUser)
-		if ui.state.currentView == viewTypeAddUser {
+		wasOnAddUser := ui.state.currentView == viewTypeAddUser
+		if wasOnAddUser {
 			if fyne.CurrentDevice().IsMobile() {
 				ui.mobileBack() // Exit to menu
 				ui.mobileBack() // Exit menu to home
@@ -293,8 +300,15 @@ func (ui *ui) UserAdded(u chat.User) {
 			}
 		}
 		if !ui.state.initialSyncIncomplete {
-			ui.NewDirectMessage(u) // TODO: no DM state exists for the user yet
-			ui.showDialog(dialog.NewInformation("New contact added", u.Name+" was added as a friend", ui.window), nil)
+			ui.NewDirectMessage(u)
+			if wasOnAddUser {
+				if dm, ok := ui.threads.getDM(u.ID); ok {
+					ui.bounce.UserConnectionDesired(u.ID)
+					ui.displayThread(dm)
+				}
+			} else {
+				ui.showDialog(dialog.NewInformation(i18n.AddContactAddedTitle(), i18n.AddContactAdded(u.Name), ui.window), nil)
+			}
 		}
 	})
 }
@@ -303,7 +317,7 @@ func (ui *ui) AddUserRequestRejected(peer string) {
 	fyne.DoAndWait(func() {
 		// Back to where the request started: clear the progress, and scan again once the error has been read
 		ui.resetAddUserRequest()
-		ui.showDialog(dialog.NewError(errors.New("Friend request rejected, make sure you scan the device quickly"), ui.window), ui.scanForAddUser)
+		ui.showDialog(dialog.NewError(errors.New(i18n.AddContactRejected()), ui.window), ui.scanForAddUser)
 	})
 }
 
