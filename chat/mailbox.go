@@ -24,9 +24,8 @@ import (
 // An encrypted device stores frames it cannot read.  Before this, each stored frame named every recipient by their
 // long term public key, so the host could see who talks to whom, who wrote what, which conversation a frame belongs
 // to, and when.  Now a frame on a host is addressed to mailboxes instead.  A mailbox label is a pseudorandom value
-// derived from a secret that only the participants of a conversation hold - a group's key chain, the ECDH agreement
-// between two users for their DM, a user's own key for their sync devices.  The host indexes frames by label and
-// serves a frame to any peer that asks for that label; presenting an unguessable label is the proof of membership.
+// derived from a secret that only the participants of a conversation hold - a group's key chain, a DM's shared
+// secret, or a user's own key for their sync devices.  The host indexes frames by label and serves a frame to any peer that asks for that label; presenting an unguessable label is the proof of membership.
 // The host learns that some connection fetched some labels, and how many frames each label holds, and nothing about
 // who or what.
 //
@@ -72,9 +71,7 @@ const mailboxLabelQueryBatch = 500
 const mailboxLabelInfo = "bounce-mailbox-label"
 const mailboxWrapInfo = "bounce-mailbox-wrap"
 const mailboxTagInfo = "bounce-mailbox-tag"
-const dmThreadInfo = "bounce-dm-thread"
 const syncThreadInfo = "bounce-sync-thread"
-const deviceThreadInfo = "bounce-device-thread"
 
 var errNoMailboxForLabel = errors.New("no mailbox secret for label")
 var errNothingToSealTo = errors.New("no mailboxes to seal the frame to")
@@ -146,28 +143,28 @@ func deriveThreadSecret(shared []byte, info string) []byte {
 	return secret
 }
 
-// syncThreadSecret is the secret shared by all of one user's devices
-func syncThreadSecret(privateECDHKey []byte) []byte {
-	return deriveThreadSecret(privateECDHKey, syncThreadInfo)
+// syncThreadSecret is the secret shared by all of one user's devices, derived from the user's ML-KEM private seed
+func syncThreadSecret(privateKEMKey []byte) []byte {
+	return deriveThreadSecret(privateKEMKey, syncThreadInfo)
 }
 
-// dmThreadSecret is the secret shared by two users, derived the same way from either side
-func (b *Bounce) dmThreadSecret(privateECDHKey []byte, counterpartyPublicKey []byte) ([]byte, error) {
-	shared, err := ecdhSharedSecret(privateECDHKey, counterpartyPublicKey)
-	if err != nil {
-		return nil, err
+// setDMSecretFrom returns the updateDM if br is a setDMSecret frame, whether br is the struct or an opaque payload.
+func (b *Bounce) setDMSecretFrom(br broadcastable) (updateDM, bool) {
+	if br.getType() != typeUpdateDM {
+		return updateDM{}, false
 	}
-	return deriveThreadSecret(shared, dmThreadInfo), nil
-}
-
-// deviceThreadSecret is the secret shared by two devices of the same user, used for re-key frames that must not be
-// readable with the user key that is being replaced
-func (b *Bounce) deviceThreadSecret(myDevicePrivateKey []byte, otherDevicePublicKey []byte) ([]byte, error) {
-	shared, err := ecdhSharedSecret(myDevicePrivateKey, otherDevicePublicKey)
-	if err != nil {
-		return nil, err
+	if ud, ok := br.(*updateDM); ok {
+		return *ud, ud.Type == updateDMTypeSetDMSecret
 	}
-	return deriveThreadSecret(shared, deviceThreadInfo), nil
+	sc, err := b.unpackSignedContainer(typeUpdateDM, br.getPayload())
+	if err != nil {
+		return updateDM{}, false
+	}
+	var ud updateDM
+	if err := unmarshalMsgpack(sc.Payload, &ud); err != nil {
+		return updateDM{}, false
+	}
+	return ud, ud.Type == updateDMTypeSetDMSecret
 }
 
 // groupThreadSecrets returns every key under which a group's frames might be sealed: the canonical chain plus the
@@ -242,37 +239,64 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 	secrets := []threadSecret{}
 	addUsers := func(users []user) {
 		for _, u := range users {
-			if u.ID == me.ID || len(u.PublicECDHKey) == 0 {
+			if u.ID == me.ID {
 				continue
 			}
-			secret, err := b.dmThreadSecret(me.PrivateECDHKey, u.PublicECDHKey)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"user_id": u.ID,
-					"error":   err.Error(),
-				}).Warn("cannot derive DM thread secret for user")
+			dk, ok := b.ensureDMKey(u.ID)
+			if !ok {
 				continue
 			}
-			secrets = append(secrets, threadSecret{secret: secret, user: u.ID})
+			secrets = append(secrets, threadSecret{secret: dk.Key, user: u.ID})
 		}
 	}
 
 	scope := br.getScope(me.ID)
 	switch scope {
 	case scopeSync:
-		secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateECDHKey), user: me.ID})
+		secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
 	case scopeUser, scopeCustom:
+		if ud, isDMSecret := b.setDMSecretFrom(br); isDMSecret {
+			counterparty := xor(me.ID, ud.Target)
+			if prev, hasPrev := b.previousDMKey(ud.Target, ud.Timestamp, ud.ID); hasPrev {
+				// Seal a DM key rotation into the previous DM mailbox so an offline counterparty can pull and
+				// unwrap it asynchronously; the new secret inside is ML-KEM-wrapped to our new key and theirs.
+				secrets = append(secrets, threadSecret{secret: prev.Key, user: counterparty})
+			} else {
+				// Very first setDMSecret between group co-members who never ran addUser: bootstrap through any
+				// shared group mailbox so the counterparty can pick it up asynchronously.
+				secrets = append(secrets, b.sharedGroupKeysWith(counterparty)...)
+			}
+			// Always include our own sync mailbox so our offline sibling devices can fetch it from our hosts.
+			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
+			break
+		}
 		addUsers(b.getUsersInScope(br))
 		if br.getType() == typeAddUser {
 			// Include our sync mailbox so an offline sibling device that does not yet know this contact can still
-			// pull the addUser from our own encrypted device, learn the contact's key, and derive the DM mailbox.
+			// pull the addUser from our own encrypted device, unwrap its initial DM key, and derive the DM mailbox.
 			// secretsForOwner restricts this entry to our own hosts.
-			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateECDHKey), user: me.ID})
+			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
 		}
 	case scopeGlobal:
 		if br.getAuthor() != me.ID {
-			// Someone else's frame is passed on to the users it is for through the DM we share with each
-			addUsers(b.getUsersInScope(br))
+			// Someone else's global frame reaches overlap co-members through every group we share with the author,
+			// falling back to pairwise DM mailboxes for the author (or any user not covered by a shared group).
+			covered := map[ID]bool{}
+			for _, ts := range b.sharedGroupKeysWith(br.getAuthor()) {
+				secrets = append(secrets, ts)
+				if gs, err := b.currentGroupState(ts.group); err == nil {
+					for _, member := range gs.users {
+						covered[member] = true
+					}
+				}
+			}
+			uncovered := []user{}
+			for _, u := range b.getUsersInScope(br) {
+				if !covered[u.ID] {
+					uncovered = append(uncovered, u)
+				}
+			}
+			addUsers(uncovered)
 			break
 		}
 
@@ -348,7 +372,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 		if scope == scopeGroupWithInvites {
 			if gs, err := b.currentGroupState(groupID); err == nil && len(gs.invites) > 0 {
 				var invitees []user
-				err := b.database.Select("id", "public_ecdh_key").Where("id IN ?", gs.invites).Find(&invitees).Error
+				err := b.database.Select("id", "public_kem_key").Where("id IN ?", gs.invites).Find(&invitees).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -363,14 +387,14 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 		// from our own encrypted device, unwrap the keys, and derive the group's mailboxes.  secretsForOwner
 		// restricts this entry to our own hosts.
 		if br.getType() == typeGroupCreation || isInviteFor(br, me.ID) {
-			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateECDHKey), user: me.ID})
+			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
 		}
 	default:
 		return nil, errors.New("unknown scope for sealing")
 	}
 
 	if len(secrets) == 0 {
-		secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateECDHKey), user: me.ID})
+		secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
 	}
 	return secrets, nil
 }
@@ -476,7 +500,7 @@ func mailboxLabels(secrets [][]byte) [][]byte {
 	return labels
 }
 
-func (b *Bounce) ownPrivateECDHKeys(current []byte) [][]byte {
+func (b *Bounce) ownPrivateKEMKeys(current []byte) [][]byte {
 	keys := [][]byte{}
 	if len(current) > 0 {
 		keys = append(keys, current)
@@ -490,35 +514,8 @@ func (b *Bounce) ownPrivateECDHKeys(current []byte) [][]byte {
 	return keys
 }
 
-func (b *Bounce) contactPublicECDHKeysByUser() map[ID][][]byte {
-	byUser := map[ID][][]byte{}
-	var keyUpdates []updateUser
-	err := b.database.Select("target", "data").Where("type = ?", updateUserTypeReplaceECDHPublicKey).Find(&keyUpdates).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading contact ECDH key history")
-	}
-	for _, uu := range keyUpdates {
-		if len(uu.Data) == 0 {
-			continue
-		}
-		dup := false
-		for _, existing := range byUser[uu.Target] {
-			if bytes.Equal(existing, uu.Data) {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			byUser[uu.Target] = append(byUser[uu.Target], uu.Data)
-		}
-	}
-	return byUser
-}
-
-// mailboxIndex builds every mailbox this device can read: its own sync mailbox, a DM mailbox per contact, a mailbox
-// per key of every group it is in, and a device mailbox per sibling device.
+// mailboxIndex builds every mailbox this device can read: its own sync mailbox(es), every stored DM mailbox key per
+// non-blocked contact, and a mailbox per key of every group it is in.
 func (b *Bounce) mailboxIndex() *mailboxIndex {
 	return b.mailboxIndexForOwner(b.currentUserID())
 }
@@ -533,7 +530,7 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 		return index
 	}
 	me, ok := b.currentUser()
-	if !ok || len(me.PrivateECDHKey) == 0 {
+	if !ok || len(me.PrivateKEMKey) == 0 {
 		return index
 	}
 	ours := owner == me.ID
@@ -541,51 +538,32 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 		return index
 	}
 
-	// Our current key and any we have replaced, so frames sealed to a previous key still open
-	privateKeys := b.ownPrivateECDHKeys(me.PrivateECDHKey)
-
 	secrets := [][]byte{}
 	if ours {
-		for _, priv := range privateKeys {
+		// Our current key and any we have replaced, so frames sealed to a previous sync mailbox still open
+		for _, priv := range b.ownPrivateKEMKeys(me.PrivateKEMKey) {
 			secrets = append(secrets, syncThreadSecret(priv))
 		}
-	}
 
-	var contacts []user
-	contactQuery := b.database.Select("id", "public_ecdh_key").Where("profile = ? AND length(public_ecdh_key) > 0", false)
-	if !ours {
-		contactQuery = contactQuery.Where("id = ?", owner)
-	}
-	err := contactQuery.Find(&contacts).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading contacts for mailbox index")
-	}
-	contactKeyHistory := b.contactPublicECDHKeysByUser()
-	for _, contact := range contacts {
-		if blockedUser(contact.ID) {
-			continue
+		var allDMKeys []dmKey
+		if err := b.database.Find(&allDMKeys).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error loading DM keys for mailbox index")
 		}
-		pubKeys := [][]byte{contact.PublicECDHKey}
-		for _, oldPub := range contactKeyHistory[contact.ID] {
-			if !bytes.Equal(oldPub, contact.PublicECDHKey) {
-				pubKeys = append(pubKeys, oldPub)
+		for _, dk := range allDMKeys {
+			counterparty := xor(me.ID, dk.Thread)
+			if counterparty == NilID || counterparty == me.ID || blockedUser(counterparty) || len(dk.Key) != dmKeySize {
+				continue
 			}
+			secrets = append(secrets, dk.Key)
 		}
-		for _, pub := range pubKeys {
-			for _, priv := range privateKeys {
-				secret, err := b.dmThreadSecret(priv, pub)
-				if err != nil {
-					continue
-				}
-				secrets = append(secrets, secret)
-			}
-		}
+	} else {
+		secrets = append(secrets, b.dmThreadSecrets(owner)...)
 	}
 
 	var groupIDs []ID
-	err = b.database.Model(&groupKey{}).Distinct("group_id").Pluck("group_id", &groupIDs).Error
+	err := b.database.Model(&groupKey{}).Distinct("group_id").Pluck("group_id", &groupIDs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -611,28 +589,6 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 		secrets = append(secrets, b.groupThreadSecrets(groupID)...)
 	}
 
-	if ours {
-		if myDevice, ok := b.getDeviceFromAddress(b.network.Address()); ok && len(myDevice.ECDHPrivateKey) > 0 {
-			var siblings []device
-			err = b.database.Where("user_id = ? AND address != ?", me.ID, b.network.Address()).Find(&siblings).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error loading sibling devices for mailbox index")
-			}
-			for _, sibling := range siblings {
-				if len(sibling.ECDHPublicKey) == 0 {
-					continue
-				}
-				secret, err := b.deviceThreadSecret(myDevice.ECDHPrivateKey, sibling.ECDHPublicKey)
-				if err != nil {
-					continue
-				}
-				secrets = append(secrets, secret)
-			}
-		}
-	}
-
 	for _, secret := range secrets {
 		mb := mailbox{Label: mailboxLabel(secret), Secret: secret}
 		if _, exists := index.byLabel[string(mb.Label)]; exists {
@@ -653,33 +609,17 @@ func (b *Bounce) clearLabelsForThread(thread ID) [][]byte {
 	if !ok {
 		return nil
 	}
-	privateKeys := b.ownPrivateECDHKeys(me.PrivateECDHKey)
 	secrets := [][]byte{}
 	if thread == NilID {
-		for _, priv := range privateKeys {
+		for _, priv := range b.ownPrivateKEMKeys(me.PrivateKEMKey) {
 			secrets = append(secrets, syncThreadSecret(priv))
 		}
 	} else if len(b.groupKeyChain(thread)) > 0 {
 		secrets = b.groupThreadSecrets(thread)
 	} else {
-		var counterparty user
-		err := b.database.Select("id", "public_ecdh_key").First(&counterparty, "id = ?", xor(thread, me.ID)).Error
-		if err != nil {
-			return nil
-		}
-		pubKeys := [][]byte{counterparty.PublicECDHKey}
-		for _, oldPub := range b.contactPublicECDHKeysByUser()[counterparty.ID] {
-			if !bytes.Equal(oldPub, counterparty.PublicECDHKey) {
-				pubKeys = append(pubKeys, oldPub)
-			}
-		}
-		for _, pub := range pubKeys {
-			for _, priv := range privateKeys {
-				secret, err := b.dmThreadSecret(priv, pub)
-				if err != nil {
-					continue
-				}
-				secrets = append(secrets, secret)
+		for _, dk := range b.dmKeysForThread(thread) {
+			if len(dk.Key) == dmKeySize {
+				secrets = append(secrets, dk.Key)
 			}
 		}
 	}
@@ -899,7 +839,8 @@ func forgetSealedCopy(hostID ID) {
 // A mailbox request is how a device tells a host which mailboxes it can read.  The host answers with a reference
 // offer of the frames in those mailboxes it has not delivered to this device, and pushes new ones as they arrive.
 type mailboxRequest struct {
-	Labels [][]byte
+	Labels     [][]byte
+	Generation uint64
 }
 
 func (mr *mailboxRequest) getType() uint16 {
@@ -1007,7 +948,7 @@ func (b *Bounce) sendMailboxRequestFrom(peer string, index *mailboxIndex) {
 	mailboxRequestDigestsMutex.Lock()
 	mailboxRequestDigests[b.network.Address()+peer] = digest
 	mailboxRequestDigestsMutex.Unlock()
-	b.noteMailboxRequestSent(peer, digest)
+	gen := b.noteMailboxRequestSent(peer, digest)
 
 	// A host takes no more than this many, in the order given, so log a warning if we ever exceed the cap rather
 	// than silently leaving conversations out.
@@ -1020,7 +961,7 @@ func (b *Bounce) sendMailboxRequestFrom(peer string, index *mailboxIndex) {
 		}).Warn("we can read more mailboxes than an encrypted device will take, asking for the first of them only")
 		labels = labels[:maximumMailboxLabelsPerPeer]
 	}
-	b.sendDirect(peer, &mailboxRequest{Labels: labels})
+	b.sendDirect(peer, &mailboxRequest{Labels: labels, Generation: gen})
 }
 
 // refreshMailboxRequests re-sends our mailboxes to every connected encrypted device whose view of them is stale.
@@ -1141,7 +1082,11 @@ func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broa
 	if b.peerMailboxLabels == nil {
 		b.peerMailboxLabels = map[string]map[string]bool{}
 	}
+	if b.peerMailboxGeneration == nil {
+		b.peerMailboxGeneration = map[string]uint64{}
+	}
 	b.peerMailboxLabels[peer] = labels
+	b.peerMailboxGeneration[peer] = request.Generation
 	b.peerMailboxLabelsMutex.Unlock()
 
 	// If this is the owner, remember these labels as the owner's, so frames addressed to them can be accepted
@@ -1153,8 +1098,8 @@ func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broa
 	return nil, false
 }
 
-// peerIsOwner reports whether a peer has proven, through the reference offer challenge, that it holds the key of
-// this encrypted device's owner
+// peerIsOwner reports whether a peer has proven, through the reference offer challenge, that it holds the signing
+// key of this encrypted device's owner
 func (b *Bounce) peerIsOwner(peer string) bool {
 	peerUserKeyMutex.Lock()
 	key, ok := peerUserKeys[peer]
@@ -1163,7 +1108,7 @@ func (b *Bounce) peerIsOwner(peer string) bool {
 		return false
 	}
 	var au authorizedUser
-	err := b.database.Take(&au, "public_key = ?", key).Error
+	err := b.database.Take(&au, "signing_key = ?", key).Error
 	return err == nil
 }
 
@@ -1172,8 +1117,14 @@ func (b *Bounce) peerIsOwner(peer string) bool {
 // flagged Incomplete when it left some out; the peer asks for the next part once it has drained this one, and the
 // offer regenerated then leaves out what was delivered in between.
 func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
-	labels := b.peerLabels(peer)
-	offer := &referenceOffer{ID: NewID(), References: []frameReference{}}
+	b.peerMailboxLabelsMutex.Lock()
+	labels := make(map[string]bool, len(b.peerMailboxLabels[peer]))
+	for label := range b.peerMailboxLabels[peer] {
+		labels[label] = true
+	}
+	gen := b.peerMailboxGeneration[peer]
+	b.peerMailboxLabelsMutex.Unlock()
+	offer := &referenceOffer{ID: NewID(), References: []frameReference{}, MailboxGeneration: gen}
 	if len(labels) == 0 {
 		return offer
 	}

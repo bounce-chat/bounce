@@ -167,9 +167,10 @@ type referenceOfferState struct {
 // should have, but that we didn't deliver to it.  Reference offers are delivery tracked using acks in order to
 // support re-send logic, so they do have an ID even though they are only ever sent directly.
 type referenceOffer struct {
-	ID         ID
-	References []frameReference
-	Incomplete bool // more frames than fit in one offer; ask again once these are handled
+	ID                ID
+	References        []frameReference
+	Incomplete        bool   // more frames than fit in one offer; ask again once these are handled
+	MailboxGeneration uint64 // echoed from the peer's latest mailboxRequest on an encrypted host
 }
 
 // A requestReferenceOffer asks a peer for its next reference offer.  It is sent once an Incomplete offer has been
@@ -1570,7 +1571,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	_, encryptedPeer := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
 	if !b.encrypted {
-		b.noteSyncOfferReceived(peer)
+		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
 	}
 	if len(ro.References) == 0 && !b.encrypted && encryptedPeer {
 		// An encrypted device may send an empty reference offer in order to trigger the peer

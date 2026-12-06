@@ -70,7 +70,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -137,7 +137,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
 	var ugs []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_ephemeral_key", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
 		Preload("Confirmations").
 		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -1337,7 +1337,7 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 	u.IntroductionTime = time.Now().Unix()
 	u.IntroductionMetadata = groupID
 	u.EncryptedDevices = ""
-	u.PublicECDHKey = nil
+	u.PublicKEMKey = nil
 	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Devices").Create(&u)
 	if res.Error != nil {
 		log.WithFields(log.Fields{

@@ -16,6 +16,7 @@ type addUserRequestAccepted struct {
 	Timestamp      int64
 	OfferUser      []byte
 	OfferSignature []byte // signature over the mutual addUser digest by the offer user's device
+	DMKeyData      []byte
 }
 
 func (aura *addUserRequestAccepted) getType() uint16 {
@@ -149,8 +150,15 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 			"error": err.Error(),
 		}).Fatal("cannot msgpack marshal requester user while handling add user request accepted")
 	}
+	if len(aura.DMKeyData) > 0 {
+		p, err := validDMSecretPayload(aura.DMKeyData)
+		if err != nil || !dmSecretPayloadMatchesUsers(p, offerUser.ID, requesterUser.ID) {
+			log.Warn("ignoring add user request accepted with invalid DM key material")
+			return nil, false
+		}
+	}
 	// Make sure the offer signature covers the full mutual addUser digest
-	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.network.Address())
+	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.network.Address(), aura.DMKeyData)
 	ok = b.network.VerifySignature(peer, signatureDigest, aura.OfferSignature)
 	if !ok {
 		log.Warn("ignoring add user request accepted that contains invalid offer signature")
@@ -168,6 +176,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 		RequesterDevice:    b.network.Address(),
 		OfferSignature:     aura.OfferSignature,
 		RequesterSignature: b.network.Sign(signatureDigest),
+		DMKeyData:          aura.DMKeyData,
 	}
 	newUser.ID = newUser.generateID()
 	newUserBytes, err := msgpack.Marshal(&newUser)
