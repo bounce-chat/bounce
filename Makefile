@@ -82,10 +82,10 @@ linux-debian-release: check-version
 	mkdir -p releases
 	# VERSION is passed explicitly: an override on this target's command line
 	# would otherwise not reach the sub-make inside the container.
-	docker run --rm -it -v.:/go/src/bounce golang:trixie bash -c "cd src/bounce && make linux-debian-release-docker VERSION=$(VERSION)"
+	docker run --rm -it -v.:/go/src/bounce golang:1.27-trixie bash -c "cd src/bounce && make linux-debian-release-docker VERSION=$(VERSION)"
 
 linux-debian-release-docker:
-	apt update && apt install -y golang gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+	apt update && apt install -y gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
 	git config --global --add safe.directory /go/src/bounce
 	go build -tags migrated_fynedo
 	rm -rf pkg/debian
