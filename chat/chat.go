@@ -565,7 +565,7 @@ func (b *Bounce) VersionString() string {
 	}
 
 	if len(revision) > 7 {
-		version += ", Build " + revision[:7]
+		version += ", build " + revision[:7]
 	}
 	if modified {
 		version += "-modified"

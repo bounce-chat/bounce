@@ -721,29 +721,15 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 
 	for _, dm := range mostRecentUnseenDMs {
 		if b.shouldNotifyDM(dm) {
-			title, content, err := b.getDMNotificationContent(dm)
-			if err == nil {
-				b.emit(PostNotification{
-					ID:         dm.ID.String(),
-					Title:      title,
-					Content:    content,
-					OpenThread: dm.getDestination(b.currentUserID()).String(),
-					Icon:       b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
-				})
+			if notification, ok := b.buildDMNotification(dm); ok {
+				b.emit(notification)
 			}
 		}
 	}
 	for _, gm := range mostRecentUnseenGMs {
 		if b.shouldNotifyGM(gm) {
-			title, content, err := b.getGMNotificationContent(gm)
-			if err == nil {
-				b.emit(PostNotification{
-					ID:         gm.ID.String(),
-					Title:      title,
-					Content:    content,
-					OpenThread: gm.Destination.String(),
-					Icon:       b.getNotificationIcon(gm.Destination.String()),
-				})
+			if notification, ok := b.buildGMNotification(gm); ok {
+				b.emit(notification)
 			}
 		}
 	}

@@ -348,15 +348,8 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		}})
 
 		if b.shouldNotifyDM(&dm) {
-			title, content, err := b.getDMNotificationContent(&dm)
-			if err == nil {
-				b.emit(PostNotification{
-					ID:         dm.ID.String(),
-					Title:      title,
-					Content:    content,
-					OpenThread: dm.getDestination(b.currentUserID()).String(),
-					Icon:       b.getNotificationIcon(dm.getDestination(b.currentUserID()).String()),
-				})
+			if notification, ok := b.buildDMNotification(&dm); ok {
+				b.emit(notification)
 			}
 		}
 
@@ -412,40 +405,28 @@ func (b *Bounce) shouldNotifyDM(dm *directMessage) bool {
 	return true
 }
 
-func (b *Bounce) getDMNotificationContent(dm *directMessage) (string, string, error) {
+func (b *Bounce) buildDMNotification(dm *directMessage) (PostNotification, bool) {
 	var author user
 	err := b.database.Take(&author, "id = ?", dm.Author).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error getting the author of a direct message")
-		return "", "", err
+		return PostNotification{}, false
 	}
 
-	content := dm.Text
-	if content == "" {
-		content = "posted "
-
-		if len(dm.ImageAttachments) > 1 {
-			content += "images"
-		} else if len(dm.ImageAttachments) == 1 {
-			content += "an image"
-		}
-
-		if len(dm.FileAttachments) > 1 {
-			if len(dm.ImageAttachments) != 0 {
-				content += " and "
-			}
-			content += "files"
-		} else if len(dm.FileAttachments) == 1 {
-			if len(dm.ImageAttachments) != 0 {
-				content += " and "
-			}
-			content += "a file"
-		}
-	}
-
-	return author.Name, content, nil
+	thread := dm.getDestination(b.currentUserID()).String()
+	return PostNotification{
+		ID:         dm.ID.String(),
+		Kind:       NotificationDirectMessage,
+		OpenThread: thread,
+		Icon:       b.getNotificationIcon(thread),
+		AuthorID:   dm.Author,
+		AuthorName: author.Name,
+		Text:       dm.Text,
+		ImageCount: len(dm.ImageAttachments),
+		FileCount:  len(dm.FileAttachments),
+	}, true
 }
 
 var errMessageTooLong = errors.New("message is too long")

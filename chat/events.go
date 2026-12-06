@@ -377,15 +377,37 @@ func (FileDownloadProgress) EventType() string { return "FileDownloadProgress" }
 
 // --- Notifications -----------------------------------------------------------
 
-// PostNotification asks for an operating system notification: ID identifies it
+// NotificationKind identifies why PostNotification was emitted so user
+// interfaces can render localized notification text from their own string
+// catalog rather than displaying engine-authored English.
+type NotificationKind string
+
+const (
+	NotificationDirectMessage NotificationKind = "DirectMessage"
+	NotificationGroupMessage  NotificationKind = "GroupMessage"
+	NotificationGroupAdded    NotificationKind = "GroupAdded"
+	NotificationGroupInvited  NotificationKind = "GroupInvited"
+)
+
+// PostNotification asks for an operating system notification.  ID identifies it
 // for a later ClearNotification, OpenThread is the thread to open when it is
-// activated, and Icon is PNG bytes that may be empty.
+// activated, and Icon is PNG bytes that may be empty.  Kind determines which
+// fields are populated:
+//   - NotificationDirectMessage: AuthorID, AuthorName, Text, ImageCount, FileCount
+//   - NotificationGroupMessage:  GroupName, AuthorID, AuthorName, Text, ImageCount, FileCount
+//   - NotificationGroupAdded:    GroupName
+//   - NotificationGroupInvited:  GroupName
 type PostNotification struct {
 	ID         string
-	Title      string
-	Content    string
+	Kind       NotificationKind
 	OpenThread string
 	Icon       []byte
+	AuthorID   ID
+	AuthorName string
+	GroupName  string
+	Text       string
+	ImageCount int
+	FileCount  int
 }
 
 func (PostNotification) EventType() string { return "PostNotification" }

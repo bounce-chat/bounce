@@ -1003,18 +1003,18 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 					if gs.isMember(b.currentUserID()) {
 						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
-							Title:      initialGroup.Name,
-							Content:    "You have been added to a group",
+							Kind:       NotificationGroupAdded,
 							OpenThread: initialGroup.ID.String(),
 							Icon:       []byte{},
+							GroupName:  initialGroup.Name,
 						})
 					} else {
 						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
-							Title:      initialGroup.Name,
-							Content:    "You have been invited to a group",
+							Kind:       NotificationGroupInvited,
 							OpenThread: initialGroup.ID.String(),
 							Icon:       []byte{},
+							GroupName:  initialGroup.Name,
 						})
 					}
 				}
