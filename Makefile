@@ -6,7 +6,7 @@
 -include .env
 
 # Stamped into the Debian control file and every release asset filename.
-VERSION ?= 0.4.0
+VERSION ?= 0.4.1
 
 ## Fail if VERSION and pkg/PKGBUILD's pkgver disagree.
 #
