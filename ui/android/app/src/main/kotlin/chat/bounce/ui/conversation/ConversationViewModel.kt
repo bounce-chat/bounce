@@ -102,6 +102,7 @@ class ConversationViewModel(
     private var lastDraftPublish = 0L
     private var lastTypingSignal = 0L
     private var lastScrolledDown: Boolean? = null
+    private var sawGroup = false
     private val markedRead = mutableSetOf<String>()
 
     /**
@@ -593,6 +594,21 @@ class ConversationViewModel(
 
     // --- thread management -------------------------------------------------
 
+    fun setRetention(seconds: Long) {
+        viewModelScope.launch {
+            val client = engine() ?: return@launch
+            if (isGroup) client.setGroupRetention(threadId, seconds)
+            else client.setDMRetention(threadId, seconds)
+        }
+    }
+
+    fun hideChat() {
+        viewModelScope.launch {
+            val client = engine() ?: return@launch
+            if (!isGroup) client.setOpenDM(threadId, false)
+        }
+    }
+
     fun setMutedUntil(until: Long) {
         viewModelScope.launch {
             val client = engine() ?: return@launch
@@ -685,6 +701,7 @@ class ConversationViewModel(
 
     private fun build(repo: RepoSlice, local: LocalSlice): ConversationUiState {
         val group = repo.group
+        if (group != null) sawGroup = true
         val user = repo.users[threadId]
         val isGroupThread = repo.summary?.isGroup ?: (group != null)
         val amAdmin = group != null && repo.me in group.admins
@@ -702,10 +719,12 @@ class ConversationViewModel(
         val typing = local.typing - repo.me
         val isSelf = threadId == repo.me && repo.me.isNotEmpty()
         val self = repo.profile?.takeIf { isSelf }
+        val retention = group?.retention ?: self?.state?.retention ?: user?.state?.retention ?: 0L
 
         return ConversationUiState(
             threadId = threadId,
-            loading = repo.summary == null && group == null && user == null && !isSelf,
+            loading = !sawGroup && repo.summary == null && group == null && user == null && !isSelf,
+            removed = sawGroup && group == null,
             // `self` first: a note-to-self thread has no entry in `users` -
             // InitialState.Users is queried with `profile = false` - and no
             // summary at all until it has messages, so without the profile
@@ -721,6 +740,7 @@ class ConversationViewModel(
             memberCount = group?.users?.size ?: 0,
             unreadCount = repo.summary?.unreadCount ?: 0,
             muted = mutedUntil == Goengine.MutedForever || mutedUntil > System.currentTimeMillis() / 1000,
+            retention = retention,
             blocked = user?.blocked == true,
             typingNames = typing.mapNotNull { repo.users[it]?.displayName?.takeIf(String::isNotBlank) },
             draft = local.draft,
@@ -827,6 +847,7 @@ sealed interface ComposerState {
 data class ConversationUiState(
     val threadId: String = "",
     val loading: Boolean = true,
+    val removed: Boolean = false,
     val title: String = "",
     val isGroup: Boolean = false,
     val avatarImages: List<String> = emptyList(),
@@ -838,6 +859,7 @@ data class ConversationUiState(
     val memberCount: Int = 0,
     val unreadCount: Int = 0,
     val muted: Boolean = false,
+    val retention: Long = 0L,
     val blocked: Boolean = false,
     val typingNames: List<String> = emptyList(),
     val draft: String = "",

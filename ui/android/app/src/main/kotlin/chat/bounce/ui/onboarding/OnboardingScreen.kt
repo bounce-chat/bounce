@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +69,7 @@ import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineHolder
 import chat.bounce.ui.components.AvatarPickerButton
 import chat.bounce.ui.components.rememberAvatarPicker
+import chat.bounce.ui.i18n.LanguagePicker
 import chat.bounce.ui.qr.QrScannerScreen
 import chat.bounce.ui.theme.isDarkTheme
 import kotlinx.coroutines.launch
@@ -146,50 +149,64 @@ private fun WelcomeStep(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(72.dp))
-            Image(
-                painter = painterResource(
-                    if (isDarkTheme()) R.drawable.ic_bounce_wordmark_dark else R.drawable.ic_bounce_wordmark,
-                ),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.height(64.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(72.dp))
+                Image(
+                    painter = painterResource(
+                        if (isDarkTheme()) R.drawable.ic_bounce_wordmark_dark else R.drawable.ic_bounce_wordmark,
+                    ),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier.height(64.dp),
+                )
 
-            Spacer(Modifier.height(56.dp))
+                Spacer(Modifier.height(56.dp))
 
-            SetupCard(
-                title = stringResource(R.string.onboarding_create_profile),
-                subtitle = stringResource(R.string.onboarding_create_profile_subtitle),
-                icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                onClick = onCreate,
-            )
-            Spacer(Modifier.height(12.dp))
-            SetupCard(
-                title = stringResource(R.string.onboarding_link_device),
-                subtitle = stringResource(R.string.onboarding_link_device_subtitle),
-                icon = { Icon(Icons.Filled.Devices, contentDescription = null) },
-                onClick = onLink,
-            )
+                SetupCard(
+                    title = stringResource(R.string.onboarding_create_profile),
+                    subtitle = stringResource(R.string.onboarding_create_profile_subtitle),
+                    icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                    onClick = onCreate,
+                )
+                Spacer(Modifier.height(12.dp))
+                SetupCard(
+                    title = stringResource(R.string.onboarding_link_device),
+                    subtitle = stringResource(R.string.onboarding_link_device_subtitle),
+                    icon = { Icon(Icons.Filled.Devices, contentDescription = null) },
+                    onClick = onLink,
+                )
 
-            Spacer(Modifier.height(24.dp))
-            if (engineStarting) {
-                // The engine may still be bootstrapping Tor when this screen paints.
-                // Saying so is better than a button that silently does nothing.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(R.string.onboarding_starting),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
+                Spacer(Modifier.height(24.dp))
+                if (engineStarting) {
+                    // The engine may still be bootstrapping Tor when this screen paints.
+                    // Saying so is better than a button that silently does nothing.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.onboarding_starting),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
                 }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(32.dp))
+
+            LanguagePicker(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .padding(vertical = 16.dp),
+            )
         }
     }
 }

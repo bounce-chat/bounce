@@ -76,7 +76,7 @@ internal fun SecuritySection() {
             Spacer(Modifier.height(4.dp))
         }
         Text(
-            text = stringResource(R.string.security_help),
+            text = stringResource(R.string.security_help_mobile),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -134,7 +134,7 @@ internal fun SecuritySection() {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
     }
 
     when (val shown = dialog) {
@@ -242,7 +242,7 @@ private fun SetPasswordDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = stringResource(R.string.security_password_consequences),
+                    text = stringResource(R.string.security_password_consequences_mobile),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 error?.let { DialogError(it) }
@@ -387,7 +387,7 @@ private fun PasswordSetDialog(
                 }
             } else {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.security_done))
+                    Text(stringResource(R.string.action_ok))
                 }
             }
         },

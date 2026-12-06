@@ -22,6 +22,7 @@ import chat.bounce.data.MessageNotifier
 import chat.bounce.data.ThreadSummary
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineSignal
+import chat.bounce.ui.i18n.LanguagePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +61,7 @@ class BounceMessageNotifier(
 ) : MessageNotifier {
 
     private val appContext = context.applicationContext
+    private val localizedContext: Context get() = LanguagePreference.wrapContext(appContext)
     private val manager = NotificationManagerCompat.from(appContext)
 
     /**
@@ -301,17 +303,18 @@ class BounceMessageNotifier(
 
     /**
      * The fallback path: a post with no structured message behind it. Used for
-     * group add/invite (where `id` is the group UUID and `content` is a literal
-     * string) and for the rare post whose message the repository has not got.
+     * group add/invite (where `id` is the group UUID) and for the rare post
+     * whose message the repository has not got.
      */
     private suspend fun postPlain(post: EngineSignal.NotificationPost, thread: ThreadSummary?) {
         val hasShortcut = thread != null &&
             Conversations.pushConversationShortcut(appContext, client, repo, thread)
 
+        val (title, content) = formatPlainNotification(post, thread)
         val builder = baseBuilder(post.openThread)
-            .setContentTitle(post.title)
-            .setContentText(post.content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(post.content))
+            .setContentTitle(title)
+            .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
 
@@ -357,7 +360,7 @@ class BounceMessageNotifier(
     private suspend fun localPerson(): Person {
         val profile = repo.profile.value
         val id = profile?.id ?: LOCAL_PERSON_KEY
-        val name = profile?.displayName ?: appContext.getString(R.string.notification_you)
+        val name = profile?.displayName ?: localizedContext.getString(R.string.notification_you)
         return person(id, name, profile?.images.orEmpty())
     }
 
@@ -410,15 +413,16 @@ class BounceMessageNotifier(
     // --- actions ------------------------------------------------------------
 
     private fun replyAction(threadId: String): NotificationCompat.Action {
+        val ctx = localizedContext
         val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
-            .setLabel(appContext.getString(R.string.notification_reply_hint))
+            .setLabel(ctx.getString(R.string.notification_reply_hint))
             .build()
 
         return NotificationCompat.Action.Builder(
             // Not rendered for an inline reply on any current Android version,
             // but the builder still requires a valid resource id.
             R.drawable.ic_notification,
-            appContext.getString(R.string.notification_reply),
+            ctx.getString(R.string.notification_reply),
             actionPendingIntent(NotificationActionReceiver.ACTION_REPLY, threadId, mutable = true),
         )
             .addRemoteInput(remoteInput)
@@ -431,7 +435,7 @@ class BounceMessageNotifier(
     private fun markReadAction(threadId: String): NotificationCompat.Action =
         NotificationCompat.Action.Builder(
             R.drawable.ic_notification,
-            appContext.getString(R.string.notification_mark_read),
+            localizedContext.getString(R.string.notification_mark_read),
             actionPendingIntent(NotificationActionReceiver.ACTION_MARK_READ, threadId),
         )
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -499,16 +503,53 @@ class BounceMessageNotifier(
         histories.remove(threadId)?.keys?.forEach { messageThreads.remove(it) }
     }
 
-    private fun bodyOf(message: ConversationItem.Message): String {
-        if (message.text.isNotBlank()) return message.text
-        val images = message.imageAttachments.size
-        val files = message.fileAttachments.size
+    private fun formatPlainNotification(
+        post: EngineSignal.NotificationPost,
+        thread: ThreadSummary?,
+    ): Pair<String, String> {
+        val ctx = localizedContext
+        val author = repo.users.value[post.authorId]?.displayName
+            ?.takeIf(String::isNotBlank)
+            ?: post.authorName.ifBlank { ctx.getString(R.string.conv_sys_someone) }
+        val groupTitle = thread?.name?.takeIf(String::isNotBlank)
+            ?: post.groupName.ifBlank { ctx.getString(R.string.app_name) }
+        return when (post.kind) {
+            "GroupAdded" -> groupTitle to ctx.getString(R.string.notification_group_added)
+            "GroupInvited" -> groupTitle to ctx.getString(R.string.notification_group_invited)
+            "GroupMessage" -> {
+                val body = formatAttachmentBody(post.text, post.imageCount, post.fileCount)
+                groupTitle to ctx.getString(R.string.notification_group_message, author, body)
+            }
+            else -> {
+                val title = thread?.name?.takeIf(String::isNotBlank) ?: author
+                val body = formatAttachmentBody(post.text, post.imageCount, post.fileCount)
+                title to body
+            }
+        }
+    }
+
+    private fun bodyOf(message: ConversationItem.Message): String =
+        formatAttachmentBody(
+            message.text,
+            message.imageAttachments.size,
+            message.fileAttachments.size,
+        )
+
+    private fun formatAttachmentBody(text: String, images: Int, files: Int): String {
+        if (text.isNotBlank()) return text
+        val ctx = localizedContext
         return when {
-            images > 0 && files > 0 -> appContext.getString(R.string.notification_attachment_mixed)
-            images == 1 -> appContext.getString(R.string.notification_attachment_photo)
-            images > 1 -> appContext.getString(R.string.notification_attachment_photos, images)
-            files == 1 -> appContext.getString(R.string.notification_attachment_file)
-            files > 1 -> appContext.getString(R.string.notification_attachment_files, files)
+            images > 0 && files > 0 -> ctx.getString(R.string.notification_attachment_mixed)
+            images > 0 -> ctx.resources.getQuantityString(
+                R.plurals.notification_attachment_photo,
+                images,
+                images,
+            )
+            files > 0 -> ctx.resources.getQuantityString(
+                R.plurals.notification_attachment_file,
+                files,
+                files,
+            )
             else -> ""
         }
     }

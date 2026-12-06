@@ -49,8 +49,19 @@ sealed interface InitialSyncState {
  */
 sealed interface RepositoryEffect {
     data class ShowError(val message: String) : RepositoryEffect
-    data class GroupDeleted(val groupId: String, val actorId: String) : RepositoryEffect
-    data class RemovedFromGroup(val groupId: String, val actorId: String) : RepositoryEffect
+    data class GroupDeleted(
+        val groupId: String,
+        val actorId: String,
+        val groupName: String = "",
+        val actorName: String = "",
+    ) : RepositoryEffect
+    data class RemovedFromGroup(
+        val groupId: String,
+        val actorId: String,
+        val groupName: String = "",
+        val actorName: String = "",
+        val wasInvite: Boolean = false,
+    ) : RepositoryEffect
 
     /** The invite was rolled back by consensus; the group never really existed. */
     data class GroupRolledBack(val groupId: String) : RepositoryEffect
@@ -62,7 +73,7 @@ sealed interface RepositoryEffect {
     data class SyncDeviceAccepted(val userId: String, val references: Boolean) : RepositoryEffect
     data object SyncDeviceAdded : RepositoryEffect
     data class AddUserRejected(val peer: String) : RepositoryEffect
-    data class UserAdded(val userId: String) : RepositoryEffect
+    data class UserAdded(val userId: String, val displayName: String = "") : RepositoryEffect
     data object EncryptedDeviceAdded : RepositoryEffect
     data object EncryptedDeviceRejected : RepositoryEffect
 
@@ -132,6 +143,16 @@ object ChatRepository {
 
     private val _devices = MutableStateFlow<List<Device>>(emptyList())
     val devices: StateFlow<List<Device>> = _devices.asStateFlow()
+
+    /** Encrypted device IDs currently reported as unmanageable, awaiting user decision. */
+    private val _unmanageableDevices = MutableStateFlow<Set<String>>(emptySet())
+    val unmanageableDevices: StateFlow<Set<String>> = _unmanageableDevices.asStateFlow()
+
+    fun setDeviceUnmanageable(deviceId: String, unmanageable: Boolean) {
+        _unmanageableDevices.update { current ->
+            if (unmanageable) current + deviceId else current - deviceId
+        }
+    }
 
     /** Thread ID to items, oldest first. */
     private val _messagesByThread = MutableStateFlow<Map<String, List<ConversationItem>>>(emptyMap())
@@ -327,7 +348,10 @@ object ChatRepository {
         _networkOnline.value = state.networkOnline
         _networkHasBeenOnline.value = state.networkOnline
         _devices.value = state.syncDevices
-        _users.value = state.users.associateBy { it.id }
+        _users.value = buildMap {
+            state.users.forEach { put(it.id, it) }
+            state.profile?.let { put(it.id, it) }
+        }
         _groups.value = state.groups.associateBy { it.id }
         _drafts.value = state.drafts.associate { it.thread to it.text }
         _lastOpened.value = buildMap {
@@ -462,6 +486,7 @@ object ChatRepository {
         _securityStatus.value = null
         _users.value = emptyMap()
         _groups.value = emptyMap()
+        _unmanageableDevices.value = emptySet()
         _devices.value = emptyList()
         _messagesByThread.value = emptyMap()
         messageIndex.value = emptyMap()
@@ -548,6 +573,7 @@ object ChatRepository {
 
     fun removeDevice(deviceId: String) {
         _devices.update { current -> current.filterNot { it.id == deviceId } }
+        _unmanageableDevices.update { it - deviceId }
     }
 
     fun renameDevice(deviceId: String, name: String) {

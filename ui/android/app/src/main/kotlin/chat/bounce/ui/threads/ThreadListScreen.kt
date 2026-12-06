@@ -113,6 +113,7 @@ import chat.bounce.ui.theme.BounceTheme
 @Composable
 fun ThreadListScreen(
     onOpenThread: (String) -> Unit,
+    onOpenGroupInvite: (String) -> Unit,
     onNewChat: () -> Unit,
     onNewGroup: () -> Unit,
     onAddContact: () -> Unit,
@@ -206,10 +207,13 @@ fun ThreadListScreen(
                     items(state.rows, key = { it.id }) { row ->
                         ThreadRowItem(
                             row = row,
-                            onClick = { onOpenThread(row.id) },
-                            onLongClick = { actionsFor = row },
-                            onAccept = { viewModel.acceptInvite(row.id) },
-                            onDecline = { viewModel.declineInvite(row.id) },
+                            onClick = {
+                                if (row.pendingInvite) onOpenGroupInvite(row.id)
+                                else onOpenThread(row.id)
+                            },
+                            onLongClick = {
+                                if (!row.pendingInvite) actionsFor = row
+                            },
                         )
                     }
                 }
@@ -391,8 +395,6 @@ private fun ThreadRowItem(
     row: ThreadRow,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onAccept: () -> Unit,
-    onDecline: () -> Unit,
 ) {
     Column(
         Modifier
@@ -470,14 +472,6 @@ private fun ThreadRowItem(
                         size = ROW_STATUS_SIZE.scaledDp(ROW_STATUS_MAX),
                     )
                 }
-            }
-        }
-
-        if (row.pendingInvite) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAccept) { Text(stringResource(R.string.thread_accept)) }
-                OutlinedButton(onClick = onDecline) { Text(stringResource(R.string.thread_decline)) }
             }
         }
     }
@@ -700,13 +694,15 @@ private fun ThreadActionsSheet(
             )
             HorizontalDivider()
 
-            if (row.muted) {
-                ActionRow(stringResource(R.string.thread_action_unmute)) {
-                    viewModel.unmute(row)
-                    onDismiss()
+            if (!row.isSelf) {
+                if (row.muted) {
+                    ActionRow(stringResource(R.string.thread_action_unmute)) {
+                        viewModel.unmute(row)
+                        onDismiss()
+                    }
+                } else {
+                    ActionRow(stringResource(R.string.thread_action_mute)) { muteDialog = true }
                 }
-            } else {
-                ActionRow(stringResource(R.string.thread_action_mute)) { muteDialog = true }
             }
 
             ActionRow(stringResource(R.string.thread_action_clear_history)) {
@@ -718,14 +714,16 @@ private fun ThreadActionsSheet(
                 ActionRow(stringResource(R.string.thread_action_block_group)) { confirm = Confirmation.Block }
             } else {
                 ActionRow(stringResource(R.string.thread_action_hide)) { confirm = Confirmation.Remove }
-                if (row.blocked) {
-                    ActionRow(stringResource(R.string.thread_action_unblock_user)) {
-                        viewModel.unblock(row)
-                        onDismiss()
-                    }
-                } else {
-                    ActionRow(stringResource(R.string.thread_action_block_user)) {
-                        confirm = Confirmation.Block
+                if (!row.isSelf) {
+                    if (row.blocked) {
+                        ActionRow(stringResource(R.string.thread_action_unblock_user)) {
+                            viewModel.unblock(row)
+                            onDismiss()
+                        }
+                    } else {
+                        ActionRow(stringResource(R.string.thread_action_block_user)) {
+                            confirm = Confirmation.Block
+                        }
                     }
                 }
             }
@@ -749,6 +747,7 @@ private fun ThreadActionsSheet(
         ConfirmDialog(
             confirmation = pending,
             isGroup = row.isGroup,
+            isSelf = row.isSelf,
             onDismiss = { confirm = null },
             onConfirm = {
                 when (pending) {
@@ -807,6 +806,7 @@ private fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
 private fun ConfirmDialog(
     confirmation: Confirmation,
     isGroup: Boolean,
+    isSelf: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -820,10 +820,10 @@ private fun ConfirmDialog(
             R.string.confirm_block_user_title to R.string.confirm_block_user_body
         }
 
-        Confirmation.Remove -> if (isGroup) {
-            R.string.confirm_leave_title to R.string.confirm_leave_body
-        } else {
-            R.string.confirm_hide_title to R.string.confirm_hide_body
+        Confirmation.Remove -> when {
+            isGroup -> R.string.confirm_leave_title to R.string.confirm_leave_body
+            isSelf -> R.string.confirm_hide_title to R.string.confirm_hide_note_to_self_body
+            else -> R.string.confirm_hide_title to R.string.confirm_hide_body
         }
     }
 

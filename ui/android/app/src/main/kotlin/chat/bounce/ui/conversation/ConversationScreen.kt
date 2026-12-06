@@ -60,6 +60,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
@@ -120,6 +122,8 @@ import chat.bounce.engine.ImageAttachment
 import chat.bounce.engine.User
 import chat.bounce.goengine.Goengine
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.Retention
+import chat.bounce.ui.components.retentionLabel
 import chat.bounce.ui.theme.LocalBounceColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -158,6 +162,11 @@ fun ConversationScreen(
     val factory = remember(threadId) { ConversationViewModel.factory(threadId, context) }
     val viewModel: ConversationViewModel = viewModel(key = threadId, factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // Close cleanly if the group is deleted, left, blocked, removed, or rolled back while open.
+    LaunchedEffect(state.removed) {
+        if (state.removed) onBack()
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -204,16 +213,16 @@ fun ConversationScreen(
             val message = when (refusal) {
                 is AttachmentRefusal.TooLargeToShare ->
                     if (one) {
-                        context.getString(R.string.conv_share_too_large, refusal.names.first(), limitMegabytes)
+                        context.getString(R.string.conv_share_too_large_one, refusal.names.first(), limitMegabytes)
                     } else {
-                        context.getString(R.string.conv_shares_too_large, refusal.names.size, limitMegabytes)
+                        context.getString(R.string.conv_share_too_large_many, refusal.names.size, limitMegabytes)
                     }
 
                 is AttachmentRefusal.Unreadable ->
                     if (one) {
-                        context.getString(R.string.conv_attachment_unreadable, refusal.names.first())
+                        context.getString(R.string.conv_attachment_unreadable_one, refusal.names.first())
                     } else {
-                        context.getString(R.string.conv_attachments_unreadable, refusal.names.size)
+                        context.getString(R.string.conv_attachment_unreadable_many, refusal.names.size)
                     }
             }
             snackbars.showSnackbar(message, duration = SnackbarDuration.Long)
@@ -291,6 +300,11 @@ fun ConversationScreen(
                 onBack = onBack,
                 onOpenInfo = { onOpenThreadInfo(threadId) },
                 onMute = viewModel::setMutedUntil,
+                onSetRetention = viewModel::setRetention,
+                onHideChat = {
+                    viewModel.hideChat()
+                    onBack()
+                },
                 onClearHistory = viewModel::clearHistory,
                 onSetBlocked = viewModel::setBlocked,
             )
@@ -336,7 +350,7 @@ fun ConversationScreen(
                 items(rows, key = { it.key }, contentType = { it::class }) { row ->
                     when (row) {
                         is ConversationRow.Bubble -> {
-                            val copiedLabel = stringResource(R.string.conv_copied)
+                            val copiedLabel = stringResource(R.string.copied_to_clipboard)
                             ChatBubble(
                                 message = row.message,
                                 outgoing = row.message.authorId == state.currentUserId,
@@ -475,11 +489,15 @@ private fun ConversationTopBar(
     onBack: () -> Unit,
     onOpenInfo: () -> Unit,
     onMute: (Long) -> Unit,
+    onSetRetention: (Long) -> Unit,
+    onHideChat: () -> Unit,
     onClearHistory: () -> Unit,
     onSetBlocked: (Boolean) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var muteDialog by remember { mutableStateOf(false) }
+    var retentionDialog by remember { mutableStateOf(false) }
+    var hideDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
     var blockDialog by remember { mutableStateOf(false) }
     val bounce = LocalBounceColors.current
@@ -554,38 +572,63 @@ private fun ConversationTopBar(
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.conv_more_options))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(if (state.muted) R.string.conv_unmute else R.string.conv_mute))
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (state.muted) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        if (state.muted) onMute(0L) else muteDialog = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.conv_view_info)) },
-                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onOpenInfo()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.conv_clear_history)) },
-                    leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        clearDialog = true
-                    },
-                )
-                if (!state.isSelfThread) {
+                if (state.isSelfThread) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conv_disappearing_messages)) },
+                        leadingIcon = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            retentionDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conv_clear_history)) },
+                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            clearDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.thread_action_hide)) },
+                        leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            hideDialog = true
+                        },
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = {
+                            Text(stringResource(if (state.muted) R.string.conv_unmute else R.string.conv_mute))
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (state.muted) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            if (state.muted) onMute(0L) else muteDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conv_view_info)) },
+                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onOpenInfo()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conv_clear_history)) },
+                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            clearDialog = true
+                        },
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(stringResource(if (state.blocked) R.string.conv_unblock else R.string.conv_block))
@@ -612,10 +655,34 @@ private fun ConversationTopBar(
         )
     }
 
+    if (retentionDialog) {
+        RetentionDialog(
+            current = state.retention,
+            onDismiss = { retentionDialog = false },
+            onPick = { seconds ->
+                retentionDialog = false
+                onSetRetention(seconds)
+            },
+        )
+    }
+
+    if (hideDialog) {
+        ConfirmDialog(
+            title = stringResource(R.string.confirm_hide_title),
+            message = stringResource(R.string.confirm_hide_note_to_self_body),
+            confirmLabel = stringResource(R.string.thread_action_hide),
+            onConfirm = {
+                hideDialog = false
+                onHideChat()
+            },
+            onDismiss = { hideDialog = false },
+        )
+    }
+
     if (clearDialog) {
         ConfirmDialog(
-            title = stringResource(R.string.conv_clear_history_title),
-            message = stringResource(R.string.conv_clear_history_message),
+            title = stringResource(R.string.confirm_clear_history_title),
+            message = stringResource(R.string.confirm_clear_history_body),
             confirmLabel = stringResource(R.string.conv_clear),
             onConfirm = {
                 clearDialog = false
@@ -628,12 +695,12 @@ private fun ConversationTopBar(
     if (blockDialog) {
         ConfirmDialog(
             title = if (state.isGroup) {
-                stringResource(R.string.conv_block_group_title)
+                stringResource(R.string.confirm_block_group_title)
             } else {
-                stringResource(R.string.conv_block_user_title, state.title)
+                stringResource(R.string.confirm_block_user_named_title, state.title)
             },
             message = stringResource(
-                if (state.isGroup) R.string.conv_block_group_message else R.string.conv_block_user_message,
+                if (state.isGroup) R.string.confirm_block_group_body else R.string.confirm_block_user_body,
             ),
             confirmLabel = stringResource(R.string.conv_block),
             onConfirm = {
@@ -749,7 +816,7 @@ private fun JumpToBottom(unreadCount: Int, onClick: () -> Unit) {
                 modifier = Modifier.align(Alignment.TopEnd),
             ) {
                 Text(
-                    if (unreadCount > 999) stringResource(R.string.conv_unread_count_capped)
+                    if (unreadCount > 999) stringResource(R.string.thread_unread_overflow)
                     else unreadCount.toString()
                 )
             }
@@ -784,18 +851,52 @@ private fun EmptyConversation() {
 // --- dialogs ----------------------------------------------------------------
 
 @Composable
+private fun RetentionDialog(
+    current: Long,
+    onDismiss: () -> Unit,
+    onPick: (Long) -> Unit,
+) {
+    val options = remember(current) {
+        if (current in Retention.presets) Retention.presets else Retention.presets + current
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.conv_disappearing_messages)) },
+        text = {
+            Column {
+                options.forEach { seconds ->
+                    Text(
+                        text = retentionLabel(seconds),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (seconds == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(seconds) }
+                            .padding(vertical = 14.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+@Composable
 private fun MuteDialog(onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     val now = System.currentTimeMillis() / 1000
     val options = listOf(
-        R.string.conv_mute_5_minutes to now + 300L,
-        R.string.conv_mute_1_hour to now + 3_600L,
-        R.string.conv_mute_1_day to now + 86_400L,
-        R.string.conv_mute_1_week to now + 604_800L,
-        R.string.conv_mute_forever to Goengine.MutedForever,
+        R.string.mute_5_minutes to now + 300L,
+        R.string.mute_1_hour to now + 3_600L,
+        R.string.mute_1_day to now + 86_400L,
+        R.string.mute_1_week to now + 604_800L,
+        R.string.mute_forever to Goengine.MutedForever,
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.conv_mute_title)) },
+        title = { Text(stringResource(R.string.mute_title)) },
         text = {
             Column {
                 options.forEach { (label, until) ->
@@ -812,7 +913,7 @@ private fun MuteDialog(onDismiss: () -> Unit, onPick: (Long) -> Unit) {
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.conv_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
@@ -835,7 +936,7 @@ private fun ConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.conv_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }

@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -89,6 +90,45 @@ fun QrScannerScreen(
     onResult: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        QrScannerContent(
+            onResult = onResult,
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/**
+ * Reusable camera viewfinder + paste-a-code section that can be embedded
+ * directly inside a tab (such as Add Contact -> Scan) or wrapped in a full
+ * [QrScannerScreen].
+ *
+ * [onResult] fires at most once per composition instance. Wrap in a changing
+ * `key(...)` when the caller wants to allow another scan after an error.
+ */
+@Composable
+fun QrScannerContent(
+    onResult: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
 
     var granted by remember {
@@ -114,63 +154,41 @@ fun QrScannerScreen(
     var decoded by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(decoded) { decoded?.let(onResult) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(8.dp))
-
-            if (granted) {
-                CameraViewfinder(
-                    onDecoded = { text ->
-                        if (delivered.compareAndSet(false, true)) decoded = text
-                    },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.qr_point_at_code),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                CameraPermissionRequest(
-                    refused = refused,
-                    onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onOpenSettings = { context.openAppSettings() },
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            PasteCodeSection(
-                onSubmit = { text ->
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (granted) {
+            CameraViewfinder(
+                onDecoded = { text ->
                     if (delivered.compareAndSet(false, true)) decoded = text
                 },
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             )
-
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.qr_point_at_code),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            CameraPermissionRequest(
+                refused = refused,
+                onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onOpenSettings = { context.openAppSettings() },
+            )
         }
+
+        Spacer(Modifier.height(24.dp))
+
+        PasteCodeSection(
+            onSubmit = { text ->
+                if (delivered.compareAndSet(false, true)) decoded = text
+            },
+        )
+
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -183,7 +201,13 @@ private fun CameraViewfinder(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val previewView = remember {
-        PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+        PreviewView(context).apply {
+            // COMPATIBLE uses TextureView rather than SurfaceView so the preview
+            // stays clipped to the rounded Compose box and scrolls cleanly without
+            // bleeding over the paste section below it.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
     }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
 
@@ -234,7 +258,8 @@ private fun CameraViewfinder(
 
     Box(
         modifier = modifier
-            .background(Color.Black, RoundedCornerShape(12.dp)),
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (failed) {

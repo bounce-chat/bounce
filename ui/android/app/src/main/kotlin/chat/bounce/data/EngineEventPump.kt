@@ -195,18 +195,22 @@ class EngineEventPump(
             "EncryptedDeviceAdded" -> repo.emit(RepositoryEffect.EncryptedDeviceAdded)
             "EncryptedDeviceRejected" -> repo.emit(RepositoryEffect.EncryptedDeviceRejected)
 
-            "EncryptedDeviceManageable" -> repo.emit(
-                RepositoryEffect.EncryptedDeviceManageable(decode<IdPayload>(payload).id, true)
-            )
+            "EncryptedDeviceManageable" -> {
+                val id = decode<IdPayload>(payload).id
+                repo.setDeviceUnmanageable(id, false)
+                repo.emit(RepositoryEffect.EncryptedDeviceManageable(id, true))
+            }
 
-            "EncryptedDeviceUnmanageable" -> repo.emit(
-                RepositoryEffect.EncryptedDeviceManageable(decode<IdPayload>(payload).id, false)
-            )
+            "EncryptedDeviceUnmanageable" -> {
+                val id = decode<IdPayload>(payload).id
+                repo.setDeviceUnmanageable(id, true)
+                repo.emit(RepositoryEffect.EncryptedDeviceManageable(id, false))
+            }
 
             // --- users ----------------------------------------------------------
             "UserAdded" -> decode<User>(payload).let {
                 repo.upsertUser(it)
-                repo.emit(RepositoryEffect.UserAdded(it.id))
+                repo.emit(RepositoryEffect.UserAdded(it.id, it.displayName))
             }
 
             "SetUserState" -> repo.upsertUser(decode<User>(payload))
@@ -284,13 +288,33 @@ class EngineEventPump(
             "OpenNewGroupChat", "SetGroupState" -> repo.upsertGroup(decode<Group>(payload))
 
             "RemovedFromGroup" -> decode<chat.bounce.engine.RemovedFromGroup>(payload).let {
+                val existing = repo.groups.value[it.group]
+                val wasInvite = existing?.isPendingInvite == true
+                val actorName = repo.users.value[it.actor]?.displayName.orEmpty()
                 repo.removeGroup(it.group)
-                repo.emit(RepositoryEffect.RemovedFromGroup(it.group, it.actor))
+                repo.emit(
+                    RepositoryEffect.RemovedFromGroup(
+                        groupId = it.group,
+                        actorId = it.actor,
+                        groupName = existing?.name.orEmpty(),
+                        actorName = actorName,
+                        wasInvite = wasInvite,
+                    )
+                )
             }
 
             "GroupDeleted" -> decode<chat.bounce.engine.GroupDeleted>(payload).let {
+                val existing = repo.groups.value[it.group]
+                val actorName = repo.users.value[it.actor]?.displayName.orEmpty()
                 repo.removeGroup(it.group)
-                repo.emit(RepositoryEffect.GroupDeleted(it.group, it.actor))
+                repo.emit(
+                    RepositoryEffect.GroupDeleted(
+                        groupId = it.group,
+                        actorId = it.actor,
+                        groupName = existing?.name.orEmpty(),
+                        actorName = actorName,
+                    )
+                )
             }
 
             "RollbackGroup" -> decode<IdPayload>(payload).let {
@@ -421,10 +445,15 @@ class EngineEventPump(
                 notifier.onNotificationPost(
                     EngineSignal.NotificationPost(
                         id = it.id,
-                        title = it.title,
-                        content = it.content,
+                        kind = it.kind,
                         openThread = it.openThread,
                         icon = icon,
+                        authorId = it.authorId,
+                        authorName = it.authorName,
+                        groupName = it.groupName,
+                        text = it.text,
+                        imageCount = it.imageCount,
+                        fileCount = it.fileCount,
                     ),
                 )
             }
@@ -655,10 +684,15 @@ private data class InitialSyncProgressPayload(
 @Serializable
 private data class PostNotificationPayload(
     @SerialName("ID") val id: String = "",
-    @SerialName("Title") val title: String = "",
-    @SerialName("Content") val content: String = "",
+    @SerialName("Kind") val kind: String = "",
     @SerialName("OpenThread") val openThread: String = "",
     @SerialName("Icon") val icon: String? = null,
+    @SerialName("AuthorID") val authorId: String = "",
+    @SerialName("AuthorName") val authorName: String = "",
+    @SerialName("GroupName") val groupName: String = "",
+    @SerialName("Text") val text: String = "",
+    @SerialName("ImageCount") val imageCount: Int = 0,
+    @SerialName("FileCount") val fileCount: Int = 0,
 )
 
 @Serializable

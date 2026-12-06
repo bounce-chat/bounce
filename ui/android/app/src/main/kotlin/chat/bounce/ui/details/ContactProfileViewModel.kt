@@ -91,6 +91,7 @@ data class ContactProfileUiState(
     /** The account-wide values, so "Use default" can say what the default is. */
     val defaultReadReceipts: Boolean = true,
     val defaultTypingIndicators: Boolean = true,
+    val introductionTime: Long = 0,
     val groupsInCommon: List<GroupInCommon> = emptyList(),
 )
 
@@ -290,6 +291,7 @@ class ContactProfileViewModel(private val userId: String) : ViewModel() {
             ),
             defaultReadReceipts = settings.defaultSendReadReceipts,
             defaultTypingIndicators = settings.defaultSendTypingIndicators,
+            introductionTime = user.introductionTime,
             groupsInCommon = groups
                 .filter { group -> group.users.any { it.id == userId } }
                 .map { GroupInCommon(it.id, it.name, it.images) }

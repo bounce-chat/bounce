@@ -1,309 +1,1149 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from ui/i18n/locales/en.json by `go generate ./ui/i18n`. DO NOT EDIT. -->
 <resources>
+    <!-- Bundled locale tags in display order (English default first). -->
+    <string-array name="available_locale_tags">
+        <item>en</item>
+    </string-array>
+    <!-- Bundled locale display labels (flag emoji + native language name). -->
+    <string-array name="available_locale_labels">
+        <item>🇺🇸 English</item>
+    </string-array>
+    <!-- Application name. -->
     <string name="app_name">Bounce</string>
-
-    <!-- Foreground service -->
-    <string name="service_channel_name">Running</string>
-    <string name="service_channel_description">Shows that Bounce is connected and able to receive messages.</string>
-    <string name="service_notification_title">Bounce is running</string>
-    <string name="service_notification_connecting">Connecting to the network…</string>
-    <string name="service_notification_online">Connected</string>
-    <string name="service_notification_offline">Offline — waiting for a connection</string>
-    <string name="service_stop">Stop</string>
-
-    <!-- Message notifications -->
-    <string name="messages_channel_name">Messages</string>
-    <string name="messages_channel_description">New direct messages and group messages.</string>
-    <string name="notification_reply">Reply</string>
-    <string name="notification_reply_hint">Message</string>
-    <string name="notification_mark_read">Mark read</string>
-    <string name="notification_you">You</string>
-    <!--
-      Bodies for messages that are attachment-only. The engine also builds a
-      body ("posted an image"), but for a group message it concatenates the
-      sender name into it, which MessagingStyle renders separately - so the
-      body is rebuilt here from the structured message instead.
-    -->
-    <string name="notification_attachment_photo">Photo</string>
-    <string name="notification_attachment_photos">%1$d photos</string>
-    <string name="notification_attachment_file">File</string>
-    <string name="notification_attachment_files">%1$d files</string>
-    <string name="notification_attachment_mixed">Attachments</string>
-
-    <!-- Navigation / screens -->
-    <string name="threads_title">Chats</string>
-    <string name="settings_title">Settings</string>
-    <string name="devices_title">Linked devices</string>
-    <string name="new_chat">New chat</string>
-    <string name="new_group">New group</string>
-    <string name="add_contact">Add contact</string>
-    <string name="link_device">Link a device</string>
-    <string name="scan_qr_title">Scan a code</string>
-
-    <!-- Thread list -->
-    <string name="threads_search">Search</string>
-    <string name="threads_search_close">Close search</string>
-    <string name="threads_search_hint">Search chats</string>
-    <string name="threads_more">More options</string>
-    <string name="threads_connecting">Connecting to the network…</string>
-    <string name="threads_offline">Network connection lost, reconnecting…</string>
-    <string name="threads_device_revoked">This device has been revoked. It can no longer send or receive messages, but your history is still here.</string>
-    <string name="threads_syncing">Importing your messages…</string>
-    <string name="threads_empty_title">No chats yet</string>
-    <string name="threads_empty_body">Add a contact to start your first conversation. Bounce has no servers, so you add people by scanning a code.</string>
-    <string name="threads_no_results">No chats match your search</string>
-    <string name="new_chat_no_contacts">No contacts yet</string>
-
-    <!-- Thread row -->
-    <!-- A DM row is already titled with the person's name, so naming them again
-         in the preview line reads as a stutter. Groups still name the sender. -->
-    <string name="thread_typing">typing…</string>
-    <!-- Overlaid on your own avatar for the note-to-self thread. -->
-    <string name="thread_note_to_self_badge">📝</string>
-    <string name="thread_muted">Muted</string>
-    <string name="thread_draft_prefix">"Draft: "</string>
-    <string name="thread_unread_overflow">999+</string>
-    <string name="thread_accept">Accept</string>
-    <string name="thread_decline">Decline</string>
-
-    <!-- Thread long-press actions -->
-    <string name="thread_action_mute">Mute notifications</string>
-    <string name="thread_action_unmute">Unmute</string>
-    <string name="thread_action_clear_history">Clear history</string>
-    <string name="thread_action_hide">Hide chat</string>
-    <string name="thread_action_leave">Leave group</string>
-    <string name="thread_action_block_user">Block contact</string>
-    <string name="thread_action_unblock_user">Unblock contact</string>
-    <string name="thread_action_block_group">Block group</string>
-
-    <string name="mute_title">Mute</string>
-    <string name="mute_5_minutes">Mute for 5 minutes</string>
-    <string name="mute_1_hour">Mute for 1 hour</string>
-    <string name="mute_1_day">Mute for 1 day</string>
-    <string name="mute_1_week">Mute for 1 week</string>
-    <string name="mute_forever">Mute forever</string>
-
-    <string name="confirm_clear_history_title">Clear history?</string>
-    <string name="confirm_clear_history_body">This permanently deletes all chat history in this conversation, on every device.</string>
-    <string name="confirm_block_user_title">Block contact?</string>
-    <string name="confirm_block_user_body">They will not be able to message you, and you will be removed from any groups you have in common.</string>
-    <string name="confirm_block_group_title">Block group?</string>
-    <string name="confirm_block_group_body">You will never be able to join this group again.</string>
-    <string name="confirm_leave_title">Leave group?</string>
-    <string name="confirm_leave_body">You will stop receiving messages from this group.</string>
-    <string name="confirm_hide_title">Hide chat?</string>
-    <string name="confirm_hide_body">The conversation is removed from your list. Nothing is deleted, and it comes back if they message you again.</string>
-
-    <!-- Shared actions -->
+    <!-- Country flag emoji displayed before the native language name in the language selector. -->
+    <string name="locale_flag">🇺🇸</string>
+    <!-- Native name of this language displayed in the language selector (e.g. English, Español, Français). -->
+    <string name="locale_name">English</string>
+    <!-- Navigate back. -->
     <string name="action_back">Back</string>
+    <!-- Cancel the current dialog or edit. -->
     <string name="action_cancel">Cancel</string>
+    <!-- Generic confirmation button. -->
     <string name="action_confirm">Confirm</string>
+    <!-- Save an edit. -->
     <string name="action_save">Save</string>
+    <!-- Copy text to the clipboard. -->
     <string name="action_copy">Copy</string>
+    <!-- Close a dialog or viewer. -->
+    <string name="action_close">Close</string>
+    <!-- Acknowledge an informational dialog. -->
+    <string name="action_ok">OK</string>
+    <!-- Finish an action. -->
+    <string name="action_done">Done</string>
+    <!-- Advance to the next step. -->
+    <string name="action_next">Next</string>
+    <!-- Quit the desktop application. -->
+    <string name="action_quit">Quit</string>
+    <!-- Dismiss a warning or banner. -->
+    <string name="action_dismiss">Dismiss</string>
+    <!-- Permanently dismiss a one-time warning. -->
+    <string name="action_dont_show_again">Don\'t show again</string>
+    <!-- Continue past a warning or step. -->
+    <string name="action_continue">Continue</string>
+    <!-- Defer a prompt until later. -->
+    <string name="action_later">Later</string>
+    <!-- Never show a prompt again. -->
+    <string name="action_never">Never</string>
+    <!-- Grant a requested capability. -->
+    <string name="action_allow">Allow</string>
+    <!-- Confirmation shown after copying text to the clipboard. -->
     <string name="copied_to_clipboard">Copied</string>
-
-    <!-- QR codes -->
+    <!-- Shown on cold start while the encrypted install is opening. -->
+    <string name="startup_opening">Opening…</string>
+    <!-- Shown while initial state is loading from the local database. -->
+    <string name="startup_loading">Loading…</string>
+    <!-- Timestamp label for events less than a minute ago. -->
+    <string name="time_now">now</string>
+    <!-- Compact relative timestamp in minutes (e.g. 12m). -->
+    <string name="time_minutes_short">%1$dm</string>
+    <!-- Compact relative timestamp in hours (e.g. 3h). -->
+    <string name="time_hours_short">%1$dh</string>
+    <!-- Android notification channel name for the persistent foreground service. -->
+    <string name="service_channel_name">Running</string>
+    <!-- Android notification channel description for the foreground service. -->
+    <string name="service_channel_description">Shows that Bounce is connected and able to receive messages.</string>
+    <!-- Title of the foreground service notification while running. -->
+    <string name="service_notification_title">Bounce is running</string>
+    <!-- Foreground service status while connecting to Tor. -->
+    <string name="service_notification_connecting">Connecting to the network…</string>
+    <!-- Foreground service status when connected. -->
+    <string name="service_notification_online">Connected</string>
+    <!-- Foreground service status when offline. -->
+    <string name="service_notification_offline">Offline — waiting for a connection</string>
+    <!-- Foreground service title while the install is waiting for the user's password. -->
+    <string name="service_notification_locked_title">Bounce is locked</string>
+    <!-- Foreground service body while the install is locked. -->
+    <string name="service_notification_locked">Open Bounce to unlock it. No messages arrive until you do.</string>
+    <!-- Action button on the foreground service notification to stop Bounce. -->
+    <string name="service_stop">Stop</string>
+    <!-- Android notification channel name for incoming messages. -->
+    <string name="messages_channel_name">Messages</string>
+    <!-- Android notification channel description for incoming messages. -->
+    <string name="messages_channel_description">New direct messages and group messages.</string>
+    <!-- Inline reply action on a message notification. -->
+    <string name="notification_reply">Reply</string>
+    <!-- Hint text inside the notification inline reply field. -->
+    <string name="notification_reply_hint">Message</string>
+    <!-- Action button on a message notification to mark the thread read. -->
+    <string name="notification_mark_read">Mark read</string>
+    <!-- Label for the current user inside a conversation notification. -->
+    <string name="notification_you">You</string>
+    <!-- Notification body when a message contains only photos. -->
+    <plurals name="notification_attachment_photo">
+        <item quantity="one">Photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <!-- Notification body when a message contains only files. -->
+    <plurals name="notification_attachment_file">
+        <item quantity="one">File</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <!-- Notification body when a message contains both photos and files. -->
+    <string name="notification_attachment_mixed">Attachments</string>
+    <!-- Plain notification body for a group message when sender is not shown separately. -->
+    <string name="notification_group_message">%1$s: %2$s</string>
+    <!-- Notification body when added to a group. -->
+    <string name="notification_group_added">You have been added to this group.</string>
+    <!-- Notification body when invited to a group. -->
+    <string name="notification_group_invited">You have been invited to this group.</string>
+    <!-- Desktop top menu bar category for chat actions. -->
+    <string name="menu_chat">Chat</string>
+    <!-- Title of the conversation list screen. -->
+    <string name="threads_title">Chats</string>
+    <!-- Title of the Settings screen. -->
+    <string name="settings_title">Settings</string>
+    <!-- Title of the My Devices screen. -->
+    <string name="devices_title">My devices</string>
+    <!-- Title and label for starting a new chat. -->
+    <string name="new_chat">New chat</string>
+    <!-- Title and label for creating a new group. -->
+    <string name="new_group">New group</string>
+    <!-- Title and label for adding a contact. -->
+    <string name="add_contact">Add contact</string>
+    <!-- Action and title for linking another device to this profile. -->
+    <string name="link_device">Link a device</string>
+    <!-- Default title of the QR code scanner screen. -->
+    <string name="scan_qr_title">Scan a code</string>
+    <!-- Content description and label for the thread search action. -->
+    <string name="threads_search">Search</string>
+    <!-- Content description for closing thread search. -->
+    <string name="threads_search_close">Close search</string>
+    <!-- Placeholder text inside the thread search field. -->
+    <string name="threads_search_hint">Search chats</string>
+    <!-- Content description for the thread list overflow menu. -->
+    <string name="threads_more">More options</string>
+    <!-- Status banner shown while connecting to Tor on startup. -->
+    <string name="threads_connecting">Connecting to the network…</string>
+    <!-- Status banner shown when the Tor connection drops. -->
+    <string name="threads_offline">Network connection lost, reconnecting…</string>
+    <!-- Status banner shown when this device has been revoked from the profile. -->
+    <string name="threads_device_revoked">This device has been revoked. It can no longer send or receive messages, but your history is still here.</string>
+    <!-- Status banner shown while initial sync is still importing messages. -->
+    <string name="threads_syncing">Importing your messages…</string>
+    <!-- Headline when the user has no conversations yet. -->
+    <string name="threads_empty_title">No chats yet</string>
+    <!-- Explanation shown when the user has no conversations yet. -->
+    <string name="threads_empty_body">Add a contact to start your first conversation. Bounce has no servers, so you add people by scanning a code.</string>
+    <!-- Shown when a thread search matches nothing. -->
+    <string name="threads_no_results">No chats match your search</string>
+    <!-- Placeholder shown in the desktop chat pane when no thread is selected. -->
+    <string name="threads_select_prompt">Select a chat to get started</string>
+    <!-- Shown in the New Chat picker when the user has no contacts yet. -->
+    <string name="new_chat_no_contacts">No contacts yet</string>
+    <!-- Desktop-only banner encouraging users with a password to create a recovery code. -->
+    <string name="recovery_banner_password">A recovery code lets you back into Bounce if you forget your password.</string>
+    <!-- Desktop-only banner encouraging keystore-protected users to create a recovery code. -->
+    <string name="recovery_banner_keystore">A recovery code lets you back into Bounce if this device\'s keystore loses its key.</string>
+    <!-- Preview line for a DM row when the contact is typing. -->
+    <string name="thread_typing">typing…</string>
+    <!-- Badge overlaid on your own avatar for the Note to Self thread. -->
+    <string name="thread_note_to_self_badge">📝</string>
+    <!-- Content description for the muted indicator on a thread row. -->
+    <string name="thread_muted">Muted</string>
+    <!-- Prefix shown before unsent draft text in a thread row preview. -->
+    <string name="thread_draft_prefix">"Draft: "</string>
+    <!-- Badge text when a thread has 1000 or more unread messages. -->
+    <string name="thread_unread_overflow">999+</string>
+    <!-- Action to mute notifications for a conversation. -->
+    <string name="thread_action_mute">Mute notifications</string>
+    <!-- Action to unmute notifications for a conversation. -->
+    <string name="thread_action_unmute">Unmute</string>
+    <!-- Action to clear chat history for a conversation. -->
+    <string name="thread_action_clear_history">Clear history</string>
+    <!-- Action to hide a DM conversation from the thread list. -->
+    <string name="thread_action_hide">Hide chat</string>
+    <!-- Action to leave a group conversation. -->
+    <string name="thread_action_leave">Leave group</string>
+    <!-- Action to block a contact. -->
+    <string name="thread_action_block_user">Block contact</string>
+    <!-- Action to unblock a contact. -->
+    <string name="thread_action_unblock_user">Unblock contact</string>
+    <!-- Action to permanently block a group. -->
+    <string name="thread_action_block_group">Block group</string>
+    <!-- Title of the mute duration dialog. -->
+    <string name="mute_title">Mute notifications</string>
+    <!-- Mute notifications for 5 minutes. -->
+    <string name="mute_5_minutes">For 5 minutes</string>
+    <!-- Mute notifications for 1 hour. -->
+    <string name="mute_1_hour">For 1 hour</string>
+    <!-- Mute notifications for 1 day. -->
+    <string name="mute_1_day">For 1 day</string>
+    <!-- Mute notifications for 1 week. -->
+    <string name="mute_1_week">For 1 week</string>
+    <!-- Mute notifications indefinitely until manually unmuted. -->
+    <string name="mute_forever">Until I turn it back on</string>
+    <!-- Status showing when a timed mute expires. -->
+    <string name="mute_until">Muted until %1$s</string>
+    <!-- Button to immediately end an active mute. -->
+    <string name="mute_unmute_now">Unmute now</string>
+    <!-- Confirmation title for clearing a conversation's history. -->
+    <string name="confirm_clear_history_title">Clear history?</string>
+    <!-- Confirmation message for clearing a conversation's history. -->
+    <string name="confirm_clear_history_body">This permanently deletes every message in this conversation on all of your devices.</string>
+    <!-- Confirmation title when blocking a contact. -->
+    <string name="confirm_block_user_title">Block contact?</string>
+    <!-- Confirmation title when blocking a named contact. -->
+    <string name="confirm_block_user_named_title">Block %1$s?</string>
+    <!-- Confirmation body when blocking a contact. -->
+    <string name="confirm_block_user_body">They will not be able to message you, and you will be removed from any groups you have in common.</string>
+    <!-- Confirmation title when permanently blocking a group. -->
+    <string name="confirm_block_group_title">Block this group?</string>
+    <!-- Confirmation body when permanently blocking a group. -->
+    <string name="confirm_block_group_body">You will never be able to join this group again, and nobody will be able to invite you back to it.</string>
+    <!-- Confirmation title when leaving a group. -->
+    <string name="confirm_leave_title">Leave group?</string>
+    <!-- Confirmation body when leaving a group. -->
+    <string name="confirm_leave_body">You will stop receiving messages from this group.</string>
+    <!-- Confirmation title when hiding a DM from the thread list. -->
+    <string name="confirm_hide_title">Hide chat?</string>
+    <!-- Confirmation body when hiding a DM from the thread list. -->
+    <string name="confirm_hide_body">The conversation is removed from your list. Nothing is deleted, and it comes back if they message you again.</string>
+    <!-- Confirmation body when hiding Note to Self from the thread list. -->
+    <string name="confirm_hide_note_to_self_body">Note to self is removed from your list. Nothing is deleted, and you can open it again anytime from Contacts.</string>
+    <!-- Content description for showing password characters. -->
+    <string name="password_show">Show password</string>
+    <!-- Content description for hiding password characters. -->
+    <string name="password_hide">Hide password</string>
+    <!-- Headline on the password unlock screen. -->
+    <string name="lock_unlock_title">Bounce is locked</string>
+    <!-- Label for the password input on the unlock screen. -->
+    <string name="lock_password">Password</string>
+    <!-- Error shown when the entered password does not unlock the install. -->
+    <string name="lock_wrong_password">That password is not right.</string>
+    <!-- Primary button on the unlock screen. -->
+    <string name="lock_unlock">Unlock</string>
+    <!-- Secondary button on the unlock screen to begin recovery. -->
+    <string name="lock_forgot_password">Forgot password?</string>
+    <!-- Headline on the recovery code screen. -->
+    <string name="lock_recover_title">Recover Bounce</string>
+    <!-- Explanation on the recovery screen after tapping Forgot password. -->
+    <string name="lock_recover_forgotten">Enter your recovery code to open Bounce again. You can choose a new password, or leave it empty to have none.</string>
+    <!-- Explanation on the recovery screen when the OS keystore no longer holds Bounce's key. -->
+    <string name="lock_recover_keystore">This device no longer holds the key to Bounce\'s data. That happens when the app\'s data is moved or restored onto another device. Enter your recovery code to open Bounce again.</string>
+    <!-- Label for the recovery code input field. -->
+    <string name="lock_recovery_code">Recovery code</string>
+    <!-- Label for the optional new password input during recovery. -->
+    <string name="lock_new_password">New password (optional)</string>
+    <!-- Label for confirming the new password during recovery. -->
+    <string name="lock_confirm_password">Confirm new password</string>
+    <!-- Error shown when new password and confirmation do not match. -->
+    <string name="lock_passwords_differ">The two passwords are not the same.</string>
+    <!-- Primary button on the recovery screen. -->
+    <string name="lock_recover">Recover</string>
+    <!-- Secondary button on the recovery screen when the user has no recovery code. -->
+    <string name="lock_no_code">I don\'t have a recovery code</string>
+    <!-- Error when the recovery code fails its checksum. -->
+    <string name="lock_code_mistyped">That code has a typing mistake in it. Check it against the one you wrote down.</string>
+    <!-- Error when the recovery code is valid format but does not open this install. -->
+    <string name="lock_code_wrong">That is not the recovery code for this install. Only the last code created for it works.</string>
+    <!-- Fallback error when recovery fails unexpectedly. -->
+    <string name="lock_recover_failed">Bounce could not be recovered: %1$s</string>
+    <!-- Headline shown after recovery succeeds. -->
+    <string name="lock_recovered_title">Bounce is recovered</string>
+    <!-- Body shown after recovery succeeds with a new password set. -->
+    <string name="lock_recovered_password">The data Bounce keeps on this device can be opened again. From now on Bounce asks for your new password when it starts.</string>
+    <!-- Body shown after recovery succeeds with no password set. -->
+    <string name="lock_recovered_no_password">The data Bounce keeps on this device can be opened again. No password is set.</string>
+    <!-- Note pointing the user to Security settings after recovery. -->
+    <string name="lock_recovered_settings">How this install is protected now, and whether your recovery code still works, is shown under Security in Settings.</string>
+    <!-- Button on the recovered confirmation screen to open Bounce. -->
+    <string name="lock_open">Open Bounce</string>
+    <!-- Headline when the local install cannot be opened. -->
+    <string name="lock_dead_end_title">Bounce can\'t open its data</string>
+    <!-- Dead-end explanation when the user has no recovery code. -->
+    <string name="lock_dead_end_no_code">Without a recovery code, the data Bounce keeps on this device cannot be opened.</string>
+    <!-- Dead-end explanation when no recovery code was ever created for this install. -->
+    <string name="lock_dead_end_never_had_code">No recovery code was ever created for this install. Without one, the data Bounce keeps on this device cannot be opened.</string>
+    <!-- Dead-end explanation when the encrypted database's key file is missing. -->
+    <string name="lock_dead_end_key_file_missing">The file that holds the key to Bounce\'s data is missing from this device, and without it the data cannot be opened.</string>
+    <!-- Dead-end explanation when the key file is damaged. -->
+    <string name="lock_dead_end_key_file_damaged">The file that holds the key to Bounce\'s data is damaged, and without it the data cannot be opened.</string>
+    <!-- Explanation of what resetting Bounce on this device deletes. -->
+    <string name="lock_reset_explanation">Resetting deletes the messages, files, contacts and identity Bounce keeps on this device, and starts over as a new install. Your other devices are not changed.</string>
+    <!-- Destructive button to reset Bounce on this device. -->
+    <string name="lock_reset">Reset Bounce on this device</string>
+    <!-- Confirmation dialog title before resetting Bounce. -->
+    <string name="lock_reset_confirm_title">Reset Bounce on this device?</string>
+    <!-- Confirmation dialog body before resetting Bounce. -->
+    <string name="lock_reset_confirm_body">Everything Bounce keeps on this device will be deleted, and it cannot be brought back.</string>
+    <!-- Destructive confirm button in the reset dialog. -->
+    <string name="lock_reset_confirm">Reset</string>
+    <!-- Error shown if resetting the local install fails. -->
+    <string name="lock_reset_failed">Bounce could not be reset: %1$s</string>
+    <!-- Headline when opening Bounce fails with a retryable error. -->
+    <string name="lock_failed_title">Bounce could not be opened</string>
+    <!-- Headline when the OS keystore cannot be reached. -->
+    <string name="lock_keystore_unavailable_title">Bounce can\'t reach this device\'s keystore</string>
+    <!-- Body when the OS keystore cannot be reached on startup. -->
+    <string name="lock_keystore_unavailable">The key to Bounce\'s data is kept in this device\'s keystore, which did not answer. Try again, and restart the device if it keeps happening.</string>
+    <!-- Retry button on a retryable startup error. -->
+    <string name="lock_try_again">Try again</string>
+    <!-- Content description for a displayed QR code. -->
     <string name="qr_code_description">QR code</string>
+    <!-- Instruction shown above or below the camera viewfinder. -->
     <string name="qr_point_at_code">Point the camera at the code on the other device.</string>
+    <!-- Fallback note when the device has no usable camera. -->
     <string name="qr_camera_unavailable">This device has no usable camera. Paste the code as text instead.</string>
+    <!-- Title when requesting camera permission for QR scanning. -->
     <string name="qr_permission_title">Camera access needed</string>
+    <!-- Privacy explanation for camera permission. -->
     <string name="qr_permission_body">Bounce uses the camera only to read the pairing code. Nothing is recorded and nothing leaves the device.</string>
+    <!-- Button to request camera permission. -->
     <string name="qr_permission_grant">Allow camera</string>
+    <!-- Note shown when camera permission has been denied. -->
     <string name="qr_permission_denied">Camera access was denied. You can still paste the code as text.</string>
+    <!-- Button to open OS app settings to enable camera permission. -->
     <string name="qr_permission_settings">Open settings</string>
+    <!-- Heading above the manual code paste section. -->
     <string name="qr_paste_instead">Paste a code instead</string>
+    <!-- Label for the pairing code text input. -->
     <string name="qr_paste_label">Pairing code</string>
+    <!-- Button to paste the clipboard into the pairing code field. -->
     <string name="qr_paste_from_clipboard">Paste</string>
+    <!-- Button to submit a pasted pairing code. -->
     <string name="qr_paste_submit">Continue</string>
+    <!-- Validation error when pasted text is not a Bounce pairing URI. -->
     <string name="qr_invalid_code">That does not look like a Bounce code.</string>
-
-    <!-- Onboarding -->
+    <!-- Status shown on onboarding while Tor/engine finishes starting. -->
     <string name="onboarding_starting">Starting the network…</string>
+    <!-- Onboarding choice to start a brand-new profile. -->
     <string name="onboarding_create_profile">Create a new profile</string>
+    <!-- Subtitle for creating a new profile. -->
     <string name="onboarding_create_profile_subtitle">Start fresh on this device.</string>
+    <!-- Onboarding choice to link to an existing profile. -->
     <string name="onboarding_link_device">Add to an existing profile</string>
+    <!-- Subtitle for linking to an existing profile. -->
     <string name="onboarding_link_device_subtitle">Use a device you are already set up on.</string>
+    <!-- Label for the user's display name during profile setup. -->
     <string name="onboarding_your_name">Your name</string>
+    <!-- Label for this device's name during onboarding. -->
     <string name="onboarding_device_name">Device name</string>
+    <!-- Help text under the device name input. -->
     <string name="onboarding_device_name_help">Only you and your own devices see this.</string>
+    <!-- Heading when naming a new device before pairing. -->
+    <string name="onboarding_device_name_prompt">Give this device a name</string>
+    <!-- Validation error when profile name is empty. -->
+    <string name="onboarding_name_required">Please enter a name for your profile.</string>
+    <!-- Validation error when device name is empty. -->
+    <string name="onboarding_device_name_required">Please enter a name for this device.</string>
+    <!-- Button to add a profile photo when none is chosen. -->
     <string name="onboarding_add_photo">Add a photo</string>
+    <!-- Button to replace the chosen profile photo. -->
     <string name="onboarding_change_photo">Change photo</string>
+    <!-- Primary button to finish creating a new profile. -->
     <string name="onboarding_create">Create profile</string>
+    <!-- Error shown if creating the profile fails. -->
     <string name="onboarding_profile_failed">Your profile could not be created. Try again.</string>
+    <!-- Heading for instructions on the existing device during pairing. -->
     <string name="onboarding_link_instructions_title">On your other device</string>
-    <string name="onboarding_link_instructions">Open Bounce, go to Settings, then Linked devices, and tap Link a device. Scan the code it shows with this device.</string>
+    <!-- Instructions telling the user where to find the pairing code on their existing device. -->
+    <string name="onboarding_link_instructions">Open Bounce, open My devices, and choose Link a device. Scan or paste the code it shows with this device.</string>
+    <!-- Button to open the code scanner/paste step during pairing. -->
     <string name="onboarding_scan_code">Scan the code</string>
+    <!-- Button to submit a pasted sync code. -->
+    <string name="onboarding_sync_button">Sync</string>
+    <!-- Pairing progress while waiting for Tor to connect. -->
     <string name="onboarding_sync_waiting_network">Waiting for the network…</string>
+    <!-- Pairing progress while sending the sync request over Tor. -->
     <string name="onboarding_sync_sending">Sending the pairing request. This can take a minute…</string>
+    <!-- Pairing progress after sending the sync request. -->
+    <string name="onboarding_sync_waiting_response">Waiting for a response…</string>
+    <!-- Pairing progress while importing history from the existing device. -->
     <string name="onboarding_sync_importing">Importing your messages…</string>
+    <!-- Pairing progress while finalizing the local database. -->
     <string name="onboarding_sync_preparing">Preparing the database…</string>
+    <!-- Error shown when the other device rejects the pairing request. -->
     <string name="onboarding_sync_rejected">The other device turned the request down. Codes expire quickly, so show a fresh one and scan it right away.</string>
+    <!-- Error shown when the synced profile cannot be used due to version mismatch. -->
     <string name="onboarding_sync_refused">The other device answered, but this device could not use what it sent. Make sure both devices are running the same version of Bounce. If they are, the profile on the other device was made by an older version and has to be set up again.</string>
+    <!-- Error shown when the pairing request could not be sent. -->
     <string name="onboarding_sync_failed">The pairing request could not be sent. Check that both devices are online and try again.</string>
+    <!-- Footer reminder during initial sync. -->
     <string name="onboarding_keep_app_open">Keep both devices awake and Bounce open until this finishes.</string>
+    <!-- Button to retry after a failed pairing attempt. -->
     <string name="onboarding_try_again">Try again</string>
-
-    <!-- Add contact -->
+    <!-- Title of the Contacts address book screen. -->
+    <string name="contacts_title">Contacts</string>
+    <!-- Placeholder text inside the Contacts search box. -->
+    <string name="contacts_search_hint">Search contacts</string>
+    <!-- Content description for clearing the Contacts search box. -->
+    <string name="contacts_search_clear">Clear the search</string>
+    <!-- Content description for opening a contact's details screen. -->
+    <string name="contacts_details">Details for %1$s</string>
+    <!-- Display label for the user's own self-conversation. -->
+    <string name="contacts_note_to_self">Note to self</string>
+    <!-- Subtitle under Note to self in Contacts. -->
+    <string name="contacts_note_to_self_subtitle">Synced across your own devices</string>
+    <!-- Checkbox label to toggle visibility of blocked contacts. -->
+    <string name="contacts_show_blocked">Show blocked</string>
+    <!-- Section heading for blocked contacts. -->
+    <string name="contacts_blocked_section">Blocked</string>
+    <!-- Badge shown next to a blocked contact. -->
+    <string name="contacts_blocked_badge">Blocked</string>
+    <!-- Headline when the user has no contacts yet. -->
+    <string name="contacts_empty_title">No contacts yet</string>
+    <!-- Explanation shown when the user has no contacts yet. -->
+    <string name="contacts_empty_body">Bounce has no user search, because there is no server to search. You add someone by scanning the code on their device, or by letting them scan yours.</string>
+    <!-- Shown when a contacts search matches nothing. -->
+    <string name="contacts_no_results">No contacts match your search</string>
+    <!-- Tab title on Add Contact for sharing your own code. -->
     <string name="add_contact_tab_my_code">My code</string>
+    <!-- Tab title on Add Contact for scanning or pasting someone else's code. -->
     <string name="add_contact_tab_scan">Scan</string>
+    <!-- Instructions on the My code tab of Add Contact. -->
     <string name="add_contact_share_instructions">Have the other person scan this with Bounce, or send them the text below.</string>
+    <!-- Label for the user's shareable pairing code field. -->
     <string name="add_contact_code_label">Your pairing code</string>
+    <!-- Caveat explaining that both users must be online simultaneously to pair. -->
     <string name="add_contact_both_online">You both need to be online and in Bounce at the same moment. The code expires quickly, so generate a fresh one if it fails.</string>
-    <string name="add_contact_scan_instructions">Scan the code shown on your friend\'s device.</string>
-    <string name="add_contact_open_camera">Open the camera</string>
+    <!-- Instructions on the Scan tab of Add Contact. -->
+    <string name="add_contact_scan_instructions">Scan the code shown on your friend\'s device, or paste it below.</string>
+    <!-- Progress message while sending a contact request. -->
     <string name="add_contact_sending">Sending the request…</string>
+    <!-- Progress message while awaiting acceptance of a contact request. -->
+    <string name="add_contact_waiting_response">Waiting for a response…</string>
+    <!-- Dialog title shown when a new contact is added while away from the Add Contact screen. -->
+    <string name="add_contact_added_title">New contact added</string>
+    <!-- Notification or status shown when a contact has been added. -->
     <string name="add_contact_added">%1$s was added.</string>
+    <!-- Error shown when a contact request is rejected or expired. -->
     <string name="add_contact_rejected">The request was turned down. Codes expire quickly, so try again with a fresh one.</string>
-
-    <!-- New group -->
+    <!-- Error shown when sending a contact request fails. -->
+    <string name="add_contact_failed">Could not add contact: %1$s</string>
+    <!-- Content description and label for picking a new group photo. -->
     <string name="new_group_photo">Group photo</string>
+    <!-- Label for the new group name input. -->
     <string name="new_group_name">Group name</string>
+    <!-- Validation error when the new group name is empty. -->
+    <string name="new_group_name_required">Please enter a name for the group.</string>
+    <!-- Section heading for selecting initial group members. -->
     <string name="new_group_members">Members</string>
+    <!-- Count of selected members on the New Group screen. -->
     <string name="new_group_selected">%1$d selected</string>
+    <!-- Shown on New Group when the user has no contacts to invite. -->
     <string name="new_group_no_contacts">Add a contact first. You can only invite people you have already paired with.</string>
+    <!-- Button to open the member picker dialog on New Group. -->
+    <string name="new_group_add_members">Add members</string>
+    <!-- Heading above selected members in the member picker dialog. -->
+    <string name="new_group_members_to_add">Members to add</string>
+    <!-- Heading above available contacts in the member picker dialog. -->
+    <string name="new_group_all_contacts">All contacts</string>
+    <!-- Section heading for advanced options when creating a group. -->
     <string name="new_group_advanced">Advanced</string>
+    <!-- Button to create the new group. -->
     <string name="new_group_create">Create</string>
+    <!-- Error shown when creating a group fails. -->
     <string name="new_group_failed">The group could not be created.</string>
+    <!-- Permission toggle restricting inviting and removing group members to admins. -->
     <string name="new_group_restrict_user_management">Only admins can add or remove people</string>
+    <!-- Permission toggle restricting group name, photo, retention, and history clearing to admins. -->
     <string name="new_group_restrict_group_edits">Only admins can change the name and photo</string>
+    <!-- Permission toggle restricting sending messages in the group to admins. -->
     <string name="new_group_restrict_posting">Only admins can post</string>
-
-    <!-- Devices -->
+    <!-- Title of the pending group invite screen. -->
+    <string name="group_invite_title">Group invite</string>
+    <!-- Attribution shown on a pending group invite when the inviter is known. -->
+    <string name="group_invite_by">%1$s invited you to join this group.</string>
+    <!-- Attribution shown on a pending group invite when the inviter is unknown. -->
+    <string name="group_invite_generic">You were invited to join this group.</string>
+    <!-- Primary button on the Group Invite screen to accept the invite. -->
+    <string name="group_invite_join">Join</string>
+    <!-- Destructive button on the Group Invite screen to reject the invite. -->
+    <string name="group_invite_reject">Reject</string>
+    <!-- Heading above current members on the Group Invite screen. -->
+    <string name="group_invite_current_members">Current members</string>
+    <!-- Heading above other pending invites on the Group Invite screen. -->
+    <string name="group_invite_pending_invites">Pending invites</string>
+    <!-- Confirmation dialog title when rejecting a group invite. -->
+    <string name="group_invite_reject_title">Reject this invite?</string>
+    <!-- Confirmation dialog body when rejecting a group invite. -->
+    <string name="group_invite_reject_body">You will not join this group. You can also block it permanently so nobody can invite you back.</string>
+    <!-- Checkbox in the Reject Group Invite dialog to permanently block the group. -->
+    <string name="group_invite_block_permanently">Permanently block group</string>
+    <!-- Dialog title when someone removes you from a group. -->
+    <string name="group_removed_title">Removed from group</string>
+    <!-- Dialog body when someone removes you from a group. -->
+    <string name="group_removed_body">%1$s removed you from %2$s.</string>
+    <!-- Dialog body when someone revokes your pending invite to a group. -->
+    <string name="group_invite_removed_body">%1$s revoked your invite to %2$s.</string>
+    <!-- Dialog title when an admin deletes a group you belonged to. -->
+    <string name="group_deleted_title">Group deleted</string>
+    <!-- Dialog body when an admin deletes a group you belonged to. -->
+    <string name="group_deleted_body">%1$s deleted the group \"%2$s\".</string>
+    <!-- Content description for the back button in a conversation. -->
+    <string name="conv_back">Back</string>
+    <!-- Content description for the overflow menu in a conversation. -->
+    <string name="conv_more_options">More options</string>
+    <!-- Subtitle in a DM header when the contact is reachable. -->
+    <string name="conv_online">Connected</string>
+    <!-- Subtitle in a DM header when the contact is offline. -->
+    <string name="conv_offline">Offline</string>
+    <!-- Subtitle in a group header and Group Info showing member count. -->
+    <plurals name="conv_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <!-- Overflow menu item to mute a conversation. -->
+    <string name="conv_mute">Mute notifications</string>
+    <!-- Overflow menu item to unmute a conversation. -->
+    <string name="conv_unmute">Unmute notifications</string>
+    <!-- Overflow menu item to open Contact Profile or Group Info. -->
+    <string name="conv_view_info">View info</string>
+    <!-- Overflow menu item to configure disappearing messages (used on Note to Self). -->
+    <string name="conv_disappearing_messages">Disappearing messages</string>
+    <!-- Overflow menu item to clear chat history. -->
+    <string name="conv_clear_history">Clear history</string>
+    <!-- Destructive confirmation button for clearing chat history. -->
+    <string name="conv_clear">Clear</string>
+    <!-- Overflow menu item to block a contact or group. -->
+    <string name="conv_block">Block</string>
+    <!-- Overflow menu item to unblock a contact. -->
+    <string name="conv_unblock">Unblock</string>
+    <!-- Date separator label for today. -->
+    <string name="conv_today">Today</string>
+    <!-- Date separator label for yesterday. -->
+    <string name="conv_yesterday">Yesterday</string>
+    <!-- Content description for the jump-to-bottom button. -->
+    <string name="conv_jump_to_bottom">Jump to the latest message</string>
+    <!-- Empty state headline inside a conversation with no messages. -->
+    <string name="conv_empty_title">No messages yet</string>
+    <!-- Empty state explanation inside a conversation. -->
+    <string name="conv_empty_subtitle">Messages are end-to-end encrypted and routed over Tor.</string>
+    <!-- Typing indicator when one person is typing. -->
+    <string name="conv_typing_one">%1$s is typing…</string>
+    <!-- Typing indicator when two people are typing. -->
+    <string name="conv_typing_two">%1$s and %2$s are typing…</string>
+    <!-- Typing indicator when three or more people are typing. -->
+    <string name="conv_typing_many">Several people are typing…</string>
+    <!-- Accessibility label for an outgoing message not yet synced or delivered. -->
+    <string name="conv_status_on_device">Not sent yet</string>
+    <!-- Accessibility label for an outgoing message synced to your other devices. -->
+    <string name="conv_status_synced">Sent to your other devices</string>
+    <!-- Accessibility label for a delivered outgoing message. -->
+    <string name="conv_status_delivered">Delivered</string>
+    <!-- Accessibility label for a read outgoing message. -->
+    <string name="conv_status_read">Read</string>
+    <!-- Accessibility label for an undeliverable outgoing message. -->
+    <string name="conv_status_undeliverable">Not delivered</string>
+    <!-- Accessibility label for the disappearing-message timer icon on a bubble. -->
+    <string name="conv_disappearing">Disappearing message</string>
+    <!-- Context menu action to copy a message's text. -->
+    <string name="conv_copy_text">Copy text</string>
+    <!-- Context menu action to save a single attachment. -->
+    <string name="conv_save_attachment">Save attachment</string>
+    <!-- Context menu action to save multiple attachments. -->
+    <string name="conv_save_attachments">Save attachments</string>
+    <!-- Confirmation when an image or attachment is saved. -->
+    <string name="conv_save_succeeded">Saved</string>
+    <!-- Error when saving an image or attachment fails. -->
+    <string name="conv_save_failed">Could not save the file</string>
+    <!-- Content description for the play button on a video attachment card. -->
+    <string name="conv_play_video">Play video</string>
+    <!-- Status shown on a small attachment while it downloads automatically. -->
+    <string name="conv_receiving">Receiving…</string>
+    <!-- Action button to download a large attachment. -->
+    <string name="conv_download">Download</string>
+    <!-- Action button to cancel an in-progress attachment download. -->
+    <string name="conv_cancel_download">Cancel download</string>
+    <!-- Error when the chosen download folder cannot be written incrementally. -->
+    <string name="conv_download_place_unusable">Bounce can\'t download to that place. Choose a folder on this device.</string>
+    <!-- Content description for an attached photo. -->
+    <string name="conv_photo">Photo</string>
+    <!-- Counter in the full-screen image viewer. -->
+    <string name="conv_photo_count">Photo %1$d of %2$d</string>
+    <!-- Placeholder text inside the message composer. -->
+    <string name="conv_message_hint">Message</string>
+    <!-- Send button label and content description. -->
+    <string name="conv_send">Send</string>
+    <!-- Content description for the attach button in the composer. -->
+    <string name="conv_attach">Add an attachment</string>
+    <!-- Attach menu option for photos and videos. -->
+    <string name="conv_attach_photos">Photos</string>
+    <!-- Attach menu option for arbitrary files. -->
+    <string name="conv_attach_file">File</string>
+    <!-- Content description for removing a pending attachment. -->
+    <string name="conv_remove_attachment">Remove %1$s</string>
+    <!-- Error when a single shared file exceeds the embed limit. -->
+    <string name="conv_share_too_large_one">“%1$s” is over %2$d MB, which is too large to share into Bounce. Attach it here with + instead.</string>
+    <!-- Error when multiple shared files exceed the embed limit. -->
+    <string name="conv_share_too_large_many">%1$d files are over %2$d MB, which is too large to share into Bounce. Attach them here with + instead.</string>
+    <!-- Error when a single attached file cannot be opened. -->
+    <string name="conv_attachment_unreadable_one">“%1$s” could not be opened, so it was not attached.</string>
+    <!-- Error when multiple attached files cannot be opened. -->
+    <string name="conv_attachment_unreadable_many">%1$d files could not be opened, so they were not attached.</string>
+    <!-- Error when a chosen profile or group image exceeds the maximum size. -->
+    <string name="conv_image_too_large">That image is too large.</string>
+    <!-- Error when a chosen file is not a valid image. -->
+    <string name="conv_invalid_image">That file is not a valid image.</string>
+    <!-- Character counter shown near the message length limit. -->
+    <string name="conv_character_count">%1$d/%2$d</string>
+    <!-- Banner replacing the composer when only admins may post in a group. -->
+    <string name="conv_composer_restricted">Only admins can post in this group</string>
+    <!-- Banner replacing the composer when the contact is blocked. -->
+    <string name="conv_composer_blocked">You blocked this contact. Unblock them to send messages.</string>
+    <!-- Banner replacing the composer when you are no longer a member of the group. -->
+    <string name="conv_composer_removed">You are no longer a member of this group</string>
+    <!-- Banner replacing the composer if an invited group is viewed before accepting. -->
+    <string name="conv_composer_invite_pending">Join this group to send messages</string>
+    <!-- Subject form of the current user inside system event sentences. -->
+    <string name="conv_sys_you">You</string>
+    <!-- Object form of the current user inside system event sentences. -->
+    <string name="conv_sys_you_object">you</string>
+    <!-- Fallback name inside system event sentences when a user is unknown. -->
+    <string name="conv_sys_someone">Someone</string>
+    <!-- System row when disappearing messages are turned off. -->
+    <string name="conv_sys_retention_off">%1$s turned off disappearing messages</string>
+    <!-- System row when disappearing messages are set to a duration. -->
+    <string name="conv_sys_retention_set">%1$s set disappearing messages to %2$s</string>
+    <!-- System row when chat history is cleared. -->
+    <string name="conv_sys_history_cleared">%1$s cleared the history</string>
+    <!-- System row when a group is created. -->
+    <string name="conv_sys_group_created">%1$s created the group</string>
+    <!-- System row when a group is renamed. -->
+    <string name="conv_sys_group_renamed">%1$s changed the group name to %2$s</string>
+    <!-- System row when someone invites a contact to a group. -->
+    <string name="conv_sys_user_invited">%1$s invited %2$s</string>
+    <!-- System row when someone removes a member from a group. -->
+    <string name="conv_sys_user_removed">%1$s removed %2$s</string>
+    <!-- System row when a member leaves a group. -->
+    <string name="conv_sys_user_left">%1$s left the group</string>
+    <!-- System row when a pending group invitation is revoked. -->
+    <string name="conv_sys_invite_revoked">%1$s revoked the invitation for %2$s</string>
+    <!-- System row when an invitee joins the group. -->
+    <string name="conv_sys_invite_accepted">%1$s joined the group</string>
+    <!-- System row when an invitee rejects the group invitation. -->
+    <string name="conv_sys_invite_rejected">%1$s declined the invitation</string>
+    <!-- System row when a member is promoted to group admin. -->
+    <string name="conv_sys_admin_promoted">%1$s made %2$s an admin</string>
+    <!-- System row when a member has admin privileges removed. -->
+    <string name="conv_sys_admin_demoted">%1$s removed admin from %2$s</string>
+    <!-- System row when adding and removing members is restricted to admins. -->
+    <string name="conv_sys_user_management_restricted">%1$s restricted adding and removing people to admins</string>
+    <!-- System row when anyone is allowed to add and remove members. -->
+    <string name="conv_sys_user_management_unrestricted">%1$s let anyone add and remove people</string>
+    <!-- System row when editing group name and photo is restricted to admins. -->
+    <string name="conv_sys_group_edits_restricted">%1$s restricted the group name and photo to admins</string>
+    <!-- System row when anyone is allowed to edit group name and photo. -->
+    <string name="conv_sys_group_edits_unrestricted">%1$s let anyone change the group name and photo</string>
+    <!-- System row when posting in a group is restricted to admins. -->
+    <string name="conv_sys_posting_restricted">%1$s restricted posting to admins</string>
+    <!-- System row when anyone is allowed to post in a group. -->
+    <string name="conv_sys_posting_unrestricted">%1$s let anyone post</string>
+    <!-- System row when a member blocks the group. -->
+    <string name="conv_sys_user_blocked_group">%1$s blocked this group</string>
+    <!-- System row when a group's photo is changed. -->
+    <string name="conv_sys_group_image_changed">%1$s changed the group photo</string>
+    <!-- System row when another user changes their display name. -->
+    <string name="conv_sys_user_renamed">%1$s is now known as %2$s</string>
+    <!-- System row when the current user changes their display name. -->
+    <string name="conv_sys_user_renamed_self">You are now known as %1$s</string>
+    <!-- System row when another user changes their profile photo. -->
+    <string name="conv_sys_user_image_changed">%1$s changed their photo</string>
+    <!-- System row when the current user changes their profile photo. -->
+    <string name="conv_sys_user_image_changed_self">You changed your photo</string>
+    <!-- System row when a local nickname is displayed. -->
+    <string name="conv_sys_user_aliased">%1$s is now shown as %2$s</string>
+    <!-- Fallback system row text for an unknown event. -->
+    <string name="conv_sys_unknown">The conversation was updated</string>
+    <!-- Button on a truncated long message to expand it. -->
+    <string name="readmore_read_more">Read more</string>
+    <!-- Screen-reader label for the Read more button. -->
+    <string name="readmore_read_more_description">Read more. Shows the full message.</string>
+    <!-- Accessibility action label to open the full message dialog. -->
+    <string name="readmore_show_full_message">Show the full message</string>
+    <!-- Title of the expanded message dialog. -->
+    <string name="readmore_dialog_title">Full message</string>
+    <!-- Fallback sender label in the expanded message dialog. -->
+    <string name="readmore_unknown_sender">Unknown</string>
+    <!-- Screen-reader title when the full-screen video player opens. -->
+    <string name="video_pane_title">Video player, %1$s</string>
+    <!-- Button in the video player to save the video file. -->
+    <string name="video_save">Save video</string>
+    <!-- Button to close the video player. -->
+    <string name="video_close">Close video</string>
+    <!-- Screen-reader action label for tapping the video surface. -->
+    <string name="video_toggle_controls">show or hide the playback controls</string>
+    <!-- Fallback title when a video attachment has no filename. -->
+    <string name="video_untitled">Video</string>
+    <!-- Headline when the platform cannot decode a video attachment. -->
+    <string name="video_playback_failed">Can\'t play this video</string>
+    <!-- Explanation when the platform cannot decode a video attachment. -->
+    <string name="video_playback_failed_detail">This device has no decoder for the format it was recorded in. It downloaded fine, so it may still play elsewhere.</string>
+    <!-- Button on the group sender quick card to open a DM. -->
+    <string name="user_card_message">Message</string>
+    <!-- Button on the group sender quick card to open Contact Profile. -->
+    <string name="user_card_details">View details</string>
+    <!-- Disappearing messages picker option for Off. -->
+    <string name="retention_off">Off</string>
+    <!-- Disappearing messages picker option for 1 hour. -->
+    <string name="retention_1_hour">1 hour</string>
+    <!-- Disappearing messages picker option for 1 day. -->
+    <string name="retention_1_day">1 day</string>
+    <!-- Disappearing messages picker option for 1 week. -->
+    <string name="retention_1_week">1 week</string>
+    <!-- Disappearing messages picker option for 4 weeks. -->
+    <string name="retention_4_weeks">4 weeks</string>
+    <!-- Custom disappearing message duration in seconds. -->
+    <plurals name="retention_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Custom disappearing message duration in minutes. -->
+    <plurals name="retention_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <!-- Custom disappearing message duration in hours. -->
+    <plurals name="retention_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <!-- Custom disappearing message duration in days. -->
+    <plurals name="retention_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- Custom disappearing message duration in weeks. -->
+    <plurals name="retention_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <!-- Lowercase 'off' used inside system event sentences. -->
+    <string name="retention_duration_off">off</string>
+    <!-- Per-conversation privacy dropdown option inheriting the global default. -->
+    <string name="override_default">Use default (%1$s)</string>
+    <!-- Per-conversation privacy dropdown option for On. -->
+    <string name="override_on">On</string>
+    <!-- Per-conversation privacy dropdown option for Off. -->
+    <string name="override_off">Off</string>
+    <!-- Title of the Contact Profile screen. -->
+    <string name="contact_profile_title">Contact</string>
+    <!-- Shown if the requested contact does not exist locally. -->
+    <string name="contact_not_found">This contact is not on this device.</string>
+    <!-- Subtitle under a contact's name when no local nickname is set. -->
+    <string name="contact_header_self_named">This is the name they chose for themselves, and they can change it.</string>
+    <!-- Subtitle under a contact's nickname showing their self-chosen name. -->
+    <string name="contact_header_alias_for">Your nickname for %1$s.</string>
+    <!-- Fallback noun when a contact has no self-chosen name. -->
+    <string name="contact_unnamed">this contact</string>
+    <!-- Connection status on Contact Profile when reachable. -->
+    <string name="contact_online">Connected</string>
+    <!-- Connection status on Contact Profile when offline. -->
+    <string name="contact_offline">Offline</string>
+    <!-- Warning banner on Contact Profile when the contact is blocked. -->
+    <string name="contact_blocked_banner">You have blocked this contact.</string>
+    <!-- Primary button on Contact Profile to open a DM. -->
+    <string name="contact_message">Message</string>
+    <!-- Field label for setting a local nickname for a contact. -->
+    <string name="contact_alias_label">Nickname</string>
+    <!-- Help text under the Nickname field. -->
+    <string name="contact_alias_help">Only on your own devices. They are never told, and clearing it shows their own name again.</string>
+    <!-- Content description for saving a contact's nickname. -->
+    <string name="contact_alias_save">Save the nickname</string>
+    <!-- Section heading for private contact notes. -->
+    <string name="contact_notes">Notes</string>
+    <!-- Field label for private contact notes. -->
+    <string name="contact_notes_label">Private notes</string>
+    <!-- Help text under Private notes. -->
+    <string name="contact_notes_help">Kept on your own devices. This contact can never see it.</string>
+    <!-- Picker label for per-conversation disappearing messages. -->
+    <string name="contact_retention_label">Messages disappear after</string>
+    <!-- Help text under disappearing messages on Contact Profile. -->
+    <string name="contact_retention_help">The timer covers both sides of this conversation, and they are told when it changes.</string>
+    <!-- Section heading for per-contact notifications. -->
+    <string name="contact_notifications">Notifications</string>
+    <!-- Subtitle on Contact Profile when notifications are muted. -->
+    <string name="contact_muted_subtitle">Messages from this contact arrive quietly.</string>
+    <!-- Subtitle on Contact Profile when notifications are active. -->
+    <string name="contact_unmuted_subtitle">New messages notify you as usual.</string>
+    <!-- Help text under the per-DM read receipts override. -->
+    <string name="contact_read_receipts_help">Applies to this conversation only.</string>
+    <!-- Help text under the per-DM typing indicators override. -->
+    <string name="contact_typing_indicators_help">Applies to this conversation only.</string>
+    <!-- Section heading listing shared groups on Contact Profile. -->
+    <string name="contact_groups_in_common">Groups in common</string>
+    <!-- Shown when you share no groups with this contact. -->
+    <string name="contact_groups_none">You are not in any groups with this contact.</string>
+    <!-- Collapsible section heading on Contact Profile for raw identity details. -->
+    <string name="contact_advanced">Advanced</string>
+    <!-- Label for the raw cryptographic User ID. -->
+    <string name="contact_user_id">User ID</string>
+    <!-- Label showing the date a contact was added. -->
+    <string name="contact_introduced_on">Added on %1$s</string>
+    <!-- Section heading for destructive actions on Contact Profile. -->
+    <string name="contact_danger_zone">Danger zone</string>
+    <!-- Help text under Hide chat on Contact Profile. -->
+    <string name="contact_hide_help">Removes the chat from your list. Nothing is deleted.</string>
+    <!-- Action to unhide a hidden DM from Contact Profile. -->
+    <string name="contact_show_chat">Show chat in the list</string>
+    <!-- Help text under Show chat in the list. -->
+    <string name="contact_show_help">This chat is hidden. Showing it again sends nothing.</string>
+    <!-- Help text under Clear history on Contact Profile. -->
+    <string name="contact_clear_history_help">Deletes every message in this conversation, on their devices as well as yours.</string>
+    <!-- Help text under Block contact on Contact Profile. -->
+    <string name="contact_block_help">Stops their messages reaching you, and takes you out of the groups you share.</string>
+    <!-- Help text under Unblock contact on Contact Profile. -->
+    <string name="contact_unblock_help">Lets them message you again.</string>
+    <!-- Confirmation title when unblocking a contact. -->
+    <string name="contact_confirm_unblock_title">Unblock contact?</string>
+    <!-- Confirmation body when unblocking a contact. -->
+    <string name="contact_confirm_unblock_body">They will be able to message you again. Groups you were removed from when you blocked them do not come back.</string>
+    <!-- Title of the Group Info screen. -->
+    <string name="group_info_title">Group info</string>
+    <!-- Shown briefly if the group is no longer available. -->
+    <string name="group_info_missing">This group is no longer available.</string>
+    <!-- Content description for changing the group photo. -->
+    <string name="group_info_change_photo">Change the group photo</string>
+    <!-- Field label for editing the group name. -->
+    <string name="group_info_name">Group name</string>
+    <!-- Content description for entering group name edit mode. -->
+    <string name="group_info_edit_name">Edit the group name</string>
+    <!-- Group creation attribution with creator and date. -->
+    <string name="group_info_created_by_on">Created by %1$s on %2$s</string>
+    <!-- Group creation attribution with creator only. -->
+    <string name="group_info_created_by">Created by %1$s</string>
+    <!-- Group creation attribution with date only. -->
+    <string name="group_info_created_on">Created on %1$s</string>
+    <!-- Notice shown when non-admins cannot edit group metadata. -->
+    <string name="group_info_edits_restricted">Only admins can change the name and photo.</string>
+    <!-- Section heading for group notification settings. -->
+    <string name="group_info_notifications">Notifications</string>
+    <!-- Row label for muting group notifications. -->
+    <string name="group_info_mute">Mute notifications</string>
+    <!-- Subtitle when group notifications are not muted. -->
+    <string name="group_info_not_muted">Not muted</string>
+    <!-- Section heading for per-group privacy overrides. -->
+    <string name="group_info_privacy">Privacy</string>
+    <!-- Help text for per-group privacy overrides. -->
+    <string name="group_info_privacy_help">These override what you chose in Settings, for this group only.</string>
+    <!-- Section heading for group members. -->
+    <string name="group_info_members">Members</string>
+    <!-- Badge or label indicating a group admin. -->
+    <string name="group_info_admin">Admin</string>
+    <!-- Content description for a group member's action menu. -->
+    <string name="group_info_member_options">Options for %1$s</string>
+    <!-- Action to promote a member to group admin. -->
+    <string name="group_info_promote">Promote to admin</string>
+    <!-- Action to remove admin privileges from a member. -->
+    <string name="group_info_demote">Remove admin</string>
+    <!-- Action to remove a member from the group. -->
+    <string name="group_info_remove_member">Remove from group</string>
+    <!-- Confirmation title when removing a member from a group. -->
+    <string name="group_info_remove_member_title">Remove %1$s?</string>
+    <!-- Confirmation body when removing a member from a group. -->
+    <string name="group_info_remove_member_body">They stop receiving messages from this group. You can invite them again later.</string>
+    <!-- Notice shown when non-admins cannot invite or remove members. -->
+    <string name="group_info_management_restricted">Only admins can add or remove people.</string>
+    <!-- Section heading for pending group invitations. -->
+    <string name="group_info_invites">Pending invites</string>
+    <!-- Button to invite contacts to the group. -->
+    <string name="group_info_invite_people">Invite people</string>
+    <!-- Shown in the invite picker when all contacts are already in or invited to the group. -->
+    <string name="group_info_invite_empty">Everyone you have paired with is already in this group.</string>
+    <!-- Title of the one-time warning before inviting new people to an existing group. -->
+    <string name="group_info_history_warning_title">Group history will be shared</string>
+    <!-- Body of the one-time warning before inviting new people to an existing group. -->
+    <string name="group_info_history_warning_body">When someone joins a group, they will be able to see all of its existing message history.</string>
+    <!-- Confirmation title when revoking a pending group invitation. -->
+    <string name="group_info_revoke_title">Revoke the invitation for %1$s?</string>
+    <!-- Confirmation body when revoking a pending group invitation. -->
+    <string name="group_info_revoke_body">They will not be able to join unless you invite them again.</string>
+    <!-- Section heading for group permissions. -->
+    <string name="group_info_permissions">Permissions</string>
+    <!-- Help text shown to non-admins under group permissions. -->
+    <string name="group_info_permissions_help">Only admins can change these.</string>
+    <!-- Collapsible section heading on Group Info for raw identity details. -->
+    <string name="group_info_advanced">Advanced</string>
+    <!-- Label for the raw cryptographic Group ID. -->
+    <string name="group_info_group_id">Group ID</string>
+    <!-- Section heading for destructive actions on Group Info. -->
+    <string name="group_info_danger_zone">Leave or delete</string>
+    <!-- Action to delete the group for every member. -->
+    <string name="group_info_delete">Delete the group for everyone</string>
+    <!-- Confirmation title when deleting a group for everyone. -->
+    <string name="group_info_delete_title">Delete this group?</string>
+    <!-- Confirmation body when deleting a group for everyone. -->
+    <string name="group_info_delete_body">The group disappears for every member and its history is deleted on every device. This cannot be undone.</string>
+    <!-- Destructive confirm button to remove a member. -->
+    <string name="group_info_action_remove">Remove</string>
+    <!-- Destructive confirm button to revoke an invitation. -->
+    <string name="group_info_action_revoke">Revoke</string>
+    <!-- Destructive confirm button to clear group history. -->
+    <string name="group_info_action_clear">Clear</string>
+    <!-- Destructive confirm button to block a group. -->
+    <string name="group_info_action_block">Block</string>
+    <!-- Destructive confirm button to leave a group. -->
+    <string name="group_info_action_leave">Leave</string>
+    <!-- Destructive confirm button to delete a group. -->
+    <string name="group_info_action_delete">Delete</string>
+    <!-- Note shown when only the current device is linked to the profile. -->
     <string name="devices_empty">No other devices are linked to this profile yet.</string>
+    <!-- Status subtitle or tag for the local device. -->
     <string name="devices_this_device">This device</string>
+    <!-- Status subtitle for an online linked device. -->
     <string name="devices_online">Online</string>
+    <!-- Label or badge indicating a headless encrypted relay device. -->
     <string name="devices_encrypted">Encrypted device</string>
+    <!-- Status subtitle for a linked device that has never connected. -->
     <string name="devices_never_seen">Never connected</string>
+    <!-- Status subtitle showing when an offline linked device was last seen. -->
     <string name="devices_last_seen">Last seen %1$s</string>
+    <!-- Relative last-seen phrase for under a minute ago. -->
     <string name="devices_seen_now">just now</string>
+    <!-- Relative last-seen phrase in minutes. -->
     <string name="devices_seen_minutes">%1$d min ago</string>
+    <!-- Relative last-seen phrase in hours. -->
     <plurals name="devices_seen_hours">
         <item quantity="one">%1$d hour ago</item>
         <item quantity="other">%1$d hours ago</item>
     </plurals>
+    <!-- Relative last-seen phrase in days. -->
     <plurals name="devices_seen_days">
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
+    <!-- Title of the Edit Device dialog. -->
     <string name="devices_details_title">Device</string>
+    <!-- Field label for renaming a linked device. -->
     <string name="devices_device_name">Device name</string>
+    <!-- Label for a device's onion address in Edit Device. -->
+    <string name="devices_address_label">Address</string>
+    <!-- Label for a device's last-seen timestamp in Edit Device. -->
+    <string name="devices_last_seen_label">Last seen</string>
+    <!-- Label for a device's creation date in Edit Device. -->
+    <string name="devices_created_label">Created</string>
+    <!-- Destructive button to revoke a linked device. -->
     <string name="devices_revoke">Revoke</string>
+    <!-- Confirmation title when revoking a linked device. -->
     <string name="devices_revoke_title">Revoke %1$s?</string>
+    <!-- Confirmation body explaining the effects of revoking a device. -->
     <string name="devices_revoke_body">This cannot be undone. The device loses access immediately and your profile keys are rolled, so every remaining device has to rebuild its connections. Anything stored only on that device is gone.</string>
+    <!-- Title of the Link a Device screen or panel. -->
     <string name="devices_link_title">Link a device</string>
+    <!-- Tab title for linking a regular Bounce device. -->
     <string name="devices_link_tab_standard">Standard</string>
+    <!-- Tab title for linking a headless encrypted relay device. -->
     <string name="devices_link_tab_encrypted">Encrypted</string>
-    <string name="devices_link_instructions">On the new device, choose Add to an existing profile and scan this code.</string>
+    <!-- Instructions on the Standard tab of Link a Device. -->
+    <string name="devices_link_instructions">On the new device, choose Add to an existing profile and scan or paste this code.</string>
+    <!-- Label for the device pairing code field. -->
     <string name="devices_link_code_label">Pairing code</string>
+    <!-- Dialog title when a new device finishes pairing. -->
+    <string name="devices_added_title">Device paired</string>
+    <!-- Confirmation text when a new device is paired to the profile. -->
     <string name="devices_added">A new device was paired to your profile.</string>
-    <string name="devices_encrypted_explainer">An encrypted device is a headless copy of your profile. It stays online to relay for you but cannot read your messages. Scan the code it displays.</string>
-    <string name="devices_encrypted_scan">Scan an encrypted device</string>
+    <!-- Explanation of encrypted devices on the Encrypted tab. -->
+    <string name="devices_encrypted_explainer">An encrypted device is a headless copy of your profile. It stays online to relay for you but cannot read your messages. Scan or paste the code it displays.</string>
+    <!-- Progress message while sending the encrypted device management request. -->
     <string name="devices_encrypted_sending">Sending the management request…</string>
+    <!-- Error shown when pairing an encrypted device fails. -->
     <string name="devices_encrypted_failed">The request was not accepted. Check that the device is online and the code is fresh.</string>
-
-    <!-- Settings -->
+    <!-- Dialog title when an encrypted device can no longer be managed. -->
+    <string name="devices_unmanageable_title">Encrypted device can\'t be managed</string>
+    <!-- Dialog body explaining why an encrypted device cannot be managed. -->
+    <string name="devices_unmanageable_body">Bounce could not manage %1$s because this profile does not hold its current management key. Remove this encrypted device?</string>
+    <!-- Destructive button to revoke an unmanageable encrypted device. -->
+    <string name="devices_unmanageable_remove">Remove device</string>
+    <!-- Dismiss button to keep an unmanageable encrypted device. -->
+    <string name="devices_unmanageable_keep">Keep device</string>
+    <!-- Field label for the user's own display name. -->
     <string name="settings_your_name">Your name</string>
+    <!-- Content description for editing your display name. -->
     <string name="settings_edit_name">Edit name</string>
+    <!-- Content description and label for changing your profile photo. -->
     <string name="settings_change_photo">Change photo</string>
+    <!-- Section heading for default disappearing message timers. -->
     <string name="settings_disappearing">Disappearing messages</string>
+    <!-- Help text under default disappearing messages in Settings. -->
     <string name="settings_disappearing_help">New conversations start with this timer. You can change it per conversation later.</string>
+    <!-- Setting label for default direct message retention. -->
     <string name="settings_default_dm_retention">New direct messages</string>
+    <!-- Setting label for default group retention. -->
     <string name="settings_default_group_retention">New groups</string>
+    <!-- Section heading for privacy settings. -->
     <string name="settings_privacy">Privacy</string>
+    <!-- Toggle label for sending read receipts by default. -->
     <string name="settings_read_receipts">Send read receipts</string>
+    <!-- Help text under Send read receipts. -->
     <string name="settings_read_receipts_help">Let people see when you have read their message.</string>
+    <!-- Toggle label for sending typing indicators by default. -->
     <string name="settings_typing_indicators">Send typing indicators</string>
+    <!-- Help text under Send typing indicators. -->
     <string name="settings_typing_indicators_help">Let people see when you are typing.</string>
+    <!-- Dropdown label for automatic group invite acceptance. -->
     <string name="settings_auto_join">Accept group invites automatically</string>
+    <!-- Auto-join option accepting invites only when every member is already a contact. -->
     <string name="settings_auto_join_known">When I know everyone in the group</string>
+    <!-- Auto-join option never accepting invites automatically. -->
     <string name="settings_auto_join_never">Never</string>
+    <!-- Auto-join option always accepting invites automatically. -->
     <string name="settings_auto_join_always">Always</string>
+    <!-- Section heading for default permissions on newly created groups. -->
     <string name="settings_new_group_defaults">New group defaults</string>
-    <!-- Share sheet -->
+    <!-- Section heading for local encryption, password, and recovery code settings. -->
+    <string name="security_title">Security</string>
+    <!-- Status line when protected by both the OS keystore and a password. -->
+    <string name="security_status_keystore_password">Protected by this device and your password</string>
+    <!-- Status line when protected by the OS keystore only. -->
+    <string name="security_status_keystore">Protected by this device</string>
+    <!-- Status line when protected by a password only. -->
+    <string name="security_status_password">Protected by your password</string>
+    <!-- Status line when neither keystore nor password protects the local install. -->
+    <string name="security_status_none">Not protected on this device</string>
+    <!-- Explanation of local encryption and passwords on mobile platforms. -->
+    <string name="security_help_mobile">Everything Bounce stores on this device is encrypted with a key kept in the device\'s keystore, which other apps and a copy of the app\'s data cannot use. A password adds less here than on a computer: it protects the data only while Bounce is locked, which is from when the device or Bounce restarts until you type it.</string>
+    <!-- Explanation of local encryption and passwords on desktop platforms. -->
+    <string name="security_help_desktop">Everything Bounce stores on this device is encrypted. Setting a password requires typing it each time Bounce starts, protecting your data when Bounce is closed.</string>
+    <!-- Button to set a local password when none is set. -->
+    <string name="security_set_password">Set password</string>
+    <!-- Button to change an existing local password. -->
+    <string name="security_change_password">Change password</string>
+    <!-- Button to remove the local password. -->
+    <string name="security_remove_password">Remove password</string>
+    <!-- Recovery code status when no code has been created. -->
+    <string name="security_recovery_none">Recovery code: none</string>
+    <!-- Recovery code status showing when the current code was created. -->
+    <string name="security_recovery_created">Recovery code: created %1$s</string>
+    <!-- Recovery code status when the install has neither keystore nor password. -->
+    <string name="security_recovery_unavailable">A recovery code can be created once a password is set.</string>
+    <!-- Button to create a first recovery code. -->
+    <string name="security_create_code">Create recovery code</string>
+    <!-- Button to replace an existing recovery code. -->
+    <string name="security_create_new_code">Create new recovery code</string>
+    <!-- Label for a password input field. -->
+    <string name="security_password">Password</string>
+    <!-- Label for the current password input field. -->
+    <string name="security_current_password">Current password</string>
+    <!-- Label for the new password input field. -->
+    <string name="security_new_password">New password</string>
+    <!-- Label for confirming the new password. -->
+    <string name="security_confirm_password">Confirm new password</string>
+    <!-- Warning shown before setting a password on mobile. -->
+    <string name="security_password_consequences_mobile">Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it. Bounce also has to stay running to receive messages, because it cannot be woken on a schedule with nobody there to unlock it.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened.</string>
+    <!-- Warning shown before setting a password on desktop. -->
+    <string name="security_password_consequences_desktop">Bounce asks for this password every time it starts.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened.</string>
+    <!-- Validation error when the new password field is left blank. -->
+    <string name="security_enter_new_password">Enter a new password.</string>
+    <!-- Validation error when new password and confirmation do not match. -->
+    <string name="security_passwords_differ">The two passwords are not the same.</string>
+    <!-- Dialog title after setting a password for the first time. -->
+    <string name="security_password_set_title">Password set</string>
+    <!-- Dialog title after changing an existing password. -->
+    <string name="security_password_changed_title">Password changed</string>
+    <!-- Dialog body after setting a password on a keystore-protected install. -->
+    <string name="security_password_set">Bounce asks for your password from the next start on.</string>
+    <!-- Dialog body after setting a first password on an unprotected install. -->
+    <string name="security_password_set_restart">Bounce asks for your password from the next start on. That start also finishes protecting the data already on this device, so restart Bounce when you can.</string>
+    <!-- Dialog body after changing an existing password. -->
+    <string name="security_password_changed">Bounce asks for your new password from the next start on.</string>
+    <!-- Dismiss button when offered immediate recovery code creation. -->
+    <string name="security_not_now">Not now</string>
+    <!-- Warning before removing a password when the OS keystore still protects the install. -->
+    <string name="security_remove_keeps_keystore">Bounce will open without asking for a password, with its data protected by this device alone.</string>
+    <!-- Warning before removing a password when no keystore is present. -->
+    <string name="security_remove_unprotected">Nothing will protect the data Bounce keeps on this device, and your recovery code will stop working.</string>
+    <!-- Title of the dialog to create a recovery code. -->
+    <string name="security_code_dialog_title">Recovery code</string>
+    <!-- Explanation shown before creating a recovery code. -->
+    <string name="security_code_explanation">A recovery code opens Bounce if you forget your password, or if this device loses the key to Bounce\'s data. It is shown once, to be written down and kept somewhere safe.</string>
+    <!-- Warning shown when replacing an existing recovery code. -->
+    <string name="security_code_replaces">The code you have now will stop working.</string>
+    <!-- Title of the one-time recovery code display dialog. -->
+    <string name="security_code_title">Your recovery code</string>
+    <!-- Instructions on the one-time recovery code display dialog. -->
+    <string name="security_code_instructions">Write this code down and keep it somewhere safe. It is not shown again, and anyone who has it and this device can open your messages.</string>
+    <!-- Confirmation button to dismiss the one-time recovery code dialog. -->
+    <string name="security_code_done">I have written it down</string>
+    <!-- OS clipboard label for a copied recovery code. -->
+    <string name="security_code_clip_label">Bounce recovery code</string>
+    <!-- Error when the current password is wrong. -->
+    <string name="security_error_wrong_password">That password is not right.</string>
+    <!-- Error when the current password field is empty. -->
+    <string name="security_error_password_required">Enter your password.</string>
+    <!-- Error when the OS keystore cannot be reached during a security change. -->
+    <string name="security_error_keystore_unavailable">This device\'s keystore could not be reached. Try again.</string>
+    <!-- Error when the OS keystore secret is missing. -->
+    <string name="security_error_keystore_missing">This device no longer holds the key to Bounce\'s data.</string>
+    <!-- Error when a master key roll from an earlier password change has not finished yet. -->
+    <string name="security_error_restart_first">Bounce has to be restarted before a password can be set again.</string>
+    <!-- Fallback error for unexpected security failures. -->
+    <string name="security_error_other">That did not work: %1$s</string>
+    <!-- Section heading for mobile background sync settings. -->
+    <string name="settings_background_sync">Background sync</string>
+    <!-- Toggle to switch mobile from continuous connection to scheduled polling. -->
+    <string name="settings_polling_enable">Poll in the background</string>
+    <!-- Help text explaining scheduled background polling. -->
+    <string name="settings_polling_help">Check for messages on a schedule instead of staying connected continuously. Saves battery and removes the persistent notification; messages arrive when Bounce checks or while the app is open.</string>
+    <!-- Explanation shown when polling is unavailable because a password is set. -->
+    <string name="settings_polling_disabled_password">Unavailable while a password is set. Bounce cannot unlock your data on a schedule with nobody there to type your password.</string>
+    <!-- Dropdown label for the background polling interval. -->
+    <string name="settings_polling_interval">Poll interval</string>
+    <!-- 15-minute polling interval option. -->
+    <string name="settings_polling_interval_15">Every 15 minutes</string>
+    <!-- 30-minute polling interval option. -->
+    <string name="settings_polling_interval_30">Every 30 minutes</string>
+    <!-- 60-minute polling interval option. -->
+    <string name="settings_polling_interval_60">Every 60 minutes</string>
+    <!-- Help text noting that a setting applies only to this device. -->
+    <string name="settings_device_only_help">Only affects this device. Your other devices keep their own setting.</string>
+    <!-- Section heading for theme and visual settings. -->
+    <string name="settings_appearance">Appearance</string>
+    <!-- Dropdown label for selecting the app theme. -->
+    <string name="settings_theme">Theme</string>
+    <!-- Theme option matching the OS theme. -->
+    <string name="settings_theme_system">Follow system</string>
+    <!-- Light theme option. -->
+    <string name="settings_theme_light">Light</string>
+    <!-- Dark theme option. -->
+    <string name="settings_theme_dark">Dark</string>
+    <!-- Dropdown label for selecting the app language. -->
+    <string name="settings_language">Language</string>
+    <!-- Section heading for desktop-specific behavior settings. -->
+    <string name="settings_desktop">Desktop</string>
+    <!-- Desktop toggle to keep Bounce running in the system tray when closed. -->
+    <string name="settings_system_tray">Use system tray (requires restart)</string>
+    <!-- Desktop system tray menu item to show the main window. -->
+    <string name="tray_show">Show</string>
+    <!-- Legacy Android Fyne dialog title requesting exemption from battery optimization. -->
+    <string name="battery_opt_title">Allow backgrounding</string>
+    <!-- Legacy Android Fyne dialog body explaining background execution. -->
+    <string name="battery_opt_body">To receive messages while Bounce is in the background, allow Bounce to run without battery restrictions.</string>
+    <!-- Section heading for About information at the bottom of Settings. -->
+    <string name="settings_about">About</string>
+    <!-- Combined engine and app version line. engineVersion already begins with 'Version'. -->
+    <string name="settings_version">%1$s, App Version %2$s</string>
+    <!-- Fallback version line shown before the engine responds. -->
+    <string name="settings_version_app_only">App Version %1$s</string>
+    <!-- Title of the OS Share Target screen. -->
     <string name="share_title">Share with…</string>
+    <!-- Subtitle on the Share Target screen showing how many items are being shared. -->
     <plurals name="share_subtitle_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <!-- Empty state headline on the Share Target screen. -->
     <string name="share_no_threads_title">No chats yet</string>
+    <!-- Empty state body on the Share Target screen. -->
     <string name="share_no_threads_body">Start a conversation in Bounce first, then you can share to it from other apps.</string>
-
-    <string name="user_card_message">Message</string>
-    <string name="user_card_details">View details</string>
-    <string name="settings_background_sync">Background sync</string>
-    <string name="settings_polling_enable">Poll in the background</string>
-    <string name="settings_polling_help">Check for messages on a schedule instead of staying connected continuously. Saves battery and removes the persistent notification; messages arrive when Bounce checks or while the app is open.</string>
-    <string name="settings_polling_disabled_password">Unavailable while a password is set. Bounce cannot unlock your data on a schedule with nobody there to type your password.</string>
-    <string name="settings_polling_interval">Poll interval</string>
-    <string name="settings_polling_interval_15">Every 15 minutes</string>
-    <string name="settings_polling_interval_30">Every 30 minutes</string>
-    <string name="settings_polling_interval_60">Every 60 minutes</string>
-    <string name="settings_polling_interval_help">Only affects this device. Your other devices keep their own setting.</string>
-
-    <string name="settings_appearance">Appearance</string>
-    <string name="settings_theme">Theme</string>
-    <string name="settings_theme_help">Only affects this device. Your other devices keep their own setting.</string>
-    <string name="settings_theme_system">Follow system theme</string>
-    <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_dark">Dark</string>
-    <string name="settings_about">About</string>
-    <string name="settings_about_body">Bounce has no servers. Every message travels over Tor straight between the devices in the conversation, so there is no account to seize and no contact list held anywhere but on your own devices. Messages arrive while at least one of your devices is online.</string>
-    <!-- %1$s is the engine's own string, which already begins with "Version". -->
-    <string name="settings_version">%1$s, App Version %2$s</string>
-    <!-- Shown for the moment before the engine answers. -->
-    <string name="settings_version_app_only">App Version %1$s</string>
-
-    <!-- Disappearing message timers -->
-    <string name="retention_off">Off</string>
-    <string name="retention_one_day">1 day</string>
-    <string name="retention_one_week">1 week</string>
-    <string name="retention_four_weeks">4 weeks</string>
-    <string name="retention_seconds">%1$d seconds</string>
-    <string name="retention_minutes">%1$d minutes</string>
-    <string name="retention_hours">%1$d hours</string>
-    <string name="retention_days">%1$d days</string>
-
-    <!--
-      Conversation system rows. Every one of these is a whole sentence with the
-      names substituted in, so a translation can move the names around; none of
-      them are assembled by concatenation.
-    -->
-    <string name="conv_sys_you">You</string>
-    <string name="conv_sys_you_object">you</string>
-    <string name="conv_sys_someone">Someone</string>
-    <string name="conv_sys_retention_off">%1$s turned off disappearing messages</string>
-    <string name="conv_sys_retention_set">%1$s set disappearing messages to %2$s</string>
-    <string name="conv_sys_history_cleared">%1$s cleared the history</string>
-    <string name="conv_sys_group_renamed">%1$s changed the group name to %2$s</string>
-    <string name="conv_sys_user_invited">%1$s invited %2$s</string>
-    <string name="conv_sys_user_removed">%1$s removed %2$s</string>
-    <string name="conv_sys_user_left">%1$s left the group</string>
-    <string name="conv_sys_invite_revoked">%1$s revoked the invitation for %2$s</string>
-    <string name="conv_sys_invite_accepted">%1$s joined the group</string>
-    <string name="conv_sys_invite_rejected">%1$s declined the invitation</string>
-    <string name="conv_sys_admin_promoted">%1$s made %2$s an admin</string>
-    <string name="conv_sys_admin_demoted">%1$s removed admin from %2$s</string>
-    <string name="conv_sys_user_management_restricted">%1$s restricted adding and removing people to admins</string>
-    <string name="conv_sys_user_management_unrestricted">%1$s let anyone add and remove people</string>
-    <string name="conv_sys_group_edits_restricted">%1$s restricted the group name and photo to admins</string>
-    <string name="conv_sys_group_edits_unrestricted">%1$s let anyone change the group name and photo</string>
-    <string name="conv_sys_posting_restricted">%1$s restricted posting to admins</string>
-    <string name="conv_sys_posting_unrestricted">%1$s let anyone post</string>
-    <string name="conv_sys_user_blocked_group">%1$s blocked this group</string>
-    <string name="conv_sys_group_image_changed">%1$s changed the group photo</string>
-    <string name="conv_sys_user_renamed">%1$s is now known as %2$s</string>
-    <string name="conv_sys_user_renamed_self">You are now known as %1$s</string>
-    <string name="conv_sys_user_image_changed">%1$s changed their photo</string>
-    <string name="conv_sys_user_image_changed_self">You changed your photo</string>
-
-    <!-- Durations inside the retention sentence above, so they stay lowercase -->
-    <string name="conv_sys_duration_off">off</string>
-    <string name="conv_sys_duration_1_minute">1 minute</string>
-    <string name="conv_sys_duration_minutes">%1$d minutes</string>
-    <string name="conv_sys_duration_1_hour">1 hour</string>
-    <string name="conv_sys_duration_hours">%1$d hours</string>
-    <string name="conv_sys_duration_1_day">1 day</string>
-    <string name="conv_sys_duration_days">%1$d days</string>
-    <string name="conv_sys_duration_1_week">1 week</string>
-    <string name="conv_sys_duration_weeks">%1$d weeks</string>
 </resources>

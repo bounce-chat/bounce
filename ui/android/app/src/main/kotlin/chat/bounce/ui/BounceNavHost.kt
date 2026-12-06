@@ -1,7 +1,7 @@
 package chat.bounce.ui
 
 import android.net.Uri
-import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,15 +10,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,8 +42,7 @@ import chat.bounce.BounceApplication
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.PendingShare
-import chat.bounce.data.awaitNetworkOnline
-import chat.bounce.engine.EngineClient
+import chat.bounce.data.RepositoryEffect
 import chat.bounce.engine.EngineHolder
 import chat.bounce.ui.contacts.AddContactScreen
 import chat.bounce.ui.contacts.ContactsScreen
@@ -43,10 +50,10 @@ import chat.bounce.ui.conversation.ConversationScreen
 import chat.bounce.ui.details.ContactProfileScreen
 import chat.bounce.ui.details.GroupInfoScreen
 import chat.bounce.ui.devices.DevicesScreen
+import chat.bounce.ui.groups.GroupInviteScreen
 import chat.bounce.ui.groups.NewGroupScreen
 import chat.bounce.ui.lock.LockedScreen
 import chat.bounce.ui.onboarding.OnboardingScreen
-import chat.bounce.ui.qr.QrScannerScreen
 import chat.bounce.ui.settings.SettingsScreen
 import chat.bounce.ui.share.ShareTargetScreen
 import chat.bounce.ui.threads.NewChatSheet
@@ -69,37 +76,28 @@ object Routes {
     const val NEW_GROUP = "newGroup"
     const val CONTACTS = "contacts"
     const val ADD_CONTACT = "addContact"
-    const val LINK_DEVICE = "linkDevice"
     const val DEVICES = "devices"
     const val SETTINGS = "settings"
     const val SHARE_TARGET = "shareTarget"
-    const val SCAN_QR = "scanQr?title={title}"
 
     // A thread's info screen is two destinations, not one: a group and a DM have
     // nothing in common beyond being reachable from the same toolbar button.
     const val GROUP_INFO = "groupInfo/{groupId}"
+    const val GROUP_INVITE = "groupInvite/{groupId}"
     const val CONTACT_PROFILE = "contactProfile/{userId}"
 
     const val ARG_THREAD_ID = "threadId"
-    const val ARG_TITLE = "title"
     const val ARG_GROUP_ID = "groupId"
     const val ARG_USER_ID = "userId"
 
     fun conversation(threadId: String): String = "conversation/${Uri.encode(threadId)}"
 
-    fun scanQr(title: String): String = "scanQr?title=${Uri.encode(title)}"
-
     fun groupInfo(groupId: String): String = "groupInfo/${Uri.encode(groupId)}"
+
+    fun groupInvite(groupId: String): String = "groupInvite/${Uri.encode(groupId)}"
 
     fun contactProfile(userId: String): String = "contactProfile/${Uri.encode(userId)}"
 }
-
-/**
- * Set on the launching destination's savedStateHandle when the scanner reads a
- * code, so a screen can distinguish "the user scanned something" from "the user
- * opened the camera and backed out".
- */
-const val RESULT_SCAN_SUBMITTED = "scan_submitted"
 
 /**
  * @param deepLinkThreadId a thread UUID from a notification tap or a
@@ -136,7 +134,69 @@ fun BounceNavHost(
     // from the setup flow, so leaving onboarding cannot depend on onDone alone.
     // Wait for initialSync to finish before leaving onboarding so LinkProgress
     // stays visible while history imports.
+    val context = LocalContext.current
     val initialSync by ChatRepository.initialSync.collectAsStateWithLifecycle()
+    val unmanageableDeviceIds by ChatRepository.unmanageableDevices.collectAsStateWithLifecycle()
+    val devices by ChatRepository.devices.collectAsStateWithLifecycle()
+    var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(Unit) {
+        ChatRepository.effects.collect { effect ->
+            if (ChatRepository.initialSync.value.isRunning) return@collect
+            when (effect) {
+                is RepositoryEffect.UserAdded -> {
+                    // AddContactScreen handles navigating straight to the DM
+                    // when it is active; if the user navigated away, tell them.
+                    if (navController.currentDestination?.route != Routes.ADD_CONTACT) {
+                        val name = effect.displayName.ifBlank {
+                            context.getString(R.string.conv_sys_someone)
+                        }
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.add_contact_added, name),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+
+                is RepositoryEffect.RemovedFromGroup -> {
+                    val myId = ChatRepository.currentUserId
+                    if (effect.actorId.isNotBlank() && effect.actorId != myId) {
+                        val actor = effect.actorName.ifBlank {
+                            context.getString(R.string.conv_sys_someone)
+                        }
+                        val group = effect.groupName.ifBlank {
+                            context.getString(R.string.group_info_title)
+                        }
+                        val bodyRes = if (effect.wasInvite) {
+                            R.string.group_invite_removed_body
+                        } else {
+                            R.string.group_removed_body
+                        }
+                        noticeDialog = context.getString(R.string.group_removed_title) to
+                            context.getString(bodyRes, actor, group)
+                    }
+                }
+
+                is RepositoryEffect.GroupDeleted -> {
+                    val myId = ChatRepository.currentUserId
+                    if (effect.actorId.isNotBlank() && effect.actorId != myId) {
+                        val actor = effect.actorName.ifBlank {
+                            context.getString(R.string.conv_sys_someone)
+                        }
+                        val group = effect.groupName.ifBlank {
+                            context.getString(R.string.group_info_title)
+                        }
+                        noticeDialog = context.getString(R.string.group_deleted_title) to
+                            context.getString(R.string.group_deleted_body, actor, group)
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+
     LaunchedEffect(profile != null, initialSync.isRunning) {
         if (profile != null && !initialSync.isRunning && navController.currentDestination?.route == Routes.ONBOARDING) {
             navController.navigate(Routes.THREADS) {
@@ -152,7 +212,9 @@ fun BounceNavHost(
         // Matches the Fyne behaviour of resetting the stack to [inbox, thread]:
         // Back out of a notification-opened chat lands on the inbox, not on
         // whatever the user happened to be looking at hours ago.
-        navController.navigate(Routes.conversation(threadId)) {
+        val isPendingInvite = ChatRepository.groups.value[threadId]?.isPendingInvite == true
+        val destination = if (isPendingInvite) Routes.groupInvite(threadId) else Routes.conversation(threadId)
+        navController.navigate(destination) {
             popUpTo(Routes.THREADS)
             launchSingleTop = true
         }
@@ -195,6 +257,7 @@ fun BounceNavHost(
         composable(Routes.THREADS) {
             ThreadListScreen(
                 onOpenThread = { navController.navigate(Routes.conversation(it)) },
+                onOpenGroupInvite = { navController.navigate(Routes.groupInvite(it)) },
                 onNewChat = { navController.navigate(Routes.NEW_CHAT) },
                 onNewGroup = { navController.navigate(Routes.NEW_GROUP) },
                 onOpenContacts = { navController.navigate(Routes.CONTACTS) },
@@ -242,6 +305,23 @@ fun BounceNavHost(
             GroupInfoScreen(
                 groupId = entry.arguments?.getString(Routes.ARG_GROUP_ID).orEmpty(),
                 onBack = { navController.popBackStack() },
+                onOpenContact = { navController.navigate(Routes.contactProfile(it)) },
+            )
+        }
+
+        composable(
+            route = Routes.GROUP_INVITE,
+            arguments = listOf(navArgument(Routes.ARG_GROUP_ID) { type = NavType.StringType }),
+        ) { entry ->
+            GroupInviteScreen(
+                groupId = entry.arguments?.getString(Routes.ARG_GROUP_ID).orEmpty(),
+                onBack = { navController.popBackStack() },
+                onJoined = { groupId ->
+                    navController.navigate(Routes.conversation(groupId)) {
+                        popUpTo(Routes.THREADS)
+                        launchSingleTop = true
+                    }
+                },
                 onOpenContact = { navController.navigate(Routes.contactProfile(it)) },
             )
         }
@@ -301,39 +381,20 @@ fun BounceNavHost(
             )
         }
 
-        composable(Routes.ADD_CONTACT) { entry ->
-            val title = stringResource(R.string.add_contact)
-            // Whether the camera actually produced a code. Opening the scanner
-            // is not the same event as scanning something, and the screen has no
-            // other way to tell the difference once it has been disposed and
-            // recreated around the camera destination.
-            val scanned by entry.savedStateHandle
-                .getStateFlow(RESULT_SCAN_SUBMITTED, false)
-                .collectAsStateWithLifecycle()
+        composable(Routes.ADD_CONTACT) {
             AddContactScreen(
                 onBack = { navController.popBackStack() },
-                onScan = {
-                    // Cleared on the way in, so a second attempt does not
-                    // inherit the previous scan's outcome.
-                    entry.savedStateHandle[RESULT_SCAN_SUBMITTED] = false
-                    navController.navigate(Routes.scanQr(title))
+                onOpenThread = { userId ->
+                    navController.navigate(Routes.conversation(userId)) {
+                        popUpTo(Routes.THREADS)
+                        launchSingleTop = true
+                    }
                 },
-                scanSubmitted = scanned,
             )
         }
 
-        composable(Routes.DEVICES) { entry ->
-            val scanned by entry.savedStateHandle
-                .getStateFlow(RESULT_SCAN_SUBMITTED, false)
-                .collectAsStateWithLifecycle()
-            DevicesScreen(
-                onBack = { navController.popBackStack() },
-                onLinkDevice = {
-                    entry.savedStateHandle[RESULT_SCAN_SUBMITTED] = false
-                    navController.navigate(Routes.LINK_DEVICE)
-                },
-                scanSubmitted = scanned,
-            )
+        composable(Routes.DEVICES) {
+            DevicesScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.SHARE_TARGET) {
@@ -355,73 +416,54 @@ fun BounceNavHost(
         composable(Routes.SETTINGS) {
             SettingsScreen(onBack = { navController.popBackStack() })
         }
-
-        // The two scanners differ only in which engine call consumes the code.
-        // Neither AddContactScreen nor DevicesScreen takes a result: both watch
-        // the repository for the outcome instead, because the handshake succeeds
-        // or fails long after the camera closes.
-        composable(
-            route = Routes.SCAN_QR,
-            arguments = listOf(
-                navArgument(Routes.ARG_TITLE) {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-            ),
-        ) { entry ->
-            val fallback = stringResource(R.string.scan_qr_title)
-            QrScannerScreen(
-                title = entry.arguments?.getString(Routes.ARG_TITLE)?.ifBlank { fallback } ?: fallback,
-                onResult = { code ->
-                    navController.previousBackStackEntry
-                        ?.savedStateHandle?.set(RESULT_SCAN_SUBMITTED, true)
-                    navController.popBackStack()
-                    submitScannedCode("add user") { it.requestToAddUser(code) }
-                },
-                onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(Routes.LINK_DEVICE) {
-            QrScannerScreen(
-                title = stringResource(R.string.link_device),
-                onResult = { code ->
-                    navController.previousBackStackEntry
-                        ?.savedStateHandle?.set(RESULT_SCAN_SUBMITTED, true)
-                    navController.popBackStack()
-                    submitScannedCode("manage encrypted device") {
-                        it.requestToManageEncryptedDevice(code)
-                    }
-                },
-                onBack = { navController.popBackStack() },
-            )
-        }
     }
-}
 
-/**
- * Hands a scanned pairing code to the engine.
- *
- * Deliberately on the application scope rather than a composition one: the
- * scanner is popped the instant the code is read, and a request cancelled with
- * it would leave the peer waiting on a handshake that never arrives.
- */
-private fun submitScannedCode(what: String, block: suspend (EngineClient) -> Unit) {
-    val client = EngineHolder.client
-    if (client == null) {
-        Log.w(TAG, "engine not started, dropping scanned code for $what")
-        return
+    noticeDialog?.let { (title, body) ->
+        AlertDialog(
+            onDismissRequest = { noticeDialog = null },
+            title = { Text(title) },
+            text = { Text(body) },
+            confirmButton = {
+                TextButton(onClick = { noticeDialog = null }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
+        )
     }
-    BounceApplication.scope.launch {
-        // Both of these dial the peer, and dialing before Tor has finished
-        // bootstrapping blocks inside the engine call until it has - see
-        // awaitNetworkOnline. Holding the request costs the user nothing here
-        // because the scanner has already been popped.
-        if (!awaitNetworkOnline()) {
-            Log.w(TAG, "network never came online, dropping scanned code for $what")
-            return@launch
-        }
-        runCatching { block(client) }.onFailure { Log.w(TAG, "$what request failed", it) }
+
+    val unmanageableId = unmanageableDeviceIds.firstOrNull()
+    if (unmanageableId != null) {
+        val device = devices.firstOrNull { it.id == unmanageableId }
+        val label = device?.name?.takeIf(String::isNotBlank)
+            ?: device?.address?.takeIf(String::isNotBlank)
+            ?: unmanageableId
+        AlertDialog(
+            onDismissRequest = { ChatRepository.setDeviceUnmanageable(unmanageableId, false) },
+            title = { Text(stringResource(R.string.devices_unmanageable_title)) },
+            text = { Text(stringResource(R.string.devices_unmanageable_body, label)) },
+            confirmButton = {
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    onClick = {
+                        ChatRepository.setDeviceUnmanageable(unmanageableId, false)
+                        BounceApplication.scope.launch {
+                            runCatching { EngineHolder.client?.revokeDevice(unmanageableId) }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.devices_unmanageable_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { ChatRepository.setDeviceUnmanageable(unmanageableId, false) },
+                ) {
+                    Text(stringResource(R.string.devices_unmanageable_keep))
+                }
+            },
+        )
     }
 }
 

@@ -16,15 +16,21 @@ data class EngineSignal(val eventType: String, val payload: String) {
      * Decoded payload of a PostNotification event.
      *
      * [id] is the *message* UUID (or, for group add/invite, the group UUID),
-     * [openThread] is the conversation UUID. [icon] is a 128x128 PNG of the
-     * conversation avatar, possibly empty.
+     * [kind] is one of "DirectMessage", "GroupMessage", "GroupAdded", or
+     * "GroupInvited", and [openThread] is the conversation UUID. [icon] is a
+     * 128x128 PNG of the conversation avatar, possibly empty.
      */
     data class NotificationPost(
         val id: String,
-        val title: String,
-        val content: String,
+        val kind: String,
         val openThread: String,
         val icon: ByteArray?,
+        val authorId: String,
+        val authorName: String,
+        val groupName: String,
+        val text: String,
+        val imageCount: Int,
+        val fileCount: Int,
     ) {
         // ByteArray breaks data-class equality; these are never compared, but
         // overriding keeps the compiler warning honest.
