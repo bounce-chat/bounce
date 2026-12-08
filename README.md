@@ -27,7 +27,7 @@ Bounce is under active development, and some breaking changes are still expected
 |Linux|✅|GTK4|Fully supported|
 |macOS|✅|Fyne|Fully supported|
 |Windows|✅|Fyne|Fully supported|
-|Android|✅|Jetpack Compose|Fully supported|
+|Android|✅|Jetpack&nbsp;Compose|Fully supported|
 |FreeBSD|✅|GTK4|Fully supported|
 |OpenBSD|✅|GTK4|Fully supported|
 |iOS|⚠️||Not currently supported, but support is planned.  iOS does not allow apps to continuously run in the background, but allows scheduled tasks that should be sufficient for periodic syncing.|
@@ -46,7 +46,7 @@ Bounce uses submodules, and should be cloned with:
 
 `git clone --recurse-submodules https://github.com/bounce-chat/bounce`
 
-Then, `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform.  This will require the rust compiler.  If you plan to cross-compile windows, also run `make lib GOOS=windows`, and if you plan to build android also run `make android` in `network/tor/go-arti`.
+Then, `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform (`gmake` on BSD systems).  This will require the rust compiler.  If you plan to cross-compile windows, also run `make lib GOOS=windows`, and if you plan to build android also run `make android` in `network/tor/go-arti`.
 
 #### Desktop
 
