@@ -1,0 +1,773 @@
+//go:build (linux && !android) || freebsd || openbsd
+
+#include "c_ui.h"
+#include "_cgo_export.h"
+#include <math.h>
+#include <string.h>
+
+void bounce_a11y_set_label(GtkWidget *w, const char *label) {
+    if (!w || !label) return;
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w),
+                                   GTK_ACCESSIBLE_PROPERTY_LABEL, label,
+                                   -1);
+}
+
+void bounce_a11y_set_description(GtkWidget *w, const char *desc) {
+    if (!w || !desc) return;
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w),
+                                   GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, desc,
+                                   -1);
+}
+
+void bounce_a11y_link_label_desc(GtkWidget *target, GtkWidget *label_w, GtkWidget *desc_w) {
+    if (!target) return;
+    if (label_w) {
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(target),
+                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY, label_w, NULL,
+                                       -1);
+    }
+    if (desc_w) {
+        gtk_accessible_update_relation(GTK_ACCESSIBLE(target),
+                                       GTK_ACCESSIBLE_RELATION_DESCRIBED_BY, desc_w, NULL,
+                                       -1);
+    }
+}
+
+void bounce_a11y_announce(GtkWidget *w, const char *text, gboolean high_priority) {
+    if (!w || !text || !text[0]) return;
+    GtkAccessibleAnnouncementPriority prio = high_priority
+        ? GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_HIGH
+        : GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM;
+    gtk_accessible_announce(GTK_ACCESSIBLE(w), text, prio);
+}
+
+GdkTexture *bounce_texture_from_bytes(const uint8_t *data, int len) {
+    if (!data || len <= 0) return NULL;
+    // Enforce SA2-02 image dimension bounds before handing bytes to native loaders.
+    if (goBounceCheckImageBounds((void *)data, len) < 0) {
+        return NULL;
+    }
+    g_autoptr(GBytes) bytes = g_bytes_new(data, (gsize)len);
+    g_autoptr(GError) err = NULL;
+    GdkTexture *tex = gdk_texture_new_from_bytes(bytes, &err);
+    if (tex) return tex;
+
+    // Fallback to Go's bounded decoder (handles WebP/GIF/JPEG/PNG even without OS pixbuf/glycin loaders).
+    int w = 0, h = 0;
+    void *rgba = goBounceDecodeImageRGBA((void *)data, len, &w, &h);
+    if (!rgba || w <= 0 || h <= 0) {
+        free(rgba);
+        return NULL;
+    }
+    gsize size = (gsize)w * (gsize)h * 4;
+    g_autoptr(GBytes) pix = g_bytes_new_with_free_func(rgba, size, free, rgba);
+    return gdk_memory_texture_new(w, h, GDK_MEMORY_R8G8B8A8_PREMULTIPLIED, pix, (gsize)w * 4);
+}
+
+GdkTexture *bounce_texture_from_rgba(const uint8_t *rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) return NULL;
+    gsize size = (gsize)width * (gsize)height * 4;
+    g_autoptr(GBytes) bytes = g_bytes_new(rgba, size);
+    return gdk_memory_texture_new(width, height, GDK_MEMORY_R8G8B8A8, bytes, (gsize)width * 4);
+}
+
+GtkWidget *bounce_logo_widget(int width, int height) {
+    int len = 0;
+    void *raw = goBounceAssetLogo(g_bounce.dark_theme ? 1 : 0, &len);
+    GtkWidget *pic = gtk_picture_new();
+    gtk_widget_set_size_request(pic, width, height);
+    gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_CONTAIN);
+    if (raw && len > 0) {
+        g_autoptr(GdkTexture) tex = bounce_texture_from_bytes((const uint8_t *)raw, len);
+        if (tex) {
+            gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+        }
+        free(raw);
+    }
+    g_autofree char *app_name = bounce_tr("app_name");
+    bounce_a11y_set_label(pic, app_name);
+    return pic;
+}
+
+static const cairo_user_data_key_t g_avatar_buf_key;
+
+typedef struct {
+    int size;
+    char *initial;
+    uint8_t r, g, b;
+    cairo_surface_t *surface;
+    gboolean online_dot;
+    gboolean note_to_self;
+} BounceAvatarData;
+
+static void avatar_data_free(gpointer p) {
+    BounceAvatarData *d = (BounceAvatarData *)p;
+    if (!d) return;
+    g_free(d->initial);
+    if (d->surface) {
+        cairo_surface_destroy(d->surface);
+        d->surface = NULL;
+    }
+    g_free(d);
+}
+
+static void avatar_draw_func(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer user_data) {
+    (void)area;
+    BounceAvatarData *d = (BounceAvatarData *)user_data;
+    double cx = width / 2.0;
+    double cy = height / 2.0;
+    double radius = (width < height ? width : height) / 2.0 - 1.0;
+
+    cairo_save(cr);
+    cairo_arc(cr, cx, cy, radius, 0, 2.0 * G_PI);
+    cairo_clip(cr);
+
+    if (d->note_to_self) {
+        // Dedicated Note-to-Self circular badge
+        cairo_set_source_rgb(cr, 0.21, 0.52, 0.89);
+        cairo_paint(cr);
+        cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+        cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, radius * 0.95);
+        const char *glyph = "\xE2\x9C\x8E"; // pencil mark
+        cairo_text_extents_t ext;
+        cairo_text_extents(cr, glyph, &ext);
+        cairo_move_to(cr, cx - ext.width / 2.0 - ext.x_bearing, cy - ext.height / 2.0 - ext.y_bearing);
+        cairo_show_text(cr, glyph);
+    } else if (d->surface) {
+        int tw = cairo_image_surface_get_width(d->surface);
+        int th = cairo_image_surface_get_height(d->surface);
+        if (tw > 0 && th > 0) {
+            double scale = (width / (double)tw > height / (double)th)
+                ? (width / (double)tw)
+                : (height / (double)th);
+            double dx = (width - tw * scale) / 2.0;
+            double dy = (height - th * scale) / 2.0;
+            cairo_translate(cr, dx, dy);
+            cairo_scale(cr, scale, scale);
+            cairo_set_source_surface(cr, d->surface, 0, 0);
+            cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+            cairo_paint(cr);
+        }
+    } else {
+        cairo_set_source_rgb(cr, d->r / 255.0, d->g / 255.0, d->b / 255.0);
+        cairo_paint(cr);
+        if (d->initial && d->initial[0]) {
+            cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+            cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+            cairo_set_font_size(cr, radius * 0.95);
+            cairo_text_extents_t ext;
+            cairo_text_extents(cr, d->initial, &ext);
+            cairo_move_to(cr, cx - ext.width / 2.0 - ext.x_bearing, cy - ext.height / 2.0 - ext.y_bearing);
+            cairo_show_text(cr, d->initial);
+        }
+    }
+    cairo_restore(cr);
+
+    if (d->online_dot && !d->note_to_self) {
+        double dr = radius * 0.28;
+        if (dr < 4.5) dr = 4.5;
+        double dot_x = width - dr - 1.5;
+        double dot_y = height - dr - 1.5;
+        // White ring
+        cairo_arc(cr, dot_x, dot_y, dr + 1.5, 0, 2.0 * G_PI);
+        cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+        cairo_fill(cr);
+        // Green presence dot
+        cairo_arc(cr, dot_x, dot_y, dr, 0, 2.0 * G_PI);
+        cairo_set_source_rgb(cr, 0.18, 0.76, 0.49);
+        cairo_fill(cr);
+    }
+}
+
+GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g, uint8_t b,
+                             const uint8_t *img_bytes, int img_len,
+                             gboolean online_dot, gboolean note_to_self, const char *a11y_label) {
+    GtkWidget *da = gtk_drawing_area_new();
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(da), size);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(da), size);
+    gtk_widget_set_valign(da, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(da, GTK_ALIGN_CENTER);
+
+    BounceAvatarData *d = g_new0(BounceAvatarData, 1);
+    d->size = size;
+    d->initial = g_strdup(initial ? initial : "?");
+    d->r = r;
+    d->g = g;
+    d->b = b;
+    d->online_dot = online_dot;
+    d->note_to_self = note_to_self;
+    if (!note_to_self && img_bytes && img_len > 0) {
+        g_autoptr(GdkTexture) tex = bounce_texture_from_bytes(img_bytes, img_len);
+        if (tex) {
+            int tw = gdk_texture_get_width(tex);
+            int th = gdk_texture_get_height(tex);
+            int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, tw);
+            if (tw > 0 && th > 0 && stride > 0 && (gsize)th <= G_MAXSIZE / (gsize)stride) {
+                guchar *buf = g_malloc((gsize)stride * (gsize)th);
+                gdk_texture_download(tex, buf, (gsize)stride);
+                cairo_surface_t *surf = cairo_image_surface_create_for_data(
+                    buf, CAIRO_FORMAT_ARGB32, tw, th, stride);
+                if (cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS &&
+                    cairo_surface_set_user_data(surf, &g_avatar_buf_key, buf, g_free) == CAIRO_STATUS_SUCCESS) {
+                    d->surface = surf;
+                } else {
+                    cairo_surface_destroy(surf);
+                    g_free(buf);
+                }
+            }
+        }
+    }
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(da), avatar_draw_func, d, avatar_data_free);
+    g_object_set_data(G_OBJECT(da), "bounce-avatar-data", d);
+    if (a11y_label && a11y_label[0]) {
+        bounce_a11y_set_label(da, a11y_label);
+    }
+    return da;
+}
+
+// Test helper: replays avatar_draw_func through a Cairo recording surface (matching GTK4's
+// GskCairoNode deferred replay) and reads back the center pixel's RGB/A values.
+int bounce_avatar_smoke_sample_center(GtkWidget *avatar, uint8_t *out_r, uint8_t *out_g, uint8_t *out_b, uint8_t *out_a) {
+    BounceAvatarData *d = g_object_get_data(G_OBJECT(avatar), "bounce-avatar-data");
+    if (!d || !d->surface) return 1;
+    int sz = d->size > 0 ? d->size : 32;
+    cairo_rectangle_t ext = { 0, 0, (double)sz, (double)sz };
+    cairo_surface_t *rec = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &ext);
+    cairo_t *rcr = cairo_create(rec);
+    avatar_draw_func(GTK_DRAWING_AREA(avatar), rcr, sz, sz, d);
+    cairo_destroy(rcr);
+
+    // Replay the recording surface onto an image surface (just like GSK does after draw_func returns)
+    cairo_surface_t *img = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, sz, sz);
+    cairo_t *icr = cairo_create(img);
+    cairo_set_source_surface(icr, rec, 0, 0);
+    cairo_paint(icr);
+    cairo_destroy(icr);
+    cairo_surface_flush(img);
+
+    const unsigned char *data = cairo_image_surface_get_data(img);
+    int stride = cairo_image_surface_get_stride(img);
+    uint32_t px = 0;
+    memcpy(&px, data + (sz / 2) * stride + (sz / 2) * 4, sizeof(px));
+    if (out_a) *out_a = (uint8_t)((px >> 24) & 0xFF);
+    if (out_r) *out_r = (uint8_t)((px >> 16) & 0xFF);
+    if (out_g) *out_g = (uint8_t)((px >> 8) & 0xFF);
+    if (out_b) *out_b = (uint8_t)(px & 0xFF);
+
+    cairo_surface_destroy(img);
+    cairo_surface_destroy(rec);
+    return 0;
+}
+
+GtkWidget *bounce_clamped_scroll(GtkWidget *child, int max_width) {
+    GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(scroll, TRUE);
+    gtk_widget_set_hexpand(scroll, TRUE);
+
+    GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_halign(outer, GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(outer, TRUE);
+
+    gtk_widget_set_size_request(child, max_width > 0 ? (max_width < 520 ? max_width : 520) : 480, -1);
+    gtk_widget_set_hexpand(child, TRUE);
+    gtk_widget_set_margin_start(child, 20);
+    gtk_widget_set_margin_end(child, 20);
+    gtk_widget_set_margin_top(child, 16);
+    gtk_widget_set_margin_bottom(child, 24);
+
+    gtk_box_append(GTK_BOX(outer), child);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), outer);
+    return scroll;
+}
+
+GtkWidget *bounce_section_new(const char *heading) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(box, "bounce-section");
+    if (heading && heading[0]) {
+        GtkWidget *lbl = gtk_label_new(heading);
+        gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+        gtk_widget_add_css_class(lbl, "heading");
+        gtk_widget_add_css_class(lbl, "bounce-section-heading");
+        gtk_box_append(GTK_BOX(box), lbl);
+    }
+    return box;
+}
+
+GtkWidget *bounce_listbox_new(void) {
+    GtkWidget *lb = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(lb, "boxed-list");
+    return lb;
+}
+
+GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWidget *trailing,
+                                 gboolean activatable) {
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), activatable);
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(row), FALSE);
+    gtk_widget_add_css_class(row, "bounce-row");
+
+    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_widget_set_margin_start(hbox, 12);
+    gtk_widget_set_margin_end(hbox, 12);
+    gtk_widget_set_margin_top(hbox, 10);
+    gtk_widget_set_margin_bottom(hbox, 10);
+
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_hexpand(vbox, TRUE);
+    gtk_widget_set_valign(vbox, GTK_ALIGN_CENTER);
+
+    GtkWidget *title_lbl = gtk_label_new(title ? title : "");
+    gtk_label_set_xalign(GTK_LABEL(title_lbl), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(title_lbl), TRUE);
+    gtk_widget_add_css_class(title_lbl, "bounce-row-title");
+    gtk_box_append(GTK_BOX(vbox), title_lbl);
+
+    GtkWidget *sub_lbl = NULL;
+    if (subtitle && subtitle[0]) {
+        sub_lbl = gtk_label_new(subtitle);
+        gtk_label_set_xalign(GTK_LABEL(sub_lbl), 0.0f);
+        gtk_label_set_wrap(GTK_LABEL(sub_lbl), TRUE);
+        gtk_widget_add_css_class(sub_lbl, "dim-label");
+        gtk_widget_add_css_class(sub_lbl, "caption");
+        gtk_box_append(GTK_BOX(vbox), sub_lbl);
+    }
+
+    gtk_box_append(GTK_BOX(hbox), vbox);
+    if (trailing) {
+        gtk_widget_set_valign(trailing, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(hbox), trailing);
+        bounce_a11y_link_label_desc(trailing, title_lbl, sub_lbl);
+    }
+    bounce_a11y_link_label_desc(row, title_lbl, sub_lbl);
+
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), hbox);
+    return row;
+}
+
+GtkWidget *bounce_switch_row_new(const char *title, const char *subtitle, gboolean active,
+                                 GtkWidget **out_switch) {
+    GtkWidget *sw = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(sw), active);
+    if (out_switch) *out_switch = sw;
+    return bounce_action_row_new(title, subtitle, sw, FALSE);
+}
+
+GtkWidget *bounce_combo_row_new(const char *title, const char *subtitle,
+                                const char **items, int count, int selected,
+                                GtkWidget **out_dropdown) {
+    GtkStringList *model = gtk_string_list_new(NULL);
+    for (int i = 0; i < count; i++) {
+        gtk_string_list_append(model, items[i] ? items[i] : "");
+    }
+    GtkWidget *dd = gtk_drop_down_new(G_LIST_MODEL(model), NULL);
+    if (selected >= 0 && selected < count) {
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(dd), (guint)selected);
+    }
+    if (out_dropdown) *out_dropdown = dd;
+    return bounce_action_row_new(title, subtitle, dd, FALSE);
+}
+
+GtkWidget *bounce_banner_new(BounceBannerSeverity sev, const char *text,
+                             const char *action_label, GCallback action_cb, gpointer action_data,
+                             gboolean dismissible, GCallback dismiss_cb, gpointer dismiss_data) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_add_css_class(box, "bounce-banner");
+    if (sev == BOUNCE_BANNER_ERROR) {
+        gtk_widget_add_css_class(box, "bounce-banner-error");
+    } else if (sev == BOUNCE_BANNER_WARNING) {
+        gtk_widget_add_css_class(box, "bounce-banner-warning");
+    } else {
+        gtk_widget_add_css_class(box, "bounce-banner-info");
+    }
+    gtk_widget_set_margin_start(box, 0);
+    gtk_widget_set_margin_end(box, 0);
+
+    GtkWidget *lbl = gtk_label_new(text ? text : "");
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(lbl), TRUE);
+    gtk_widget_set_hexpand(lbl, TRUE);
+    gtk_box_append(GTK_BOX(box), lbl);
+    g_object_set_data(G_OBJECT(box), "banner-label", lbl);
+
+    if (action_label && action_label[0] && action_cb) {
+        GtkWidget *btn = gtk_button_new_with_label(action_label);
+        g_signal_connect(btn, "clicked", action_cb, action_data);
+        gtk_box_append(GTK_BOX(box), btn);
+    }
+    if (dismissible && dismiss_cb) {
+        GtkWidget *close_btn = gtk_button_new_from_icon_name("window-close-symbolic");
+        gtk_widget_add_css_class(close_btn, "flat");
+        g_autofree char *dl = bounce_tr("action_dismiss");
+        bounce_a11y_set_label(close_btn, dl);
+        gtk_widget_set_tooltip_text(close_btn, dl);
+        g_signal_connect(close_btn, "clicked", dismiss_cb, dismiss_data);
+        gtk_box_append(GTK_BOX(box), close_btn);
+    }
+    return box;
+}
+
+GtkWidget *bounce_subview_header(const char *title, const char *back_label,
+                                 GCallback back_cb, gpointer back_data,
+                                 GtkWidget *trailing) {
+    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_add_css_class(bar, "bounce-subview-header");
+
+    GtkWidget *back_btn = gtk_button_new_from_icon_name("go-previous-symbolic");
+    gtk_widget_add_css_class(back_btn, "flat");
+    if (back_label && back_label[0]) {
+        bounce_a11y_set_label(back_btn, back_label);
+        gtk_widget_set_tooltip_text(back_btn, back_label);
+    }
+    if (back_cb) {
+        g_signal_connect(back_btn, "clicked", back_cb, back_data);
+    }
+    gtk_box_append(GTK_BOX(bar), back_btn);
+
+    GtkWidget *lbl = gtk_label_new(title ? title : "");
+    gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+    gtk_widget_set_hexpand(lbl, TRUE);
+    gtk_widget_add_css_class(lbl, "title-4");
+    gtk_box_append(GTK_BOX(bar), lbl);
+
+    if (trailing) {
+        gtk_box_append(GTK_BOX(bar), trailing);
+    }
+    return bar;
+}
+
+static gboolean block_close_request(GtkWindow *win, gpointer data) {
+    (void)win;
+    (void)data;
+    return TRUE;
+}
+
+static gboolean modal_esc_pressed(GtkEventControllerKey *ctrl, guint keyval,
+                                  guint keycode, GdkModifierType state, gpointer user_data) {
+    (void)ctrl;
+    (void)keycode;
+    (void)state;
+    if (keyval == GDK_KEY_Escape) {
+        gtk_window_destroy(GTK_WINDOW(user_data));
+        return TRUE;
+    }
+    return FALSE;
+}
+
+GtkWidget *bounce_modal_window_new(const char *title, int width, int height, gboolean non_dismissible) {
+    GtkWidget *win = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(win), title ? title : "");
+    if (g_bounce.window) {
+        gtk_window_set_transient_for(GTK_WINDOW(win), GTK_WINDOW(g_bounce.window));
+    }
+    gtk_window_set_modal(GTK_WINDOW(win), TRUE);
+    gtk_window_set_default_size(GTK_WINDOW(win), width, height);
+    if (non_dismissible) {
+        gtk_window_set_deletable(GTK_WINDOW(win), FALSE);
+        g_signal_connect(win, "close-request", G_CALLBACK(block_close_request), NULL);
+    } else {
+        GtkEventController *key = gtk_event_controller_key_new();
+        g_signal_connect(key, "key-pressed", G_CALLBACK(modal_esc_pressed), win);
+        gtk_widget_add_controller(win, key);
+    }
+    return win;
+}
+
+typedef struct {
+    void (*on_confirm)(gpointer);
+    gpointer user_data;
+} BounceConfirmCtx;
+
+static void confirm_dialog_response(GObject *source, GAsyncResult *res, gpointer user_data) {
+    BounceConfirmCtx *ctx = (BounceConfirmCtx *)user_data;
+    g_autoptr(GError) err = NULL;
+    int choice = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), res, &err);
+    if (!err && choice == 1 && ctx->on_confirm) {
+        ctx->on_confirm(ctx->user_data);
+    }
+    g_free(ctx);
+}
+
+void bounce_show_confirm_dialog(const char *title, const char *body,
+                                const char *confirm_label, const char *cancel_label,
+                                gboolean destructive,
+                                void (*on_confirm)(gpointer), gpointer user_data) {
+    (void)destructive;
+    GtkAlertDialog *dlg = gtk_alert_dialog_new("%s", title ? title : "");
+    if (body && body[0]) {
+        gtk_alert_dialog_set_detail(dlg, body);
+    }
+    const char *buttons[] = {
+        cancel_label ? cancel_label : "Cancel",
+        confirm_label ? confirm_label : "Confirm",
+        NULL,
+    };
+    gtk_alert_dialog_set_buttons(dlg, buttons);
+    gtk_alert_dialog_set_cancel_button(dlg, 0);
+    gtk_alert_dialog_set_default_button(dlg, 1);
+    gtk_alert_dialog_set_modal(dlg, TRUE);
+
+    BounceConfirmCtx *ctx = g_new0(BounceConfirmCtx, 1);
+    ctx->on_confirm = on_confirm;
+    ctx->user_data = user_data;
+    gtk_alert_dialog_choose(dlg, GTK_WINDOW(g_bounce.window), NULL, confirm_dialog_response, ctx);
+    g_object_unref(dlg);
+}
+
+void bounce_show_info_dialog(const char *title, const char *body, const char *ok_label) {
+    GtkAlertDialog *dlg = gtk_alert_dialog_new("%s", title ? title : "");
+    if (body && body[0]) {
+        gtk_alert_dialog_set_detail(dlg, body);
+    }
+    const char *buttons[] = { ok_label ? ok_label : "OK", NULL };
+    gtk_alert_dialog_set_buttons(dlg, buttons);
+    gtk_alert_dialog_set_cancel_button(dlg, 0);
+    gtk_alert_dialog_set_default_button(dlg, 0);
+    gtk_alert_dialog_set_modal(dlg, TRUE);
+    gtk_alert_dialog_choose(dlg, GTK_WINDOW(g_bounce.window), NULL, NULL, NULL);
+    g_object_unref(dlg);
+}
+
+typedef struct {
+    char *tag;
+    char *arg1;
+    char *arg2;
+} GoConfirmCtx;
+
+static void on_go_confirm_cb(gpointer data) {
+    GoConfirmCtx *c = (GoConfirmCtx *)data;
+    if (c) {
+        goBounceConfirmedAction(c->tag, c->arg1, c->arg2);
+        g_free(c->tag);
+        g_free(c->arg1);
+        g_free(c->arg2);
+        g_free(c);
+    }
+}
+
+static void go_confirm_response(GObject *source, GAsyncResult *res, gpointer user_data) {
+    GoConfirmCtx *c = (GoConfirmCtx *)user_data;
+    g_autoptr(GError) err = NULL;
+    int choice = gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), res, &err);
+    if (!err && choice == 1) {
+        on_go_confirm_cb(c);
+        return;
+    }
+    if (c) {
+        g_free(c->tag);
+        g_free(c->arg1);
+        g_free(c->arg2);
+        g_free(c);
+    }
+}
+
+void bounce_show_go_confirm(const char *title, const char *body,
+                            const char *confirm_label, const char *cancel_label,
+                            gboolean destructive, const char *tag, const char *arg1, const char *arg2) {
+    (void)destructive;
+    GtkAlertDialog *dlg = gtk_alert_dialog_new("%s", title ? title : "");
+    if (body && body[0]) gtk_alert_dialog_set_detail(dlg, body);
+    const char *buttons[] = {
+        cancel_label ? cancel_label : "Cancel",
+        confirm_label ? confirm_label : "Confirm",
+        NULL,
+    };
+    gtk_alert_dialog_set_buttons(dlg, buttons);
+    gtk_alert_dialog_set_cancel_button(dlg, 0);
+    gtk_alert_dialog_set_default_button(dlg, 1);
+    gtk_alert_dialog_set_modal(dlg, TRUE);
+
+    GoConfirmCtx *c = g_new0(GoConfirmCtx, 1);
+    c->tag = g_strdup(tag ? tag : "");
+    c->arg1 = g_strdup(arg1 ? arg1 : "");
+    c->arg2 = g_strdup(arg2 ? arg2 : "");
+    gtk_alert_dialog_choose(dlg, GTK_WINDOW(g_bounce.window), NULL, go_confirm_response, c);
+    g_object_unref(dlg);
+}
+
+typedef struct {
+    BounceThreadKind kind;
+    char *thread_id;
+    GtkWidget *win;
+} MutePickerCtx;
+
+static void mute_picker_free(gpointer p) {
+    MutePickerCtx *c = (MutePickerCtx *)p;
+    if (!c) return;
+    g_free(c->thread_id);
+    g_free(c);
+}
+
+static void on_mute_option_clicked(GtkButton *b, gpointer data) {
+    int idx = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "mute-idx"));
+    MutePickerCtx *c = (MutePickerCtx *)data;
+    BounceThreadKind k = c->kind;
+    char *tid = g_strdup(c->thread_id);
+    gtk_window_destroy(GTK_WINDOW(c->win));
+    goBounceApplyMutePreset((int)k, tid, idx);
+    g_free(tid);
+}
+
+void bounce_show_mute_picker(BounceThreadKind kind, const char *thread_id) {
+    g_autofree char *title = bounce_tr("mute_title");
+    GtkWidget *win = bounce_modal_window_new(title, 340, 280, FALSE);
+    MutePickerCtx *ctx = g_new0(MutePickerCtx, 1);
+    ctx->kind = kind;
+    ctx->thread_id = g_strdup(thread_id);
+    ctx->win = win;
+    g_object_set_data_full(G_OBJECT(win), "mute-ctx", ctx, mute_picker_free);
+
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
+    gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
+
+    const char *keys[5] = {
+        "mute_5_minutes", "mute_1_hour", "mute_1_day", "mute_1_week", "mute_forever"
+    };
+    for (int i = 0; i < 5; i++) {
+        g_autofree char *lbl = bounce_tr(keys[i]);
+        GtkWidget *b = gtk_button_new_with_label(lbl);
+        g_object_set_data(G_OBJECT(b), "mute-idx", GINT_TO_POINTER(i));
+        g_signal_connect(b, "clicked", G_CALLBACK(on_mute_option_clicked), ctx);
+        gtk_box_append(GTK_BOX(vbox), b);
+    }
+
+    gtk_window_set_child(GTK_WINDOW(win), vbox);
+    gtk_window_present(GTK_WINDOW(win));
+}
+
+typedef struct {
+    char *user_id;
+    GtkWidget *win;
+} RetPickerCtx;
+
+static void ret_picker_free(gpointer p) {
+    RetPickerCtx *c = (RetPickerCtx *)p;
+    if (!c) return;
+    g_free(c->user_id);
+    g_free(c);
+}
+
+static void on_ret_option_clicked(GtkButton *b, gpointer data) {
+    int idx = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "ret-idx"));
+    RetPickerCtx *c = (RetPickerCtx *)data;
+    char *uid = g_strdup(c->user_id);
+    gtk_window_destroy(GTK_WINDOW(c->win));
+    goBounceSetDMRetention(uid, idx);
+    g_free(uid);
+}
+
+void bounce_show_retention_picker(const char *user_id, int current_idx) {
+    g_autofree char *title = bounce_tr("conv_disappearing_messages");
+    GtkWidget *win = bounce_modal_window_new(title, 340, 280, FALSE);
+    RetPickerCtx *ctx = g_new0(RetPickerCtx, 1);
+    ctx->user_id = g_strdup(user_id);
+    ctx->win = win;
+    g_object_set_data_full(G_OBJECT(win), "ret-ctx", ctx, ret_picker_free);
+
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
+    gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
+
+    const char *keys[5] = {
+        "retention_off", "retention_1_hour", "retention_1_day", "retention_1_week", "retention_4_weeks"
+    };
+    for (int i = 0; i < 5; i++) {
+        g_autofree char *lbl = bounce_tr(keys[i]);
+        GtkWidget *b = gtk_button_new_with_label(lbl);
+        if (i == current_idx) gtk_widget_add_css_class(b, "suggested-action");
+        g_object_set_data(G_OBJECT(b), "ret-idx", GINT_TO_POINTER(i));
+        g_signal_connect(b, "clicked", G_CALLBACK(on_ret_option_clicked), ctx);
+        gtk_box_append(GTK_BOX(vbox), b);
+    }
+
+    gtk_window_set_child(GTK_WINDOW(win), vbox);
+    gtk_window_present(GTK_WINDOW(win));
+}
+
+typedef struct {
+    char *group_id;
+    GtkWidget *chk;
+    GtkWidget *win;
+} HistWarnCtx;
+
+static void hist_warn_free(gpointer p) {
+    HistWarnCtx *c = (HistWarnCtx *)p;
+    if (!c) return;
+    g_free(c->group_id);
+    g_free(c);
+}
+
+static void on_hist_warn_cancel(GtkButton *b, gpointer data) {
+    (void)b;
+    gtk_window_destroy(GTK_WINDOW(data));
+}
+
+static void on_hist_warn_continue(GtkButton *b, gpointer data) {
+    (void)b;
+    HistWarnCtx *c = (HistWarnCtx *)data;
+    gboolean dont_show = gtk_check_button_get_active(GTK_CHECK_BUTTON(c->chk));
+    char *gid = g_strdup(c->group_id);
+    gtk_window_destroy(GTK_WINDOW(c->win));
+    goBounceGroupHistoryWarningAccepted(gid, dont_show ? 1 : 0);
+    g_free(gid);
+}
+
+void bounce_show_history_warning_dialog(const char *group_id) {
+    g_autofree char *title = bounce_tr("group_info_history_warning_title");
+    g_autofree char *body = bounce_tr("group_info_history_warning_body");
+    g_autofree char *dsa = bounce_tr("action_dont_show_again");
+    g_autofree char *cont = bounce_tr("action_continue");
+    g_autofree char *can = bounce_tr("action_cancel");
+
+    GtkWidget *win = bounce_modal_window_new(title, 420, 240, FALSE);
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    gtk_widget_set_margin_start(vbox, 18); gtk_widget_set_margin_end(vbox, 18);
+    gtk_widget_set_margin_top(vbox, 18); gtk_widget_set_margin_bottom(vbox, 18);
+
+    GtkWidget *bl = gtk_label_new(body);
+    gtk_label_set_wrap(GTK_LABEL(bl), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(bl), 0.0f);
+    gtk_box_append(GTK_BOX(vbox), bl);
+
+    GtkWidget *chk = gtk_check_button_new_with_label(dsa);
+    gtk_box_append(GTK_BOX(vbox), chk);
+
+    HistWarnCtx *ctx = g_new0(HistWarnCtx, 1);
+    ctx->group_id = g_strdup(group_id);
+    ctx->chk = chk;
+    ctx->win = win;
+    g_object_set_data_full(G_OBJECT(win), "hw-ctx", ctx, hist_warn_free);
+
+    GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_halign(btns, GTK_ALIGN_END);
+    GtkWidget *cbtn = gtk_button_new_with_label(can);
+    g_signal_connect(cbtn, "clicked", G_CALLBACK(on_hist_warn_cancel), win);
+    GtkWidget *gbtn = gtk_button_new_with_label(cont);
+    gtk_widget_add_css_class(gbtn, "suggested-action");
+    g_signal_connect(gbtn, "clicked", G_CALLBACK(on_hist_warn_continue), ctx);
+    gtk_box_append(GTK_BOX(btns), cbtn);
+    gtk_box_append(GTK_BOX(btns), gbtn);
+    gtk_box_append(GTK_BOX(vbox), btns);
+
+    gtk_window_set_child(GTK_WINDOW(win), vbox);
+    gtk_window_present(GTK_WINDOW(win));
+}
+
+void bounce_clear_box(GtkWidget *box) {
+    if (!box) return;
+    GtkWidget *child = gtk_widget_get_first_child(box);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (GTK_IS_LIST_BOX(box)) {
+            gtk_list_box_remove(GTK_LIST_BOX(box), child);
+        } else if (GTK_IS_BOX(box)) {
+            gtk_box_remove(GTK_BOX(box), child);
+        } else {
+            gtk_widget_unparent(child);
+        }
+        child = next;
+    }
+}

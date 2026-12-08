@@ -1,0 +1,584 @@
+//go:build (linux && !android) || freebsd || openbsd
+
+#include "c_ui.h"
+#include "_cgo_export.h"
+#include <string.h>
+
+BounceApp g_bounce = {0};
+
+char *bounce_tr(const char *key) {
+    return goBounceTr((char *)(key ? key : ""));
+}
+
+// Theme-safe CSS relying exclusively on GTK named colors so Bounce inherits
+// native themes across GNOME, KDE Breeze-GTK, Xfce Greybird, LXQt, and HighContrast.
+static const char *BOUNCE_CSS =
+    ".bounce-section { margin-top: 8px; margin-bottom: 12px; }\n"
+    ".bounce-section-heading { font-weight: 700; margin-bottom: 4px; }\n"
+    ".boxed-list { border: 1px solid @borders; border-radius: 10px; background-color: @theme_base_color; }\n"
+    ".boxed-list > row { border-bottom: 1px solid alpha(@borders, 0.55); }\n"
+    ".boxed-list > row:last-child { border-bottom: none; }\n"
+    ".bounce-row-title { font-weight: 500; }\n"
+    ".bounce-subview-header { padding: 8px 12px; border-bottom: 1px solid @borders; background-color: @theme_bg_color; }\n"
+    ".bounce-sidebar { border-right: 1px solid @borders; background-color: @theme_bg_color; }\n"
+    ".bounce-banner { padding: 8px 12px; border-bottom: 1px solid @borders; }\n"
+    ".bounce-banner-info { background-color: alpha(@theme_selected_bg_color, 0.14); color: @theme_fg_color; }\n"
+    ".bounce-banner-warning { background-color: alpha(@warning_color, 0.20); color: @theme_fg_color; }\n"
+    ".bounce-banner-error { background-color: alpha(@error_color, 0.22); color: @theme_fg_color; font-weight: 600; }\n"
+    ".bounce-toast { background-color: @theme_fg_color; color: @theme_bg_color; border-radius: 999px; padding: 8px 18px; margin-bottom: 24px; box-shadow: 0 3px 10px alpha(black, 0.28); }\n"
+    ".bounce-badge { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 999px; padding: 1px 7px; font-size: 0.8em; font-weight: 700; }\n"
+    ".bounce-badge-muted { background-color: alpha(@theme_fg_color, 0.14); color: @theme_fg_color; border-radius: 999px; padding: 1px 7px; font-size: 0.78em; }\n"
+    ".bounce-badge-danger { background-color: alpha(@error_color, 0.20); color: @error_color; border-radius: 999px; padding: 1px 7px; font-size: 0.78em; font-weight: 600; }\n"
+    ".bounce-thread-row { padding: 8px 10px; border-radius: 8px; margin: 2px 6px; }\n"
+    ".bounce-date-pill { background-color: alpha(@theme_fg_color, 0.09); border-radius: 999px; padding: 3px 12px; font-size: 0.82em; margin: 8px 0; }\n"
+    ".bounce-sys-row { padding: 4px 12px; font-size: 0.85em; opacity: 0.78; }\n"
+    "listview.bounce-timeline-list { background-color: transparent; padding: 10px 8px; }\n"
+    "listview.bounce-timeline-list > row { background-color: transparent; padding: 0; margin: 0; border: none; outline: none; }\n"
+    "listview.bounce-timeline-list > row:hover,\n"
+    "listview.bounce-timeline-list > row:selected,\n"
+    "listview.bounce-timeline-list > row:focus { background-color: transparent; }\n"
+    ".bounce-avatar-btn { padding: 0; min-width: 0; min-height: 0; border-radius: 999px; }\n"
+    ".bounce-bubble-in { background-color: @theme_base_color; border: 1px solid alpha(@borders, 0.75); border-radius: 16px; padding: 8px 12px; }\n"
+    ".bounce-bubble-out { background-color: alpha(@theme_selected_bg_color, 0.18); border: 1px solid alpha(@theme_selected_bg_color, 0.35); border-radius: 16px; padding: 8px 12px; }\n"
+    ".bounce-bubble-out.bounce-merge-top { border-bottom-right-radius: 4px; }\n"
+    ".bounce-bubble-out.bounce-merge-mid { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }\n"
+    ".bounce-bubble-out.bounce-merge-bot { border-top-right-radius: 4px; }\n"
+    ".bounce-bubble-out.bounce-merge-top:dir(rtl) { border-bottom-right-radius: 16px; border-bottom-left-radius: 4px; }\n"
+    ".bounce-bubble-out.bounce-merge-mid:dir(rtl) { border-radius: 4px 16px 16px 4px; }\n"
+    ".bounce-bubble-out.bounce-merge-bot:dir(rtl) { border-top-right-radius: 16px; border-top-left-radius: 4px; }\n"
+    ".bounce-bubble-in.bounce-merge-top { border-bottom-left-radius: 4px; }\n"
+    ".bounce-bubble-in.bounce-merge-mid { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }\n"
+    ".bounce-bubble-in.bounce-merge-bot { border-top-left-radius: 4px; }\n"
+    ".bounce-bubble-in.bounce-merge-top:dir(rtl) { border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; }\n"
+    ".bounce-bubble-in.bounce-merge-mid:dir(rtl) { border-radius: 16px 4px 4px 16px; }\n"
+    ".bounce-bubble-in.bounce-merge-bot:dir(rtl) { border-top-left-radius: 16px; border-top-right-radius: 4px; }\n"
+    ".bounce-bubble-pending { opacity: 0.72; }\n"
+    ".bounce-meta { font-size: 0.76em; opacity: 0.72; }\n"
+    ".bounce-composer { padding: 8px 12px; border-top: 1px solid @borders; background-color: @theme_bg_color; }\n"
+    ".bounce-composer-text { border: 1px solid @borders; border-radius: 10px; padding: 6px 8px; background-color: @theme_base_color; }\n"
+    ".bounce-disabled-bar { padding: 12px 16px; border-top: 1px solid @borders; background-color: alpha(@theme_fg_color, 0.06); }\n"
+    ".bounce-chip { background-color: alpha(@theme_fg_color, 0.09); border-radius: 8px; padding: 4px 8px; }\n"
+    ".bounce-file-card { background-color: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@borders, 0.7); border-radius: 10px; padding: 8px 10px; }\n"
+    ".bounce-jump-btn { border-radius: 999px; padding: 6px 12px; box-shadow: 0 2px 8px alpha(black, 0.25); }\n"
+    ".bounce-camera-preview { border: 1px solid @borders; border-radius: 10px; background-color: black; }\n"
+    ".bounce-recovery-code { font-family: monospace; font-size: 1.15em; font-weight: 700; padding: 14px; border: 1px solid @borders; border-radius: 10px; background-color: @theme_base_color; }\n"
+    ".bounce-error-text { color: @error_color; }\n"
+    ".bounce-danger-btn { color: @error_color; }\n"
+    ".bounce-dim-row { opacity: 0.65; }\n"
+    ".bounce-locked-title { font-size: 1.4em; font-weight: 700; }\n";
+
+static gboolean drain_idle_cb(gpointer data) {
+    (void)data;
+    goBounceDrainUI();
+    return G_SOURCE_REMOVE;
+}
+
+void bounce_gtk_schedule_drain(void) {
+    g_idle_add(drain_idle_cb, NULL);
+}
+
+static gboolean active_heartbeat_cb(gpointer data) {
+    (void)data;
+    if (g_bounce.window_active) {
+        goBounceActiveHeartbeat();
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_window_is_active(GObject *obj, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    (void)data;
+    gboolean active = gtk_window_is_active(GTK_WINDOW(obj));
+    g_bounce.window_active = active;
+    goBounceSetForeground(active ? 1 : 0);
+}
+
+static void on_window_size_notify(GObject *obj, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    (void)data;
+    int w = gtk_widget_get_width(GTK_WIDGET(obj));
+    int h = gtk_widget_get_height(GTK_WIDGET(obj));
+    if (w > 0 && h > 0) {
+        bounce_shell_check_narrow(w);
+        goBounceWindowSizeChanged(w, h);
+    }
+}
+
+static gboolean on_window_close_request(GtkWindow *win, gpointer data) {
+    (void)data;
+    if (g_bounce.close_to_tray && g_bounce.tray_available) {
+        gtk_widget_set_visible(GTK_WIDGET(win), FALSE);
+        goBounceSetForeground(0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void action_open_thread(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action;
+    (void)data;
+    const char *tid = param ? g_variant_get_string(param, NULL) : "";
+    bounce_gtk_present_window();
+    if (tid && tid[0]) {
+        goBounceOpenNotificationThread((char *)tid);
+    }
+}
+
+static void action_mark_read(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action;
+    (void)data;
+    const char *tid = param ? g_variant_get_string(param, NULL) : "";
+    if (tid && tid[0]) {
+        goBounceNotificationMarkRead((char *)tid);
+    }
+}
+
+static void action_focus_search(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action; (void)param; (void)data;
+    if (g_bounce.search_entry && gtk_widget_get_visible(g_bounce.main_container)) {
+        bounce_shell_show_split();
+        gtk_widget_grab_focus(g_bounce.search_entry);
+    }
+}
+
+static void action_open_settings(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action; (void)param; (void)data;
+    goBounceOpenDestination((char *)"settings");
+}
+
+static void action_new_chat(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action; (void)param; (void)data;
+    goBounceOpenNewChatPicker();
+}
+
+static void action_quit(GSimpleAction *action, GVariant *param, gpointer data) {
+    (void)action; (void)param; (void)data;
+    bounce_gtk_quit();
+}
+
+static gboolean on_window_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
+                                      guint keycode, GdkModifierType state, gpointer data) {
+    (void)ctrl; (void)keycode; (void)state; (void)data;
+    if (keyval == GDK_KEY_Escape) {
+        if (g_bounce.current_subview != NULL) {
+            goBounceCloseSubview();
+            return TRUE;
+        }
+        if (g_bounce.is_narrow && g_bounce.detail_active) {
+            goBounceNarrowBack();
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+typedef struct {
+    int width;
+    int height;
+    gboolean dark;
+    gboolean rtl;
+    gboolean close_to_tray;
+} StartArgs;
+
+static StartArgs g_start_args;
+
+static void on_app_activate(GtkApplication *app, gpointer user_data) {
+    (void)user_data;
+    if (g_bounce.window) {
+        gtk_widget_set_visible(g_bounce.window, TRUE);
+        gtk_window_present(GTK_WINDOW(g_bounce.window));
+        return;
+    }
+
+    g_bounce.app = app;
+    g_bounce.dark_theme = g_start_args.dark;
+    g_bounce.rtl = g_start_args.rtl;
+    g_bounce.close_to_tray = g_start_args.close_to_tray;
+
+    // Apply initial theme and RTL direction
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", g_bounce.dark_theme, NULL);
+    }
+    gtk_widget_set_default_direction(g_bounce.rtl ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR);
+
+    // Load theme-safe CSS
+    g_bounce.css_provider = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(g_bounce.css_provider, BOUNCE_CSS);
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        gtk_style_context_add_provider_for_display(
+            display,
+            GTK_STYLE_PROVIDER(g_bounce.css_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+
+    // Register GApplication actions (notifications + desktop shortcuts)
+    const GActionEntry app_actions[] = {
+        { "open-thread", action_open_thread, "s", NULL, NULL, {0} },
+        { "mark-read", action_mark_read, "s", NULL, NULL, {0} },
+        { "focus-search", action_focus_search, NULL, NULL, NULL, {0} },
+        { "open-settings", action_open_settings, NULL, NULL, NULL, {0} },
+        { "new-chat", action_new_chat, NULL, NULL, NULL, {0} },
+        { "quit", action_quit, NULL, NULL, NULL, {0} },
+    };
+    g_action_map_add_action_entries(G_ACTION_MAP(app), app_actions, G_N_ELEMENTS(app_actions), NULL);
+
+    const char *acc_search[] = { "<Primary>k", NULL };
+    const char *acc_settings[] = { "<Primary>comma", NULL };
+    const char *acc_new[] = { "<Primary>n", NULL };
+    const char *acc_quit[] = { "<Primary>q", NULL };
+    gtk_application_set_accels_for_action(app, "app.focus-search", acc_search);
+    gtk_application_set_accels_for_action(app, "app.open-settings", acc_settings);
+    gtk_application_set_accels_for_action(app, "app.new-chat", acc_new);
+    gtk_application_set_accels_for_action(app, "app.quit", acc_quit);
+
+    // Main window
+    g_bounce.window = gtk_application_window_new(app);
+    g_autofree char *app_name = bounce_tr("app_name");
+    gtk_window_set_title(GTK_WINDOW(g_bounce.window), app_name);
+    gtk_window_set_default_size(GTK_WINDOW(g_bounce.window), g_start_args.width, g_start_args.height);
+    gtk_window_set_icon_name(GTK_WINDOW(g_bounce.window), "bounce");
+
+    g_signal_connect(g_bounce.window, "notify::is-active", G_CALLBACK(on_window_is_active), NULL);
+    g_signal_connect(g_bounce.window, "notify::default-width", G_CALLBACK(on_window_size_notify), NULL);
+    g_signal_connect(g_bounce.window, "notify::default-height", G_CALLBACK(on_window_size_notify), NULL);
+    g_signal_connect(g_bounce.window, "close-request", G_CALLBACK(on_window_close_request), NULL);
+
+    GtkEventController *key_ctrl = gtk_event_controller_key_new();
+    g_signal_connect(key_ctrl, "key-pressed", G_CALLBACK(on_window_key_pressed), NULL);
+    gtk_widget_add_controller(g_bounce.window, key_ctrl);
+
+    // Toast overlay wrapping root stack
+    g_bounce.toast_overlay = gtk_overlay_new();
+    g_bounce.root_stack = gtk_stack_new();
+    gtk_stack_set_transition_type(GTK_STACK(g_bounce.root_stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_stack_set_transition_duration(GTK_STACK(g_bounce.root_stack), 120);
+
+    g_bounce.locked_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_bounce.onboarding_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_bounce.main_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.locked_container, "locked");
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.onboarding_container, "onboarding");
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.main_container, "main");
+    gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.root_stack), "locked");
+
+    bounce_shell_init_widgets();
+
+    gtk_overlay_set_child(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.root_stack);
+
+    g_bounce.toast_revealer = gtk_revealer_new();
+    gtk_revealer_set_transition_type(GTK_REVEALER(g_bounce.toast_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_UP);
+    gtk_widget_set_halign(g_bounce.toast_revealer, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(g_bounce.toast_revealer, GTK_ALIGN_END);
+    gtk_widget_set_can_target(g_bounce.toast_revealer, FALSE);
+
+    g_bounce.toast_label = gtk_label_new("");
+    gtk_widget_add_css_class(g_bounce.toast_label, "bounce-toast");
+    gtk_revealer_set_child(GTK_REVEALER(g_bounce.toast_revealer), g_bounce.toast_label);
+    gtk_overlay_add_overlay(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.toast_revealer);
+
+    gtk_window_set_child(GTK_WINDOW(g_bounce.window), g_bounce.toast_overlay);
+    gtk_window_present(GTK_WINDOW(g_bounce.window));
+
+    g_bounce.active_timer_id = g_timeout_add_seconds(30, active_heartbeat_cb, NULL);
+
+    goBounceGTKReady();
+}
+
+static void on_app_shutdown(GApplication *app, gpointer user_data) {
+    (void)app;
+    (void)user_data;
+    bounce_camera_stop();
+    if (g_bounce.active_timer_id) {
+        g_source_remove(g_bounce.active_timer_id);
+        g_bounce.active_timer_id = 0;
+    }
+    if (g_bounce.toast_timer_id) {
+        g_source_remove(g_bounce.toast_timer_id);
+        g_bounce.toast_timer_id = 0;
+    }
+    if (g_bounce.draft_timer_id) {
+        g_source_remove(g_bounce.draft_timer_id);
+        g_bounce.draft_timer_id = 0;
+    }
+    goBounceGTKShutdown();
+}
+
+int bounce_gtk_run(int width, int height, gboolean dark, gboolean rtl, gboolean close_to_tray) {
+    gst_init(NULL, NULL);
+    g_start_args.width = width > 0 ? width : 960;
+    g_start_args.height = height > 0 ? height : 700;
+    g_start_args.dark = dark;
+    g_start_args.rtl = rtl;
+    g_start_args.close_to_tray = close_to_tray;
+
+    GtkApplication *app = gtk_application_new("chat.bounce", G_APPLICATION_DEFAULT_FLAGS);
+    g_signal_connect(app, "activate", G_CALLBACK(on_app_activate), NULL);
+    g_signal_connect(app, "shutdown", G_CALLBACK(on_app_shutdown), NULL);
+
+    int status = g_application_run(G_APPLICATION(app), 0, NULL);
+    g_object_unref(app);
+    return status;
+}
+
+void bounce_gtk_quit(void) {
+    g_bounce.close_to_tray = FALSE;
+    if (g_bounce.app) {
+        g_application_quit(G_APPLICATION(g_bounce.app));
+    }
+}
+
+void bounce_gtk_present_window(void) {
+    if (g_bounce.window) {
+        gtk_widget_set_visible(g_bounce.window, TRUE);
+        gtk_window_present(GTK_WINDOW(g_bounce.window));
+    }
+}
+
+void bounce_gtk_set_dark_theme(gboolean dark) {
+    g_bounce.dark_theme = dark;
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", dark, NULL);
+    }
+}
+
+void bounce_gtk_set_rtl(gboolean rtl) {
+    g_bounce.rtl = rtl;
+    gtk_widget_set_default_direction(rtl ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR);
+    if (g_bounce.window) {
+        gtk_widget_set_direction(g_bounce.window, rtl ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR);
+    }
+}
+
+void bounce_gtk_set_tray_state(gboolean close_to_tray, gboolean available) {
+    g_bounce.close_to_tray = close_to_tray;
+    g_bounce.tray_available = available;
+}
+
+void bounce_gtk_set_root_view(BounceRootView view) {
+    if (!g_bounce.root_stack) return;
+    const char *name = "locked";
+    if (view == BOUNCE_ROOT_ONBOARDING) name = "onboarding";
+    else if (view == BOUNCE_ROOT_MAIN) name = "main";
+    if (view != BOUNCE_ROOT_ONBOARDING) {
+        bounce_camera_stop();
+    }
+    gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.root_stack), name);
+}
+
+static gboolean hide_toast_cb(gpointer data) {
+    (void)data;
+    g_bounce.toast_timer_id = 0;
+    if (g_bounce.toast_revealer) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(g_bounce.toast_revealer), FALSE);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+void bounce_gtk_show_toast(const char *message, gboolean high_priority) {
+    if (!g_bounce.toast_label || !message || !message[0]) return;
+    if (g_bounce.toast_timer_id) {
+        g_source_remove(g_bounce.toast_timer_id);
+        g_bounce.toast_timer_id = 0;
+    }
+    gtk_label_set_text(GTK_LABEL(g_bounce.toast_label), message);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(g_bounce.toast_revealer), TRUE);
+    bounce_a11y_announce(g_bounce.window, message, high_priority);
+    g_bounce.toast_timer_id = g_timeout_add_seconds(3, hide_toast_cb, NULL);
+}
+
+void bounce_gtk_post_notification(const char *id, const char *title, const char *body,
+                                  const char *open_thread, gboolean show_mark_read,
+                                  const uint8_t *icon_png, int icon_len) {
+    if (!g_bounce.app || !id) return;
+    g_autoptr(GNotification) notif = g_notification_new(title ? title : "Bounce");
+    if (body && body[0]) {
+        g_notification_set_body(notif, body);
+    }
+    if (icon_png && icon_len > 0) {
+        g_autoptr(GBytes) bytes = g_bytes_new(icon_png, (gsize)icon_len);
+        g_autoptr(GIcon) icon = g_bytes_icon_new(bytes);
+        g_notification_set_icon(notif, icon);
+    }
+    if (open_thread && open_thread[0]) {
+        g_notification_set_default_action_and_target(notif, "app.open-thread", "s", open_thread);
+        if (show_mark_read) {
+            g_autofree char *mr = bounce_tr("notification_mark_read");
+            g_notification_add_button_with_target(notif, mr, "app.mark-read", "s", open_thread);
+        }
+    }
+    g_application_send_notification(G_APPLICATION(g_bounce.app), id, notif);
+}
+
+void bounce_gtk_clear_notification(const char *id) {
+    if (!g_bounce.app || !id) return;
+    g_application_withdraw_notification(G_APPLICATION(g_bounce.app), id);
+}
+
+void bounce_gtk_copy_to_clipboard(const char *text, gboolean show_toast) {
+    if (!text) return;
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        GdkClipboard *cb = gdk_display_get_clipboard(display);
+        if (cb) {
+            gdk_clipboard_set_text(cb, text);
+        }
+    }
+    if (show_toast) {
+        g_autofree char *msg = bounce_tr("copied_to_clipboard");
+        bounce_gtk_show_toast(msg, FALSE);
+    }
+}
+
+// Headless GTK4, accessibility, RTL, CSS, and BounceBlobStream smoke test.
+// Intended to run under Xvfb (e.g. `xvfb-run go test ./ui/gtk/ -run TestGTKSmoke`) with G_DEBUG=fatal-criticals.
+int bounce_gtk_smoke_test(uint64_t reader_handle, int64_t file_size) {
+    if (!gtk_init_check()) {
+        return 1;
+    }
+
+    // 1. Verify theme-safe CSS parses cleanly without syntax errors
+    GtkCssProvider *css = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(css, BOUNCE_CSS);
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        gtk_style_context_add_provider_for_display(
+            display, GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+
+    // 2. Verify RTL direction toggle
+    gtk_widget_set_default_direction(GTK_TEXT_DIR_RTL);
+    if (gtk_widget_get_default_direction() != GTK_TEXT_DIR_RTL) {
+        g_object_unref(css);
+        return 2;
+    }
+    gtk_widget_set_default_direction(GTK_TEXT_DIR_LTR);
+
+    // 3. Verify accessible reusable primitives & window construction
+    GtkWidget *win = gtk_window_new();
+    g_bounce.window = win;
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    GtkWidget *av = bounce_avatar_new(40, "A", 40, 120, 180, NULL, 0, TRUE, FALSE, "Alice");
+    GtkWidget *sw = NULL;
+    GtkWidget *srow = bounce_switch_row_new("Read receipts", "Send read receipts", TRUE, &sw);
+    const char *items[2] = { "Off", "1 hour" };
+    GtkWidget *dd = NULL;
+    GtkWidget *crow = bounce_combo_row_new("Disappearing messages", NULL, items, 2, 1, &dd);
+    GtkWidget *banner = bounce_banner_new(BOUNCE_BANNER_WARNING, "Offline", NULL, NULL, NULL, FALSE, NULL, NULL);
+    GtkWidget *lb = bounce_listbox_new();
+    gtk_list_box_append(GTK_LIST_BOX(lb), srow);
+    gtk_list_box_append(GTK_LIST_BOX(lb), crow);
+    gtk_box_append(GTK_BOX(box), av);
+    gtk_box_append(GTK_BOX(box), banner);
+    gtk_box_append(GTK_BOX(box), lb);
+    gtk_window_set_child(GTK_WINDOW(win), box);
+
+    if (!GTK_IS_SWITCH(sw) || !GTK_IS_DROP_DOWN(dd) ||
+        gtk_drop_down_get_selected(GTK_DROP_DOWN(dd)) != 1) {
+        gtk_window_destroy(GTK_WINDOW(win));
+        g_bounce.window = NULL;
+        g_object_unref(css);
+        return 3;
+    }
+
+    // 4. Verify BounceBlobStream GInputStream + GSeekable read/seek/close
+    if (reader_handle != 0 && file_size > 4) {
+        GInputStream *stream = bounce_blob_stream_new(reader_handle, file_size);
+        char buf[8] = {0};
+        g_autoptr(GError) err = NULL;
+        gssize n1 = g_input_stream_read(stream, buf, 4, NULL, &err);
+        if (err || n1 != 4 || memcmp(buf, "BOUN", 4) != 0) {
+            g_object_unref(stream);
+            gtk_window_destroy(GTK_WINDOW(win));
+            g_bounce.window = NULL;
+            g_object_unref(css);
+            return 4;
+        }
+        if (!g_seekable_seek(G_SEEKABLE(stream), 2, G_SEEK_SET, NULL, &err) || err) {
+            g_object_unref(stream);
+            gtk_window_destroy(GTK_WINDOW(win));
+            g_bounce.window = NULL;
+            g_object_unref(css);
+            return 5;
+        }
+        gssize n2 = g_input_stream_read(stream, buf, 4, NULL, &err);
+        if (err || n2 != 4 || memcmp(buf, "UNCE", 4) != 0) {
+            g_object_unref(stream);
+            gtk_window_destroy(GTK_WINDOW(win));
+            g_bounce.window = NULL;
+            g_object_unref(css);
+            return 6;
+        }
+        g_input_stream_close(stream, NULL, NULL);
+        g_object_unref(stream);
+    }
+
+    gtk_window_destroy(GTK_WINDOW(win));
+    g_bounce.window = NULL;
+    if (display) {
+        gtk_style_context_remove_provider_for_display(display, GTK_STYLE_PROVIDER(css));
+    }
+    g_object_unref(css);
+    return 0;
+}
+
+int bounce_gtk_smoke_init_shell(void) {
+    if (!gtk_init_check()) return 1;
+    g_bounce.window = gtk_window_new();
+    g_bounce.root_stack = gtk_stack_new();
+    g_bounce.locked_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_bounce.onboarding_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_bounce.main_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.locked_container, "locked");
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.onboarding_container, "onboarding");
+    gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.main_container, "main");
+    bounce_shell_init_widgets();
+    gtk_window_set_child(GTK_WINDOW(g_bounce.window), g_bounce.root_stack);
+    return 0;
+}
+
+void bounce_gtk_smoke_teardown_shell(void) {
+    bounce_camera_stop();
+    if (g_bounce.conv_scroll_idle_id) {
+        g_source_remove(g_bounce.conv_scroll_idle_id);
+        g_bounce.conv_scroll_idle_id = 0;
+    }
+    g_clear_object(&g_bounce.conv_timeline_model);
+    if (g_bounce.window) {
+        gtk_window_destroy(GTK_WINDOW(g_bounce.window));
+    }
+    memset(&g_bounce, 0, sizeof(g_bounce));
+}
+
+int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
+                                        uint8_t expect_r, uint8_t expect_g, uint8_t expect_b) {
+    // 1. Verify avatar image renders accurately through a deferred Cairo recording surface
+    GtkWidget *av = bounce_avatar_new(40, "A", 10, 10, 10, img_bytes, img_len, FALSE, FALSE, "Alice");
+    g_object_ref_sink(av);
+    uint8_t r = 0, g = 0, b = 0, a = 0;
+    int rc = bounce_avatar_smoke_sample_center(av, &r, &g, &b, &a);
+    g_object_unref(av);
+    if (rc != 0) return 10;
+    if (a < 250 ||
+        abs((int)r - (int)expect_r) > 4 ||
+        abs((int)g - (int)expect_g) > 4 ||
+        abs((int)b - (int)expect_b) > 4) {
+        return 11;
+    }
+
+    // 2. Verify banners sit full-width above split_paned when wide, and above sidebar when narrow
+    bounce_shell_check_narrow(960);
+    if (gtk_widget_get_parent(g_bounce.banner_box) != g_bounce.wide_banner_slot) return 20;
+    if (gtk_widget_get_parent(g_bounce.wide_banner_slot) != g_bounce.wide_box) return 21;
+
+    bounce_shell_check_narrow(600);
+    if (gtk_widget_get_parent(g_bounce.banner_box) != g_bounce.sidebar_banner_slot) return 22;
+    if (gtk_widget_get_parent(g_bounce.sidebar_banner_slot) != g_bounce.sidebar_box) return 23;
+
+    bounce_shell_check_narrow(960);
+    if (gtk_widget_get_parent(g_bounce.banner_box) != g_bounce.wide_banner_slot) return 24;
+    return 0;
+}

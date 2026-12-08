@@ -22,15 +22,15 @@ Each instance of Bounce includes a Tor hidden service, and all connections betwe
 
 Bounce is under active development, and some breaking changes are still expected.  Clients should all be on the latest release to communicate, and upgrade paths are not yet guaranteed.  Bounce has been thoroughly audited by Fable 5.2 and Gemini Neon and uses post-quantum cryptography in the protocol, though the Tor network is not post-quantum.  Please open an issue if a feature in the UI is not behaving as expected.
 
-|Platform|Status|Notes|
-|---|---|---|
-|Linux|✅|Fully supported|
-|macOS|✅|Fully supported|
-|Windows|✅|Fully supported|
-|Android|✅|Fully supported|
-|FreeBSD|✅|Fully supported, build with `-tags x11`|
-|OpenBSD|✅|Fully supported, build with `-tags x11`|
-|iOS|⚠️|Not currently supported, but support is planned.  iOS does not allow apps to continuously run in the background, but allows scheduled tasks that should be sufficient for periodic syncing.|
+|Platform|Status|UI|Notes|
+|---|---|---|---|
+|Linux|✅|GTK4|Fully supported|
+|macOS|✅|Fyne|Fully supported|
+|Windows|✅|Fyne|Fully supported|
+|Android|✅|Jetpack Compose|Fully supported|
+|FreeBSD|✅|GTK4|Fully supported|
+|OpenBSD|✅|GTK4|Fully supported|
+|iOS|⚠️||Not currently supported, but support is planned.  iOS does not allow apps to continuously run in the background, but allows scheduled tasks that should be sufficient for periodic syncing.|
 
 ## Installation
 
