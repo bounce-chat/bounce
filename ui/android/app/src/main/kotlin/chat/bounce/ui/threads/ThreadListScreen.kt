@@ -104,6 +104,7 @@ import chat.bounce.ui.components.EmptyState
 import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.scaledDp
 import chat.bounce.ui.theme.BounceTheme
+import kotlinx.coroutines.delay
 
 /**
  * The inbox.
@@ -144,16 +145,25 @@ fun ThreadListScreen(
         viewModel.setQuery("")
     }
 
-    // Sending a message moves that thread to the top, and the list restores
-    // whatever scroll position it had before the conversation was opened - so
-    // without this the thread just messaged is off screen. Not animated: this
-    // runs as the screen is coming back, and an animation would read as the list
-    // moving on its own after the transition finished.
-    val scrollToTop by ChatRepository.scrollThreadListToTop.collectAsStateWithLifecycle()
-    LaunchedEffect(scrollToTop) {
-        if (scrollToTop) {
+    // Sending a message or typing a draft moves that thread to the top, and the
+    // list restores whatever scroll position it had before the conversation was
+    // opened - so without this the thread just touched is off screen. Holding
+    // the target thread ID avoids a LazyColumn key-anchoring race: if the inbox
+    // state refreshes a frame after returning (e.g. after >5s away or while
+    // DisplaySent* is still in flight), re-pinning to index 0 once the target
+    // actually lands at index 0 keeps it visible instead of drifting to index 1.
+    val scrollToTopTarget by ChatRepository.scrollThreadListToTop.collectAsStateWithLifecycle()
+    val firstRowId = state.rows.firstOrNull()?.id
+    LaunchedEffect(scrollToTopTarget, firstRowId) {
+        val target = scrollToTopTarget ?: return@LaunchedEffect
+        if (!listState.isScrollInProgress) {
             listState.scrollToItem(0)
-            ChatRepository.threadListScrolledToTop()
+        }
+        if (firstRowId == target) {
+            ChatRepository.clearThreadListScrollToTop(target)
+        } else {
+            delay(SCROLL_TO_TOP_SETTLE_MS)
+            ChatRepository.clearThreadListScrollToTop(target)
         }
     }
 
@@ -986,3 +996,4 @@ private const val TITLE_LOGO_ASPECT = 96f / 92f
  * but not to 56dp.
  */
 private val TITLE_LOGO_MAX = 36.dp
+private const val SCROLL_TO_TOP_SETTLE_MS = 1_500L

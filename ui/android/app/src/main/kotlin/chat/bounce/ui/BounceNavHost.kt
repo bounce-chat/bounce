@@ -36,6 +36,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
 import chat.bounce.BounceApplication
@@ -99,6 +100,11 @@ object Routes {
     fun contactProfile(userId: String): String = "contactProfile/${Uri.encode(userId)}"
 }
 
+private val REVOKED_UNAVAILABLE_ROUTES = setOf(
+    Routes.ADD_CONTACT,
+    Routes.DEVICES,
+)
+
 /**
  * @param deepLinkThreadId a thread UUID from a notification tap or a
  *   conversation shortcut, or null. Consumed via [onDeepLinkHandled] once
@@ -136,6 +142,8 @@ fun BounceNavHost(
     // stays visible while history imports.
     val context = LocalContext.current
     val initialSync by ChatRepository.initialSync.collectAsStateWithLifecycle()
+    val deviceRevoked by ChatRepository.deviceRevoked.collectAsStateWithLifecycle()
+    val currentEntry by navController.currentBackStackEntryAsState()
     val unmanageableDeviceIds by ChatRepository.unmanageableDevices.collectAsStateWithLifecycle()
     val devices by ChatRepository.devices.collectAsStateWithLifecycle()
     var noticeDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -194,6 +202,16 @@ fun BounceNavHost(
 
                 else -> Unit
             }
+        }
+    }
+
+    // Kick the user back to the inbox (where the revocation banner is shown) if
+    // this device is revoked while they are on a screen that is disabled once revoked.
+    LaunchedEffect(deviceRevoked, currentEntry) {
+        if (!deviceRevoked) return@LaunchedEffect
+        val route = currentEntry?.destination?.route
+        if (route in REVOKED_UNAVAILABLE_ROUTES) {
+            navController.popBackStack(Routes.THREADS, inclusive = false)
         }
     }
 

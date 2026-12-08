@@ -104,6 +104,7 @@ class ConversationViewModel(
     private var lastTypingSignal = 0L
     private var lastScrolledDown: Boolean? = null
     private var sawGroup = false
+    private var sentInSession = false
     private val markedRead = mutableSetOf<String>()
 
     /**
@@ -239,9 +240,27 @@ class ConversationViewModel(
     // --- composing ---------------------------------------------------------
 
     fun updateDraft(text: String) {
+        val wasBlank = localDraft.value.isBlank()
+        val isNowBlank = text.isBlank()
         localDraft.value = text
         lastLocalEdit = System.currentTimeMillis()
         signalTyping()
+
+        if (!isNowBlank) {
+            if (wasBlank) {
+                // Publish the empty -> non-empty transition immediately (once, not
+                // per keystroke) so the thread lifts to index 0 before the user
+                // can hit Back inside the debounce window.
+                ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+                ChatRepository.setDraft(threadId, text)
+            }
+            ChatRepository.requestThreadListScrollToTop(threadId)
+        } else if (!wasBlank) {
+            ChatRepository.setDraft(threadId, "")
+            if (!sentInSession) {
+                ChatRepository.clearThreadListScrollToTop(threadId)
+            }
+        }
 
         // Trailing debounce with a ceiling. Rescheduling on every keystroke means
         // a fast typist never reaches the delay and the draft is never published
@@ -261,6 +280,20 @@ class ConversationViewModel(
     }
 
     /**
+     * Flushes the in-memory draft into [ChatRepository] as soon as the screen
+     * pauses (e.g. when navigating back), before the exit animation finishes
+     * and [onCleared] runs, so the thread list immediately shows the full draft.
+     */
+    fun flushDraftToRepository() {
+        val text = localDraft.value
+        if (ChatRepository.drafts.value[threadId].orEmpty() == text) return
+        if (text.isNotBlank()) {
+            ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+        }
+        ChatRepository.setDraft(threadId, text)
+    }
+
+    /**
      * Hands the draft to the rest of the app.
      *
      * The repository write is not an optimistic guess at what the engine will
@@ -275,6 +308,9 @@ class ConversationViewModel(
      */
     private suspend fun publishDraft(text: String) {
         lastDraftPublish = System.currentTimeMillis()
+        if (text.isNotBlank()) {
+            ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+        }
         ChatRepository.setDraft(threadId, text)
         engine()?.updateDraft(threadId, text)
     }
@@ -283,6 +319,7 @@ class ConversationViewModel(
         val body = text.trim().limitCodePoints(MAX_CHARACTERS)
         if (body.isEmpty() && attachments.isEmpty()) return
 
+        sentInSession = true
         val sentIds = attachments.mapTo(HashSet()) { it.id }
         localDraft.value = ""
         pending.update { current -> current.filterNot { it.id in sentIds } }
@@ -295,7 +332,7 @@ class ConversationViewModel(
         // become the newest in the list, and the request has to be standing by
         // the time the user backs out - which can happen before a blocking send
         // returns.
-        ChatRepository.requestThreadListScrollToTop()
+        ChatRepository.requestThreadListScrollToTop(threadId)
 
         // The engine reports the sent message when it has finished sending, which for a large attachment is
         // after hashing the whole file, and for one it has to copy in, after the copy. The message is shown

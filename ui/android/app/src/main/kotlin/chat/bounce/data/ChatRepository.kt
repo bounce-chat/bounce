@@ -211,27 +211,29 @@ object ChatRepository {
     val deviceRevoked: StateFlow<Boolean> = _deviceRevoked.asStateFlow()
 
     /**
-     * A pending request for the inbox to jump back to the top.
+     * Thread ID of a conversation that just moved to the top of the inbox (by
+     * sending a message or typing a draft), or null when no scroll-to-top is
+     * pending.
      *
-     * Latched rather than sent as an effect because the thread list is not
-     * composed at the moment it is raised - sending a message means the
-     * conversation is on screen - so there is nobody listening yet. The list
-     * reads it when it next appears and calls [threadListScrolledToTop].
+     * Holding the target thread ID rather than a plain boolean lets the thread
+     * list keep index 0 pinned until that thread actually lands at index 0,
+     * avoiding Compose's LazyColumn key-anchoring race when the inbox state
+     * refreshes a frame after returning from the conversation.
      */
-    private val _scrollThreadListToTop = MutableStateFlow(false)
-    val scrollThreadListToTop: StateFlow<Boolean> = _scrollThreadListToTop.asStateFlow()
+    private val _scrollThreadListToTop = MutableStateFlow<String?>(null)
+    val scrollThreadListToTop: StateFlow<String?> = _scrollThreadListToTop.asStateFlow()
 
     /**
-     * Sending moves a thread to the top of the list, so the inbox should be
-     * showing the top when the user returns to it rather than wherever they had
-     * scrolled to before opening the conversation.
+     * Sending or drafting moves [threadId] to the top of the list, so the inbox
+     * should be showing the top when the user returns to it rather than
+     * wherever they had scrolled to before opening the conversation.
      */
-    fun requestThreadListScrollToTop() {
-        _scrollThreadListToTop.value = true
+    fun requestThreadListScrollToTop(threadId: String) {
+        _scrollThreadListToTop.value = threadId
     }
 
-    fun threadListScrolledToTop() {
-        _scrollThreadListToTop.value = false
+    fun clearThreadListScrollToTop(threadId: String) {
+        _scrollThreadListToTop.update { current -> if (current == threadId) null else current }
     }
 
     /**
@@ -497,7 +499,7 @@ object ChatRepository {
         _networkOnline.value = false
         _networkHasBeenOnline.value = false
         _anotherDeviceActive.value = false
-        _scrollThreadListToTop.value = false
+        _scrollThreadListToTop.value = null
         _initialSync.value = InitialSyncState.Idle
         pendingLinkDeviceName.set(null)
         _fileProgress.value = emptyMap()
