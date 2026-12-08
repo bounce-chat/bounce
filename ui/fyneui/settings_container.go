@@ -144,46 +144,20 @@ func (ui *ui) showSettings() {
 }
 
 func (ui *ui) buildSettings() {
-	disappearingLabel := widget.NewLabel(i18n.SettingsDisappearing())
-	disappearingLabel.TextStyle = fyne.TextStyle{Bold: true}
+	disappearingLabel := newSectionHeader(i18n.SettingsDisappearing())
+	privacyLabel := newSectionHeader(i18n.SettingsPrivacy())
+	groupSettingsLabel := newSectionHeader(i18n.SettingsNewGroupDefaults())
+	securitySettingsLabel := newSectionHeader(i18n.SecurityTitle())
+	appearanceLabel := newSectionHeader(i18n.SettingsAppearance())
+	aboutLabel := newSectionHeader(i18n.SettingsAbout())
 
-	privacyLabel := widget.NewLabel(i18n.SettingsPrivacy())
-	privacyLabel.TextStyle = fyne.TextStyle{Bold: true}
-
-	groupSettingsLabel := widget.NewLabel(i18n.SettingsNewGroupDefaults())
-	groupSettingsLabel.TextStyle = fyne.TextStyle{Bold: true}
-
-	securitySettingsLabel := widget.NewLabel(i18n.SecurityTitle())
-	securitySettingsLabel.TextStyle = fyne.TextStyle{Bold: true}
-
-	appearanceLabel := widget.NewLabel(i18n.SettingsAppearance())
-	appearanceLabel.TextStyle = fyne.TextStyle{Bold: true}
-
-	aboutLabel := widget.NewLabel(i18n.SettingsAbout())
-	aboutLabel.TextStyle = fyne.TextStyle{Bold: true}
-
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
+	closeBar := newScreenHeader(i18n.SettingsTitle(), func() {
+		if fyne.CurrentDevice().IsMobile() {
 			ui.mobileBack()
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		} else {
 			ui.showMainContainer()
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
+		}
+	})
 
 	profileIcon := newDefaultImage(chat.NilID, []chat.ID{}, "", 96, ui.bounce.GetFileData, func() {
 		dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
@@ -259,18 +233,22 @@ func (ui *ui) buildSettings() {
 	}
 	ui.buildSecurity()
 
-	securityHelp := widget.NewLabel(i18n.SecurityHelpDesktop())
+	disappearingHelp := newHelpLabel(i18n.SettingsDisappearingHelp())
+	deviceOnlyHelp := newHelpLabel(i18n.SettingsDeviceOnlyHelp())
+
+	securityHelp := newHelpLabel(i18n.SecurityHelpDesktop())
 	if fyne.CurrentDevice().IsMobile() {
 		securityHelp.SetText(i18n.SecurityHelpMobile())
 	}
-	securityHelp.Wrapping = fyne.TextWrapWord
 
 	versionText := ui.bounce.VersionString()
 
 	allSettings := container.NewVBox(
 		container.NewCenter(profileIcon),
 		container.NewBorder(nil, nil, nil, saveProfileButton, profileNameEntry),
+		widget.NewSeparator(),
 		disappearingLabel,
+		disappearingHelp,
 		container.NewHBox(
 			widget.NewLabel(i18n.SettingsDefaultDmRetention()),
 			ui.widgets.settings.defaultNewDMRetention,
@@ -279,6 +257,7 @@ func (ui *ui) buildSettings() {
 			widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
 			ui.widgets.settings.defaultNewGroupRetention,
 		),
+		widget.NewSeparator(),
 		privacyLabel,
 		ui.widgets.settings.sendReadReceiptsByDefault,
 		ui.widgets.settings.sendTypingIndicatorsByDefault,
@@ -286,10 +265,12 @@ func (ui *ui) buildSettings() {
 			widget.NewLabel(i18n.SettingsAutoJoin()),
 			ui.widgets.settings.autoAcceptGroupInvites,
 		),
+		widget.NewSeparator(),
 		groupSettingsLabel,
 		ui.widgets.settings.defaultNewGroupRestrictUserManagement,
 		ui.widgets.settings.defaultNewGroupRestrictGroupEdits,
 		ui.widgets.settings.defaultNewGroupRestrictPosting,
+		widget.NewSeparator(),
 		securitySettingsLabel,
 		ui.widgets.settings.securityStatus,
 		securityHelp,
@@ -301,6 +282,7 @@ func (ui *ui) buildSettings() {
 			ui.widgets.settings.recoveryCodeStatus,
 			ui.widgets.settings.createRecoveryCode,
 		),
+		widget.NewSeparator(),
 		appearanceLabel,
 		container.NewHBox(
 			widget.NewLabel(i18n.SettingsTheme()),
@@ -310,17 +292,19 @@ func (ui *ui) buildSettings() {
 			widget.NewLabel(i18n.SettingsLanguage()),
 			ui.widgets.settings.languageSelect,
 		),
+		deviceOnlyHelp,
 	)
 	if !fyne.CurrentDevice().IsMobile() {
 		allSettings.Add(ui.widgets.settings.sysTray)
 	}
+	allSettings.Add(widget.NewSeparator())
 	allSettings.Add(aboutLabel)
 	allSettings.Add(widget.NewLabel(versionText))
 
 	ui.views.settings = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),
 		closeBar,
-		container.NewVScroll(allSettings),
+		container.NewVScroll(container.NewPadded(allSettings)),
 	)
 }
 

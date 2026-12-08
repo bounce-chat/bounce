@@ -92,34 +92,13 @@ func (ui *ui) buildAddUser() {
 	ui.buildScanUser()
 	ui.buildDisplayAddUserString()
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
+	closeBar := newScreenHeader(i18n.AddContact(), func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else {
+			ui.showMainContainer()
+		}
+	})
 
 	ui.widgets.addUser.shareButton = widget.NewButton(i18n.AddContactTabMyCode(), func() {
 		stopScanningFor(viewTypeAddUser)
@@ -167,6 +146,7 @@ func (ui *ui) buildScanUser() {
 		progressBar: widget.NewProgressBarInfinite(),
 		scanEntry:   widget.NewEntry(),
 	}
+	ui.widgets.addUser.scanEntry.SetPlaceHolder(i18n.QrPasteLabel())
 
 	ui.widgets.addUser.scanEntry.OnSubmitted = func(str string) {
 		ui.widgets.addUser.progressBar.Start()
@@ -236,9 +216,8 @@ func (ui *ui) buildScanUser() {
 			}
 		}()
 
-		scanLabel := widget.NewLabel(i18n.AddContactScanInstructions())
-		scanLabel.Wrapping = fyne.TextWrapWord
-		ui.containers.scanUser = container.NewVBox(
+		scanLabel := newHelpLabel(i18n.AddContactScanInstructions())
+		ui.containers.scanUser = container.NewPadded(container.NewVBox(
 			scanLabel,
 			container.NewCenter(container.NewStack(
 				ui.widgets.addUser.videoStream,
@@ -247,22 +226,21 @@ func (ui *ui) buildScanUser() {
 			ui.widgets.addUser.scanEntry,
 			ui.widgets.addUser.currentStep,
 			ui.widgets.addUser.progressBar,
-		)
+		))
 	} else {
-		scanLabel := widget.NewLabel(i18n.AddContactScanInstructions())
-		scanLabel.Wrapping = fyne.TextWrapWord
-		ui.containers.scanUser = container.NewVBox(
+		scanLabel := newHelpLabel(i18n.AddContactScanInstructions())
+		ui.containers.scanUser = container.NewPadded(container.NewVBox(
 			scanLabel,
 			ui.widgets.addUser.scanEntry,
 			ui.widgets.addUser.currentStep,
 			ui.widgets.addUser.progressBar,
-		)
+		))
 	}
 }
 
 func (ui *ui) buildDisplayAddUserString() {
-	title := widget.NewLabel(i18n.AddContactShareInstructions())
-	title.Wrapping = fyne.TextWrapWord
+	title := newHelpLabel(i18n.AddContactShareInstructions())
+	bothOnline := newHelpLabel(i18n.AddContactBothOnline())
 
 	ui.widgets.addUser.qrCode = &canvas.Image{
 		FillMode: canvas.ImageFillContain,
@@ -272,14 +250,15 @@ func (ui *ui) buildDisplayAddUserString() {
 	ui.widgets.addUser.displayEntry = widget.NewEntry()
 	ui.widgets.addUser.displayEntry.ActionItem = widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { ui.window.Clipboard().SetContent(ui.widgets.addUser.displayEntry.Text) })
 
-	ui.containers.displayAddUserString = container.New(
+	ui.containers.displayAddUserString = container.NewPadded(container.New(
 		layout.NewBorderLayout(title, nil, nil, nil),
 		title,
 		container.NewVBox(
 			ui.widgets.addUser.qrCode,
 			ui.widgets.addUser.displayEntry,
+			bothOnline,
 		),
-	)
+	))
 }
 
 func (ui *ui) UserAdded(u chat.User) {

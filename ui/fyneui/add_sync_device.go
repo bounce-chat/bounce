@@ -91,19 +91,13 @@ func (ui *ui) buildDisplaySyncString() {
 	ui.buildDisplayStandardSyncString()
 	ui.buildInputEncryptedSyncString()
 
-	closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+	closeBar := newScreenHeader(i18n.DevicesLinkTitle(), func() {
 		if fyne.CurrentDevice().IsMobile() {
 			ui.mobileBack()
 		} else {
 			ui.showDevices()
 		}
 	})
-	closeButton.Importance = widget.LowImportance
-
-	closeBar := container.New(
-		layout.NewBorderLayout(nil, nil, nil, closeButton),
-		closeButton,
-	)
 
 	ui.widgets.addSyncDevice.standardHeader = widget.NewButton(i18n.DevicesLinkTabStandard(), func() {
 		stopScanningFor(cameraRunningForNewEncryptedDevice)
@@ -157,14 +151,14 @@ func (ui *ui) buildDisplayStandardSyncString() {
 	ui.widgets.addSyncDevice.entry = widget.NewEntry()
 	ui.widgets.addSyncDevice.entry.ActionItem = widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { ui.window.Clipboard().SetContent(ui.widgets.addSyncDevice.entry.Text) })
 
-	ui.views.addSyncDevice = container.New(
+	ui.views.addSyncDevice = container.NewPadded(container.New(
 		layout.NewBorderLayout(title, nil, nil, nil),
 		title,
 		container.NewVBox(
 			ui.widgets.addSyncDevice.qrCode,
 			ui.widgets.addSyncDevice.entry,
 		),
-	)
+	))
 }
 
 func (ui *ui) buildInputEncryptedSyncString() {
@@ -243,7 +237,7 @@ func (ui *ui) buildInputEncryptedSyncString() {
 			}
 		}()
 
-		ui.containers.inputEncryptedSyncString = container.New(
+		ui.containers.inputEncryptedSyncString = container.NewPadded(container.New(
 			layout.NewBorderLayout(title, nil, nil, nil),
 			title,
 			container.NewVBox(
@@ -255,9 +249,9 @@ func (ui *ui) buildInputEncryptedSyncString() {
 				ui.widgets.addSyncDevice.currentStep,
 				ui.widgets.addSyncDevice.progressBar,
 			),
-		)
+		))
 	} else {
-		ui.containers.inputEncryptedSyncString = container.New(
+		ui.containers.inputEncryptedSyncString = container.NewPadded(container.New(
 			layout.NewBorderLayout(title, nil, nil, nil),
 			title,
 			container.NewVBox(
@@ -265,7 +259,7 @@ func (ui *ui) buildInputEncryptedSyncString() {
 				ui.widgets.addSyncDevice.currentStep,
 				ui.widgets.addSyncDevice.progressBar,
 			),
-		)
+		))
 	}
 }
 

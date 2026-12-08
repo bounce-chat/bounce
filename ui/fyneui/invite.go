@@ -176,7 +176,7 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 
 func (ui *ui) refreshInviteUsers(i *invite) {
 	userList := container.NewVBox()
-	userList.Add(widget.NewLabel(i18n.GroupInviteCurrentMembers()))
+	userList.Add(newSectionHeader(i18n.GroupInviteCurrentMembers()))
 
 	adminMap := map[chat.ID]bool{}
 	for _, adminID := range i.admins {
@@ -192,11 +192,11 @@ func (ui *ui) refreshInviteUsers(i *invite) {
 		icon := newDefaultImage(u.id, u.images, u.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
 
 		_, admin := adminMap[memberID]
-		userList.Add(newUserButton(icon, u.name, admin, nil))
+		userList.Add(newUserButton(icon, u.getDisplayName(), admin, nil))
 	}
 
 	if len(i.invited) > 0 {
-		userList.Add(widget.NewLabel(i18n.GroupInvitePendingInvites()))
+		userList.Add(newSectionHeader(i18n.GroupInvitePendingInvites()))
 	}
 
 	for _, invitedID := range i.invited {
@@ -208,7 +208,7 @@ func (ui *ui) refreshInviteUsers(i *invite) {
 
 		icon := newDefaultImage(u.id, u.images, u.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
 
-		userList.Add(newUserButton(icon, u.name, false, nil))
+		userList.Add(newUserButton(icon, u.getDisplayName(), false, nil))
 	}
 
 	i.userListScroll.Content = userList

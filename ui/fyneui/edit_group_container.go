@@ -127,6 +127,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	g.clearHistoryButton = widget.NewButton(i18n.ThreadActionClearHistory(), func() {
 		ui.showDialog(confirmClearHistory, confirmCleanup)
 	})
+	g.clearHistoryButton.Importance = widget.DangerImportance
 
 	confirmLeaveGroup := dialog.NewConfirm(
 		i18n.ConfirmLeaveTitle(),
@@ -144,6 +145,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	g.leaveGroupButton = widget.NewButton(i18n.ThreadActionLeave(), func() {
 		ui.showDialog(confirmLeaveGroup, confirmCleanup)
 	})
+	g.leaveGroupButton.Importance = widget.DangerImportance
 
 	confirmDeleteGroup := dialog.NewConfirm(
 		i18n.GroupInfoDeleteTitle(),
@@ -160,6 +162,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	g.deleteGroupButton = widget.NewButton(i18n.GroupInfoDelete(), func() {
 		ui.showDialog(confirmDeleteGroup, confirmCleanup)
 	})
+	g.deleteGroupButton.Importance = widget.DangerImportance
 
 	confirmBlockGroup := dialog.NewConfirm(
 		i18n.ConfirmBlockGroupTitle(),
@@ -176,6 +179,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	g.blockGroupButton = widget.NewButton(i18n.ThreadActionBlockGroup(), func() {
 		ui.showDialog(confirmBlockGroup, confirmCleanup)
 	})
+	g.blockGroupButton.Importance = widget.DangerImportance
 
 	saveButton := widget.NewButton(i18n.ActionSave(), func() {
 		// Update the group name if it was changed
@@ -307,13 +311,13 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		cancelButton,
 	)
 
-	usersLabel := widget.NewLabel(i18n.GroupInfoMembers())
+	usersLabel := newSectionHeader(i18n.GroupInfoMembers())
 	currentUsersListView := container.New(
 		layout.NewBorderLayout(usersLabel, nil, nil, nil),
 		usersLabel,
 		g.currentUsersContainer,
 	)
-	g.invitesLabel = widget.NewLabel(i18n.GroupInfoInvites())
+	g.invitesLabel = newSectionHeader(i18n.GroupInfoInvites())
 	currentInvitesListView := container.New(
 		layout.NewBorderLayout(g.invitesLabel, nil, nil, nil),
 		g.invitesLabel,
@@ -321,6 +325,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	)
 
 	g.newUserSearchEntry = widget.NewEntry()
+	g.newUserSearchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	g.newUserSearchEntry.OnChanged = func(str string) {
 		ui.refreshAvailableNewUsers(g, ui.users.search(str))
 	}
@@ -377,55 +382,74 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		}
 	})
 
-	closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), cancelChanges)
-	closeButton.Importance = widget.LowImportance
+	closeBar := newScreenHeader(i18n.GroupInfoTitle(), cancelChanges)
 
-	closeBar := container.New(
-		layout.NewBorderLayout(nil, nil, nil, closeButton),
-		closeButton,
-	)
-
-	groupIDLabel := widget.NewLabel(i18n.GroupInfoGroupId() + ": " + g.id.String())
-	groupIDLabel.Wrapping = fyne.TextWrapBreak
-	createdLabel := widget.NewLabel(i18n.GroupInfoCreatedOn(time.Unix(g.createdAt, 0).Format(time.DateOnly)))
 	editGroupFeatures := container.NewVBox(
 		container.NewCenter(g.editIcon),
 		g.editThreadNameEntry,
-		container.New(
-			layout.NewRowWrapLayout(),
-			container.NewHBox(g.muteButton),
-			container.NewHBox(g.clearHistoryButton),
-			container.NewHBox(g.leaveGroupButton),
-			container.NewHBox(g.deleteGroupButton),
-			container.NewHBox(g.blockGroupButton),
-		),
-		widget.NewLabel(i18n.SettingsDisappearing()),
-		g.retentionSelection,
-		g.restrictUserManagementCheck,
-		g.restrictGroupEditsCheck,
-		g.restrictPostingCheck,
-		currentUsersListView,
-		currentInvitesListView,
-		container.NewHBox(g.addUsersButton),
-		widget.NewAccordion(
-			&widget.AccordionItem{
-				Title: i18n.GroupInfoAdvanced(),
-				Detail: container.NewVBox(
-					widget.NewLabel(i18n.SettingsReadReceipts()),
-					g.readReceiptOverrideSelection,
-					widget.NewLabel(i18n.SettingsTypingIndicators()),
-					g.typingIndicatorOverrideSelection,
-					groupIDLabel,
-					createdLabel,
-				),
-			},
-		),
 	)
+	if g.createdAt > 0 {
+		createdLabel := widget.NewLabel(i18n.GroupInfoCreatedOn(time.Unix(g.createdAt, 0).Format(time.DateOnly)))
+		createdLabel.Alignment = fyne.TextAlignCenter
+		editGroupFeatures.Add(createdLabel)
+	}
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoNotifications()))
+	editGroupFeatures.Add(container.NewHBox(g.muteButton))
+	editGroupFeatures.Add(g.muteSubtitle)
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.SettingsDisappearing()))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
+		g.retentionSelection,
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoPrivacy()))
+	editGroupFeatures.Add(newHelpLabel(i18n.GroupInfoPrivacyHelp()))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsReadReceipts()),
+		g.readReceiptOverrideSelection,
+	))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsTypingIndicators()),
+		g.typingIndicatorOverrideSelection,
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(currentUsersListView)
+	editGroupFeatures.Add(currentInvitesListView)
+	editGroupFeatures.Add(container.NewHBox(g.addUsersButton))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoPermissions()))
+	editGroupFeatures.Add(g.restrictUserManagementCheck)
+	editGroupFeatures.Add(g.restrictGroupEditsCheck)
+	editGroupFeatures.Add(g.restrictPostingCheck)
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(widget.NewAccordion(
+		&widget.AccordionItem{
+			Title:  i18n.GroupInfoAdvanced(),
+			Detail: newCopyableIDRow(i18n.GroupInfoGroupId(), g.id.String(), ui.window),
+		},
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoDangerZone()))
+	editGroupFeatures.Add(container.New(
+		layout.NewRowWrapLayout(),
+		container.NewHBox(g.clearHistoryButton),
+		container.NewHBox(g.blockGroupButton),
+		container.NewHBox(g.leaveGroupButton),
+		container.NewHBox(g.deleteGroupButton),
+	))
 
 	g.editContainer = container.NewMax(
 		container.New(
 			layout.NewBorderLayout(closeBar, actionButtons, nil, nil),
-			container.NewVScroll(editGroupFeatures),
+			container.NewVScroll(container.NewPadded(editGroupFeatures)),
 			closeBar,
 			actionButtons,
 		),

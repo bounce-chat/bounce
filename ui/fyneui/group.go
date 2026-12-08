@@ -47,6 +47,7 @@ type group struct {
 	editThreadNameEntry              *widget.Entry
 	retentionSelection               *widget.Select
 	muteButton                       *widget.Button
+	muteSubtitle                     *widget.Label
 	clearHistoryButton               *widget.Button
 	leaveGroupButton                 *widget.Button
 	deleteGroupButton                *widget.Button
@@ -418,6 +419,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 	}
 
 	g.muteButton = widget.NewButton(i18n.ThreadActionMute(), func() {})
+	g.muteSubtitle = newHelpLabel(i18n.MuteUnmutedSubtitle())
 
 	g.restrictUserManagementCheck = widget.NewCheck(i18n.NewGroupRestrictUserManagement(), func(_ bool) {})
 	g.restrictGroupEditsCheck = widget.NewCheck(i18n.NewGroupRestrictGroupEdits(), func(_ bool) {})
@@ -837,55 +839,9 @@ func (ui *ui) SetGroupState(bounceGroup chat.Group) {
 }
 
 func (ui *ui) setGroupMutedUntilButton(g *group) {
-	if g.notificationsMutedUntil == chat.MutedForever {
-		g.muteButton.Text = i18n.ThreadActionUnmute()
-		g.muteButton.Icon = nil
-		g.muteButton.OnTapped = func() {
-			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
-		}
-	} else if g.notificationsMutedUntil == 0 || g.notificationsMutedUntil < time.Now().Unix() {
-		g.muteButton.Text = i18n.ThreadActionMute()
-		g.muteButton.Icon = nil
-		g.muteButton.OnTapped = func() {
-			var muteMenu dialog.Dialog
-			muteFor := func(until int64) {
-				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
-				muteMenu.Dismiss()
-			}
-			content := container.NewVBox(
-				widget.NewButton(i18n.Mute5Minutes(), func() { muteFor(time.Now().Unix() + 60*5) }),
-				widget.NewButton(i18n.Mute1Hour(), func() { muteFor(time.Now().Unix() + 60*60) }),
-				widget.NewButton(i18n.Mute1Day(), func() { muteFor(time.Now().Unix() + 60*60*24) }),
-				widget.NewButton(i18n.Mute1Week(), func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
-				widget.NewButton(i18n.MuteForever(), func() { muteFor(chat.MutedForever) }),
-				widget.NewButton(i18n.ActionCancel(), func() {
-					muteMenu.Dismiss()
-				}),
-			)
-			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
-			ui.showDialog(muteMenu, nil)
-		}
-	} else {
-		g.muteButton.Text = i18n.ThreadMuted()
-		g.muteButton.Icon = theme.CalendarIcon()
-		g.muteButton.OnTapped = func() {
-			var muteMenu dialog.Dialog
-			content := container.NewHBox(
-				widget.NewLabel(i18n.MuteUntil(timestampString(g.notificationsMutedUntil, time.Now()))),
-				widget.NewButton(i18n.MuteUnmuteNow(), func() {
-					ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
-					muteMenu.Dismiss()
-				}),
-				widget.NewButton(i18n.ActionCancel(), func() {
-					muteMenu.Dismiss()
-				}),
-			)
-			muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
-			ui.showDialog(muteMenu, nil)
-
-		}
-	}
-	g.muteButton.Refresh()
+	ui.configureMuteControl(g.muteButton, g.muteSubtitle, g.notificationsMutedUntil, func(until int64) {
+		ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
+	})
 }
 
 func (ui *ui) DisplayGroupMessage(gm chat.GroupMessage) {

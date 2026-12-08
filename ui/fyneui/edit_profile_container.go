@@ -67,6 +67,12 @@ func (ui *ui) updateDeviceStatus() {
 			addressEntry := widget.NewEntry()
 			addressEntry.SetText(dev.Address)
 			addressEntry.Disable()
+			copyAddressButton := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+				if ui.window != nil {
+					ui.window.Clipboard().SetContent(dev.Address)
+				}
+			})
+			copyAddressButton.Importance = widget.LowImportance
 
 			lastSeenLabel := widget.NewLabel(i18n.DevicesLastSeenLabel())
 			var lastSeenString string
@@ -121,8 +127,9 @@ func (ui *ui) updateDeviceStatus() {
 					nameEntry,
 				),
 				container.New(
-					layout.NewBorderLayout(nil, nil, addressLabel, nil),
+					layout.NewBorderLayout(nil, nil, addressLabel, copyAddressButton),
 					addressLabel,
+					copyAddressButton,
 					addressEntry,
 				),
 			)
@@ -197,9 +204,6 @@ func (ui *ui) updateDeviceStatus() {
 }
 
 func (ui *ui) buildDevices() {
-	devicesLabel := widget.NewLabel(i18n.DevicesTitle())
-	devicesLabel.TextStyle = fyne.TextStyle{Bold: true}
-
 	ui.containers.currentDevices = container.NewVScroll(container.NewVBox())
 
 	addDeviceButton := widget.NewButton(i18n.LinkDevice(), func() {
@@ -211,34 +215,19 @@ func (ui *ui) buildDevices() {
 		addDeviceButton,
 	)
 
-	devicesContainer := container.NewVBox(
-		devicesLabel,
+	devicesContainer := container.NewPadded(container.NewVBox(
 		ui.containers.currentDevices,
+		widget.NewSeparator(),
 		addDeviceButtonBar,
-	)
+	))
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
+	closeBar := newScreenHeader(i18n.DevicesTitle(), func() {
+		if fyne.CurrentDevice().IsMobile() {
 			ui.mobileBack()
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		} else {
 			ui.showMainContainer()
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
+		}
+	})
 
 	ui.views.devices = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),

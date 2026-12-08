@@ -50,6 +50,7 @@ func (ui *ui) buildNewGroup() {
 	}
 
 	ui.widgets.newGroup.userSearchEntry = widget.NewEntry()
+	ui.widgets.newGroup.userSearchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	ui.widgets.newGroup.userSearchEntry.OnChanged = func(str string) {
 		ui.refreshNewGroupUserSelections(ui.users.search(str))
 	}
@@ -89,36 +90,13 @@ func (ui *ui) buildNewGroup() {
 	ui.widgets.newGroup.postingRestrictedCheck = widget.NewCheck(i18n.NewGroupRestrictPosting(), func(_ bool) {})
 	ui.widgets.newGroup.postingRestrictedCheck.SetChecked(ui.state.settings.NewGroupRestrictPosting)
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
+	closeBar := newScreenHeader(i18n.NewGroup(), func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else {
+			ui.showMainContainer()
+		}
+	})
 
 	ui.widgets.newGroup.createButton = widget.NewButton(i18n.NewGroupCreate(), func() {
 		ui.widgets.newGroup.createButton.Disable()
@@ -252,30 +230,37 @@ func (ui *ui) buildNewGroup() {
 	})
 
 	ui.widgets.newGroup.nameEntry.SetPlaceHolder(i18n.NewGroupName())
+	newGroupBody := container.NewVBox(
+		container.NewCenter(ui.widgets.newGroup.icon),
+		ui.widgets.newGroup.nameEntry,
+		widget.NewSeparator(),
+		newSectionHeader(i18n.NewGroupMembers()),
+		ui.widgets.newGroup.pendingUsersList,
+		container.NewHBox(ui.widgets.newGroup.addUsersButton),
+		widget.NewSeparator(),
+		widget.NewAccordion(
+			&widget.AccordionItem{
+				Title: i18n.NewGroupAdvanced(),
+				Detail: container.NewVBox(
+					newSectionHeader(i18n.SettingsDisappearing()),
+					container.NewHBox(
+						widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
+						ui.widgets.newGroup.retentionSelection,
+					),
+					widget.NewSeparator(),
+					newSectionHeader(i18n.GroupInfoPermissions()),
+					ui.widgets.newGroup.userManagementRestrictedCheck,
+					ui.widgets.newGroup.groupEditsRestrictedCheck,
+					ui.widgets.newGroup.postingRestrictedCheck,
+				),
+			},
+		),
+	)
 	ui.views.newGroup = container.New(
 		layout.NewBorderLayout(closeBar, actionButtons, nil, nil),
 		closeBar,
 		actionButtons,
-		container.NewVBox(
-			container.NewCenter(ui.widgets.newGroup.icon),
-			ui.widgets.newGroup.nameEntry,
-			widget.NewLabel(i18n.NewGroupMembers()),
-			ui.widgets.newGroup.pendingUsersList,
-			container.NewHBox(ui.widgets.newGroup.addUsersButton),
-			widget.NewAccordion(
-				&widget.AccordionItem{
-					Title: i18n.NewGroupAdvanced(),
-					Detail: container.NewVBox(
-						widget.NewLabel(i18n.SettingsDisappearing()),
-						ui.widgets.newGroup.retentionSelection,
-						widget.NewLabel(i18n.GroupInfoPermissions()),
-						ui.widgets.newGroup.userManagementRestrictedCheck,
-						ui.widgets.newGroup.groupEditsRestrictedCheck,
-						ui.widgets.newGroup.postingRestrictedCheck,
-					),
-				},
-			),
-		),
+		container.NewVScroll(container.NewPadded(newGroupBody)),
 	)
 }
 
