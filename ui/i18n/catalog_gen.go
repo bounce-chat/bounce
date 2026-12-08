@@ -14,6 +14,7 @@ var AvailableLocales = []LocaleInfo{
 	{Tag: "fa", Flag: "🇮🇷", Name: "فارسی"},
 	{Tag: "fi", Flag: "🇫🇮", Name: "Suomi"},
 	{Tag: "fr", Flag: "🇫🇷", Name: "Français"},
+	{Tag: "ga", Flag: "🇮🇪", Name: "Gaeilge"},
 	{Tag: "he", Flag: "🇮🇱", Name: "עברית"},
 	{Tag: "hi", Flag: "🇮🇳", Name: "हिन्दी"},
 	{Tag: "hu", Flag: "🇭🇺", Name: "Magyar"},
