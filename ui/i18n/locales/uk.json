@@ -1,0 +1,1679 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇺🇦"
+  },
+  "locale_name": {
+    "text": "Українська"
+  },
+  "action_back": {
+    "text": "Назад"
+  },
+  "action_cancel": {
+    "text": "Скасувати"
+  },
+  "action_confirm": {
+    "text": "Підтвердити"
+  },
+  "action_save": {
+    "text": "Зберегти"
+  },
+  "action_copy": {
+    "text": "Копіювати"
+  },
+  "action_close": {
+    "text": "Закрити"
+  },
+  "action_ok": {
+    "text": "ОК"
+  },
+  "action_done": {
+    "text": "Готово"
+  },
+  "action_next": {
+    "text": "Далі"
+  },
+  "action_quit": {
+    "text": "Вийти"
+  },
+  "action_dismiss": {
+    "text": "Приховати"
+  },
+  "action_dont_show_again": {
+    "text": "Більше не показувати"
+  },
+  "action_continue": {
+    "text": "Продовжити"
+  },
+  "action_later": {
+    "text": "Пізніше"
+  },
+  "action_never": {
+    "text": "Ніколи"
+  },
+  "action_allow": {
+    "text": "Дозволити"
+  },
+  "copied_to_clipboard": {
+    "text": "Скопійовано"
+  },
+  "startup_opening": {
+    "text": "Відкриття…"
+  },
+  "startup_loading": {
+    "text": "Завантаження…"
+  },
+  "time_now": {
+    "text": "щойно"
+  },
+  "time_minutes_short": {
+    "text": "{count} хв"
+  },
+  "time_hours_short": {
+    "text": "{count} год"
+  },
+  "service_channel_name": {
+    "text": "Робота у фоні"
+  },
+  "service_channel_description": {
+    "text": "Показує, що Bounce підключений і може отримувати повідомлення."
+  },
+  "service_notification_title": {
+    "text": "Bounce працює"
+  },
+  "service_notification_connecting": {
+    "text": "Підключення до мережі…"
+  },
+  "service_notification_online": {
+    "text": "Підключено"
+  },
+  "service_notification_offline": {
+    "text": "Не в мережі — очікування з'єднання"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce заблоковано"
+  },
+  "service_notification_locked": {
+    "text": "Відкрийте Bounce, щоб розблокувати його. До цього повідомлення не надходитимуть."
+  },
+  "service_stop": {
+    "text": "Зупинити"
+  },
+  "messages_channel_name": {
+    "text": "Повідомлення"
+  },
+  "messages_channel_description": {
+    "text": "Нові особисті та групові повідомлення."
+  },
+  "notification_reply": {
+    "text": "Відповісти"
+  },
+  "notification_reply_hint": {
+    "text": "Повідомлення"
+  },
+  "notification_mark_read": {
+    "text": "Позначити прочитаним"
+  },
+  "notification_you": {
+    "text": "Ви"
+  },
+  "notification_attachment_photo": {
+    "one": "Фото",
+    "few": "{count} фото",
+    "many": "{count} фото",
+    "other": "{count} фото"
+  },
+  "notification_attachment_file": {
+    "one": "Файл",
+    "few": "{count} файли",
+    "many": "{count} файлів",
+    "other": "{count} файлів"
+  },
+  "notification_attachment_mixed": {
+    "text": "Вкладення"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Вас додали до цієї групи."
+  },
+  "notification_group_invited": {
+    "text": "Вас запросили до цієї групи."
+  },
+  "menu_chat": {
+    "text": "Чат"
+  },
+  "threads_title": {
+    "text": "Чати"
+  },
+  "settings_title": {
+    "text": "Налаштування"
+  },
+  "devices_title": {
+    "text": "Мої пристрої"
+  },
+  "new_chat": {
+    "text": "Новий чат"
+  },
+  "new_group": {
+    "text": "Нова група"
+  },
+  "add_contact": {
+    "text": "Додати контакт"
+  },
+  "link_device": {
+    "text": "Додати пристрій"
+  },
+  "scan_qr_title": {
+    "text": "Сканувати код"
+  },
+  "threads_search": {
+    "text": "Пошук"
+  },
+  "threads_search_close": {
+    "text": "Закрити пошук"
+  },
+  "threads_search_hint": {
+    "text": "Пошук чатів"
+  },
+  "threads_more": {
+    "text": "Інші параметри"
+  },
+  "threads_connecting": {
+    "text": "Підключення до мережі…"
+  },
+  "threads_offline": {
+    "text": "З'єднання з мережею втрачено, повторне підключення…"
+  },
+  "threads_device_revoked": {
+    "text": "Цей пристрій відкликано. Він більше не може надсилати чи отримувати повідомлення."
+  },
+  "threads_syncing": {
+    "text": "Імпортування ваших повідомлень…"
+  },
+  "threads_empty_title": {
+    "text": "Чатів ще немає"
+  },
+  "threads_empty_body": {
+    "text": "Додайте контакт, щоб почати першу розмову. У Bounce немає серверів, тому ви додаєте людей, скануючи код."
+  },
+  "threads_no_results": {
+    "text": "За вашим запитом чатів не знайдено"
+  },
+  "threads_select_prompt": {
+    "text": "Виберіть чат, щоб почати"
+  },
+  "new_chat_no_contacts": {
+    "text": "Контактів ще немає"
+  },
+  "recovery_banner_password": {
+    "text": "Код відновлення дасть вам змогу знову відкрити Bounce, якщо ви забудете пароль."
+  },
+  "recovery_banner_keystore": {
+    "text": "Код відновлення дасть вам змогу знову відкрити Bounce, якщо сховище ключів цього пристрою втратить свій ключ."
+  },
+  "thread_typing": {
+    "text": "друкує…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Без звуку"
+  },
+  "thread_draft_prefix": {
+    "text": "Чернетка: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Вимкнути сповіщення"
+  },
+  "thread_action_unmute": {
+    "text": "Увімкнути сповіщення"
+  },
+  "thread_action_clear_history": {
+    "text": "Очистити історію"
+  },
+  "thread_action_hide": {
+    "text": "Приховати чат"
+  },
+  "thread_action_leave": {
+    "text": "Вийти з групи"
+  },
+  "thread_action_block_user": {
+    "text": "Заблокувати контакт"
+  },
+  "thread_action_unblock_user": {
+    "text": "Розблокувати контакт"
+  },
+  "thread_action_block_group": {
+    "text": "Заблокувати групу"
+  },
+  "mute_title": {
+    "text": "Вимкнути сповіщення"
+  },
+  "mute_5_minutes": {
+    "text": "На 5 хвилин"
+  },
+  "mute_1_hour": {
+    "text": "На 1 годину"
+  },
+  "mute_1_day": {
+    "text": "На 1 день"
+  },
+  "mute_1_week": {
+    "text": "На 1 тиждень"
+  },
+  "mute_forever": {
+    "text": "Доки не ввімкну знову"
+  },
+  "mute_until": {
+    "text": "Вимкнено до {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Увімкнути зараз"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Сповіщення про нові повідомлення надходять як зазвичай."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Вимкнено до {time}. Натисніть, щоб увімкнути."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Вимкнено, доки ви не ввімкнете їх знову. Натисніть, щоб увімкнути."
+  },
+  "confirm_clear_history_title": {
+    "text": "Очистити історію?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Це назавжди видалить усі повідомлення в цій розмові на всіх ваших пристроях."
+  },
+  "confirm_block_user_title": {
+    "text": "Заблокувати контакт?"
+  },
+  "confirm_block_user_body": {
+    "text": "Цей контакт не зможе писати вам, а вас буде видалено з усіх спільних груп."
+  },
+  "confirm_block_group_title": {
+    "text": "Заблокувати цю групу?"
+  },
+  "confirm_block_group_body": {
+    "text": "Ви більше ніколи не зможете приєднатися до цієї групи, і ніхто не зможе запросити вас до неї знову."
+  },
+  "confirm_leave_title": {
+    "text": "Вийти з групи?"
+  },
+  "confirm_leave_body": {
+    "text": "Ви перестанете отримувати повідомлення з цієї групи."
+  },
+  "confirm_hide_title": {
+    "text": "Приховати чат?"
+  },
+  "confirm_hide_body": {
+    "text": "Розмову буде прибрано з вашого списку. Нічого не видаляється, і вона з'явиться знову, якщо вам напишуть."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Нотатки для себе буде прибрано з вашого списку. Нічого не видаляється, і ви зможете будь-коли відкрити їх знову в розділі «Контакти»."
+  },
+  "password_show": {
+    "text": "Показати пароль"
+  },
+  "password_hide": {
+    "text": "Приховати пароль"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce заблоковано"
+  },
+  "lock_password": {
+    "text": "Пароль"
+  },
+  "lock_wrong_password": {
+    "text": "Неправильний пароль."
+  },
+  "lock_unlock": {
+    "text": "Розблокувати"
+  },
+  "lock_forgot_password": {
+    "text": "Забули пароль?"
+  },
+  "lock_recover_title": {
+    "text": "Відновлення Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Введіть код відновлення, щоб знову відкрити Bounce. Ви можете задати новий пароль або залишити поле порожнім, щоб працювати без пароля."
+  },
+  "lock_recover_keystore": {
+    "text": "На цьому пристрої більше немає ключа до даних Bounce. Таке трапляється, коли дані застосунку переносять або відновлюють на іншому пристрої. Введіть код відновлення, щоб знову відкрити Bounce."
+  },
+  "lock_recovery_code": {
+    "text": "Код відновлення"
+  },
+  "lock_new_password": {
+    "text": "Новий пароль (необов'язково)"
+  },
+  "lock_confirm_password": {
+    "text": "Підтвердьте новий пароль"
+  },
+  "lock_passwords_differ": {
+    "text": "Паролі не збігаються."
+  },
+  "lock_recover": {
+    "text": "Відновити"
+  },
+  "lock_no_code": {
+    "text": "У мене немає коду відновлення"
+  },
+  "lock_code_mistyped": {
+    "text": "У цьому коді є помилка введення. Звірте його з тим, який ви записали."
+  },
+  "lock_code_wrong": {
+    "text": "Це не код відновлення для цієї копії Bounce. Працює лише останній створений для неї код."
+  },
+  "lock_recover_failed": {
+    "text": "Не вдалося відновити Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce відновлено"
+  },
+  "lock_recovered_password": {
+    "text": "Дані, які Bounce зберігає на цьому пристрої, знову доступні. Відтепер Bounce запитуватиме ваш новий пароль під час запуску."
+  },
+  "lock_recovered_no_password": {
+    "text": "Дані, які Bounce зберігає на цьому пристрої, знову доступні. Пароль не встановлено."
+  },
+  "lock_recovered_settings": {
+    "text": "У розділі «Безпека» в налаштуваннях показано, як зараз захищено цю копію Bounce і чи досі діє ваш код відновлення."
+  },
+  "lock_open": {
+    "text": "Відкрити Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce не може відкрити свої дані"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Без коду відновлення неможливо відкрити дані, які Bounce зберігає на цьому пристрої."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Для цієї копії Bounce ніколи не створювали код відновлення. Без нього неможливо відкрити дані, які Bounce зберігає на цьому пристрої."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "На цьому пристрої відсутній файл із ключем до даних Bounce, тому без нього дані неможливо відкрити."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Файл із ключем до даних Bounce пошкоджено, тому без нього дані неможливо відкрити."
+  },
+  "lock_reset_explanation": {
+    "text": "Скидання видалить повідомлення, файли, контакти та профіль, які Bounce зберігає на цьому пристрої, і почне роботу заново. Ваші інші пристрої залишаться без змін."
+  },
+  "lock_reset": {
+    "text": "Скинути Bounce на цьому пристрої"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Скинути Bounce на цьому пристрої?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Усе, що Bounce зберігає на цьому пристрої, буде видалено без можливості відновлення."
+  },
+  "lock_reset_confirm": {
+    "text": "Скинути"
+  },
+  "lock_reset_failed": {
+    "text": "Не вдалося скинути Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Не вдалося відкрити Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce не може отримати доступ до сховища ключів цього пристрою"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Ключ до даних Bounce зберігається у сховищі ключів цього пристрою, але воно не відповідає. Спробуйте ще раз, а якщо проблема повторюватиметься, перезавантажте пристрій."
+  },
+  "lock_try_again": {
+    "text": "Спробувати ще раз"
+  },
+  "qr_code_description": {
+    "text": "QR-код"
+  },
+  "qr_point_at_code": {
+    "text": "Наведіть камеру на код на іншому пристрої."
+  },
+  "qr_camera_unavailable": {
+    "text": "На цьому пристрої немає доступної камери. Натомість вставте код як текст."
+  },
+  "qr_permission_title": {
+    "text": "Потрібен доступ до камери"
+  },
+  "qr_permission_body": {
+    "text": "Bounce використовує камеру лише для зчитування коду сполучення. Нічого не записується й не передається за межі пристрою."
+  },
+  "qr_permission_grant": {
+    "text": "Дозволити камеру"
+  },
+  "qr_permission_denied": {
+    "text": "Доступ до камери заборонено. Ви все одно можете вставити код як текст."
+  },
+  "qr_permission_settings": {
+    "text": "Відкрити налаштування"
+  },
+  "qr_paste_instead": {
+    "text": "Або вставте код вручну"
+  },
+  "qr_paste_label": {
+    "text": "Код сполучення"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Вставити"
+  },
+  "qr_paste_submit": {
+    "text": "Продовжити"
+  },
+  "qr_invalid_code": {
+    "text": "Це не схоже на код Bounce."
+  },
+  "onboarding_starting": {
+    "text": "Запуск мережі…"
+  },
+  "onboarding_create_profile": {
+    "text": "Створити новий профіль"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Почати з нуля на цьому пристрої"
+  },
+  "onboarding_link_device": {
+    "text": "Додати до наявного профілю"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Підключити до вже налаштованого пристрою"
+  },
+  "onboarding_your_name": {
+    "text": "Ваше ім'я"
+  },
+  "onboarding_device_name": {
+    "text": "Назва пристрою"
+  },
+  "onboarding_device_name_help": {
+    "text": "Її бачите лише ви"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Дайте цьому пристрою назву"
+  },
+  "onboarding_name_required": {
+    "text": "Введіть ім'я для вашого профілю."
+  },
+  "onboarding_device_name_required": {
+    "text": "Введіть назву для цього пристрою."
+  },
+  "onboarding_add_photo": {
+    "text": "Додати фото"
+  },
+  "onboarding_change_photo": {
+    "text": "Змінити фото"
+  },
+  "onboarding_create": {
+    "text": "Створити профіль"
+  },
+  "onboarding_profile_failed": {
+    "text": "Не вдалося створити профіль. Спробуйте ще раз."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "На іншому пристрої"
+  },
+  "onboarding_link_instructions": {
+    "text": "Відкрийте Bounce, перейдіть до розділу «Мої пристрої» та виберіть «Додати пристрій». Відскануйте або вставте показаний код на цьому пристрої."
+  },
+  "onboarding_scan_code": {
+    "text": "Сканувати код"
+  },
+  "onboarding_sync_button": {
+    "text": "Синхронізувати"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Очікування мережі…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Надсилання запиту на сполучення. Це може тривати хвилину…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Очікування відповіді…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Імпортування ваших повідомлень…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Підготовка бази даних…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Інший пристрій відхилив запит. Коди швидко втрачають чинність, тому згенеруйте новий і відскануйте його одразу."
+  },
+  "onboarding_sync_refused": {
+    "text": "Інший пристрій відповів, але цей пристрій не зміг використати отримані дані. Переконайтеся, що на обох пристроях встановлено однакову версію Bounce. Якщо так, то профіль на іншому пристрої було створено старішою версією і його потрібно налаштувати заново."
+  },
+  "onboarding_sync_failed": {
+    "text": "Не вдалося надіслати запит на сполучення. Перевірте, чи обидва пристрої в мережі, і спробуйте ще раз."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Тримайте обидва пристрої увімкненими з відкритим Bounce до завершення"
+  },
+  "onboarding_try_again": {
+    "text": "Спробувати ще раз"
+  },
+  "contacts_title": {
+    "text": "Контакти"
+  },
+  "contacts_search_hint": {
+    "text": "Пошук контактів"
+  },
+  "contacts_search_clear": {
+    "text": "Очистити пошук"
+  },
+  "contacts_details": {
+    "text": "Відомості про {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Нотатки для себе"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Синхронізуються між вашими пристроями"
+  },
+  "contacts_show_blocked": {
+    "text": "Показувати заблоковані"
+  },
+  "contacts_blocked_section": {
+    "text": "Заблоковані"
+  },
+  "contacts_blocked_badge": {
+    "text": "Заблоковано"
+  },
+  "contacts_empty_title": {
+    "text": "Контактів ще немає"
+  },
+  "contacts_empty_body": {
+    "text": "Додайте контакт, відсканувавши код на пристрої співрозмовника або давши відсканувати ваш."
+  },
+  "contacts_no_results": {
+    "text": "За вашим запитом контактів не знайдено"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Мій код"
+  },
+  "add_contact_tab_scan": {
+    "text": "Сканувати"
+  },
+  "add_contact_share_instructions": {
+    "text": "Попросіть іншу людину відсканувати цей код у Bounce або надішліть їй текст нижче."
+  },
+  "add_contact_code_label": {
+    "text": "Ваш код сполучення"
+  },
+  "add_contact_both_online": {
+    "text": "Ви обоє маєте бути в мережі та у відкритому Bounce в один і той самий момент. Код швидко втрачає чинність, тож у разі невдачі створіть новий."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Відскануйте код на пристрої вашого друга або вставте його нижче."
+  },
+  "add_contact_sending": {
+    "text": "Надсилання запиту…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Очікування відповіді…"
+  },
+  "add_contact_added_title": {
+    "text": "Новий контакт додано"
+  },
+  "add_contact_added": {
+    "text": "Контакт {name} додано."
+  },
+  "add_contact_rejected": {
+    "text": "Запит відхилено. Коди швидко втрачають чинність, тож спробуйте ще раз із новим кодом."
+  },
+  "add_contact_failed": {
+    "text": "Не вдалося додати контакт: {error}"
+  },
+  "new_group_photo": {
+    "text": "Фото групи"
+  },
+  "new_group_name": {
+    "text": "Назва групи"
+  },
+  "new_group_name_required": {
+    "text": "Введіть назву групи."
+  },
+  "new_group_members": {
+    "text": "Учасники"
+  },
+  "new_group_selected": {
+    "text": "Вибрано: {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "Спочатку додайте контакт. Запрошувати можна лише тих, кого ви вже додали."
+  },
+  "new_group_add_members": {
+    "text": "Додати учасників"
+  },
+  "new_group_members_to_add": {
+    "text": "Учасники для додавання"
+  },
+  "new_group_all_contacts": {
+    "text": "Усі контакти"
+  },
+  "new_group_advanced": {
+    "text": "Додатково"
+  },
+  "new_group_create": {
+    "text": "Створити"
+  },
+  "new_group_failed": {
+    "text": "Не вдалося створити групу."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Додавати й видаляти учасників можуть лише адміністратори"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Змінювати назву й фото можуть лише адміністратори"
+  },
+  "new_group_restrict_posting": {
+    "text": "Писати повідомлення можуть лише адміністратори"
+  },
+  "group_invite_title": {
+    "text": "Запрошення до групи"
+  },
+  "group_invite_by": {
+    "text": "{name} запрошує вас приєднатися до цієї групи."
+  },
+  "group_invite_generic": {
+    "text": "Вас запросили приєднатися до цієї групи."
+  },
+  "group_invite_join": {
+    "text": "Приєднатися"
+  },
+  "group_invite_reject": {
+    "text": "Відхилити"
+  },
+  "group_invite_current_members": {
+    "text": "Поточні учасники"
+  },
+  "group_invite_pending_invites": {
+    "text": "Очікувані запрошення"
+  },
+  "group_invite_reject_title": {
+    "text": "Відхилити це запрошення?"
+  },
+  "group_invite_reject_body": {
+    "text": "Ви не приєднаєтеся до цієї групи. Ви також можете заблокувати її назавжди, щоб ніхто не міг запросити вас знову."
+  },
+  "group_invite_block_permanently": {
+    "text": "Заблокувати групу назавжди"
+  },
+  "group_removed_title": {
+    "text": "Видалено з групи"
+  },
+  "group_removed_body": {
+    "text": "{actor} видалив(-ла) вас із групи «{group}»."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} скасував(-ла) ваше запрошення до групи «{group}»."
+  },
+  "group_deleted_title": {
+    "text": "Групу видалено"
+  },
+  "group_deleted_body": {
+    "text": "{actor} видалив(-ла) групу «{group}»."
+  },
+  "conv_back": {
+    "text": "Назад"
+  },
+  "conv_more_options": {
+    "text": "Інші параметри"
+  },
+  "conv_online": {
+    "text": "Підключено"
+  },
+  "conv_offline": {
+    "text": "Не в мережі"
+  },
+  "conv_member_count": {
+    "one": "{count} учасник",
+    "few": "{count} учасники",
+    "many": "{count} учасників",
+    "other": "{count} учасників"
+  },
+  "conv_mute": {
+    "text": "Вимкнути сповіщення"
+  },
+  "conv_unmute": {
+    "text": "Увімкнути сповіщення"
+  },
+  "conv_view_info": {
+    "text": "Переглянути відомості"
+  },
+  "conv_disappearing_messages": {
+    "text": "Зникаючі повідомлення"
+  },
+  "conv_clear_history": {
+    "text": "Очистити історію"
+  },
+  "conv_clear": {
+    "text": "Очистити"
+  },
+  "conv_today": {
+    "text": "Сьогодні"
+  },
+  "conv_yesterday": {
+    "text": "Учора"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Перейти до останнього повідомлення"
+  },
+  "conv_empty_title": {
+    "text": "Повідомлень ще немає"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} друкує…"
+  },
+  "conv_typing_two": {
+    "text": "{first} і {second} друкують…"
+  },
+  "conv_typing_many": {
+    "text": "Кілька учасників друкують…"
+  },
+  "conv_status_on_device": {
+    "text": "Ще не надіслано"
+  },
+  "conv_status_synced": {
+    "text": "Надіслано на ваші інші пристрої"
+  },
+  "conv_status_delivered": {
+    "text": "Доставлено"
+  },
+  "conv_status_read": {
+    "text": "Прочитано"
+  },
+  "conv_status_undeliverable": {
+    "text": "Не доставлено"
+  },
+  "conv_disappearing": {
+    "text": "Зникаюче повідомлення"
+  },
+  "conv_copy_text": {
+    "text": "Копіювати текст"
+  },
+  "conv_save_attachment": {
+    "text": "Зберегти вкладення"
+  },
+  "conv_save_attachments": {
+    "text": "Зберегти вкладення"
+  },
+  "conv_save_succeeded": {
+    "text": "Збережено"
+  },
+  "conv_save_failed": {
+    "text": "Не вдалося зберегти файл"
+  },
+  "conv_play_video": {
+    "text": "Відтворити відео"
+  },
+  "conv_receiving": {
+    "text": "Отримання…"
+  },
+  "conv_download": {
+    "text": "Завантажити"
+  },
+  "conv_cancel_download": {
+    "text": "Скасувати завантаження"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce не може завантажити файл у це розташування. Виберіть теку на цьому пристрої."
+  },
+  "conv_photo": {
+    "text": "Фото"
+  },
+  "conv_photo_count": {
+    "text": "Фото {index} із {total}"
+  },
+  "conv_message_hint": {
+    "text": "Повідомлення"
+  },
+  "conv_send": {
+    "text": "Надіслати"
+  },
+  "conv_attach": {
+    "text": "Додати вкладення"
+  },
+  "conv_attach_photos": {
+    "text": "Фото"
+  },
+  "conv_attach_file": {
+    "text": "Файл"
+  },
+  "conv_remove_attachment": {
+    "text": "Видалити {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "Файл «{name}» перевищує {limitMb} MB — це занадто багато для передавання в Bounce. Прикріпіть його тут за допомогою кнопки +."
+  },
+  "conv_share_too_large_many": {
+    "text": "Кілька файлів ({count}) перевищують {limitMb} MB — це занадто багато для передавання в Bounce. Прикріпіть їх тут за допомогою кнопки +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Не вдалося відкрити «{name}», тому файл не прикріплено."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Не вдалося відкрити деякі файли ({count}), тому їх не прикріплено."
+  },
+  "conv_image_too_large": {
+    "text": "Це зображення занадто велике."
+  },
+  "conv_invalid_image": {
+    "text": "Цей файл не є коректним зображенням."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Писати в цій групі можуть лише адміністратори"
+  },
+  "conv_composer_blocked": {
+    "text": "Ви заблокували цей контакт. Розблокуйте його, щоб надсилати повідомлення."
+  },
+  "conv_composer_removed": {
+    "text": "Ви більше не є учасником цієї групи"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Приєднайтеся до цієї групи, щоб надсилати повідомлення"
+  },
+  "conv_sys_you": {
+    "text": "Ви"
+  },
+  "conv_sys_you_object": {
+    "text": "вас"
+  },
+  "conv_sys_someone": {
+    "text": "Хтось"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}: зникаючі повідомлення вимкнено"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}: таймер зникаючих повідомлень — {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}: історію чату очищено"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}: групу створено"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}: назву групи змінено на «{name}»"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor}: запрошено {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor}: видалено {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}: вихід із групи"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor}: скасовано запрошення для {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}: приєднання до групи"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}: запрошення відхилено"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor}: призначено {target} адміністратором"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor}: позбавлено {target} прав адміністратора"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}: додавати й видаляти учасників тепер можуть лише адміністратори"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}: додавати й видаляти учасників тепер може кожен"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}: змінювати назву й фото групи тепер можуть лише адміністратори"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}: змінювати назву й фото групи тепер може кожен"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}: писати в групі тепер можуть лише адміністратори"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}: писати в групі тепер може кожен"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}: групу заблоковано"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}: фото групи змінено"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} тепер відображається як {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Тепер ви відображаєтеся як {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor}: фото профілю змінено"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Ви змінили своє фото"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} тепер відображається як {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Розмову оновлено"
+  },
+  "readmore_read_more": {
+    "text": "Читати далі"
+  },
+  "readmore_read_more_description": {
+    "text": "Читати далі. Показує повний текст повідомлення."
+  },
+  "readmore_show_full_message": {
+    "text": "Показати повне повідомлення"
+  },
+  "readmore_dialog_title": {
+    "text": "Повне повідомлення"
+  },
+  "readmore_unknown_sender": {
+    "text": "Невідомо"
+  },
+  "video_pane_title": {
+    "text": "Відеоплеєр, {name}"
+  },
+  "video_save": {
+    "text": "Зберегти відео"
+  },
+  "video_close": {
+    "text": "Закрити відео"
+  },
+  "video_toggle_controls": {
+    "text": "показати або приховати елементи керування відтворенням"
+  },
+  "video_untitled": {
+    "text": "Відео"
+  },
+  "video_playback_failed": {
+    "text": "Не вдається відтворити це відео"
+  },
+  "video_playback_failed_detail": {
+    "text": "На цьому пристрої немає декодера для формату, у якому записано відео. Файл завантажено коректно, тому він може відтворюватися в іншому застосунку."
+  },
+  "user_card_message": {
+    "text": "Написати"
+  },
+  "user_card_details": {
+    "text": "Докладніше"
+  },
+  "retention_off": {
+    "text": "Вимкнено"
+  },
+  "retention_1_hour": {
+    "text": "1 година"
+  },
+  "retention_1_day": {
+    "text": "1 день"
+  },
+  "retention_1_week": {
+    "text": "1 тиждень"
+  },
+  "retention_4_weeks": {
+    "text": "4 тижні"
+  },
+  "retention_seconds": {
+    "one": "{count} секунда",
+    "few": "{count} секунди",
+    "many": "{count} секунд",
+    "other": "{count} секунд"
+  },
+  "retention_minutes": {
+    "one": "{count} хвилина",
+    "few": "{count} хвилини",
+    "many": "{count} хвилин",
+    "other": "{count} хвилин"
+  },
+  "retention_hours": {
+    "one": "{count} година",
+    "few": "{count} години",
+    "many": "{count} годин",
+    "other": "{count} годин"
+  },
+  "retention_days": {
+    "one": "{count} день",
+    "few": "{count} дні",
+    "many": "{count} днів",
+    "other": "{count} днів"
+  },
+  "retention_weeks": {
+    "one": "{count} тиждень",
+    "few": "{count} тижні",
+    "many": "{count} тижнів",
+    "other": "{count} тижнів"
+  },
+  "retention_duration_off": {
+    "text": "вимкнено"
+  },
+  "override_default": {
+    "text": "За замовчуванням ({value})"
+  },
+  "override_on": {
+    "text": "Увімкнено"
+  },
+  "override_off": {
+    "text": "Вимкнено"
+  },
+  "contact_profile_title": {
+    "text": "Контакт"
+  },
+  "contact_not_found": {
+    "text": "Цього контакту немає на цьому пристрої."
+  },
+  "contact_header_self_named": {
+    "text": "Це ім'я, яке співрозмовник обрав сам і може змінити."
+  },
+  "contact_header_alias_for": {
+    "text": "Ваш псевдонім для {name}."
+  },
+  "contact_unnamed": {
+    "text": "цього контакту"
+  },
+  "contact_online": {
+    "text": "Підключено"
+  },
+  "contact_offline": {
+    "text": "Не в мережі"
+  },
+  "contact_blocked_banner": {
+    "text": "Ви заблокували цей контакт."
+  },
+  "contact_message": {
+    "text": "Написати"
+  },
+  "contact_alias_label": {
+    "text": "Псевдонім"
+  },
+  "contact_alias_help": {
+    "text": "Зберігається лише на ваших пристроях. Співрозмовник про це не дізнається, а якщо очистити поле, знову показуватиметься його власне ім'я."
+  },
+  "contact_alias_save": {
+    "text": "Зберегти псевдонім"
+  },
+  "contact_notes": {
+    "text": "Нотатки"
+  },
+  "contact_notes_label": {
+    "text": "Приватні нотатки"
+  },
+  "contact_notes_help": {
+    "text": "Зберігаються лише на ваших пристроях. Цей контакт ніколи їх не побачить."
+  },
+  "contact_retention_label": {
+    "text": "Таймер зникаючих повідомлень"
+  },
+  "contact_retention_help": {
+    "text": "Таймер діє для обох сторін цієї розмови, і співрозмовник отримає сповіщення про його зміну."
+  },
+  "contact_notifications": {
+    "text": "Сповіщення"
+  },
+  "contact_read_receipts_help": {
+    "text": "Застосовується лише до цієї розмови."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Застосовується лише до цієї розмови."
+  },
+  "contact_groups_in_common": {
+    "text": "Спільні групи"
+  },
+  "contact_groups_none": {
+    "text": "У вас немає спільних груп із цим контактом."
+  },
+  "contact_advanced": {
+    "text": "Додатково"
+  },
+  "contact_user_id": {
+    "text": "ID користувача"
+  },
+  "contact_introduced_on": {
+    "text": "Додано {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Небезпечна зона"
+  },
+  "contact_hide_help": {
+    "text": "Прибирає чат зі списку. Нічого не видаляється."
+  },
+  "contact_show_chat": {
+    "text": "Показати чат у списку"
+  },
+  "contact_show_help": {
+    "text": "Цей чат приховано. Його повернення у список нічого не надсилає."
+  },
+  "contact_clear_history_help": {
+    "text": "Видаляє всі повідомлення в цій розмові як на ваших пристроях, так і на пристроях співрозмовника."
+  },
+  "contact_block_help": {
+    "text": "Блокує отримання повідомлень від цього контакту та видаляє вас зі спільних груп."
+  },
+  "contact_unblock_help": {
+    "text": "Знову дозволяє цьому контакту писати вам."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Розблокувати контакт?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Цей контакт знову зможе писати вам. Групи, з яких вас було видалено під час блокування, не відновлюються."
+  },
+  "group_info_title": {
+    "text": "Відомості про групу"
+  },
+  "group_info_missing": {
+    "text": "Ця група більше недоступна."
+  },
+  "group_info_change_photo": {
+    "text": "Змінити фото групи"
+  },
+  "group_info_name": {
+    "text": "Назва групи"
+  },
+  "group_info_edit_name": {
+    "text": "Редагувати назву групи"
+  },
+  "group_info_created_by_on": {
+    "text": "Створено: {creator}, {date}"
+  },
+  "group_info_created_by": {
+    "text": "Створено: {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Створено {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Змінювати назву й фото можуть лише адміністратори."
+  },
+  "group_info_notifications": {
+    "text": "Сповіщення"
+  },
+  "group_info_privacy": {
+    "text": "Конфіденційність"
+  },
+  "group_info_privacy_help": {
+    "text": "Ці параметри перевизначають вибране в налаштуваннях лише для цієї групи."
+  },
+  "group_info_members": {
+    "text": "Учасники"
+  },
+  "group_info_admin": {
+    "text": "Адміністратор"
+  },
+  "group_info_member_options": {
+    "text": "Параметри для {name}"
+  },
+  "group_info_promote": {
+    "text": "Призначити адміністратором"
+  },
+  "group_info_demote": {
+    "text": "Зняти права адміністратора"
+  },
+  "group_info_remove_member": {
+    "text": "Видалити з групи"
+  },
+  "group_info_remove_member_title": {
+    "text": "Видалити {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Цей учасник перестане отримувати повідомлення з групи. Ви зможете запросити його знову пізніше."
+  },
+  "group_info_management_restricted": {
+    "text": "Додавати й видаляти учасників можуть лише адміністратори."
+  },
+  "group_info_invites": {
+    "text": "Очікувані запрошення"
+  },
+  "group_info_invite_people": {
+    "text": "Запросити учасників"
+  },
+  "group_info_invite_empty": {
+    "text": "Усі ваші контакти вже є в цій групі."
+  },
+  "group_info_history_warning_title": {
+    "text": "Історія групи стане доступною"
+  },
+  "group_info_history_warning_body": {
+    "text": "Коли хтось приєднується до групи, він зможе бачити всю наявну історію повідомлень у ній."
+  },
+  "group_info_revoke_title": {
+    "text": "Скасувати запрошення для {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Цей контакт не зможе приєднатися, доки ви не запросите його знову."
+  },
+  "group_info_permissions": {
+    "text": "Дозволи"
+  },
+  "group_info_permissions_help": {
+    "text": "Змінювати їх можуть лише адміністратори."
+  },
+  "group_info_advanced": {
+    "text": "Додатково"
+  },
+  "group_info_group_id": {
+    "text": "ID групи"
+  },
+  "group_info_danger_zone": {
+    "text": "Небезпечна зона"
+  },
+  "group_info_delete": {
+    "text": "Видалити групу для всіх"
+  },
+  "group_info_delete_title": {
+    "text": "Видалити цю групу?"
+  },
+  "group_info_delete_body": {
+    "text": "Група зникне для кожного учасника, а її історію буде видалено на всіх пристроях. Цю дію неможливо скасувати."
+  },
+  "group_info_action_remove": {
+    "text": "Видалити"
+  },
+  "group_info_action_revoke": {
+    "text": "Скасувати"
+  },
+  "group_info_action_clear": {
+    "text": "Очистити"
+  },
+  "group_info_action_block": {
+    "text": "Заблокувати"
+  },
+  "group_info_action_leave": {
+    "text": "Вийти"
+  },
+  "group_info_action_delete": {
+    "text": "Видалити"
+  },
+  "devices_empty": {
+    "text": "До цього профілю ще не додано інших пристроїв."
+  },
+  "devices_this_device": {
+    "text": "Цей пристрій"
+  },
+  "devices_online": {
+    "text": "У мережі"
+  },
+  "devices_encrypted": {
+    "text": "Зашифрований пристрій"
+  },
+  "devices_never_seen": {
+    "text": "Ще не підключався"
+  },
+  "devices_last_seen": {
+    "text": "Востаннє в мережі {when}"
+  },
+  "devices_seen_now": {
+    "text": "щойно"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} хв тому"
+  },
+  "devices_seen_hours": {
+    "one": "{count} годину тому",
+    "few": "{count} години тому",
+    "many": "{count} годин тому",
+    "other": "{count} годин тому"
+  },
+  "devices_seen_days": {
+    "one": "{count} день тому",
+    "few": "{count} дні тому",
+    "many": "{count} днів тому",
+    "other": "{count} днів тому"
+  },
+  "devices_details_title": {
+    "text": "Пристрій"
+  },
+  "devices_device_name": {
+    "text": "Назва пристрою"
+  },
+  "devices_address_label": {
+    "text": "Адреса"
+  },
+  "devices_last_seen_label": {
+    "text": "Востаннє в мережі"
+  },
+  "devices_created_label": {
+    "text": "Створено"
+  },
+  "devices_revoke": {
+    "text": "Відкликати"
+  },
+  "devices_revoke_title": {
+    "text": "Відкликати {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Цю дію неможливо скасувати. Пристрій миттєво втратить доступ, а ключі вашого профілю буде оновлено, тому всім іншим пристроям доведеться заново встановити з'єднання. Усе, що зберігалося лише на цьому пристрої, буде втрачено."
+  },
+  "devices_link_title": {
+    "text": "Додати пристрій"
+  },
+  "devices_link_tab_standard": {
+    "text": "Звичайний"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Зашифрований"
+  },
+  "devices_link_instructions": {
+    "text": "На новому пристрої виберіть «Додати до наявного профілю» та відскануйте або вставте цей код."
+  },
+  "devices_link_code_label": {
+    "text": "Код сполучення"
+  },
+  "devices_added_title": {
+    "text": "Пристрій сполучено"
+  },
+  "devices_added": {
+    "text": "Новий пристрій сполучено з вашим профілем."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Зашифрований пристрій — це автономна копія вашого профілю без інтерфейсу. Він залишається в мережі для ретрансляції даних, але не може читати ваші повідомлення. Відскануйте або вставте код, який він показує."
+  },
+  "devices_encrypted_sending": {
+    "text": "Надсилання запиту на керування…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Запит не прийнято. Перевірте, чи пристрій у мережі та чи код ще дійсний."
+  },
+  "devices_unmanageable_title": {
+    "text": "Не вдається керувати зашифрованим пристроєм"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce не зміг керувати пристроєм {device}, оскільки цей профіль не має його поточного ключа керування. Видалити цей зашифрований пристрій?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Видалити пристрій"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Залишити пристрій"
+  },
+  "settings_your_name": {
+    "text": "Ваше ім'я"
+  },
+  "settings_edit_name": {
+    "text": "Змінити ім'я"
+  },
+  "settings_change_photo": {
+    "text": "Змінити фото"
+  },
+  "settings_disappearing": {
+    "text": "Зникаючі повідомлення"
+  },
+  "settings_disappearing_help": {
+    "text": "Нові розмови починатимуться з цим таймером. Пізніше ви зможете змінити його для кожної розмови окремо."
+  },
+  "settings_default_dm_retention": {
+    "text": "Нові особисті повідомлення"
+  },
+  "settings_default_group_retention": {
+    "text": "Нові групи"
+  },
+  "settings_privacy": {
+    "text": "Конфіденційність"
+  },
+  "settings_read_receipts": {
+    "text": "Надсилати звіти про прочитання"
+  },
+  "settings_read_receipts_help": {
+    "text": "Дозвольте співрозмовникам бачити, коли ви прочитали їхнє повідомлення."
+  },
+  "settings_typing_indicators": {
+    "text": "Надсилати індикатори набору"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Дозвольте співрозмовникам бачити, коли ви друкуєте."
+  },
+  "settings_auto_join": {
+    "text": "Автоматично приймати запрошення до груп"
+  },
+  "settings_auto_join_known": {
+    "text": "Коли я знаю всіх у групі"
+  },
+  "settings_auto_join_never": {
+    "text": "Ніколи"
+  },
+  "settings_auto_join_always": {
+    "text": "Завжди"
+  },
+  "settings_new_group_defaults": {
+    "text": "Параметри нових груп за замовчуванням"
+  },
+  "security_title": {
+    "text": "Безпека"
+  },
+  "security_status_keystore_password": {
+    "text": "Захищено цим пристроєм і вашим паролем"
+  },
+  "security_status_keystore": {
+    "text": "Захищено цим пристроєм"
+  },
+  "security_status_password": {
+    "text": "Захищено вашим паролем"
+  },
+  "security_status_none": {
+    "text": "Не захищено на цьому пристрої"
+  },
+  "security_help_mobile": {
+    "text": "Bounce зашифровано вашим пристроєм. Додатково можна встановити пароль, але це не дозволить Bounce виконувати фонове опитування."
+  },
+  "security_help_desktop": {
+    "text": "Усе, що Bounce зберігає на цьому пристрої, зашифровано. Якщо встановити пароль, його доведеться вводити щоразу під час запуску Bounce, що захищає ваші дані, коли Bounce закритий."
+  },
+  "security_set_password": {
+    "text": "Встановити пароль"
+  },
+  "security_change_password": {
+    "text": "Змінити пароль"
+  },
+  "security_remove_password": {
+    "text": "Видалити пароль"
+  },
+  "security_recovery_none": {
+    "text": "Код відновлення: відсутній"
+  },
+  "security_recovery_created": {
+    "text": "Код відновлення: створено {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Код відновлення можна створити після встановлення пароля."
+  },
+  "security_create_code": {
+    "text": "Створити код відновлення"
+  },
+  "security_create_new_code": {
+    "text": "Створити новий код відновлення"
+  },
+  "security_password": {
+    "text": "Пароль"
+  },
+  "security_current_password": {
+    "text": "Поточний пароль"
+  },
+  "security_new_password": {
+    "text": "Новий пароль"
+  },
+  "security_confirm_password": {
+    "text": "Підтвердьте новий пароль"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce запитуватиме цей пароль під час кожного запуску. Після перезавантаження пристрою або перезапуску Bounce системою у фоні жодні повідомлення не надходитимуть, доки ви не відкриєте Bounce і не введете пароль.\n\nУвімкнення пароля вимикає фонову синхронізацію.\n\nЯкщо ви забудете пароль і не матимете коду відновлення, дані, які Bounce зберігає на цьому пристрої, буде неможливо відкрити."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce запитуватиме цей пароль під час кожного запуску.\n\nЯкщо ви забудете пароль і не матимете коду відновлення, дані, які Bounce зберігає на цьому пристрої, буде неможливо відкрити."
+  },
+  "security_enter_new_password": {
+    "text": "Введіть новий пароль."
+  },
+  "security_passwords_differ": {
+    "text": "Паролі не збігаються."
+  },
+  "security_password_set_title": {
+    "text": "Пароль встановлено"
+  },
+  "security_password_changed_title": {
+    "text": "Пароль змінено"
+  },
+  "security_password_set": {
+    "text": "Bounce запитуватиме ваш пароль починаючи з наступного запуску."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce запитуватиме ваш пароль починаючи з наступного запуску. Перезапуск завершить захист даних, які вже є на цьому пристрої, тому перезапустіть Bounce за першої нагоди."
+  },
+  "security_password_changed": {
+    "text": "Bounce запитуватиме ваш новий пароль починаючи з наступного запуску."
+  },
+  "security_not_now": {
+    "text": "Не зараз"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce відкриватиметься без запиту пароля, а його дані захищатиме лише цей пристрій."
+  },
+  "security_remove_unprotected": {
+    "text": "Дані, які Bounce зберігає на цьому пристрої, більше нічим не будуть захищені, а ваш код відновлення перестане діяти."
+  },
+  "security_code_dialog_title": {
+    "text": "Код відновлення"
+  },
+  "security_code_explanation": {
+    "text": "Код відновлення дає змогу відкрити Bounce, якщо ви забудете пароль або якщо цей пристрій втратить ключ до даних Bounce. Він показується лише один раз, щоб ви могли записати його та зберегти в надійному місці."
+  },
+  "security_code_replaces": {
+    "text": "Ваш поточний код перестане діяти."
+  },
+  "security_code_title": {
+    "text": "Ваш код відновлення"
+  },
+  "security_code_instructions": {
+    "text": "Запишіть цей код і збережіть його в надійному місці. Він більше не показуватиметься, і будь-хто, хто має цей код і доступ до цього пристрою, зможе відкрити ваші повідомлення."
+  },
+  "security_code_done": {
+    "text": "Я записав(-ла) код"
+  },
+  "security_code_clip_label": {
+    "text": "Код відновлення Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Неправильний пароль."
+  },
+  "security_error_password_required": {
+    "text": "Введіть ваш пароль."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Не вдалося отримати доступ до сховища ключів цього пристрою. Спробуйте ще раз."
+  },
+  "security_error_keystore_missing": {
+    "text": "На цьому пристрої більше немає ключа до даних Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Потрібно перезапустити Bounce, перш ніж знову встановлювати пароль."
+  },
+  "security_error_other": {
+    "text": "Не вдалося виконати дію: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Фонова синхронізація"
+  },
+  "settings_polling_enable": {
+    "text": "Фонове опитування"
+  },
+  "settings_polling_help": {
+    "text": "Синхронізуватися з іншими пристроями за розкладом замість постійного перебування в мережі. Заощаджує заряд батареї, але затримує сповіщення."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Недоступно, доки встановлено пароль. Bounce не може розблоковувати ваші дані за розкладом, коли вони захищені паролем."
+  },
+  "settings_polling_interval": {
+    "text": "Інтервал опитування"
+  },
+  "settings_polling_interval_15": {
+    "text": "Кожні 15 хвилин"
+  },
+  "settings_polling_interval_30": {
+    "text": "Кожні 30 хвилин"
+  },
+  "settings_polling_interval_60": {
+    "text": "Кожні 60 хвилин"
+  },
+  "settings_device_only_help": {
+    "text": "Впливає лише на цей пристрій. На інших ваших пристроях зберігаються власні налаштування."
+  },
+  "settings_appearance": {
+    "text": "Вигляд"
+  },
+  "settings_theme": {
+    "text": "Тема"
+  },
+  "settings_theme_system": {
+    "text": "Як у системі"
+  },
+  "settings_theme_light": {
+    "text": "Світла"
+  },
+  "settings_theme_dark": {
+    "text": "Темна"
+  },
+  "settings_language": {
+    "text": "Мова"
+  },
+  "settings_desktop": {
+    "text": "Комп'ютер"
+  },
+  "settings_system_tray": {
+    "text": "Використовувати системний трей (потрібен перезапуск)"
+  },
+  "tray_show": {
+    "text": "Показати"
+  },
+  "battery_opt_title": {
+    "text": "Дозволити роботу у фоні"
+  },
+  "battery_opt_body": {
+    "text": "Щоб отримувати повідомлення, коли Bounce працює у фоні, дозвольте йому працювати без обмежень заряду батареї."
+  },
+  "settings_about": {
+    "text": "Про застосунок"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, версія застосунку {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Версія застосунку {appVersion}"
+  },
+  "share_title": {
+    "text": "Поділитися з…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} елемент",
+    "few": "{count} елементи",
+    "many": "{count} елементів",
+    "other": "{count} елементів"
+  },
+  "share_no_threads_title": {
+    "text": "Чатів ще немає"
+  },
+  "share_no_threads_body": {
+    "text": "Спочатку почніть розмову в Bounce, а потім зможете ділитися в неї з інших застосунків."
+  }
+}

@@ -5,6 +5,21 @@ package i18n
 // AvailableLocales lists every bundled translation, with English first as the default.
 var AvailableLocales = []LocaleInfo{
 	{Tag: "en", Flag: "🇺🇸", Name: "English"},
+	{Tag: "de", Flag: "🇩🇪", Name: "Deutsch"},
+	{Tag: "es", Flag: "🇪🇸", Name: "Español"},
+	{Tag: "fr", Flag: "🇫🇷", Name: "Français"},
+	{Tag: "it", Flag: "🇮🇹", Name: "Italiano"},
+	{Tag: "ja", Flag: "🇯🇵", Name: "日本語"},
+	{Tag: "ko", Flag: "🇰🇷", Name: "한국어"},
+	{Tag: "nl", Flag: "🇳🇱", Name: "Nederlands"},
+	{Tag: "pl", Flag: "🇵🇱", Name: "Polski"},
+	{Tag: "pt-br", Flag: "🇧🇷", Name: "Português (Brasil)"},
+	{Tag: "ru", Flag: "🇷🇺", Name: "Русский"},
+	{Tag: "sv", Flag: "🇸🇪", Name: "Svenska"},
+	{Tag: "tr", Flag: "🇹🇷", Name: "Türkçe"},
+	{Tag: "uk", Flag: "🇺🇦", Name: "Українська"},
+	{Tag: "zh-cn", Flag: "🇨🇳", Name: "简体中文"},
+	{Tag: "zh-tw", Flag: "🇹🇼", Name: "繁體中文"},
 }
 
 // AppName: Application name.

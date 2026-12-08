@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇹🇷"
+  },
+  "locale_name": {
+    "text": "Türkçe"
+  },
+  "action_back": {
+    "text": "Geri"
+  },
+  "action_cancel": {
+    "text": "İptal"
+  },
+  "action_confirm": {
+    "text": "Onayla"
+  },
+  "action_save": {
+    "text": "Kaydet"
+  },
+  "action_copy": {
+    "text": "Kopyala"
+  },
+  "action_close": {
+    "text": "Kapat"
+  },
+  "action_ok": {
+    "text": "Tamam"
+  },
+  "action_done": {
+    "text": "Bitti"
+  },
+  "action_next": {
+    "text": "İleri"
+  },
+  "action_quit": {
+    "text": "Çık"
+  },
+  "action_dismiss": {
+    "text": "Kapat"
+  },
+  "action_dont_show_again": {
+    "text": "Bir daha gösterme"
+  },
+  "action_continue": {
+    "text": "Devam et"
+  },
+  "action_later": {
+    "text": "Daha sonra"
+  },
+  "action_never": {
+    "text": "Hiçbir zaman"
+  },
+  "action_allow": {
+    "text": "İzin ver"
+  },
+  "copied_to_clipboard": {
+    "text": "Kopyalandı"
+  },
+  "startup_opening": {
+    "text": "Açılıyor…"
+  },
+  "startup_loading": {
+    "text": "Yükleniyor…"
+  },
+  "time_now": {
+    "text": "şimdi"
+  },
+  "time_minutes_short": {
+    "text": "{count} dk"
+  },
+  "time_hours_short": {
+    "text": "{count} sa"
+  },
+  "service_channel_name": {
+    "text": "Çalışıyor"
+  },
+  "service_channel_description": {
+    "text": "Bounce'un bağlı olduğunu ve mesaj alabildiğini gösterir."
+  },
+  "service_notification_title": {
+    "text": "Bounce çalışıyor"
+  },
+  "service_notification_connecting": {
+    "text": "Ağa bağlanılıyor…"
+  },
+  "service_notification_online": {
+    "text": "Bağlandı"
+  },
+  "service_notification_offline": {
+    "text": "Çevrimdışı — bağlantı bekleniyor"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce kilitli"
+  },
+  "service_notification_locked": {
+    "text": "Kilidi açmak için Bounce'u açın. Açana kadar mesaj gelmez."
+  },
+  "service_stop": {
+    "text": "Durdur"
+  },
+  "messages_channel_name": {
+    "text": "Mesajlar"
+  },
+  "messages_channel_description": {
+    "text": "Yeni doğrudan mesajlar ve grup mesajları."
+  },
+  "notification_reply": {
+    "text": "Yanıtla"
+  },
+  "notification_reply_hint": {
+    "text": "Mesaj"
+  },
+  "notification_mark_read": {
+    "text": "Okundu olarak işaretle"
+  },
+  "notification_you": {
+    "text": "Siz"
+  },
+  "notification_attachment_photo": {
+    "one": "Fotoğraf",
+    "other": "{count} fotoğraf"
+  },
+  "notification_attachment_file": {
+    "one": "Dosya",
+    "other": "{count} dosya"
+  },
+  "notification_attachment_mixed": {
+    "text": "Ekler"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Bu gruba eklendiniz."
+  },
+  "notification_group_invited": {
+    "text": "Bu gruba davet edildiniz."
+  },
+  "menu_chat": {
+    "text": "Sohbet"
+  },
+  "threads_title": {
+    "text": "Sohbetler"
+  },
+  "settings_title": {
+    "text": "Ayarlar"
+  },
+  "devices_title": {
+    "text": "Cihazlarım"
+  },
+  "new_chat": {
+    "text": "Yeni sohbet"
+  },
+  "new_group": {
+    "text": "Yeni grup"
+  },
+  "add_contact": {
+    "text": "Kişi ekle"
+  },
+  "link_device": {
+    "text": "Cihaz ekle"
+  },
+  "scan_qr_title": {
+    "text": "Kod tara"
+  },
+  "threads_search": {
+    "text": "Ara"
+  },
+  "threads_search_close": {
+    "text": "Aramayı kapat"
+  },
+  "threads_search_hint": {
+    "text": "Sohbetlerde ara"
+  },
+  "threads_more": {
+    "text": "Diğer seçenekler"
+  },
+  "threads_connecting": {
+    "text": "Ağa bağlanılıyor…"
+  },
+  "threads_offline": {
+    "text": "Ağ bağlantısı kesildi, yeniden bağlanılıyor…"
+  },
+  "threads_device_revoked": {
+    "text": "Bu cihazın yetkisi kaldırıldı. Artık mesaj gönderip alamaz."
+  },
+  "threads_syncing": {
+    "text": "Mesajlarınız içe aktarılıyor…"
+  },
+  "threads_empty_title": {
+    "text": "Henüz sohbet yok"
+  },
+  "threads_empty_body": {
+    "text": "İlk sohbetinizi başlatmak için bir kişi ekleyin. Bounce sunucu kullanmaz; bu yüzden kişileri kod tarayarak eklersiniz."
+  },
+  "threads_no_results": {
+    "text": "Aramanızla eşleşen sohbet yok"
+  },
+  "threads_select_prompt": {
+    "text": "Başlamak için bir sohbet seçin"
+  },
+  "new_chat_no_contacts": {
+    "text": "Henüz kişi yok"
+  },
+  "recovery_banner_password": {
+    "text": "Parolanızı unutursanız kurtarma koduyla Bounce'a yeniden erişebilirsiniz."
+  },
+  "recovery_banner_keystore": {
+    "text": "Bu cihazın anahtar deposu anahtarını kaybederse kurtarma koduyla Bounce'a yeniden erişebilirsiniz."
+  },
+  "thread_typing": {
+    "text": "yazıyor…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Sessizde"
+  },
+  "thread_draft_prefix": {
+    "text": "Taslak: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Bildirimleri sessize al"
+  },
+  "thread_action_unmute": {
+    "text": "Sesi aç"
+  },
+  "thread_action_clear_history": {
+    "text": "Geçmişi temizle"
+  },
+  "thread_action_hide": {
+    "text": "Sohbeti gizle"
+  },
+  "thread_action_leave": {
+    "text": "Gruptan ayrıl"
+  },
+  "thread_action_block_user": {
+    "text": "Kişiyi engelle"
+  },
+  "thread_action_unblock_user": {
+    "text": "Kişinin engelini kaldır"
+  },
+  "thread_action_block_group": {
+    "text": "Grubu engelle"
+  },
+  "mute_title": {
+    "text": "Bildirimleri sessize al"
+  },
+  "mute_5_minutes": {
+    "text": "5 dakika"
+  },
+  "mute_1_hour": {
+    "text": "1 saat"
+  },
+  "mute_1_day": {
+    "text": "1 gün"
+  },
+  "mute_1_week": {
+    "text": "1 hafta"
+  },
+  "mute_forever": {
+    "text": "Tekrar açana kadar"
+  },
+  "mute_until": {
+    "text": "Şu zamana kadar sessizde: {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Sesi şimdi aç"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Yeni mesajlar her zamanki gibi bildirim gönderir."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Şu zamana kadar sessizde: {time}. Sesi açmak için dokunun."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Siz tekrar açana kadar sessizde. Sesi açmak için dokunun."
+  },
+  "confirm_clear_history_title": {
+    "text": "Geçmiş temizlensin mi?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Bu işlem, bu sohbetteki tüm mesajları tüm cihazlarınızdan kalıcı olarak siler."
+  },
+  "confirm_block_user_title": {
+    "text": "Kişi engellensin mi?"
+  },
+  "confirm_block_user_body": {
+    "text": "Bu kişi size mesaj gönderemez ve ortak olduğunuz tüm gruplardan çıkarılırsınız."
+  },
+  "confirm_block_group_title": {
+    "text": "Bu grup engellensin mi?"
+  },
+  "confirm_block_group_body": {
+    "text": "Bu gruba bir daha asla katılamazsınız ve kimse sizi tekrar davet edemez."
+  },
+  "confirm_leave_title": {
+    "text": "Gruptan ayrılmak istiyor musunuz?"
+  },
+  "confirm_leave_body": {
+    "text": "Bu gruptan artık mesaj almayacaksınız."
+  },
+  "confirm_hide_title": {
+    "text": "Sohbet gizlensin mi?"
+  },
+  "confirm_hide_body": {
+    "text": "Sohbet listenizden kaldırılır. Hiçbir şey silinmez; karşı taraf tekrar mesaj gönderirse yeniden görünür."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Kendime notlar listenizden kaldırılır. Hiçbir şey silinmez; Kişiler bölümünden istediğiniz zaman yeniden açabilirsiniz."
+  },
+  "password_show": {
+    "text": "Parolayı göster"
+  },
+  "password_hide": {
+    "text": "Parolayı gizle"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce kilitli"
+  },
+  "lock_password": {
+    "text": "Parola"
+  },
+  "lock_wrong_password": {
+    "text": "Bu parola doğru değil."
+  },
+  "lock_unlock": {
+    "text": "Kilidi aç"
+  },
+  "lock_forgot_password": {
+    "text": "Parolamı unuttum"
+  },
+  "lock_recover_title": {
+    "text": "Bounce'u kurtar"
+  },
+  "lock_recover_forgotten": {
+    "text": "Bounce'u yeniden açmak için kurtarma kodunuzu girin. Yeni bir parola belirleyebilir veya parolasız devam etmek için boş bırakabilirsiniz."
+  },
+  "lock_recover_keystore": {
+    "text": "Bu cihaz artık Bounce verilerinin anahtarına sahip değil. Bu durum, uygulama verileri başka bir cihaza taşındığında veya geri yüklendiğinde oluşur. Bounce'u yeniden açmak için kurtarma kodunuzu girin."
+  },
+  "lock_recovery_code": {
+    "text": "Kurtarma kodu"
+  },
+  "lock_new_password": {
+    "text": "Yeni parola (isteğe bağlı)"
+  },
+  "lock_confirm_password": {
+    "text": "Yeni parolayı onayla"
+  },
+  "lock_passwords_differ": {
+    "text": "İki parola birbiriyle eşleşmiyor."
+  },
+  "lock_recover": {
+    "text": "Kurtar"
+  },
+  "lock_no_code": {
+    "text": "Kurtarma kodum yok"
+  },
+  "lock_code_mistyped": {
+    "text": "Bu kodda yazım hatası var. Not ettiğiniz kodla karşılaştırın."
+  },
+  "lock_code_wrong": {
+    "text": "Bu kod, bu kurulumun kurtarma kodu değil. Yalnızca bu kurulum için oluşturulan son kod çalışır."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce kurtarılamadı: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce kurtarıldı"
+  },
+  "lock_recovered_password": {
+    "text": "Bounce'un bu cihazda sakladığı veriler yeniden açılabilir. Bundan sonra Bounce her açıldığında yeni parolanızı soracaktır."
+  },
+  "lock_recovered_no_password": {
+    "text": "Bounce'un bu cihazda sakladığı veriler yeniden açılabilir. Herhangi bir parola belirlenmedi."
+  },
+  "lock_recovered_settings": {
+    "text": "Bu kurulumun şu anda nasıl korunduğu ve kurtarma kodunuzun hâlâ geçerli olup olmadığı Ayarlar'daki Güvenlik bölümünde gösterilir."
+  },
+  "lock_open": {
+    "text": "Bounce'u aç"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce verilerini açamıyor"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Kurtarma kodu olmadan Bounce'un bu cihazda sakladığı veriler açılamaz."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Bu kurulum için hiç kurtarma kodu oluşturulmadı. Kurtarma kodu olmadan Bounce'un bu cihazda sakladığı veriler açılamaz."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Bounce verilerinin anahtarını saklayan dosya bu cihazda eksik; bu dosya olmadan veriler açılamaz."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Bounce verilerinin anahtarını saklayan dosya hasarlı; bu dosya olmadan veriler açılamaz."
+  },
+  "lock_reset_explanation": {
+    "text": "Sıfırlamak, Bounce'un bu cihazda sakladığı mesajları, dosyaları, kişileri ve kimliği siler ve yeni bir kurulum olarak baştan başlar. Diğer cihazlarınız etkilenmez."
+  },
+  "lock_reset": {
+    "text": "Bu cihazdaki Bounce'u sıfırla"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Bu cihazdaki Bounce sıfırlansın mı?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Bounce'un bu cihazda sakladığı her şey silinecek ve geri getirilemeyecek."
+  },
+  "lock_reset_confirm": {
+    "text": "Sıfırla"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce sıfırlanamadı: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce açılamadı"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce bu cihazın anahtar deposuna erişemiyor"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Bounce verilerinin anahtarı bu cihazın anahtar deposunda tutulur ancak anahtar deposu yanıt vermedi. Tekrar deneyin; sorun sürerse cihazı yeniden başlatın."
+  },
+  "lock_try_again": {
+    "text": "Tekrar dene"
+  },
+  "qr_code_description": {
+    "text": "QR kodu"
+  },
+  "qr_point_at_code": {
+    "text": "Kamerayı diğer cihazdaki koda doğrultun."
+  },
+  "qr_camera_unavailable": {
+    "text": "Bu cihazda kullanılabilir bir kamera yok. Bunun yerine kodu metin olarak yapıştırın."
+  },
+  "qr_permission_title": {
+    "text": "Kamera erişimi gerekiyor"
+  },
+  "qr_permission_body": {
+    "text": "Bounce, kamerayı yalnızca eşleştirme kodunu okumak için kullanır. Hiçbir şey kaydedilmez ve cihazdan dışarı gönderilmez."
+  },
+  "qr_permission_grant": {
+    "text": "Kameraya izin ver"
+  },
+  "qr_permission_denied": {
+    "text": "Kamera erişimi reddedildi. Yine de kodu metin olarak yapıştırabilirsiniz."
+  },
+  "qr_permission_settings": {
+    "text": "Ayarları aç"
+  },
+  "qr_paste_instead": {
+    "text": "Bunun yerine kod yapıştır"
+  },
+  "qr_paste_label": {
+    "text": "Eşleştirme kodu"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Yapıştır"
+  },
+  "qr_paste_submit": {
+    "text": "Devam et"
+  },
+  "qr_invalid_code": {
+    "text": "Bu geçerli bir Bounce kodu gibi görünmüyor."
+  },
+  "onboarding_starting": {
+    "text": "Ağ başlatılıyor…"
+  },
+  "onboarding_create_profile": {
+    "text": "Yeni profil oluştur"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Bu cihazda sıfırdan başla"
+  },
+  "onboarding_link_device": {
+    "text": "Mevcut bir profile ekle"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Daha önce kurduğunuz bir cihaza bağlanın"
+  },
+  "onboarding_your_name": {
+    "text": "Adınız"
+  },
+  "onboarding_device_name": {
+    "text": "Cihaz adı"
+  },
+  "onboarding_device_name_help": {
+    "text": "Bunu yalnızca siz görürsünüz"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Bu cihaza bir ad verin"
+  },
+  "onboarding_name_required": {
+    "text": "Lütfen profiliniz için bir ad girin."
+  },
+  "onboarding_device_name_required": {
+    "text": "Lütfen bu cihaz için bir ad girin."
+  },
+  "onboarding_add_photo": {
+    "text": "Fotoğraf ekle"
+  },
+  "onboarding_change_photo": {
+    "text": "Fotoğrafı değiştir"
+  },
+  "onboarding_create": {
+    "text": "Profil oluştur"
+  },
+  "onboarding_profile_failed": {
+    "text": "Profiliniz oluşturulamadı. Tekrar deneyin."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Diğer cihazınızda"
+  },
+  "onboarding_link_instructions": {
+    "text": "Bounce'u açın, Cihazlarım bölümüne gidin ve Cihaz ekle'yi seçin. Gösterilen kodu bu cihazla tarayın veya yapıştırın."
+  },
+  "onboarding_scan_code": {
+    "text": "Kodu tara"
+  },
+  "onboarding_sync_button": {
+    "text": "Eşitle"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Ağ bekleniyor…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Eşleştirme isteği gönderiliyor. Bu işlem bir dakika kadar sürebilir…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Yanıt bekleniyor…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Mesajlarınız içe aktarılıyor…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Veritabanı hazırlanıyor…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Diğer cihaz isteği reddetti. Kodların süresi kısa sürede dolar; yeni bir kod oluşturup hemen tarayın."
+  },
+  "onboarding_sync_refused": {
+    "text": "Diğer cihaz yanıt verdi ancak bu cihaz gönderilen veriyi kullanamadı. Her iki cihazda da aynı Bounce sürümünün çalıştığından emin olun. Sürümler aynıysa, diğer cihazdaki profil daha eski bir sürümle oluşturulmuştur ve yeniden kurulması gerekir."
+  },
+  "onboarding_sync_failed": {
+    "text": "Eşleştirme isteği gönderilemedi. Her iki cihazın da çevrimiçi olduğundan emin olun ve tekrar deneyin."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Bu işlem bitene kadar her iki cihazı da uyanık ve Bounce açık tutun"
+  },
+  "onboarding_try_again": {
+    "text": "Tekrar dene"
+  },
+  "contacts_title": {
+    "text": "Kişiler"
+  },
+  "contacts_search_hint": {
+    "text": "Kişilerde ara"
+  },
+  "contacts_search_clear": {
+    "text": "Aramayı temizle"
+  },
+  "contacts_details": {
+    "text": "{name} ayrıntıları"
+  },
+  "contacts_note_to_self": {
+    "text": "Kendime notlar"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Kendi cihazlarınız arasında eşitlenir"
+  },
+  "contacts_show_blocked": {
+    "text": "Engellenenleri göster"
+  },
+  "contacts_blocked_section": {
+    "text": "Engellenenler"
+  },
+  "contacts_blocked_badge": {
+    "text": "Engellendi"
+  },
+  "contacts_empty_title": {
+    "text": "Henüz kişi yok"
+  },
+  "contacts_empty_body": {
+    "text": "Karşı tarafın cihazındaki kodu tarayarak veya kendi kodunuzu taratarak kişi ekleyin."
+  },
+  "contacts_no_results": {
+    "text": "Aramanızla eşleşen kişi yok"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Kodum"
+  },
+  "add_contact_tab_scan": {
+    "text": "Tara"
+  },
+  "add_contact_share_instructions": {
+    "text": "Diğer kişinin bu kodu Bounce ile taramasını sağlayın veya aşağıdaki metni gönderin."
+  },
+  "add_contact_code_label": {
+    "text": "Eşleştirme kodunuz"
+  },
+  "add_contact_both_online": {
+    "text": "İkinizin de aynı anda çevrimiçi ve Bounce içinde olması gerekir. Kodun süresi kısa sürede dolar; başarısız olursa yeni bir kod oluşturun."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Arkadaşınızın cihazında gösterilen kodu tarayın veya aşağıya yapıştırın."
+  },
+  "add_contact_sending": {
+    "text": "İstek gönderiliyor…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Yanıt bekleniyor…"
+  },
+  "add_contact_added_title": {
+    "text": "Yeni kişi eklendi"
+  },
+  "add_contact_added": {
+    "text": "{name} eklendi."
+  },
+  "add_contact_rejected": {
+    "text": "İstek reddedildi. Kodların süresi kısa sürede dolar; yeni bir kodla tekrar deneyin."
+  },
+  "add_contact_failed": {
+    "text": "Kişi eklenemedi: {error}"
+  },
+  "new_group_photo": {
+    "text": "Grup fotoğrafı"
+  },
+  "new_group_name": {
+    "text": "Grup adı"
+  },
+  "new_group_name_required": {
+    "text": "Lütfen grup için bir ad girin."
+  },
+  "new_group_members": {
+    "text": "Üyeler"
+  },
+  "new_group_selected": {
+    "text": "{count} seçildi"
+  },
+  "new_group_no_contacts": {
+    "text": "Önce bir kişi ekleyin. Yalnızca zaten tanıdığınız kişileri davet edebilirsiniz."
+  },
+  "new_group_add_members": {
+    "text": "Üye ekle"
+  },
+  "new_group_members_to_add": {
+    "text": "Eklenecek üyeler"
+  },
+  "new_group_all_contacts": {
+    "text": "Tüm kişiler"
+  },
+  "new_group_advanced": {
+    "text": "Gelişmiş"
+  },
+  "new_group_create": {
+    "text": "Oluştur"
+  },
+  "new_group_failed": {
+    "text": "Grup oluşturulamadı."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Yalnızca yöneticiler kişi ekleyip çıkarabilir"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Yalnızca yöneticiler grup adını ve fotoğrafını değiştirebilir"
+  },
+  "new_group_restrict_posting": {
+    "text": "Yalnızca yöneticiler mesaj gönderebilir"
+  },
+  "group_invite_title": {
+    "text": "Grup daveti"
+  },
+  "group_invite_by": {
+    "text": "{name} sizi bu gruba katılmaya davet etti."
+  },
+  "group_invite_generic": {
+    "text": "Bu gruba katılmaya davet edildiniz."
+  },
+  "group_invite_join": {
+    "text": "Katıl"
+  },
+  "group_invite_reject": {
+    "text": "Reddet"
+  },
+  "group_invite_current_members": {
+    "text": "Mevcut üyeler"
+  },
+  "group_invite_pending_invites": {
+    "text": "Bekleyen davetler"
+  },
+  "group_invite_reject_title": {
+    "text": "Bu davet reddedilsin mi?"
+  },
+  "group_invite_reject_body": {
+    "text": "Bu gruba katılmayacaksınız. Kimsenin sizi tekrar davet edememesi için grubu kalıcı olarak da engelleyebilirsiniz."
+  },
+  "group_invite_block_permanently": {
+    "text": "Grubu kalıcı olarak engelle"
+  },
+  "group_removed_title": {
+    "text": "Gruptan çıkarıldınız"
+  },
+  "group_removed_body": {
+    "text": "{actor} sizi \"{group}\" grubundan çıkardı."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor}, \"{group}\" grubuna davetinizi geri çekti."
+  },
+  "group_deleted_title": {
+    "text": "Grup silindi"
+  },
+  "group_deleted_body": {
+    "text": "{actor}, \"{group}\" grubunu sildi."
+  },
+  "conv_back": {
+    "text": "Geri"
+  },
+  "conv_more_options": {
+    "text": "Diğer seçenekler"
+  },
+  "conv_online": {
+    "text": "Bağlandı"
+  },
+  "conv_offline": {
+    "text": "Çevrimdışı"
+  },
+  "conv_member_count": {
+    "one": "{count} üye",
+    "other": "{count} üye"
+  },
+  "conv_mute": {
+    "text": "Bildirimleri sessize al"
+  },
+  "conv_unmute": {
+    "text": "Bildirimlerin sesini aç"
+  },
+  "conv_view_info": {
+    "text": "Bilgileri görüntüle"
+  },
+  "conv_disappearing_messages": {
+    "text": "Kaybolan mesajlar"
+  },
+  "conv_clear_history": {
+    "text": "Geçmişi temizle"
+  },
+  "conv_clear": {
+    "text": "Temizle"
+  },
+  "conv_today": {
+    "text": "Bugün"
+  },
+  "conv_yesterday": {
+    "text": "Dün"
+  },
+  "conv_jump_to_bottom": {
+    "text": "En son mesaja atla"
+  },
+  "conv_empty_title": {
+    "text": "Henüz mesaj yok"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} yazıyor…"
+  },
+  "conv_typing_two": {
+    "text": "{first} ve {second} yazıyor…"
+  },
+  "conv_typing_many": {
+    "text": "Birden fazla kişi yazıyor…"
+  },
+  "conv_status_on_device": {
+    "text": "Henüz gönderilmedi"
+  },
+  "conv_status_synced": {
+    "text": "Diğer cihazlarınıza gönderildi"
+  },
+  "conv_status_delivered": {
+    "text": "İletildi"
+  },
+  "conv_status_read": {
+    "text": "Okundu"
+  },
+  "conv_status_undeliverable": {
+    "text": "İletilemedi"
+  },
+  "conv_disappearing": {
+    "text": "Kaybolan mesaj"
+  },
+  "conv_copy_text": {
+    "text": "Metni kopyala"
+  },
+  "conv_save_attachment": {
+    "text": "Eki kaydet"
+  },
+  "conv_save_attachments": {
+    "text": "Ekleri kaydet"
+  },
+  "conv_save_succeeded": {
+    "text": "Kaydedildi"
+  },
+  "conv_save_failed": {
+    "text": "Dosya kaydedilemedi"
+  },
+  "conv_play_video": {
+    "text": "Videoyu oynat"
+  },
+  "conv_receiving": {
+    "text": "Alınıyor…"
+  },
+  "conv_download": {
+    "text": "İndir"
+  },
+  "conv_cancel_download": {
+    "text": "İndirmeyi iptal et"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce bu konuma indiremiyor. Bu cihazda bir klasör seçin."
+  },
+  "conv_photo": {
+    "text": "Fotoğraf"
+  },
+  "conv_photo_count": {
+    "text": "Fotoğraf {index} / {total}"
+  },
+  "conv_message_hint": {
+    "text": "Mesaj"
+  },
+  "conv_send": {
+    "text": "Gönder"
+  },
+  "conv_attach": {
+    "text": "Ek ekle"
+  },
+  "conv_attach_photos": {
+    "text": "Fotoğraflar"
+  },
+  "conv_attach_file": {
+    "text": "Dosya"
+  },
+  "conv_remove_attachment": {
+    "text": "{name} ekini kaldır"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” {limitMb} MB sınırını aşıyor ve Bounce ile paylaşmak için çok büyük. Bunun yerine buradan + düğmesiyle ekleyin."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} dosya {limitMb} MB sınırını aşıyor ve Bounce ile paylaşmak için çok büyük. Bunun yerine buradan + düğmesiyle ekleyin."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "“{name}” açılamadığı için eklenmedi."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} dosya açılamadığı için eklenmedi."
+  },
+  "conv_image_too_large": {
+    "text": "Bu görsel çok büyük."
+  },
+  "conv_invalid_image": {
+    "text": "Bu dosya geçerli bir görsel değil."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Bu grupta yalnızca yöneticiler mesaj gönderebilir"
+  },
+  "conv_composer_blocked": {
+    "text": "Bu kişiyi engellediniz. Mesaj göndermek için engelini kaldırın."
+  },
+  "conv_composer_removed": {
+    "text": "Artık bu grubun üyesi değilsiniz"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Mesaj göndermek için bu gruba katılın"
+  },
+  "conv_sys_you": {
+    "text": "Siz"
+  },
+  "conv_sys_you_object": {
+    "text": "siz"
+  },
+  "conv_sys_someone": {
+    "text": "Biri"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}, kaybolan mesajları kapattı"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}, kaybolan mesajları {duration} olarak ayarladı"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}, geçmişi temizledi"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}, grubu oluşturdu"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}, grup adını \"{name}\" olarak değiştirdi"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} davet etti: {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} gruptan çıkardı: {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}, gruptan ayrıldı"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} daveti geri çekti: {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}, gruba katıldı"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}, daveti reddetti"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} yönetici yaptı: {target}"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} yöneticiliği kaldırdı: {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}, kişi ekleme ve çıkarma yetkisini yalnızca yöneticilerle sınırladı"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}, herkesin kişi ekleyip çıkarmasına izin verdi"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}, grup adı ve fotoğrafını değiştirme yetkisini yalnızca yöneticilerle sınırladı"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}, herkesin grup adını ve fotoğrafını değiştirmesine izin verdi"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}, mesaj gönderme yetkisini yalnızca yöneticilerle sınırladı"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}, herkesin mesaj göndermesine izin verdi"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}, bu grubu engelledi"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}, grup fotoğrafını değiştirdi"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} artık {newName} olarak görünüyor"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Artık {newName} olarak görünüyorsunuz"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor}, fotoğrafını değiştirdi"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Fotoğrafınızı değiştirdiniz"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} artık {alias} olarak gösteriliyor"
+  },
+  "conv_sys_unknown": {
+    "text": "Sohbet güncellendi"
+  },
+  "readmore_read_more": {
+    "text": "Devamını oku"
+  },
+  "readmore_read_more_description": {
+    "text": "Devamını oku. Mesajın tamamını gösterir."
+  },
+  "readmore_show_full_message": {
+    "text": "Mesajın tamamını göster"
+  },
+  "readmore_dialog_title": {
+    "text": "Tam mesaj"
+  },
+  "readmore_unknown_sender": {
+    "text": "Bilinmeyen"
+  },
+  "video_pane_title": {
+    "text": "Video oynatıcı, {name}"
+  },
+  "video_save": {
+    "text": "Videoyu kaydet"
+  },
+  "video_close": {
+    "text": "Videoyu kapat"
+  },
+  "video_toggle_controls": {
+    "text": "oynatma denetimlerini göster veya gizle"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Bu video oynatılamıyor"
+  },
+  "video_playback_failed_detail": {
+    "text": "Bu cihazda videonun kaydedildiği biçim için çözücü bulunmuyor. Dosya sorunsuz indirildi; başka bir yerde oynatılabilir."
+  },
+  "user_card_message": {
+    "text": "Mesaj"
+  },
+  "user_card_details": {
+    "text": "Ayrıntıları görüntüle"
+  },
+  "retention_off": {
+    "text": "Kapalı"
+  },
+  "retention_1_hour": {
+    "text": "1 saat"
+  },
+  "retention_1_day": {
+    "text": "1 gün"
+  },
+  "retention_1_week": {
+    "text": "1 hafta"
+  },
+  "retention_4_weeks": {
+    "text": "4 hafta"
+  },
+  "retention_seconds": {
+    "one": "{count} saniye",
+    "other": "{count} saniye"
+  },
+  "retention_minutes": {
+    "one": "{count} dakika",
+    "other": "{count} dakika"
+  },
+  "retention_hours": {
+    "one": "{count} saat",
+    "other": "{count} saat"
+  },
+  "retention_days": {
+    "one": "{count} gün",
+    "other": "{count} gün"
+  },
+  "retention_weeks": {
+    "one": "{count} hafta",
+    "other": "{count} hafta"
+  },
+  "retention_duration_off": {
+    "text": "kapalı"
+  },
+  "override_default": {
+    "text": "Varsayılanı kullan ({value})"
+  },
+  "override_on": {
+    "text": "Açık"
+  },
+  "override_off": {
+    "text": "Kapalı"
+  },
+  "contact_profile_title": {
+    "text": "Kişi"
+  },
+  "contact_not_found": {
+    "text": "Bu kişi bu cihazda bulunmuyor."
+  },
+  "contact_header_self_named": {
+    "text": "Bu, kişinin kendisi için seçtiği addır ve bunu değiştirebilir."
+  },
+  "contact_header_alias_for": {
+    "text": "{name} için verdiğiniz takma ad."
+  },
+  "contact_unnamed": {
+    "text": "bu kişi"
+  },
+  "contact_online": {
+    "text": "Bağlandı"
+  },
+  "contact_offline": {
+    "text": "Çevrimdışı"
+  },
+  "contact_blocked_banner": {
+    "text": "Bu kişiyi engellediniz."
+  },
+  "contact_message": {
+    "text": "Mesaj"
+  },
+  "contact_alias_label": {
+    "text": "Takma ad"
+  },
+  "contact_alias_help": {
+    "text": "Yalnızca kendi cihazlarınızda saklanır. Karşı tarafa bildirilmez; temizlendiğinde kendi adı yeniden görünür."
+  },
+  "contact_alias_save": {
+    "text": "Takma adı kaydet"
+  },
+  "contact_notes": {
+    "text": "Notlar"
+  },
+  "contact_notes_label": {
+    "text": "Özel notlar"
+  },
+  "contact_notes_help": {
+    "text": "Kendi cihazlarınızda saklanır. Bu kişi asla göremez."
+  },
+  "contact_retention_label": {
+    "text": "Mesajların kaybolma süresi"
+  },
+  "contact_retention_help": {
+    "text": "Zamanlayıcı bu sohbetin her iki tarafı için de geçerlidir ve değiştirildiğinde karşı tarafa bildirilir."
+  },
+  "contact_notifications": {
+    "text": "Bildirimler"
+  },
+  "contact_read_receipts_help": {
+    "text": "Yalnızca bu sohbet için geçerlidir."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Yalnızca bu sohbet için geçerlidir."
+  },
+  "contact_groups_in_common": {
+    "text": "Ortak gruplar"
+  },
+  "contact_groups_none": {
+    "text": "Bu kişiyle ortak bir grubunuz yok."
+  },
+  "contact_advanced": {
+    "text": "Gelişmiş"
+  },
+  "contact_user_id": {
+    "text": "Kullanıcı kimliği"
+  },
+  "contact_introduced_on": {
+    "text": "Eklenme tarihi: {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Tehlikeli bölge"
+  },
+  "contact_hide_help": {
+    "text": "Sohbeti listenizden kaldırır. Hiçbir şey silinmez."
+  },
+  "contact_show_chat": {
+    "text": "Sohbeti listede göster"
+  },
+  "contact_show_help": {
+    "text": "Bu sohbet gizli. Tekrar göstermek karşı tarafa bildirim göndermez."
+  },
+  "contact_clear_history_help": {
+    "text": "Bu sohbetteki tüm mesajları hem sizin hem de karşı tarafın cihazlarından siler."
+  },
+  "contact_block_help": {
+    "text": "Mesajlarının size ulaşmasını engeller ve ortak gruplarınızdan sizi çıkarır."
+  },
+  "contact_unblock_help": {
+    "text": "Size yeniden mesaj göndermesine izin verir."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Kişinin engeli kaldırılsın mı?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Size yeniden mesaj gönderebilecek. Engellediğinizde çıkarıldığınız gruplar geri gelmez."
+  },
+  "group_info_title": {
+    "text": "Grup bilgisi"
+  },
+  "group_info_missing": {
+    "text": "Bu grup artık kullanılamıyor."
+  },
+  "group_info_change_photo": {
+    "text": "Grup fotoğrafını değiştir"
+  },
+  "group_info_name": {
+    "text": "Grup adı"
+  },
+  "group_info_edit_name": {
+    "text": "Grup adını düzenle"
+  },
+  "group_info_created_by_on": {
+    "text": "{creator} tarafından oluşturuldu ({date})"
+  },
+  "group_info_created_by": {
+    "text": "{creator} tarafından oluşturuldu"
+  },
+  "group_info_created_on": {
+    "text": "Oluşturulma tarihi: {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Yalnızca yöneticiler grup adını ve fotoğrafını değiştirebilir."
+  },
+  "group_info_notifications": {
+    "text": "Bildirimler"
+  },
+  "group_info_privacy": {
+    "text": "Gizlilik"
+  },
+  "group_info_privacy_help": {
+    "text": "Bunlar yalnızca bu grup için Ayarlar'daki seçimlerinizi geçersiz kılar."
+  },
+  "group_info_members": {
+    "text": "Üyeler"
+  },
+  "group_info_admin": {
+    "text": "Yönetici"
+  },
+  "group_info_member_options": {
+    "text": "{name} için seçenekler"
+  },
+  "group_info_promote": {
+    "text": "Yönetici yap"
+  },
+  "group_info_demote": {
+    "text": "Yöneticiliği kaldır"
+  },
+  "group_info_remove_member": {
+    "text": "Gruptan çıkar"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name} gruptan çıkarılsın mı?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Bu gruptan artık mesaj almayacaktır. Daha sonra tekrar davet edebilirsiniz."
+  },
+  "group_info_management_restricted": {
+    "text": "Yalnızca yöneticiler kişi ekleyip çıkarabilir."
+  },
+  "group_info_invites": {
+    "text": "Bekleyen davetler"
+  },
+  "group_info_invite_people": {
+    "text": "Kişi davet et"
+  },
+  "group_info_invite_empty": {
+    "text": "Eşleştiğiniz herkes zaten bu grupta."
+  },
+  "group_info_history_warning_title": {
+    "text": "Grup geçmişi paylaşılacak"
+  },
+  "group_info_history_warning_body": {
+    "text": "Biri bir gruba katıldığında, grubun mevcut tüm mesaj geçmişini görebilir."
+  },
+  "group_info_revoke_title": {
+    "text": "{name} için davet geri çekilsin mi?"
+  },
+  "group_info_revoke_body": {
+    "text": "Tekrar davet etmediğiniz sürece katılamayacaktır."
+  },
+  "group_info_permissions": {
+    "text": "İzinler"
+  },
+  "group_info_permissions_help": {
+    "text": "Bunları yalnızca yöneticiler değiştirebilir."
+  },
+  "group_info_advanced": {
+    "text": "Gelişmiş"
+  },
+  "group_info_group_id": {
+    "text": "Grup kimliği"
+  },
+  "group_info_danger_zone": {
+    "text": "Tehlikeli bölge"
+  },
+  "group_info_delete": {
+    "text": "Grubu herkes için sil"
+  },
+  "group_info_delete_title": {
+    "text": "Bu grup silinsin mi?"
+  },
+  "group_info_delete_body": {
+    "text": "Grup tüm üyeler için kaldırılır ve geçmişi her cihazdan silinir. Bu işlem geri alınamaz."
+  },
+  "group_info_action_remove": {
+    "text": "Çıkar"
+  },
+  "group_info_action_revoke": {
+    "text": "Geri çek"
+  },
+  "group_info_action_clear": {
+    "text": "Temizle"
+  },
+  "group_info_action_block": {
+    "text": "Engelle"
+  },
+  "group_info_action_leave": {
+    "text": "Ayrıl"
+  },
+  "group_info_action_delete": {
+    "text": "Sil"
+  },
+  "devices_empty": {
+    "text": "Bu profile henüz başka bir cihaz eklenmedi."
+  },
+  "devices_this_device": {
+    "text": "Bu cihaz"
+  },
+  "devices_online": {
+    "text": "Çevrimiçi"
+  },
+  "devices_encrypted": {
+    "text": "Şifreli cihaz"
+  },
+  "devices_never_seen": {
+    "text": "Hiç bağlanmadı"
+  },
+  "devices_last_seen": {
+    "text": "Son görülme: {when}"
+  },
+  "devices_seen_now": {
+    "text": "az önce"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} dk önce"
+  },
+  "devices_seen_hours": {
+    "one": "{count} saat önce",
+    "other": "{count} saat önce"
+  },
+  "devices_seen_days": {
+    "one": "{count} gün önce",
+    "other": "{count} gün önce"
+  },
+  "devices_details_title": {
+    "text": "Cihaz"
+  },
+  "devices_device_name": {
+    "text": "Cihaz adı"
+  },
+  "devices_address_label": {
+    "text": "Adres"
+  },
+  "devices_last_seen_label": {
+    "text": "Son görülme"
+  },
+  "devices_created_label": {
+    "text": "Oluşturulma"
+  },
+  "devices_revoke": {
+    "text": "Yetkiyi kaldır"
+  },
+  "devices_revoke_title": {
+    "text": "{name} cihazının yetkisi kaldırılsın mı?"
+  },
+  "devices_revoke_body": {
+    "text": "Bu işlem geri alınamaz. Cihazın erişimi anında kesilir ve profil anahtarlarınız yenilenir; kalan her cihazın bağlantılarını yeniden kurması gerekir. Yalnızca o cihazda saklanan her şey silinir."
+  },
+  "devices_link_title": {
+    "text": "Cihaz ekle"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standart"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Şifreli"
+  },
+  "devices_link_instructions": {
+    "text": "Yeni cihazda Mevcut bir profile ekle seçeneğini seçin ve bu kodu tarayın veya yapıştırın."
+  },
+  "devices_link_code_label": {
+    "text": "Eşleştirme kodu"
+  },
+  "devices_added_title": {
+    "text": "Cihaz eşleştirildi"
+  },
+  "devices_added": {
+    "text": "Profilinizle yeni bir cihaz eşleştirildi."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Şifreli cihaz, profilinizin arayüzsüz bir kopyasıdır. Sizin için aktarım yapmak üzere çevrimiçi kalır ancak mesajlarınızı okuyamaz. Gösterdiği kodu tarayın veya yapıştırın."
+  },
+  "devices_encrypted_sending": {
+    "text": "Yönetim isteği gönderiliyor…"
+  },
+  "devices_encrypted_failed": {
+    "text": "İstek kabul edilmedi. Cihazın çevrimiçi ve kodun güncel olduğundan emin olun."
+  },
+  "devices_unmanageable_title": {
+    "text": "Şifreli cihaz yönetilemiyor"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bu profil güncel yönetim anahtarına sahip olmadığı için Bounce, {device} cihazını yönetemedi. Bu şifreli cihaz kaldırılsın mı?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Cihazı kaldır"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Cihazı tut"
+  },
+  "settings_your_name": {
+    "text": "Adınız"
+  },
+  "settings_edit_name": {
+    "text": "Adı düzenle"
+  },
+  "settings_change_photo": {
+    "text": "Fotoğrafı değiştir"
+  },
+  "settings_disappearing": {
+    "text": "Kaybolan mesajlar"
+  },
+  "settings_disappearing_help": {
+    "text": "Yeni sohbetler bu zamanlayıcıyla başlar. Daha sonra her sohbet için ayrı ayrı değiştirebilirsiniz."
+  },
+  "settings_default_dm_retention": {
+    "text": "Yeni doğrudan mesajlar"
+  },
+  "settings_default_group_retention": {
+    "text": "Yeni gruplar"
+  },
+  "settings_privacy": {
+    "text": "Gizlilik"
+  },
+  "settings_read_receipts": {
+    "text": "Okundu bilgisi gönder"
+  },
+  "settings_read_receipts_help": {
+    "text": "Kişilerin mesajlarını ne zaman okuduğunuzu görmesine izin verin."
+  },
+  "settings_typing_indicators": {
+    "text": "Yazıyor göstergesi gönder"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Kişilerin yazı yazdığınızı görmesine izin verin."
+  },
+  "settings_auto_join": {
+    "text": "Grup davetlerini otomatik kabul et"
+  },
+  "settings_auto_join_known": {
+    "text": "Gruptaki herkesi tanıyorsam"
+  },
+  "settings_auto_join_never": {
+    "text": "Hiçbir zaman"
+  },
+  "settings_auto_join_always": {
+    "text": "Her zaman"
+  },
+  "settings_new_group_defaults": {
+    "text": "Yeni grup varsayılanları"
+  },
+  "security_title": {
+    "text": "Güvenlik"
+  },
+  "security_status_keystore_password": {
+    "text": "Bu cihaz ve parolanız tarafından korunuyor"
+  },
+  "security_status_keystore": {
+    "text": "Bu cihaz tarafından korunuyor"
+  },
+  "security_status_password": {
+    "text": "Parolanız tarafından korunuyor"
+  },
+  "security_status_none": {
+    "text": "Bu cihazda korunmuyor"
+  },
+  "security_help_mobile": {
+    "text": "Bounce cihazınız tarafından şifrelenmiştir. Buna ek olarak bir parola belirleyebilirsiniz, ancak bu durum Bounce'un arka planda kontrol yapmasını engeller."
+  },
+  "security_help_desktop": {
+    "text": "Bounce'un bu cihazda sakladığı her şey şifrelenir. Parola belirlediğinizde Bounce her açıldığında parolanızı girmeniz gerekir; böylece Bounce kapalıyken verileriniz korunur."
+  },
+  "security_set_password": {
+    "text": "Parola belirle"
+  },
+  "security_change_password": {
+    "text": "Parolayı değiştir"
+  },
+  "security_remove_password": {
+    "text": "Parolayı kaldır"
+  },
+  "security_recovery_none": {
+    "text": "Kurtarma kodu: yok"
+  },
+  "security_recovery_created": {
+    "text": "Kurtarma kodu: oluşturulma tarihi {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Parola belirlendikten sonra kurtarma kodu oluşturulabilir."
+  },
+  "security_create_code": {
+    "text": "Kurtarma kodu oluştur"
+  },
+  "security_create_new_code": {
+    "text": "Yeni kurtarma kodu oluştur"
+  },
+  "security_password": {
+    "text": "Parola"
+  },
+  "security_current_password": {
+    "text": "Mevcut parola"
+  },
+  "security_new_password": {
+    "text": "Yeni parola"
+  },
+  "security_confirm_password": {
+    "text": "Yeni parolayı onayla"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce her açıldığında bu parolayı sorar. Cihaz yeniden başlatıldığında veya sistem Bounce'u arka planda yeniden başlattığında, siz Bounce'u açıp parolayı girene kadar mesaj gelmez.\n\nParola belirlemek arka plan eşitlemesini devre dışı bırakır.\n\nParolayı unutursanız ve kurtarma kodunuz yoksa, Bounce'un bu cihazda sakladığı veriler açılamaz."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce her açıldığında bu parolayı sorar.\n\nParolayı unutursanız ve kurtarma kodunuz yoksa, Bounce'un bu cihazda sakladığı veriler açılamaz."
+  },
+  "security_enter_new_password": {
+    "text": "Yeni bir parola girin."
+  },
+  "security_passwords_differ": {
+    "text": "İki parola birbiriyle eşleşmiyor."
+  },
+  "security_password_set_title": {
+    "text": "Parola belirlendi"
+  },
+  "security_password_changed_title": {
+    "text": "Parola değiştirildi"
+  },
+  "security_password_set": {
+    "text": "Bounce bir sonraki açılışından itibaren parolanızı soracaktır."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce bir sonraki açılışından itibaren parolanızı soracaktır. Yeniden başlatma işlemi bu cihazdaki mevcut verilerin korunmasını tamamlar; bu nedenle mümkün olduğunda Bounce'u yeniden başlatın."
+  },
+  "security_password_changed": {
+    "text": "Bounce bir sonraki açılışından itibaren yeni parolanızı soracaktır."
+  },
+  "security_not_now": {
+    "text": "Şimdi değil"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce parola sormadan açılacak ve verileri yalnızca bu cihaz tarafından korunacaktır."
+  },
+  "security_remove_unprotected": {
+    "text": "Bounce'un bu cihazda sakladığı verileri hiçbir şey korumayacak ve kurtarma kodunuz artık çalışmayacaktır."
+  },
+  "security_code_dialog_title": {
+    "text": "Kurtarma kodu"
+  },
+  "security_code_explanation": {
+    "text": "Parolanızı unutursanız veya bu cihaz Bounce verilerinin anahtarını kaybederse kurtarma kodu Bounce'u açmanızı sağlar. Güvenli bir yere not edip saklamanız için yalnızca bir kez gösterilir."
+  },
+  "security_code_replaces": {
+    "text": "Mevcut kodunuz artık çalışmayacaktır."
+  },
+  "security_code_title": {
+    "text": "Kurtarma kodunuz"
+  },
+  "security_code_instructions": {
+    "text": "Bu kodu not edip güvenli bir yerde saklayın. Bir daha gösterilmez; bu koda ve bu cihaza sahip olan herkes mesajlarınızı açabilir."
+  },
+  "security_code_done": {
+    "text": "Not ettim"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce kurtarma kodu"
+  },
+  "security_error_wrong_password": {
+    "text": "Bu parola doğru değil."
+  },
+  "security_error_password_required": {
+    "text": "Parolanızı girin."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Bu cihazın anahtar deposuna erişilemedi. Tekrar deneyin."
+  },
+  "security_error_keystore_missing": {
+    "text": "Bu cihaz artık Bounce verilerinin anahtarına sahip değil."
+  },
+  "security_error_restart_first": {
+    "text": "Tekrar parola belirlenebilmesi için Bounce'un yeniden başlatılması gerekiyor."
+  },
+  "security_error_other": {
+    "text": "İşlem başarısız oldu: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Arka plan eşitlemesi"
+  },
+  "settings_polling_enable": {
+    "text": "Arka planda kontrol et"
+  },
+  "settings_polling_help": {
+    "text": "Sürekli çevrimiçi kalmak yerine diğer cihazlarla belirli aralıklarla eşitleyin. Pil tasarrufu sağlar ancak bildirimleri geciktirir."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Parola belirlendiğinde kullanılamaz. Bounce parola korumalıyken verilerinizin kilidini belirli aralıklarla kendiliğinden açamaz."
+  },
+  "settings_polling_interval": {
+    "text": "Kontrol aralığı"
+  },
+  "settings_polling_interval_15": {
+    "text": "Her 15 dakikada bir"
+  },
+  "settings_polling_interval_30": {
+    "text": "Her 30 dakikada bir"
+  },
+  "settings_polling_interval_60": {
+    "text": "Her 60 dakikada bir"
+  },
+  "settings_device_only_help": {
+    "text": "Yalnızca bu cihazı etkiler. Diğer cihazlarınız kendi ayarlarını korur."
+  },
+  "settings_appearance": {
+    "text": "Görünüm"
+  },
+  "settings_theme": {
+    "text": "Tema"
+  },
+  "settings_theme_system": {
+    "text": "Sistemi izle"
+  },
+  "settings_theme_light": {
+    "text": "Açık"
+  },
+  "settings_theme_dark": {
+    "text": "Koyu"
+  },
+  "settings_language": {
+    "text": "Dil"
+  },
+  "settings_desktop": {
+    "text": "Masaüstü"
+  },
+  "settings_system_tray": {
+    "text": "Sistem tepsisini kullan (yeniden başlatma gerekir)"
+  },
+  "tray_show": {
+    "text": "Göster"
+  },
+  "battery_opt_title": {
+    "text": "Arka planda çalışmaya izin ver"
+  },
+  "battery_opt_body": {
+    "text": "Bounce arka plandayken mesaj alabilmek için pil kısıtlamaları olmadan çalışmasına izin verin."
+  },
+  "settings_about": {
+    "text": "Hakkında"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Uygulama Sürümü {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Uygulama Sürümü {appVersion}"
+  },
+  "share_title": {
+    "text": "Şununla paylaş…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} öğe",
+    "other": "{count} öğe"
+  },
+  "share_no_threads_title": {
+    "text": "Henüz sohbet yok"
+  },
+  "share_no_threads_body": {
+    "text": "Önce Bounce'ta bir sohbet başlatın; ardından diğer uygulamalardan bu sohbete paylaşım yapabilirsiniz."
+  }
+}
