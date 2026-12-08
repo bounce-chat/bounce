@@ -624,7 +624,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		seen, rrs := b.processEarlyReadReceipts(gm.ID, typeGroupMessage, false)
 		if seen {
 			bulkUpdate.Seen = append(bulkUpdate.Seen, gm.ID)
-		} else {
+		} else if !gm.Seen && gm.Author != b.currentUserID() {
 			mostRecentUnseenGMs[gm.Destination] = gmsToDisplay[i]
 		}
 		bulkUpdate.ReadReceipts[gm.ID] = append(bulkUpdate.ReadReceipts[gm.ID], rrs...)
@@ -680,7 +680,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		seen, rrs := b.processEarlyReadReceipts(dm.ID, typeDirectMessage, false)
 		if seen {
 			bulkUpdate.Seen = append(bulkUpdate.Seen, dm.ID)
-		} else {
+		} else if !dm.Seen && dm.Author != b.currentUserID() {
 			mostRecentUnseenDMs[dm.getDestination(b.currentUserID())] = dmsToDisplay[i]
 		}
 		bulkUpdate.ReadReceipts[dm.ID] = append(bulkUpdate.ReadReceipts[dm.ID], rrs...)
@@ -719,20 +719,8 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	}
 	b.emit(CatchUpMessages{Update: bulkUpdate, InitialSync: waitingForInitialSyncFrom() == peer})
 
-	for _, dm := range mostRecentUnseenDMs {
-		if b.shouldNotifyDM(dm) {
-			if notification, ok := b.buildDMNotification(dm); ok {
-				b.emit(notification)
-			}
-		}
-	}
-	for _, gm := range mostRecentUnseenGMs {
-		if b.shouldNotifyGM(gm) {
-			if notification, ok := b.buildGMNotification(gm); ok {
-				b.emit(notification)
-			}
-		}
-	}
+	notifyDMs, notifyGMs := b.mergeCatchUpNotifications(peer, mostRecentUnseenDMs, mostRecentUnseenGMs, bulkUpdate.Seen, !cu.Incomplete)
+	b.emitCatchUpNotifications(notifyDMs, notifyGMs)
 
 	// Send references to any device we would have broadcast to
 	for address, _ := range devicesToReference {
@@ -781,6 +769,101 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		go b.sendEncryptedClearBefores(peer)
 		if !cu.Incomplete && !offerIncomplete {
 			go b.sendReferences(peer)
+		}
+	}
+}
+
+type pendingCatchUpNotificationSet struct {
+	dms map[ID]*directMessage
+	gms map[ID]*groupMessage
+}
+
+func (b *Bounce) mergeCatchUpNotifications(
+	peer string,
+	dms map[ID]*directMessage,
+	gms map[ID]*groupMessage,
+	seenIDs []ID,
+	flush bool,
+) (map[ID]*directMessage, map[ID]*groupMessage) {
+	b.pendingCatchUpNotificationsMutex.Lock()
+	defer b.pendingCatchUpNotificationsMutex.Unlock()
+
+	pending := b.pendingCatchUpNotifications[peer]
+	if pending == nil && flush {
+		return dms, gms
+	}
+	if pending == nil {
+		if len(dms) == 0 && len(gms) == 0 {
+			return nil, nil
+		}
+		pending = &pendingCatchUpNotificationSet{
+			dms: make(map[ID]*directMessage),
+			gms: make(map[ID]*groupMessage),
+		}
+		if b.pendingCatchUpNotifications == nil {
+			b.pendingCatchUpNotifications = make(map[string]*pendingCatchUpNotificationSet)
+		}
+		b.pendingCatchUpNotifications[peer] = pending
+	}
+
+	if len(seenIDs) > 0 {
+		seenSet := make(map[ID]struct{}, len(seenIDs))
+		for _, id := range seenIDs {
+			seenSet[id] = struct{}{}
+		}
+		for thread, dm := range pending.dms {
+			if _, ok := seenSet[dm.ID]; ok {
+				delete(pending.dms, thread)
+			}
+		}
+		for thread, gm := range pending.gms {
+			if _, ok := seenSet[gm.ID]; ok {
+				delete(pending.gms, thread)
+			}
+		}
+	}
+
+	for thread, dm := range dms {
+		pending.dms[thread] = dm
+	}
+	for thread, gm := range gms {
+		pending.gms[thread] = gm
+	}
+
+	if !flush {
+		return nil, nil
+	}
+	delete(b.pendingCatchUpNotifications, peer)
+	return pending.dms, pending.gms
+}
+
+func (b *Bounce) flushCatchUpNotifications(peer string) {
+	b.pendingCatchUpNotificationsMutex.Lock()
+	pending := b.pendingCatchUpNotifications[peer]
+	delete(b.pendingCatchUpNotifications, peer)
+	b.pendingCatchUpNotificationsMutex.Unlock()
+
+	if pending != nil {
+		b.emitCatchUpNotifications(pending.dms, pending.gms)
+	}
+}
+
+func (b *Bounce) emitCatchUpNotifications(dms map[ID]*directMessage, gms map[ID]*groupMessage) {
+	if b.encrypted {
+		return
+	}
+	for _, dm := range dms {
+		if b.shouldNotifyDM(dm) {
+			if notification, ok := b.buildDMNotification(dm); ok {
+				b.emit(notification)
+			}
+		}
+	}
+	for _, gm := range gms {
+		if b.shouldNotifyGM(gm) {
+			if notification, ok := b.buildGMNotification(gm); ok {
+				b.emit(notification)
+			}
 		}
 	}
 }

@@ -400,6 +400,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			s.close()
 			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {
 				b.cancelPendingReferenceOffers(peer)
+				b.flushCatchUpNotifications(peer)
 			}
 			return
 		}

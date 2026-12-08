@@ -93,6 +93,11 @@ type Bounce struct {
 	// sendEncryptedUploadCatchUp can stream the next batch as soon as the host acks the current one.
 	encryptedUploadBatches      map[string]*encryptedUploadBatch
 	encryptedUploadBatchesMutex sync.Mutex
+
+	// pendingCatchUpNotifications buffers the newest unseen DM/GM per thread across multi-stage
+	// catch-ups (cu.Incomplete == true) so each thread notifies once when the peer's catch-up finishes.
+	pendingCatchUpNotifications      map[string]*pendingCatchUpNotificationSet
+	pendingCatchUpNotificationsMutex sync.Mutex
 }
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait
