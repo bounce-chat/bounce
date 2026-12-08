@@ -1,0 +1,1701 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇸🇦"
+  },
+  "locale_name": {
+    "text": "العربية"
+  },
+  "action_back": {
+    "text": "رجوع"
+  },
+  "action_cancel": {
+    "text": "إلغاء"
+  },
+  "action_confirm": {
+    "text": "تأكيد"
+  },
+  "action_save": {
+    "text": "حفظ"
+  },
+  "action_copy": {
+    "text": "نسخ"
+  },
+  "action_close": {
+    "text": "إغلاق"
+  },
+  "action_ok": {
+    "text": "حسنًا"
+  },
+  "action_done": {
+    "text": "تم"
+  },
+  "action_next": {
+    "text": "التالي"
+  },
+  "action_quit": {
+    "text": "إنهاء"
+  },
+  "action_dismiss": {
+    "text": "تجاهل"
+  },
+  "action_dont_show_again": {
+    "text": "عدم الإظهار مجددًا"
+  },
+  "action_continue": {
+    "text": "متابعة"
+  },
+  "action_later": {
+    "text": "لاحقًا"
+  },
+  "action_never": {
+    "text": "أبدًا"
+  },
+  "action_allow": {
+    "text": "سماح"
+  },
+  "copied_to_clipboard": {
+    "text": "تم النسخ"
+  },
+  "startup_opening": {
+    "text": "جارٍ الفتح…"
+  },
+  "startup_loading": {
+    "text": "جارٍ التحميل…"
+  },
+  "time_now": {
+    "text": "الآن"
+  },
+  "time_minutes_short": {
+    "text": "{count} د"
+  },
+  "time_hours_short": {
+    "text": "{count} س"
+  },
+  "service_channel_name": {
+    "text": "قيد التشغيل"
+  },
+  "service_channel_description": {
+    "text": "يُظهر أن Bounce متصل وجاهز لاستقبال الرسائل."
+  },
+  "service_notification_title": {
+    "text": "Bounce قيد التشغيل"
+  },
+  "service_notification_connecting": {
+    "text": "جارٍ الاتصال بالشبكة…"
+  },
+  "service_notification_online": {
+    "text": "متصل"
+  },
+  "service_notification_offline": {
+    "text": "غير متصل — بانتظار الاتصال"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce مقفل"
+  },
+  "service_notification_locked": {
+    "text": "افتح Bounce لفتح القفل. لن تصل أي رسائل حتى تفعل ذلك."
+  },
+  "service_stop": {
+    "text": "إيقاف"
+  },
+  "messages_channel_name": {
+    "text": "الرسائل"
+  },
+  "messages_channel_description": {
+    "text": "الرسائل المباشرة ورسائل المجموعات الجديدة."
+  },
+  "notification_reply": {
+    "text": "رد"
+  },
+  "notification_reply_hint": {
+    "text": "رسالة"
+  },
+  "notification_mark_read": {
+    "text": "تحديد كمقروءة"
+  },
+  "notification_you": {
+    "text": "أنت"
+  },
+  "notification_attachment_photo": {
+    "zero": "{count} صور",
+    "one": "صورة",
+    "two": "صورتان",
+    "few": "{count} صور",
+    "many": "{count} صورة",
+    "other": "{count} صورة"
+  },
+  "notification_attachment_file": {
+    "zero": "{count} ملفات",
+    "one": "ملف",
+    "two": "ملفان",
+    "few": "{count} ملفات",
+    "many": "{count} ملفًا",
+    "other": "{count} ملف"
+  },
+  "notification_attachment_mixed": {
+    "text": "مرفقات"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "تمت إضافتك إلى هذه المجموعة."
+  },
+  "notification_group_invited": {
+    "text": "تمت دعوتك إلى هذه المجموعة."
+  },
+  "menu_chat": {
+    "text": "الدردشة"
+  },
+  "threads_title": {
+    "text": "الدردشات"
+  },
+  "settings_title": {
+    "text": "الإعدادات"
+  },
+  "devices_title": {
+    "text": "أجهزتي"
+  },
+  "new_chat": {
+    "text": "دردشة جديدة"
+  },
+  "new_group": {
+    "text": "مجموعة جديدة"
+  },
+  "add_contact": {
+    "text": "إضافة جهة اتصال"
+  },
+  "link_device": {
+    "text": "إضافة جهاز"
+  },
+  "scan_qr_title": {
+    "text": "مسح رمز"
+  },
+  "threads_search": {
+    "text": "بحث"
+  },
+  "threads_search_close": {
+    "text": "إغلاق البحث"
+  },
+  "threads_search_hint": {
+    "text": "البحث في الدردشات"
+  },
+  "threads_more": {
+    "text": "خيارات إضافية"
+  },
+  "threads_connecting": {
+    "text": "جارٍ الاتصال بالشبكة…"
+  },
+  "threads_offline": {
+    "text": "فُقد الاتصال بالشبكة، جارٍ إعادة الاتصال…"
+  },
+  "threads_device_revoked": {
+    "text": "تم إلغاء صلاحية هذا الجهاز. لم يعد بإمكانه إرسال الرسائل أو استقبالها."
+  },
+  "threads_syncing": {
+    "text": "جارٍ استيراد رسائلك…"
+  },
+  "threads_empty_title": {
+    "text": "لا توجد دردشات بعد"
+  },
+  "threads_empty_body": {
+    "text": "أضف جهة اتصال لبدء أول محادثة. لا يستخدم Bounce خوادم، لذا تضيف الأشخاص عبر مسح رمز."
+  },
+  "threads_no_results": {
+    "text": "لا توجد دردشات تطابق بحثك"
+  },
+  "threads_select_prompt": {
+    "text": "اختر دردشة للبدء"
+  },
+  "new_chat_no_contacts": {
+    "text": "لا توجد جهات اتصال بعد"
+  },
+  "recovery_banner_password": {
+    "text": "يتيح لك رمز الاسترداد العودة إلى Bounce إذا نسيت كلمة المرور."
+  },
+  "recovery_banner_keystore": {
+    "text": "يتيح لك رمز الاسترداد العودة إلى Bounce إذا فقد مخزن المفاتيح في هذا الجهاز مفتاحه."
+  },
+  "thread_typing": {
+    "text": "يكتب…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "مكتوم"
+  },
+  "thread_draft_prefix": {
+    "text": "مسودة: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "كتم الإشعارات"
+  },
+  "thread_action_unmute": {
+    "text": "إلغاء الكتم"
+  },
+  "thread_action_clear_history": {
+    "text": "مسح السجل"
+  },
+  "thread_action_hide": {
+    "text": "إخفاء الدردشة"
+  },
+  "thread_action_leave": {
+    "text": "مغادرة المجموعة"
+  },
+  "thread_action_block_user": {
+    "text": "حظر جهة الاتصال"
+  },
+  "thread_action_unblock_user": {
+    "text": "إلغاء حظر جهة الاتصال"
+  },
+  "thread_action_block_group": {
+    "text": "حظر المجموعة"
+  },
+  "mute_title": {
+    "text": "كتم الإشعارات"
+  },
+  "mute_5_minutes": {
+    "text": "لمدة 5 دقائق"
+  },
+  "mute_1_hour": {
+    "text": "لمدة ساعة واحدة"
+  },
+  "mute_1_day": {
+    "text": "لمدة يوم واحد"
+  },
+  "mute_1_week": {
+    "text": "لمدة أسبوع واحد"
+  },
+  "mute_forever": {
+    "text": "حتى أعيد تفعيلها"
+  },
+  "mute_until": {
+    "text": "مكتومة حتى {time}"
+  },
+  "mute_unmute_now": {
+    "text": "إلغاء الكتم الآن"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "تصلك إشعارات الرسائل الجديدة كالمعتاد."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "مكتومة حتى {time}. انقر لإلغاء الكتم."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "مكتومة حتى تعيد تفعيلها. انقر لإلغاء الكتم."
+  },
+  "confirm_clear_history_title": {
+    "text": "مسح السجل؟"
+  },
+  "confirm_clear_history_body": {
+    "text": "سيؤدي هذا إلى حذف كل الرسائل في هذه المحادثة نهائيًا على جميع أجهزتك."
+  },
+  "confirm_block_user_title": {
+    "text": "حظر جهة الاتصال؟"
+  },
+  "confirm_block_user_body": {
+    "text": "لن يتمكن من مراسلتك، وستتم إزالتك من أي مجموعات مشتركة بينكما."
+  },
+  "confirm_block_group_title": {
+    "text": "حظر هذه المجموعة؟"
+  },
+  "confirm_block_group_body": {
+    "text": "لن تتمكن من الانضمام إلى هذه المجموعة مجددًا أبدًا، ولن يتمكن أحد من دعوتك إليها مرة أخرى."
+  },
+  "confirm_leave_title": {
+    "text": "مغادرة المجموعة؟"
+  },
+  "confirm_leave_body": {
+    "text": "ستتوقف عن استقبال الرسائل من هذه المجموعة."
+  },
+  "confirm_hide_title": {
+    "text": "إخفاء الدردشة؟"
+  },
+  "confirm_hide_body": {
+    "text": "تُزال المحادثة من قائمتك دون حذف أي شيء، وتعود للظهور إذا راسلك الطرف الآخر مجددًا."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "تُزال «ملاحظة لنفسي» من قائمتك دون حذف أي شيء، ويمكنك فتحها مجددًا في أي وقت من جهات الاتصال."
+  },
+  "password_show": {
+    "text": "إظهار كلمة المرور"
+  },
+  "password_hide": {
+    "text": "إخفاء كلمة المرور"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce مقفل"
+  },
+  "lock_password": {
+    "text": "كلمة المرور"
+  },
+  "lock_wrong_password": {
+    "text": "كلمة المرور غير صحيحة."
+  },
+  "lock_unlock": {
+    "text": "فتح القفل"
+  },
+  "lock_forgot_password": {
+    "text": "نسيت كلمة المرور؟"
+  },
+  "lock_recover_title": {
+    "text": "استرداد Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "أدخل رمز الاسترداد لفتح Bounce مجددًا. يمكنك اختيار كلمة مرور جديدة، أو ترك الحقل فارغًا لعدم تعيين كلمة مرور."
+  },
+  "lock_recover_keystore": {
+    "text": "لم يعد هذا الجهاز يحتفظ بمفتاح بيانات Bounce. يحدث ذلك عند نقل بيانات التطبيق أو استعادتها على جهاز آخر. أدخل رمز الاسترداد لفتح Bounce مجددًا."
+  },
+  "lock_recovery_code": {
+    "text": "رمز الاسترداد"
+  },
+  "lock_new_password": {
+    "text": "كلمة المرور الجديدة (اختياري)"
+  },
+  "lock_confirm_password": {
+    "text": "تأكيد كلمة المرور الجديدة"
+  },
+  "lock_passwords_differ": {
+    "text": "كلمتا المرور غير متطابقتين."
+  },
+  "lock_recover": {
+    "text": "استرداد"
+  },
+  "lock_no_code": {
+    "text": "ليس لديّ رمز استرداد"
+  },
+  "lock_code_mistyped": {
+    "text": "يحتوي هذا الرمز على خطأ كتابي. راجعه مقارنةً بالرمز الذي دوّنته."
+  },
+  "lock_code_wrong": {
+    "text": "هذا ليس رمز الاسترداد الخاص بهذا التثبيت. لا يعمل سوى أحدث رمز تم إنشاؤه له."
+  },
+  "lock_recover_failed": {
+    "text": "تعذّر استرداد Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "تم استرداد Bounce"
+  },
+  "lock_recovered_password": {
+    "text": "أصبح بالإمكان فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز مجددًا. سيطلب Bounce كلمة مرورك الجديدة عند بدء التشغيل من الآن فصاعدًا."
+  },
+  "lock_recovered_no_password": {
+    "text": "أصبح بالإمكان فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز مجددًا. لم يتم تعيين كلمة مرور."
+  },
+  "lock_recovered_settings": {
+    "text": "يمكنك معرفة كيفية حماية هذا التثبيت الآن، وما إذا كان رمز الاسترداد لا يزال صالحًا، ضمن «الأمان» في الإعدادات."
+  },
+  "lock_open": {
+    "text": "فتح Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "لا يمكن لـ Bounce فتح بياناته"
+  },
+  "lock_dead_end_no_code": {
+    "text": "من دون رمز استرداد، لا يمكن فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "لم يتم إنشاء رمز استرداد لهذا التثبيت من قبل. ومن دونه لا يمكن فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "الملف الذي يحتوي على مفتاح بيانات Bounce مفقود من هذا الجهاز، ومن دونه لا يمكن فتح البيانات."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "الملف الذي يحتوي على مفتاح بيانات Bounce تالف، ومن دونه لا يمكن فتح البيانات."
+  },
+  "lock_reset_explanation": {
+    "text": "تؤدي إعادة الضبط إلى حذف الرسائل والملفات وجهات الاتصال والهوية التي يحتفظ بها Bounce على هذا الجهاز، والبدء من جديد كتثبيت جديد. لن تتأثر أجهزتك الأخرى."
+  },
+  "lock_reset": {
+    "text": "إعادة ضبط Bounce على هذا الجهاز"
+  },
+  "lock_reset_confirm_title": {
+    "text": "إعادة ضبط Bounce على هذا الجهاز؟"
+  },
+  "lock_reset_confirm_body": {
+    "text": "سيُحذف كل ما يحتفظ به Bounce على هذا الجهاز، ولا يمكن استرجاعه."
+  },
+  "lock_reset_confirm": {
+    "text": "إعادة ضبط"
+  },
+  "lock_reset_failed": {
+    "text": "تعذّرت إعادة ضبط Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "تعذّر فتح Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "لا يمكن لـ Bounce الوصول إلى مخزن المفاتيح في هذا الجهاز"
+  },
+  "lock_keystore_unavailable": {
+    "text": "مفتاح بيانات Bounce محفوظ في مخزن المفاتيح بهذا الجهاز، ولكنه لم يستجب. حاول مجددًا، وأعِد تشغيل الجهاز إذا استمرت المشكلة."
+  },
+  "lock_try_again": {
+    "text": "حاول مجددًا"
+  },
+  "qr_code_description": {
+    "text": "رمز QR"
+  },
+  "qr_point_at_code": {
+    "text": "وجّه الكاميرا نحو الرمز على الجهاز الآخر."
+  },
+  "qr_camera_unavailable": {
+    "text": "لا تتوفر كاميرا صالحة للاستخدام على هذا الجهاز. الصق الرمز كنص بدلًا من ذلك."
+  },
+  "qr_permission_title": {
+    "text": "يلزم الوصول إلى الكاميرا"
+  },
+  "qr_permission_body": {
+    "text": "يستخدم Bounce الكاميرا لقراءة رمز الاقتران فقط. لا يُسجَّل أي شيء ولا يغادر شيء الجهاز."
+  },
+  "qr_permission_grant": {
+    "text": "السماح بالكاميرا"
+  },
+  "qr_permission_denied": {
+    "text": "تم رفض الوصول إلى الكاميرا. لا يزال بإمكانك لصق الرمز كنص."
+  },
+  "qr_permission_settings": {
+    "text": "فتح الإعدادات"
+  },
+  "qr_paste_instead": {
+    "text": "لصق الرمز بدلًا من ذلك"
+  },
+  "qr_paste_label": {
+    "text": "رمز الاقتران"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "لصق"
+  },
+  "qr_paste_submit": {
+    "text": "متابعة"
+  },
+  "qr_invalid_code": {
+    "text": "لا يبدو هذا رمزًا صالحًا لـ Bounce."
+  },
+  "onboarding_starting": {
+    "text": "جارٍ تشغيل الشبكة…"
+  },
+  "onboarding_create_profile": {
+    "text": "إنشاء ملف شخصي جديد"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "البدء من جديد على هذا الجهاز"
+  },
+  "onboarding_link_device": {
+    "text": "الإضافة إلى ملف شخصي حالي"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "الربط بجهاز أعددته مسبقًا"
+  },
+  "onboarding_your_name": {
+    "text": "اسمك"
+  },
+  "onboarding_device_name": {
+    "text": "اسم الجهاز"
+  },
+  "onboarding_device_name_help": {
+    "text": "أنت وحدك من يرى هذا الاسم"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "أعطِ هذا الجهاز اسمًا"
+  },
+  "onboarding_name_required": {
+    "text": "يُرجى إدخال اسم لملفك الشخصي."
+  },
+  "onboarding_device_name_required": {
+    "text": "يُرجى إدخال اسم لهذا الجهاز."
+  },
+  "onboarding_add_photo": {
+    "text": "إضافة صورة"
+  },
+  "onboarding_change_photo": {
+    "text": "تغيير الصورة"
+  },
+  "onboarding_create": {
+    "text": "إنشاء الملف الشخصي"
+  },
+  "onboarding_profile_failed": {
+    "text": "تعذّر إنشاء ملفك الشخصي. حاول مجددًا."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "على جهازك الآخر"
+  },
+  "onboarding_link_instructions": {
+    "text": "افتح Bounce، وانتقل إلى «أجهزتي»، ثم اختر «إضافة جهاز». امسح الرمز الذي يظهر هناك أو الصقه على هذا الجهاز."
+  },
+  "onboarding_scan_code": {
+    "text": "مسح الرمز"
+  },
+  "onboarding_sync_button": {
+    "text": "مزامنة"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "بانتظار الشبكة…"
+  },
+  "onboarding_sync_sending": {
+    "text": "جارٍ إرسال طلب الاقتران. قد يستغرق ذلك دقيقة…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "بانتظار الرد…"
+  },
+  "onboarding_sync_importing": {
+    "text": "جارٍ استيراد رسائلك…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "جارٍ تجهيز قاعدة البيانات…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "رفض الجهاز الآخر الطلب. تنتهي صلاحية الرموز بسرعة، لذا اعرض رمزًا جديدًا وامسحه فورًا."
+  },
+  "onboarding_sync_refused": {
+    "text": "استجاب الجهاز الآخر، لكن هذا الجهاز لم يتمكن من استخدام البيانات المُرسَلة. تأكد من أن كلا الجهازين يعملان بالإصدار نفسه من Bounce. وإذا كانا كذلك، فقد أُنشئ الملف الشخصي على الجهاز الآخر بإصدار أقدم ويجب إعداده من جديد."
+  },
+  "onboarding_sync_failed": {
+    "text": "تعذّر إرسال طلب الاقتران. تأكد من اتصال كلا الجهازين بالإنترنت وحاول مجددًا."
+  },
+  "onboarding_keep_app_open": {
+    "text": "أبقِ كلا الجهازين نشطين مع إبقاء Bounce مفتوحًا حتى تكتمل العملية"
+  },
+  "onboarding_try_again": {
+    "text": "حاول مجددًا"
+  },
+  "contacts_title": {
+    "text": "جهات الاتصال"
+  },
+  "contacts_search_hint": {
+    "text": "البحث في جهات الاتصال"
+  },
+  "contacts_search_clear": {
+    "text": "مسح البحث"
+  },
+  "contacts_details": {
+    "text": "تفاصيل {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "ملاحظة لنفسي"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "تتم مزامنتها عبر أجهزتك الخاصة"
+  },
+  "contacts_show_blocked": {
+    "text": "إظهار المحظورين"
+  },
+  "contacts_blocked_section": {
+    "text": "المحظورون"
+  },
+  "contacts_blocked_badge": {
+    "text": "محظور"
+  },
+  "contacts_empty_title": {
+    "text": "لا توجد جهات اتصال بعد"
+  },
+  "contacts_empty_body": {
+    "text": "أضف جهة اتصال عبر مسح الرمز على جهازها، أو السماح لها بمسح رمزك."
+  },
+  "contacts_no_results": {
+    "text": "لا توجد جهات اتصال تطابق بحثك"
+  },
+  "add_contact_tab_my_code": {
+    "text": "رمزي"
+  },
+  "add_contact_tab_scan": {
+    "text": "مسح"
+  },
+  "add_contact_share_instructions": {
+    "text": "اطلب من الشخص الآخر مسح هذا الرمز باستخدام Bounce، أو أرسل إليه النص أدناه."
+  },
+  "add_contact_code_label": {
+    "text": "رمز الاقتران الخاص بك"
+  },
+  "add_contact_both_online": {
+    "text": "يجب أن تكونا متصلين بالإنترنت وفي Bounce في اللحظة نفسها. تنتهي صلاحية الرمز بسرعة، لذا أنشئ رمزًا جديدًا إذا فشلت العملية."
+  },
+  "add_contact_scan_instructions": {
+    "text": "امسح الرمز الظاهر على جهاز صديقك، أو الصقه أدناه."
+  },
+  "add_contact_sending": {
+    "text": "جارٍ إرسال الطلب…"
+  },
+  "add_contact_waiting_response": {
+    "text": "بانتظار الرد…"
+  },
+  "add_contact_added_title": {
+    "text": "تمت إضافة جهة اتصال جديدة"
+  },
+  "add_contact_added": {
+    "text": "تمت إضافة {name}."
+  },
+  "add_contact_rejected": {
+    "text": "تم رفض الطلب. تنتهي صلاحية الرموز بسرعة، لذا حاول مجددًا برمز جديد."
+  },
+  "add_contact_failed": {
+    "text": "تعذّرت إضافة جهة الاتصال: {error}"
+  },
+  "new_group_photo": {
+    "text": "صورة المجموعة"
+  },
+  "new_group_name": {
+    "text": "اسم المجموعة"
+  },
+  "new_group_name_required": {
+    "text": "يُرجى إدخال اسم للمجموعة."
+  },
+  "new_group_members": {
+    "text": "الأعضاء"
+  },
+  "new_group_selected": {
+    "text": "تم تحديد {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "أضف جهة اتصال أولًا. يمكنك دعوة الأشخاص الذين تعرفهم مسبقًا فقط."
+  },
+  "new_group_add_members": {
+    "text": "إضافة أعضاء"
+  },
+  "new_group_members_to_add": {
+    "text": "الأعضاء المراد إضافتهم"
+  },
+  "new_group_all_contacts": {
+    "text": "جميع جهات الاتصال"
+  },
+  "new_group_advanced": {
+    "text": "خيارات متقدمة"
+  },
+  "new_group_create": {
+    "text": "إنشاء"
+  },
+  "new_group_failed": {
+    "text": "تعذّر إنشاء المجموعة."
+  },
+  "new_group_restrict_user_management": {
+    "text": "يحق للمشرفين فقط إضافة الأشخاص أو إزالتهم"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "يحق للمشرفين فقط تغيير الاسم والصورة"
+  },
+  "new_group_restrict_posting": {
+    "text": "يحق للمشرفين فقط إرسال الرسائل"
+  },
+  "group_invite_title": {
+    "text": "دعوة إلى مجموعة"
+  },
+  "group_invite_by": {
+    "text": "دعاك {name} للانضمام إلى هذه المجموعة."
+  },
+  "group_invite_generic": {
+    "text": "تمت دعوتك للانضمام إلى هذه المجموعة."
+  },
+  "group_invite_join": {
+    "text": "انضمام"
+  },
+  "group_invite_reject": {
+    "text": "رفض"
+  },
+  "group_invite_current_members": {
+    "text": "الأعضاء الحاليون"
+  },
+  "group_invite_pending_invites": {
+    "text": "الدعوات المعلّقة"
+  },
+  "group_invite_reject_title": {
+    "text": "رفض هذه الدعوة؟"
+  },
+  "group_invite_reject_body": {
+    "text": "لن تنضم إلى هذه المجموعة. يمكنك أيضًا حظرها نهائيًا حتى لا يتمكن أحد من دعوتك إليها مجددًا."
+  },
+  "group_invite_block_permanently": {
+    "text": "حظر المجموعة نهائيًا"
+  },
+  "group_removed_title": {
+    "text": "تمت إزالتك من المجموعة"
+  },
+  "group_removed_body": {
+    "text": "أزالك {actor} من {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "ألغى {actor} دعوتك إلى {group}."
+  },
+  "group_deleted_title": {
+    "text": "تم حذف المجموعة"
+  },
+  "group_deleted_body": {
+    "text": "حذف {actor} المجموعة «{group}»."
+  },
+  "conv_back": {
+    "text": "رجوع"
+  },
+  "conv_more_options": {
+    "text": "خيارات إضافية"
+  },
+  "conv_online": {
+    "text": "متصل"
+  },
+  "conv_offline": {
+    "text": "غير متصل"
+  },
+  "conv_member_count": {
+    "zero": "{count} أعضاء",
+    "one": "عضو واحد",
+    "two": "عضوان",
+    "few": "{count} أعضاء",
+    "many": "{count} عضوًا",
+    "other": "{count} عضو"
+  },
+  "conv_mute": {
+    "text": "كتم الإشعارات"
+  },
+  "conv_unmute": {
+    "text": "إلغاء كتم الإشعارات"
+  },
+  "conv_view_info": {
+    "text": "عرض المعلومات"
+  },
+  "conv_disappearing_messages": {
+    "text": "الرسائل ذاتية الاختفاء"
+  },
+  "conv_clear_history": {
+    "text": "مسح السجل"
+  },
+  "conv_clear": {
+    "text": "مسح"
+  },
+  "conv_today": {
+    "text": "اليوم"
+  },
+  "conv_yesterday": {
+    "text": "أمس"
+  },
+  "conv_jump_to_bottom": {
+    "text": "الانتقال إلى أحدث رسالة"
+  },
+  "conv_empty_title": {
+    "text": "لا توجد رسائل بعد"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} يكتب…"
+  },
+  "conv_typing_two": {
+    "text": "{first} و{second} يكتبان…"
+  },
+  "conv_typing_many": {
+    "text": "عدة أشخاص يكتبون…"
+  },
+  "conv_status_on_device": {
+    "text": "لم تُرسل بعد"
+  },
+  "conv_status_synced": {
+    "text": "أُرسلت إلى أجهزتك الأخرى"
+  },
+  "conv_status_delivered": {
+    "text": "تم التسليم"
+  },
+  "conv_status_read": {
+    "text": "تمت القراءة"
+  },
+  "conv_status_undeliverable": {
+    "text": "لم تُسلَّم"
+  },
+  "conv_disappearing": {
+    "text": "رسالة ذاتية الاختفاء"
+  },
+  "conv_copy_text": {
+    "text": "نسخ النص"
+  },
+  "conv_save_attachment": {
+    "text": "حفظ المرفق"
+  },
+  "conv_save_attachments": {
+    "text": "حفظ المرفقات"
+  },
+  "conv_save_succeeded": {
+    "text": "تم الحفظ"
+  },
+  "conv_save_failed": {
+    "text": "تعذّر حفظ الملف"
+  },
+  "conv_play_video": {
+    "text": "تشغيل الفيديو"
+  },
+  "conv_receiving": {
+    "text": "جارٍ الاستلام…"
+  },
+  "conv_download": {
+    "text": "تنزيل"
+  },
+  "conv_cancel_download": {
+    "text": "إلغاء التنزيل"
+  },
+  "conv_download_place_unusable": {
+    "text": "لا يمكن لـ Bounce التنزيل في هذا الموقع. اختر مجلدًا على هذا الجهاز."
+  },
+  "conv_photo": {
+    "text": "صورة"
+  },
+  "conv_photo_count": {
+    "text": "صورة {index} من {total}"
+  },
+  "conv_message_hint": {
+    "text": "رسالة"
+  },
+  "conv_send": {
+    "text": "إرسال"
+  },
+  "conv_attach": {
+    "text": "إضافة مرفق"
+  },
+  "conv_attach_photos": {
+    "text": "صور"
+  },
+  "conv_attach_file": {
+    "text": "ملف"
+  },
+  "conv_remove_attachment": {
+    "text": "إزالة {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "«{name}» أكبر من {limitMb} MB، وهو حجم كبير جدًا لمشاركته في Bounce. أرفقه هنا باستخدام + بدلًا من ذلك."
+  },
+  "conv_share_too_large_many": {
+    "text": "هناك {count} ملفات يتجاوز حجمها {limitMb} MB، وهي كبيرة جدًا لمشاركتها في Bounce. أرفقها هنا باستخدام + بدلًا من ذلك."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "تعذّر فتح «{name}»، لذا لم يتم إرفاقه."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "تعذّر فتح {count} ملفات، لذا لم يتم إرفاقها."
+  },
+  "conv_image_too_large": {
+    "text": "هذه الصورة كبيرة جدًا."
+  },
+  "conv_invalid_image": {
+    "text": "هذا الملف ليس صورة صالحة."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "يحق للمشرفين فقط إرسال الرسائل في هذه المجموعة"
+  },
+  "conv_composer_blocked": {
+    "text": "لقد حظرت جهة الاتصال هذه. ألغِ الحظر لإرسال الرسائل."
+  },
+  "conv_composer_removed": {
+    "text": "لم تعد عضوًا في هذه المجموعة"
+  },
+  "conv_composer_invite_pending": {
+    "text": "انضم إلى هذه المجموعة لإرسال الرسائل"
+  },
+  "conv_sys_you": {
+    "text": "أنت"
+  },
+  "conv_sys_you_object": {
+    "text": "أنت"
+  },
+  "conv_sys_someone": {
+    "text": "شخص ما"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} أوقف الرسائل ذاتية الاختفاء"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} ضبط الرسائل ذاتية الاختفاء على {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} مسح السجل"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} أنشأ المجموعة"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} غيّر اسم المجموعة إلى {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} دعا {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} أزال {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} غادر المجموعة"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} ألغى الدعوة الموجّهة إلى {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} انضم إلى المجموعة"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} رفض الدعوة"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} جعل {target} مشرفًا"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} أزال صلاحية الإشراف عن {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} قصر إضافة الأشخاص وإزالتهم على المشرفين"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} سمح للجميع بإضافة الأشخاص وإزالتهم"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} قصر تغيير اسم المجموعة وصورتها على المشرفين"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} سمح للجميع بتغيير اسم المجموعة وصورتها"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} قصر إرسال الرسائل على المشرفين"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} سمح للجميع بإرسال الرسائل"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} حظر هذه المجموعة"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} غيّر صورة المجموعة"
+  },
+  "conv_sys_user_renamed": {
+    "text": "أصبح {oldName} يُعرَف الآن باسم {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "أصبحتَ تُعرَف الآن باسم {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} غيّر صورته الشخصية"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "لقد غيّرتَ صورتك الشخصية"
+  },
+  "conv_sys_user_aliased": {
+    "text": "يظهر {name} الآن باسم {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "تم تحديث المحادثة"
+  },
+  "readmore_read_more": {
+    "text": "قراءة المزيد"
+  },
+  "readmore_read_more_description": {
+    "text": "قراءة المزيد. يعرض الرسالة الكاملة."
+  },
+  "readmore_show_full_message": {
+    "text": "إظهار الرسالة الكاملة"
+  },
+  "readmore_dialog_title": {
+    "text": "الرسالة الكاملة"
+  },
+  "readmore_unknown_sender": {
+    "text": "غير معروف"
+  },
+  "video_pane_title": {
+    "text": "مشغّل الفيديو، {name}"
+  },
+  "video_save": {
+    "text": "حفظ الفيديو"
+  },
+  "video_close": {
+    "text": "إغلاق الفيديو"
+  },
+  "video_toggle_controls": {
+    "text": "إظهار عناصر التحكم في التشغيل أو إخفاؤها"
+  },
+  "video_untitled": {
+    "text": "فيديو"
+  },
+  "video_playback_failed": {
+    "text": "لا يمكن تشغيل هذا الفيديو"
+  },
+  "video_playback_failed_detail": {
+    "text": "لا يحتوي هذا الجهاز على وحدة فك ترميز للصيغة التي سُجّل بها الفيديو. تم تنزيله بنجاح، لذا قد يعمل على جهاز آخر."
+  },
+  "user_card_message": {
+    "text": "مراسلة"
+  },
+  "user_card_details": {
+    "text": "عرض التفاصيل"
+  },
+  "retention_off": {
+    "text": "إيقاف"
+  },
+  "retention_1_hour": {
+    "text": "ساعة واحدة"
+  },
+  "retention_1_day": {
+    "text": "يوم واحد"
+  },
+  "retention_1_week": {
+    "text": "أسبوع واحد"
+  },
+  "retention_4_weeks": {
+    "text": "4 أسابيع"
+  },
+  "retention_seconds": {
+    "zero": "{count} ثوانٍ",
+    "one": "ثانية واحدة",
+    "two": "ثانيتان",
+    "few": "{count} ثوانٍ",
+    "many": "{count} ثانية",
+    "other": "{count} ثانية"
+  },
+  "retention_minutes": {
+    "zero": "{count} دقائق",
+    "one": "دقيقة واحدة",
+    "two": "دقيقتان",
+    "few": "{count} دقائق",
+    "many": "{count} دقيقة",
+    "other": "{count} دقيقة"
+  },
+  "retention_hours": {
+    "zero": "{count} ساعات",
+    "one": "ساعة واحدة",
+    "two": "ساعتان",
+    "few": "{count} ساعات",
+    "many": "{count} ساعة",
+    "other": "{count} ساعة"
+  },
+  "retention_days": {
+    "zero": "{count} أيام",
+    "one": "يوم واحد",
+    "two": "يومان",
+    "few": "{count} أيام",
+    "many": "{count} يومًا",
+    "other": "{count} يوم"
+  },
+  "retention_weeks": {
+    "zero": "{count} أسابيع",
+    "one": "أسبوع واحد",
+    "two": "أسبوعان",
+    "few": "{count} أسابيع",
+    "many": "{count} أسبوعًا",
+    "other": "{count} أسبوع"
+  },
+  "retention_duration_off": {
+    "text": "إيقاف"
+  },
+  "override_default": {
+    "text": "استخدام الافتراضي ({value})"
+  },
+  "override_on": {
+    "text": "مفعّل"
+  },
+  "override_off": {
+    "text": "متوقف"
+  },
+  "contact_profile_title": {
+    "text": "جهة الاتصال"
+  },
+  "contact_not_found": {
+    "text": "جهة الاتصال هذه غير موجودة على هذا الجهاز."
+  },
+  "contact_header_self_named": {
+    "text": "هذا هو الاسم الذي اختاره لنفسه، ويمكنه تغييره."
+  },
+  "contact_header_alias_for": {
+    "text": "الاسم المستعار الذي اخترته لـ {name}."
+  },
+  "contact_unnamed": {
+    "text": "جهة الاتصال هذه"
+  },
+  "contact_online": {
+    "text": "متصل"
+  },
+  "contact_offline": {
+    "text": "غير متصل"
+  },
+  "contact_blocked_banner": {
+    "text": "لقد حظرت جهة الاتصال هذه."
+  },
+  "contact_message": {
+    "text": "مراسلة"
+  },
+  "contact_alias_label": {
+    "text": "الاسم المستعار"
+  },
+  "contact_alias_help": {
+    "text": "يظهر على أجهزتك فقط. لن يُبلَّغ الطرف الآخر أبدًا، ومسحه يعيد إظهار اسمه الأصلي."
+  },
+  "contact_alias_save": {
+    "text": "حفظ الاسم المستعار"
+  },
+  "contact_notes": {
+    "text": "ملاحظات"
+  },
+  "contact_notes_label": {
+    "text": "ملاحظات خاصة"
+  },
+  "contact_notes_help": {
+    "text": "تُحفظ على أجهزتك فقط. لا يمكن لجهة الاتصال هذه رؤيتها أبدًا."
+  },
+  "contact_retention_label": {
+    "text": "تختفي الرسائل بعد"
+  },
+  "contact_retention_help": {
+    "text": "يسري المؤقّت على طرفي هذه المحادثة، ويُبلَّغ الطرف الآخر عند تغييره."
+  },
+  "contact_notifications": {
+    "text": "الإشعارات"
+  },
+  "contact_read_receipts_help": {
+    "text": "ينطبق على هذه المحادثة فقط."
+  },
+  "contact_typing_indicators_help": {
+    "text": "ينطبق على هذه المحادثة فقط."
+  },
+  "contact_groups_in_common": {
+    "text": "المجموعات المشتركة"
+  },
+  "contact_groups_none": {
+    "text": "لست مشتركًا في أي مجموعات مع جهة الاتصال هذه."
+  },
+  "contact_advanced": {
+    "text": "خيارات متقدمة"
+  },
+  "contact_user_id": {
+    "text": "معرّف المستخدم"
+  },
+  "contact_introduced_on": {
+    "text": "أُضيف في {date}"
+  },
+  "contact_danger_zone": {
+    "text": "منطقة الخطر"
+  },
+  "contact_hide_help": {
+    "text": "يزيل الدردشة من قائمتك دون حذف أي شيء."
+  },
+  "contact_show_chat": {
+    "text": "إظهار الدردشة في القائمة"
+  },
+  "contact_show_help": {
+    "text": "هذه الدردشة مخفية. إعادة إظهارها لا ترسل أي شيء."
+  },
+  "contact_clear_history_help": {
+    "text": "يحذف كل الرسائل في هذه المحادثة، على أجهزته وعلى أجهزتك أيضًا."
+  },
+  "contact_block_help": {
+    "text": "يمنع وصول رسائله إليك، ويخرجك من المجموعات المشتركة بينكما."
+  },
+  "contact_unblock_help": {
+    "text": "يسمح له بمراسلتك مجددًا."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "إلغاء حظر جهة الاتصال؟"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "سيتمكن من مراسلتك مجددًا. لن تعود المجموعات التي أُزلت منها عند حظره."
+  },
+  "group_info_title": {
+    "text": "معلومات المجموعة"
+  },
+  "group_info_missing": {
+    "text": "لم تعد هذه المجموعة متاحة."
+  },
+  "group_info_change_photo": {
+    "text": "تغيير صورة المجموعة"
+  },
+  "group_info_name": {
+    "text": "اسم المجموعة"
+  },
+  "group_info_edit_name": {
+    "text": "تعديل اسم المجموعة"
+  },
+  "group_info_created_by_on": {
+    "text": "أنشأها {creator} في {date}"
+  },
+  "group_info_created_by": {
+    "text": "أنشأها {creator}"
+  },
+  "group_info_created_on": {
+    "text": "أُنشئت في {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "يحق للمشرفين فقط تغيير الاسم والصورة."
+  },
+  "group_info_notifications": {
+    "text": "الإشعارات"
+  },
+  "group_info_privacy": {
+    "text": "الخصوصية"
+  },
+  "group_info_privacy_help": {
+    "text": "تتجاوز هذه الإعدادات ما اخترته في الإعدادات، لهذه المجموعة فقط."
+  },
+  "group_info_members": {
+    "text": "الأعضاء"
+  },
+  "group_info_admin": {
+    "text": "مشرف"
+  },
+  "group_info_member_options": {
+    "text": "خيارات {name}"
+  },
+  "group_info_promote": {
+    "text": "ترقية إلى مشرف"
+  },
+  "group_info_demote": {
+    "text": "إزالة صلاحية الإشراف"
+  },
+  "group_info_remove_member": {
+    "text": "إزالة من المجموعة"
+  },
+  "group_info_remove_member_title": {
+    "text": "إزالة {name}؟"
+  },
+  "group_info_remove_member_body": {
+    "text": "سيتوقف عن استقبال الرسائل من هذه المجموعة. يمكنك دعوته مجددًا لاحقًا."
+  },
+  "group_info_management_restricted": {
+    "text": "يحق للمشرفين فقط إضافة الأشخاص أو إزالتهم."
+  },
+  "group_info_invites": {
+    "text": "الدعوات المعلّقة"
+  },
+  "group_info_invite_people": {
+    "text": "دعوة أشخاص"
+  },
+  "group_info_invite_empty": {
+    "text": "كل من اقترنت بهم موجودون بالفعل في هذه المجموعة."
+  },
+  "group_info_history_warning_title": {
+    "text": "ستُشارَك رسائل المجموعة السابقة"
+  },
+  "group_info_history_warning_body": {
+    "text": "عندما ينضم شخص ما إلى مجموعة، سيتمكن من رؤية كامل سجل رسائلها الحالي."
+  },
+  "group_info_revoke_title": {
+    "text": "إلغاء الدعوة الموجّهة إلى {name}؟"
+  },
+  "group_info_revoke_body": {
+    "text": "لن يتمكن من الانضمام ما لم تدعُه مجددًا."
+  },
+  "group_info_permissions": {
+    "text": "الأذونات"
+  },
+  "group_info_permissions_help": {
+    "text": "يحق للمشرفين فقط تغيير هذه الإعدادات."
+  },
+  "group_info_advanced": {
+    "text": "خيارات متقدمة"
+  },
+  "group_info_group_id": {
+    "text": "معرّف المجموعة"
+  },
+  "group_info_danger_zone": {
+    "text": "منطقة الخطر"
+  },
+  "group_info_delete": {
+    "text": "حذف المجموعة للجميع"
+  },
+  "group_info_delete_title": {
+    "text": "حذف هذه المجموعة؟"
+  },
+  "group_info_delete_body": {
+    "text": "تختفي المجموعة لدى كل عضو ويُحذف سجلها على كل جهاز. لا يمكن التراجع عن هذا الإجراء."
+  },
+  "group_info_action_remove": {
+    "text": "إزالة"
+  },
+  "group_info_action_revoke": {
+    "text": "إلغاء الدعوة"
+  },
+  "group_info_action_clear": {
+    "text": "مسح"
+  },
+  "group_info_action_block": {
+    "text": "حظر"
+  },
+  "group_info_action_leave": {
+    "text": "مغادرة"
+  },
+  "group_info_action_delete": {
+    "text": "حذف"
+  },
+  "devices_empty": {
+    "text": "لم تُضَف أجهزة أخرى إلى هذا الملف الشخصي بعد."
+  },
+  "devices_this_device": {
+    "text": "هذا الجهاز"
+  },
+  "devices_online": {
+    "text": "متصل"
+  },
+  "devices_encrypted": {
+    "text": "جهاز مشفّر"
+  },
+  "devices_never_seen": {
+    "text": "لم يتصل مطلقًا"
+  },
+  "devices_last_seen": {
+    "text": "آخر ظهور {when}"
+  },
+  "devices_seen_now": {
+    "text": "الآن"
+  },
+  "devices_seen_minutes": {
+    "text": "قبل {count} د"
+  },
+  "devices_seen_hours": {
+    "zero": "قبل {count} ساعات",
+    "one": "قبل ساعة",
+    "two": "قبل ساعتين",
+    "few": "قبل {count} ساعات",
+    "many": "قبل {count} ساعة",
+    "other": "قبل {count} ساعة"
+  },
+  "devices_seen_days": {
+    "zero": "قبل {count} أيام",
+    "one": "قبل يوم",
+    "two": "قبل يومين",
+    "few": "قبل {count} أيام",
+    "many": "قبل {count} يومًا",
+    "other": "قبل {count} يوم"
+  },
+  "devices_details_title": {
+    "text": "الجهاز"
+  },
+  "devices_device_name": {
+    "text": "اسم الجهاز"
+  },
+  "devices_address_label": {
+    "text": "العنوان"
+  },
+  "devices_last_seen_label": {
+    "text": "آخر ظهور"
+  },
+  "devices_created_label": {
+    "text": "تاريخ الإنشاء"
+  },
+  "devices_revoke": {
+    "text": "إلغاء الصلاحية"
+  },
+  "devices_revoke_title": {
+    "text": "إلغاء صلاحية {name}؟"
+  },
+  "devices_revoke_body": {
+    "text": "لا يمكن التراجع عن هذا الإجراء. يفقد الجهاز إمكانية الوصول فورًا وتُجدَّد مفاتيح ملفك الشخصي، لذا سيعيد كل جهاز متبقٍّ بناء اتصالاته. وسيضيع أي شيء مخزّن على ذلك الجهاز وحده."
+  },
+  "devices_link_title": {
+    "text": "إضافة جهاز"
+  },
+  "devices_link_tab_standard": {
+    "text": "قياسي"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "مشفّر"
+  },
+  "devices_link_instructions": {
+    "text": "على الجهاز الجديد، اختر «الإضافة إلى ملف شخصي حالي» وامسح هذا الرمز أو الصقه."
+  },
+  "devices_link_code_label": {
+    "text": "رمز الاقتران"
+  },
+  "devices_added_title": {
+    "text": "تم اقتران الجهاز"
+  },
+  "devices_added": {
+    "text": "تم اقتران جهاز جديد بملفك الشخصي."
+  },
+  "devices_encrypted_explainer": {
+    "text": "الجهاز المشفّر هو نسخة غير تفاعلية من ملفك الشخصي تبقى متصلة لتمرير الرسائل نيابةً عنك، لكنها لا تستطيع قراءة رسائلك. امسح الرمز الذي يعرضه أو الصقه."
+  },
+  "devices_encrypted_sending": {
+    "text": "جارٍ إرسال طلب الإدارة…"
+  },
+  "devices_encrypted_failed": {
+    "text": "لم يُقبَل الطلب. تأكد من أن الجهاز متصل بالإنترنت وأن الرمز جديد."
+  },
+  "devices_unmanageable_title": {
+    "text": "لا يمكن إدارة الجهاز المشفّر"
+  },
+  "devices_unmanageable_body": {
+    "text": "لم يتمكن Bounce من إدارة {device} لأن هذا الملف الشخصي لا يملك مفتاح الإدارة الحالي الخاص به. هل تريد إزالة هذا الجهاز المشفّر؟"
+  },
+  "devices_unmanageable_remove": {
+    "text": "إزالة الجهاز"
+  },
+  "devices_unmanageable_keep": {
+    "text": "الإبقاء على الجهاز"
+  },
+  "settings_your_name": {
+    "text": "اسمك"
+  },
+  "settings_edit_name": {
+    "text": "تعديل الاسم"
+  },
+  "settings_change_photo": {
+    "text": "تغيير الصورة"
+  },
+  "settings_disappearing": {
+    "text": "الرسائل ذاتية الاختفاء"
+  },
+  "settings_disappearing_help": {
+    "text": "تبدأ المحادثات الجديدة بهذا المؤقّت. يمكنك تغييره لكل محادثة على حدة لاحقًا."
+  },
+  "settings_default_dm_retention": {
+    "text": "الرسائل المباشرة الجديدة"
+  },
+  "settings_default_group_retention": {
+    "text": "المجموعات الجديدة"
+  },
+  "settings_privacy": {
+    "text": "الخصوصية"
+  },
+  "settings_read_receipts": {
+    "text": "إرسال مؤشرات القراءة"
+  },
+  "settings_read_receipts_help": {
+    "text": "السماح للآخرين برؤية وقت قراءتك لرسائلهم."
+  },
+  "settings_typing_indicators": {
+    "text": "إرسال مؤشرات الكتابة"
+  },
+  "settings_typing_indicators_help": {
+    "text": "السماح للآخرين برؤية أنك تكتب."
+  },
+  "settings_auto_join": {
+    "text": "قبول دعوات المجموعات تلقائيًا"
+  },
+  "settings_auto_join_known": {
+    "text": "عندما أعرف الجميع في المجموعة"
+  },
+  "settings_auto_join_never": {
+    "text": "أبدًا"
+  },
+  "settings_auto_join_always": {
+    "text": "دائمًا"
+  },
+  "settings_new_group_defaults": {
+    "text": "الإعدادات الافتراضية للمجموعات الجديدة"
+  },
+  "security_title": {
+    "text": "الأمان"
+  },
+  "security_status_keystore_password": {
+    "text": "محمي بواسطة هذا الجهاز وكلمة مرورك"
+  },
+  "security_status_keystore": {
+    "text": "محمي بواسطة هذا الجهاز"
+  },
+  "security_status_password": {
+    "text": "محمي بواسطة كلمة مرورك"
+  },
+  "security_status_none": {
+    "text": "غير محمي على هذا الجهاز"
+  },
+  "security_help_mobile": {
+    "text": "تم تشفير بيانات Bounce بواسطة جهازك. يمكنك إضافة كلمة مرور أيضًا، لكن ذلك يمنع Bounce من الفحص الدوري في الخلفية."
+  },
+  "security_help_desktop": {
+    "text": "كل ما يخزّنه Bounce على هذا الجهاز مشفّر. يتطلب تعيين كلمة مرور كتابتها في كل مرة يبدأ فيها Bounce، مما يحمي بياناتك عندما يكون Bounce مغلقًا."
+  },
+  "security_set_password": {
+    "text": "تعيين كلمة مرور"
+  },
+  "security_change_password": {
+    "text": "تغيير كلمة المرور"
+  },
+  "security_remove_password": {
+    "text": "إزالة كلمة المرور"
+  },
+  "security_recovery_none": {
+    "text": "رمز الاسترداد: غير موجود"
+  },
+  "security_recovery_created": {
+    "text": "رمز الاسترداد: أُنشئ في {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "يمكن إنشاء رمز استرداد بمجرد تعيين كلمة مرور."
+  },
+  "security_create_code": {
+    "text": "إنشاء رمز استرداد"
+  },
+  "security_create_new_code": {
+    "text": "إنشاء رمز استرداد جديد"
+  },
+  "security_password": {
+    "text": "كلمة المرور"
+  },
+  "security_current_password": {
+    "text": "كلمة المرور الحالية"
+  },
+  "security_new_password": {
+    "text": "كلمة المرور الجديدة"
+  },
+  "security_confirm_password": {
+    "text": "تأكيد كلمة المرور الجديدة"
+  },
+  "security_password_consequences_mobile": {
+    "text": "يطلب Bounce كلمة المرور هذه في كل مرة يبدأ فيها. وبعد إعادة تشغيل الجهاز، أو إعادة تشغيل النظام لـ Bounce في الخلفية، لن تصل أي رسائل حتى تفتح Bounce وتكتبها.\n\nيؤدي تفعيل كلمة مرور إلى تعطيل المزامنة في الخلفية.\n\nإذا نسيت كلمة المرور ولم يكن لديك رمز استرداد، فلن يكون بالإمكان فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز."
+  },
+  "security_password_consequences_desktop": {
+    "text": "يطلب Bounce كلمة المرور هذه في كل مرة يبدأ فيها.\n\nإذا نسيت كلمة المرور ولم يكن لديك رمز استرداد، فلن يكون بالإمكان فتح البيانات التي يحتفظ بها Bounce على هذا الجهاز."
+  },
+  "security_enter_new_password": {
+    "text": "أدخل كلمة مرور جديدة."
+  },
+  "security_passwords_differ": {
+    "text": "كلمتا المرور غير متطابقتين."
+  },
+  "security_password_set_title": {
+    "text": "تم تعيين كلمة المرور"
+  },
+  "security_password_changed_title": {
+    "text": "تم تغيير كلمة المرور"
+  },
+  "security_password_set": {
+    "text": "سيطلب Bounce كلمة مرورك بدءًا من التشغيل القادم."
+  },
+  "security_password_set_restart": {
+    "text": "سيطلب Bounce كلمة مرورك بدءًا من التشغيل القادم. تُكمل إعادة التشغيل حماية البيانات الموجودة أصلًا على هذا الجهاز، لذا أعِد تشغيل Bounce عندما يتسنى لك ذلك."
+  },
+  "security_password_changed": {
+    "text": "سيطلب Bounce كلمة مرورك الجديدة بدءًا من التشغيل القادم."
+  },
+  "security_not_now": {
+    "text": "ليس الآن"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "سيُفتح Bounce دون طلب كلمة مرور، وستبقى بياناته محمية بواسطة هذا الجهاز وحده."
+  },
+  "security_remove_unprotected": {
+    "text": "لن يحمي أي شيء البيانات التي يحتفظ بها Bounce على هذا الجهاز، وسيتوقف رمز الاسترداد عن العمل."
+  },
+  "security_code_dialog_title": {
+    "text": "رمز الاسترداد"
+  },
+  "security_code_explanation": {
+    "text": "يفتح رمز الاسترداد تطبيق Bounce إذا نسيت كلمة مرورك، أو إذا فقد هذا الجهاز مفتاح بيانات Bounce. يُعرض الرمز مرة واحدة فقط لتدوينه وحفظه في مكان آمن."
+  },
+  "security_code_replaces": {
+    "text": "سيتوقف الرمز الذي لديك الآن عن العمل."
+  },
+  "security_code_title": {
+    "text": "رمز الاسترداد الخاص بك"
+  },
+  "security_code_instructions": {
+    "text": "دوّن هذا الرمز واحفظه في مكان آمن. لن يُعرض مجددًا، وأي شخص يمتلك هذا الرمز وهذا الجهاز سيتمكن من فتح رسائلك."
+  },
+  "security_code_done": {
+    "text": "لقد دوّنته"
+  },
+  "security_code_clip_label": {
+    "text": "رمز استرداد Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "كلمة المرور غير صحيحة."
+  },
+  "security_error_password_required": {
+    "text": "أدخل كلمة مرورك."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "تعذّر الوصول إلى مخزن المفاتيح في هذا الجهاز. حاول مجددًا."
+  },
+  "security_error_keystore_missing": {
+    "text": "لم يعد هذا الجهاز يحتفظ بمفتاح بيانات Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "يجب إعادة تشغيل Bounce قبل إمكانية تعيين كلمة مرور مجددًا."
+  },
+  "security_error_other": {
+    "text": "لم تنجح العملية: {error}"
+  },
+  "settings_background_sync": {
+    "text": "المزامنة في الخلفية"
+  },
+  "settings_polling_enable": {
+    "text": "الفحص الدوري في الخلفية"
+  },
+  "settings_polling_help": {
+    "text": "المزامنة مع أجهزتك الأخرى وفق جدول زمني بدلًا من البقاء متصلًا باستمرار. يوفّر البطارية، لكنه يؤخّر الإشعارات."
+  },
+  "settings_polling_disabled_password": {
+    "text": "غير متاح أثناء تعيين كلمة مرور. لا يمكن لـ Bounce فتح قفل بياناتك تلقائيًا وفق جدول زمني عندما تكون محمية بكلمة مرور."
+  },
+  "settings_polling_interval": {
+    "text": "الفاصل الزمني للفحص"
+  },
+  "settings_polling_interval_15": {
+    "text": "كل 15 دقيقة"
+  },
+  "settings_polling_interval_30": {
+    "text": "كل 30 دقيقة"
+  },
+  "settings_polling_interval_60": {
+    "text": "كل 60 دقيقة"
+  },
+  "settings_device_only_help": {
+    "text": "يؤثر في هذا الجهاز فقط. تحتفظ أجهزتك الأخرى بإعداداتها الخاصة."
+  },
+  "settings_appearance": {
+    "text": "المظهر"
+  },
+  "settings_theme": {
+    "text": "السمة"
+  },
+  "settings_theme_system": {
+    "text": "اتباع النظام"
+  },
+  "settings_theme_light": {
+    "text": "فاتح"
+  },
+  "settings_theme_dark": {
+    "text": "داكن"
+  },
+  "settings_language": {
+    "text": "اللغة"
+  },
+  "settings_desktop": {
+    "text": "سطح المكتب"
+  },
+  "settings_system_tray": {
+    "text": "استخدام شريط النظام (يتطلب إعادة التشغيل)"
+  },
+  "tray_show": {
+    "text": "إظهار"
+  },
+  "battery_opt_title": {
+    "text": "السماح بالعمل في الخلفية"
+  },
+  "battery_opt_body": {
+    "text": "لاستقبال الرسائل أثناء وجود Bounce في الخلفية، اسمح لـ Bounce بالعمل دون قيود البطارية."
+  },
+  "settings_about": {
+    "text": "حول"
+  },
+  "settings_version": {
+    "text": "{engineVersion}، إصدار التطبيق {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "إصدار التطبيق {appVersion}"
+  },
+  "share_title": {
+    "text": "مشاركة مع…"
+  },
+  "share_subtitle_items": {
+    "zero": "{count} عناصر",
+    "one": "عنصر واحد",
+    "two": "عنصران",
+    "few": "{count} عناصر",
+    "many": "{count} عنصرًا",
+    "other": "{count} عنصر"
+  },
+  "share_no_threads_title": {
+    "text": "لا توجد دردشات بعد"
+  },
+  "share_no_threads_body": {
+    "text": "ابدأ محادثة في Bounce أولًا، ثم يمكنك المشاركة إليها من التطبيقات الأخرى."
+  }
+}

@@ -1,0 +1,1646 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇻🇳"
+  },
+  "locale_name": {
+    "text": "Tiếng Việt"
+  },
+  "action_back": {
+    "text": "Quay lại"
+  },
+  "action_cancel": {
+    "text": "Hủy"
+  },
+  "action_confirm": {
+    "text": "Xác nhận"
+  },
+  "action_save": {
+    "text": "Lưu"
+  },
+  "action_copy": {
+    "text": "Sao chép"
+  },
+  "action_close": {
+    "text": "Đóng"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Xong"
+  },
+  "action_next": {
+    "text": "Tiếp theo"
+  },
+  "action_quit": {
+    "text": "Thoát"
+  },
+  "action_dismiss": {
+    "text": "Bỏ qua"
+  },
+  "action_dont_show_again": {
+    "text": "Không hiển thị lại"
+  },
+  "action_continue": {
+    "text": "Tiếp tục"
+  },
+  "action_later": {
+    "text": "Để sau"
+  },
+  "action_never": {
+    "text": "Không bao giờ"
+  },
+  "action_allow": {
+    "text": "Cho phép"
+  },
+  "copied_to_clipboard": {
+    "text": "Đã sao chép"
+  },
+  "startup_opening": {
+    "text": "Đang mở…"
+  },
+  "startup_loading": {
+    "text": "Đang tải…"
+  },
+  "time_now": {
+    "text": "vừa xong"
+  },
+  "time_minutes_short": {
+    "text": "{count}p"
+  },
+  "time_hours_short": {
+    "text": "{count}g"
+  },
+  "service_channel_name": {
+    "text": "Đang chạy"
+  },
+  "service_channel_description": {
+    "text": "Hiển thị khi Bounce đang kết nối và có thể nhận tin nhắn."
+  },
+  "service_notification_title": {
+    "text": "Bounce đang chạy"
+  },
+  "service_notification_connecting": {
+    "text": "Đang kết nối mạng…"
+  },
+  "service_notification_online": {
+    "text": "Đã kết nối"
+  },
+  "service_notification_offline": {
+    "text": "Ngoại tuyến — đang chờ kết nối"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce đã bị khóa"
+  },
+  "service_notification_locked": {
+    "text": "Mở Bounce để mở khóa. Bạn sẽ không nhận được tin nhắn nào cho đến khi mở khóa."
+  },
+  "service_stop": {
+    "text": "Dừng"
+  },
+  "messages_channel_name": {
+    "text": "Tin nhắn"
+  },
+  "messages_channel_description": {
+    "text": "Tin nhắn trực tiếp và tin nhắn nhóm mới."
+  },
+  "notification_reply": {
+    "text": "Trả lời"
+  },
+  "notification_reply_hint": {
+    "text": "Tin nhắn"
+  },
+  "notification_mark_read": {
+    "text": "Đánh dấu đã đọc"
+  },
+  "notification_you": {
+    "text": "Bạn"
+  },
+  "notification_attachment_photo": {
+    "other": "{count} ảnh"
+  },
+  "notification_attachment_file": {
+    "other": "{count} tệp"
+  },
+  "notification_attachment_mixed": {
+    "text": "Tệp đính kèm"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Bạn đã được thêm vào nhóm này."
+  },
+  "notification_group_invited": {
+    "text": "Bạn đã được mời vào nhóm này."
+  },
+  "menu_chat": {
+    "text": "Trò chuyện"
+  },
+  "threads_title": {
+    "text": "Trò chuyện"
+  },
+  "settings_title": {
+    "text": "Cài đặt"
+  },
+  "devices_title": {
+    "text": "Thiết bị của tôi"
+  },
+  "new_chat": {
+    "text": "Cuộc trò chuyện mới"
+  },
+  "new_group": {
+    "text": "Nhóm mới"
+  },
+  "add_contact": {
+    "text": "Thêm liên hệ"
+  },
+  "link_device": {
+    "text": "Thêm thiết bị"
+  },
+  "scan_qr_title": {
+    "text": "Quét mã"
+  },
+  "threads_search": {
+    "text": "Tìm kiếm"
+  },
+  "threads_search_close": {
+    "text": "Đóng tìm kiếm"
+  },
+  "threads_search_hint": {
+    "text": "Tìm kiếm cuộc trò chuyện"
+  },
+  "threads_more": {
+    "text": "Tùy chọn khác"
+  },
+  "threads_connecting": {
+    "text": "Đang kết nối mạng…"
+  },
+  "threads_offline": {
+    "text": "Mất kết nối mạng, đang kết nối lại…"
+  },
+  "threads_device_revoked": {
+    "text": "Thiết bị này đã bị thu hồi quyền truy cập và không thể gửi hoặc nhận tin nhắn nữa."
+  },
+  "threads_syncing": {
+    "text": "Đang nhập tin nhắn của bạn…"
+  },
+  "threads_empty_title": {
+    "text": "Chưa có cuộc trò chuyện nào"
+  },
+  "threads_empty_body": {
+    "text": "Thêm một liên hệ để bắt đầu cuộc trò chuyện đầu tiên. Bounce không dùng máy chủ, vì vậy bạn thêm mọi người bằng cách quét mã."
+  },
+  "threads_no_results": {
+    "text": "Không có cuộc trò chuyện nào khớp với tìm kiếm của bạn"
+  },
+  "threads_select_prompt": {
+    "text": "Chọn một cuộc trò chuyện để bắt đầu"
+  },
+  "new_chat_no_contacts": {
+    "text": "Chưa có liên hệ nào"
+  },
+  "recovery_banner_password": {
+    "text": "Mã khôi phục giúp bạn mở lại Bounce nếu quên mật khẩu."
+  },
+  "recovery_banner_keystore": {
+    "text": "Mã khôi phục giúp bạn mở lại Bounce nếu kho khóa trên thiết bị này bị mất khóa."
+  },
+  "thread_typing": {
+    "text": "đang nhập…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Đã tắt thông báo"
+  },
+  "thread_draft_prefix": {
+    "text": "Bản nháp: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Tắt thông báo"
+  },
+  "thread_action_unmute": {
+    "text": "Bật thông báo"
+  },
+  "thread_action_clear_history": {
+    "text": "Xóa lịch sử"
+  },
+  "thread_action_hide": {
+    "text": "Ẩn cuộc trò chuyện"
+  },
+  "thread_action_leave": {
+    "text": "Rời nhóm"
+  },
+  "thread_action_block_user": {
+    "text": "Chặn liên hệ"
+  },
+  "thread_action_unblock_user": {
+    "text": "Bỏ chặn liên hệ"
+  },
+  "thread_action_block_group": {
+    "text": "Chặn nhóm"
+  },
+  "mute_title": {
+    "text": "Tắt thông báo"
+  },
+  "mute_5_minutes": {
+    "text": "Trong 5 phút"
+  },
+  "mute_1_hour": {
+    "text": "Trong 1 giờ"
+  },
+  "mute_1_day": {
+    "text": "Trong 1 ngày"
+  },
+  "mute_1_week": {
+    "text": "Trong 1 tuần"
+  },
+  "mute_forever": {
+    "text": "Cho đến khi tôi bật lại"
+  },
+  "mute_until": {
+    "text": "Đã tắt thông báo đến {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Bật thông báo ngay"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Tin nhắn mới sẽ thông báo cho bạn như bình thường."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Đã tắt thông báo đến {time}. Chạm để bật lại."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Đã tắt thông báo cho đến khi bạn bật lại. Chạm để bật lại."
+  },
+  "confirm_clear_history_title": {
+    "text": "Xóa lịch sử?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Thao tác này sẽ xóa vĩnh viễn toàn bộ tin nhắn trong cuộc trò chuyện này trên tất cả thiết bị của bạn."
+  },
+  "confirm_block_user_title": {
+    "text": "Chặn liên hệ?"
+  },
+  "confirm_block_user_body": {
+    "text": "Họ sẽ không thể nhắn tin cho bạn nữa, và bạn sẽ bị xóa khỏi mọi nhóm chung với họ."
+  },
+  "confirm_block_group_title": {
+    "text": "Chặn nhóm này?"
+  },
+  "confirm_block_group_body": {
+    "text": "Bạn sẽ không bao giờ có thể tham gia lại nhóm này nữa, và không ai có thể mời bạn quay lại."
+  },
+  "confirm_leave_title": {
+    "text": "Rời nhóm?"
+  },
+  "confirm_leave_body": {
+    "text": "Bạn sẽ ngừng nhận tin nhắn từ nhóm này."
+  },
+  "confirm_hide_title": {
+    "text": "Ẩn cuộc trò chuyện?"
+  },
+  "confirm_hide_body": {
+    "text": "Cuộc trò chuyện sẽ bị ẩn khỏi danh sách của bạn. Không có dữ liệu nào bị xóa, và cuộc trò chuyện sẽ hiện lại nếu họ nhắn tin cho bạn."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Ghi chú cá nhân sẽ bị ẩn khỏi danh sách của bạn. Không có dữ liệu nào bị xóa, và bạn có thể mở lại bất cứ lúc nào từ Danh bạ."
+  },
+  "password_show": {
+    "text": "Hiện mật khẩu"
+  },
+  "password_hide": {
+    "text": "Ẩn mật khẩu"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce đã bị khóa"
+  },
+  "lock_password": {
+    "text": "Mật khẩu"
+  },
+  "lock_wrong_password": {
+    "text": "Mật khẩu không đúng."
+  },
+  "lock_unlock": {
+    "text": "Mở khóa"
+  },
+  "lock_forgot_password": {
+    "text": "Quên mật khẩu?"
+  },
+  "lock_recover_title": {
+    "text": "Khôi phục Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Nhập mã khôi phục để mở lại Bounce. Bạn có thể đặt mật khẩu mới hoặc để trống nếu không muốn dùng mật khẩu."
+  },
+  "lock_recover_keystore": {
+    "text": "Thiết bị này không còn giữ khóa giải mã dữ liệu của Bounce. Điều này xảy ra khi dữ liệu ứng dụng bị di chuyển hoặc khôi phục sang thiết bị khác. Hãy nhập mã khôi phục để mở lại Bounce."
+  },
+  "lock_recovery_code": {
+    "text": "Mã khôi phục"
+  },
+  "lock_new_password": {
+    "text": "Mật khẩu mới (không bắt buộc)"
+  },
+  "lock_confirm_password": {
+    "text": "Xác nhận mật khẩu mới"
+  },
+  "lock_passwords_differ": {
+    "text": "Hai mật khẩu không khớp nhau."
+  },
+  "lock_recover": {
+    "text": "Khôi phục"
+  },
+  "lock_no_code": {
+    "text": "Tôi không có mã khôi phục"
+  },
+  "lock_code_mistyped": {
+    "text": "Mã này có lỗi gõ nhầm. Hãy kiểm tra lại với mã bạn đã ghi chép."
+  },
+  "lock_code_wrong": {
+    "text": "Đây không phải mã khôi phục của bản cài đặt này. Chỉ mã được tạo gần nhất mới có hiệu lực."
+  },
+  "lock_recover_failed": {
+    "text": "Không thể khôi phục Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Đã khôi phục Bounce"
+  },
+  "lock_recovered_password": {
+    "text": "Dữ liệu Bounce lưu trên thiết bị này đã có thể mở lại. Từ giờ Bounce sẽ yêu cầu mật khẩu mới của bạn mỗi khi khởi động."
+  },
+  "lock_recovered_no_password": {
+    "text": "Dữ liệu Bounce lưu trên thiết bị này đã có thể mở lại. Hiện không có mật khẩu nào được đặt."
+  },
+  "lock_recovered_settings": {
+    "text": "Cách bản cài đặt này đang được bảo vệ và việc mã khôi phục của bạn còn hiệu lực hay không đều hiển thị trong mục Bảo mật ở phần Cài đặt."
+  },
+  "lock_open": {
+    "text": "Mở Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce không thể mở dữ liệu"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Nếu không có mã khôi phục, dữ liệu Bounce lưu trên thiết bị này sẽ không thể mở được."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Bản cài đặt này chưa từng tạo mã khôi phục. Nếu không có mã khôi phục, dữ liệu Bounce lưu trên thiết bị này sẽ không thể mở được."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Tệp chứa khóa giải mã dữ liệu của Bounce bị thiếu trên thiết bị này nên không thể mở dữ liệu."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Tệp chứa khóa giải mã dữ liệu của Bounce bị hỏng nên không thể mở dữ liệu."
+  },
+  "lock_reset_explanation": {
+    "text": "Đặt lại sẽ xóa toàn bộ tin nhắn, tệp, danh bạ và danh tính mà Bounce lưu trên thiết bị này, rồi bắt đầu lại như bản cài đặt mới. Các thiết bị khác của bạn không bị ảnh hưởng."
+  },
+  "lock_reset": {
+    "text": "Đặt lại Bounce trên thiết bị này"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Đặt lại Bounce trên thiết bị này?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Mọi dữ liệu Bounce lưu trên thiết bị này sẽ bị xóa và không thể khôi phục."
+  },
+  "lock_reset_confirm": {
+    "text": "Đặt lại"
+  },
+  "lock_reset_failed": {
+    "text": "Không thể đặt lại Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Không thể mở Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce không thể truy cập kho khóa của thiết bị"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Khóa giải mã dữ liệu của Bounce được lưu trong kho khóa của thiết bị này nhưng kho khóa không phản hồi. Hãy thử lại, và khởi động lại thiết bị nếu tình trạng này vẫn tiếp diễn."
+  },
+  "lock_try_again": {
+    "text": "Thử lại"
+  },
+  "qr_code_description": {
+    "text": "Mã QR"
+  },
+  "qr_point_at_code": {
+    "text": "Hướng máy ảnh vào mã trên thiết bị kia."
+  },
+  "qr_camera_unavailable": {
+    "text": "Thiết bị này không có máy ảnh khả dụng. Hãy dán mã dạng văn bản để thay thế."
+  },
+  "qr_permission_title": {
+    "text": "Cần quyền truy cập máy ảnh"
+  },
+  "qr_permission_body": {
+    "text": "Bounce chỉ dùng máy ảnh để đọc mã ghép nối. Không có gì được ghi lại và không có gì rời khỏi thiết bị."
+  },
+  "qr_permission_grant": {
+    "text": "Cho phép máy ảnh"
+  },
+  "qr_permission_denied": {
+    "text": "Quyền truy cập máy ảnh đã bị từ chối. Bạn vẫn có thể dán mã dạng văn bản."
+  },
+  "qr_permission_settings": {
+    "text": "Mở cài đặt"
+  },
+  "qr_paste_instead": {
+    "text": "Hoặc dán mã"
+  },
+  "qr_paste_label": {
+    "text": "Mã ghép nối"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Dán"
+  },
+  "qr_paste_submit": {
+    "text": "Tiếp tục"
+  },
+  "qr_invalid_code": {
+    "text": "Đây có vẻ không phải là mã Bounce hợp lệ."
+  },
+  "onboarding_starting": {
+    "text": "Đang khởi động mạng…"
+  },
+  "onboarding_create_profile": {
+    "text": "Tạo hồ sơ mới"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Bắt đầu mới trên thiết bị này"
+  },
+  "onboarding_link_device": {
+    "text": "Thêm vào hồ sơ hiện có"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Kết nối với một thiết bị bạn đã thiết lập"
+  },
+  "onboarding_your_name": {
+    "text": "Tên của bạn"
+  },
+  "onboarding_device_name": {
+    "text": "Tên thiết bị"
+  },
+  "onboarding_device_name_help": {
+    "text": "Chỉ mình bạn thấy tên này"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Đặt tên cho thiết bị này"
+  },
+  "onboarding_name_required": {
+    "text": "Vui lòng nhập tên cho hồ sơ của bạn."
+  },
+  "onboarding_device_name_required": {
+    "text": "Vui lòng nhập tên cho thiết bị này."
+  },
+  "onboarding_add_photo": {
+    "text": "Thêm ảnh"
+  },
+  "onboarding_change_photo": {
+    "text": "Đổi ảnh"
+  },
+  "onboarding_create": {
+    "text": "Tạo hồ sơ"
+  },
+  "onboarding_profile_failed": {
+    "text": "Không thể tạo hồ sơ của bạn. Hãy thử lại."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Trên thiết bị kia của bạn"
+  },
+  "onboarding_link_instructions": {
+    "text": "Mở Bounce, vào Thiết bị của tôi rồi chọn Thêm thiết bị. Quét hoặc dán mã hiển thị ở đó bằng thiết bị này."
+  },
+  "onboarding_scan_code": {
+    "text": "Quét mã"
+  },
+  "onboarding_sync_button": {
+    "text": "Đồng bộ"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Đang chờ kết nối mạng…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Đang gửi yêu cầu ghép nối. Quá trình này có thể mất một phút…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Đang chờ phản hồi…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Đang nhập tin nhắn của bạn…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Đang chuẩn bị cơ sở dữ liệu…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Thiết bị kia đã từ chối yêu cầu. Mã hết hạn rất nhanh, hãy tạo mã mới và quét ngay lập tức."
+  },
+  "onboarding_sync_refused": {
+    "text": "Thiết bị kia đã phản hồi, nhưng thiết bị này không thể sử dụng dữ liệu nhận được. Hãy đảm bảo cả hai thiết bị đều đang chạy cùng phiên bản Bounce. Nếu đã cùng phiên bản, hồ sơ trên thiết bị kia được tạo bởi phiên bản cũ hơn và cần phải thiết lập lại."
+  },
+  "onboarding_sync_failed": {
+    "text": "Không thể gửi yêu cầu ghép nối. Hãy kiểm tra cả hai thiết bị đều đang trực tuyến rồi thử lại."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Giữ cả hai thiết bị sáng màn hình và mở Bounce cho đến khi hoàn tất"
+  },
+  "onboarding_try_again": {
+    "text": "Thử lại"
+  },
+  "contacts_title": {
+    "text": "Danh bạ"
+  },
+  "contacts_search_hint": {
+    "text": "Tìm kiếm liên hệ"
+  },
+  "contacts_search_clear": {
+    "text": "Xóa tìm kiếm"
+  },
+  "contacts_details": {
+    "text": "Chi tiết về {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Ghi chú cá nhân"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Được đồng bộ trên các thiết bị của riêng bạn"
+  },
+  "contacts_show_blocked": {
+    "text": "Hiển thị liên hệ bị chặn"
+  },
+  "contacts_blocked_section": {
+    "text": "Đã chặn"
+  },
+  "contacts_blocked_badge": {
+    "text": "Đã chặn"
+  },
+  "contacts_empty_title": {
+    "text": "Chưa có liên hệ nào"
+  },
+  "contacts_empty_body": {
+    "text": "Thêm liên hệ bằng cách quét mã trên thiết bị của họ hoặc để họ quét mã của bạn."
+  },
+  "contacts_no_results": {
+    "text": "Không có liên hệ nào khớp với tìm kiếm của bạn"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Mã của tôi"
+  },
+  "add_contact_tab_scan": {
+    "text": "Quét"
+  },
+  "add_contact_share_instructions": {
+    "text": "Nhờ người kia quét mã này bằng Bounce hoặc gửi cho họ đoạn mã bên dưới."
+  },
+  "add_contact_code_label": {
+    "text": "Mã ghép nối của bạn"
+  },
+  "add_contact_both_online": {
+    "text": "Cả hai bạn cần cùng trực tuyến và đang mở Bounce tại cùng một thời điểm. Mã sẽ hết hạn nhanh chóng, nên hãy tạo mã mới nếu ghép nối thất bại."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Quét mã hiển thị trên thiết bị của bạn bè hoặc dán mã vào bên dưới."
+  },
+  "add_contact_sending": {
+    "text": "Đang gửi yêu cầu…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Đang chờ phản hồi…"
+  },
+  "add_contact_added_title": {
+    "text": "Đã thêm liên hệ mới"
+  },
+  "add_contact_added": {
+    "text": "Đã thêm {name}."
+  },
+  "add_contact_rejected": {
+    "text": "Yêu cầu đã bị từ chối. Mã hết hạn rất nhanh, hãy thử lại với mã mới."
+  },
+  "add_contact_failed": {
+    "text": "Không thể thêm liên hệ: {error}"
+  },
+  "new_group_photo": {
+    "text": "Ảnh nhóm"
+  },
+  "new_group_name": {
+    "text": "Tên nhóm"
+  },
+  "new_group_name_required": {
+    "text": "Vui lòng nhập tên cho nhóm."
+  },
+  "new_group_members": {
+    "text": "Thành viên"
+  },
+  "new_group_selected": {
+    "text": "Đã chọn {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "Hãy thêm liên hệ trước. Bạn chỉ có thể mời những người đã có trong danh bạ."
+  },
+  "new_group_add_members": {
+    "text": "Thêm thành viên"
+  },
+  "new_group_members_to_add": {
+    "text": "Thành viên sẽ thêm"
+  },
+  "new_group_all_contacts": {
+    "text": "Tất cả liên hệ"
+  },
+  "new_group_advanced": {
+    "text": "Nâng cao"
+  },
+  "new_group_create": {
+    "text": "Tạo"
+  },
+  "new_group_failed": {
+    "text": "Không thể tạo nhóm."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Chỉ quản trị viên mới có thể thêm hoặc xóa thành viên"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Chỉ quản trị viên mới có thể đổi tên và ảnh nhóm"
+  },
+  "new_group_restrict_posting": {
+    "text": "Chỉ quản trị viên mới có thể gửi tin nhắn"
+  },
+  "group_invite_title": {
+    "text": "Lời mời vào nhóm"
+  },
+  "group_invite_by": {
+    "text": "{name} đã mời bạn tham gia nhóm này."
+  },
+  "group_invite_generic": {
+    "text": "Bạn được mời tham gia nhóm này."
+  },
+  "group_invite_join": {
+    "text": "Tham gia"
+  },
+  "group_invite_reject": {
+    "text": "Từ chối"
+  },
+  "group_invite_current_members": {
+    "text": "Thành viên hiện tại"
+  },
+  "group_invite_pending_invites": {
+    "text": "Lời mời đang chờ"
+  },
+  "group_invite_reject_title": {
+    "text": "Từ chối lời mời này?"
+  },
+  "group_invite_reject_body": {
+    "text": "Bạn sẽ không tham gia nhóm này. Bạn cũng có thể chặn vĩnh viễn nhóm để không ai có thể mời lại."
+  },
+  "group_invite_block_permanently": {
+    "text": "Chặn nhóm vĩnh viễn"
+  },
+  "group_removed_title": {
+    "text": "Đã bị xóa khỏi nhóm"
+  },
+  "group_removed_body": {
+    "text": "{actor} đã xóa bạn khỏi {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} đã thu hồi lời mời vào {group} của bạn."
+  },
+  "group_deleted_title": {
+    "text": "Nhóm đã bị xóa"
+  },
+  "group_deleted_body": {
+    "text": "{actor} đã xóa nhóm \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Quay lại"
+  },
+  "conv_more_options": {
+    "text": "Tùy chọn khác"
+  },
+  "conv_online": {
+    "text": "Đã kết nối"
+  },
+  "conv_offline": {
+    "text": "Ngoại tuyến"
+  },
+  "conv_member_count": {
+    "other": "{count} thành viên"
+  },
+  "conv_mute": {
+    "text": "Tắt thông báo"
+  },
+  "conv_unmute": {
+    "text": "Bật thông báo"
+  },
+  "conv_view_info": {
+    "text": "Xem thông tin"
+  },
+  "conv_disappearing_messages": {
+    "text": "Tin nhắn tự hủy"
+  },
+  "conv_clear_history": {
+    "text": "Xóa lịch sử"
+  },
+  "conv_clear": {
+    "text": "Xóa"
+  },
+  "conv_today": {
+    "text": "Hôm nay"
+  },
+  "conv_yesterday": {
+    "text": "Hôm qua"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Chuyển đến tin nhắn mới nhất"
+  },
+  "conv_empty_title": {
+    "text": "Chưa có tin nhắn nào"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} đang nhập…"
+  },
+  "conv_typing_two": {
+    "text": "{first} và {second} đang nhập…"
+  },
+  "conv_typing_many": {
+    "text": "Một số người đang nhập…"
+  },
+  "conv_status_on_device": {
+    "text": "Chưa gửi"
+  },
+  "conv_status_synced": {
+    "text": "Đã gửi đến các thiết bị khác của bạn"
+  },
+  "conv_status_delivered": {
+    "text": "Đã chuyển"
+  },
+  "conv_status_read": {
+    "text": "Đã đọc"
+  },
+  "conv_status_undeliverable": {
+    "text": "Không gửi được"
+  },
+  "conv_disappearing": {
+    "text": "Tin nhắn tự hủy"
+  },
+  "conv_copy_text": {
+    "text": "Sao chép văn bản"
+  },
+  "conv_save_attachment": {
+    "text": "Lưu tệp đính kèm"
+  },
+  "conv_save_attachments": {
+    "text": "Lưu các tệp đính kèm"
+  },
+  "conv_save_succeeded": {
+    "text": "Đã lưu"
+  },
+  "conv_save_failed": {
+    "text": "Không thể lưu tệp"
+  },
+  "conv_play_video": {
+    "text": "Phát video"
+  },
+  "conv_receiving": {
+    "text": "Đang nhận…"
+  },
+  "conv_download": {
+    "text": "Tải xuống"
+  },
+  "conv_cancel_download": {
+    "text": "Hủy tải xuống"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce không thể tải xuống vị trí đó. Hãy chọn một thư mục trên thiết bị này."
+  },
+  "conv_photo": {
+    "text": "Ảnh"
+  },
+  "conv_photo_count": {
+    "text": "Ảnh {index} / {total}"
+  },
+  "conv_message_hint": {
+    "text": "Tin nhắn"
+  },
+  "conv_send": {
+    "text": "Gửi"
+  },
+  "conv_attach": {
+    "text": "Thêm tệp đính kèm"
+  },
+  "conv_attach_photos": {
+    "text": "Ảnh"
+  },
+  "conv_attach_file": {
+    "text": "Tệp"
+  },
+  "conv_remove_attachment": {
+    "text": "Gỡ bỏ {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” lớn hơn {limitMb} MB nên quá lớn để chia sẻ vào Bounce. Hãy đính kèm trực tiếp tại đây bằng nút +."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} tệp lớn hơn {limitMb} MB nên quá lớn để chia sẻ vào Bounce. Hãy đính kèm trực tiếp tại đây bằng nút +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Không thể mở “{name}” nên tệp chưa được đính kèm."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Không thể mở {count} tệp nên các tệp này chưa được đính kèm."
+  },
+  "conv_image_too_large": {
+    "text": "Ảnh đó quá lớn."
+  },
+  "conv_invalid_image": {
+    "text": "Tệp đó không phải là ảnh hợp lệ."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Chỉ quản trị viên mới có thể gửi tin nhắn trong nhóm này"
+  },
+  "conv_composer_blocked": {
+    "text": "Bạn đã chặn liên hệ này. Hãy bỏ chặn để gửi tin nhắn."
+  },
+  "conv_composer_removed": {
+    "text": "Bạn không còn là thành viên của nhóm này nữa"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Tham gia nhóm này để gửi tin nhắn"
+  },
+  "conv_sys_you": {
+    "text": "Bạn"
+  },
+  "conv_sys_you_object": {
+    "text": "bạn"
+  },
+  "conv_sys_someone": {
+    "text": "Ai đó"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} đã tắt tin nhắn tự hủy"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} đã đặt tin nhắn tự hủy thành {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} đã xóa lịch sử trò chuyện"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} đã tạo nhóm"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} đã đổi tên nhóm thành {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} đã mời {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} đã xóa {target} khỏi nhóm"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} đã rời nhóm"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} đã thu hồi lời mời của {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} đã tham gia nhóm"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} đã từ chối lời mời"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} đã chỉ định {target} làm quản trị viên"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} đã gỡ quyền quản trị viên của {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} đã giới hạn quyền thêm và xóa thành viên cho quản trị viên"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} đã cho phép mọi người thêm và xóa thành viên"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} đã giới hạn quyền đổi tên và ảnh nhóm cho quản trị viên"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} đã cho phép mọi người đổi tên và ảnh nhóm"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} đã giới hạn quyền gửi tin nhắn cho quản trị viên"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} đã cho phép mọi người gửi tin nhắn"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} đã chặn nhóm này"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} đã thay đổi ảnh nhóm"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} hiện có tên là {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Bạn hiện có tên là {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} đã thay đổi ảnh đại diện"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Bạn đã thay đổi ảnh đại diện"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} hiện được hiển thị là {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Cuộc trò chuyện đã được cập nhật"
+  },
+  "readmore_read_more": {
+    "text": "Xem thêm"
+  },
+  "readmore_read_more_description": {
+    "text": "Xem thêm. Hiển thị toàn bộ tin nhắn."
+  },
+  "readmore_show_full_message": {
+    "text": "Hiển thị toàn bộ tin nhắn"
+  },
+  "readmore_dialog_title": {
+    "text": "Toàn bộ tin nhắn"
+  },
+  "readmore_unknown_sender": {
+    "text": "Không rõ"
+  },
+  "video_pane_title": {
+    "text": "Trình phát video, {name}"
+  },
+  "video_save": {
+    "text": "Lưu video"
+  },
+  "video_close": {
+    "text": "Đóng video"
+  },
+  "video_toggle_controls": {
+    "text": "hiện hoặc ẩn các nút điều khiển phát"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Không thể phát video này"
+  },
+  "video_playback_failed_detail": {
+    "text": "Thiết bị này không có bộ giải mã cho định dạng video này. Video đã tải xuống đầy đủ nên vẫn có thể phát trên thiết bị khác."
+  },
+  "user_card_message": {
+    "text": "Nhắn tin"
+  },
+  "user_card_details": {
+    "text": "Xem chi tiết"
+  },
+  "retention_off": {
+    "text": "Tắt"
+  },
+  "retention_1_hour": {
+    "text": "1 giờ"
+  },
+  "retention_1_day": {
+    "text": "1 ngày"
+  },
+  "retention_1_week": {
+    "text": "1 tuần"
+  },
+  "retention_4_weeks": {
+    "text": "4 tuần"
+  },
+  "retention_seconds": {
+    "other": "{count} giây"
+  },
+  "retention_minutes": {
+    "other": "{count} phút"
+  },
+  "retention_hours": {
+    "other": "{count} giờ"
+  },
+  "retention_days": {
+    "other": "{count} ngày"
+  },
+  "retention_weeks": {
+    "other": "{count} tuần"
+  },
+  "retention_duration_off": {
+    "text": "tắt"
+  },
+  "override_default": {
+    "text": "Dùng mặc định ({value})"
+  },
+  "override_on": {
+    "text": "Bật"
+  },
+  "override_off": {
+    "text": "Tắt"
+  },
+  "contact_profile_title": {
+    "text": "Liên hệ"
+  },
+  "contact_not_found": {
+    "text": "Liên hệ này không có trên thiết bị này."
+  },
+  "contact_header_self_named": {
+    "text": "Đây là tên họ tự đặt cho mình và họ có thể thay đổi."
+  },
+  "contact_header_alias_for": {
+    "text": "Biệt danh bạn đặt cho {name}."
+  },
+  "contact_unnamed": {
+    "text": "liên hệ này"
+  },
+  "contact_online": {
+    "text": "Đã kết nối"
+  },
+  "contact_offline": {
+    "text": "Ngoại tuyến"
+  },
+  "contact_blocked_banner": {
+    "text": "Bạn đã chặn liên hệ này."
+  },
+  "contact_message": {
+    "text": "Nhắn tin"
+  },
+  "contact_alias_label": {
+    "text": "Biệt danh"
+  },
+  "contact_alias_help": {
+    "text": "Chỉ lưu trên các thiết bị của bạn. Họ sẽ không bao giờ biết, và nếu xóa trống thì tên gốc của họ sẽ hiển thị lại."
+  },
+  "contact_alias_save": {
+    "text": "Lưu biệt danh"
+  },
+  "contact_notes": {
+    "text": "Ghi chú"
+  },
+  "contact_notes_label": {
+    "text": "Ghi chú riêng tư"
+  },
+  "contact_notes_help": {
+    "text": "Chỉ lưu trên các thiết bị của bạn. Liên hệ này không bao giờ có thể thấy."
+  },
+  "contact_retention_label": {
+    "text": "Tin nhắn tự hủy sau"
+  },
+  "contact_retention_help": {
+    "text": "Thời gian tự hủy áp dụng cho cả hai phía của cuộc trò chuyện này, và họ sẽ được thông báo khi có thay đổi."
+  },
+  "contact_notifications": {
+    "text": "Thông báo"
+  },
+  "contact_read_receipts_help": {
+    "text": "Chỉ áp dụng cho cuộc trò chuyện này."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Chỉ áp dụng cho cuộc trò chuyện này."
+  },
+  "contact_groups_in_common": {
+    "text": "Nhóm chung"
+  },
+  "contact_groups_none": {
+    "text": "Bạn không có nhóm chung nào với liên hệ này."
+  },
+  "contact_advanced": {
+    "text": "Nâng cao"
+  },
+  "contact_user_id": {
+    "text": "ID người dùng"
+  },
+  "contact_introduced_on": {
+    "text": "Đã thêm vào {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Vùng nguy hiểm"
+  },
+  "contact_hide_help": {
+    "text": "Ẩn cuộc trò chuyện khỏi danh sách của bạn. Không có dữ liệu nào bị xóa."
+  },
+  "contact_show_chat": {
+    "text": "Hiện cuộc trò chuyện trong danh sách"
+  },
+  "contact_show_help": {
+    "text": "Cuộc trò chuyện này đang bị ẩn. Hiện lại cuộc trò chuyện sẽ không gửi gì đi."
+  },
+  "contact_clear_history_help": {
+    "text": "Xóa toàn bộ tin nhắn trong cuộc trò chuyện này, trên cả thiết bị của họ lẫn thiết bị của bạn."
+  },
+  "contact_block_help": {
+    "text": "Ngăn tin nhắn của họ gửi tới bạn và đưa bạn ra khỏi các nhóm chung."
+  },
+  "contact_unblock_help": {
+    "text": "Cho phép họ nhắn tin cho bạn trở lại."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Bỏ chặn liên hệ?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Họ sẽ có thể nhắn tin cho bạn trở lại. Các nhóm mà bạn bị xóa khỏi khi chặn họ sẽ không tự động khôi phục."
+  },
+  "group_info_title": {
+    "text": "Thông tin nhóm"
+  },
+  "group_info_missing": {
+    "text": "Nhóm này không còn khả dụng."
+  },
+  "group_info_change_photo": {
+    "text": "Thay đổi ảnh nhóm"
+  },
+  "group_info_name": {
+    "text": "Tên nhóm"
+  },
+  "group_info_edit_name": {
+    "text": "Chỉnh sửa tên nhóm"
+  },
+  "group_info_created_by_on": {
+    "text": "Được tạo bởi {creator} vào {date}"
+  },
+  "group_info_created_by": {
+    "text": "Được tạo bởi {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Được tạo vào {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Chỉ quản trị viên mới có thể đổi tên và ảnh nhóm."
+  },
+  "group_info_notifications": {
+    "text": "Thông báo"
+  },
+  "group_info_privacy": {
+    "text": "Quyền riêng tư"
+  },
+  "group_info_privacy_help": {
+    "text": "Các tùy chọn này ghi đè cài đặt mặc định trong Cài đặt, chỉ áp dụng cho nhóm này."
+  },
+  "group_info_members": {
+    "text": "Thành viên"
+  },
+  "group_info_admin": {
+    "text": "Quản trị viên"
+  },
+  "group_info_member_options": {
+    "text": "Tùy chọn cho {name}"
+  },
+  "group_info_promote": {
+    "text": "Chỉ định làm quản trị viên"
+  },
+  "group_info_demote": {
+    "text": "Gỡ quyền quản trị viên"
+  },
+  "group_info_remove_member": {
+    "text": "Xóa khỏi nhóm"
+  },
+  "group_info_remove_member_title": {
+    "text": "Xóa {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Họ sẽ ngừng nhận tin nhắn từ nhóm này. Bạn có thể mời lại họ sau."
+  },
+  "group_info_management_restricted": {
+    "text": "Chỉ quản trị viên mới có thể thêm hoặc xóa thành viên."
+  },
+  "group_info_invites": {
+    "text": "Lời mời đang chờ"
+  },
+  "group_info_invite_people": {
+    "text": "Mời thành viên"
+  },
+  "group_info_invite_empty": {
+    "text": "Tất cả mọi người bạn đã ghép nối đều đã ở trong nhóm này."
+  },
+  "group_info_history_warning_title": {
+    "text": "Lịch sử nhóm sẽ được chia sẻ"
+  },
+  "group_info_history_warning_body": {
+    "text": "Khi ai đó tham gia nhóm, họ sẽ có thể xem toàn bộ lịch sử tin nhắn hiện có của nhóm."
+  },
+  "group_info_revoke_title": {
+    "text": "Thu hồi lời mời của {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Họ sẽ không thể tham gia trừ khi bạn mời lại."
+  },
+  "group_info_permissions": {
+    "text": "Quyền hạn"
+  },
+  "group_info_permissions_help": {
+    "text": "Chỉ quản trị viên mới có thể thay đổi các quyền này."
+  },
+  "group_info_advanced": {
+    "text": "Nâng cao"
+  },
+  "group_info_group_id": {
+    "text": "ID nhóm"
+  },
+  "group_info_danger_zone": {
+    "text": "Vùng nguy hiểm"
+  },
+  "group_info_delete": {
+    "text": "Xóa nhóm cho tất cả mọi người"
+  },
+  "group_info_delete_title": {
+    "text": "Xóa nhóm này?"
+  },
+  "group_info_delete_body": {
+    "text": "Nhóm sẽ biến mất đối với tất cả thành viên và lịch sử nhóm sẽ bị xóa trên mọi thiết bị. Hành động này không thể hoàn tác."
+  },
+  "group_info_action_remove": {
+    "text": "Xóa"
+  },
+  "group_info_action_revoke": {
+    "text": "Thu hồi"
+  },
+  "group_info_action_clear": {
+    "text": "Xóa"
+  },
+  "group_info_action_block": {
+    "text": "Chặn"
+  },
+  "group_info_action_leave": {
+    "text": "Rời"
+  },
+  "group_info_action_delete": {
+    "text": "Xóa"
+  },
+  "devices_empty": {
+    "text": "Chưa có thiết bị nào khác được thêm vào hồ sơ này."
+  },
+  "devices_this_device": {
+    "text": "Thiết bị này"
+  },
+  "devices_online": {
+    "text": "Trực tuyến"
+  },
+  "devices_encrypted": {
+    "text": "Thiết bị mã hóa"
+  },
+  "devices_never_seen": {
+    "text": "Chưa từng kết nối"
+  },
+  "devices_last_seen": {
+    "text": "Truy cập lần cuối {when}"
+  },
+  "devices_seen_now": {
+    "text": "vừa xong"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} phút trước"
+  },
+  "devices_seen_hours": {
+    "other": "{count} giờ trước"
+  },
+  "devices_seen_days": {
+    "other": "{count} ngày trước"
+  },
+  "devices_details_title": {
+    "text": "Thiết bị"
+  },
+  "devices_device_name": {
+    "text": "Tên thiết bị"
+  },
+  "devices_address_label": {
+    "text": "Địa chỉ"
+  },
+  "devices_last_seen_label": {
+    "text": "Truy cập lần cuối"
+  },
+  "devices_created_label": {
+    "text": "Ngày tạo"
+  },
+  "devices_revoke": {
+    "text": "Thu hồi"
+  },
+  "devices_revoke_title": {
+    "text": "Thu hồi {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Hành động này không thể hoàn tác. Thiết bị sẽ mất quyền truy cập ngay lập tức và khóa hồ sơ của bạn sẽ được xoay vòng, nên mọi thiết bị còn lại phải thiết lập lại kết nối. Mọi dữ liệu chỉ lưu trên thiết bị đó sẽ bị mất."
+  },
+  "devices_link_title": {
+    "text": "Thêm thiết bị"
+  },
+  "devices_link_tab_standard": {
+    "text": "Tiêu chuẩn"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Mã hóa"
+  },
+  "devices_link_instructions": {
+    "text": "Trên thiết bị mới, chọn Thêm vào hồ sơ hiện có rồi quét hoặc dán mã này."
+  },
+  "devices_link_code_label": {
+    "text": "Mã ghép nối"
+  },
+  "devices_added_title": {
+    "text": "Đã ghép nối thiết bị"
+  },
+  "devices_added": {
+    "text": "Một thiết bị mới đã được ghép nối vào hồ sơ của bạn."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Thiết bị mã hóa là bản sao chạy nền không giao diện của hồ sơ bạn. Thiết bị này luôn trực tuyến để chuyển tiếp dữ liệu cho bạn nhưng không thể đọc tin nhắn của bạn. Hãy quét hoặc dán mã mà thiết bị đó hiển thị."
+  },
+  "devices_encrypted_sending": {
+    "text": "Đang gửi yêu cầu quản lý…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Yêu cầu không được chấp nhận. Hãy kiểm tra thiết bị đang trực tuyến và mã vẫn còn hiệu lực."
+  },
+  "devices_unmanageable_title": {
+    "text": "Không thể quản lý thiết bị mã hóa"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce không thể quản lý {device} vì hồ sơ này không giữ khóa quản lý hiện tại của thiết bị đó. Gỡ bỏ thiết bị mã hóa này?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Gỡ bỏ thiết bị"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Giữ lại thiết bị"
+  },
+  "settings_your_name": {
+    "text": "Tên của bạn"
+  },
+  "settings_edit_name": {
+    "text": "Chỉnh sửa tên"
+  },
+  "settings_change_photo": {
+    "text": "Đổi ảnh"
+  },
+  "settings_disappearing": {
+    "text": "Tin nhắn tự hủy"
+  },
+  "settings_disappearing_help": {
+    "text": "Các cuộc trò chuyện mới sẽ bắt đầu với thời gian tự hủy này. Bạn có thể thay đổi riêng cho từng cuộc trò chuyện sau."
+  },
+  "settings_default_dm_retention": {
+    "text": "Tin nhắn trực tiếp mới"
+  },
+  "settings_default_group_retention": {
+    "text": "Nhóm mới"
+  },
+  "settings_privacy": {
+    "text": "Quyền riêng tư"
+  },
+  "settings_read_receipts": {
+    "text": "Gửi thông báo đã đọc"
+  },
+  "settings_read_receipts_help": {
+    "text": "Cho phép mọi người biết khi bạn đã đọc tin nhắn của họ."
+  },
+  "settings_typing_indicators": {
+    "text": "Gửi trạng thái đang nhập"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Cho phép mọi người thấy khi bạn đang nhập tin nhắn."
+  },
+  "settings_auto_join": {
+    "text": "Tự động chấp nhận lời mời vào nhóm"
+  },
+  "settings_auto_join_known": {
+    "text": "Khi tôi biết tất cả mọi người trong nhóm"
+  },
+  "settings_auto_join_never": {
+    "text": "Không bao giờ"
+  },
+  "settings_auto_join_always": {
+    "text": "Luôn luôn"
+  },
+  "settings_new_group_defaults": {
+    "text": "Mặc định cho nhóm mới"
+  },
+  "security_title": {
+    "text": "Bảo mật"
+  },
+  "security_status_keystore_password": {
+    "text": "Được bảo vệ bởi thiết bị này và mật khẩu của bạn"
+  },
+  "security_status_keystore": {
+    "text": "Được bảo vệ bởi thiết bị này"
+  },
+  "security_status_password": {
+    "text": "Được bảo vệ bởi mật khẩu của bạn"
+  },
+  "security_status_none": {
+    "text": "Không được bảo vệ trên thiết bị này"
+  },
+  "security_help_mobile": {
+    "text": "Bounce đã được mã hóa bởi thiết bị của bạn. Bạn có thể đặt thêm mật khẩu, nhưng làm vậy sẽ khiến Bounce không thể kiểm tra tin nhắn định kỳ trong nền."
+  },
+  "security_help_desktop": {
+    "text": "Mọi dữ liệu Bounce lưu trên thiết bị này đều được mã hóa. Đặt mật khẩu sẽ yêu cầu nhập mật khẩu mỗi khi Bounce khởi động, giúp bảo vệ dữ liệu của bạn khi Bounce đã đóng."
+  },
+  "security_set_password": {
+    "text": "Đặt mật khẩu"
+  },
+  "security_change_password": {
+    "text": "Đổi mật khẩu"
+  },
+  "security_remove_password": {
+    "text": "Gỡ bỏ mật khẩu"
+  },
+  "security_recovery_none": {
+    "text": "Mã khôi phục: chưa có"
+  },
+  "security_recovery_created": {
+    "text": "Mã khôi phục: tạo ngày {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Bạn có thể tạo mã khôi phục sau khi đặt mật khẩu."
+  },
+  "security_create_code": {
+    "text": "Tạo mã khôi phục"
+  },
+  "security_create_new_code": {
+    "text": "Tạo mã khôi phục mới"
+  },
+  "security_password": {
+    "text": "Mật khẩu"
+  },
+  "security_current_password": {
+    "text": "Mật khẩu hiện tại"
+  },
+  "security_new_password": {
+    "text": "Mật khẩu mới"
+  },
+  "security_confirm_password": {
+    "text": "Xác nhận mật khẩu mới"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce sẽ yêu cầu mật khẩu này mỗi khi khởi động. Sau khi thiết bị khởi động lại, hoặc khi hệ thống khởi động lại Bounce trong nền, sẽ không có tin nhắn nào đến cho đến khi bạn mở Bounce và nhập mật khẩu.\n\nBật mật khẩu sẽ tắt đồng bộ trong nền.\n\nNếu bạn quên mật khẩu và không có mã khôi phục, dữ liệu Bounce lưu trên thiết bị này sẽ không thể mở được."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce sẽ yêu cầu mật khẩu này mỗi khi khởi động.\n\nNếu bạn quên mật khẩu và không có mã khôi phục, dữ liệu Bounce lưu trên thiết bị này sẽ không thể mở được."
+  },
+  "security_enter_new_password": {
+    "text": "Hãy nhập mật khẩu mới."
+  },
+  "security_passwords_differ": {
+    "text": "Hai mật khẩu không khớp nhau."
+  },
+  "security_password_set_title": {
+    "text": "Đã đặt mật khẩu"
+  },
+  "security_password_changed_title": {
+    "text": "Đã đổi mật khẩu"
+  },
+  "security_password_set": {
+    "text": "Bounce sẽ yêu cầu mật khẩu của bạn từ lần khởi động tiếp theo."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce sẽ yêu cầu mật khẩu của bạn từ lần khởi động tiếp theo. Khởi động lại sẽ hoàn tất việc bảo vệ dữ liệu sẵn có trên thiết bị này, nên hãy khởi động lại Bounce khi thuận tiện."
+  },
+  "security_password_changed": {
+    "text": "Bounce sẽ yêu cầu mật khẩu mới của bạn từ lần khởi động tiếp theo."
+  },
+  "security_not_now": {
+    "text": "Để sau"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce sẽ mở mà không cần nhập mật khẩu, và dữ liệu của ứng dụng chỉ còn được bảo vệ bởi thiết bị này."
+  },
+  "security_remove_unprotected": {
+    "text": "Sẽ không còn gì bảo vệ dữ liệu Bounce lưu trên thiết bị này, và mã khôi phục của bạn sẽ hết hiệu lực."
+  },
+  "security_code_dialog_title": {
+    "text": "Mã khôi phục"
+  },
+  "security_code_explanation": {
+    "text": "Mã khôi phục dùng để mở Bounce nếu bạn quên mật khẩu hoặc thiết bị này bị mất khóa giải mã dữ liệu của Bounce. Mã chỉ hiển thị một lần để bạn ghi lại và cất giữ ở nơi an toàn."
+  },
+  "security_code_replaces": {
+    "text": "Mã khôi phục hiện tại của bạn sẽ hết hiệu lực."
+  },
+  "security_code_title": {
+    "text": "Mã khôi phục của bạn"
+  },
+  "security_code_instructions": {
+    "text": "Hãy ghi lại mã này và cất giữ ở nơi an toàn. Mã sẽ không hiển thị lại, và bất kỳ ai có mã này cùng thiết bị này đều có thể mở tin nhắn của bạn."
+  },
+  "security_code_done": {
+    "text": "Tôi đã ghi lại mã"
+  },
+  "security_code_clip_label": {
+    "text": "Mã khôi phục Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Mật khẩu không đúng."
+  },
+  "security_error_password_required": {
+    "text": "Hãy nhập mật khẩu của bạn."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Không thể truy cập kho khóa của thiết bị này. Hãy thử lại."
+  },
+  "security_error_keystore_missing": {
+    "text": "Thiết bị này không còn giữ khóa giải mã dữ liệu của Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Cần khởi động lại Bounce trước khi có thể đặt lại mật khẩu."
+  },
+  "security_error_other": {
+    "text": "Thao tác không thành công: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Đồng bộ trong nền"
+  },
+  "settings_polling_enable": {
+    "text": "Kiểm tra định kỳ trong nền"
+  },
+  "settings_polling_help": {
+    "text": "Đồng bộ với các thiết bị khác theo lịch thay vì luôn trực tuyến. Tiết kiệm pin nhưng thông báo sẽ đến chậm hơn."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Không khả dụng khi đang đặt mật khẩu. Bounce không thể tự động mở khóa dữ liệu theo lịch khi có mật khẩu bảo vệ."
+  },
+  "settings_polling_interval": {
+    "text": "Tần suất kiểm tra"
+  },
+  "settings_polling_interval_15": {
+    "text": "Mỗi 15 phút"
+  },
+  "settings_polling_interval_30": {
+    "text": "Mỗi 30 phút"
+  },
+  "settings_polling_interval_60": {
+    "text": "Mỗi 60 phút"
+  },
+  "settings_device_only_help": {
+    "text": "Chỉ áp dụng cho thiết bị này. Các thiết bị khác vẫn giữ cài đặt riêng của chúng."
+  },
+  "settings_appearance": {
+    "text": "Giao diện"
+  },
+  "settings_theme": {
+    "text": "Chủ đề"
+  },
+  "settings_theme_system": {
+    "text": "Theo hệ thống"
+  },
+  "settings_theme_light": {
+    "text": "Sáng"
+  },
+  "settings_theme_dark": {
+    "text": "Tối"
+  },
+  "settings_language": {
+    "text": "Ngôn ngữ"
+  },
+  "settings_desktop": {
+    "text": "Máy tính"
+  },
+  "settings_system_tray": {
+    "text": "Dùng khay hệ thống (cần khởi động lại)"
+  },
+  "tray_show": {
+    "text": "Hiển thị"
+  },
+  "battery_opt_title": {
+    "text": "Cho phép chạy trong nền"
+  },
+  "battery_opt_body": {
+    "text": "Để nhận tin nhắn khi Bounce đang chạy trong nền, hãy cho phép Bounce hoạt động không bị giới hạn pin."
+  },
+  "settings_about": {
+    "text": "Giới thiệu"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Phiên bản ứng dụng {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Phiên bản ứng dụng {appVersion}"
+  },
+  "share_title": {
+    "text": "Chia sẻ với…"
+  },
+  "share_subtitle_items": {
+    "other": "{count} mục"
+  },
+  "share_no_threads_title": {
+    "text": "Chưa có cuộc trò chuyện nào"
+  },
+  "share_no_threads_body": {
+    "text": "Hãy bắt đầu một cuộc trò chuyện trong Bounce trước, sau đó bạn có thể chia sẻ nội dung tới đó từ các ứng dụng khác."
+  }
+}

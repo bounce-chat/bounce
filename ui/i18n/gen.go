@@ -210,10 +210,21 @@ func androidValuesDir(tag string) string {
 	if tag == "en" {
 		return "values"
 	}
-	if lang, region, ok := strings.Cut(tag, "-"); ok {
+	lang, region, hasRegion := strings.Cut(tag, "-")
+	// Android's resource table uses legacy ISO-639 codes for Hebrew, Indonesian,
+	// and Yiddish so lookups work on both pre-Android 15 and Android 15+ devices.
+	switch lang {
+	case "he":
+		lang = "iw"
+	case "id":
+		lang = "in"
+	case "yi":
+		lang = "ji"
+	}
+	if hasRegion {
 		return "values-" + lang + "-r" + strings.ToUpper(region)
 	}
-	return "values-" + tag
+	return "values-" + lang
 }
 
 func readLocaleFile(path string) ([]orderedEntry, error) {

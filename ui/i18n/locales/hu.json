@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇭🇺"
+  },
+  "locale_name": {
+    "text": "Magyar"
+  },
+  "action_back": {
+    "text": "Vissza"
+  },
+  "action_cancel": {
+    "text": "Mégse"
+  },
+  "action_confirm": {
+    "text": "Megerősítés"
+  },
+  "action_save": {
+    "text": "Mentés"
+  },
+  "action_copy": {
+    "text": "Másolás"
+  },
+  "action_close": {
+    "text": "Bezárás"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Kész"
+  },
+  "action_next": {
+    "text": "Tovább"
+  },
+  "action_quit": {
+    "text": "Kilépés"
+  },
+  "action_dismiss": {
+    "text": "Elvetés"
+  },
+  "action_dont_show_again": {
+    "text": "Ne jelenjen meg többé"
+  },
+  "action_continue": {
+    "text": "Folytatás"
+  },
+  "action_later": {
+    "text": "Később"
+  },
+  "action_never": {
+    "text": "Soha"
+  },
+  "action_allow": {
+    "text": "Engedélyezés"
+  },
+  "copied_to_clipboard": {
+    "text": "Másolva"
+  },
+  "startup_opening": {
+    "text": "Megnyitás…"
+  },
+  "startup_loading": {
+    "text": "Betöltés…"
+  },
+  "time_now": {
+    "text": "most"
+  },
+  "time_minutes_short": {
+    "text": "{count}p"
+  },
+  "time_hours_short": {
+    "text": "{count}ó"
+  },
+  "service_channel_name": {
+    "text": "Futás"
+  },
+  "service_channel_description": {
+    "text": "Azt jelzi, hogy a Bounce csatlakozva van, és képes üzeneteket fogadni."
+  },
+  "service_notification_title": {
+    "text": "A Bounce fut"
+  },
+  "service_notification_connecting": {
+    "text": "Csatlakozás a hálózathoz…"
+  },
+  "service_notification_online": {
+    "text": "Csatlakozva"
+  },
+  "service_notification_offline": {
+    "text": "Offline — várakozás kapcsolatra"
+  },
+  "service_notification_locked_title": {
+    "text": "A Bounce zárolva van"
+  },
+  "service_notification_locked": {
+    "text": "Nyisd meg a Bounce-ot a feloldáshoz. Addig nem érkeznek üzenetek."
+  },
+  "service_stop": {
+    "text": "Leállítás"
+  },
+  "messages_channel_name": {
+    "text": "Üzenetek"
+  },
+  "messages_channel_description": {
+    "text": "Új közvetlen és csoportos üzenetek."
+  },
+  "notification_reply": {
+    "text": "Válasz"
+  },
+  "notification_reply_hint": {
+    "text": "Üzenet"
+  },
+  "notification_mark_read": {
+    "text": "Megjelölés olvasottként"
+  },
+  "notification_you": {
+    "text": "Te"
+  },
+  "notification_attachment_photo": {
+    "one": "Fénykép",
+    "other": "{count} fénykép"
+  },
+  "notification_attachment_file": {
+    "one": "Fájl",
+    "other": "{count} fájl"
+  },
+  "notification_attachment_mixed": {
+    "text": "Mellékletek"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Hozzáadtak ehhez a csoporthoz."
+  },
+  "notification_group_invited": {
+    "text": "Meghívtak ebbe a csoportba."
+  },
+  "menu_chat": {
+    "text": "Csevegés"
+  },
+  "threads_title": {
+    "text": "Csevegések"
+  },
+  "settings_title": {
+    "text": "Beállítások"
+  },
+  "devices_title": {
+    "text": "Saját eszközeim"
+  },
+  "new_chat": {
+    "text": "Új csevegés"
+  },
+  "new_group": {
+    "text": "Új csoport"
+  },
+  "add_contact": {
+    "text": "Névjegy hozzáadása"
+  },
+  "link_device": {
+    "text": "Eszköz hozzáadása"
+  },
+  "scan_qr_title": {
+    "text": "Kód beolvasása"
+  },
+  "threads_search": {
+    "text": "Keresés"
+  },
+  "threads_search_close": {
+    "text": "Keresés bezárása"
+  },
+  "threads_search_hint": {
+    "text": "Csevegések keresése"
+  },
+  "threads_more": {
+    "text": "További lehetőségek"
+  },
+  "threads_connecting": {
+    "text": "Csatlakozás a hálózathoz…"
+  },
+  "threads_offline": {
+    "text": "A hálózati kapcsolat megszakadt, újracsatlakozás…"
+  },
+  "threads_device_revoked": {
+    "text": "Ezt az eszközt visszavonták. Már nem tud üzeneteket küldeni vagy fogadni."
+  },
+  "threads_syncing": {
+    "text": "Üzenetek importálása…"
+  },
+  "threads_empty_title": {
+    "text": "Még nincsenek csevegések"
+  },
+  "threads_empty_body": {
+    "text": "Adj hozzá egy névjegyet az első beszélgetés elindításához. A Bounce nem használ szervereket, ezért kód beolvasásával adhatsz hozzá másokat."
+  },
+  "threads_no_results": {
+    "text": "Nincs a keresésnek megfelelő csevegés"
+  },
+  "threads_select_prompt": {
+    "text": "Válassz egy csevegést a kezdéshez"
+  },
+  "new_chat_no_contacts": {
+    "text": "Még nincsenek névjegyek"
+  },
+  "recovery_banner_password": {
+    "text": "A helyreállítási kóddal akkor is visszajuthatsz a Bounce-ba, ha elfelejted a jelszavadat."
+  },
+  "recovery_banner_keystore": {
+    "text": "A helyreállítási kóddal akkor is visszajuthatsz a Bounce-ba, ha az eszköz kulcstára elveszíti a kulcsát."
+  },
+  "thread_typing": {
+    "text": "gépel…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Némítva"
+  },
+  "thread_draft_prefix": {
+    "text": "Piszkozat: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Értesítések némítása"
+  },
+  "thread_action_unmute": {
+    "text": "Némítás feloldása"
+  },
+  "thread_action_clear_history": {
+    "text": "Előzmények törlése"
+  },
+  "thread_action_hide": {
+    "text": "Csevegés elrejtése"
+  },
+  "thread_action_leave": {
+    "text": "Kilépés a csoportból"
+  },
+  "thread_action_block_user": {
+    "text": "Névjegy letiltása"
+  },
+  "thread_action_unblock_user": {
+    "text": "Névjegy tiltásának feloldása"
+  },
+  "thread_action_block_group": {
+    "text": "Csoport letiltása"
+  },
+  "mute_title": {
+    "text": "Értesítések némítása"
+  },
+  "mute_5_minutes": {
+    "text": "5 percre"
+  },
+  "mute_1_hour": {
+    "text": "1 órára"
+  },
+  "mute_1_day": {
+    "text": "1 napra"
+  },
+  "mute_1_week": {
+    "text": "1 hétre"
+  },
+  "mute_forever": {
+    "text": "Amíg vissza nem kapcsolom"
+  },
+  "mute_until": {
+    "text": "Némítva eddig: {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Némítás feloldása most"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Az új üzenetekről a szokásos módon kapsz értesítést."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Némítva eddig: {time}. Koppints a némítás feloldásához."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Némítva, amíg vissza nem kapcsolod. Koppints a némítás feloldásához."
+  },
+  "confirm_clear_history_title": {
+    "text": "Törlöd az előzményeket?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Ez véglegesen törli a beszélgetés minden üzenetét az összes eszközödön."
+  },
+  "confirm_block_user_title": {
+    "text": "Letiltod a névjegyet?"
+  },
+  "confirm_block_user_body": {
+    "text": "Nem tud majd üzenetet küldeni neked, és eltávolításra kerülsz minden közös csoportból."
+  },
+  "confirm_block_group_title": {
+    "text": "Letiltod ezt a csoportot?"
+  },
+  "confirm_block_group_body": {
+    "text": "Többé soha nem csatlakozhatsz ehhez a csoporthoz, és senki sem hívhat meg vissza."
+  },
+  "confirm_leave_title": {
+    "text": "Kilépsz a csoportból?"
+  },
+  "confirm_leave_body": {
+    "text": "Többé nem kapsz üzeneteket ebből a csoportból."
+  },
+  "confirm_hide_title": {
+    "text": "Elrejted a csevegést?"
+  },
+  "confirm_hide_body": {
+    "text": "A beszélgetés eltűnik a listádról. Semmi sem törlődik, és újra megjelenik, ha ismét üzenetet küld neked."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "A Jegyzet magamnak eltűnik a listádról. Semmi sem törlődik, és bármikor újra megnyithatod a Névjegyekből."
+  },
+  "password_show": {
+    "text": "Jelszó megjelenítése"
+  },
+  "password_hide": {
+    "text": "Jelszó elrejtése"
+  },
+  "lock_unlock_title": {
+    "text": "A Bounce zárolva van"
+  },
+  "lock_password": {
+    "text": "Jelszó"
+  },
+  "lock_wrong_password": {
+    "text": "Ez a jelszó nem megfelelő."
+  },
+  "lock_unlock": {
+    "text": "Feloldás"
+  },
+  "lock_forgot_password": {
+    "text": "Elfelejtetted a jelszót?"
+  },
+  "lock_recover_title": {
+    "text": "Bounce helyreállítása"
+  },
+  "lock_recover_forgotten": {
+    "text": "Add meg a helyreállítási kódodat a Bounce újbóli megnyitásához. Megadhatsz új jelszót, vagy üresen is hagyhatod, ha nem szeretnél jelszót."
+  },
+  "lock_recover_keystore": {
+    "text": "Ez az eszköz már nem tárolja a Bounce adataihoz tartozó kulcsot. Ez akkor fordul elő, ha az alkalmazás adatait áthelyezték vagy visszaállították egy másik eszközre. Add meg a helyreállítási kódodat a Bounce újbóli megnyitásához."
+  },
+  "lock_recovery_code": {
+    "text": "Helyreállítási kód"
+  },
+  "lock_new_password": {
+    "text": "Új jelszó (opcionális)"
+  },
+  "lock_confirm_password": {
+    "text": "Új jelszó megerősítése"
+  },
+  "lock_passwords_differ": {
+    "text": "A két jelszó nem egyezik."
+  },
+  "lock_recover": {
+    "text": "Helyreállítás"
+  },
+  "lock_no_code": {
+    "text": "Nincs helyreállítási kódom"
+  },
+  "lock_code_mistyped": {
+    "text": "Elírás van ebben a kódban. Ellenőrizd a feljegyzett kód alapján."
+  },
+  "lock_code_wrong": {
+    "text": "Ez nem ehhez a telepítéshez tartozó helyreállítási kód. Csak a legutóbb létrehozott kód működik."
+  },
+  "lock_recover_failed": {
+    "text": "A Bounce helyreállítása nem sikerült: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "A Bounce helyreállítva"
+  },
+  "lock_recovered_password": {
+    "text": "A Bounce ezen az eszközön tárolt adatai ismét megnyithatók. Mostantól a Bounce minden indításkor kérni fogja az új jelszavadat."
+  },
+  "lock_recovered_no_password": {
+    "text": "A Bounce ezen az eszközön tárolt adatai ismét megnyithatók. Nincs jelszó beállítva."
+  },
+  "lock_recovered_settings": {
+    "text": "A telepítés jelenlegi védelme és az, hogy a helyreállítási kódod még működik-e, a Beállítások Biztonság menüpontjában látható."
+  },
+  "lock_open": {
+    "text": "Bounce megnyitása"
+  },
+  "lock_dead_end_title": {
+    "text": "A Bounce nem tudja megnyitni az adatait"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Helyreállítási kód nélkül a Bounce ezen az eszközön tárolt adatai nem nyithatók meg."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Ehhez a telepítéshez soha nem készült helyreállítási kód. Enélkül a Bounce ezen az eszközön tárolt adatai nem nyithatók meg."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "A Bounce adataihoz tartozó kulcsot tároló fájl hiányzik erről az eszközről, és nélküle az adatok nem nyithatók meg."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "A Bounce adataihoz tartozó kulcsot tároló fájl megsérült, és nélküle az adatok nem nyithatók meg."
+  },
+  "lock_reset_explanation": {
+    "text": "A visszaállítás törli az ezen az eszközön tárolt üzeneteket, fájlokat, névjegyeket és identitást, és új telepítésként indítja újra az alkalmazást. A többi eszközöd változatlan marad."
+  },
+  "lock_reset": {
+    "text": "Bounce visszaállítása ezen az eszközön"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Visszaállítod a Bounce-ot ezen az eszközön?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "A Bounce ezen az eszközön tárolt minden adata törlődik, és nem állítható vissza."
+  },
+  "lock_reset_confirm": {
+    "text": "Visszaállítás"
+  },
+  "lock_reset_failed": {
+    "text": "A Bounce visszaállítása nem sikerült: {error}"
+  },
+  "lock_failed_title": {
+    "text": "A Bounce nem nyitható meg"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "A Bounce nem éri el az eszköz kulcstárát"
+  },
+  "lock_keystore_unavailable": {
+    "text": "A Bounce adataihoz tartozó kulcs az eszköz kulcstárában van tárolva, amely nem válaszolt. Próbáld újra, és ha a hiba továbbra is fennáll, indítsd újra az eszközt."
+  },
+  "lock_try_again": {
+    "text": "Újrapróbálás"
+  },
+  "qr_code_description": {
+    "text": "QR-kód"
+  },
+  "qr_point_at_code": {
+    "text": "Irányítsd a kamerát a másik eszközön látható kódra."
+  },
+  "qr_camera_unavailable": {
+    "text": "Ezen az eszközön nincs használható kamera. Illeszd be inkább a kódot szövegként."
+  },
+  "qr_permission_title": {
+    "text": "Kamerahozzáférés szükséges"
+  },
+  "qr_permission_body": {
+    "text": "A Bounce csak a párosítási kód beolvasásához használja a kamerát. Semmi sem kerül rögzítésre, és semmi sem hagyja el az eszközt."
+  },
+  "qr_permission_grant": {
+    "text": "Kamera engedélyezése"
+  },
+  "qr_permission_denied": {
+    "text": "A kamerahozzáférés megtagadva. A kódot továbbra is beillesztheted szövegként."
+  },
+  "qr_permission_settings": {
+    "text": "Beállítások megnyitása"
+  },
+  "qr_paste_instead": {
+    "text": "Kód beillesztése helyette"
+  },
+  "qr_paste_label": {
+    "text": "Párosítási kód"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Beillesztés"
+  },
+  "qr_paste_submit": {
+    "text": "Folytatás"
+  },
+  "qr_invalid_code": {
+    "text": "Ez nem tűnik érvényes Bounce-kódnak."
+  },
+  "onboarding_starting": {
+    "text": "Hálózat indítása…"
+  },
+  "onboarding_create_profile": {
+    "text": "Új profil létrehozása"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Kezdj tiszta lappal ezen az eszközön"
+  },
+  "onboarding_link_device": {
+    "text": "Hozzáadás meglévő profilhoz"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Csatlakozás egy már beállított eszközhöz"
+  },
+  "onboarding_your_name": {
+    "text": "Neved"
+  },
+  "onboarding_device_name": {
+    "text": "Eszköz neve"
+  },
+  "onboarding_device_name_help": {
+    "text": "Ezt csak te látod"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Adj nevet ennek az eszköznek"
+  },
+  "onboarding_name_required": {
+    "text": "Kérjük, adj meg egy nevet a profilodhoz."
+  },
+  "onboarding_device_name_required": {
+    "text": "Kérjük, adj meg egy nevet ehhez az eszközhöz."
+  },
+  "onboarding_add_photo": {
+    "text": "Fénykép hozzáadása"
+  },
+  "onboarding_change_photo": {
+    "text": "Fénykép cseréje"
+  },
+  "onboarding_create": {
+    "text": "Profil létrehozása"
+  },
+  "onboarding_profile_failed": {
+    "text": "A profil létrehozása nem sikerült. Próbáld újra."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "A másik eszközödön"
+  },
+  "onboarding_link_instructions": {
+    "text": "Nyisd meg a Bounce-ot, lépj a Saját eszközeim menübe, és válaszd az Eszköz hozzáadása lehetőséget. Olvasd be vagy illeszd be a megjelenő kódot ezen az eszközön."
+  },
+  "onboarding_scan_code": {
+    "text": "Kód beolvasása"
+  },
+  "onboarding_sync_button": {
+    "text": "Szinkronizálás"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Várakozás a hálózatra…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Párosítási kérelem küldése. Ez eltarthat egy percig…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Várakozás válaszra…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Üzenetek importálása…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Adatbázis előkészítése…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "A másik eszköz elutasította a kérelmet. A kódok gyorsan lejárnak, ezért jeleníts meg egy újat, és olvasd be azonnal."
+  },
+  "onboarding_sync_refused": {
+    "text": "A másik eszköz válaszolt, de ez az eszköz nem tudta felhasználni a kapott adatokat. Győződj meg róla, hogy mindkét eszközön ugyanaz a Bounce-verzió fut. Ha igen, a másik eszközön lévő profil egy régebbi verzióval készült, és újra be kell állítani."
+  },
+  "onboarding_sync_failed": {
+    "text": "A párosítási kérelmet nem sikerült elküldeni. Ellenőrizd, hogy mindkét eszköz online van-e, majd próbáld újra."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Tartsd mindkét eszközt ébren nyitott Bounce-szal, amíg ez befejeződik"
+  },
+  "onboarding_try_again": {
+    "text": "Újrapróbálás"
+  },
+  "contacts_title": {
+    "text": "Névjegyek"
+  },
+  "contacts_search_hint": {
+    "text": "Névjegyek keresése"
+  },
+  "contacts_search_clear": {
+    "text": "Keresés törlése"
+  },
+  "contacts_details": {
+    "text": "{name} adatai"
+  },
+  "contacts_note_to_self": {
+    "text": "Jegyzet magamnak"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Szinkronizálva a saját eszközeid között"
+  },
+  "contacts_show_blocked": {
+    "text": "Letiltottak megjelenítése"
+  },
+  "contacts_blocked_section": {
+    "text": "Letiltva"
+  },
+  "contacts_blocked_badge": {
+    "text": "Letiltva"
+  },
+  "contacts_empty_title": {
+    "text": "Még nincsenek névjegyek"
+  },
+  "contacts_empty_body": {
+    "text": "Adj hozzá névjegyet a másik személy eszközén lévő kód beolvasásával, vagy hagyd, hogy ő olvassa be a tiédet."
+  },
+  "contacts_no_results": {
+    "text": "Nincs a keresésnek megfelelő névjegy"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Saját kódom"
+  },
+  "add_contact_tab_scan": {
+    "text": "Beolvasás"
+  },
+  "add_contact_share_instructions": {
+    "text": "Olvastasd be ezt a másik személlyel a Bounce-ban, vagy küldd el neki az alábbi szöveget."
+  },
+  "add_contact_code_label": {
+    "text": "Párosítási kódod"
+  },
+  "add_contact_both_online": {
+    "text": "Mindkettőtöknek online kell lennetek és nyitva kell lennie a Bounce-nak ugyanabban a pillanatban. A kód gyorsan lejár, ezért hozz létre egy újat, ha nem sikerül."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Olvasd be az ismerősöd eszközén látható kódot, vagy illeszd be alább."
+  },
+  "add_contact_sending": {
+    "text": "Kérelem küldése…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Várakozás válaszra…"
+  },
+  "add_contact_added_title": {
+    "text": "Új névjegy hozzáadva"
+  },
+  "add_contact_added": {
+    "text": "{name} hozzáadva."
+  },
+  "add_contact_rejected": {
+    "text": "A kérelmet elutasították. A kódok gyorsan lejárnak, ezért próbáld újra egy újjal."
+  },
+  "add_contact_failed": {
+    "text": "A névjegy hozzáadása nem sikerült: {error}"
+  },
+  "new_group_photo": {
+    "text": "Csoportkép"
+  },
+  "new_group_name": {
+    "text": "Csoport neve"
+  },
+  "new_group_name_required": {
+    "text": "Kérjük, adj meg egy nevet a csoportnak."
+  },
+  "new_group_members": {
+    "text": "Tagok"
+  },
+  "new_group_selected": {
+    "text": "{count} kiválasztva"
+  },
+  "new_group_no_contacts": {
+    "text": "Először adj hozzá egy névjegyet. Csak olyanokat hívhatsz meg, akiket már ismersz."
+  },
+  "new_group_add_members": {
+    "text": "Tagok hozzáadása"
+  },
+  "new_group_members_to_add": {
+    "text": "Hozzáadandó tagok"
+  },
+  "new_group_all_contacts": {
+    "text": "Összes névjegy"
+  },
+  "new_group_advanced": {
+    "text": "Speciális"
+  },
+  "new_group_create": {
+    "text": "Létrehozás"
+  },
+  "new_group_failed": {
+    "text": "A csoportot nem sikerült létrehozni."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Csak adminok adhatnak hozzá vagy távolíthatnak el tagokat"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Csak adminok módosíthatják a nevet és a képet"
+  },
+  "new_group_restrict_posting": {
+    "text": "Csak adminok írhatnak üzenetet"
+  },
+  "group_invite_title": {
+    "text": "Csoportmeghívó"
+  },
+  "group_invite_by": {
+    "text": "{name} meghívott ebbe a csoportba."
+  },
+  "group_invite_generic": {
+    "text": "Meghívást kaptál ebbe a csoportba."
+  },
+  "group_invite_join": {
+    "text": "Csatlakozás"
+  },
+  "group_invite_reject": {
+    "text": "Elutasítás"
+  },
+  "group_invite_current_members": {
+    "text": "Jelenlegi tagok"
+  },
+  "group_invite_pending_invites": {
+    "text": "Függőben lévő meghívások"
+  },
+  "group_invite_reject_title": {
+    "text": "Elutasítod ezt a meghívást?"
+  },
+  "group_invite_reject_body": {
+    "text": "Nem fogsz csatlakozni ehhez a csoporthoz. Véglegesen le is tilthatod, hogy senki ne hívhasson meg újra."
+  },
+  "group_invite_block_permanently": {
+    "text": "Csoport végleges letiltása"
+  },
+  "group_removed_title": {
+    "text": "Eltávolítva a csoportból"
+  },
+  "group_removed_body": {
+    "text": "{actor} eltávolított a(z) {group} csoportból."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} visszavonta a meghívásodat a(z) {group} csoportba."
+  },
+  "group_deleted_title": {
+    "text": "Csoport törölve"
+  },
+  "group_deleted_body": {
+    "text": "{actor} törölte a(z) „{group}” csoportot."
+  },
+  "conv_back": {
+    "text": "Vissza"
+  },
+  "conv_more_options": {
+    "text": "További lehetőségek"
+  },
+  "conv_online": {
+    "text": "Csatlakozva"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} tag",
+    "other": "{count} tag"
+  },
+  "conv_mute": {
+    "text": "Értesítések némítása"
+  },
+  "conv_unmute": {
+    "text": "Értesítések némításának feloldása"
+  },
+  "conv_view_info": {
+    "text": "Adatok megtekintése"
+  },
+  "conv_disappearing_messages": {
+    "text": "Eltűnő üzenetek"
+  },
+  "conv_clear_history": {
+    "text": "Előzmények törlése"
+  },
+  "conv_clear": {
+    "text": "Törlés"
+  },
+  "conv_today": {
+    "text": "Ma"
+  },
+  "conv_yesterday": {
+    "text": "Tegnap"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Ugrás a legújabb üzenetre"
+  },
+  "conv_empty_title": {
+    "text": "Még nincsenek üzenetek"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} éppen gépel…"
+  },
+  "conv_typing_two": {
+    "text": "{first} és {second} éppen gépel…"
+  },
+  "conv_typing_many": {
+    "text": "Többen is gépelnek…"
+  },
+  "conv_status_on_device": {
+    "text": "Még nincs elküldve"
+  },
+  "conv_status_synced": {
+    "text": "Elküldve a többi eszközödre"
+  },
+  "conv_status_delivered": {
+    "text": "Kézbesítve"
+  },
+  "conv_status_read": {
+    "text": "Elolvasva"
+  },
+  "conv_status_undeliverable": {
+    "text": "Nem kézbesíthető"
+  },
+  "conv_disappearing": {
+    "text": "Eltűnő üzenet"
+  },
+  "conv_copy_text": {
+    "text": "Szöveg másolása"
+  },
+  "conv_save_attachment": {
+    "text": "Melléklet mentése"
+  },
+  "conv_save_attachments": {
+    "text": "Mellékletek mentése"
+  },
+  "conv_save_succeeded": {
+    "text": "Mentve"
+  },
+  "conv_save_failed": {
+    "text": "A fájl mentése nem sikerült"
+  },
+  "conv_play_video": {
+    "text": "Videó lejátszása"
+  },
+  "conv_receiving": {
+    "text": "Fogadás…"
+  },
+  "conv_download": {
+    "text": "Letöltés"
+  },
+  "conv_cancel_download": {
+    "text": "Letöltés megszakítása"
+  },
+  "conv_download_place_unusable": {
+    "text": "A Bounce nem tud erre a helyre letölteni. Válassz egy mappát ezen az eszközön."
+  },
+  "conv_photo": {
+    "text": "Fénykép"
+  },
+  "conv_photo_count": {
+    "text": "Fénykép: {index}/{total}"
+  },
+  "conv_message_hint": {
+    "text": "Üzenet"
+  },
+  "conv_send": {
+    "text": "Küldés"
+  },
+  "conv_attach": {
+    "text": "Melléklet hozzáadása"
+  },
+  "conv_attach_photos": {
+    "text": "Fényképek"
+  },
+  "conv_attach_file": {
+    "text": "Fájl"
+  },
+  "conv_remove_attachment": {
+    "text": "{name} eltávolítása"
+  },
+  "conv_share_too_large_one": {
+    "text": "A(z) „{name}” fájl meghaladja a(z) {limitMb} MB-os korlátot, ezért túl nagy a Bounce-ba való megosztáshoz. Inkább csatold itt a + gombbal."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} fájl meghaladja a(z) {limitMb} MB-os korlátot, ezért túl nagy a Bounce-ba való megosztáshoz. Inkább csatold őket itt a + gombbal."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "A(z) „{name}” fájl nem nyitható meg, ezért nem lett csatolva."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} fájl nem nyitható meg, ezért nem lett csatolva."
+  },
+  "conv_image_too_large": {
+    "text": "Ez a kép túl nagy."
+  },
+  "conv_invalid_image": {
+    "text": "Ez a fájl nem érvényes kép."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Ebben a csoportban csak adminok írhatnak üzenetet"
+  },
+  "conv_composer_blocked": {
+    "text": "Letiltottad ezt a névjegyet. Az üzenetküldéshez oldd fel a tiltását."
+  },
+  "conv_composer_removed": {
+    "text": "Már nem vagy tagja ennek a csoportnak"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Csatlakozz ehhez a csoporthoz az üzenetküldéshez"
+  },
+  "conv_sys_you": {
+    "text": "Te"
+  },
+  "conv_sys_you_object": {
+    "text": "te"
+  },
+  "conv_sys_someone": {
+    "text": "Valaki"
+  },
+  "conv_sys_retention_off": {
+    "text": "Eltűnő üzenetek kikapcsolva ({actor})"
+  },
+  "conv_sys_retention_set": {
+    "text": "Eltűnő üzenetek beállítva: {duration} ({actor})"
+  },
+  "conv_sys_history_cleared": {
+    "text": "Előzmények törölve ({actor})"
+  },
+  "conv_sys_group_created": {
+    "text": "Csoport létrehozva ({actor})"
+  },
+  "conv_sys_group_renamed": {
+    "text": "Csoport új neve: {name} ({actor})"
+  },
+  "conv_sys_user_invited": {
+    "text": "Meghívva a csoportba: {target} ({actor})"
+  },
+  "conv_sys_user_removed": {
+    "text": "Eltávolítva a csoportból: {target} ({actor})"
+  },
+  "conv_sys_user_left": {
+    "text": "Kilépés a csoportból ({actor})"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "Meghívás visszavonva: {target} ({actor})"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "Csatlakozás a csoporthoz ({actor})"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "Meghívás elutasítva ({actor})"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "Admin jog megadva: {target} ({actor})"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "Admin jog megvonva: {target} ({actor})"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "Tagok hozzáadása és eltávolítása csak adminoknak engedélyezve ({actor})"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "Tagok hozzáadása és eltávolítása mindenkinek engedélyezve ({actor})"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "Csoport nevének és képének módosítása csak adminoknak engedélyezve ({actor})"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "Csoport nevének és képének módosítása mindenkinek engedélyezve ({actor})"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "Üzenetküldés csak adminoknak engedélyezve ({actor})"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "Üzenetküldés mindenkinek engedélyezve ({actor})"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "Csoport letiltva ({actor})"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "Csoportkép megváltoztatva ({actor})"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} új neve: {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Az új neved: {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} megváltoztatta a profilképét"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Megváltoztattad a profilképedet"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} mostantól {alias} néven jelenik meg"
+  },
+  "conv_sys_unknown": {
+    "text": "A beszélgetés frissült"
+  },
+  "readmore_read_more": {
+    "text": "Tovább olvasom"
+  },
+  "readmore_read_more_description": {
+    "text": "Tovább olvasom. Megjeleníti a teljes üzenetet."
+  },
+  "readmore_show_full_message": {
+    "text": "Teljes üzenet megjelenítése"
+  },
+  "readmore_dialog_title": {
+    "text": "Teljes üzenet"
+  },
+  "readmore_unknown_sender": {
+    "text": "Ismeretlen"
+  },
+  "video_pane_title": {
+    "text": "Videólejátszó, {name}"
+  },
+  "video_save": {
+    "text": "Videó mentése"
+  },
+  "video_close": {
+    "text": "Videó bezárása"
+  },
+  "video_toggle_controls": {
+    "text": "lejátszási vezérlők megjelenítése vagy elrejtése"
+  },
+  "video_untitled": {
+    "text": "Videó"
+  },
+  "video_playback_failed": {
+    "text": "Ez a videó nem játszható le"
+  },
+  "video_playback_failed_detail": {
+    "text": "Ezen az eszközön nincs dekóder a videó formátumához. A letöltés sikerült, így máshol ettől még lejátszható lehet."
+  },
+  "user_card_message": {
+    "text": "Üzenet"
+  },
+  "user_card_details": {
+    "text": "Adatok megtekintése"
+  },
+  "retention_off": {
+    "text": "Kikapcsolva"
+  },
+  "retention_1_hour": {
+    "text": "1 óra"
+  },
+  "retention_1_day": {
+    "text": "1 nap"
+  },
+  "retention_1_week": {
+    "text": "1 hét"
+  },
+  "retention_4_weeks": {
+    "text": "4 hét"
+  },
+  "retention_seconds": {
+    "one": "{count} másodperc",
+    "other": "{count} másodperc"
+  },
+  "retention_minutes": {
+    "one": "{count} perc",
+    "other": "{count} perc"
+  },
+  "retention_hours": {
+    "one": "{count} óra",
+    "other": "{count} óra"
+  },
+  "retention_days": {
+    "one": "{count} nap",
+    "other": "{count} nap"
+  },
+  "retention_weeks": {
+    "one": "{count} hét",
+    "other": "{count} hét"
+  },
+  "retention_duration_off": {
+    "text": "kikapcsolva"
+  },
+  "override_default": {
+    "text": "Alapértelmezett ({value})"
+  },
+  "override_on": {
+    "text": "Be"
+  },
+  "override_off": {
+    "text": "Ki"
+  },
+  "contact_profile_title": {
+    "text": "Névjegy"
+  },
+  "contact_not_found": {
+    "text": "Ez a névjegy nincs ezen az eszközön."
+  },
+  "contact_header_self_named": {
+    "text": "Ezt a nevet választotta magának, és bármikor megváltoztathatja."
+  },
+  "contact_header_alias_for": {
+    "text": "Általad adott becenév ({name})."
+  },
+  "contact_unnamed": {
+    "text": "ez a névjegy"
+  },
+  "contact_online": {
+    "text": "Csatlakozva"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Letiltottad ezt a névjegyet."
+  },
+  "contact_message": {
+    "text": "Üzenet"
+  },
+  "contact_alias_label": {
+    "text": "Becenév"
+  },
+  "contact_alias_help": {
+    "text": "Csak a saját eszközeiden látszik. Ő nem értesül róla, és ha törlöd, újra a saját neve jelenik meg."
+  },
+  "contact_alias_save": {
+    "text": "Becenév mentése"
+  },
+  "contact_notes": {
+    "text": "Jegyzetek"
+  },
+  "contact_notes_label": {
+    "text": "Privát jegyzetek"
+  },
+  "contact_notes_help": {
+    "text": "Csak a saját eszközeiden tárolódik. Ez a névjegy soha nem láthatja."
+  },
+  "contact_retention_label": {
+    "text": "Üzenetek eltűnése ennyi idő után"
+  },
+  "contact_retention_help": {
+    "text": "Az időzítő a beszélgetés mindkét oldalára érvényes, és a másik fél értesítést kap a módosításról."
+  },
+  "contact_notifications": {
+    "text": "Értesítések"
+  },
+  "contact_read_receipts_help": {
+    "text": "Csak erre a beszélgetésre vonatkozik."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Csak erre a beszélgetésre vonatkozik."
+  },
+  "contact_groups_in_common": {
+    "text": "Közös csoportok"
+  },
+  "contact_groups_none": {
+    "text": "Nincs közös csoportod ezzel a névjeggyel."
+  },
+  "contact_advanced": {
+    "text": "Speciális"
+  },
+  "contact_user_id": {
+    "text": "Felhasználói azonosító"
+  },
+  "contact_introduced_on": {
+    "text": "Hozzáadva: {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Veszélyzóna"
+  },
+  "contact_hide_help": {
+    "text": "Eltávolítja a csevegést a listádról. Semmi sem törlődik."
+  },
+  "contact_show_chat": {
+    "text": "Csevegés megjelenítése a listában"
+  },
+  "contact_show_help": {
+    "text": "Ez a csevegés el van rejtve. Az újbóli megjelenítése nem küld semmit."
+  },
+  "contact_clear_history_help": {
+    "text": "Törli a beszélgetés minden üzenetét a másik fél eszközein és a sajátjaidon is."
+  },
+  "contact_block_help": {
+    "text": "Megakadályozza, hogy az üzenetei eljussanak hozzád, és kiléptet a közös csoportokból."
+  },
+  "contact_unblock_help": {
+    "text": "Újra engedélyezi számára, hogy üzenetet küldjön neked."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Feloldod a névjegy tiltását?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Újra tud majd üzenetet küldeni neked. A letiltáskor elhagyott csoportok nem állnak vissza."
+  },
+  "group_info_title": {
+    "text": "Csoport adatai"
+  },
+  "group_info_missing": {
+    "text": "Ez a csoport már nem érhető el."
+  },
+  "group_info_change_photo": {
+    "text": "Csoportkép cseréje"
+  },
+  "group_info_name": {
+    "text": "Csoport neve"
+  },
+  "group_info_edit_name": {
+    "text": "Csoport nevének szerkesztése"
+  },
+  "group_info_created_by_on": {
+    "text": "Létrehozta: {creator}, {date}"
+  },
+  "group_info_created_by": {
+    "text": "Létrehozta: {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Létrehozva: {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Csak adminok módosíthatják a nevet és a képet."
+  },
+  "group_info_notifications": {
+    "text": "Értesítések"
+  },
+  "group_info_privacy": {
+    "text": "Adatvédelem"
+  },
+  "group_info_privacy_help": {
+    "text": "Ezek felülírják a Beállításokban választott értékeket, kizárólag ebben a csoportban."
+  },
+  "group_info_members": {
+    "text": "Tagok"
+  },
+  "group_info_admin": {
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "text": "{name} lehetőségei"
+  },
+  "group_info_promote": {
+    "text": "Előléptetés adminná"
+  },
+  "group_info_demote": {
+    "text": "Admin jog megvonása"
+  },
+  "group_info_remove_member": {
+    "text": "Eltávolítás a csoportból"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name} eltávolítása?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Többé nem kap üzeneteket ebből a csoportból. Később újra meghívhatod."
+  },
+  "group_info_management_restricted": {
+    "text": "Csak adminok adhatnak hozzá vagy távolíthatnak el tagokat."
+  },
+  "group_info_invites": {
+    "text": "Függőben lévő meghívások"
+  },
+  "group_info_invite_people": {
+    "text": "Tagok meghívása"
+  },
+  "group_info_invite_empty": {
+    "text": "Mindenki, akivel párosítottál, már tagja ennek a csoportnak."
+  },
+  "group_info_history_warning_title": {
+    "text": "A csoport előzményei meg lesznek osztva"
+  },
+  "group_info_history_warning_body": {
+    "text": "Amikor valaki csatlakozik egy csoporthoz, látni fogja az összes korábbi üzenetelőzményt."
+  },
+  "group_info_revoke_title": {
+    "text": "Visszavonod {name} meghívását?"
+  },
+  "group_info_revoke_body": {
+    "text": "Nem fog tudni csatlakozni, hacsak újra meg nem hívod."
+  },
+  "group_info_permissions": {
+    "text": "Jogosultságok"
+  },
+  "group_info_permissions_help": {
+    "text": "Ezeket csak adminok módosíthatják."
+  },
+  "group_info_advanced": {
+    "text": "Speciális"
+  },
+  "group_info_group_id": {
+    "text": "Csoportazonosító"
+  },
+  "group_info_danger_zone": {
+    "text": "Veszélyzóna"
+  },
+  "group_info_delete": {
+    "text": "Csoport törlése mindenkinél"
+  },
+  "group_info_delete_title": {
+    "text": "Törlöd ezt a csoportot?"
+  },
+  "group_info_delete_body": {
+    "text": "A csoport minden tagnál eltűnik, és az előzményei minden eszközről törlődnek. Ez nem vonható vissza."
+  },
+  "group_info_action_remove": {
+    "text": "Eltávolítás"
+  },
+  "group_info_action_revoke": {
+    "text": "Visszavonás"
+  },
+  "group_info_action_clear": {
+    "text": "Törlés"
+  },
+  "group_info_action_block": {
+    "text": "Letiltás"
+  },
+  "group_info_action_leave": {
+    "text": "Kilépés"
+  },
+  "group_info_action_delete": {
+    "text": "Törlés"
+  },
+  "devices_empty": {
+    "text": "Még nem adtál hozzá más eszközöket ehhez a profilhoz."
+  },
+  "devices_this_device": {
+    "text": "Ez az eszköz"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Titkosított eszköz"
+  },
+  "devices_never_seen": {
+    "text": "Soha nem csatlakozott"
+  },
+  "devices_last_seen": {
+    "text": "Utoljára látva: {when}"
+  },
+  "devices_seen_now": {
+    "text": "éppen most"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} perce"
+  },
+  "devices_seen_hours": {
+    "one": "{count} órája",
+    "other": "{count} órája"
+  },
+  "devices_seen_days": {
+    "one": "{count} napja",
+    "other": "{count} napja"
+  },
+  "devices_details_title": {
+    "text": "Eszköz"
+  },
+  "devices_device_name": {
+    "text": "Eszköz neve"
+  },
+  "devices_address_label": {
+    "text": "Cím"
+  },
+  "devices_last_seen_label": {
+    "text": "Utoljára látva"
+  },
+  "devices_created_label": {
+    "text": "Létrehozva"
+  },
+  "devices_revoke": {
+    "text": "Visszavonás"
+  },
+  "devices_revoke_title": {
+    "text": "{name} visszavonása?"
+  },
+  "devices_revoke_body": {
+    "text": "Ez nem vonható vissza. Az eszköz azonnal elveszíti a hozzáférést, a profilkulcsaid megújulnak, így minden megmaradt eszköznek újra fel kell építenie a kapcsolatait. Ami csak azon az eszközön volt tárolva, elvész."
+  },
+  "devices_link_title": {
+    "text": "Eszköz hozzáadása"
+  },
+  "devices_link_tab_standard": {
+    "text": "Általános"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Titkosított"
+  },
+  "devices_link_instructions": {
+    "text": "Az új eszközön válaszd a Hozzáadás meglévő profilhoz lehetőséget, majd olvasd be vagy illeszd be ezt a kódot."
+  },
+  "devices_link_code_label": {
+    "text": "Párosítási kód"
+  },
+  "devices_added_title": {
+    "text": "Eszköz párosítva"
+  },
+  "devices_added": {
+    "text": "Egy új eszköz párosításra került a profilodhoz."
+  },
+  "devices_encrypted_explainer": {
+    "text": "A titkosított eszköz a profilod felület nélküli másolata. Online marad, hogy továbbítsa az adataidat, de nem tudja elolvasni az üzeneteidet. Olvasd be vagy illeszd be az általa megjelenített kódot."
+  },
+  "devices_encrypted_sending": {
+    "text": "Kezelési kérelem küldése…"
+  },
+  "devices_encrypted_failed": {
+    "text": "A kérelmet nem fogadták el. Ellenőrizd, hogy az eszköz online van-e, és a kód friss-e."
+  },
+  "devices_unmanageable_title": {
+    "text": "A titkosított eszköz nem kezelhető"
+  },
+  "devices_unmanageable_body": {
+    "text": "A Bounce nem tudta kezelni ezt az eszközt ({device}), mert ez a profil nem rendelkezik a jelenlegi kezelési kulcsával. Eltávolítod ezt a titkosított eszközt?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Eszköz eltávolítása"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Eszköz megtartása"
+  },
+  "settings_your_name": {
+    "text": "Neved"
+  },
+  "settings_edit_name": {
+    "text": "Név szerkesztése"
+  },
+  "settings_change_photo": {
+    "text": "Fénykép cseréje"
+  },
+  "settings_disappearing": {
+    "text": "Eltűnő üzenetek"
+  },
+  "settings_disappearing_help": {
+    "text": "Az új beszélgetések ezzel az időzítővel indulnak. Később beszélgetésenként módosíthatod."
+  },
+  "settings_default_dm_retention": {
+    "text": "Új közvetlen üzenetek"
+  },
+  "settings_default_group_retention": {
+    "text": "Új csoportok"
+  },
+  "settings_privacy": {
+    "text": "Adatvédelem"
+  },
+  "settings_read_receipts": {
+    "text": "Olvasási visszaigazolások küldése"
+  },
+  "settings_read_receipts_help": {
+    "text": "Mások láthatják, mikor olvastad el az üzenetüket."
+  },
+  "settings_typing_indicators": {
+    "text": "Gépelésjelző küldése"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Mások láthatják, amikor éppen gépelsz."
+  },
+  "settings_auto_join": {
+    "text": "Csoportmeghívók automatikus elfogadása"
+  },
+  "settings_auto_join_known": {
+    "text": "Ha mindenkit ismerek a csoportban"
+  },
+  "settings_auto_join_never": {
+    "text": "Soha"
+  },
+  "settings_auto_join_always": {
+    "text": "Mindig"
+  },
+  "settings_new_group_defaults": {
+    "text": "Új csoportok alapértelmezései"
+  },
+  "security_title": {
+    "text": "Biztonság"
+  },
+  "security_status_keystore_password": {
+    "text": "Ez az eszköz és a jelszavad védi"
+  },
+  "security_status_keystore": {
+    "text": "Ez az eszköz védi"
+  },
+  "security_status_password": {
+    "text": "A jelszavad védi"
+  },
+  "security_status_none": {
+    "text": "Nincs védve ezen az eszközön"
+  },
+  "security_help_mobile": {
+    "text": "A Bounce-ot az eszközöd titkosította. Emellett jelszó is hozzáadható, de ez megakadályozza, hogy a Bounce a háttérben lekérdezéseket végezzen."
+  },
+  "security_help_desktop": {
+    "text": "Minden, amit a Bounce ezen az eszközön tárol, titkosított. Jelszó beállítása esetén minden indításkor meg kell adnod azt, így az adataid akkor is védve maradnak, amikor a Bounce be van zárva."
+  },
+  "security_set_password": {
+    "text": "Jelszó beállítása"
+  },
+  "security_change_password": {
+    "text": "Jelszó módosítása"
+  },
+  "security_remove_password": {
+    "text": "Jelszó eltávolítása"
+  },
+  "security_recovery_none": {
+    "text": "Helyreállítási kód: nincs"
+  },
+  "security_recovery_created": {
+    "text": "Helyreállítási kód: létrehozva ({date})"
+  },
+  "security_recovery_unavailable": {
+    "text": "Helyreállítási kód jelszó beállítása után hozható létre."
+  },
+  "security_create_code": {
+    "text": "Helyreállítási kód létrehozása"
+  },
+  "security_create_new_code": {
+    "text": "Új helyreállítási kód létrehozása"
+  },
+  "security_password": {
+    "text": "Jelszó"
+  },
+  "security_current_password": {
+    "text": "Jelenlegi jelszó"
+  },
+  "security_new_password": {
+    "text": "Új jelszó"
+  },
+  "security_confirm_password": {
+    "text": "Új jelszó megerősítése"
+  },
+  "security_password_consequences_mobile": {
+    "text": "A Bounce minden indításkor kérni fogja ezt a jelszót. Az eszköz újraindítása után, illetve ha a rendszer a háttérben újraindítja a Bounce-ot, addig nem érkeznek üzenetek, amíg meg nem nyitod és be nem írod.\n\nA jelszó engedélyezése letiltja a háttérszinkronizálást.\n\nHa elfelejted a jelszót és nincs helyreállítási kódod, a Bounce ezen az eszközön tárolt adatai nem nyithatók meg."
+  },
+  "security_password_consequences_desktop": {
+    "text": "A Bounce minden indításkor kérni fogja ezt a jelszót.\n\nHa elfelejted a jelszót és nincs helyreállítási kódod, a Bounce ezen az eszközön tárolt adatai nem nyithatók meg."
+  },
+  "security_enter_new_password": {
+    "text": "Adj meg egy új jelszót."
+  },
+  "security_passwords_differ": {
+    "text": "A két jelszó nem egyezik."
+  },
+  "security_password_set_title": {
+    "text": "Jelszó beállítva"
+  },
+  "security_password_changed_title": {
+    "text": "Jelszó módosítva"
+  },
+  "security_password_set": {
+    "text": "A Bounce a következő indítástól kezdve kérni fogja a jelszavadat."
+  },
+  "security_password_set_restart": {
+    "text": "A Bounce a következő indítástól kezdve kérni fogja a jelszavadat. Az újraindítás fejezi be az eszközön már meglévő adatok védelmét, ezért indítsd újra a Bounce-ot, amint tudod."
+  },
+  "security_password_changed": {
+    "text": "A Bounce a következő indítástól kezdve az új jelszavadat fogja kérni."
+  },
+  "security_not_now": {
+    "text": "Most nem"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "A Bounce jelszó kérése nélkül nyílik meg, adatait kizárólag ez az eszköz védi."
+  },
+  "security_remove_unprotected": {
+    "text": "Semmi sem fogja védeni a Bounce ezen az eszközön tárolt adatait, és a helyreállítási kódod sem fog többé működni."
+  },
+  "security_code_dialog_title": {
+    "text": "Helyreállítási kód"
+  },
+  "security_code_explanation": {
+    "text": "A helyreállítási kód megnyitja a Bounce-ot, ha elfelejted a jelszavadat, vagy ha az eszköz elveszíti a Bounce adataihoz tartozó kulcsot. Csak egyszer jelenik meg, ezért írd fel és tartsd biztonságos helyen."
+  },
+  "security_code_replaces": {
+    "text": "A jelenlegi kódod többé nem fog működni."
+  },
+  "security_code_title": {
+    "text": "Helyreállítási kódod"
+  },
+  "security_code_instructions": {
+    "text": "Írd fel ezt a kódot, és tartsd biztonságos helyen. Nem jelenik meg újra, és bárki, aki megszerzi ezt a kódot és ezt az eszközt, meg tudja nyitni az üzeneteidet."
+  },
+  "security_code_done": {
+    "text": "Felírtam"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce helyreállítási kód"
+  },
+  "security_error_wrong_password": {
+    "text": "Ez a jelszó nem megfelelő."
+  },
+  "security_error_password_required": {
+    "text": "Add meg a jelszavadat."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Az eszköz kulcstára nem érhető el. Próbáld újra."
+  },
+  "security_error_keystore_missing": {
+    "text": "Ez az eszköz már nem tárolja a Bounce adataihoz tartozó kulcsot."
+  },
+  "security_error_restart_first": {
+    "text": "A Bounce-ot újra kell indítani, mielőtt ismét jelszó állítható be."
+  },
+  "security_error_other": {
+    "text": "Ez nem sikerült: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Háttérszinkronizálás"
+  },
+  "settings_polling_enable": {
+    "text": "Háttérbeli lekérdezés"
+  },
+  "settings_polling_help": {
+    "text": "Folyamatos online kapcsolat helyett ütemezetten szinkronizál más eszközökkel. Kíméli az akkumulátort, de késlelteti az értesítéseket."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Nem érhető el, amíg jelszó van beállítva. A Bounce nem tudja ütemezetten feloldani az adataidat, ha jelszóval védettek."
+  },
+  "settings_polling_interval": {
+    "text": "Lekérdezési időköz"
+  },
+  "settings_polling_interval_15": {
+    "text": "15 percenként"
+  },
+  "settings_polling_interval_30": {
+    "text": "30 percenként"
+  },
+  "settings_polling_interval_60": {
+    "text": "60 percenként"
+  },
+  "settings_device_only_help": {
+    "text": "Csak erre az eszközre vonatkozik. A többi eszközöd megtartja a saját beállítását."
+  },
+  "settings_appearance": {
+    "text": "Megjelenés"
+  },
+  "settings_theme": {
+    "text": "Téma"
+  },
+  "settings_theme_system": {
+    "text": "Rendszer követése"
+  },
+  "settings_theme_light": {
+    "text": "Világos"
+  },
+  "settings_theme_dark": {
+    "text": "Sötét"
+  },
+  "settings_language": {
+    "text": "Nyelv"
+  },
+  "settings_desktop": {
+    "text": "Asztali"
+  },
+  "settings_system_tray": {
+    "text": "Rendszertálca használata (újraindítás szükséges)"
+  },
+  "tray_show": {
+    "text": "Megjelenítés"
+  },
+  "battery_opt_title": {
+    "text": "Háttérben futás engedélyezése"
+  },
+  "battery_opt_body": {
+    "text": "Ahhoz, hogy a háttérben is kapj üzeneteket, engedélyezd a Bounce számára az akkumulátorkorlátozás nélküli futást."
+  },
+  "settings_about": {
+    "text": "Névjegy"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Alkalmazás verzió: {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Alkalmazás verzió: {appVersion}"
+  },
+  "share_title": {
+    "text": "Megosztás ezzel…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} elem",
+    "other": "{count} elem"
+  },
+  "share_no_threads_title": {
+    "text": "Még nincsenek csevegések"
+  },
+  "share_no_threads_body": {
+    "text": "Először indíts egy beszélgetést a Bounce-ban, utána már megoszthatsz bele más alkalmazásokból."
+  }
+}

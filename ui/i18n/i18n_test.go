@@ -67,10 +67,19 @@ func TestGeneratedFilesUpToDate(t *testing.T) {
 		tag := strings.TrimSuffix(filepath.Base(f), ".json")
 		valuesDir := "values"
 		if tag != "en" {
-			if lang, region, ok := strings.Cut(tag, "-"); ok {
+			lang, region, hasRegion := strings.Cut(tag, "-")
+			switch lang {
+			case "he":
+				lang = "iw"
+			case "id":
+				lang = "in"
+			case "yi":
+				lang = "ji"
+			}
+			if hasRegion {
 				valuesDir = "values-" + lang + "-r" + strings.ToUpper(region)
 			} else {
-				valuesDir = "values-" + tag
+				valuesDir = "values-" + lang
 			}
 		}
 		p := filepath.Join("..", "android", "app", "src", "main", "res", valuesDir, "strings.xml")

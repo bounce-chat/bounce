@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇫🇮"
+  },
+  "locale_name": {
+    "text": "Suomi"
+  },
+  "action_back": {
+    "text": "Takaisin"
+  },
+  "action_cancel": {
+    "text": "Peruuta"
+  },
+  "action_confirm": {
+    "text": "Vahvista"
+  },
+  "action_save": {
+    "text": "Tallenna"
+  },
+  "action_copy": {
+    "text": "Kopioi"
+  },
+  "action_close": {
+    "text": "Sulje"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Valmis"
+  },
+  "action_next": {
+    "text": "Seuraava"
+  },
+  "action_quit": {
+    "text": "Lopeta"
+  },
+  "action_dismiss": {
+    "text": "Ohita"
+  },
+  "action_dont_show_again": {
+    "text": "Älä näytä uudelleen"
+  },
+  "action_continue": {
+    "text": "Jatka"
+  },
+  "action_later": {
+    "text": "Myöhemmin"
+  },
+  "action_never": {
+    "text": "Ei koskaan"
+  },
+  "action_allow": {
+    "text": "Salli"
+  },
+  "copied_to_clipboard": {
+    "text": "Kopioitu"
+  },
+  "startup_opening": {
+    "text": "Avataan…"
+  },
+  "startup_loading": {
+    "text": "Ladataan…"
+  },
+  "time_now": {
+    "text": "nyt"
+  },
+  "time_minutes_short": {
+    "text": "{count} min"
+  },
+  "time_hours_short": {
+    "text": "{count} t"
+  },
+  "service_channel_name": {
+    "text": "Käynnissä"
+  },
+  "service_channel_description": {
+    "text": "Näyttää, että Bounce on yhdistetty ja voi vastaanottaa viestejä."
+  },
+  "service_notification_title": {
+    "text": "Bounce on käynnissä"
+  },
+  "service_notification_connecting": {
+    "text": "Yhdistetään verkkoon…"
+  },
+  "service_notification_online": {
+    "text": "Yhdistetty"
+  },
+  "service_notification_offline": {
+    "text": "Ei yhteyttä — odotetaan verkkoyhteyttä"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce on lukittu"
+  },
+  "service_notification_locked": {
+    "text": "Avaa Bounce ja poista lukitus. Viestejä ei saavu ennen sitä."
+  },
+  "service_stop": {
+    "text": "Pysäytä"
+  },
+  "messages_channel_name": {
+    "text": "Viestit"
+  },
+  "messages_channel_description": {
+    "text": "Uudet yksityisviestit ja ryhmäviestit."
+  },
+  "notification_reply": {
+    "text": "Vastaa"
+  },
+  "notification_reply_hint": {
+    "text": "Viesti"
+  },
+  "notification_mark_read": {
+    "text": "Merkitse luetuksi"
+  },
+  "notification_you": {
+    "text": "Sinä"
+  },
+  "notification_attachment_photo": {
+    "one": "Kuva",
+    "other": "{count} kuvaa"
+  },
+  "notification_attachment_file": {
+    "one": "Tiedosto",
+    "other": "{count} tiedostoa"
+  },
+  "notification_attachment_mixed": {
+    "text": "Liitteet"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Sinut on lisätty tähän ryhmään."
+  },
+  "notification_group_invited": {
+    "text": "Sinut on kutsuttu tähän ryhmään."
+  },
+  "menu_chat": {
+    "text": "Keskustelu"
+  },
+  "threads_title": {
+    "text": "Keskustelut"
+  },
+  "settings_title": {
+    "text": "Asetukset"
+  },
+  "devices_title": {
+    "text": "Omat laitteet"
+  },
+  "new_chat": {
+    "text": "Uusi keskustelu"
+  },
+  "new_group": {
+    "text": "Uusi ryhmä"
+  },
+  "add_contact": {
+    "text": "Lisää yhteystieto"
+  },
+  "link_device": {
+    "text": "Lisää laite"
+  },
+  "scan_qr_title": {
+    "text": "Skannaa koodi"
+  },
+  "threads_search": {
+    "text": "Hae"
+  },
+  "threads_search_close": {
+    "text": "Sulje haku"
+  },
+  "threads_search_hint": {
+    "text": "Hae keskusteluista"
+  },
+  "threads_more": {
+    "text": "Lisää vaihtoehtoja"
+  },
+  "threads_connecting": {
+    "text": "Yhdistetään verkkoon…"
+  },
+  "threads_offline": {
+    "text": "Verkkoyhteys katkesi, yhdistetään uudelleen…"
+  },
+  "threads_device_revoked": {
+    "text": "Tämän laitteen käyttöoikeus on kumottu. Se ei voi enää lähettää tai vastaanottaa viestejä."
+  },
+  "threads_syncing": {
+    "text": "Tuodaan viestejäsi…"
+  },
+  "threads_empty_title": {
+    "text": "Ei vielä keskusteluja"
+  },
+  "threads_empty_body": {
+    "text": "Lisää yhteystieto aloittaaksesi ensimmäisen keskustelusi. Bouncessa ei ole palvelimia, joten ihmiset lisätään skannaamalla koodi."
+  },
+  "threads_no_results": {
+    "text": "Hakuasi vastaavia keskusteluja ei löytynyt"
+  },
+  "threads_select_prompt": {
+    "text": "Aloita valitsemalla keskustelu"
+  },
+  "new_chat_no_contacts": {
+    "text": "Ei vielä yhteystietoja"
+  },
+  "recovery_banner_password": {
+    "text": "Palautuskoodilla pääset takaisin Bounceen, jos unohdat salasanasi."
+  },
+  "recovery_banner_keystore": {
+    "text": "Palautuskoodilla pääset takaisin Bounceen, jos tämän laitteen avainsäilö menettää avaimensa."
+  },
+  "thread_typing": {
+    "text": "kirjoittaa…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Mykistetty"
+  },
+  "thread_draft_prefix": {
+    "text": "Luonnos: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Mykistä ilmoitukset"
+  },
+  "thread_action_unmute": {
+    "text": "Poista mykistys"
+  },
+  "thread_action_clear_history": {
+    "text": "Tyhjennä historia"
+  },
+  "thread_action_hide": {
+    "text": "Piilota keskustelu"
+  },
+  "thread_action_leave": {
+    "text": "Poistu ryhmästä"
+  },
+  "thread_action_block_user": {
+    "text": "Estä yhteystieto"
+  },
+  "thread_action_unblock_user": {
+    "text": "Poista esto"
+  },
+  "thread_action_block_group": {
+    "text": "Estä ryhmä"
+  },
+  "mute_title": {
+    "text": "Mykistä ilmoitukset"
+  },
+  "mute_5_minutes": {
+    "text": "5 minuutiksi"
+  },
+  "mute_1_hour": {
+    "text": "1 tunniksi"
+  },
+  "mute_1_day": {
+    "text": "1 päiväksi"
+  },
+  "mute_1_week": {
+    "text": "1 viikoksi"
+  },
+  "mute_forever": {
+    "text": "Kunnes otan ne taas käyttöön"
+  },
+  "mute_until": {
+    "text": "Mykistetty {time} asti"
+  },
+  "mute_unmute_now": {
+    "text": "Poista mykistys nyt"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Saat ilmoitukset uusista viesteistä tavalliseen tapaan."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Mykistetty {time} asti. Poista mykistys napauttamalla."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Mykistetty, kunnes otat ne taas käyttöön. Poista mykistys napauttamalla."
+  },
+  "confirm_clear_history_title": {
+    "text": "Tyhjennetäänkö historia?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Tämä poistaa pysyvästi kaikki tämän keskustelun viestit kaikilta laitteiltasi."
+  },
+  "confirm_block_user_title": {
+    "text": "Estetäänkö yhteystieto?"
+  },
+  "confirm_block_user_body": {
+    "text": "Hän ei voi lähettää sinulle viestejä, ja sinut poistetaan kaikista yhteisistä ryhmistä."
+  },
+  "confirm_block_group_title": {
+    "text": "Estetäänkö tämä ryhmä?"
+  },
+  "confirm_block_group_body": {
+    "text": "Et voi enää koskaan liittyä tähän ryhmään, eikä kukaan voi kutsua sinua takaisin siihen."
+  },
+  "confirm_leave_title": {
+    "text": "Poistutaanko ryhmästä?"
+  },
+  "confirm_leave_body": {
+    "text": "Et saa enää viestejä tästä ryhmästä."
+  },
+  "confirm_hide_title": {
+    "text": "Piilotetaanko keskustelu?"
+  },
+  "confirm_hide_body": {
+    "text": "Keskustelu poistetaan listastasi. Mitään ei poisteta, ja se palaa näkyviin, jos hän lähettää sinulle taas viestin."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Omat muistiinpanot poistetaan listastasi. Mitään ei poisteta, ja voit avata sen uudelleen milloin tahansa Yhteystiedoista."
+  },
+  "password_show": {
+    "text": "Näytä salasana"
+  },
+  "password_hide": {
+    "text": "Piilota salasana"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce on lukittu"
+  },
+  "lock_password": {
+    "text": "Salasana"
+  },
+  "lock_wrong_password": {
+    "text": "Salasana ei ole oikein."
+  },
+  "lock_unlock": {
+    "text": "Avaa lukitus"
+  },
+  "lock_forgot_password": {
+    "text": "Unohditko salasanan?"
+  },
+  "lock_recover_title": {
+    "text": "Palauta Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Anna palautuskoodisi avataksesi Bouncen uudelleen. Voit valita uuden salasanan tai jättää kentän tyhjäksi, jos et halua salasanaa."
+  },
+  "lock_recover_keystore": {
+    "text": "Tällä laitteella ei enää ole avainta Bouncen tietoihin. Näin tapahtuu, kun sovelluksen tiedot siirretään tai palautetaan toiselle laitteelle. Anna palautuskoodisi avataksesi Bouncen uudelleen."
+  },
+  "lock_recovery_code": {
+    "text": "Palautuskoodi"
+  },
+  "lock_new_password": {
+    "text": "Uusi salasana (valinnainen)"
+  },
+  "lock_confirm_password": {
+    "text": "Vahvista uusi salasana"
+  },
+  "lock_passwords_differ": {
+    "text": "Salasanat eivät täsmää."
+  },
+  "lock_recover": {
+    "text": "Palauta"
+  },
+  "lock_no_code": {
+    "text": "Minulla ei ole palautuskoodia"
+  },
+  "lock_code_mistyped": {
+    "text": "Koodissa on kirjoitusvirhe. Tarkista se muistiin kirjoittamastasi koodista."
+  },
+  "lock_code_wrong": {
+    "text": "Tämä ei ole tämän asennuksen palautuskoodi. Vain viimeisin tätä asennusta varten luotu koodi toimii."
+  },
+  "lock_recover_failed": {
+    "text": "Bouncea ei voitu palauttaa: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce on palautettu"
+  },
+  "lock_recovered_password": {
+    "text": "Tällä laitteella olevat Bouncen tiedot voidaan taas avata. Tästä lähtien Bounce kysyy uutta salasanaasi käynnistyessään."
+  },
+  "lock_recovered_no_password": {
+    "text": "Tällä laitteella olevat Bouncen tiedot voidaan taas avata. Salasanaa ei ole asetettu."
+  },
+  "lock_recovered_settings": {
+    "text": "Tämän asennuksen nykyinen suojaus ja tieto siitä, toimiiko palautuskoodisi edelleen, näkyvät Asetusten kohdassa Tietoturva."
+  },
+  "lock_open": {
+    "text": "Avaa Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce ei voi avata tietojaan"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Ilman palautuskoodia tällä laitteella olevia Bouncen tietoja ei voida avata."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Tälle asennukselle ei ole koskaan luotu palautuskoodia. Ilman sitä tällä laitteella olevia Bouncen tietoja ei voida avata."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Tiedosto, joka sisältää avaimen Bouncen tietoihin, puuttuu tältä laitteelta, eikä tietoja voida avata ilman sitä."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Tiedosto, joka sisältää avaimen Bouncen tietoihin, on vioittunut, eikä tietoja voida avata ilman sitä."
+  },
+  "lock_reset_explanation": {
+    "text": "Nollaus poistaa tällä laitteella olevat Bouncen viestit, tiedostot, yhteystiedot ja identiteetin sekä aloittaa alusta uutena asennuksena. Muut laitteesi eivät muutu."
+  },
+  "lock_reset": {
+    "text": "Nollaa Bounce tällä laitteella"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Nollataanko Bounce tällä laitteella?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Kaikki Bouncen tälle laitteelle tallentamat tiedot poistetaan, eikä niitä voi palauttaa."
+  },
+  "lock_reset_confirm": {
+    "text": "Nollaa"
+  },
+  "lock_reset_failed": {
+    "text": "Bouncea ei voitu nollata: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bouncea ei voitu avata"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce ei saa yhteyttä tämän laitteen avainsäilöön"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Bouncen tietojen avain säilytetään tämän laitteen avainsäilössä, joka ei vastannut. Yritä uudelleen ja käynnistä laite uudelleen, jos ongelma toistuu."
+  },
+  "lock_try_again": {
+    "text": "Yritä uudelleen"
+  },
+  "qr_code_description": {
+    "text": "QR-koodi"
+  },
+  "qr_point_at_code": {
+    "text": "Osoita kameralla toisen laitteen koodia."
+  },
+  "qr_camera_unavailable": {
+    "text": "Tässä laitteessa ei ole käytettävissä olevaa kameraa. Liitä koodi sen sijaan tekstinä."
+  },
+  "qr_permission_title": {
+    "text": "Kameran käyttöoikeus tarvitaan"
+  },
+  "qr_permission_body": {
+    "text": "Bounce käyttää kameraa vain parituskoodin lukemiseen. Mitään ei tallenneta eikä mitään lähetetä pois laitteelta."
+  },
+  "qr_permission_grant": {
+    "text": "Salli kamera"
+  },
+  "qr_permission_denied": {
+    "text": "Kameran käyttöoikeus evättiin. Voit silti liittää koodin tekstinä."
+  },
+  "qr_permission_settings": {
+    "text": "Avaa asetukset"
+  },
+  "qr_paste_instead": {
+    "text": "Liitä koodi sen sijaan"
+  },
+  "qr_paste_label": {
+    "text": "Parituskoodi"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Liitä"
+  },
+  "qr_paste_submit": {
+    "text": "Jatka"
+  },
+  "qr_invalid_code": {
+    "text": "Tämä ei vaikuta Bounce-koodilta."
+  },
+  "onboarding_starting": {
+    "text": "Käynnistetään verkkoa…"
+  },
+  "onboarding_create_profile": {
+    "text": "Luo uusi profiili"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Aloita puhtaalta pöydältä tällä laitteella"
+  },
+  "onboarding_link_device": {
+    "text": "Liitä olemassa olevaan profiiliin"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Yhdistä aiemmin määrittämääsi laitteeseen"
+  },
+  "onboarding_your_name": {
+    "text": "Nimesi"
+  },
+  "onboarding_device_name": {
+    "text": "Laitteen nimi"
+  },
+  "onboarding_device_name_help": {
+    "text": "Vain sinä näet tämän"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Anna tälle laitteelle nimi"
+  },
+  "onboarding_name_required": {
+    "text": "Anna profiilillesi nimi."
+  },
+  "onboarding_device_name_required": {
+    "text": "Anna tälle laitteelle nimi."
+  },
+  "onboarding_add_photo": {
+    "text": "Lisää kuva"
+  },
+  "onboarding_change_photo": {
+    "text": "Vaihda kuva"
+  },
+  "onboarding_create": {
+    "text": "Luo profiili"
+  },
+  "onboarding_profile_failed": {
+    "text": "Profiiliasi ei voitu luoda. Yritä uudelleen."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Toisella laitteellasi"
+  },
+  "onboarding_link_instructions": {
+    "text": "Avaa Bounce, avaa Omat laitteet ja valitse Lisää laite. Skannaa tai liitä sen näyttämä koodi tällä laitteella."
+  },
+  "onboarding_scan_code": {
+    "text": "Skannaa koodi"
+  },
+  "onboarding_sync_button": {
+    "text": "Synkronoi"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Odotetaan verkkoa…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Lähetetään parituspyyntöä. Tämä voi kestää hetken…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Odotetaan vastausta…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Tuodaan viestejäsi…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Valmistellaan tietokantaa…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Toinen laite hylkäsi pyynnön. Koodit vanhenevat nopeasti, joten luo uusi koodi ja skannaa se heti."
+  },
+  "onboarding_sync_refused": {
+    "text": "Toinen laite vastasi, mutta tämä laite ei voinut käyttää sen lähettämiä tietoja. Varmista, että molemmilla laitteilla on sama Bounce-versio. Jos versio on sama, toisen laitteen profiili on luotu vanhemmalla versiolla ja se täytyy määrittää uudelleen."
+  },
+  "onboarding_sync_failed": {
+    "text": "Parituspyyntöä ei voitu lähettää. Tarkista, että molemmat laitteet ovat verkossa, ja yritä uudelleen."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Pidä molemmat laitteet hereillä ja Bounce auki, kunnes tämä on valmis"
+  },
+  "onboarding_try_again": {
+    "text": "Yritä uudelleen"
+  },
+  "contacts_title": {
+    "text": "Yhteystiedot"
+  },
+  "contacts_search_hint": {
+    "text": "Hae yhteystiedoista"
+  },
+  "contacts_search_clear": {
+    "text": "Tyhjennä haku"
+  },
+  "contacts_details": {
+    "text": "Tiedot: {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Omat muistiinpanot"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Synkronoitu omien laitteidesi välillä"
+  },
+  "contacts_show_blocked": {
+    "text": "Näytä estetyt"
+  },
+  "contacts_blocked_section": {
+    "text": "Estetyt"
+  },
+  "contacts_blocked_badge": {
+    "text": "Estetty"
+  },
+  "contacts_empty_title": {
+    "text": "Ei vielä yhteystietoja"
+  },
+  "contacts_empty_body": {
+    "text": "Lisää yhteystieto skannaamalla koodi hänen laitteeltaan tai antamalla hänen skannata omasi."
+  },
+  "contacts_no_results": {
+    "text": "Hakuasi vastaavia yhteystietoja ei löytynyt"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Oma koodi"
+  },
+  "add_contact_tab_scan": {
+    "text": "Skannaa"
+  },
+  "add_contact_share_instructions": {
+    "text": "Pyydä toista henkilöä skannaamaan tämä Bouncella tai lähetä hänelle alla oleva teksti."
+  },
+  "add_contact_code_label": {
+    "text": "Parituskoodisi"
+  },
+  "add_contact_both_online": {
+    "text": "Molempien täytyy olla verkossa ja Bouncessa samaan aikaan. Koodi vanhenee nopeasti, joten luo uusi, jos yhdistäminen epäonnistuu."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Skannaa kaverisi laitteessa näkyvä koodi tai liitä se alle."
+  },
+  "add_contact_sending": {
+    "text": "Lähetetään pyyntöä…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Odotetaan vastausta…"
+  },
+  "add_contact_added_title": {
+    "text": "Uusi yhteystieto lisätty"
+  },
+  "add_contact_added": {
+    "text": "{name} lisättiin."
+  },
+  "add_contact_rejected": {
+    "text": "Pyyntö hylättiin. Koodit vanhenevat nopeasti, joten yritä uudelleen tuoreella koodilla."
+  },
+  "add_contact_failed": {
+    "text": "Yhteystietoa ei voitu lisätä: {error}"
+  },
+  "new_group_photo": {
+    "text": "Ryhmän kuva"
+  },
+  "new_group_name": {
+    "text": "Ryhmän nimi"
+  },
+  "new_group_name_required": {
+    "text": "Anna ryhmälle nimi."
+  },
+  "new_group_members": {
+    "text": "Jäsenet"
+  },
+  "new_group_selected": {
+    "text": "{count} valittu"
+  },
+  "new_group_no_contacts": {
+    "text": "Lisää ensin yhteystieto. Voit kutsua vain ihmisiä, jotka tunnet jo."
+  },
+  "new_group_add_members": {
+    "text": "Lisää jäseniä"
+  },
+  "new_group_members_to_add": {
+    "text": "Lisättävät jäsenet"
+  },
+  "new_group_all_contacts": {
+    "text": "Kaikki yhteystiedot"
+  },
+  "new_group_advanced": {
+    "text": "Lisäasetukset"
+  },
+  "new_group_create": {
+    "text": "Luo"
+  },
+  "new_group_failed": {
+    "text": "Ryhmää ei voitu luoda."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Vain ylläpitäjät voivat lisätä tai poistaa ihmisiä"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Vain ylläpitäjät voivat muuttaa nimeä ja kuvaa"
+  },
+  "new_group_restrict_posting": {
+    "text": "Vain ylläpitäjät voivat lähettää viestejä"
+  },
+  "group_invite_title": {
+    "text": "Ryhmäkutsu"
+  },
+  "group_invite_by": {
+    "text": "{name} kutsui sinut liittymään tähän ryhmään."
+  },
+  "group_invite_generic": {
+    "text": "Sinut kutsuttiin liittymään tähän ryhmään."
+  },
+  "group_invite_join": {
+    "text": "Liity"
+  },
+  "group_invite_reject": {
+    "text": "Hylkää"
+  },
+  "group_invite_current_members": {
+    "text": "Nykyiset jäsenet"
+  },
+  "group_invite_pending_invites": {
+    "text": "Odottavat kutsut"
+  },
+  "group_invite_reject_title": {
+    "text": "Hylätäänkö tämä kutsu?"
+  },
+  "group_invite_reject_body": {
+    "text": "Et liity tähän ryhmään. Voit myös estää ryhmän pysyvästi, jotta kukaan ei voi kutsua sinua takaisin."
+  },
+  "group_invite_block_permanently": {
+    "text": "Estä ryhmä pysyvästi"
+  },
+  "group_removed_title": {
+    "text": "Poistettu ryhmästä"
+  },
+  "group_removed_body": {
+    "text": "{actor} poisti sinut ryhmästä {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} peruutti kutsusi ryhmään {group}."
+  },
+  "group_deleted_title": {
+    "text": "Ryhmä poistettu"
+  },
+  "group_deleted_body": {
+    "text": "{actor} poisti ryhmän ”{group}”."
+  },
+  "conv_back": {
+    "text": "Takaisin"
+  },
+  "conv_more_options": {
+    "text": "Lisää vaihtoehtoja"
+  },
+  "conv_online": {
+    "text": "Yhdistetty"
+  },
+  "conv_offline": {
+    "text": "Ei yhteyttä"
+  },
+  "conv_member_count": {
+    "one": "{count} jäsen",
+    "other": "{count} jäsentä"
+  },
+  "conv_mute": {
+    "text": "Mykistä ilmoitukset"
+  },
+  "conv_unmute": {
+    "text": "Poista mykistys"
+  },
+  "conv_view_info": {
+    "text": "Näytä tiedot"
+  },
+  "conv_disappearing_messages": {
+    "text": "Katoavat viestit"
+  },
+  "conv_clear_history": {
+    "text": "Tyhjennä historia"
+  },
+  "conv_clear": {
+    "text": "Tyhjennä"
+  },
+  "conv_today": {
+    "text": "Tänään"
+  },
+  "conv_yesterday": {
+    "text": "Eilen"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Siirry uusimpaan viestiin"
+  },
+  "conv_empty_title": {
+    "text": "Ei vielä viestejä"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} kirjoittaa…"
+  },
+  "conv_typing_two": {
+    "text": "{first} ja {second} kirjoittavat…"
+  },
+  "conv_typing_many": {
+    "text": "Useampi henkilö kirjoittaa…"
+  },
+  "conv_status_on_device": {
+    "text": "Ei vielä lähetetty"
+  },
+  "conv_status_synced": {
+    "text": "Lähetetty muille laitteillesi"
+  },
+  "conv_status_delivered": {
+    "text": "Toimitettu"
+  },
+  "conv_status_read": {
+    "text": "Luettu"
+  },
+  "conv_status_undeliverable": {
+    "text": "Ei toimitettu"
+  },
+  "conv_disappearing": {
+    "text": "Katoava viesti"
+  },
+  "conv_copy_text": {
+    "text": "Kopioi teksti"
+  },
+  "conv_save_attachment": {
+    "text": "Tallenna liite"
+  },
+  "conv_save_attachments": {
+    "text": "Tallenna liitteet"
+  },
+  "conv_save_succeeded": {
+    "text": "Tallennettu"
+  },
+  "conv_save_failed": {
+    "text": "Tiedostoa ei voitu tallentaa"
+  },
+  "conv_play_video": {
+    "text": "Toista video"
+  },
+  "conv_receiving": {
+    "text": "Vastaanotetaan…"
+  },
+  "conv_download": {
+    "text": "Lataa"
+  },
+  "conv_cancel_download": {
+    "text": "Peruuta lataus"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce ei voi ladata tuohon sijaintiin. Valitse kansio tältä laitteelta."
+  },
+  "conv_photo": {
+    "text": "Kuva"
+  },
+  "conv_photo_count": {
+    "text": "Kuva {index}/{total}"
+  },
+  "conv_message_hint": {
+    "text": "Viesti"
+  },
+  "conv_send": {
+    "text": "Lähetä"
+  },
+  "conv_attach": {
+    "text": "Lisää liite"
+  },
+  "conv_attach_photos": {
+    "text": "Kuvat"
+  },
+  "conv_attach_file": {
+    "text": "Tiedosto"
+  },
+  "conv_remove_attachment": {
+    "text": "Poista {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "”{name}” on yli {limitMb} MB, mikä on liian suurta jaettavaksi Bounceen. Liitä se tähän sen sijaan +-painikkeella."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} tiedostoa on yli {limitMb} MB, mikä on liian suurta jaettavaksi Bounceen. Liitä ne tähän sen sijaan +-painikkeella."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Tiedostoa ”{name}” ei voitu avata, joten sitä ei liitetty."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} tiedostoa ei voitu avata, joten niitä ei liitetty."
+  },
+  "conv_image_too_large": {
+    "text": "Kuva on liian suuri."
+  },
+  "conv_invalid_image": {
+    "text": "Tiedosto ei ole kelvollinen kuva."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Vain ylläpitäjät voivat lähettää viestejä tässä ryhmässä"
+  },
+  "conv_composer_blocked": {
+    "text": "Olet estänyt tämän yhteystiedon. Poista esto lähettääksesi viestejä."
+  },
+  "conv_composer_removed": {
+    "text": "Et ole enää tämän ryhmän jäsen"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Liity tähän ryhmään lähettääksesi viestejä"
+  },
+  "conv_sys_you": {
+    "text": "Sinä"
+  },
+  "conv_sys_you_object": {
+    "text": "sinut"
+  },
+  "conv_sys_someone": {
+    "text": "Joku"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} poisti katoavat viestit käytöstä"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} asetti katoavat viestit: {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} tyhjensi historian"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} loi ryhmän"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} vaihtoi ryhmän nimeksi ”{name}”"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} kutsui {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} poisti {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} poistui ryhmästä"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} peruutti kutsun: {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} liittyi ryhmään"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} hylkäsi kutsun"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} ylensi {target} ylläpitäjäksi"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} poisti ylläpitäjän oikeudet: {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} rajoitti ihmisten lisäämisen ja poistamisen ylläpitäjille"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} salli kaikkien lisätä ja poistaa ihmisiä"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} rajoitti ryhmän nimen ja kuvan muokkaamisen ylläpitäjille"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} salli kaikkien muuttaa ryhmän nimeä ja kuvaa"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} rajoitti viestien lähettämisen ylläpitäjille"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} salli kaikkien lähettää viestejä"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} esti tämän ryhmän"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} vaihtoi ryhmän kuvan"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} käyttää nyt nimeä {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Käytät nyt nimeä {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} vaihtoi profiilikuvansa"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Vaihdoit profiilikuvasi"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} näytetään nyt nimellä {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Keskustelu päivitettiin"
+  },
+  "readmore_read_more": {
+    "text": "Lue lisää"
+  },
+  "readmore_read_more_description": {
+    "text": "Lue lisää. Näyttää koko viestin."
+  },
+  "readmore_show_full_message": {
+    "text": "Näytä koko viesti"
+  },
+  "readmore_dialog_title": {
+    "text": "Koko viesti"
+  },
+  "readmore_unknown_sender": {
+    "text": "Tuntematon"
+  },
+  "video_pane_title": {
+    "text": "Videosoitin, {name}"
+  },
+  "video_save": {
+    "text": "Tallenna video"
+  },
+  "video_close": {
+    "text": "Sulje video"
+  },
+  "video_toggle_controls": {
+    "text": "näytä tai piilota toistosäätimet"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Videota ei voi toistaa"
+  },
+  "video_playback_failed_detail": {
+    "text": "Tässä laitteessa ei ole koodekkia videon tallennusmuodolle. Se latautui onnistuneesti, joten se voi silti toistua muualla."
+  },
+  "user_card_message": {
+    "text": "Viesti"
+  },
+  "user_card_details": {
+    "text": "Näytä tiedot"
+  },
+  "retention_off": {
+    "text": "Pois päältä"
+  },
+  "retention_1_hour": {
+    "text": "1 tunti"
+  },
+  "retention_1_day": {
+    "text": "1 päivä"
+  },
+  "retention_1_week": {
+    "text": "1 viikko"
+  },
+  "retention_4_weeks": {
+    "text": "4 viikkoa"
+  },
+  "retention_seconds": {
+    "one": "{count} sekunti",
+    "other": "{count} sekuntia"
+  },
+  "retention_minutes": {
+    "one": "{count} minuutti",
+    "other": "{count} minuuttia"
+  },
+  "retention_hours": {
+    "one": "{count} tunti",
+    "other": "{count} tuntia"
+  },
+  "retention_days": {
+    "one": "{count} päivä",
+    "other": "{count} päivää"
+  },
+  "retention_weeks": {
+    "one": "{count} viikko",
+    "other": "{count} viikkoa"
+  },
+  "retention_duration_off": {
+    "text": "pois päältä"
+  },
+  "override_default": {
+    "text": "Käytä oletusta ({value})"
+  },
+  "override_on": {
+    "text": "Päällä"
+  },
+  "override_off": {
+    "text": "Pois päältä"
+  },
+  "contact_profile_title": {
+    "text": "Yhteystieto"
+  },
+  "contact_not_found": {
+    "text": "Tätä yhteystietoa ei ole tällä laitteella."
+  },
+  "contact_header_self_named": {
+    "text": "Tämä on nimi, jonka hän valitsi itselleen, ja hän voi muuttaa sitä."
+  },
+  "contact_header_alias_for": {
+    "text": "Oma lempinimesi ({name})."
+  },
+  "contact_unnamed": {
+    "text": "tämä yhteystieto"
+  },
+  "contact_online": {
+    "text": "Yhdistetty"
+  },
+  "contact_offline": {
+    "text": "Ei yhteyttä"
+  },
+  "contact_blocked_banner": {
+    "text": "Olet estänyt tämän yhteystiedon."
+  },
+  "contact_message": {
+    "text": "Viesti"
+  },
+  "contact_alias_label": {
+    "text": "Lempinimi"
+  },
+  "contact_alias_help": {
+    "text": "Vain omilla laitteillasi. Hänelle ei ilmoiteta tästä, ja kentän tyhjentäminen näyttää taas hänen oman nimensä."
+  },
+  "contact_alias_save": {
+    "text": "Tallenna lempinimi"
+  },
+  "contact_notes": {
+    "text": "Muistiinpanot"
+  },
+  "contact_notes_label": {
+    "text": "Yksityiset muistiinpanot"
+  },
+  "contact_notes_help": {
+    "text": "Säilytetään omilla laitteillasi. Tämä yhteystieto ei näe niitä koskaan."
+  },
+  "contact_retention_label": {
+    "text": "Viestit katoavat ajan kuluttua"
+  },
+  "contact_retention_help": {
+    "text": "Ajastin koskee tämän keskustelun molempia osapuolia, ja muutoksesta ilmoitetaan hänelle."
+  },
+  "contact_notifications": {
+    "text": "Ilmoitukset"
+  },
+  "contact_read_receipts_help": {
+    "text": "Koskee vain tätä keskustelua."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Koskee vain tätä keskustelua."
+  },
+  "contact_groups_in_common": {
+    "text": "Yhteiset ryhmät"
+  },
+  "contact_groups_none": {
+    "text": "Et ole yhdessäkään samassa ryhmässä tämän yhteystiedon kanssa."
+  },
+  "contact_advanced": {
+    "text": "Lisäasetukset"
+  },
+  "contact_user_id": {
+    "text": "Käyttäjätunnus"
+  },
+  "contact_introduced_on": {
+    "text": "Lisätty {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Vaaravyöhyke"
+  },
+  "contact_hide_help": {
+    "text": "Poistaa keskustelun listastasi. Mitään ei poisteta."
+  },
+  "contact_show_chat": {
+    "text": "Näytä keskustelu listassa"
+  },
+  "contact_show_help": {
+    "text": "Tämä keskustelu on piilotettu. Sen näyttäminen uudelleen ei lähetä mitään."
+  },
+  "contact_clear_history_help": {
+    "text": "Poistaa kaikki tämän keskustelun viestit sekä hänen että sinun laitteiltasi."
+  },
+  "contact_block_help": {
+    "text": "Estää hänen viestiensä saapumisen ja poistaa sinut yhteisistä ryhmistänne."
+  },
+  "contact_unblock_help": {
+    "text": "Sallii hänen lähettää sinulle taas viestejä."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Poistetaanko esto?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Hän voi taas lähettää sinulle viestejä. Ryhmät, joista sinut poistettiin eston yhteydessä, eivät palaa takaisin."
+  },
+  "group_info_title": {
+    "text": "Ryhmän tiedot"
+  },
+  "group_info_missing": {
+    "text": "Tämä ryhmä ei ole enää käytettävissä."
+  },
+  "group_info_change_photo": {
+    "text": "Vaihda ryhmän kuva"
+  },
+  "group_info_name": {
+    "text": "Ryhmän nimi"
+  },
+  "group_info_edit_name": {
+    "text": "Muokkaa ryhmän nimeä"
+  },
+  "group_info_created_by_on": {
+    "text": "Luonut {creator} {date}"
+  },
+  "group_info_created_by": {
+    "text": "Luonut {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Luotu {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Vain ylläpitäjät voivat muuttaa nimeä ja kuvaa."
+  },
+  "group_info_notifications": {
+    "text": "Ilmoitukset"
+  },
+  "group_info_privacy": {
+    "text": "Yksityisyys"
+  },
+  "group_info_privacy_help": {
+    "text": "Nämä ohittavat Asetuksissa valitsemasi oletukset vain tämän ryhmän osalta."
+  },
+  "group_info_members": {
+    "text": "Jäsenet"
+  },
+  "group_info_admin": {
+    "text": "Ylläpitäjä"
+  },
+  "group_info_member_options": {
+    "text": "Valinnat: {name}"
+  },
+  "group_info_promote": {
+    "text": "Ylennä ylläpitäjäksi"
+  },
+  "group_info_demote": {
+    "text": "Poista ylläpitäjän oikeudet"
+  },
+  "group_info_remove_member": {
+    "text": "Poista ryhmästä"
+  },
+  "group_info_remove_member_title": {
+    "text": "Poistetaanko {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Hän ei enää saa viestejä tästä ryhmästä. Voit kutsua hänet uudelleen myöhemmin."
+  },
+  "group_info_management_restricted": {
+    "text": "Vain ylläpitäjät voivat lisätä tai poistaa ihmisiä."
+  },
+  "group_info_invites": {
+    "text": "Odottavat kutsut"
+  },
+  "group_info_invite_people": {
+    "text": "Kutsu ihmisiä"
+  },
+  "group_info_invite_empty": {
+    "text": "Kaikki parittamasi yhteystiedot ovat jo tässä ryhmässä."
+  },
+  "group_info_history_warning_title": {
+    "text": "Ryhmän historia jaetaan"
+  },
+  "group_info_history_warning_body": {
+    "text": "Kun joku liittyy ryhmään, hän näkee koko ryhmän aiemman viestihistorian."
+  },
+  "group_info_revoke_title": {
+    "text": "Peruutetaanko kutsu: {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Hän ei voi liittyä, ellet kutsu häntä uudelleen."
+  },
+  "group_info_permissions": {
+    "text": "Käyttöoikeudet"
+  },
+  "group_info_permissions_help": {
+    "text": "Vain ylläpitäjät voivat muuttaa näitä."
+  },
+  "group_info_advanced": {
+    "text": "Lisäasetukset"
+  },
+  "group_info_group_id": {
+    "text": "Ryhmätunnus"
+  },
+  "group_info_danger_zone": {
+    "text": "Vaaravyöhyke"
+  },
+  "group_info_delete": {
+    "text": "Poista ryhmä kaikilta"
+  },
+  "group_info_delete_title": {
+    "text": "Poistetaanko tämä ryhmä?"
+  },
+  "group_info_delete_body": {
+    "text": "Ryhmä katoaa kaikilta jäseniltä ja sen historia poistetaan jokaiselta laitteelta. Tätä ei voi perua."
+  },
+  "group_info_action_remove": {
+    "text": "Poista"
+  },
+  "group_info_action_revoke": {
+    "text": "Peruuta kutsu"
+  },
+  "group_info_action_clear": {
+    "text": "Tyhjennä"
+  },
+  "group_info_action_block": {
+    "text": "Estä"
+  },
+  "group_info_action_leave": {
+    "text": "Poistu"
+  },
+  "group_info_action_delete": {
+    "text": "Poista"
+  },
+  "devices_empty": {
+    "text": "Tähän profiiliin ei ole vielä lisätty muita laitteita."
+  },
+  "devices_this_device": {
+    "text": "Tämä laite"
+  },
+  "devices_online": {
+    "text": "Verkossa"
+  },
+  "devices_encrypted": {
+    "text": "Salattu laite"
+  },
+  "devices_never_seen": {
+    "text": "Ei koskaan yhdistetty"
+  },
+  "devices_last_seen": {
+    "text": "Viimeksi nähty {when}"
+  },
+  "devices_seen_now": {
+    "text": "juuri nyt"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} min sitten"
+  },
+  "devices_seen_hours": {
+    "one": "{count} tunti sitten",
+    "other": "{count} tuntia sitten"
+  },
+  "devices_seen_days": {
+    "one": "{count} päivä sitten",
+    "other": "{count} päivää sitten"
+  },
+  "devices_details_title": {
+    "text": "Laite"
+  },
+  "devices_device_name": {
+    "text": "Laitteen nimi"
+  },
+  "devices_address_label": {
+    "text": "Osoite"
+  },
+  "devices_last_seen_label": {
+    "text": "Viimeksi nähty"
+  },
+  "devices_created_label": {
+    "text": "Luotu"
+  },
+  "devices_revoke": {
+    "text": "Poista käyttöoikeus"
+  },
+  "devices_revoke_title": {
+    "text": "Kumotaanko laitteen {name} käyttöoikeus?"
+  },
+  "devices_revoke_body": {
+    "text": "Tätä ei voi perua. Laite menettää käyttöoikeutensa heti ja profiilisi avaimet vaihdetaan, joten jokaisen jäljellä olevan laitteen täytyy muodostaa yhteytensä uudelleen. Kaikki vain kyseiselle laitteelle tallennettu katoaa."
+  },
+  "devices_link_title": {
+    "text": "Lisää laite"
+  },
+  "devices_link_tab_standard": {
+    "text": "Tavallinen"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Salattu"
+  },
+  "devices_link_instructions": {
+    "text": "Valitse uudella laitteella Liitä olemassa olevaan profiiliin ja skannaa tai liitä tämä koodi."
+  },
+  "devices_link_code_label": {
+    "text": "Parituskoodi"
+  },
+  "devices_added_title": {
+    "text": "Laite paritettu"
+  },
+  "devices_added": {
+    "text": "Uusi laite paritettiin profiiliisi."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Salattu laite on profiilisi näytötön kopio. Se pysyy verkossa välittämässä tietoja puolestasi, mutta ei pysty lukemaan viestejäsi. Skannaa tai liitä sen näyttämä koodi."
+  },
+  "devices_encrypted_sending": {
+    "text": "Lähetetään hallintapyyntöä…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Pyyntöä ei hyväksytty. Tarkista, että laite on verkossa ja koodi on tuore."
+  },
+  "devices_unmanageable_title": {
+    "text": "Salattua laitetta ei voi hallita"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce ei voinut hallita laitetta {device}, koska tällä profiililla ei ole sen nykyistä hallinta-avainta. Poistetaanko tämä salattu laite?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Poista laite"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Säilytä laite"
+  },
+  "settings_your_name": {
+    "text": "Nimesi"
+  },
+  "settings_edit_name": {
+    "text": "Muokkaa nimeä"
+  },
+  "settings_change_photo": {
+    "text": "Vaihda kuva"
+  },
+  "settings_disappearing": {
+    "text": "Katoavat viestit"
+  },
+  "settings_disappearing_help": {
+    "text": "Uudet keskustelut alkavat tällä ajastimella. Voit muuttaa sitä myöhemmin keskustelukohtaisesti."
+  },
+  "settings_default_dm_retention": {
+    "text": "Uudet yksityisviestit"
+  },
+  "settings_default_group_retention": {
+    "text": "Uudet ryhmät"
+  },
+  "settings_privacy": {
+    "text": "Yksityisyys"
+  },
+  "settings_read_receipts": {
+    "text": "Lähetä lukukuittaukset"
+  },
+  "settings_read_receipts_help": {
+    "text": "Näytä muille, kun olet lukenut heidän viestinsä."
+  },
+  "settings_typing_indicators": {
+    "text": "Lähetä kirjoitusilmaisimet"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Näytä muille, kun kirjoitat."
+  },
+  "settings_auto_join": {
+    "text": "Hyväksy ryhmäkutsut automaattisesti"
+  },
+  "settings_auto_join_known": {
+    "text": "Kun tunnen kaikki ryhmän jäsenet"
+  },
+  "settings_auto_join_never": {
+    "text": "Ei koskaan"
+  },
+  "settings_auto_join_always": {
+    "text": "Aina"
+  },
+  "settings_new_group_defaults": {
+    "text": "Uuden ryhmän oletukset"
+  },
+  "security_title": {
+    "text": "Tietoturva"
+  },
+  "security_status_keystore_password": {
+    "text": "Suojattu tällä laitteella ja salasanallasi"
+  },
+  "security_status_keystore": {
+    "text": "Suojattu tällä laitteella"
+  },
+  "security_status_password": {
+    "text": "Suojattu salasanallasi"
+  },
+  "security_status_none": {
+    "text": "Ei suojattu tällä laitteella"
+  },
+  "security_help_mobile": {
+    "text": "Laitteesi on salannut Bouncen tiedot. Lisäksi voidaan asettaa salasana, mutta tällöin Bounce ei voi tarkistaa viestejä taustalla."
+  },
+  "security_help_desktop": {
+    "text": "Kaikki Bouncen tälle laitteelle tallentama tieto on salattua. Salasanan asettaminen edellyttää sen syöttämistä aina Bouncen käynnistyessä, mikä suojaa tietojasi sovelluksen ollessa suljettuna."
+  },
+  "security_set_password": {
+    "text": "Aseta salasana"
+  },
+  "security_change_password": {
+    "text": "Vaihda salasana"
+  },
+  "security_remove_password": {
+    "text": "Poista salasana"
+  },
+  "security_recovery_none": {
+    "text": "Palautuskoodi: ei luotu"
+  },
+  "security_recovery_created": {
+    "text": "Palautuskoodi: luotu {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Palautuskoodi voidaan luoda, kun salasana on asetettu."
+  },
+  "security_create_code": {
+    "text": "Luo palautuskoodi"
+  },
+  "security_create_new_code": {
+    "text": "Luo uusi palautuskoodi"
+  },
+  "security_password": {
+    "text": "Salasana"
+  },
+  "security_current_password": {
+    "text": "Nykyinen salasana"
+  },
+  "security_new_password": {
+    "text": "Uusi salasana"
+  },
+  "security_confirm_password": {
+    "text": "Vahvista uusi salasana"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce kysyy tätä salasanaa aina käynnistyessään. Kun laite käynnistyy uudelleen tai järjestelmä käynnistää Bouncen uudelleen taustalla, viestejä ei saavu ennen kuin avaat Bouncen ja syötät salasanan.\n\nSalasanan käyttöönotto poistaa taustasynkronoinnin käytöstä.\n\nJos unohdat salasanan eikä sinulla ole palautuskoodia, tällä laitteella olevia Bouncen tietoja ei voida avata."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce kysyy tätä salasanaa aina käynnistyessään.\n\nJos unohdat salasanan eikä sinulla ole palautuskoodia, tällä laitteella olevia Bouncen tietoja ei voida avata."
+  },
+  "security_enter_new_password": {
+    "text": "Anna uusi salasana."
+  },
+  "security_passwords_differ": {
+    "text": "Salasanat eivät täsmää."
+  },
+  "security_password_set_title": {
+    "text": "Salasana asetettu"
+  },
+  "security_password_changed_title": {
+    "text": "Salasana vaihdettu"
+  },
+  "security_password_set": {
+    "text": "Bounce kysyy salasanaasi seuraavasta käynnistyksestä alkaen."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce kysyy salasanaasi seuraavasta käynnistyksestä alkaen. Uudelleenkäynnistys viimeistelee laitteella jo olevien tietojen suojaamisen, joten käynnistä Bounce uudelleen kun voit."
+  },
+  "security_password_changed": {
+    "text": "Bounce kysyy uutta salasanaasi seuraavasta käynnistyksestä alkaen."
+  },
+  "security_not_now": {
+    "text": "Ei nyt"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce avautuu kysymättä salasanaa, ja sen tiedot ovat pelkästään tämän laitteen suojaamia."
+  },
+  "security_remove_unprotected": {
+    "text": "Mikään ei enää suojaa tällä laitteella olevia Bouncen tietoja, ja palautuskoodisi lakkaa toimimasta."
+  },
+  "security_code_dialog_title": {
+    "text": "Palautuskoodi"
+  },
+  "security_code_explanation": {
+    "text": "Palautuskoodi avaa Bouncen, jos unohdat salasanasi tai jos tämä laite menettää avaimen Bouncen tietoihin. Se näytetään vain kerran, jotta voit kirjoittaa sen muistiin ja säilyttää turvallisessa paikassa."
+  },
+  "security_code_replaces": {
+    "text": "Nykyinen koodisi lakkaa toimimasta."
+  },
+  "security_code_title": {
+    "text": "Palautuskoodisi"
+  },
+  "security_code_instructions": {
+    "text": "Kirjoita tämä koodi muistiin ja säilytä se turvallisessa paikassa. Sitä ei näytetä uudelleen, ja kuka tahansa, jolla on tämä koodi ja tämä laite, voi avata viestisi."
+  },
+  "security_code_done": {
+    "text": "Olen kirjoittanut sen muistiin"
+  },
+  "security_code_clip_label": {
+    "text": "Bouncen palautuskoodi"
+  },
+  "security_error_wrong_password": {
+    "text": "Salasana ei ole oikein."
+  },
+  "security_error_password_required": {
+    "text": "Anna salasanasi."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Tämän laitteen avainsäilöön ei saatu yhteyttä. Yritä uudelleen."
+  },
+  "security_error_keystore_missing": {
+    "text": "Tällä laitteella ei enää ole avainta Bouncen tietoihin."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce täytyy käynnistää uudelleen ennen kuin salasana voidaan asettaa uudelleen."
+  },
+  "security_error_other": {
+    "text": "Toiminto epäonnistui: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Taustasynkronointi"
+  },
+  "settings_polling_enable": {
+    "text": "Tarkista viestit taustalla"
+  },
+  "settings_polling_help": {
+    "text": "Synkronoi muiden laitteiden kanssa ajastetusti sen sijaan, että yhteys pysyisi jatkuvasti päällä. Säästää akkua, mutta viivästyttää ilmoituksia."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Ei käytettävissä salasanan ollessa asetettuna. Bounce ei voi avata tietojasi ajastetusti, kun ne on suojattu salasanalla."
+  },
+  "settings_polling_interval": {
+    "text": "Tarkistusväli"
+  },
+  "settings_polling_interval_15": {
+    "text": "15 minuutin välein"
+  },
+  "settings_polling_interval_30": {
+    "text": "30 minuutin välein"
+  },
+  "settings_polling_interval_60": {
+    "text": "60 minuutin välein"
+  },
+  "settings_device_only_help": {
+    "text": "Vaikuttaa vain tähän laitteeseen. Muut laitteesi säilyttävät omat asetuksensa."
+  },
+  "settings_appearance": {
+    "text": "Ulkoasu"
+  },
+  "settings_theme": {
+    "text": "Teema"
+  },
+  "settings_theme_system": {
+    "text": "Seuraa järjestelmää"
+  },
+  "settings_theme_light": {
+    "text": "Vaalea"
+  },
+  "settings_theme_dark": {
+    "text": "Tumma"
+  },
+  "settings_language": {
+    "text": "Kieli"
+  },
+  "settings_desktop": {
+    "text": "Työpöytä"
+  },
+  "settings_system_tray": {
+    "text": "Käytä ilmoitusaluetta (vaatii uudelleenkäynnistyksen)"
+  },
+  "tray_show": {
+    "text": "Näytä"
+  },
+  "battery_opt_title": {
+    "text": "Salli taustakäyttö"
+  },
+  "battery_opt_body": {
+    "text": "Jotta voit vastaanottaa viestejä Bouncen ollessa taustalla, salli Bouncen toimia ilman akun rajoituksia."
+  },
+  "settings_about": {
+    "text": "Tietoja"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, sovellusversio {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Sovellusversio {appVersion}"
+  },
+  "share_title": {
+    "text": "Jaa kohteeseen…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} kohde",
+    "other": "{count} kohdetta"
+  },
+  "share_no_threads_title": {
+    "text": "Ei vielä keskusteluja"
+  },
+  "share_no_threads_body": {
+    "text": "Aloita ensin keskustelu Bouncessa, niin voit jakaa siihen muista sovelluksista."
+  }
+}
