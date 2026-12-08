@@ -1,0 +1,1646 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇩"
+  },
+  "locale_name": {
+    "text": "Bahasa Indonesia"
+  },
+  "action_back": {
+    "text": "Kembali"
+  },
+  "action_cancel": {
+    "text": "Batal"
+  },
+  "action_confirm": {
+    "text": "Konfirmasi"
+  },
+  "action_save": {
+    "text": "Simpan"
+  },
+  "action_copy": {
+    "text": "Salin"
+  },
+  "action_close": {
+    "text": "Tutup"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Selesai"
+  },
+  "action_next": {
+    "text": "Berikutnya"
+  },
+  "action_quit": {
+    "text": "Keluar"
+  },
+  "action_dismiss": {
+    "text": "Tutup"
+  },
+  "action_dont_show_again": {
+    "text": "Jangan tampilkan lagi"
+  },
+  "action_continue": {
+    "text": "Lanjutkan"
+  },
+  "action_later": {
+    "text": "Nanti"
+  },
+  "action_never": {
+    "text": "Jangan pernah"
+  },
+  "action_allow": {
+    "text": "Izinkan"
+  },
+  "copied_to_clipboard": {
+    "text": "Disalin"
+  },
+  "startup_opening": {
+    "text": "Membuka…"
+  },
+  "startup_loading": {
+    "text": "Memuat…"
+  },
+  "time_now": {
+    "text": "baru saja"
+  },
+  "time_minutes_short": {
+    "text": "{count} mnt"
+  },
+  "time_hours_short": {
+    "text": "{count} jam"
+  },
+  "service_channel_name": {
+    "text": "Berjalan"
+  },
+  "service_channel_description": {
+    "text": "Menunjukkan bahwa Bounce terhubung dan siap menerima pesan."
+  },
+  "service_notification_title": {
+    "text": "Bounce sedang berjalan"
+  },
+  "service_notification_connecting": {
+    "text": "Menghubungkan ke jaringan…"
+  },
+  "service_notification_online": {
+    "text": "Terhubung"
+  },
+  "service_notification_offline": {
+    "text": "Offline — menunggu koneksi"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce terkunci"
+  },
+  "service_notification_locked": {
+    "text": "Buka Bounce untuk membuka kuncinya. Tidak ada pesan yang masuk sebelum Anda membukanya."
+  },
+  "service_stop": {
+    "text": "Hentikan"
+  },
+  "messages_channel_name": {
+    "text": "Pesan"
+  },
+  "messages_channel_description": {
+    "text": "Pesan langsung dan pesan grup baru."
+  },
+  "notification_reply": {
+    "text": "Balas"
+  },
+  "notification_reply_hint": {
+    "text": "Pesan"
+  },
+  "notification_mark_read": {
+    "text": "Tandai dibaca"
+  },
+  "notification_you": {
+    "text": "Anda"
+  },
+  "notification_attachment_photo": {
+    "other": "{count} foto"
+  },
+  "notification_attachment_file": {
+    "other": "{count} berkas"
+  },
+  "notification_attachment_mixed": {
+    "text": "Lampiran"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Anda telah ditambahkan ke grup ini."
+  },
+  "notification_group_invited": {
+    "text": "Anda telah diundang ke grup ini."
+  },
+  "menu_chat": {
+    "text": "Obrolan"
+  },
+  "threads_title": {
+    "text": "Obrolan"
+  },
+  "settings_title": {
+    "text": "Pengaturan"
+  },
+  "devices_title": {
+    "text": "Perangkat saya"
+  },
+  "new_chat": {
+    "text": "Obrolan baru"
+  },
+  "new_group": {
+    "text": "Grup baru"
+  },
+  "add_contact": {
+    "text": "Tambah kontak"
+  },
+  "link_device": {
+    "text": "Tambah perangkat"
+  },
+  "scan_qr_title": {
+    "text": "Pindai kode"
+  },
+  "threads_search": {
+    "text": "Cari"
+  },
+  "threads_search_close": {
+    "text": "Tutup pencarian"
+  },
+  "threads_search_hint": {
+    "text": "Cari obrolan"
+  },
+  "threads_more": {
+    "text": "Opsi lainnya"
+  },
+  "threads_connecting": {
+    "text": "Menghubungkan ke jaringan…"
+  },
+  "threads_offline": {
+    "text": "Koneksi jaringan terputus, menghubungkan ulang…"
+  },
+  "threads_device_revoked": {
+    "text": "Akses perangkat ini telah dicabut. Perangkat ini tidak lagi dapat mengirim atau menerima pesan."
+  },
+  "threads_syncing": {
+    "text": "Mengimpor pesan Anda…"
+  },
+  "threads_empty_title": {
+    "text": "Belum ada obrolan"
+  },
+  "threads_empty_body": {
+    "text": "Tambahkan kontak untuk memulai percakapan pertama Anda. Bounce tidak menggunakan server, sehingga Anda menambahkan orang dengan memindai kode."
+  },
+  "threads_no_results": {
+    "text": "Tidak ada obrolan yang cocok dengan pencarian Anda"
+  },
+  "threads_select_prompt": {
+    "text": "Pilih obrolan untuk memulai"
+  },
+  "new_chat_no_contacts": {
+    "text": "Belum ada kontak"
+  },
+  "recovery_banner_password": {
+    "text": "Kode pemulihan memungkinkan Anda masuk kembali ke Bounce jika Anda lupa sandi."
+  },
+  "recovery_banner_keystore": {
+    "text": "Kode pemulihan memungkinkan Anda masuk kembali ke Bounce jika penyimpanan kunci perangkat ini kehilangan kuncinya."
+  },
+  "thread_typing": {
+    "text": "mengetik…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Dibisukan"
+  },
+  "thread_draft_prefix": {
+    "text": "Draf: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Bisukan notifikasi"
+  },
+  "thread_action_unmute": {
+    "text": "Bunyikan"
+  },
+  "thread_action_clear_history": {
+    "text": "Hapus riwayat"
+  },
+  "thread_action_hide": {
+    "text": "Sembunyikan obrolan"
+  },
+  "thread_action_leave": {
+    "text": "Keluar dari grup"
+  },
+  "thread_action_block_user": {
+    "text": "Blokir kontak"
+  },
+  "thread_action_unblock_user": {
+    "text": "Buka blokir kontak"
+  },
+  "thread_action_block_group": {
+    "text": "Blokir grup"
+  },
+  "mute_title": {
+    "text": "Bisukan notifikasi"
+  },
+  "mute_5_minutes": {
+    "text": "Selama 5 menit"
+  },
+  "mute_1_hour": {
+    "text": "Selama 1 jam"
+  },
+  "mute_1_day": {
+    "text": "Selama 1 hari"
+  },
+  "mute_1_week": {
+    "text": "Selama 1 minggu"
+  },
+  "mute_forever": {
+    "text": "Sampai saya aktifkan kembali"
+  },
+  "mute_until": {
+    "text": "Dibisukan hingga {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Bunyikan sekarang"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Pesan baru akan memberi tahu Anda seperti biasa."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Dibisukan hingga {time}. Ketuk untuk membunyikan."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Dibisukan sampai Anda mengaktifkannya kembali. Ketuk untuk membunyikan."
+  },
+  "confirm_clear_history_title": {
+    "text": "Hapus riwayat?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Tindakan ini akan menghapus semua pesan dalam percakapan ini secara permanen di semua perangkat Anda."
+  },
+  "confirm_block_user_title": {
+    "text": "Blokir kontak?"
+  },
+  "confirm_block_user_body": {
+    "text": "Mereka tidak akan dapat mengirimi Anda pesan, dan Anda akan dikeluarkan dari semua grup yang sama."
+  },
+  "confirm_block_group_title": {
+    "text": "Blokir grup ini?"
+  },
+  "confirm_block_group_body": {
+    "text": "Anda tidak akan pernah bisa bergabung ke grup ini lagi, dan tidak seorang pun dapat mengundang Anda kembali."
+  },
+  "confirm_leave_title": {
+    "text": "Keluar dari grup?"
+  },
+  "confirm_leave_body": {
+    "text": "Anda tidak akan lagi menerima pesan dari grup ini."
+  },
+  "confirm_hide_title": {
+    "text": "Sembunyikan obrolan?"
+  },
+  "confirm_hide_body": {
+    "text": "Percakapan akan dihapus dari daftar Anda. Tidak ada yang dihapus, dan obrolan akan muncul kembali jika mereka mengirimi Anda pesan lagi."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Catatan untuk diri sendiri akan dihapus dari daftar Anda. Tidak ada yang dihapus, dan Anda dapat membukanya kembali kapan saja dari Kontak."
+  },
+  "password_show": {
+    "text": "Tampilkan sandi"
+  },
+  "password_hide": {
+    "text": "Sembunyikan sandi"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce terkunci"
+  },
+  "lock_password": {
+    "text": "Sandi"
+  },
+  "lock_wrong_password": {
+    "text": "Sandi tersebut salah."
+  },
+  "lock_unlock": {
+    "text": "Buka kunci"
+  },
+  "lock_forgot_password": {
+    "text": "Lupa sandi?"
+  },
+  "lock_recover_title": {
+    "text": "Pulihkan Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Masukkan kode pemulihan Anda untuk membuka Bounce kembali. Anda dapat memilih sandi baru, atau membiarkannya kosong tanpa sandi."
+  },
+  "lock_recover_keystore": {
+    "text": "Perangkat ini tidak lagi menyimpan kunci untuk data Bounce. Hal ini terjadi saat data aplikasi dipindahkan atau dipulihkan ke perangkat lain. Masukkan kode pemulihan Anda untuk membuka Bounce kembali."
+  },
+  "lock_recovery_code": {
+    "text": "Kode pemulihan"
+  },
+  "lock_new_password": {
+    "text": "Sandi baru (opsional)"
+  },
+  "lock_confirm_password": {
+    "text": "Konfirmasi sandi baru"
+  },
+  "lock_passwords_differ": {
+    "text": "Kedua sandi tidak sama."
+  },
+  "lock_recover": {
+    "text": "Pulihkan"
+  },
+  "lock_no_code": {
+    "text": "Saya tidak punya kode pemulihan"
+  },
+  "lock_code_mistyped": {
+    "text": "Kode tersebut memiliki kesalahan ketik. Periksa kembali sesuai catatan Anda."
+  },
+  "lock_code_wrong": {
+    "text": "Itu bukan kode pemulihan untuk instalasi ini. Hanya kode terakhir yang dibuat untuk instalasi ini yang berlaku."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce tidak dapat dipulihkan: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce telah dipulihkan"
+  },
+  "lock_recovered_password": {
+    "text": "Data yang disimpan Bounce di perangkat ini dapat dibuka kembali. Mulai sekarang Bounce akan meminta sandi baru Anda saat dibuka."
+  },
+  "lock_recovered_no_password": {
+    "text": "Data yang disimpan Bounce di perangkat ini dapat dibuka kembali. Tidak ada sandi yang diatur."
+  },
+  "lock_recovered_settings": {
+    "text": "Cara instalasi ini dilindungi sekarang, dan apakah kode pemulihan Anda masih berlaku, ditampilkan di bagian Keamanan pada Pengaturan."
+  },
+  "lock_open": {
+    "text": "Buka Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce tidak dapat membuka datanya"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Tanpa kode pemulihan, data yang disimpan Bounce di perangkat ini tidak dapat dibuka."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Belum pernah ada kode pemulihan yang dibuat untuk instalasi ini. Tanpanya, data yang disimpan Bounce di perangkat ini tidak dapat dibuka."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Berkas yang menyimpan kunci data Bounce tidak ditemukan di perangkat ini, dan tanpanya data tidak dapat dibuka."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Berkas yang menyimpan kunci data Bounce rusak, dan tanpanya data tidak dapat dibuka."
+  },
+  "lock_reset_explanation": {
+    "text": "Pengaturan ulang akan menghapus pesan, berkas, kontak, dan identitas yang disimpan Bounce di perangkat ini, lalu memulai dari awal sebagai instalasi baru. Perangkat Anda yang lain tidak akan berubah."
+  },
+  "lock_reset": {
+    "text": "Atur ulang Bounce di perangkat ini"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Atur ulang Bounce di perangkat ini?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Semua data yang disimpan Bounce di perangkat ini akan dihapus dan tidak dapat dikembalikan."
+  },
+  "lock_reset_confirm": {
+    "text": "Atur ulang"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce tidak dapat diatur ulang: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce tidak dapat dibuka"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce tidak dapat mengakses penyimpanan kunci perangkat ini"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Kunci data Bounce disimpan di penyimpanan kunci perangkat ini, yang tidak merespons. Coba lagi, dan mulai ulang perangkat jika masalah terus berlanjut."
+  },
+  "lock_try_again": {
+    "text": "Coba lagi"
+  },
+  "qr_code_description": {
+    "text": "Kode QR"
+  },
+  "qr_point_at_code": {
+    "text": "Arahkan kamera ke kode di perangkat lain."
+  },
+  "qr_camera_unavailable": {
+    "text": "Perangkat ini tidak memiliki kamera yang dapat digunakan. Tempel kode sebagai teks sebagai gantinya."
+  },
+  "qr_permission_title": {
+    "text": "Akses kamera diperlukan"
+  },
+  "qr_permission_body": {
+    "text": "Bounce hanya menggunakan kamera untuk membaca kode pemasangan. Tidak ada yang direkam dan tidak ada yang keluar dari perangkat."
+  },
+  "qr_permission_grant": {
+    "text": "Izinkan kamera"
+  },
+  "qr_permission_denied": {
+    "text": "Akses kamera ditolak. Anda tetap dapat menempelkan kode sebagai teks."
+  },
+  "qr_permission_settings": {
+    "text": "Buka pengaturan"
+  },
+  "qr_paste_instead": {
+    "text": "Tempel kode sebagai gantinya"
+  },
+  "qr_paste_label": {
+    "text": "Kode pemasangan"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Tempel"
+  },
+  "qr_paste_submit": {
+    "text": "Lanjutkan"
+  },
+  "qr_invalid_code": {
+    "text": "Kode tersebut bukan kode Bounce yang valid."
+  },
+  "onboarding_starting": {
+    "text": "Memulai jaringan…"
+  },
+  "onboarding_create_profile": {
+    "text": "Buat profil baru"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Mulai dari awal di perangkat ini"
+  },
+  "onboarding_link_device": {
+    "text": "Tambahkan ke profil yang ada"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Hubungkan ke perangkat yang sudah Anda atur"
+  },
+  "onboarding_your_name": {
+    "text": "Nama Anda"
+  },
+  "onboarding_device_name": {
+    "text": "Nama perangkat"
+  },
+  "onboarding_device_name_help": {
+    "text": "Hanya Anda yang dapat melihat ini"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Beri nama perangkat ini"
+  },
+  "onboarding_name_required": {
+    "text": "Masukkan nama untuk profil Anda."
+  },
+  "onboarding_device_name_required": {
+    "text": "Masukkan nama untuk perangkat ini."
+  },
+  "onboarding_add_photo": {
+    "text": "Tambah foto"
+  },
+  "onboarding_change_photo": {
+    "text": "Ubah foto"
+  },
+  "onboarding_create": {
+    "text": "Buat profil"
+  },
+  "onboarding_profile_failed": {
+    "text": "Profil Anda tidak dapat dibuat. Coba lagi."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Di perangkat Anda yang lain"
+  },
+  "onboarding_link_instructions": {
+    "text": "Buka Bounce, buka Perangkat saya, lalu pilih Tambah perangkat. Pindai atau tempel kode yang ditampilkan menggunakan perangkat ini."
+  },
+  "onboarding_scan_code": {
+    "text": "Pindai kode"
+  },
+  "onboarding_sync_button": {
+    "text": "Sinkronkan"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Menunggu jaringan…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Mengirim permintaan pemasangan. Ini mungkin memakan waktu sekitar satu menit…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Menunggu respons…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Mengimpor pesan Anda…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Menyiapkan basis data…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Perangkat lain menolak permintaan tersebut. Kode cepat kedaluwarsa, jadi tampilkan kode baru dan segera pindai."
+  },
+  "onboarding_sync_refused": {
+    "text": "Perangkat lain merespons, tetapi perangkat ini tidak dapat menggunakan data yang dikirim. Pastikan kedua perangkat menjalankan versi Bounce yang sama. Jika sudah sama, profil di perangkat lain dibuat dengan versi lama dan harus diatur ulang."
+  },
+  "onboarding_sync_failed": {
+    "text": "Permintaan pemasangan tidak dapat dikirim. Pastikan kedua perangkat online dan coba lagi."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Biarkan kedua perangkat tetap menyala dengan Bounce terbuka hingga proses ini selesai"
+  },
+  "onboarding_try_again": {
+    "text": "Coba lagi"
+  },
+  "contacts_title": {
+    "text": "Kontak"
+  },
+  "contacts_search_hint": {
+    "text": "Cari kontak"
+  },
+  "contacts_search_clear": {
+    "text": "Hapus pencarian"
+  },
+  "contacts_details": {
+    "text": "Detail untuk {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Catatan untuk diri sendiri"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Disinkronkan ke semua perangkat Anda"
+  },
+  "contacts_show_blocked": {
+    "text": "Tampilkan yang diblokir"
+  },
+  "contacts_blocked_section": {
+    "text": "Diblokir"
+  },
+  "contacts_blocked_badge": {
+    "text": "Diblokir"
+  },
+  "contacts_empty_title": {
+    "text": "Belum ada kontak"
+  },
+  "contacts_empty_body": {
+    "text": "Tambahkan kontak dengan memindai kode di perangkat mereka, atau minta mereka memindai kode Anda."
+  },
+  "contacts_no_results": {
+    "text": "Tidak ada kontak yang cocok dengan pencarian Anda"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Kode saya"
+  },
+  "add_contact_tab_scan": {
+    "text": "Pindai"
+  },
+  "add_contact_share_instructions": {
+    "text": "Minta orang tersebut memindai kode ini dengan Bounce, atau kirimkan teks di bawah ini kepada mereka."
+  },
+  "add_contact_code_label": {
+    "text": "Kode pemasangan Anda"
+  },
+  "add_contact_both_online": {
+    "text": "Anda berdua harus online dan membuka Bounce pada saat yang bersamaan. Kode cepat kedaluwarsa, jadi buat kode baru jika gagal."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Pindai kode yang ditampilkan di perangkat teman Anda, atau tempel di bawah ini."
+  },
+  "add_contact_sending": {
+    "text": "Mengirim permintaan…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Menunggu respons…"
+  },
+  "add_contact_added_title": {
+    "text": "Kontak baru ditambahkan"
+  },
+  "add_contact_added": {
+    "text": "{name} telah ditambahkan."
+  },
+  "add_contact_rejected": {
+    "text": "Permintaan ditolak. Kode cepat kedaluwarsa, jadi coba lagi dengan kode baru."
+  },
+  "add_contact_failed": {
+    "text": "Tidak dapat menambahkan kontak: {error}"
+  },
+  "new_group_photo": {
+    "text": "Foto grup"
+  },
+  "new_group_name": {
+    "text": "Nama grup"
+  },
+  "new_group_name_required": {
+    "text": "Masukkan nama untuk grup."
+  },
+  "new_group_members": {
+    "text": "Anggota"
+  },
+  "new_group_selected": {
+    "text": "{count} dipilih"
+  },
+  "new_group_no_contacts": {
+    "text": "Tambahkan kontak terlebih dahulu. Anda hanya dapat mengundang orang yang sudah Anda kenal."
+  },
+  "new_group_add_members": {
+    "text": "Tambah anggota"
+  },
+  "new_group_members_to_add": {
+    "text": "Anggota yang akan ditambahkan"
+  },
+  "new_group_all_contacts": {
+    "text": "Semua kontak"
+  },
+  "new_group_advanced": {
+    "text": "Lanjutan"
+  },
+  "new_group_create": {
+    "text": "Buat"
+  },
+  "new_group_failed": {
+    "text": "Grup tidak dapat dibuat."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Hanya admin yang dapat menambah atau mengeluarkan orang"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Hanya admin yang dapat mengubah nama dan foto"
+  },
+  "new_group_restrict_posting": {
+    "text": "Hanya admin yang dapat mengirim pesan"
+  },
+  "group_invite_title": {
+    "text": "Undangan grup"
+  },
+  "group_invite_by": {
+    "text": "{name} mengundang Anda bergabung ke grup ini."
+  },
+  "group_invite_generic": {
+    "text": "Anda diundang untuk bergabung ke grup ini."
+  },
+  "group_invite_join": {
+    "text": "Gabung"
+  },
+  "group_invite_reject": {
+    "text": "Tolak"
+  },
+  "group_invite_current_members": {
+    "text": "Anggota saat ini"
+  },
+  "group_invite_pending_invites": {
+    "text": "Undangan tertunda"
+  },
+  "group_invite_reject_title": {
+    "text": "Tolak undangan ini?"
+  },
+  "group_invite_reject_body": {
+    "text": "Anda tidak akan bergabung ke grup ini. Anda juga dapat memblokirnya secara permanen agar tidak seorang pun dapat mengundang Anda kembali."
+  },
+  "group_invite_block_permanently": {
+    "text": "Blokir grup secara permanen"
+  },
+  "group_removed_title": {
+    "text": "Dikeluarkan dari grup"
+  },
+  "group_removed_body": {
+    "text": "{actor} mengeluarkan Anda dari {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} membatalkan undangan Anda ke {group}."
+  },
+  "group_deleted_title": {
+    "text": "Grup dihapus"
+  },
+  "group_deleted_body": {
+    "text": "{actor} menghapus grup \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Kembali"
+  },
+  "conv_more_options": {
+    "text": "Opsi lainnya"
+  },
+  "conv_online": {
+    "text": "Terhubung"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "other": "{count} anggota"
+  },
+  "conv_mute": {
+    "text": "Bisukan notifikasi"
+  },
+  "conv_unmute": {
+    "text": "Bunyikan notifikasi"
+  },
+  "conv_view_info": {
+    "text": "Lihat info"
+  },
+  "conv_disappearing_messages": {
+    "text": "Pesan sementara"
+  },
+  "conv_clear_history": {
+    "text": "Hapus riwayat"
+  },
+  "conv_clear": {
+    "text": "Hapus"
+  },
+  "conv_today": {
+    "text": "Hari ini"
+  },
+  "conv_yesterday": {
+    "text": "Kemarin"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Lompat ke pesan terbaru"
+  },
+  "conv_empty_title": {
+    "text": "Belum ada pesan"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} sedang mengetik…"
+  },
+  "conv_typing_two": {
+    "text": "{first} dan {second} sedang mengetik…"
+  },
+  "conv_typing_many": {
+    "text": "Beberapa orang sedang mengetik…"
+  },
+  "conv_status_on_device": {
+    "text": "Belum terkirim"
+  },
+  "conv_status_synced": {
+    "text": "Terkirim ke perangkat Anda yang lain"
+  },
+  "conv_status_delivered": {
+    "text": "Terkirim"
+  },
+  "conv_status_read": {
+    "text": "Dibaca"
+  },
+  "conv_status_undeliverable": {
+    "text": "Tidak terkirim"
+  },
+  "conv_disappearing": {
+    "text": "Pesan sementara"
+  },
+  "conv_copy_text": {
+    "text": "Salin teks"
+  },
+  "conv_save_attachment": {
+    "text": "Simpan lampiran"
+  },
+  "conv_save_attachments": {
+    "text": "Simpan lampiran"
+  },
+  "conv_save_succeeded": {
+    "text": "Tersimpan"
+  },
+  "conv_save_failed": {
+    "text": "Tidak dapat menyimpan berkas"
+  },
+  "conv_play_video": {
+    "text": "Putar video"
+  },
+  "conv_receiving": {
+    "text": "Menerima…"
+  },
+  "conv_download": {
+    "text": "Unduh"
+  },
+  "conv_cancel_download": {
+    "text": "Batalkan unduhan"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce tidak dapat mengunduh ke lokasi tersebut. Pilih folder di perangkat ini."
+  },
+  "conv_photo": {
+    "text": "Foto"
+  },
+  "conv_photo_count": {
+    "text": "Foto {index} dari {total}"
+  },
+  "conv_message_hint": {
+    "text": "Pesan"
+  },
+  "conv_send": {
+    "text": "Kirim"
+  },
+  "conv_attach": {
+    "text": "Tambah lampiran"
+  },
+  "conv_attach_photos": {
+    "text": "Foto"
+  },
+  "conv_attach_file": {
+    "text": "Berkas"
+  },
+  "conv_remove_attachment": {
+    "text": "Hapus {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” melebihi {limitMb} MB, terlalu besar untuk dibagikan ke Bounce. Lampirkan di sini menggunakan tombol +."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} berkas melebihi {limitMb} MB, terlalu besar untuk dibagikan ke Bounce. Lampirkan di sini menggunakan tombol +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "“{name}” tidak dapat dibuka, sehingga tidak dilampirkan."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} berkas tidak dapat dibuka, sehingga tidak dilampirkan."
+  },
+  "conv_image_too_large": {
+    "text": "Gambar tersebut terlalu besar."
+  },
+  "conv_invalid_image": {
+    "text": "Berkas tersebut bukan gambar yang valid."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Hanya admin yang dapat mengirim pesan di grup ini"
+  },
+  "conv_composer_blocked": {
+    "text": "Anda memblokir kontak ini. Buka blokir untuk mengirim pesan."
+  },
+  "conv_composer_removed": {
+    "text": "Anda bukan lagi anggota grup ini"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Bergabung ke grup ini untuk mengirim pesan"
+  },
+  "conv_sys_you": {
+    "text": "Anda"
+  },
+  "conv_sys_you_object": {
+    "text": "Anda"
+  },
+  "conv_sys_someone": {
+    "text": "Seseorang"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} menonaktifkan pesan sementara"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} mengatur pesan sementara ke {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} menghapus riwayat"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} membuat grup"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} mengubah nama grup menjadi {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} mengundang {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} mengeluarkan {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} keluar dari grup"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} membatalkan undangan untuk {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} bergabung ke grup"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} menolak undangan"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} menjadikan {target} sebagai admin"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} mencabut status admin dari {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} membatasi penambahan dan pengeluaran anggota hanya untuk admin"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} mengizinkan siapa saja menambah dan mengeluarkan anggota"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} membatasi perubahan nama dan foto grup hanya untuk admin"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} mengizinkan siapa saja mengubah nama dan foto grup"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} membatasi pengiriman pesan hanya untuk admin"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} mengizinkan siapa saja mengirim pesan"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} memblokir grup ini"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} mengubah foto grup"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} kini dikenal sebagai {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Anda kini dikenal sebagai {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} mengubah fotonya"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Anda mengubah foto Anda"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} kini ditampilkan sebagai {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Percakapan diperbarui"
+  },
+  "readmore_read_more": {
+    "text": "Baca selengkapnya"
+  },
+  "readmore_read_more_description": {
+    "text": "Baca selengkapnya. Menampilkan pesan lengkap."
+  },
+  "readmore_show_full_message": {
+    "text": "Tampilkan pesan lengkap"
+  },
+  "readmore_dialog_title": {
+    "text": "Pesan lengkap"
+  },
+  "readmore_unknown_sender": {
+    "text": "Tidak dikenal"
+  },
+  "video_pane_title": {
+    "text": "Pemutar video, {name}"
+  },
+  "video_save": {
+    "text": "Simpan video"
+  },
+  "video_close": {
+    "text": "Tutup video"
+  },
+  "video_toggle_controls": {
+    "text": "tampilkan atau sembunyikan kontrol pemutaran"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Tidak dapat memutar video ini"
+  },
+  "video_playback_failed_detail": {
+    "text": "Perangkat ini tidak memiliki dekoder untuk format video tersebut. Video berhasil diunduh, sehingga mungkin tetap dapat diputar di perangkat lain."
+  },
+  "user_card_message": {
+    "text": "Pesan"
+  },
+  "user_card_details": {
+    "text": "Lihat detail"
+  },
+  "retention_off": {
+    "text": "Nonaktif"
+  },
+  "retention_1_hour": {
+    "text": "1 jam"
+  },
+  "retention_1_day": {
+    "text": "1 hari"
+  },
+  "retention_1_week": {
+    "text": "1 minggu"
+  },
+  "retention_4_weeks": {
+    "text": "4 minggu"
+  },
+  "retention_seconds": {
+    "other": "{count} detik"
+  },
+  "retention_minutes": {
+    "other": "{count} menit"
+  },
+  "retention_hours": {
+    "other": "{count} jam"
+  },
+  "retention_days": {
+    "other": "{count} hari"
+  },
+  "retention_weeks": {
+    "other": "{count} minggu"
+  },
+  "retention_duration_off": {
+    "text": "nonaktif"
+  },
+  "override_default": {
+    "text": "Gunakan bawaan ({value})"
+  },
+  "override_on": {
+    "text": "Aktif"
+  },
+  "override_off": {
+    "text": "Nonaktif"
+  },
+  "contact_profile_title": {
+    "text": "Kontak"
+  },
+  "contact_not_found": {
+    "text": "Kontak ini tidak ada di perangkat ini."
+  },
+  "contact_header_self_named": {
+    "text": "Ini adalah nama yang mereka pilih sendiri, dan mereka dapat mengubahnya."
+  },
+  "contact_header_alias_for": {
+    "text": "Nama panggilan Anda untuk {name}."
+  },
+  "contact_unnamed": {
+    "text": "kontak ini"
+  },
+  "contact_online": {
+    "text": "Terhubung"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Anda telah memblokir kontak ini."
+  },
+  "contact_message": {
+    "text": "Pesan"
+  },
+  "contact_alias_label": {
+    "text": "Nama panggilan"
+  },
+  "contact_alias_help": {
+    "text": "Hanya di perangkat Anda sendiri. Mereka tidak pernah diberi tahu, dan mengosongkannya akan menampilkan nama asli mereka kembali."
+  },
+  "contact_alias_save": {
+    "text": "Simpan nama panggilan"
+  },
+  "contact_notes": {
+    "text": "Catatan"
+  },
+  "contact_notes_label": {
+    "text": "Catatan pribadi"
+  },
+  "contact_notes_help": {
+    "text": "Disimpan di perangkat Anda sendiri. Kontak ini tidak pernah dapat melihatnya."
+  },
+  "contact_retention_label": {
+    "text": "Pesan menghilang setelah"
+  },
+  "contact_retention_help": {
+    "text": "Pengatur waktu berlaku untuk kedua pihak dalam percakapan ini, dan mereka akan diberi tahu saat diubah."
+  },
+  "contact_notifications": {
+    "text": "Notifikasi"
+  },
+  "contact_read_receipts_help": {
+    "text": "Hanya berlaku untuk percakapan ini."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Hanya berlaku untuk percakapan ini."
+  },
+  "contact_groups_in_common": {
+    "text": "Grup yang sama"
+  },
+  "contact_groups_none": {
+    "text": "Anda tidak berada di grup mana pun bersama kontak ini."
+  },
+  "contact_advanced": {
+    "text": "Lanjutan"
+  },
+  "contact_user_id": {
+    "text": "ID Pengguna"
+  },
+  "contact_introduced_on": {
+    "text": "Ditambahkan pada {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Zona berbahaya"
+  },
+  "contact_hide_help": {
+    "text": "Menghapus obrolan dari daftar Anda. Tidak ada yang dihapus."
+  },
+  "contact_show_chat": {
+    "text": "Tampilkan obrolan di daftar"
+  },
+  "contact_show_help": {
+    "text": "Obrolan ini disembunyikan. Menampilkannya kembali tidak mengirim apa pun."
+  },
+  "contact_clear_history_help": {
+    "text": "Menghapus semua pesan dalam percakapan ini, baik di perangkat mereka maupun perangkat Anda."
+  },
+  "contact_block_help": {
+    "text": "Mencegah pesan mereka masuk ke Anda, dan mengeluarkan Anda dari grup yang sama."
+  },
+  "contact_unblock_help": {
+    "text": "Memungkinkan mereka mengirimi Anda pesan lagi."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Buka blokir kontak?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Mereka akan dapat mengirimi Anda pesan lagi. Grup yang Anda tinggalkan saat memblokir mereka tidak akan kembali."
+  },
+  "group_info_title": {
+    "text": "Info grup"
+  },
+  "group_info_missing": {
+    "text": "Grup ini tidak lagi tersedia."
+  },
+  "group_info_change_photo": {
+    "text": "Ubah foto grup"
+  },
+  "group_info_name": {
+    "text": "Nama grup"
+  },
+  "group_info_edit_name": {
+    "text": "Edit nama grup"
+  },
+  "group_info_created_by_on": {
+    "text": "Dibuat oleh {creator} pada {date}"
+  },
+  "group_info_created_by": {
+    "text": "Dibuat oleh {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Dibuat pada {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Hanya admin yang dapat mengubah nama dan foto."
+  },
+  "group_info_notifications": {
+    "text": "Notifikasi"
+  },
+  "group_info_privacy": {
+    "text": "Privasi"
+  },
+  "group_info_privacy_help": {
+    "text": "Pengaturan ini menggantikan pilihan Anda di Pengaturan, khusus untuk grup ini."
+  },
+  "group_info_members": {
+    "text": "Anggota"
+  },
+  "group_info_admin": {
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "text": "Opsi untuk {name}"
+  },
+  "group_info_promote": {
+    "text": "Jadikan admin"
+  },
+  "group_info_demote": {
+    "text": "Cabut status admin"
+  },
+  "group_info_remove_member": {
+    "text": "Keluarkan dari grup"
+  },
+  "group_info_remove_member_title": {
+    "text": "Keluarkan {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Mereka tidak akan lagi menerima pesan dari grup ini. Anda dapat mengundang mereka kembali nanti."
+  },
+  "group_info_management_restricted": {
+    "text": "Hanya admin yang dapat menambah atau mengeluarkan orang."
+  },
+  "group_info_invites": {
+    "text": "Undangan tertunda"
+  },
+  "group_info_invite_people": {
+    "text": "Undang orang"
+  },
+  "group_info_invite_empty": {
+    "text": "Semua orang yang telah dipasangkan dengan Anda sudah berada di grup ini."
+  },
+  "group_info_history_warning_title": {
+    "text": "Riwayat grup akan dibagikan"
+  },
+  "group_info_history_warning_body": {
+    "text": "Saat seseorang bergabung ke grup, mereka akan dapat melihat seluruh riwayat pesan yang sudah ada."
+  },
+  "group_info_revoke_title": {
+    "text": "Batalkan undangan untuk {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Mereka tidak akan dapat bergabung kecuali Anda mengundang mereka kembali."
+  },
+  "group_info_permissions": {
+    "text": "Izin"
+  },
+  "group_info_permissions_help": {
+    "text": "Hanya admin yang dapat mengubah ini."
+  },
+  "group_info_advanced": {
+    "text": "Lanjutan"
+  },
+  "group_info_group_id": {
+    "text": "ID Grup"
+  },
+  "group_info_danger_zone": {
+    "text": "Zona berbahaya"
+  },
+  "group_info_delete": {
+    "text": "Hapus grup untuk semua orang"
+  },
+  "group_info_delete_title": {
+    "text": "Hapus grup ini?"
+  },
+  "group_info_delete_body": {
+    "text": "Grup akan hilang untuk semua anggota dan riwayatnya akan dihapus di setiap perangkat. Tindakan ini tidak dapat dibatalkan."
+  },
+  "group_info_action_remove": {
+    "text": "Keluarkan"
+  },
+  "group_info_action_revoke": {
+    "text": "Batalkan"
+  },
+  "group_info_action_clear": {
+    "text": "Hapus"
+  },
+  "group_info_action_block": {
+    "text": "Blokir"
+  },
+  "group_info_action_leave": {
+    "text": "Keluar"
+  },
+  "group_info_action_delete": {
+    "text": "Hapus"
+  },
+  "devices_empty": {
+    "text": "Belum ada perangkat lain yang ditambahkan ke profil ini."
+  },
+  "devices_this_device": {
+    "text": "Perangkat ini"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Perangkat terenkripsi"
+  },
+  "devices_never_seen": {
+    "text": "Belum pernah terhubung"
+  },
+  "devices_last_seen": {
+    "text": "Terakhir dilihat {when}"
+  },
+  "devices_seen_now": {
+    "text": "baru saja"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} mnt lalu"
+  },
+  "devices_seen_hours": {
+    "other": "{count} jam lalu"
+  },
+  "devices_seen_days": {
+    "other": "{count} hari lalu"
+  },
+  "devices_details_title": {
+    "text": "Perangkat"
+  },
+  "devices_device_name": {
+    "text": "Nama perangkat"
+  },
+  "devices_address_label": {
+    "text": "Alamat"
+  },
+  "devices_last_seen_label": {
+    "text": "Terakhir dilihat"
+  },
+  "devices_created_label": {
+    "text": "Dibuat"
+  },
+  "devices_revoke": {
+    "text": "Cabut"
+  },
+  "devices_revoke_title": {
+    "text": "Cabut {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Tindakan ini tidak dapat dibatalkan. Perangkat akan langsung kehilangan akses dan kunci profil Anda akan diperbarui, sehingga setiap perangkat yang tersisa harus membangun ulang koneksinya. Apa pun yang hanya tersimpan di perangkat tersebut akan hilang."
+  },
+  "devices_link_title": {
+    "text": "Tambah perangkat"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standar"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Terenkripsi"
+  },
+  "devices_link_instructions": {
+    "text": "Di perangkat baru, pilih Tambahkan ke profil yang ada lalu pindai atau tempel kode ini."
+  },
+  "devices_link_code_label": {
+    "text": "Kode pemasangan"
+  },
+  "devices_added_title": {
+    "text": "Perangkat dipasangkan"
+  },
+  "devices_added": {
+    "text": "Perangkat baru telah dipasangkan ke profil Anda."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Perangkat terenkripsi adalah salinan profil Anda tanpa antarmuka. Perangkat ini tetap online untuk meneruskan sinkronisasi bagi Anda tetapi tidak dapat membaca pesan Anda. Pindai atau tempel kode yang ditampilkannya."
+  },
+  "devices_encrypted_sending": {
+    "text": "Mengirim permintaan pengelolaan…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Permintaan tidak diterima. Pastikan perangkat online dan kodenya masih baru."
+  },
+  "devices_unmanageable_title": {
+    "text": "Perangkat terenkripsi tidak dapat dikelola"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce tidak dapat mengelola {device} karena profil ini tidak memiliki kunci pengelolaannya saat ini. Hapus perangkat terenkripsi ini?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Hapus perangkat"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Pertahankan perangkat"
+  },
+  "settings_your_name": {
+    "text": "Nama Anda"
+  },
+  "settings_edit_name": {
+    "text": "Edit nama"
+  },
+  "settings_change_photo": {
+    "text": "Ubah foto"
+  },
+  "settings_disappearing": {
+    "text": "Pesan sementara"
+  },
+  "settings_disappearing_help": {
+    "text": "Percakapan baru dimulai dengan pengatur waktu ini. Anda dapat mengubahnya per percakapan nanti."
+  },
+  "settings_default_dm_retention": {
+    "text": "Pesan langsung baru"
+  },
+  "settings_default_group_retention": {
+    "text": "Grup baru"
+  },
+  "settings_privacy": {
+    "text": "Privasi"
+  },
+  "settings_read_receipts": {
+    "text": "Kirim laporan dibaca"
+  },
+  "settings_read_receipts_help": {
+    "text": "Biarkan orang melihat saat Anda telah membaca pesan mereka."
+  },
+  "settings_typing_indicators": {
+    "text": "Kirim indikator mengetik"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Biarkan orang melihat saat Anda sedang mengetik."
+  },
+  "settings_auto_join": {
+    "text": "Terima undangan grup secara otomatis"
+  },
+  "settings_auto_join_known": {
+    "text": "Saat saya mengenal semua orang di grup"
+  },
+  "settings_auto_join_never": {
+    "text": "Jangan pernah"
+  },
+  "settings_auto_join_always": {
+    "text": "Selalu"
+  },
+  "settings_new_group_defaults": {
+    "text": "Pengaturan bawaan grup baru"
+  },
+  "security_title": {
+    "text": "Keamanan"
+  },
+  "security_status_keystore_password": {
+    "text": "Dilindungi oleh perangkat ini dan sandi Anda"
+  },
+  "security_status_keystore": {
+    "text": "Dilindungi oleh perangkat ini"
+  },
+  "security_status_password": {
+    "text": "Dilindungi oleh sandi Anda"
+  },
+  "security_status_none": {
+    "text": "Tidak dilindungi di perangkat ini"
+  },
+  "security_help_mobile": {
+    "text": "Bounce telah dienkripsi oleh perangkat Anda. Sandi dapat ditambahkan sebagai perlindungan ekstra, tetapi hal ini mencegah Bounce memeriksa pesan secara berkala di latar belakang."
+  },
+  "security_help_desktop": {
+    "text": "Semua yang disimpan Bounce di perangkat ini dienkripsi. Mengatur sandi mengharuskan Anda mengetiknya setiap kali Bounce dimulai, melindungi data Anda saat Bounce ditutup."
+  },
+  "security_set_password": {
+    "text": "Atur sandi"
+  },
+  "security_change_password": {
+    "text": "Ubah sandi"
+  },
+  "security_remove_password": {
+    "text": "Hapus sandi"
+  },
+  "security_recovery_none": {
+    "text": "Kode pemulihan: tidak ada"
+  },
+  "security_recovery_created": {
+    "text": "Kode pemulihan: dibuat pada {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Kode pemulihan dapat dibuat setelah sandi diatur."
+  },
+  "security_create_code": {
+    "text": "Buat kode pemulihan"
+  },
+  "security_create_new_code": {
+    "text": "Buat kode pemulihan baru"
+  },
+  "security_password": {
+    "text": "Sandi"
+  },
+  "security_current_password": {
+    "text": "Sandi saat ini"
+  },
+  "security_new_password": {
+    "text": "Sandi baru"
+  },
+  "security_confirm_password": {
+    "text": "Konfirmasi sandi baru"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce meminta sandi ini setiap kali dimulai. Setelah perangkat dimulai ulang, atau sistem memulai ulang Bounce di latar belakang, tidak ada pesan yang masuk sampai Anda membuka Bounce dan mengetikkannya.\n\nMengaktifkan sandi akan menonaktifkan sinkronisasi latar belakang.\n\nJika Anda lupa sandi dan tidak memiliki kode pemulihan, data yang disimpan Bounce di perangkat ini tidak dapat dibuka."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce meminta sandi ini setiap kali dimulai.\n\nJika Anda lupa sandi dan tidak memiliki kode pemulihan, data yang disimpan Bounce di perangkat ini tidak dapat dibuka."
+  },
+  "security_enter_new_password": {
+    "text": "Masukkan sandi baru."
+  },
+  "security_passwords_differ": {
+    "text": "Kedua sandi tidak sama."
+  },
+  "security_password_set_title": {
+    "text": "Sandi diatur"
+  },
+  "security_password_changed_title": {
+    "text": "Sandi diubah"
+  },
+  "security_password_set": {
+    "text": "Bounce akan meminta sandi Anda mulai saat dibuka berikutnya."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce akan meminta sandi Anda mulai saat dibuka berikutnya. Memulai ulang aplikasi akan menyelesaikan perlindungan data yang sudah ada di perangkat ini, jadi mulai ulang Bounce saat Anda sempat."
+  },
+  "security_password_changed": {
+    "text": "Bounce akan meminta sandi baru Anda mulai saat dibuka berikutnya."
+  },
+  "security_not_now": {
+    "text": "Nanti saja"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce akan terbuka tanpa meminta sandi, dengan datanya hanya dilindungi oleh perangkat ini."
+  },
+  "security_remove_unprotected": {
+    "text": "Tidak ada yang akan melindungi data yang disimpan Bounce di perangkat ini, dan kode pemulihan Anda akan berhenti berfungsi."
+  },
+  "security_code_dialog_title": {
+    "text": "Kode pemulihan"
+  },
+  "security_code_explanation": {
+    "text": "Kode pemulihan membuka Bounce jika Anda lupa sandi, atau jika perangkat ini kehilangan kunci untuk data Bounce. Kode ini hanya ditampilkan sekali untuk Anda catat dan simpan di tempat yang aman."
+  },
+  "security_code_replaces": {
+    "text": "Kode yang Anda miliki sekarang akan berhenti berfungsi."
+  },
+  "security_code_title": {
+    "text": "Kode pemulihan Anda"
+  },
+  "security_code_instructions": {
+    "text": "Catat kode ini dan simpan di tempat yang aman. Kode ini tidak akan ditampilkan lagi, dan siapa pun yang memiliki kode ini serta perangkat ini dapat membuka pesan Anda."
+  },
+  "security_code_done": {
+    "text": "Saya sudah mencatatnya"
+  },
+  "security_code_clip_label": {
+    "text": "Kode pemulihan Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Sandi tersebut salah."
+  },
+  "security_error_password_required": {
+    "text": "Masukkan sandi Anda."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Penyimpanan kunci perangkat ini tidak dapat diakses. Coba lagi."
+  },
+  "security_error_keystore_missing": {
+    "text": "Perangkat ini tidak lagi menyimpan kunci untuk data Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce harus dimulai ulang sebelum sandi dapat diatur kembali."
+  },
+  "security_error_other": {
+    "text": "Gagal: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Sinkronisasi latar belakang"
+  },
+  "settings_polling_enable": {
+    "text": "Periksa berkala di latar belakang"
+  },
+  "settings_polling_help": {
+    "text": "Sinkronkan dengan perangkat lain sesuai jadwal alih-alih terus online. Menghemat baterai, tetapi akan menunda notifikasi."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Tidak tersedia saat sandi diatur. Bounce tidak dapat membuka kunci data Anda sesuai jadwal ketika dilindungi sandi."
+  },
+  "settings_polling_interval": {
+    "text": "Interval pemeriksaan"
+  },
+  "settings_polling_interval_15": {
+    "text": "Setiap 15 menit"
+  },
+  "settings_polling_interval_30": {
+    "text": "Setiap 30 menit"
+  },
+  "settings_polling_interval_60": {
+    "text": "Setiap 60 menit"
+  },
+  "settings_device_only_help": {
+    "text": "Hanya berlaku untuk perangkat ini. Perangkat Anda yang lain tetap menggunakan pengaturannya sendiri."
+  },
+  "settings_appearance": {
+    "text": "Tampilan"
+  },
+  "settings_theme": {
+    "text": "Tema"
+  },
+  "settings_theme_system": {
+    "text": "Ikuti sistem"
+  },
+  "settings_theme_light": {
+    "text": "Terang"
+  },
+  "settings_theme_dark": {
+    "text": "Gelap"
+  },
+  "settings_language": {
+    "text": "Bahasa"
+  },
+  "settings_desktop": {
+    "text": "Desktop"
+  },
+  "settings_system_tray": {
+    "text": "Gunakan baki sistem (perlu mulai ulang)"
+  },
+  "tray_show": {
+    "text": "Tampilkan"
+  },
+  "battery_opt_title": {
+    "text": "Izinkan berjalan di latar belakang"
+  },
+  "battery_opt_body": {
+    "text": "Untuk menerima pesan saat Bounce berada di latar belakang, izinkan Bounce berjalan tanpa pembatasan baterai."
+  },
+  "settings_about": {
+    "text": "Tentang"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Versi Aplikasi {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Versi Aplikasi {appVersion}"
+  },
+  "share_title": {
+    "text": "Bagikan dengan…"
+  },
+  "share_subtitle_items": {
+    "other": "{count} item"
+  },
+  "share_no_threads_title": {
+    "text": "Belum ada obrolan"
+  },
+  "share_no_threads_body": {
+    "text": "Mulai percakapan di Bounce terlebih dahulu, lalu Anda dapat berbagi ke sana dari aplikasi lain."
+  }
+}

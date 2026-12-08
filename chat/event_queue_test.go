@@ -212,7 +212,7 @@ func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
 		SetSettings{Settings: Settings{DefaultGroupRetention: 5}},
 		FileCompleted{ID: id},
 		FileDownloadProgress{ID: id, Progress: 0.4},
-		PostNotification{ID: "n1", Title: "T", Content: "C", OpenThread: id.String(), Icon: []byte{1, 2, 3}},
+		PostNotification{ID: "n1", Kind: NotificationDirectMessage, OpenThread: id.String(), Icon: []byte{1, 2, 3}, AuthorID: id, AuthorName: "Alice", Text: "C", ImageCount: 1, FileCount: 2},
 		ClearNotification{ID: "n1"},
 		ActionResult{ActionID: id, OK: false, ErrorCode: ErrorWrongPassword, Error: "wrong password"},
 		SetSecurityStatus{Status: SecurityStatus{KeystoreUsed: true, PasswordSet: true}},

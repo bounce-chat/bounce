@@ -1,0 +1,1646 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇹🇼"
+  },
+  "locale_name": {
+    "text": "繁體中文"
+  },
+  "action_back": {
+    "text": "返回"
+  },
+  "action_cancel": {
+    "text": "取消"
+  },
+  "action_confirm": {
+    "text": "確認"
+  },
+  "action_save": {
+    "text": "儲存"
+  },
+  "action_copy": {
+    "text": "複製"
+  },
+  "action_close": {
+    "text": "關閉"
+  },
+  "action_ok": {
+    "text": "確定"
+  },
+  "action_done": {
+    "text": "完成"
+  },
+  "action_next": {
+    "text": "下一步"
+  },
+  "action_quit": {
+    "text": "結束"
+  },
+  "action_dismiss": {
+    "text": "關閉"
+  },
+  "action_dont_show_again": {
+    "text": "不再顯示"
+  },
+  "action_continue": {
+    "text": "繼續"
+  },
+  "action_later": {
+    "text": "稍後再說"
+  },
+  "action_never": {
+    "text": "永不"
+  },
+  "action_allow": {
+    "text": "允許"
+  },
+  "copied_to_clipboard": {
+    "text": "已複製"
+  },
+  "startup_opening": {
+    "text": "正在開啟…"
+  },
+  "startup_loading": {
+    "text": "載入中…"
+  },
+  "time_now": {
+    "text": "剛剛"
+  },
+  "time_minutes_short": {
+    "text": "{count}分"
+  },
+  "time_hours_short": {
+    "text": "{count}小時"
+  },
+  "service_channel_name": {
+    "text": "執行中"
+  },
+  "service_channel_description": {
+    "text": "顯示 Bounce 已連線並可接收訊息。"
+  },
+  "service_notification_title": {
+    "text": "Bounce 執行中"
+  },
+  "service_notification_connecting": {
+    "text": "正在連線至網路…"
+  },
+  "service_notification_online": {
+    "text": "已連線"
+  },
+  "service_notification_offline": {
+    "text": "已離線 — 正在等待連線"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce 已鎖定"
+  },
+  "service_notification_locked": {
+    "text": "請開啟 Bounce 以解鎖。解鎖前將不會收到任何訊息。"
+  },
+  "service_stop": {
+    "text": "停止"
+  },
+  "messages_channel_name": {
+    "text": "訊息"
+  },
+  "messages_channel_description": {
+    "text": "新的私人訊息和群組訊息。"
+  },
+  "notification_reply": {
+    "text": "回覆"
+  },
+  "notification_reply_hint": {
+    "text": "訊息"
+  },
+  "notification_mark_read": {
+    "text": "標示為已讀"
+  },
+  "notification_you": {
+    "text": "你"
+  },
+  "notification_attachment_photo": {
+    "other": "{count} 張相片"
+  },
+  "notification_attachment_file": {
+    "other": "{count} 個檔案"
+  },
+  "notification_attachment_mixed": {
+    "text": "附件"
+  },
+  "notification_group_message": {
+    "text": "{author}：{body}"
+  },
+  "notification_group_added": {
+    "text": "你已被加入此群組。"
+  },
+  "notification_group_invited": {
+    "text": "你已收到加入此群組的邀請。"
+  },
+  "menu_chat": {
+    "text": "聊天"
+  },
+  "threads_title": {
+    "text": "聊天"
+  },
+  "settings_title": {
+    "text": "設定"
+  },
+  "devices_title": {
+    "text": "我的裝置"
+  },
+  "new_chat": {
+    "text": "新聊天"
+  },
+  "new_group": {
+    "text": "新群組"
+  },
+  "add_contact": {
+    "text": "新增聯絡人"
+  },
+  "link_device": {
+    "text": "新增裝置"
+  },
+  "scan_qr_title": {
+    "text": "掃描配對碼"
+  },
+  "threads_search": {
+    "text": "搜尋"
+  },
+  "threads_search_close": {
+    "text": "關閉搜尋"
+  },
+  "threads_search_hint": {
+    "text": "搜尋聊天"
+  },
+  "threads_more": {
+    "text": "更多選項"
+  },
+  "threads_connecting": {
+    "text": "正在連線至網路…"
+  },
+  "threads_offline": {
+    "text": "網路連線中斷，正在重新連線…"
+  },
+  "threads_device_revoked": {
+    "text": "此裝置已被撤銷，無法再傳送或接收訊息。"
+  },
+  "threads_syncing": {
+    "text": "正在匯入你的訊息…"
+  },
+  "threads_empty_title": {
+    "text": "尚無聊天"
+  },
+  "threads_empty_body": {
+    "text": "新增聯絡人即可開始你的第一段對話。Bounce 沒有伺服器，因此需要透過掃描配對碼來新增聯絡人。"
+  },
+  "threads_no_results": {
+    "text": "找不到符合搜尋條件的聊天"
+  },
+  "threads_select_prompt": {
+    "text": "選擇一個聊天即可開始"
+  },
+  "new_chat_no_contacts": {
+    "text": "尚無聯絡人"
+  },
+  "recovery_banner_password": {
+    "text": "若你忘記密碼，復原碼可讓你重新登入 Bounce。"
+  },
+  "recovery_banner_keystore": {
+    "text": "若此裝置的金鑰存放區遺失金鑰，復原碼可讓你重新存取 Bounce。"
+  },
+  "thread_typing": {
+    "text": "正在輸入…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "已靜音"
+  },
+  "thread_draft_prefix": {
+    "text": "草稿："
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "靜音通知"
+  },
+  "thread_action_unmute": {
+    "text": "取消靜音"
+  },
+  "thread_action_clear_history": {
+    "text": "清除聊天記錄"
+  },
+  "thread_action_hide": {
+    "text": "隱藏聊天"
+  },
+  "thread_action_leave": {
+    "text": "退出群組"
+  },
+  "thread_action_block_user": {
+    "text": "封鎖聯絡人"
+  },
+  "thread_action_unblock_user": {
+    "text": "解除封鎖聯絡人"
+  },
+  "thread_action_block_group": {
+    "text": "封鎖群組"
+  },
+  "mute_title": {
+    "text": "靜音通知"
+  },
+  "mute_5_minutes": {
+    "text": "5 分鐘"
+  },
+  "mute_1_hour": {
+    "text": "1 小時"
+  },
+  "mute_1_day": {
+    "text": "1 天"
+  },
+  "mute_1_week": {
+    "text": "1 週"
+  },
+  "mute_forever": {
+    "text": "直到我重新開啟"
+  },
+  "mute_until": {
+    "text": "已靜音至 {time}"
+  },
+  "mute_unmute_now": {
+    "text": "立即取消靜音"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "新訊息會照常通知你。"
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "已靜音至 {time}。輕觸即可取消靜音。"
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "已靜音，直到你重新開啟為止。輕觸即可取消靜音。"
+  },
+  "confirm_clear_history_title": {
+    "text": "確定要清除聊天記錄？"
+  },
+  "confirm_clear_history_body": {
+    "text": "這將會永久刪除你所有裝置上此對話中的所有訊息。"
+  },
+  "confirm_block_user_title": {
+    "text": "確定要封鎖聯絡人？"
+  },
+  "confirm_block_user_body": {
+    "text": "對方將無法傳送訊息給你，且你將會退出你們共同參與的所有群組。"
+  },
+  "confirm_block_group_title": {
+    "text": "確定要封鎖此群組？"
+  },
+  "confirm_block_group_body": {
+    "text": "你將永遠無法再次加入此群組，且任何人都無法再邀請你回來。"
+  },
+  "confirm_leave_title": {
+    "text": "確定要退出群組？"
+  },
+  "confirm_leave_body": {
+    "text": "你將不再收到此群組的訊息。"
+  },
+  "confirm_hide_title": {
+    "text": "確定要隱藏聊天？"
+  },
+  "confirm_hide_body": {
+    "text": "此對話會從清單中移除，但不會刪除任何內容；若對方再次傳訊給你，對話就會重新顯示。"
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "「給自己的備忘」會從清單中移除，但不會刪除任何內容，你隨時可以從「聯絡人」重新開啟。"
+  },
+  "password_show": {
+    "text": "顯示密碼"
+  },
+  "password_hide": {
+    "text": "隱藏密碼"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce 已鎖定"
+  },
+  "lock_password": {
+    "text": "密碼"
+  },
+  "lock_wrong_password": {
+    "text": "密碼不正確。"
+  },
+  "lock_unlock": {
+    "text": "解鎖"
+  },
+  "lock_forgot_password": {
+    "text": "忘記密碼？"
+  },
+  "lock_recover_title": {
+    "text": "復原 Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "請輸入你的復原碼以重新開啟 Bounce。你可以設定新密碼，或留空不設密碼。"
+  },
+  "lock_recover_keystore": {
+    "text": "此裝置已不再保存 Bounce 資料的金鑰。當應用程式資料被移動或還原到其他裝置時會發生這種情況。請輸入復原碼以重新開啟 Bounce。"
+  },
+  "lock_recovery_code": {
+    "text": "復原碼"
+  },
+  "lock_new_password": {
+    "text": "新密碼（選填）"
+  },
+  "lock_confirm_password": {
+    "text": "確認新密碼"
+  },
+  "lock_passwords_differ": {
+    "text": "兩次輸入的密碼不相符。"
+  },
+  "lock_recover": {
+    "text": "復原"
+  },
+  "lock_no_code": {
+    "text": "我沒有復原碼"
+  },
+  "lock_code_mistyped": {
+    "text": "此復原碼有輸入錯誤，請核對你記下來的內容。"
+  },
+  "lock_code_wrong": {
+    "text": "這不是此安裝版本的復原碼。只有最後建立的那一組復原碼有效。"
+  },
+  "lock_recover_failed": {
+    "text": "無法復原 Bounce：{error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce 已復原"
+  },
+  "lock_recovered_password": {
+    "text": "Bounce 保存在此裝置上的資料已可重新開啟。之後每次啟動 Bounce 時都會要求輸入新密碼。"
+  },
+  "lock_recovered_no_password": {
+    "text": "Bounce 保存在此裝置上的資料已可重新開啟。目前未設定密碼。"
+  },
+  "lock_recovered_settings": {
+    "text": "你可以在「設定」的「安全性」中查看此安裝目前的保護方式，以及復原碼是否仍然有效。"
+  },
+  "lock_open": {
+    "text": "開啟 Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce 無法開啟資料"
+  },
+  "lock_dead_end_no_code": {
+    "text": "如果沒有復原碼，將無法開啟 Bounce 保存在此裝置上的資料。"
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "此安裝從未建立過復原碼。沒有復原碼就無法開啟 Bounce 保存在此裝置上的資料。"
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "此裝置上遺失了保存 Bounce 資料金鑰的檔案，沒有該檔案將無法開啟資料。"
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "保存 Bounce 資料金鑰的檔案已損毀，沒有該檔案將無法開啟資料。"
+  },
+  "lock_reset_explanation": {
+    "text": "重設將會刪除此裝置上 Bounce 保存的訊息、檔案、聯絡人與身分資料，並以全新安裝重新開始。你的其他裝置不會受到影響。"
+  },
+  "lock_reset": {
+    "text": "重設此裝置上的 Bounce"
+  },
+  "lock_reset_confirm_title": {
+    "text": "確定要重設此裝置上的 Bounce？"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Bounce 保存在此裝置上的所有內容都將被刪除，且無法復原。"
+  },
+  "lock_reset_confirm": {
+    "text": "重設"
+  },
+  "lock_reset_failed": {
+    "text": "無法重設 Bounce：{error}"
+  },
+  "lock_failed_title": {
+    "text": "無法開啟 Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce 無法存取此裝置的金鑰存放區"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Bounce 資料的金鑰保存在此裝置的金鑰存放區中，但目前沒有回應。請再試一次；若持續發生，請重新啟動裝置。"
+  },
+  "lock_try_again": {
+    "text": "再試一次"
+  },
+  "qr_code_description": {
+    "text": "QR 碼"
+  },
+  "qr_point_at_code": {
+    "text": "請將相機對準另一台裝置上的配對碼。"
+  },
+  "qr_camera_unavailable": {
+    "text": "此裝置沒有可用的相機，請改以文字貼上配對碼。"
+  },
+  "qr_permission_title": {
+    "text": "需要相機權限"
+  },
+  "qr_permission_body": {
+    "text": "Bounce 只會使用相機來讀取配對碼，不會錄影，也不會將任何內容傳離裝置。"
+  },
+  "qr_permission_grant": {
+    "text": "允許使用相機"
+  },
+  "qr_permission_denied": {
+    "text": "相機權限已被拒絕。你仍可以文字方式貼上配對碼。"
+  },
+  "qr_permission_settings": {
+    "text": "開啟設定"
+  },
+  "qr_paste_instead": {
+    "text": "改為貼上配對碼"
+  },
+  "qr_paste_label": {
+    "text": "配對碼"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "貼上"
+  },
+  "qr_paste_submit": {
+    "text": "繼續"
+  },
+  "qr_invalid_code": {
+    "text": "這看起來不是有效的 Bounce 配對碼。"
+  },
+  "onboarding_starting": {
+    "text": "正在啟動網路…"
+  },
+  "onboarding_create_profile": {
+    "text": "建立新的個人檔案"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "在此裝置上全新開始"
+  },
+  "onboarding_link_device": {
+    "text": "加入現有的個人檔案"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "連線至你已設定好的裝置"
+  },
+  "onboarding_your_name": {
+    "text": "你的名稱"
+  },
+  "onboarding_device_name": {
+    "text": "裝置名稱"
+  },
+  "onboarding_device_name_help": {
+    "text": "只有你看得到"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "為這台裝置命名"
+  },
+  "onboarding_name_required": {
+    "text": "請為你的個人檔案輸入名稱。"
+  },
+  "onboarding_device_name_required": {
+    "text": "請為這台裝置輸入名稱。"
+  },
+  "onboarding_add_photo": {
+    "text": "新增相片"
+  },
+  "onboarding_change_photo": {
+    "text": "變更相片"
+  },
+  "onboarding_create": {
+    "text": "建立個人檔案"
+  },
+  "onboarding_profile_failed": {
+    "text": "無法建立你的個人檔案，請再試一次。"
+  },
+  "onboarding_link_instructions_title": {
+    "text": "在你的另一台裝置上"
+  },
+  "onboarding_link_instructions": {
+    "text": "開啟 Bounce，進入「我的裝置」並選擇「新增裝置」，再用這台裝置掃描或貼上顯示的配對碼。"
+  },
+  "onboarding_scan_code": {
+    "text": "掃描配對碼"
+  },
+  "onboarding_sync_button": {
+    "text": "同步"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "正在等待網路連線…"
+  },
+  "onboarding_sync_sending": {
+    "text": "正在傳送配對請求，這可能需要一分鐘…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "正在等待回應…"
+  },
+  "onboarding_sync_importing": {
+    "text": "正在匯入你的訊息…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "正在準備資料庫…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "另一台裝置拒絕了此請求。配對碼很快就會過期，請重新產生一組並立即掃描。"
+  },
+  "onboarding_sync_refused": {
+    "text": "另一台裝置已回應，但此裝置無法使用傳來的資料。請確認兩台裝置執行相同版本的 Bounce；若版本相同，則另一台裝置上的個人檔案是由較舊版本建立的，必須重新設定。"
+  },
+  "onboarding_sync_failed": {
+    "text": "無法傳送配對請求。請確認兩台裝置均已連線，然後再試一次。"
+  },
+  "onboarding_keep_app_open": {
+    "text": "在完成前，請讓兩台裝置保持螢幕開啟並維持在 Bounce 畫面"
+  },
+  "onboarding_try_again": {
+    "text": "再試一次"
+  },
+  "contacts_title": {
+    "text": "聯絡人"
+  },
+  "contacts_search_hint": {
+    "text": "搜尋聯絡人"
+  },
+  "contacts_search_clear": {
+    "text": "清除搜尋"
+  },
+  "contacts_details": {
+    "text": "{name} 的詳細資料"
+  },
+  "contacts_note_to_self": {
+    "text": "給自己的備忘"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "在你的所有裝置間同步"
+  },
+  "contacts_show_blocked": {
+    "text": "顯示已封鎖"
+  },
+  "contacts_blocked_section": {
+    "text": "已封鎖"
+  },
+  "contacts_blocked_badge": {
+    "text": "已封鎖"
+  },
+  "contacts_empty_title": {
+    "text": "尚無聯絡人"
+  },
+  "contacts_empty_body": {
+    "text": "掃描對方裝置上的配對碼，或讓對方掃描你的配對碼，即可新增聯絡人。"
+  },
+  "contacts_no_results": {
+    "text": "找不到符合搜尋條件的聯絡人"
+  },
+  "add_contact_tab_my_code": {
+    "text": "我的配對碼"
+  },
+  "add_contact_tab_scan": {
+    "text": "掃描"
+  },
+  "add_contact_share_instructions": {
+    "text": "請對方使用 Bounce 掃描此 QR 碼，或將下方文字傳送給對方。"
+  },
+  "add_contact_code_label": {
+    "text": "你的配對碼"
+  },
+  "add_contact_both_online": {
+    "text": "雙方必須同時在線上並開啟 Bounce。配對碼很快就會過期，若配對失敗請產生新的配對碼。"
+  },
+  "add_contact_scan_instructions": {
+    "text": "掃描朋友裝置上顯示的配對碼，或在下方貼上。"
+  },
+  "add_contact_sending": {
+    "text": "正在傳送請求…"
+  },
+  "add_contact_waiting_response": {
+    "text": "正在等待回應…"
+  },
+  "add_contact_added_title": {
+    "text": "已新增聯絡人"
+  },
+  "add_contact_added": {
+    "text": "已新增 {name}。"
+  },
+  "add_contact_rejected": {
+    "text": "請求已被拒絕。配對碼很快就會過期，請使用新的配對碼再試一次。"
+  },
+  "add_contact_failed": {
+    "text": "無法新增聯絡人：{error}"
+  },
+  "new_group_photo": {
+    "text": "群組圖片"
+  },
+  "new_group_name": {
+    "text": "群組名稱"
+  },
+  "new_group_name_required": {
+    "text": "請輸入群組名稱。"
+  },
+  "new_group_members": {
+    "text": "成員"
+  },
+  "new_group_selected": {
+    "text": "已選擇 {count} 位"
+  },
+  "new_group_no_contacts": {
+    "text": "請先新增聯絡人。你只能邀請已經認識的人。"
+  },
+  "new_group_add_members": {
+    "text": "新增成員"
+  },
+  "new_group_members_to_add": {
+    "text": "要新增的成員"
+  },
+  "new_group_all_contacts": {
+    "text": "所有聯絡人"
+  },
+  "new_group_advanced": {
+    "text": "進階"
+  },
+  "new_group_create": {
+    "text": "建立"
+  },
+  "new_group_failed": {
+    "text": "無法建立群組。"
+  },
+  "new_group_restrict_user_management": {
+    "text": "僅限管理員可新增或移除成員"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "僅限管理員可變更名稱與圖片"
+  },
+  "new_group_restrict_posting": {
+    "text": "僅限管理員可發言"
+  },
+  "group_invite_title": {
+    "text": "群組邀請"
+  },
+  "group_invite_by": {
+    "text": "{name} 邀請你加入此群組。"
+  },
+  "group_invite_generic": {
+    "text": "你受邀加入此群組。"
+  },
+  "group_invite_join": {
+    "text": "加入"
+  },
+  "group_invite_reject": {
+    "text": "拒絕"
+  },
+  "group_invite_current_members": {
+    "text": "目前成員"
+  },
+  "group_invite_pending_invites": {
+    "text": "待回覆的邀請"
+  },
+  "group_invite_reject_title": {
+    "text": "確定要拒絕此邀請？"
+  },
+  "group_invite_reject_body": {
+    "text": "你將不會加入此群組。你也可以永久封鎖此群組，讓任何人都無法再次邀請你。"
+  },
+  "group_invite_block_permanently": {
+    "text": "永久封鎖群組"
+  },
+  "group_removed_title": {
+    "text": "已移出群組"
+  },
+  "group_removed_body": {
+    "text": "{actor} 已將你移出 {group}。"
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} 已撤銷你加入 {group} 的邀請。"
+  },
+  "group_deleted_title": {
+    "text": "群組已刪除"
+  },
+  "group_deleted_body": {
+    "text": "{actor} 已刪除群組「{group}」。"
+  },
+  "conv_back": {
+    "text": "返回"
+  },
+  "conv_more_options": {
+    "text": "更多選項"
+  },
+  "conv_online": {
+    "text": "已連線"
+  },
+  "conv_offline": {
+    "text": "離線"
+  },
+  "conv_member_count": {
+    "other": "{count} 位成員"
+  },
+  "conv_mute": {
+    "text": "靜音通知"
+  },
+  "conv_unmute": {
+    "text": "取消靜音通知"
+  },
+  "conv_view_info": {
+    "text": "檢視資訊"
+  },
+  "conv_disappearing_messages": {
+    "text": "限時訊息"
+  },
+  "conv_clear_history": {
+    "text": "清除聊天記錄"
+  },
+  "conv_clear": {
+    "text": "清除"
+  },
+  "conv_today": {
+    "text": "今天"
+  },
+  "conv_yesterday": {
+    "text": "昨天"
+  },
+  "conv_jump_to_bottom": {
+    "text": "跳至最新訊息"
+  },
+  "conv_empty_title": {
+    "text": "尚無訊息"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} 正在輸入…"
+  },
+  "conv_typing_two": {
+    "text": "{first} 和 {second} 正在輸入…"
+  },
+  "conv_typing_many": {
+    "text": "有多人正在輸入…"
+  },
+  "conv_status_on_device": {
+    "text": "尚未傳送"
+  },
+  "conv_status_synced": {
+    "text": "已同步至你的其他裝置"
+  },
+  "conv_status_delivered": {
+    "text": "已送達"
+  },
+  "conv_status_read": {
+    "text": "已讀"
+  },
+  "conv_status_undeliverable": {
+    "text": "未送達"
+  },
+  "conv_disappearing": {
+    "text": "限時訊息"
+  },
+  "conv_copy_text": {
+    "text": "複製文字"
+  },
+  "conv_save_attachment": {
+    "text": "儲存附件"
+  },
+  "conv_save_attachments": {
+    "text": "儲存所有附件"
+  },
+  "conv_save_succeeded": {
+    "text": "已儲存"
+  },
+  "conv_save_failed": {
+    "text": "無法儲存檔案"
+  },
+  "conv_play_video": {
+    "text": "播放影片"
+  },
+  "conv_receiving": {
+    "text": "正在接收…"
+  },
+  "conv_download": {
+    "text": "下載"
+  },
+  "conv_cancel_download": {
+    "text": "取消下載"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce 無法下載至該位置，請選擇此裝置上的資料夾。"
+  },
+  "conv_photo": {
+    "text": "相片"
+  },
+  "conv_photo_count": {
+    "text": "第 {index} 張相片，共 {total} 張"
+  },
+  "conv_message_hint": {
+    "text": "訊息"
+  },
+  "conv_send": {
+    "text": "傳送"
+  },
+  "conv_attach": {
+    "text": "新增附件"
+  },
+  "conv_attach_photos": {
+    "text": "相片"
+  },
+  "conv_attach_file": {
+    "text": "檔案"
+  },
+  "conv_remove_attachment": {
+    "text": "移除 {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "「{name}」超過 {limitMb} MB，無法直接分享至 Bounce。請改用這裡的 + 按鈕附加檔案。"
+  },
+  "conv_share_too_large_many": {
+    "text": "有 {count} 個檔案超過 {limitMb} MB，無法直接分享至 Bounce。請改用這裡的 + 按鈕附加檔案。"
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "無法開啟「{name}」，因此未附加此檔案。"
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "有 {count} 個檔案無法開啟，因此未附加。"
+  },
+  "conv_image_too_large": {
+    "text": "該圖片檔案過大。"
+  },
+  "conv_invalid_image": {
+    "text": "該檔案不是有效的圖片。"
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "此群組僅限管理員發言"
+  },
+  "conv_composer_blocked": {
+    "text": "你已封鎖此聯絡人。解除封鎖後才能傳送訊息。"
+  },
+  "conv_composer_removed": {
+    "text": "你已不再是此群組的成員"
+  },
+  "conv_composer_invite_pending": {
+    "text": "加入此群組即可傳送訊息"
+  },
+  "conv_sys_you": {
+    "text": "你"
+  },
+  "conv_sys_you_object": {
+    "text": "你"
+  },
+  "conv_sys_someone": {
+    "text": "某人"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} 已關閉限時訊息"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} 已將限時訊息設為 {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} 清除了聊天記錄"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} 建立了群組"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} 將群組名稱變更為 {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} 邀請了 {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} 移除了 {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} 退出了群組"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} 撤銷了對 {target} 的邀請"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} 加入了群組"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} 婉拒了邀請"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} 將 {target} 設為管理員"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} 移除了 {target} 的管理員權限"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} 將新增與移除成員權限限制為僅限管理員"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} 允許所有人新增與移除成員"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} 將群組名稱與圖片的編輯權限限制為僅限管理員"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} 允許所有人變更群組名稱與圖片"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} 將發言權限限制為僅限管理員"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} 允許所有人發言"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} 封鎖了此群組"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} 變更了群組圖片"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} 已將名稱變更為 {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "你已將名稱變更為 {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} 變更了大頭貼照"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "你變更了大頭貼照"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} 目前顯示為 {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "對話已更新"
+  },
+  "readmore_read_more": {
+    "text": "閱讀更多"
+  },
+  "readmore_read_more_description": {
+    "text": "閱讀更多，顯示完整訊息。"
+  },
+  "readmore_show_full_message": {
+    "text": "顯示完整訊息"
+  },
+  "readmore_dialog_title": {
+    "text": "完整訊息"
+  },
+  "readmore_unknown_sender": {
+    "text": "未知"
+  },
+  "video_pane_title": {
+    "text": "影片播放器，{name}"
+  },
+  "video_save": {
+    "text": "儲存影片"
+  },
+  "video_close": {
+    "text": "關閉影片"
+  },
+  "video_toggle_controls": {
+    "text": "顯示或隱藏播放控制項"
+  },
+  "video_untitled": {
+    "text": "影片"
+  },
+  "video_playback_failed": {
+    "text": "無法播放此影片"
+  },
+  "video_playback_failed_detail": {
+    "text": "此裝置沒有該影片錄製格式的解碼器。影片已完整下載，因此仍可在其他裝置上播放。"
+  },
+  "user_card_message": {
+    "text": "傳送訊息"
+  },
+  "user_card_details": {
+    "text": "檢視詳細資料"
+  },
+  "retention_off": {
+    "text": "關閉"
+  },
+  "retention_1_hour": {
+    "text": "1 小時"
+  },
+  "retention_1_day": {
+    "text": "1 天"
+  },
+  "retention_1_week": {
+    "text": "1 週"
+  },
+  "retention_4_weeks": {
+    "text": "4 週"
+  },
+  "retention_seconds": {
+    "other": "{count} 秒"
+  },
+  "retention_minutes": {
+    "other": "{count} 分鐘"
+  },
+  "retention_hours": {
+    "other": "{count} 小時"
+  },
+  "retention_days": {
+    "other": "{count} 天"
+  },
+  "retention_weeks": {
+    "other": "{count} 週"
+  },
+  "retention_duration_off": {
+    "text": "關閉"
+  },
+  "override_default": {
+    "text": "使用預設值（{value}）"
+  },
+  "override_on": {
+    "text": "開啟"
+  },
+  "override_off": {
+    "text": "關閉"
+  },
+  "contact_profile_title": {
+    "text": "聯絡人"
+  },
+  "contact_not_found": {
+    "text": "此裝置上找不到該聯絡人。"
+  },
+  "contact_header_self_named": {
+    "text": "這是對方為自己設定的名稱，對方可隨時更改。"
+  },
+  "contact_header_alias_for": {
+    "text": "你為 {name} 設定的暱稱。"
+  },
+  "contact_unnamed": {
+    "text": "這位聯絡人"
+  },
+  "contact_online": {
+    "text": "已連線"
+  },
+  "contact_offline": {
+    "text": "離線"
+  },
+  "contact_blocked_banner": {
+    "text": "你已封鎖此聯絡人。"
+  },
+  "contact_message": {
+    "text": "傳送訊息"
+  },
+  "contact_alias_label": {
+    "text": "暱稱"
+  },
+  "contact_alias_help": {
+    "text": "僅保存在你自己的裝置上。對方不會收到通知，清除後會恢復顯示對方原本的名稱。"
+  },
+  "contact_alias_save": {
+    "text": "儲存暱稱"
+  },
+  "contact_notes": {
+    "text": "備註"
+  },
+  "contact_notes_label": {
+    "text": "私人備註"
+  },
+  "contact_notes_help": {
+    "text": "僅保存在你自己的裝置上，此聯絡人永遠無法看到。"
+  },
+  "contact_retention_label": {
+    "text": "訊息自動消失時間"
+  },
+  "contact_retention_help": {
+    "text": "此計時器會套用於對話雙方，變更時對方也會收到通知。"
+  },
+  "contact_notifications": {
+    "text": "通知"
+  },
+  "contact_read_receipts_help": {
+    "text": "僅套用於此對話。"
+  },
+  "contact_typing_indicators_help": {
+    "text": "僅套用於此對話。"
+  },
+  "contact_groups_in_common": {
+    "text": "共同群組"
+  },
+  "contact_groups_none": {
+    "text": "你與此聯絡人沒有共同群組。"
+  },
+  "contact_advanced": {
+    "text": "進階"
+  },
+  "contact_user_id": {
+    "text": "使用者 ID"
+  },
+  "contact_introduced_on": {
+    "text": "於 {date} 新增"
+  },
+  "contact_danger_zone": {
+    "text": "危險區域"
+  },
+  "contact_hide_help": {
+    "text": "將聊天從清單中移除，不會刪除任何內容。"
+  },
+  "contact_show_chat": {
+    "text": "在清單中顯示聊天"
+  },
+  "contact_show_help": {
+    "text": "此聊天目前為隱藏狀態。重新顯示不會傳送任何通知。"
+  },
+  "contact_clear_history_help": {
+    "text": "刪除你與對方所有裝置上此對話中的每一則訊息。"
+  },
+  "contact_block_help": {
+    "text": "阻擋對方的訊息傳送給你，並讓你退出你們共同參與的群組。"
+  },
+  "contact_unblock_help": {
+    "text": "讓對方可以再次傳送訊息給你。"
+  },
+  "contact_confirm_unblock_title": {
+    "text": "確定要解除封鎖聯絡人？"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "對方將可以再次傳送訊息給你。封鎖時退出的共同群組不會自動恢復。"
+  },
+  "group_info_title": {
+    "text": "群組資訊"
+  },
+  "group_info_missing": {
+    "text": "此群組已無法使用。"
+  },
+  "group_info_change_photo": {
+    "text": "變更群組圖片"
+  },
+  "group_info_name": {
+    "text": "群組名稱"
+  },
+  "group_info_edit_name": {
+    "text": "編輯群組名稱"
+  },
+  "group_info_created_by_on": {
+    "text": "由 {creator} 建立於 {date}"
+  },
+  "group_info_created_by": {
+    "text": "由 {creator} 建立"
+  },
+  "group_info_created_on": {
+    "text": "建立於 {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "僅限管理員可變更名稱與圖片。"
+  },
+  "group_info_notifications": {
+    "text": "通知"
+  },
+  "group_info_privacy": {
+    "text": "隱私權"
+  },
+  "group_info_privacy_help": {
+    "text": "這些設定將覆寫你在「設定」中的選項，且僅套用於此群組。"
+  },
+  "group_info_members": {
+    "text": "成員"
+  },
+  "group_info_admin": {
+    "text": "管理員"
+  },
+  "group_info_member_options": {
+    "text": "{name} 的選項"
+  },
+  "group_info_promote": {
+    "text": "設為管理員"
+  },
+  "group_info_demote": {
+    "text": "移除管理員權限"
+  },
+  "group_info_remove_member": {
+    "text": "移出群組"
+  },
+  "group_info_remove_member_title": {
+    "text": "確定要移除 {name}？"
+  },
+  "group_info_remove_member_body": {
+    "text": "對方將不再收到此群組的訊息，你之後仍可以重新邀請對方。"
+  },
+  "group_info_management_restricted": {
+    "text": "僅限管理員可新增或移除成員。"
+  },
+  "group_info_invites": {
+    "text": "待回覆的邀請"
+  },
+  "group_info_invite_people": {
+    "text": "邀請聯絡人"
+  },
+  "group_info_invite_empty": {
+    "text": "與你配對的所有聯絡人都已經在此群組中。"
+  },
+  "group_info_history_warning_title": {
+    "text": "群組聊天記錄將會共享"
+  },
+  "group_info_history_warning_body": {
+    "text": "新成員加入群組後，將可以看到此群組所有既有的訊息記錄。"
+  },
+  "group_info_revoke_title": {
+    "text": "確定要撤銷對 {name} 的邀請？"
+  },
+  "group_info_revoke_body": {
+    "text": "除非你重新邀請，否則對方將無法加入此群組。"
+  },
+  "group_info_permissions": {
+    "text": "權限"
+  },
+  "group_info_permissions_help": {
+    "text": "僅限管理員可變更這些設定。"
+  },
+  "group_info_advanced": {
+    "text": "進階"
+  },
+  "group_info_group_id": {
+    "text": "群組 ID"
+  },
+  "group_info_danger_zone": {
+    "text": "危險區域"
+  },
+  "group_info_delete": {
+    "text": "為所有成員刪除此群組"
+  },
+  "group_info_delete_title": {
+    "text": "確定要刪除此群組？"
+  },
+  "group_info_delete_body": {
+    "text": "此群組將從所有成員的清單中消失，且所有裝置上的聊天記錄都將被刪除。此操作無法復原。"
+  },
+  "group_info_action_remove": {
+    "text": "移除"
+  },
+  "group_info_action_revoke": {
+    "text": "撤銷"
+  },
+  "group_info_action_clear": {
+    "text": "清除"
+  },
+  "group_info_action_block": {
+    "text": "封鎖"
+  },
+  "group_info_action_leave": {
+    "text": "退出"
+  },
+  "group_info_action_delete": {
+    "text": "刪除"
+  },
+  "devices_empty": {
+    "text": "此個人檔案尚未新增任何其他裝置。"
+  },
+  "devices_this_device": {
+    "text": "這台裝置"
+  },
+  "devices_online": {
+    "text": "線上"
+  },
+  "devices_encrypted": {
+    "text": "加密裝置"
+  },
+  "devices_never_seen": {
+    "text": "從未連線"
+  },
+  "devices_last_seen": {
+    "text": "最後上線時間：{when}"
+  },
+  "devices_seen_now": {
+    "text": "剛剛"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} 分鐘前"
+  },
+  "devices_seen_hours": {
+    "other": "{count} 小時前"
+  },
+  "devices_seen_days": {
+    "other": "{count} 天前"
+  },
+  "devices_details_title": {
+    "text": "裝置"
+  },
+  "devices_device_name": {
+    "text": "裝置名稱"
+  },
+  "devices_address_label": {
+    "text": "位址"
+  },
+  "devices_last_seen_label": {
+    "text": "最後上線"
+  },
+  "devices_created_label": {
+    "text": "建立時間"
+  },
+  "devices_revoke": {
+    "text": "撤銷"
+  },
+  "devices_revoke_title": {
+    "text": "確定要撤銷 {name}？"
+  },
+  "devices_revoke_body": {
+    "text": "此操作無法復原。該裝置會立即失去存取權限，且你的個人檔案金鑰將會輪換，因此其餘裝置都必須重新建立連線。只保存在該裝置上的資料將會遺失。"
+  },
+  "devices_link_title": {
+    "text": "新增裝置"
+  },
+  "devices_link_tab_standard": {
+    "text": "一般裝置"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "加密裝置"
+  },
+  "devices_link_instructions": {
+    "text": "在新裝置上選擇「加入現有的個人檔案」，然後掃描或貼上此配對碼。"
+  },
+  "devices_link_code_label": {
+    "text": "配對碼"
+  },
+  "devices_added_title": {
+    "text": "裝置已配對"
+  },
+  "devices_added": {
+    "text": "已將新裝置配對至你的個人檔案。"
+  },
+  "devices_encrypted_explainer": {
+    "text": "加密裝置是你個人檔案的無介面加密同步節點。它會保持在線上為你中繼同步資料，但無法讀取你的訊息內容。請掃描或貼上它顯示的配對碼。"
+  },
+  "devices_encrypted_sending": {
+    "text": "正在傳送管理請求…"
+  },
+  "devices_encrypted_failed": {
+    "text": "請求未被接受。請確認該裝置在線上且配對碼尚未過期。"
+  },
+  "devices_unmanageable_title": {
+    "text": "無法管理加密裝置"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce 無法管理 {device}，因為此個人檔案並未持有其目前的管理金鑰。要移除此加密裝置嗎？"
+  },
+  "devices_unmanageable_remove": {
+    "text": "移除裝置"
+  },
+  "devices_unmanageable_keep": {
+    "text": "保留裝置"
+  },
+  "settings_your_name": {
+    "text": "你的名稱"
+  },
+  "settings_edit_name": {
+    "text": "編輯名稱"
+  },
+  "settings_change_photo": {
+    "text": "變更相片"
+  },
+  "settings_disappearing": {
+    "text": "限時訊息"
+  },
+  "settings_disappearing_help": {
+    "text": "新對話會預設套用此計時器，你之後仍可針對個別對話進行調整。"
+  },
+  "settings_default_dm_retention": {
+    "text": "新的私人訊息"
+  },
+  "settings_default_group_retention": {
+    "text": "新的群組"
+  },
+  "settings_privacy": {
+    "text": "隱私權"
+  },
+  "settings_read_receipts": {
+    "text": "傳送已讀回條"
+  },
+  "settings_read_receipts_help": {
+    "text": "讓對方知道你已讀取他們的訊息。"
+  },
+  "settings_typing_indicators": {
+    "text": "傳送輸入狀態提示"
+  },
+  "settings_typing_indicators_help": {
+    "text": "讓對方看到你正在輸入訊息。"
+  },
+  "settings_auto_join": {
+    "text": "自動接受群組邀請"
+  },
+  "settings_auto_join_known": {
+    "text": "當我認識群組中的所有成員時"
+  },
+  "settings_auto_join_never": {
+    "text": "永不"
+  },
+  "settings_auto_join_always": {
+    "text": "一律接受"
+  },
+  "settings_new_group_defaults": {
+    "text": "新群組預設權限"
+  },
+  "security_title": {
+    "text": "安全性"
+  },
+  "security_status_keystore_password": {
+    "text": "由此裝置與你的密碼保護"
+  },
+  "security_status_keystore": {
+    "text": "由此裝置保護"
+  },
+  "security_status_password": {
+    "text": "由你的密碼保護"
+  },
+  "security_status_none": {
+    "text": "未在此裝置上受保護"
+  },
+  "security_help_mobile": {
+    "text": "Bounce 已由你的裝置加密。你也可以額外設定密碼，但這麼做會讓 Bounce 無法在背景輪詢。"
+  },
+  "security_help_desktop": {
+    "text": "Bounce 儲存在此裝置上的所有資料皆已加密。設定密碼後，每次啟動 Bounce 時都必須輸入密碼，在 Bounce 關閉時保護你的資料。"
+  },
+  "security_set_password": {
+    "text": "設定密碼"
+  },
+  "security_change_password": {
+    "text": "變更密碼"
+  },
+  "security_remove_password": {
+    "text": "移除密碼"
+  },
+  "security_recovery_none": {
+    "text": "復原碼：無"
+  },
+  "security_recovery_created": {
+    "text": "復原碼：建立於 {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "設定密碼後即可建立復原碼。"
+  },
+  "security_create_code": {
+    "text": "建立復原碼"
+  },
+  "security_create_new_code": {
+    "text": "建立新的復原碼"
+  },
+  "security_password": {
+    "text": "密碼"
+  },
+  "security_current_password": {
+    "text": "目前密碼"
+  },
+  "security_new_password": {
+    "text": "新密碼"
+  },
+  "security_confirm_password": {
+    "text": "確認新密碼"
+  },
+  "security_password_consequences_mobile": {
+    "text": "之後每次啟動 Bounce 時都會要求輸入此密碼。裝置重新啟動後，或系統在背景重新啟動 Bounce 時，在你開啟 Bounce 並輸入密碼之前都不會收到任何訊息。\n\n啟用密碼將會停用背景同步。\n\n若你忘記密碼且沒有復原碼，將無法開啟 Bounce 保存在此裝置上的資料。"
+  },
+  "security_password_consequences_desktop": {
+    "text": "之後每次啟動 Bounce 時都會要求輸入此密碼。\n\n若你忘記密碼且沒有復原碼，將無法開啟 Bounce 保存在此裝置上的資料。"
+  },
+  "security_enter_new_password": {
+    "text": "請輸入新密碼。"
+  },
+  "security_passwords_differ": {
+    "text": "兩次輸入的密碼不相符。"
+  },
+  "security_password_set_title": {
+    "text": "已設定密碼"
+  },
+  "security_password_changed_title": {
+    "text": "已變更密碼"
+  },
+  "security_password_set": {
+    "text": "從下次啟動開始，Bounce 將會要求輸入你的密碼。"
+  },
+  "security_password_set_restart": {
+    "text": "從下次啟動開始，Bounce 將會要求輸入你的密碼。重新啟動後才會完成對此裝置上現有資料的保護，請儘快重新啟動 Bounce。"
+  },
+  "security_password_changed": {
+    "text": "從下次啟動開始，Bounce 將會要求輸入你的新密碼。"
+  },
+  "security_not_now": {
+    "text": "暫時不要"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "開啟 Bounce 時將不再要求輸入密碼，資料將僅由這台裝置保護。"
+  },
+  "security_remove_unprotected": {
+    "text": "Bounce 保存在此裝置上的資料將不再受任何保護，且你的復原碼也會失效。"
+  },
+  "security_code_dialog_title": {
+    "text": "復原碼"
+  },
+  "security_code_explanation": {
+    "text": "當你忘記密碼，或此裝置遺失 Bounce 資料的金鑰時，可使用復原碼開啟 Bounce。復原碼只會顯示一次，請抄寫下來並妥善保管。"
+  },
+  "security_code_replaces": {
+    "text": "你目前擁有的復原碼將會失效。"
+  },
+  "security_code_title": {
+    "text": "你的復原碼"
+  },
+  "security_code_instructions": {
+    "text": "請抄寫這組復原碼並妥善保管。它不會再次顯示，且任何同時擁有這組復原碼與這台裝置的人都能開啟你的訊息。"
+  },
+  "security_code_done": {
+    "text": "我已抄寫下來"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce 復原碼"
+  },
+  "security_error_wrong_password": {
+    "text": "密碼不正確。"
+  },
+  "security_error_password_required": {
+    "text": "請輸入你的密碼。"
+  },
+  "security_error_keystore_unavailable": {
+    "text": "無法存取此裝置的金鑰存放區，請再試一次。"
+  },
+  "security_error_keystore_missing": {
+    "text": "此裝置已不再保存 Bounce 資料的金鑰。"
+  },
+  "security_error_restart_first": {
+    "text": "必須先重新啟動 Bounce，才能再次設定密碼。"
+  },
+  "security_error_other": {
+    "text": "操作失敗：{error}"
+  },
+  "settings_background_sync": {
+    "text": "背景同步"
+  },
+  "settings_polling_enable": {
+    "text": "在背景輪詢"
+  },
+  "settings_polling_help": {
+    "text": "依排程與其他裝置同步，而非持續保持連線。可節省電量，但通知會有延遲。"
+  },
+  "settings_polling_disabled_password": {
+    "text": "設定密碼時無法使用。資料受密碼保護時，Bounce 無法依排程自動解鎖。"
+  },
+  "settings_polling_interval": {
+    "text": "輪詢間隔"
+  },
+  "settings_polling_interval_15": {
+    "text": "每 15 分鐘"
+  },
+  "settings_polling_interval_30": {
+    "text": "每 30 分鐘"
+  },
+  "settings_polling_interval_60": {
+    "text": "每 60 分鐘"
+  },
+  "settings_device_only_help": {
+    "text": "僅影響這台裝置，你的其他裝置仍保有各自的設定。"
+  },
+  "settings_appearance": {
+    "text": "外觀"
+  },
+  "settings_theme": {
+    "text": "佈景主題"
+  },
+  "settings_theme_system": {
+    "text": "跟隨系統"
+  },
+  "settings_theme_light": {
+    "text": "淺色"
+  },
+  "settings_theme_dark": {
+    "text": "深色"
+  },
+  "settings_language": {
+    "text": "語言"
+  },
+  "settings_desktop": {
+    "text": "桌面版"
+  },
+  "settings_system_tray": {
+    "text": "使用系統匣（需重新啟動）"
+  },
+  "tray_show": {
+    "text": "顯示"
+  },
+  "battery_opt_title": {
+    "text": "允許背景執行"
+  },
+  "battery_opt_body": {
+    "text": "為了讓 Bounce 在背景執行時也能接收訊息，請允許 Bounce 不受電池最佳化限制。"
+  },
+  "settings_about": {
+    "text": "關於"
+  },
+  "settings_version": {
+    "text": "{engineVersion}，應用程式版本 {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "應用程式版本 {appVersion}"
+  },
+  "share_title": {
+    "text": "分享至…"
+  },
+  "share_subtitle_items": {
+    "other": "{count} 個項目"
+  },
+  "share_no_threads_title": {
+    "text": "尚無聊天"
+  },
+  "share_no_threads_body": {
+    "text": "請先在 Bounce 中開始一段對話，之後就能從其他應用程式分享內容至該對話。"
+  }
+}

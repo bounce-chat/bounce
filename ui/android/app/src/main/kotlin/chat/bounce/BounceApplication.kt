@@ -5,6 +5,7 @@ import chat.bounce.notifications.NotificationChannels
 import chat.bounce.service.BounceService
 import chat.bounce.service.PollingPreference
 import chat.bounce.service.SyncScheduler
+import chat.bounce.ui.i18n.LanguagePreference
 import chat.bounce.ui.theme.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +39,9 @@ class BounceApplication : Application() {
         super.onCreate()
         current = this
 
-        // Before any composition, so the first frame is drawn in the scheme the
-        // user chose rather than flashing the system one and correcting itself.
+        // Before any composition, so the first frame is drawn in the scheme and
+        // language the user chose rather than flashing the system defaults.
+        LanguagePreference.load(this)
         ThemePreference.load(this)
         PollingPreference.load(this)
 

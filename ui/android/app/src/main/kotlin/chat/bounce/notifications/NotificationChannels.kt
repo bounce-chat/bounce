@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import chat.bounce.R
+import chat.bounce.ui.i18n.LanguagePreference
 
 /**
  * The two parent notification channels, created once per process.
@@ -41,13 +42,14 @@ object NotificationChannels {
 
     fun ensure(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LanguagePreference.wrapContext(context)
 
         val service = NotificationChannel(
             SERVICE_CHANNEL_ID,
-            context.getString(R.string.service_channel_name),
+            localized.getString(R.string.service_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = context.getString(R.string.service_channel_description)
+            description = localized.getString(R.string.service_channel_description)
             // It is a permanent notification; a permanent badge on the launcher
             // icon next to it would be noise, and would hide the real unread count.
             setShowBadge(false)
@@ -58,10 +60,10 @@ object NotificationChannels {
 
         val messages = NotificationChannel(
             MESSAGES_CHANNEL_ID,
-            context.getString(R.string.messages_channel_name),
+            localized.getString(R.string.messages_channel_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = context.getString(R.string.messages_channel_description)
+            description = localized.getString(R.string.messages_channel_description)
             setShowBadge(true)
             enableVibration(true)
             vibrationPattern = MESSAGE_VIBRATION

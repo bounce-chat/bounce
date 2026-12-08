@@ -49,8 +49,19 @@ sealed interface InitialSyncState {
  */
 sealed interface RepositoryEffect {
     data class ShowError(val message: String) : RepositoryEffect
-    data class GroupDeleted(val groupId: String, val actorId: String) : RepositoryEffect
-    data class RemovedFromGroup(val groupId: String, val actorId: String) : RepositoryEffect
+    data class GroupDeleted(
+        val groupId: String,
+        val actorId: String,
+        val groupName: String = "",
+        val actorName: String = "",
+    ) : RepositoryEffect
+    data class RemovedFromGroup(
+        val groupId: String,
+        val actorId: String,
+        val groupName: String = "",
+        val actorName: String = "",
+        val wasInvite: Boolean = false,
+    ) : RepositoryEffect
 
     /** The invite was rolled back by consensus; the group never really existed. */
     data class GroupRolledBack(val groupId: String) : RepositoryEffect
@@ -62,7 +73,7 @@ sealed interface RepositoryEffect {
     data class SyncDeviceAccepted(val userId: String, val references: Boolean) : RepositoryEffect
     data object SyncDeviceAdded : RepositoryEffect
     data class AddUserRejected(val peer: String) : RepositoryEffect
-    data class UserAdded(val userId: String) : RepositoryEffect
+    data class UserAdded(val userId: String, val displayName: String = "") : RepositoryEffect
     data object EncryptedDeviceAdded : RepositoryEffect
     data object EncryptedDeviceRejected : RepositoryEffect
 
@@ -133,6 +144,16 @@ object ChatRepository {
     private val _devices = MutableStateFlow<List<Device>>(emptyList())
     val devices: StateFlow<List<Device>> = _devices.asStateFlow()
 
+    /** Encrypted device IDs currently reported as unmanageable, awaiting user decision. */
+    private val _unmanageableDevices = MutableStateFlow<Set<String>>(emptySet())
+    val unmanageableDevices: StateFlow<Set<String>> = _unmanageableDevices.asStateFlow()
+
+    fun setDeviceUnmanageable(deviceId: String, unmanageable: Boolean) {
+        _unmanageableDevices.update { current ->
+            if (unmanageable) current + deviceId else current - deviceId
+        }
+    }
+
     /** Thread ID to items, oldest first. */
     private val _messagesByThread = MutableStateFlow<Map<String, List<ConversationItem>>>(emptyMap())
     val messagesByThread: StateFlow<Map<String, List<ConversationItem>>> =
@@ -190,27 +211,29 @@ object ChatRepository {
     val deviceRevoked: StateFlow<Boolean> = _deviceRevoked.asStateFlow()
 
     /**
-     * A pending request for the inbox to jump back to the top.
+     * Thread ID of a conversation that just moved to the top of the inbox (by
+     * sending a message or typing a draft), or null when no scroll-to-top is
+     * pending.
      *
-     * Latched rather than sent as an effect because the thread list is not
-     * composed at the moment it is raised - sending a message means the
-     * conversation is on screen - so there is nobody listening yet. The list
-     * reads it when it next appears and calls [threadListScrolledToTop].
+     * Holding the target thread ID rather than a plain boolean lets the thread
+     * list keep index 0 pinned until that thread actually lands at index 0,
+     * avoiding Compose's LazyColumn key-anchoring race when the inbox state
+     * refreshes a frame after returning from the conversation.
      */
-    private val _scrollThreadListToTop = MutableStateFlow(false)
-    val scrollThreadListToTop: StateFlow<Boolean> = _scrollThreadListToTop.asStateFlow()
+    private val _scrollThreadListToTop = MutableStateFlow<String?>(null)
+    val scrollThreadListToTop: StateFlow<String?> = _scrollThreadListToTop.asStateFlow()
 
     /**
-     * Sending moves a thread to the top of the list, so the inbox should be
-     * showing the top when the user returns to it rather than wherever they had
-     * scrolled to before opening the conversation.
+     * Sending or drafting moves [threadId] to the top of the list, so the inbox
+     * should be showing the top when the user returns to it rather than
+     * wherever they had scrolled to before opening the conversation.
      */
-    fun requestThreadListScrollToTop() {
-        _scrollThreadListToTop.value = true
+    fun requestThreadListScrollToTop(threadId: String) {
+        _scrollThreadListToTop.value = threadId
     }
 
-    fun threadListScrolledToTop() {
-        _scrollThreadListToTop.value = false
+    fun clearThreadListScrollToTop(threadId: String) {
+        _scrollThreadListToTop.update { current -> if (current == threadId) null else current }
     }
 
     /**
@@ -327,7 +350,10 @@ object ChatRepository {
         _networkOnline.value = state.networkOnline
         _networkHasBeenOnline.value = state.networkOnline
         _devices.value = state.syncDevices
-        _users.value = state.users.associateBy { it.id }
+        _users.value = buildMap {
+            state.users.forEach { put(it.id, it) }
+            state.profile?.let { put(it.id, it) }
+        }
         _groups.value = state.groups.associateBy { it.id }
         _drafts.value = state.drafts.associate { it.thread to it.text }
         _lastOpened.value = buildMap {
@@ -462,6 +488,7 @@ object ChatRepository {
         _securityStatus.value = null
         _users.value = emptyMap()
         _groups.value = emptyMap()
+        _unmanageableDevices.value = emptySet()
         _devices.value = emptyList()
         _messagesByThread.value = emptyMap()
         messageIndex.value = emptyMap()
@@ -472,7 +499,7 @@ object ChatRepository {
         _networkOnline.value = false
         _networkHasBeenOnline.value = false
         _anotherDeviceActive.value = false
-        _scrollThreadListToTop.value = false
+        _scrollThreadListToTop.value = null
         _initialSync.value = InitialSyncState.Idle
         pendingLinkDeviceName.set(null)
         _fileProgress.value = emptyMap()
@@ -548,6 +575,7 @@ object ChatRepository {
 
     fun removeDevice(deviceId: String) {
         _devices.update { current -> current.filterNot { it.id == deviceId } }
+        _unmanageableDevices.update { it - deviceId }
     }
 
     fun renameDevice(deviceId: String, name: String) {
@@ -906,10 +934,11 @@ object ChatRepository {
             // not a rendering glitch.
             if (user.id == myId) continue
 
+            // Respect the engine's OpenDM flag: hiding a chat sets open = false
+            // while keeping its history, so a hidden DM must leave the inbox
+            // even when messages are still loaded in memory.
+            if (!user.state.open) continue
             val items = input.items[user.id].orEmpty()
-            // A contact only becomes a thread once the DM is opened or something
-            // has been said; otherwise the list would show the whole address book.
-            if (!user.state.open && items.isEmpty()) continue
             out += ThreadSummary(
                 id = user.id,
                 name = user.displayName,
@@ -934,35 +963,33 @@ object ChatRepository {
         // built from the users map, because InitialState.Users is queried with
         // `profile = false` and so never contains you. Without this the messages
         // exist in the repository with nowhere to appear.
-        if (me != null) {
+        if (me != null && me.state.open) {
             val items = input.items[me.id].orEmpty()
-            if (items.isNotEmpty() || me.state.open) {
-                out += ThreadSummary(
-                    id = me.id,
-                    name = me.displayName,
-                    isGroup = false,
-                    avatarFileId = me.images.lastOrNull(),
-                    lastActivity = items.lastOrNull()?.timestamp ?: me.state.lastActivity,
-                    lastMessagePreview = previewOf(items),
-                    lastSystemEvent = lastSystemEventOf(items),
-                    // Always zero: every message here is your own, and
-                    // unreadCount only counts incoming ones. Called anyway so
-                    // the definition of unread stays in one place.
-                    unreadCount = unreadCount(items),
-                    // Every message here is ours, so this tops out at
-                    // SyncedToMyDevices - which is exactly the useful signal for
-                    // a note to self: whether the other devices have it yet.
-                    outgoingStatus = outgoingStatusOf(items, myId),
-                    mutedUntil = me.state.mutedUntil,
-                    isPendingInvite = false,
-                    hasDraft = draftText[me.id]?.isNotBlank() == true,
-                    lastOpened = opened[me.id] ?: 0L,
-                    // Presence is meaningless for yourself; the row shows a
-                    // note-to-self badge instead of an online dot.
-                    online = false,
-                    isSelf = true,
-                )
-            }
+            out += ThreadSummary(
+                id = me.id,
+                name = me.displayName,
+                isGroup = false,
+                avatarFileId = me.images.lastOrNull(),
+                lastActivity = items.lastOrNull()?.timestamp ?: me.state.lastActivity,
+                lastMessagePreview = previewOf(items),
+                lastSystemEvent = lastSystemEventOf(items),
+                // Always zero: every message here is your own, and
+                // unreadCount only counts incoming ones. Called anyway so
+                // the definition of unread stays in one place.
+                unreadCount = unreadCount(items),
+                // Every message here is ours, so this tops out at
+                // SyncedToMyDevices - which is exactly the useful signal for
+                // a note to self: whether the other devices have it yet.
+                outgoingStatus = outgoingStatusOf(items, myId),
+                mutedUntil = me.state.mutedUntil,
+                isPendingInvite = false,
+                hasDraft = draftText[me.id]?.isNotBlank() == true,
+                lastOpened = opened[me.id] ?: 0L,
+                // Presence is meaningless for yourself; the row shows a
+                // note-to-self badge instead of an online dot.
+                online = false,
+                isSelf = true,
+            )
         }
 
         out.sortByDescending { it.sortKey }

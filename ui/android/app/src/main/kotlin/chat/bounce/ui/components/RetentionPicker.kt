@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import chat.bounce.R
@@ -33,30 +34,44 @@ import chat.bounce.R
 /** Preset retention values, in seconds. Zero means "keep messages forever". */
 object Retention {
     const val OFF: Long = 0
+    const val ONE_HOUR: Long = 60 * 60
     const val ONE_DAY: Long = 24 * 60 * 60
     const val ONE_WEEK: Long = 7 * 24 * 60 * 60
 
     /**
      * Four weeks rather than a calendar month, matching the desktop client's
-     * "1 Month" value exactly so the two never disagree about what a thread's
+     * "4 weeks" value exactly so the two never disagree about what a thread's
      * timer means.
      */
     const val FOUR_WEEKS: Long = 4 * 7 * 24 * 60 * 60
 
-    val presets: List<Long> = listOf(OFF, ONE_DAY, ONE_WEEK, FOUR_WEEKS)
+    val presets: List<Long> = listOf(OFF, ONE_HOUR, ONE_DAY, ONE_WEEK, FOUR_WEEKS)
 }
 
 @Composable
 fun retentionLabel(seconds: Long): String = when (seconds) {
     Retention.OFF -> stringResource(R.string.retention_off)
-    Retention.ONE_DAY -> stringResource(R.string.retention_one_day)
-    Retention.ONE_WEEK -> stringResource(R.string.retention_one_week)
-    Retention.FOUR_WEEKS -> stringResource(R.string.retention_four_weeks)
+    Retention.ONE_HOUR -> stringResource(R.string.retention_1_hour)
+    Retention.ONE_DAY -> stringResource(R.string.retention_1_day)
+    Retention.ONE_WEEK -> stringResource(R.string.retention_1_week)
+    Retention.FOUR_WEEKS -> stringResource(R.string.retention_4_weeks)
     else -> when {
-        seconds < 60 -> stringResource(R.string.retention_seconds, seconds)
-        seconds < 60 * 60 -> stringResource(R.string.retention_minutes, seconds / 60)
-        seconds < 24 * 60 * 60 -> stringResource(R.string.retention_hours, seconds / (60 * 60))
-        else -> stringResource(R.string.retention_days, seconds / (24 * 60 * 60))
+        seconds < 60 -> {
+            val n = seconds.toInt()
+            pluralStringResource(R.plurals.retention_seconds, n, n)
+        }
+        seconds < 60 * 60 -> {
+            val n = (seconds / 60).toInt()
+            pluralStringResource(R.plurals.retention_minutes, n, n)
+        }
+        seconds < 24 * 60 * 60 -> {
+            val n = (seconds / (60 * 60)).toInt()
+            pluralStringResource(R.plurals.retention_hours, n, n)
+        }
+        else -> {
+            val n = (seconds / (24 * 60 * 60)).toInt()
+            pluralStringResource(R.plurals.retention_days, n, n)
+        }
     }
 }
 

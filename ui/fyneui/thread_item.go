@@ -6,10 +6,39 @@ import (
 
 	"fyne.io/fyne/v2"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
-var deletedUser = makeUser(chat.User{ID: chat.NilID, Name: "-deleted-"})
+func deletedUserFallback() *user {
+	return makeUser(chat.User{ID: chat.NilID, Name: i18n.ConvSysSomeone()})
+}
+
+func (ui *ui) targetName(userID chat.ID, fallback string) string {
+	if userID == ui.state.profile.id {
+		return i18n.ConvSysYouObject()
+	}
+	if u, ok := ui.users.get(userID); ok {
+		return u.getDisplayName()
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return i18n.ConvSysSomeone()
+}
+
+func attachmentPreviewSummary(images, files int) string {
+	switch {
+	case images > 0 && files > 0:
+		return i18n.NotificationAttachmentMixed()
+	case images > 0:
+		return i18n.NotificationAttachmentPhoto(images)
+	case files > 0:
+		return i18n.NotificationAttachmentFile(files)
+	default:
+		return ""
+	}
+}
 
 var errUnknownThread = errors.New("unknown thread")
 var errUnknownActor = errors.New("unknown actor")
@@ -167,7 +196,7 @@ func (ui *ui) newUpdateGroupName(ugn chat.UpdateGroupName) (*threadItem, error) 
 		ugn.Thread,
 		ugn.Actor,
 		chat.TypeUpdateGroup,
-		"changed the group name to "+ugn.Name,
+		func(actor string) string { return i18n.ConvSysGroupRenamed(actor, ugn.Name) },
 		ugn.Timestamp,
 		ugn.Seen,
 	)
@@ -179,7 +208,12 @@ func (ui *ui) newUpdateGroupRetention(ugr chat.UpdateGroupRetention) (*threadIte
 		ugr.Thread,
 		ugr.Actor,
 		chat.TypeUpdateGroup,
-		"changed the message retention to "+getRetentionName(ugr.Retention),
+		func(actor string) string {
+			if ugr.Retention == 0 {
+				return i18n.ConvSysRetentionOff(actor)
+			}
+			return i18n.ConvSysRetentionSet(actor, getRetentionName(ugr.Retention))
+		},
 		ugr.Timestamp,
 		ugr.Seen,
 	)
@@ -191,7 +225,9 @@ func (ui *ui) newUpdateGroupInviteUser(ugiu chat.UpdateGroupInviteUser) (*thread
 		ugiu.Thread,
 		ugiu.Actor,
 		chat.TypeUpdateGroup,
-		"invited "+ugiu.User.Name+" to the group",
+		func(actor string) string {
+			return i18n.ConvSysUserInvited(actor, ui.targetName(ugiu.User.ID, ugiu.User.Name))
+		},
 		ugiu.Timestamp,
 		ugiu.Seen,
 	)
@@ -209,7 +245,7 @@ func (ui *ui) newUpdateGroupRemoveUser(ugru chat.UpdateGroupRemoveUser) (*thread
 			ugru.Thread,
 			ugru.Actor,
 			chat.TypeUpdateGroup,
-			"left the group",
+			i18n.ConvSysUserLeft,
 			ugru.Timestamp,
 			ugru.Seen,
 		)
@@ -220,7 +256,9 @@ func (ui *ui) newUpdateGroupRemoveUser(ugru chat.UpdateGroupRemoveUser) (*thread
 		ugru.Thread,
 		ugru.Actor,
 		chat.TypeUpdateGroup,
-		"removed "+removedUser.getDisplayName()+" from the group",
+		func(actor string) string {
+			return i18n.ConvSysUserRemoved(actor, ui.targetName(ugru.User, removedUser.getDisplayName()))
+		},
 		ugru.Timestamp,
 		ugru.Seen,
 	)
@@ -232,7 +270,7 @@ func (ui *ui) newUpdateGroupClearHistory(ugch chat.UpdateGroupClearHistory) (*th
 		ugch.Thread,
 		ugch.Actor,
 		chat.TypeUpdateGroup,
-		"cleared the chat history",
+		i18n.ConvSysHistoryCleared,
 		ugch.Timestamp,
 		ugch.Seen,
 	)
@@ -251,14 +289,14 @@ func (ui *ui) newGroupMessage(gm chat.GroupMessage) (*threadItem, error) {
 
 	u, exists := ui.users.get(gm.Author)
 	if !exists {
-		u = deletedUser
+		u = deletedUserFallback()
 		// TODO: make sure to make this unique with a text color for deleted users
 	}
 
 	outgoing := gm.Author == ui.state.profile.id
 	username := u.getDisplayName()
 	if outgoing {
-		username = "You"
+		username = i18n.ConvSysYou()
 	}
 
 	state := statePending
@@ -313,30 +351,10 @@ func (ui *ui) newGroupMessage(gm chat.GroupMessage) (*threadItem, error) {
 			displayName := u.getDisplayName()
 			mine := gm.Author == ui.state.profile.id
 			if mine {
-				displayName = "You"
+				displayName = i18n.ConvSysYou()
 			}
 			if len(gm.Text) == 0 {
-				changeString := displayName + " posted "
-
-				if len(gm.ImageAttachments) > 1 {
-					changeString += "images"
-				} else if len(gm.ImageAttachments) == 1 {
-					changeString += "an image"
-				}
-
-				if len(gm.FileAttachments) > 1 {
-					if len(gm.ImageAttachments) != 0 {
-						changeString += " and "
-					}
-					changeString += "files"
-				} else if len(gm.FileAttachments) == 1 {
-					if len(gm.ImageAttachments) != 0 {
-						changeString += " and "
-					}
-					changeString += "a file"
-				}
-
-				tbd.setLastAction(changeString, mine)
+				tbd.setLastAction(i18n.NotificationGroupMessage(displayName, attachmentPreviewSummary(len(gm.ImageAttachments), len(gm.FileAttachments))), mine)
 			} else {
 				tbd.setLastMessage(displayName, gm.Text, mine)
 			}
@@ -373,7 +391,7 @@ func (ui *ui) newDirectMessage(dm chat.DirectMessage) (*threadItem, error) {
 	outgoing := dm.Author == ui.state.profile.id
 	username := u.getDisplayName()
 	if outgoing {
-		username = "You"
+		username = i18n.ConvSysYou()
 	}
 
 	state := statePending
@@ -427,30 +445,10 @@ func (ui *ui) newDirectMessage(dm chat.DirectMessage) (*threadItem, error) {
 			displayName := u.getDisplayName()
 			mine := dm.Author == ui.state.profile.id
 			if mine {
-				displayName = "You"
+				displayName = i18n.ConvSysYou()
 			}
 			if len(dm.Text) == 0 {
-				changeString := displayName + " posted "
-
-				if len(dm.ImageAttachments) > 1 {
-					changeString += "images"
-				} else if len(dm.ImageAttachments) == 1 {
-					changeString += "an image"
-				}
-
-				if len(dm.FileAttachments) > 1 {
-					if len(dm.ImageAttachments) != 0 {
-						changeString += " and "
-					}
-					changeString += "files"
-				} else if len(dm.FileAttachments) == 1 {
-					if len(dm.ImageAttachments) != 0 {
-						changeString += " and "
-					}
-					changeString += "a file"
-				}
-
-				tbd.setLastAction(changeString, mine)
+				tbd.setLastAction(i18n.NotificationGroupMessage(displayName, attachmentPreviewSummary(len(dm.ImageAttachments), len(dm.FileAttachments))), mine)
 			} else {
 				tbd.setLastMessage(displayName, dm.Text, mine)
 			}
@@ -473,7 +471,12 @@ func (ui *ui) newUpdateDMRetention(udmr chat.UpdateDMRetention) (*threadItem, er
 		udmr.Thread,
 		udmr.Actor,
 		chat.TypeUpdateDM,
-		"changed the message retention to "+getRetentionName(udmr.Retention),
+		func(actor string) string {
+			if udmr.Retention == 0 {
+				return i18n.ConvSysRetentionOff(actor)
+			}
+			return i18n.ConvSysRetentionSet(actor, getRetentionName(udmr.Retention))
+		},
 		udmr.Timestamp,
 		udmr.Seen,
 	)
@@ -485,7 +488,7 @@ func (ui *ui) newUpdateDMClearHistory(udmch chat.UpdateDMClearHistory) (*threadI
 		udmch.Thread,
 		udmch.Actor,
 		chat.TypeUpdateDM,
-		"cleared the chat history",
+		i18n.ConvSysHistoryCleared,
 		udmch.Timestamp,
 		udmch.Seen,
 	)
@@ -504,7 +507,9 @@ func (ui *ui) newUpdateGroupAdminPromoted(ugap chat.UpdateGroupAdminPromoted) (*
 		ugap.Thread,
 		ugap.Actor,
 		chat.TypeUpdateGroup,
-		"made "+newAdmin.getDisplayName()+" an admin",
+		func(actor string) string {
+			return i18n.ConvSysAdminPromoted(actor, ui.targetName(ugap.UserID, newAdmin.getDisplayName()))
+		},
 		ugap.Timestamp,
 		ugap.Seen,
 	)
@@ -521,7 +526,9 @@ func (ui *ui) newUpdateGroupAdminDemoted(ugad chat.UpdateGroupAdminDemoted) (*th
 		ugad.Thread,
 		ugad.Actor,
 		chat.TypeUpdateGroup,
-		"removed "+oldAdmin.getDisplayName()+" as an admin",
+		func(actor string) string {
+			return i18n.ConvSysAdminDemoted(actor, ui.targetName(ugad.UserID, oldAdmin.getDisplayName()))
+		},
 		ugad.Timestamp,
 		ugad.Seen,
 	)
@@ -533,7 +540,7 @@ func (ui *ui) newUpdateGroupUserManagementRestricted(ugumr chat.UpdateGroupUserM
 		ugumr.Thread,
 		ugumr.Actor,
 		chat.TypeUpdateGroup,
-		"restricted user management",
+		i18n.ConvSysUserManagementRestricted,
 		ugumr.Timestamp,
 		ugumr.Seen,
 	)
@@ -545,7 +552,7 @@ func (ui *ui) newUpdateGroupUserManagementUnrestricted(ugumu chat.UpdateGroupUse
 		ugumu.Thread,
 		ugumu.Actor,
 		chat.TypeUpdateGroup,
-		"unrestricted user management",
+		i18n.ConvSysUserManagementUnrestricted,
 		ugumu.Timestamp,
 		ugumu.Seen,
 	)
@@ -557,7 +564,7 @@ func (ui *ui) newUpdateGroupEditsRestricted(uger chat.UpdateGroupEditsRestricted
 		uger.Thread,
 		uger.Actor,
 		chat.TypeUpdateGroup,
-		"restricted group edits",
+		i18n.ConvSysGroupEditsRestricted,
 		uger.Timestamp,
 		uger.Seen,
 	)
@@ -569,7 +576,7 @@ func (ui *ui) newUpdateGroupEditsUnrestricted(ugeu chat.UpdateGroupEditsUnrestri
 		ugeu.Thread,
 		ugeu.Actor,
 		chat.TypeUpdateGroup,
-		"unrestricted group edits",
+		i18n.ConvSysGroupEditsUnrestricted,
 		ugeu.Timestamp,
 		ugeu.Seen,
 	)
@@ -581,7 +588,7 @@ func (ui *ui) newUpdateGroupPostingRestricted(ugpr chat.UpdateGroupPostingRestri
 		ugpr.Thread,
 		ugpr.Actor,
 		chat.TypeUpdateGroup,
-		"restricted posting",
+		i18n.ConvSysPostingRestricted,
 		ugpr.Timestamp,
 		ugpr.Seen,
 	)
@@ -593,7 +600,7 @@ func (ui *ui) newUpdateGroupPostingUnrestricted(ugpu chat.UpdateGroupPostingUnre
 		ugpu.Thread,
 		ugpu.Actor,
 		chat.TypeUpdateGroup,
-		"unrestricted posting",
+		i18n.ConvSysPostingUnrestricted,
 		ugpu.Timestamp,
 		ugpu.Seen,
 	)
@@ -605,7 +612,7 @@ func (ui *ui) newUpdateGroupUserBlocked(ubg chat.UserBlockedGroup) (*threadItem,
 		ubg.Thread,
 		ubg.Actor,
 		chat.TypeUpdateGroup,
-		"blocked the group",
+		i18n.ConvSysUserBlockedGroup,
 		ubg.Timestamp,
 		ubg.Seen,
 	)
@@ -617,7 +624,7 @@ func (ui *ui) newUpdateGroupUserChangedGroupImage(ugci chat.UpdateGroupUserChang
 		ugci.Thread,
 		ugci.Actor,
 		chat.TypeUpdateGroup,
-		"changed the group image",
+		i18n.ConvSysGroupImageChanged,
 		ugci.Timestamp,
 		ugci.Seen,
 	)
@@ -629,7 +636,7 @@ func (ui *ui) newGroupCreated(id, groupID, actorID chat.ID, timestamp int64) (*t
 		groupID,
 		actorID,
 		chat.TypeGroupCreation,
-		"created the group",
+		i18n.ConvSysGroupCreated,
 		timestamp,
 		true,
 	)
@@ -641,13 +648,10 @@ func (ui *ui) userChangedName(id, userID chat.ID, oldName, newName string, times
 		return &threadItem{}, errUnknownActor
 	}
 
-	action := " changed their name to "
+	changeString := i18n.ConvSysUserRenamed(oldName, newName)
 	if user.id == ui.state.profile.id {
-		oldName = "You"
-		action = " changed your name to "
+		changeString = i18n.ConvSysUserRenamedSelf(newName)
 	}
-
-	changeString := oldName + action + newName
 
 	return &threadItem{
 		id: id,
@@ -671,9 +675,9 @@ func (ui *ui) userChangedImage(id, userID chat.ID, timestamp int64) (*threadItem
 		return &threadItem{}, errUnknownActor
 	}
 
-	changeString := user.getDisplayName() + " changed their profile image"
+	changeString := i18n.ConvSysUserImageChanged(user.getDisplayName())
 	if user.id == ui.state.profile.id {
-		changeString = "You changed your profile image"
+		changeString = i18n.ConvSysUserImageChangedSelf()
 	}
 
 	return &threadItem{
@@ -703,7 +707,9 @@ func (ui *ui) newUpdateGroupInviteRevoked(ugir chat.UpdateGroupInviteRevoked) (*
 		ugir.Thread,
 		ugir.Actor,
 		chat.TypeUpdateGroup,
-		"removed the invite for "+oldInvite.getDisplayName(),
+		func(actor string) string {
+			return i18n.ConvSysInviteRevoked(actor, ui.targetName(ugir.UserID, oldInvite.getDisplayName()))
+		},
 		ugir.Timestamp,
 		ugir.Seen,
 	)
@@ -715,7 +721,7 @@ func (ui *ui) newUpdateGroupInviteAccepted(ugia chat.UpdateGroupInviteAccepted) 
 		ugia.Thread,
 		ugia.Actor,
 		chat.TypeUpdateGroup,
-		"accepted the invite",
+		i18n.ConvSysInviteAccepted,
 		ugia.Timestamp,
 		ugia.Seen,
 	)
@@ -727,13 +733,13 @@ func (ui *ui) newUpdateGroupInviteRejected(ugir chat.UpdateGroupInviteRejected) 
 		ugir.Thread,
 		ugir.Actor,
 		chat.TypeUpdateGroup,
-		"rejected the invite",
+		i18n.ConvSysInviteRejected,
 		ugir.Timestamp,
 		ugir.Seen,
 	)
 }
 
-func (ui *ui) newStatusChangeThreadItem(id, threadID, actorID chat.ID, frameType, action string, timestamp int64, seen bool) (*threadItem, error) {
+func (ui *ui) newStatusChangeThreadItem(id, threadID, actorID chat.ID, frameType string, format func(actor string) string, timestamp int64, seen bool) (*threadItem, error) {
 	t, ok := ui.threads.get(threadID)
 	if !ok {
 		log.WithFields(log.Fields{
@@ -748,10 +754,10 @@ func (ui *ui) newStatusChangeThreadItem(id, threadID, actorID chat.ID, frameType
 	}
 	actorName := actor.getDisplayName()
 	if actorID == ui.state.profile.id {
-		actorName = "You"
+		actorName = i18n.ConvSysYou()
 	}
 
-	changeString := actorName + " " + action
+	changeString := format(actorName)
 
 	return &threadItem{
 		id: id,

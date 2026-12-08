@@ -1,6 +1,7 @@
 package chat.bounce.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -29,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import chat.bounce.data.PendingShare
 import chat.bounce.data.SharePayload
 import chat.bounce.engine.EngineHolder
+import chat.bounce.ui.i18n.LanguagePreference
 import chat.bounce.ui.theme.BounceTheme
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -63,6 +65,11 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _: Boolean ->
             /* advisory */
         }
+
+    override fun attachBaseContext(newBase: Context) {
+        val tag = LanguagePreference.load(newBase)
+        super.attachBaseContext(LanguagePreference.wrapContext(newBase, tag))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

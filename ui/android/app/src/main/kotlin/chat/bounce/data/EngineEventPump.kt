@@ -195,18 +195,22 @@ class EngineEventPump(
             "EncryptedDeviceAdded" -> repo.emit(RepositoryEffect.EncryptedDeviceAdded)
             "EncryptedDeviceRejected" -> repo.emit(RepositoryEffect.EncryptedDeviceRejected)
 
-            "EncryptedDeviceManageable" -> repo.emit(
-                RepositoryEffect.EncryptedDeviceManageable(decode<IdPayload>(payload).id, true)
-            )
+            "EncryptedDeviceManageable" -> {
+                val id = decode<IdPayload>(payload).id
+                repo.setDeviceUnmanageable(id, false)
+                repo.emit(RepositoryEffect.EncryptedDeviceManageable(id, true))
+            }
 
-            "EncryptedDeviceUnmanageable" -> repo.emit(
-                RepositoryEffect.EncryptedDeviceManageable(decode<IdPayload>(payload).id, false)
-            )
+            "EncryptedDeviceUnmanageable" -> {
+                val id = decode<IdPayload>(payload).id
+                repo.setDeviceUnmanageable(id, true)
+                repo.emit(RepositoryEffect.EncryptedDeviceManageable(id, false))
+            }
 
             // --- users ----------------------------------------------------------
             "UserAdded" -> decode<User>(payload).let {
                 repo.upsertUser(it)
-                repo.emit(RepositoryEffect.UserAdded(it.id))
+                repo.emit(RepositoryEffect.UserAdded(it.id, it.displayName))
             }
 
             "SetUserState" -> repo.upsertUser(decode<User>(payload))
@@ -219,10 +223,13 @@ class EngineEventPump(
             "UserImageUpdated" -> handleUserImageUpdated(decode(payload))
 
             // --- messages -------------------------------------------------------
-            "DisplayDirectMessage" ->
-                repo.addItem(decode<DirectMessage>(payload).toConversationItem(repo.currentUserId))
+            "DisplayDirectMessage" -> decode<DirectMessage>(payload).let {
+                repo.addItem(it.toConversationItem(repo.currentUserId))
+                reopenDMIfClosed(it.thread)
+            }
             "DisplaySentDirectMessage" -> decode<DirectMessage>(payload).let {
                 repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.actionId)
+                reopenDMIfClosed(it.thread)
             }
 
             "DisplayGroupMessage" ->
@@ -247,7 +254,12 @@ class EngineEventPump(
             // engine announces each message to the UI only once per catch-up.
             // Salvaging the rest costs one extra parse attempt on a path that
             // only runs when something is already wrong.
-            "CatchUpMessages" -> repo.applyBulkUpdate(decodeBulkUpdate(payload))
+            "CatchUpMessages" -> decodeBulkUpdate(payload).let { update ->
+                repo.applyBulkUpdate(update)
+                update.directMessages.forEach { (userId, messages) ->
+                    if (!messages.isNullOrEmpty()) reopenDMIfClosed(userId)
+                }
+            }
 
             "SetDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
 
@@ -264,6 +276,7 @@ class EngineEventPump(
                         seen = it.seen,
                     )
                 )
+                reopenDMIfClosed(it.thread)
             }
 
             "DMChatHistoryCleared" -> decode<UpdateDMClearHistory>(payload).let {
@@ -278,19 +291,40 @@ class EngineEventPump(
                         seen = it.seen,
                     )
                 )
+                reopenDMIfClosed(it.thread)
             }
 
             // --- group membership and lifecycle ----------------------------------
             "OpenNewGroupChat", "SetGroupState" -> repo.upsertGroup(decode<Group>(payload))
 
             "RemovedFromGroup" -> decode<chat.bounce.engine.RemovedFromGroup>(payload).let {
+                val existing = repo.groups.value[it.group]
+                val wasInvite = existing?.isPendingInvite == true
+                val actorName = repo.users.value[it.actor]?.displayName.orEmpty()
                 repo.removeGroup(it.group)
-                repo.emit(RepositoryEffect.RemovedFromGroup(it.group, it.actor))
+                repo.emit(
+                    RepositoryEffect.RemovedFromGroup(
+                        groupId = it.group,
+                        actorId = it.actor,
+                        groupName = existing?.name.orEmpty(),
+                        actorName = actorName,
+                        wasInvite = wasInvite,
+                    )
+                )
             }
 
             "GroupDeleted" -> decode<chat.bounce.engine.GroupDeleted>(payload).let {
+                val existing = repo.groups.value[it.group]
+                val actorName = repo.users.value[it.actor]?.displayName.orEmpty()
                 repo.removeGroup(it.group)
-                repo.emit(RepositoryEffect.GroupDeleted(it.group, it.actor))
+                repo.emit(
+                    RepositoryEffect.GroupDeleted(
+                        groupId = it.group,
+                        actorId = it.actor,
+                        groupName = existing?.name.orEmpty(),
+                        actorName = actorName,
+                    )
+                )
             }
 
             "RollbackGroup" -> decode<IdPayload>(payload).let {
@@ -421,10 +455,15 @@ class EngineEventPump(
                 notifier.onNotificationPost(
                     EngineSignal.NotificationPost(
                         id = it.id,
-                        title = it.title,
-                        content = it.content,
+                        kind = it.kind,
                         openThread = it.openThread,
                         icon = icon,
+                        authorId = it.authorId,
+                        authorName = it.authorName,
+                        groupName = it.groupName,
+                        text = it.text,
+                        imageCount = it.imageCount,
+                        fileCount = it.fileCount,
                     ),
                 )
             }
@@ -502,6 +541,20 @@ class EngineEventPump(
                 )
             }
         )
+    }
+
+    private fun reopenDMIfClosed(userId: String) {
+        if (userId.isEmpty()) return
+        val open = if (userId == repo.currentUserId) {
+            repo.profile.value?.state?.open == true
+        } else {
+            repo.userById(userId)?.state?.open == true
+        }
+        if (open) return
+        pumpScope?.launch {
+            runCatching { client.setOpenDM(userId, true) }
+                .onFailure { Log.w(TAG, "failed to reopen DM $userId", it) }
+        }
     }
 
     private inline fun <reified T> decode(payload: String): T = json.decodeFromString<T>(payload)
@@ -655,10 +708,15 @@ private data class InitialSyncProgressPayload(
 @Serializable
 private data class PostNotificationPayload(
     @SerialName("ID") val id: String = "",
-    @SerialName("Title") val title: String = "",
-    @SerialName("Content") val content: String = "",
+    @SerialName("Kind") val kind: String = "",
     @SerialName("OpenThread") val openThread: String = "",
     @SerialName("Icon") val icon: String? = null,
+    @SerialName("AuthorID") val authorId: String = "",
+    @SerialName("AuthorName") val authorName: String = "",
+    @SerialName("GroupName") val groupName: String = "",
+    @SerialName("Text") val text: String = "",
+    @SerialName("ImageCount") val imageCount: Int = 0,
+    @SerialName("FileCount") val fileCount: Int = 0,
 )
 
 @Serializable

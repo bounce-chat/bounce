@@ -399,11 +399,26 @@ frames:
 // real frame IDs and would otherwise learn every frame's real ID and type before it is sealed.
 func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
 	rd := b.getRemoteDevice(peer)
-	if !rd.beginCatchUp() {
+	if !rd.beginEncryptedUpload() {
 		return
 	}
-	defer rd.finishCatchUp()
+	done := false
+	defer func() {
+		if !done {
+			rd.finishCatchUp()
+		}
+	}()
 
+	for {
+		b.runEncryptedUploadCatchUp(peer, rd)
+		if !rd.finishEncryptedUpload(!b.shutdownStarted.Load() && rd.connectedSockets() > 0) {
+			done = true
+			return
+		}
+	}
+}
+
+func (b *Bounce) runEncryptedUploadCatchUp(peer string, rd *remoteDevice) {
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
 		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import chat.bounce.BounceApplication
 import chat.bounce.data.ChatRepository
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineHolder
@@ -88,12 +89,19 @@ class ContactsViewModel : ViewModel() {
      * been told - it answers with SetDMState, which is what the inbox reacts to.
      */
     fun openContact(contact: ContactEntry, onOpened: (String) -> Unit) {
-        onEngine {
-            it.setOpenDM(contact.id, true)
-            // Nothing to dial for either exception: the note-to-self thread lives
-            // on our own devices, and a blocked contact must not be connected to
-            // merely because their row was tapped.
-            if (!contact.self && !contact.blocked) it.userConnectionDesired(contact.id)
+        // Application scope so popping ContactsScreen during navigation does not
+        // cancel setOpenDM before it reaches the engine.
+        val client = EngineHolder.client
+        if (client != null) {
+            BounceApplication.scope.launch {
+                runCatching {
+                    client.setOpenDM(contact.id, true)
+                    // Nothing to dial for either exception: the note-to-self thread lives
+                    // on our own devices, and a blocked contact must not be connected to
+                    // merely because their row was tapped.
+                    if (!contact.self && !contact.blocked) client.userConnectionDesired(contact.id)
+                }.onFailure { Log.w(TAG, "open contact ${contact.id} failed", it) }
+            }
         }
         onOpened(contact.id)
     }

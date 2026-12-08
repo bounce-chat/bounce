@@ -166,9 +166,9 @@ func (ui *ui) SetUserState(chatUser chat.User) {
 		}
 
 		if chatUser.ID == ui.state.profile.id {
-			ui.widgets.editProfile.profileIcon.images = u.images
-			ui.widgets.editProfile.profileIcon.setBackground()
-			ui.widgets.editProfile.profileIcon.Refresh()
+			ui.widgets.settings.profileIcon.images = u.images
+			ui.widgets.settings.profileIcon.setBackground()
+			ui.widgets.settings.profileIcon.Refresh()
 		}
 
 		// Every bubble of theirs in a group shows the name and icon

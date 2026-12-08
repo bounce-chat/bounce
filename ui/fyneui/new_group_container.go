@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -49,6 +50,7 @@ func (ui *ui) buildNewGroup() {
 	}
 
 	ui.widgets.newGroup.userSearchEntry = widget.NewEntry()
+	ui.widgets.newGroup.userSearchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	ui.widgets.newGroup.userSearchEntry.OnChanged = func(str string) {
 		ui.refreshNewGroupUserSelections(ui.users.search(str))
 	}
@@ -56,9 +58,9 @@ func (ui *ui) buildNewGroup() {
 		layout.NewBorderLayout(ui.widgets.newGroup.userSearchEntry, nil, nil, nil),
 		ui.widgets.newGroup.userSearchEntry,
 		container.NewVBox(
-			widget.NewLabel("Users to add:"),
+			widget.NewLabel(i18n.NewGroupMembersToAdd()),
 			ui.widgets.newGroup.selectedUsersContainer,
-			widget.NewLabel("All Users:"),
+			widget.NewLabel(i18n.NewGroupAllContacts()),
 			ui.widgets.newGroup.allAvailableUsers,
 		),
 	)
@@ -68,7 +70,7 @@ func (ui *ui) buildNewGroup() {
 		ui.widgets.newGroup.userSearchEntry.Refresh()
 		ui.refreshNewGroupUserSelections(ui.users.search(""))
 	}
-	addUsersDialog := dialog.NewCustomConfirm("Add Users", "Save", "Cancel", newUserSelector, func(apply bool) {
+	addUsersDialog := dialog.NewCustomConfirm(i18n.NewGroupAddMembers(), i18n.ActionSave(), i18n.ActionCancel(), newUserSelector, func(apply bool) {
 		if apply {
 			for _, u := range ui.widgets.newGroup.selectedUsers.userList {
 				ui.widgets.newGroup.pendingUsers.add(u)
@@ -76,57 +78,34 @@ func (ui *ui) buildNewGroup() {
 		}
 	}, ui.window)
 
-	ui.widgets.newGroup.addUsersButton = widget.NewButton("Add Users", func() {
+	ui.widgets.newGroup.addUsersButton = widget.NewButton(i18n.NewGroupAddMembers(), func() {
 		ui.showDialog(addUsersDialog, addUsersDialogCleanup)
 	})
 	ui.widgets.newGroup.retentionSelection = widget.NewSelect(retentionSelections, nil)
 	ui.widgets.newGroup.retentionSelection.Selected = getRetentionName(ui.state.settings.DefaultGroupRetention)
-	ui.widgets.newGroup.userManagementRestrictedCheck = widget.NewCheck("Restrict User Management", func(_ bool) {})
+	ui.widgets.newGroup.userManagementRestrictedCheck = widget.NewCheck(i18n.NewGroupRestrictUserManagement(), func(_ bool) {})
 	ui.widgets.newGroup.userManagementRestrictedCheck.SetChecked(ui.state.settings.NewGroupRestrictUserManagement)
-	ui.widgets.newGroup.groupEditsRestrictedCheck = widget.NewCheck("Restrict Group Edits", func(_ bool) {})
+	ui.widgets.newGroup.groupEditsRestrictedCheck = widget.NewCheck(i18n.NewGroupRestrictGroupEdits(), func(_ bool) {})
 	ui.widgets.newGroup.groupEditsRestrictedCheck.SetChecked(ui.state.settings.NewGroupRestrictGroupEdits)
-	ui.widgets.newGroup.postingRestrictedCheck = widget.NewCheck("Restrict Posting", func(_ bool) {})
+	ui.widgets.newGroup.postingRestrictedCheck = widget.NewCheck(i18n.NewGroupRestrictPosting(), func(_ bool) {})
 	ui.widgets.newGroup.postingRestrictedCheck.SetChecked(ui.state.settings.NewGroupRestrictPosting)
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
+	closeBar := newScreenHeader(i18n.NewGroup(), func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else {
+			ui.showMainContainer()
+		}
+	})
 
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
-
-	ui.widgets.newGroup.createButton = widget.NewButton("Create", func() {
+	ui.widgets.newGroup.createButton = widget.NewButton(i18n.NewGroupCreate(), func() {
 		ui.widgets.newGroup.createButton.Disable()
 		ui.widgets.newGroup.nameEntry.Disable()
 
 		selectedRetentionString := ui.widgets.newGroup.retentionSelection.Selected
 		selectedRetentionValue, ok := retentionValues[selectedRetentionString]
 		if !ok {
-			ui.showDialog(dialog.NewError(errors.New("invalid retention selection: "+selectedRetentionString), ui.window), nil)
+			ui.showDialog(dialog.NewError(errors.New(i18n.NewGroupFailed()), ui.window), nil)
 		}
 
 		initialInvites := []chat.ID{}
@@ -146,7 +125,7 @@ func (ui *ui) buildNewGroup() {
 
 		id := ui.onAction(func(res chat.ActionResult) {
 			if !res.OK {
-				ui.showDialog(dialog.NewError(errors.New("Error creating group: "+res.Error), ui.window), nil)
+				ui.showDialog(dialog.NewError(errors.New(i18n.NewGroupFailed()), ui.window), nil)
 			}
 			ui.widgets.newGroup.createButton.Enable()
 			ui.widgets.newGroup.nameEntry.Enable()
@@ -154,7 +133,7 @@ func (ui *ui) buildNewGroup() {
 		ui.bounce.CreateGroup(newGroup, id)
 	})
 	ui.widgets.newGroup.createButton.Importance = widget.HighImportance
-	cancelButton := widget.NewButton("Cancel", func() {
+	cancelButton := widget.NewButton(i18n.ActionCancel(), func() {
 		if fyne.CurrentDevice().IsMobile() {
 			ui.mobileBack()
 		} else {
@@ -223,7 +202,7 @@ func (ui *ui) buildNewGroup() {
 				return
 			}
 			if size > chat.EmbeddedFileLimit {
-				ui.showDialog(dialog.NewError(errors.New("file is too large"), ui.window), nil)
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
 				reader.Close()
 				return
 			}
@@ -237,7 +216,7 @@ func (ui *ui) buildNewGroup() {
 				return
 			}
 			if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
-				ui.showDialog(dialog.NewError(errors.New("the selected file is not an image"), ui.window), nil)
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvInvalidImage()), ui.window), nil)
 				return
 			}
 
@@ -250,30 +229,38 @@ func (ui *ui) buildNewGroup() {
 		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 	})
 
+	ui.widgets.newGroup.nameEntry.SetPlaceHolder(i18n.NewGroupName())
+	newGroupBody := container.NewVBox(
+		container.NewCenter(ui.widgets.newGroup.icon),
+		ui.widgets.newGroup.nameEntry,
+		widget.NewSeparator(),
+		newSectionHeader(i18n.NewGroupMembers()),
+		ui.widgets.newGroup.pendingUsersList,
+		container.NewHBox(ui.widgets.newGroup.addUsersButton),
+		widget.NewSeparator(),
+		widget.NewAccordion(
+			&widget.AccordionItem{
+				Title: i18n.NewGroupAdvanced(),
+				Detail: container.NewVBox(
+					newSectionHeader(i18n.SettingsDisappearing()),
+					container.NewHBox(
+						widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
+						ui.widgets.newGroup.retentionSelection,
+					),
+					widget.NewSeparator(),
+					newSectionHeader(i18n.GroupInfoPermissions()),
+					ui.widgets.newGroup.userManagementRestrictedCheck,
+					ui.widgets.newGroup.groupEditsRestrictedCheck,
+					ui.widgets.newGroup.postingRestrictedCheck,
+				),
+			},
+		),
+	)
 	ui.views.newGroup = container.New(
 		layout.NewBorderLayout(closeBar, actionButtons, nil, nil),
 		closeBar,
 		actionButtons,
-		container.NewVBox(
-			container.NewCenter(ui.widgets.newGroup.icon),
-			ui.widgets.newGroup.nameEntry,
-			widget.NewLabel("Users:"),
-			ui.widgets.newGroup.pendingUsersList,
-			container.NewHBox(ui.widgets.newGroup.addUsersButton),
-			widget.NewAccordion(
-				&widget.AccordionItem{
-					Title: "Advanced Options",
-					Detail: container.NewVBox(
-						widget.NewLabel("Disappearing Messages"),
-						ui.widgets.newGroup.retentionSelection,
-						widget.NewLabel("Permissions"),
-						ui.widgets.newGroup.userManagementRestrictedCheck,
-						ui.widgets.newGroup.groupEditsRestrictedCheck,
-						ui.widgets.newGroup.postingRestrictedCheck,
-					),
-				},
-			),
-		),
+		container.NewVScroll(container.NewPadded(newGroupBody)),
 	)
 }
 
@@ -400,7 +387,7 @@ func (ui *ui) refreshNewGroupUserSelections(allAvailableUsers []*user) {
 	myIcon := newDefaultImage(ui.state.profile.id, ui.state.profile.images, ui.state.profile.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
 	myName := widget.NewLabel(ui.state.profile.name)
 
-	optionButtons := container.NewHBox(widget.NewLabel("Admin"))
+	optionButtons := container.NewHBox(widget.NewLabel(i18n.GroupInfoAdmin()))
 	pendingUsersList := container.NewVBox(container.New(
 		layout.NewBorderLayout(nil, nil, myIcon, optionButtons),
 		myIcon,

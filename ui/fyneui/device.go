@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -27,7 +28,7 @@ func (ui *ui) DeviceAdded(d chat.Device) {
 func (ui *ui) DeviceRevoked(id chat.ID) {
 	if ui.devices.isLocal(id) {
 		fyne.DoAndWait(func() {
-			ui.widgets.networkOfflineWarning.SetText("This device has been revoked")
+			ui.widgets.networkOfflineWarning.SetText(i18n.ThreadsDeviceRevoked())
 			ui.widgets.networkOfflineWarning.Importance = widget.DangerImportance
 			ui.widgets.networkOfflineWarning.Show()
 			ui.widgets.networkOfflineWarning.Refresh()
@@ -69,14 +70,17 @@ func (ui *ui) EncryptedDeviceUnmanageable(id chat.ID) {
 			return
 		}
 
+		label := d.Name
+		if label == "" {
+			label = d.Address
+		}
+		body := widget.NewLabel(i18n.DevicesUnmanageableBody(label))
+		body.Wrapping = fyne.TextWrapWord
 		warning := dialog.NewCustomConfirm(
-			"Encrypted Device Management Error",
-			"Remove Device",
-			"Keep Device",
-			container.NewVBox(
-				widget.NewLabel("An encrypted device management action failed because we don't have the correct key.  Remove this encrypted device?"),
-				widget.NewLabel(d.Address),
-			),
+			i18n.DevicesUnmanageableTitle(),
+			i18n.DevicesUnmanageableRemove(),
+			i18n.DevicesUnmanageableKeep(),
+			container.NewVBox(body),
 			func(remove bool) {
 				if remove {
 					ui.bounce.RevokeDevice(id, chat.NilID)

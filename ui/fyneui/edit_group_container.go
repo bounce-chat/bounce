@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -58,7 +59,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 				return
 			}
 			if size > chat.EmbeddedFileLimit {
-				ui.showDialog(dialog.NewError(errors.New("file is too large"), ui.window), nil)
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
 				reader.Close()
 				return
 			}
@@ -75,7 +76,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 			// TODO: make sure data is a valid image, allow for editing, etc
 			// TODO: don't actually set it until they hit save?
 
-			ui.bounce.SetGroupImage(g.id, data, ui.onActionError("error setting group image: ", nil))
+			ui.bounce.SetGroupImage(g.id, data, ui.onActionError("", nil))
 		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 	})
 	g.editIcon.newBackgroundCallback = func() {
@@ -112,106 +113,113 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	}
 
 	confirmClearHistory := dialog.NewConfirm(
-		"Clear all message history?",
-		"Are you sure you want to permanently delete all chat history on all devices?",
+		i18n.ConfirmClearHistoryTitle(),
+		i18n.ConfirmClearHistoryBody(),
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = confirmed
 			if confirmed {
-				ui.bounce.ClearGroupChatHistory(g.id, ui.onActionError("error clearing chat history: ", nil))
+				ui.bounce.ClearGroupChatHistory(g.id, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
 	)
-	g.clearHistoryButton = widget.NewButton("Clear History", func() {
+	g.clearHistoryButton = widget.NewButton(i18n.ThreadActionClearHistory(), func() {
 		ui.showDialog(confirmClearHistory, confirmCleanup)
 	})
+	g.clearHistoryButton.Importance = widget.DangerImportance
 
 	confirmLeaveGroup := dialog.NewConfirm(
-		"Leave Group?",
-		"Are you sure you want to leave this group?",
+		i18n.ConfirmLeaveTitle(),
+		i18n.ConfirmLeaveBody(),
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
 			if confirmed {
-				ui.bounce.RemoveUserFromGroup(g.id, ui.state.profile.id, ui.onActionError("error leaving group: ", nil))
+				ui.bounce.RemoveUserFromGroup(g.id, ui.state.profile.id, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
 	)
 
-	g.leaveGroupButton = widget.NewButton("Leave Group", func() {
+	g.leaveGroupButton = widget.NewButton(i18n.ThreadActionLeave(), func() {
 		ui.showDialog(confirmLeaveGroup, confirmCleanup)
 	})
+	g.leaveGroupButton.Importance = widget.DangerImportance
 
 	confirmDeleteGroup := dialog.NewConfirm(
-		"Delete this group?",
-		"Are you sure you want to permanently delete this group for all members?",
+		i18n.GroupInfoDeleteTitle(),
+		i18n.GroupInfoDeleteBody(),
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
 			if confirmed {
-				ui.bounce.DeleteGroup(g.id, ui.onActionError("error deleting group: ", nil))
+				ui.bounce.DeleteGroup(g.id, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
 	)
-	g.deleteGroupButton = widget.NewButton("Delete Group", func() {
+	g.deleteGroupButton = widget.NewButton(i18n.GroupInfoDelete(), func() {
 		ui.showDialog(confirmDeleteGroup, confirmCleanup)
 	})
+	g.deleteGroupButton.Importance = widget.DangerImportance
 
 	confirmBlockGroup := dialog.NewConfirm(
-		"Block this group?",
-		"Are you sure you want to block this group?  You will never be able to join this group again.",
+		i18n.ConfirmBlockGroupTitle(),
+		i18n.ConfirmBlockGroupBody(),
 		func(confirmed bool) {
 			returnToThread = confirmed
 			focusEntry = false
 			if confirmed {
-				ui.bounce.BlockGroup(g.id, ui.onActionError("error blocking group: ", nil))
+				ui.bounce.BlockGroup(g.id, ui.onActionError("", nil))
 			}
 		},
 		ui.window,
 	)
-	g.blockGroupButton = widget.NewButton("Block Group", func() {
+	g.blockGroupButton = widget.NewButton(i18n.ThreadActionBlockGroup(), func() {
 		ui.showDialog(confirmBlockGroup, confirmCleanup)
 	})
+	g.blockGroupButton.Importance = widget.DangerImportance
 
-	saveButton := widget.NewButton("Save", func() {
+	saveButton := widget.NewButton(i18n.ActionSave(), func() {
 		// Update the group name if it was changed
 		newThreadName := g.editThreadNameEntry.Text
 		if g.name != newThreadName {
-			ui.bounce.RenameGroup(g.id, strings.TrimSpace(newThreadName), ui.onActionError("error renaming group: ", nil))
+			ui.bounce.RenameGroup(g.id, strings.TrimSpace(newThreadName), ui.onActionError("", nil))
 		}
 
 		// Update the retention if it changed
 		selectedRetentionString := g.retentionSelection.Selected
 		selectedRetentionValue, ok := retentionValues[selectedRetentionString]
 		if !ok {
-			dialog.ShowError(errors.New("invalid retention selection: "+selectedRetentionString), ui.window)
+			log.WithFields(log.Fields{
+				"group_id":  g.id,
+				"selection": selectedRetentionString,
+			}).Error("invalid retention selection")
 		} else {
 			if g.retention != selectedRetentionValue {
-				ui.bounce.SetGroupRetention(g.id, selectedRetentionValue, ui.onActionError("error setting new retention value: ", nil))
+				ui.bounce.SetGroupRetention(g.id, selectedRetentionValue, ui.onActionError("", nil))
 			}
 		}
 
 		// Update the permissions if needed
 		if g.restrictUserManagementCheck.Checked && !g.restrictUserManagement {
-			ui.bounce.RestrictUserManagement(g.id, ui.onActionError("error restricting user management: ", nil))
+			ui.bounce.RestrictUserManagement(g.id, ui.onActionError("", nil))
 		}
 		if !g.restrictUserManagementCheck.Checked && g.restrictUserManagement {
-			ui.bounce.UnrestrictUserManagement(g.id, ui.onActionError("error unrestricting user management: ", nil))
+			ui.bounce.UnrestrictUserManagement(g.id, ui.onActionError("", nil))
 		}
 		if g.restrictGroupEditsCheck.Checked && !g.restrictGroupEdits {
-			ui.bounce.RestrictGroupEdits(g.id, ui.onActionError("error restricting group edits: ", nil))
+			ui.bounce.RestrictGroupEdits(g.id, ui.onActionError("", nil))
 		}
 		if !g.restrictGroupEditsCheck.Checked && g.restrictGroupEdits {
-			ui.bounce.UnrestrictGroupEdits(g.id, ui.onActionError("error unrestricting group edits: ", nil))
+			ui.bounce.UnrestrictGroupEdits(g.id, ui.onActionError("", nil))
 		}
 		if g.restrictPostingCheck.Checked && !g.restrictPosting {
-			ui.bounce.RestrictPosting(g.id, ui.onActionError("error restricting posting: ", nil))
+			ui.bounce.RestrictPosting(g.id, ui.onActionError("", nil))
 		}
 		if !g.restrictPostingCheck.Checked && g.restrictPosting {
-			ui.bounce.UnrestrictPosting(g.id, ui.onActionError("error unrestricting posting: ", nil))
+			ui.bounce.UnrestrictPosting(g.id, ui.onActionError("", nil))
 		}
 
 		// Capture read receipt selection state
@@ -226,7 +234,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		switchedTypingIndicatorEnabled := (typingIndicatorSelection == off && g.typingIndicatorsEnabled) || (typingIndicatorSelection == on && !g.typingIndicatorsEnabled)
 		// Set values if needed
 		if switchedReadReceiptDefault || switchedReadReceiptEnabled {
-			id := ui.onActionError("error setting read receipt preference: ", nil)
+			id := ui.onActionError("", nil)
 			if defaultReadReceiptSelected {
 				ui.bounce.SetGroupReadReceiptSettings(g.id, false, true, id)
 			} else if readReceiptSelection == on {
@@ -241,7 +249,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 			}
 		}
 		if switchedTypingIndicatorDefault || switchedTypingIndicatorEnabled {
-			id := ui.onActionError("error setting typing indicator preference: ", nil)
+			id := ui.onActionError("", nil)
 			if defaultTypingIndicatorSelected {
 				ui.bounce.SetGroupTypingIndicatorSettings(g.id, false, true, id)
 			} else if typingIndicatorSelection == on {
@@ -295,7 +303,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 			ui.window.Canvas().Focus(g.getEntry())
 		}
 	}
-	cancelButton := widget.NewButton("Cancel", cancelChanges)
+	cancelButton := widget.NewButton(i18n.ActionCancel(), cancelChanges)
 
 	actionButtons := container.New(
 		layout.NewBorderLayout(nil, nil, cancelButton, saveButton),
@@ -303,13 +311,13 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		cancelButton,
 	)
 
-	usersLabel := widget.NewLabel("Users:")
+	usersLabel := newSectionHeader(i18n.GroupInfoMembers())
 	currentUsersListView := container.New(
 		layout.NewBorderLayout(usersLabel, nil, nil, nil),
 		usersLabel,
 		g.currentUsersContainer,
 	)
-	g.invitesLabel = widget.NewLabel("Invites:")
+	g.invitesLabel = newSectionHeader(i18n.GroupInfoInvites())
 	currentInvitesListView := container.New(
 		layout.NewBorderLayout(g.invitesLabel, nil, nil, nil),
 		g.invitesLabel,
@@ -317,6 +325,7 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 	)
 
 	g.newUserSearchEntry = widget.NewEntry()
+	g.newUserSearchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	g.newUserSearchEntry.OnChanged = func(str string) {
 		ui.refreshAvailableNewUsers(g, ui.users.search(str))
 	}
@@ -324,9 +333,9 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		layout.NewBorderLayout(g.newUserSearchEntry, nil, nil, nil),
 		g.newUserSearchEntry,
 		container.NewVBox(
-			widget.NewLabel("Users to invite:"),
+			widget.NewLabel(i18n.NewGroupMembersToAdd()),
 			g.pendingUsersContainer,
-			widget.NewLabel("All Users:"),
+			widget.NewLabel(i18n.NewGroupAllContacts()),
 			g.availableNewUsersScroll,
 		),
 	)
@@ -338,26 +347,26 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		g.newUserSearchEntry.Refresh()
 		ui.refreshAvailableNewUsers(g, ui.users.search(g.newUserSearchEntry.Text))
 	}
-	addUsersDialog := dialog.NewCustomConfirm("Invite Users", "Save", "Cancel", newUserSelector, func(apply bool) {
+	addUsersDialog := dialog.NewCustomConfirm(i18n.GroupInfoInvitePeople(), i18n.ActionSave(), i18n.ActionCancel(), newUserSelector, func(apply bool) {
 		if apply {
 			for _, thisUser := range g.pendingUsers.userList {
-				ui.bounce.InviteUserToGroup(g.id, thisUser.id, ui.onActionError("error inviting user: ", nil))
+				ui.bounce.InviteUserToGroup(g.id, thisUser.id, ui.onActionError("", nil))
 			}
 		}
 	}, ui.window)
-	g.addUsersButton = widget.NewButton("Invite Users", func() {
+	g.addUsersButton = widget.NewButton(i18n.GroupInfoInvitePeople(), func() {
 		if ui.app.Preferences().Bool(dontWarnAboutSharingHistory) {
 			ui.showDialog(
 				addUsersDialog,
 				addUsersDialogCleanup,
 			)
 		} else {
-			warningText := widget.NewLabel("After a user has been added to a group, they will be able to see all of the group history")
+			warningText := widget.NewLabel(i18n.GroupInfoHistoryWarningBody())
 			warningText.Wrapping = fyne.TextWrapWord
 			ui.showDialog(dialog.NewCustomConfirm(
-				"Warning",
-				"Don't show again",
-				"Dismiss",
+				i18n.GroupInfoHistoryWarningTitle(),
+				i18n.ActionDontShowAgain(),
+				i18n.ActionContinue(),
 				warningText,
 				func(hideForever bool) {
 					if hideForever {
@@ -373,53 +382,74 @@ func (ui *ui) buildEditGroupContainer(g *group) {
 		}
 	})
 
-	closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), cancelChanges)
-	closeButton.Importance = widget.LowImportance
+	closeBar := newScreenHeader(i18n.GroupInfoTitle(), cancelChanges)
 
-	closeBar := container.New(
-		layout.NewBorderLayout(nil, nil, nil, closeButton),
-		closeButton,
-	)
-
-	details := widget.NewLabel("Group ID: " + g.id.String() + ", created on " + time.Unix(g.createdAt, 0).Format(time.DateOnly))
-	details.Wrapping = fyne.TextWrapBreak
 	editGroupFeatures := container.NewVBox(
 		container.NewCenter(g.editIcon),
 		g.editThreadNameEntry,
-		container.New(
-			layout.NewRowWrapLayout(),
-			container.NewHBox(g.muteButton),
-			container.NewHBox(g.clearHistoryButton),
-			container.NewHBox(g.leaveGroupButton),
-			container.NewHBox(g.deleteGroupButton),
-			container.NewHBox(g.blockGroupButton),
-		),
-		widget.NewLabel("Disappearing Messages"),
-		g.retentionSelection,
-		g.restrictUserManagementCheck,
-		g.restrictGroupEditsCheck,
-		g.restrictPostingCheck,
-		currentUsersListView,
-		currentInvitesListView,
-		container.NewHBox(g.addUsersButton),
-		widget.NewAccordion(
-			&widget.AccordionItem{
-				Title: "Advanced Options",
-				Detail: container.NewVBox(
-					widget.NewLabel("Read Receipts"),
-					g.readReceiptOverrideSelection,
-					widget.NewLabel("Typing Indicators"),
-					g.typingIndicatorOverrideSelection,
-					details,
-				),
-			},
-		),
 	)
+	if g.createdAt > 0 {
+		createdLabel := widget.NewLabel(i18n.GroupInfoCreatedOn(time.Unix(g.createdAt, 0).Format(time.DateOnly)))
+		createdLabel.Alignment = fyne.TextAlignCenter
+		editGroupFeatures.Add(createdLabel)
+	}
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoNotifications()))
+	editGroupFeatures.Add(container.NewHBox(g.muteButton))
+	editGroupFeatures.Add(g.muteSubtitle)
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.SettingsDisappearing()))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
+		g.retentionSelection,
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoPrivacy()))
+	editGroupFeatures.Add(newHelpLabel(i18n.GroupInfoPrivacyHelp()))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsReadReceipts()),
+		g.readReceiptOverrideSelection,
+	))
+	editGroupFeatures.Add(container.NewHBox(
+		widget.NewLabel(i18n.SettingsTypingIndicators()),
+		g.typingIndicatorOverrideSelection,
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(currentUsersListView)
+	editGroupFeatures.Add(currentInvitesListView)
+	editGroupFeatures.Add(container.NewHBox(g.addUsersButton))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoPermissions()))
+	editGroupFeatures.Add(g.restrictUserManagementCheck)
+	editGroupFeatures.Add(g.restrictGroupEditsCheck)
+	editGroupFeatures.Add(g.restrictPostingCheck)
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(widget.NewAccordion(
+		&widget.AccordionItem{
+			Title:  i18n.GroupInfoAdvanced(),
+			Detail: newCopyableIDRow(i18n.GroupInfoGroupId(), g.id.String(), ui.window),
+		},
+	))
+
+	editGroupFeatures.Add(widget.NewSeparator())
+	editGroupFeatures.Add(newSectionHeader(i18n.GroupInfoDangerZone()))
+	editGroupFeatures.Add(container.New(
+		layout.NewRowWrapLayout(),
+		container.NewHBox(g.clearHistoryButton),
+		container.NewHBox(g.blockGroupButton),
+		container.NewHBox(g.leaveGroupButton),
+		container.NewHBox(g.deleteGroupButton),
+	))
 
 	g.editContainer = container.NewMax(
 		container.New(
 			layout.NewBorderLayout(closeBar, actionButtons, nil, nil),
-			container.NewVScroll(editGroupFeatures),
+			container.NewVScroll(container.NewPadded(editGroupFeatures)),
 			closeBar,
 			actionButtons,
 		),
@@ -529,8 +559,8 @@ func (ui *ui) refreshCurrentAndPendingUsers(g *group) {
 		}
 		func(u *user) {
 			revokeDialog := dialog.NewConfirm(
-				"Revoke Invite",
-				"Revoke invite for "+u.getDisplayName()+"?",
+				i18n.GroupInfoRevokeTitle(u.getDisplayName()),
+				i18n.GroupInfoRevokeBody(),
 				func(confirmed bool) {
 					if confirmed {
 						ui.bounce.RevokeInvite(g.id, u.id, chat.NilID)

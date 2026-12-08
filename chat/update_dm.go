@@ -266,9 +266,14 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 	err = b.database.Select("revoked_at").Where("address = ?", ud.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
+			entry := log.WithFields(log.Fields{
 				"address": ud.Signer,
-			}).Error("signer device not found for update DM")
+			})
+			if catchUp {
+				entry.Warn("signer device not found for update DM")
+			} else {
+				entry.Debug("signer device not found for update DM")
+			}
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
@@ -356,9 +361,14 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 	err = b.database.Preload(clause.Associations).First(&targetUser, "id = ?", counterparty).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
+			entry := log.WithFields(log.Fields{
 				"user_id": counterparty,
-			}).Error("cannot update DM settings for unknown user")
+			})
+			if catchUp {
+				entry.Warn("cannot update DM settings for unknown user")
+			} else {
+				entry.Debug("cannot update DM settings for unknown user")
+			}
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{

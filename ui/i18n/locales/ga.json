@@ -1,0 +1,1690 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇪"
+  },
+  "locale_name": {
+    "text": "Gaeilge"
+  },
+  "action_back": {
+    "text": "Siar"
+  },
+  "action_cancel": {
+    "text": "Cealaigh"
+  },
+  "action_confirm": {
+    "text": "Deimhnigh"
+  },
+  "action_save": {
+    "text": "Sábháil"
+  },
+  "action_copy": {
+    "text": "Cóipeáil"
+  },
+  "action_close": {
+    "text": "Dún"
+  },
+  "action_ok": {
+    "text": "Ceart go leor"
+  },
+  "action_done": {
+    "text": "Déanta"
+  },
+  "action_next": {
+    "text": "Ar aghaidh"
+  },
+  "action_quit": {
+    "text": "Scoir"
+  },
+  "action_dismiss": {
+    "text": "Díbir"
+  },
+  "action_dont_show_again": {
+    "text": "Ná taispeáin arís"
+  },
+  "action_continue": {
+    "text": "Lean ar aghaidh"
+  },
+  "action_later": {
+    "text": "Níos déanaí"
+  },
+  "action_never": {
+    "text": "Choíche"
+  },
+  "action_allow": {
+    "text": "Ceadaigh"
+  },
+  "copied_to_clipboard": {
+    "text": "Cóipeáilte"
+  },
+  "startup_opening": {
+    "text": "Á oscailt…"
+  },
+  "startup_loading": {
+    "text": "Á lódáil…"
+  },
+  "time_now": {
+    "text": "anois"
+  },
+  "time_minutes_short": {
+    "text": "{count}n"
+  },
+  "time_hours_short": {
+    "text": "{count}u"
+  },
+  "service_channel_name": {
+    "text": "Ag rith"
+  },
+  "service_channel_description": {
+    "text": "Taispeánann sé go bhfuil Bounce ceangailte agus in ann teachtaireachtaí a fháil."
+  },
+  "service_notification_title": {
+    "text": "Tá Bounce ag rith"
+  },
+  "service_notification_connecting": {
+    "text": "Ag ceangal leis an líonra…"
+  },
+  "service_notification_online": {
+    "text": "Ceangailte"
+  },
+  "service_notification_offline": {
+    "text": "As líne — ag fanacht le ceangal"
+  },
+  "service_notification_locked_title": {
+    "text": "Tá Bounce glasáilte"
+  },
+  "service_notification_locked": {
+    "text": "Oscail Bounce chun é a dhíghlasáil. Ní thiocfaidh aon teachtaireacht go dtí go ndéanfaidh tú é sin."
+  },
+  "service_stop": {
+    "text": "Stop"
+  },
+  "messages_channel_name": {
+    "text": "Teachtaireachtaí"
+  },
+  "messages_channel_description": {
+    "text": "Teachtaireachtaí díreacha nua agus teachtaireachtaí grúpa nua."
+  },
+  "notification_reply": {
+    "text": "Freagair"
+  },
+  "notification_reply_hint": {
+    "text": "Teachtaireacht"
+  },
+  "notification_mark_read": {
+    "text": "Marcáil mar léite"
+  },
+  "notification_you": {
+    "text": "Tú"
+  },
+  "notification_attachment_photo": {
+    "one": "Grianghraf",
+    "two": "{count} ghrianghraf",
+    "few": "{count} ghrianghraf",
+    "many": "{count} ngrianghraf",
+    "other": "{count} grianghraf"
+  },
+  "notification_attachment_file": {
+    "one": "Comhad",
+    "two": "{count} chomhad",
+    "few": "{count} chomhad",
+    "many": "{count} gcomhad",
+    "other": "{count} comhad"
+  },
+  "notification_attachment_mixed": {
+    "text": "Ceangaltáin"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Cuireadh leis an ngrúpa seo thú."
+  },
+  "notification_group_invited": {
+    "text": "Tugadh cuireadh duit chuig an ngrúpa seo."
+  },
+  "menu_chat": {
+    "text": "Comhrá"
+  },
+  "threads_title": {
+    "text": "Comhráite"
+  },
+  "settings_title": {
+    "text": "Socruithe"
+  },
+  "devices_title": {
+    "text": "Mo ghléasanna"
+  },
+  "new_chat": {
+    "text": "Comhrá nua"
+  },
+  "new_group": {
+    "text": "Grúpa nua"
+  },
+  "add_contact": {
+    "text": "Cuir teagmháil leis"
+  },
+  "link_device": {
+    "text": "Cuir gléas leis"
+  },
+  "scan_qr_title": {
+    "text": "Scan cód"
+  },
+  "threads_search": {
+    "text": "Cuardaigh"
+  },
+  "threads_search_close": {
+    "text": "Dún an cuardach"
+  },
+  "threads_search_hint": {
+    "text": "Cuardaigh comhráite"
+  },
+  "threads_more": {
+    "text": "Tuilleadh roghanna"
+  },
+  "threads_connecting": {
+    "text": "Ag ceangal leis an líonra…"
+  },
+  "threads_offline": {
+    "text": "Cailleadh an ceangal líonra, ag athcheangal…"
+  },
+  "threads_device_revoked": {
+    "text": "Cúlghaireadh an gléas seo. Ní féidir leis teachtaireachtaí a sheoladh ná a fháil a thuilleadh."
+  },
+  "threads_syncing": {
+    "text": "Ag iompórtáil do chuid teachtaireachtaí…"
+  },
+  "threads_empty_title": {
+    "text": "Níl aon chomhrá ann fós"
+  },
+  "threads_empty_body": {
+    "text": "Cuir teagmháil leis chun do chéad chomhrá a thosú. Níl aon fhreastalaí ag Bounce, mar sin cuireann tú daoine leis trí chód a scanadh."
+  },
+  "threads_no_results": {
+    "text": "Ní mheaitseálann aon chomhrá do chuardach"
+  },
+  "threads_select_prompt": {
+    "text": "Roghnaigh comhrá chun tosú"
+  },
+  "new_chat_no_contacts": {
+    "text": "Níl aon teagmháil ann fós"
+  },
+  "recovery_banner_password": {
+    "text": "Ligeann cód aisghabhála duit filleadh ar Bounce má dhéanann tú dearmad ar do phasfhocal."
+  },
+  "recovery_banner_keystore": {
+    "text": "Ligeann cód aisghabhála duit filleadh ar Bounce má chailleann stór eochracha an ghléis seo a eochair."
+  },
+  "thread_typing": {
+    "text": "ag clóscríobh…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Balbhaithe"
+  },
+  "thread_draft_prefix": {
+    "text": "Dréacht: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Balbhaigh fógraí"
+  },
+  "thread_action_unmute": {
+    "text": "Díbhailbhigh"
+  },
+  "thread_action_clear_history": {
+    "text": "Glan an stair"
+  },
+  "thread_action_hide": {
+    "text": "Folaigh an comhrá"
+  },
+  "thread_action_leave": {
+    "text": "Fág an grúpa"
+  },
+  "thread_action_block_user": {
+    "text": "Cuir bac ar theagmháil"
+  },
+  "thread_action_unblock_user": {
+    "text": "Bain bac de theagmháil"
+  },
+  "thread_action_block_group": {
+    "text": "Cuir bac ar ghrúpa"
+  },
+  "mute_title": {
+    "text": "Balbhaigh fógraí"
+  },
+  "mute_5_minutes": {
+    "text": "Ar feadh 5 nóiméad"
+  },
+  "mute_1_hour": {
+    "text": "Ar feadh 1 uair an chloig"
+  },
+  "mute_1_day": {
+    "text": "Ar feadh 1 lá"
+  },
+  "mute_1_week": {
+    "text": "Ar feadh 1 seachtain"
+  },
+  "mute_forever": {
+    "text": "Go dtí go gcuirfidh mé ar siúl arís iad"
+  },
+  "mute_until": {
+    "text": "Balbhaithe go dtí {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Díbhailbhigh anois"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Cuirfidh teachtaireachtaí nua fógra chugat mar is gnách."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Balbhaithe go dtí {time}. Tapáil chun díbhailbhiú."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Balbhaithe go dtí go gcuirfidh tú ar siúl arís iad. Tapáil chun díbhailbhiú."
+  },
+  "confirm_clear_history_title": {
+    "text": "Glan an stair?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Scriosann sé seo gach teachtaireacht sa chomhrá seo go buan ar gach gléas atá agat."
+  },
+  "confirm_block_user_title": {
+    "text": "Cuir bac ar an teagmháil?"
+  },
+  "confirm_block_user_body": {
+    "text": "Ní bheidh siad in ann teachtaireacht a sheoladh chugat, agus bainfear thú as aon ghrúpaí atá agaibh i gcoiteann."
+  },
+  "confirm_block_group_title": {
+    "text": "Cuir bac ar an ngrúpa seo?"
+  },
+  "confirm_block_group_body": {
+    "text": "Ní bheidh tú in ann páirt a ghlacadh sa ghrúpa seo arís choíche, agus ní bheidh aon duine in ann cuireadh a thabhairt duit ar ais chuige."
+  },
+  "confirm_leave_title": {
+    "text": "Fág an grúpa?"
+  },
+  "confirm_leave_body": {
+    "text": "Scoirfidh tú de theachtaireachtaí a fháil ón ngrúpa seo."
+  },
+  "confirm_hide_title": {
+    "text": "Folaigh an comhrá?"
+  },
+  "confirm_hide_body": {
+    "text": "Baintear an comhrá de do liosta. Ní scriostar aon rud, agus tiocfaidh sé ar ais má sheolann siad teachtaireacht chugat arís."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Baintear Nóta dom féin de do liosta. Ní scriostar aon rud, agus is féidir leat é a oscailt arís am ar bith ó Theagmhálacha."
+  },
+  "password_show": {
+    "text": "Taispeáin an pasfhocal"
+  },
+  "password_hide": {
+    "text": "Folaigh an pasfhocal"
+  },
+  "lock_unlock_title": {
+    "text": "Tá Bounce glasáilte"
+  },
+  "lock_password": {
+    "text": "Pasfhocal"
+  },
+  "lock_wrong_password": {
+    "text": "Níl an pasfhocal sin ceart."
+  },
+  "lock_unlock": {
+    "text": "Díghlasáil"
+  },
+  "lock_forgot_password": {
+    "text": "Dearmad déanta ar an bpasfhocal?"
+  },
+  "lock_recover_title": {
+    "text": "Aisghabh Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Cuir isteach do chód aisghabhála chun Bounce a oscailt arís. Is féidir leat pasfhocal nua a roghnú, nó é a fhágáil folamh chun gan aon cheann a bheith agat."
+  },
+  "lock_recover_keystore": {
+    "text": "Níl an eochair do shonraí Bounce ar an ngléas seo a thuilleadh. Tarlaíonn sé sin nuair a bhogtar nó a athchóirítear sonraí an fheidhmchláir go gléas eile. Cuir isteach do chód aisghabhála chun Bounce a oscailt arís."
+  },
+  "lock_recovery_code": {
+    "text": "Cód aisghabhála"
+  },
+  "lock_new_password": {
+    "text": "Pasfhocal nua (roghnach)"
+  },
+  "lock_confirm_password": {
+    "text": "Deimhnigh an pasfhocal nua"
+  },
+  "lock_passwords_differ": {
+    "text": "Níl an dá phasfhocal mar an gcéanna."
+  },
+  "lock_recover": {
+    "text": "Aisghabh"
+  },
+  "lock_no_code": {
+    "text": "Níl cód aisghabhála agam"
+  },
+  "lock_code_mistyped": {
+    "text": "Tá botún clóscríofa sa chód sin. Seiceáil é in aghaidh an chinn a scríobh tú síos."
+  },
+  "lock_code_wrong": {
+    "text": "Ní hé sin an cód aisghabhála don tsuiteáil seo. Ní oibríonn ach an cód is déanaí a cruthaíodh di."
+  },
+  "lock_recover_failed": {
+    "text": "Níorbh fhéidir Bounce a aisghabháil: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Tá Bounce aisghafa"
+  },
+  "lock_recovered_password": {
+    "text": "Is féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt arís. As seo amach, iarrfaidh Bounce do phasfhocal nua nuair a thosóidh sé."
+  },
+  "lock_recovered_no_password": {
+    "text": "Is féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt arís. Níl aon phasfhocal socraithe."
+  },
+  "lock_recovered_settings": {
+    "text": "Taispeántar an chaoi a bhfuil an tsuiteáil seo cosanta anois, agus cibé an n-oibríonn do chód aisghabhála fós, faoi Shlándáil i Socruithe."
+  },
+  "lock_open": {
+    "text": "Oscail Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Ní féidir le Bounce a chuid sonraí a oscailt"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Gan cód aisghabhála, ní féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Níor cruthaíodh cód aisghabhála riamh don tsuiteáil seo. Gan ceann, ní féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Tá an comhad ina bhfuil an eochair do shonraí Bounce ar iarraidh ón ngléas seo, agus gan é ní féidir na sonraí a oscailt."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Tá damáiste déanta don chomhad ina bhfuil an eochair do shonraí Bounce, agus gan é ní féidir na sonraí a oscailt."
+  },
+  "lock_reset_explanation": {
+    "text": "Scriosann athshocrú na teachtaireachtaí, na comhaid, na teagmhálacha agus an t-aitheantas a choinníonn Bounce ar an ngléas seo, agus tosaíonn sé as an nua mar shuiteáil nua. Ní athraítear do ghléasanna eile."
+  },
+  "lock_reset": {
+    "text": "Athshocraigh Bounce ar an ngléas seo"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Athshocraigh Bounce ar an ngléas seo?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Scriosfar gach rud a choinníonn Bounce ar an ngléas seo, agus ní féidir é a thabhairt ar ais."
+  },
+  "lock_reset_confirm": {
+    "text": "Athshocraigh"
+  },
+  "lock_reset_failed": {
+    "text": "Níorbh fhéidir Bounce a athshocrú: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Níorbh fhéidir Bounce a oscailt"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Ní féidir le Bounce teacht ar stór eochracha an ghléis seo"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Coinnítear an eochair do shonraí Bounce i stór eochracha an ghléis seo, nár fhreagair. Bain triail as arís, agus atosaigh an gléas má leanann sé air."
+  },
+  "lock_try_again": {
+    "text": "Bain triail as arís"
+  },
+  "qr_code_description": {
+    "text": "Cód QR"
+  },
+  "qr_point_at_code": {
+    "text": "Dírigh an ceamara ar an gcód ar an ngléas eile."
+  },
+  "qr_camera_unavailable": {
+    "text": "Níl aon cheamara inúsáidte ar an ngléas seo. Greamaigh an cód mar théacs ina ionad sin."
+  },
+  "qr_permission_title": {
+    "text": "Rochtain ar an gceamara ag teastáil"
+  },
+  "qr_permission_body": {
+    "text": "Ní úsáideann Bounce an ceamara ach chun an cód péireála a léamh. Ní thaifeadtar aon rud agus ní fhágann aon rud an gléas."
+  },
+  "qr_permission_grant": {
+    "text": "Ceadaigh an ceamara"
+  },
+  "qr_permission_denied": {
+    "text": "Diúltaíodh rochtain ar an gceamara. Is féidir leat an cód a ghreamú mar théacs fós."
+  },
+  "qr_permission_settings": {
+    "text": "Oscail socruithe"
+  },
+  "qr_paste_instead": {
+    "text": "Greamaigh cód ina ionad sin"
+  },
+  "qr_paste_label": {
+    "text": "Cód péireála"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Greamaigh"
+  },
+  "qr_paste_submit": {
+    "text": "Lean ar aghaidh"
+  },
+  "qr_invalid_code": {
+    "text": "Ní cosúil le cód Bounce é sin."
+  },
+  "onboarding_starting": {
+    "text": "Ag tosú an líonra…"
+  },
+  "onboarding_create_profile": {
+    "text": "Cruthaigh próifíl nua"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Tosaigh as an nua ar an ngléas seo"
+  },
+  "onboarding_link_device": {
+    "text": "Cuir le próifíl atá ann cheana"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Ceangail le gléas a shocraigh tú cheana"
+  },
+  "onboarding_your_name": {
+    "text": "D'ainm"
+  },
+  "onboarding_device_name": {
+    "text": "Ainm an ghléis"
+  },
+  "onboarding_device_name_help": {
+    "text": "Ní fheiceann ach tusa é seo"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Tabhair ainm ar an ngléas seo"
+  },
+  "onboarding_name_required": {
+    "text": "Cuir isteach ainm do do phróifíl, le do thoil."
+  },
+  "onboarding_device_name_required": {
+    "text": "Cuir isteach ainm don ghléas seo, le do thoil."
+  },
+  "onboarding_add_photo": {
+    "text": "Cuir grianghraf leis"
+  },
+  "onboarding_change_photo": {
+    "text": "Athraigh an grianghraf"
+  },
+  "onboarding_create": {
+    "text": "Cruthaigh próifíl"
+  },
+  "onboarding_profile_failed": {
+    "text": "Níorbh fhéidir do phróifíl a chruthú. Bain triail as arís."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Ar do ghléas eile"
+  },
+  "onboarding_link_instructions": {
+    "text": "Oscail Bounce, oscail Mo ghléasanna, agus roghnaigh Cuir gléas leis. Scan nó greamaigh an cód a thaispeánann sé leis an ngléas seo."
+  },
+  "onboarding_scan_code": {
+    "text": "Scan an cód"
+  },
+  "onboarding_sync_button": {
+    "text": "Sioncronaigh"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Ag fanacht leis an líonra…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Ag seoladh an iarratais péireála. D'fhéadfadh sé seo nóiméad a thógáil…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Ag fanacht le freagra…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Ag iompórtáil do chuid teachtaireachtaí…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Ag ullmhú an bhunachair sonraí…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Dhiúltaigh an gléas eile don iarratas. Téann cóid as feidhm go tapa, mar sin taispeáin ceann úr agus scan láithreach é."
+  },
+  "onboarding_sync_refused": {
+    "text": "D'fhreagair an gléas eile, ach níorbh fhéidir leis an ngléas seo úsáid a bhaint as an méid a sheol sé. Cinntigh go bhfuil an leagan céanna de Bounce á rith ar an dá ghléas. Má tá, chruthaigh leagan níos sine an phróifíl ar an ngléas eile agus caithfear í a shocrú arís."
+  },
+  "onboarding_sync_failed": {
+    "text": "Níorbh fhéidir an t-iarratas péireála a sheoladh. Seiceáil go bhfuil an dá ghléas ar líne agus bain triail as arís."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Coinnigh an dá ghléas ina ndúiseacht le Bounce oscailte go dtí go mbeidh sé seo críochnaithe"
+  },
+  "onboarding_try_again": {
+    "text": "Bain triail as arís"
+  },
+  "contacts_title": {
+    "text": "Teagmhálacha"
+  },
+  "contacts_search_hint": {
+    "text": "Cuardaigh teagmhálacha"
+  },
+  "contacts_search_clear": {
+    "text": "Glan an cuardach"
+  },
+  "contacts_details": {
+    "text": "Sonraí do {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Nóta dom féin"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Sioncronaithe trasna do ghléasanna féin"
+  },
+  "contacts_show_blocked": {
+    "text": "Taispeáin teagmhálacha bactha"
+  },
+  "contacts_blocked_section": {
+    "text": "Bactha"
+  },
+  "contacts_blocked_badge": {
+    "text": "Bactha"
+  },
+  "contacts_empty_title": {
+    "text": "Níl aon teagmháil ann fós"
+  },
+  "contacts_empty_body": {
+    "text": "Cuir teagmháil leis tríd an gcód ar a ngléas a scanadh, nó trí ligean dóibh do cheannsa a scanadh."
+  },
+  "contacts_no_results": {
+    "text": "Ní mheaitseálann aon teagmháil do chuardach"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Mo chód"
+  },
+  "add_contact_tab_scan": {
+    "text": "Scan"
+  },
+  "add_contact_share_instructions": {
+    "text": "Iarr ar an duine eile é seo a scanadh le Bounce, nó seol an téacs thíos chucu."
+  },
+  "add_contact_code_label": {
+    "text": "Do chód péireála"
+  },
+  "add_contact_both_online": {
+    "text": "Caithfidh an bheirt agaibh a bheith ar líne agus i Bounce ag an am céanna. Téann an cód as feidhm go tapa, mar sin gin ceann úr má theipeann air."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Scan an cód a thaispeántar ar ghléas do charad, nó greamaigh thíos é."
+  },
+  "add_contact_sending": {
+    "text": "Ag seoladh an iarratais…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Ag fanacht le freagra…"
+  },
+  "add_contact_added_title": {
+    "text": "Teagmháil nua curtha leis"
+  },
+  "add_contact_added": {
+    "text": "Cuireadh {name} leis."
+  },
+  "add_contact_rejected": {
+    "text": "Diúltaíodh don iarratas. Téann cóid as feidhm go tapa, mar sin bain triail as arís le ceann úr."
+  },
+  "add_contact_failed": {
+    "text": "Níorbh fhéidir an teagmháil a chur leis: {error}"
+  },
+  "new_group_photo": {
+    "text": "Grianghraf an ghrúpa"
+  },
+  "new_group_name": {
+    "text": "Ainm an ghrúpa"
+  },
+  "new_group_name_required": {
+    "text": "Cuir isteach ainm don ghrúpa, le do thoil."
+  },
+  "new_group_members": {
+    "text": "Baill"
+  },
+  "new_group_selected": {
+    "text": "{count} roghnaithe"
+  },
+  "new_group_no_contacts": {
+    "text": "Cuir teagmháil leis ar dtús. Ní féidir leat cuireadh a thabhairt ach do dhaoine a bhfuil aithne agat orthu cheana."
+  },
+  "new_group_add_members": {
+    "text": "Cuir baill leis"
+  },
+  "new_group_members_to_add": {
+    "text": "Baill le cur leis"
+  },
+  "new_group_all_contacts": {
+    "text": "Gach teagmháil"
+  },
+  "new_group_advanced": {
+    "text": "Ardsocruithe"
+  },
+  "new_group_create": {
+    "text": "Cruthaigh"
+  },
+  "new_group_failed": {
+    "text": "Níorbh fhéidir an grúpa a chruthú."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Ní féidir ach le riarthóirí daoine a chur leis nó a bhaint"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Ní féidir ach le riarthóirí an t-ainm agus an grianghraf a athrú"
+  },
+  "new_group_restrict_posting": {
+    "text": "Ní féidir ach le riarthóirí postáil"
+  },
+  "group_invite_title": {
+    "text": "Cuireadh grúpa"
+  },
+  "group_invite_by": {
+    "text": "Thug {name} cuireadh duit páirt a ghlacadh sa ghrúpa seo."
+  },
+  "group_invite_generic": {
+    "text": "Tugadh cuireadh duit páirt a ghlacadh sa ghrúpa seo."
+  },
+  "group_invite_join": {
+    "text": "Glac páirt"
+  },
+  "group_invite_reject": {
+    "text": "Diúltaigh"
+  },
+  "group_invite_current_members": {
+    "text": "Baill reatha"
+  },
+  "group_invite_pending_invites": {
+    "text": "Cuirí ar feitheamh"
+  },
+  "group_invite_reject_title": {
+    "text": "Diúltaigh don chuireadh seo?"
+  },
+  "group_invite_reject_body": {
+    "text": "Ní ghlacfaidh tú páirt sa ghrúpa seo. Is féidir leat bac buan a chur air freisin ionas nach mbeidh aon duine in ann cuireadh a thabhairt duit ar ais."
+  },
+  "group_invite_block_permanently": {
+    "text": "Cuir bac buan ar an ngrúpa"
+  },
+  "group_removed_title": {
+    "text": "Bainte as an ngrúpa"
+  },
+  "group_removed_body": {
+    "text": "Bhain {actor} thú as {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "Chúlghair {actor} do chuireadh chuig {group}."
+  },
+  "group_deleted_title": {
+    "text": "Grúpa scriosta"
+  },
+  "group_deleted_body": {
+    "text": "Scrios {actor} an grúpa \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Siar"
+  },
+  "conv_more_options": {
+    "text": "Tuilleadh roghanna"
+  },
+  "conv_online": {
+    "text": "Ceangailte"
+  },
+  "conv_offline": {
+    "text": "As líne"
+  },
+  "conv_member_count": {
+    "one": "{count} bhall",
+    "two": "{count} bhall",
+    "few": "{count} bhall",
+    "many": "{count} mball",
+    "other": "{count} ball"
+  },
+  "conv_mute": {
+    "text": "Balbhaigh fógraí"
+  },
+  "conv_unmute": {
+    "text": "Díbhailbhigh fógraí"
+  },
+  "conv_view_info": {
+    "text": "Féach ar eolas"
+  },
+  "conv_disappearing_messages": {
+    "text": "Teachtaireachtaí a imíonn"
+  },
+  "conv_clear_history": {
+    "text": "Glan an stair"
+  },
+  "conv_clear": {
+    "text": "Glan"
+  },
+  "conv_today": {
+    "text": "Inniu"
+  },
+  "conv_yesterday": {
+    "text": "Inné"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Léim go dtí an teachtaireacht is déanaí"
+  },
+  "conv_empty_title": {
+    "text": "Níl aon teachtaireacht ann fós"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "Tá {name} ag clóscríobh…"
+  },
+  "conv_typing_two": {
+    "text": "Tá {first} agus {second} ag clóscríobh…"
+  },
+  "conv_typing_many": {
+    "text": "Tá roinnt daoine ag clóscríobh…"
+  },
+  "conv_status_on_device": {
+    "text": "Níor seoladh fós"
+  },
+  "conv_status_synced": {
+    "text": "Seolta chuig do ghléasanna eile"
+  },
+  "conv_status_delivered": {
+    "text": "Seachadta"
+  },
+  "conv_status_read": {
+    "text": "Léite"
+  },
+  "conv_status_undeliverable": {
+    "text": "Níor seachadadh"
+  },
+  "conv_disappearing": {
+    "text": "Teachtaireacht a imíonn"
+  },
+  "conv_copy_text": {
+    "text": "Cóipeáil an téacs"
+  },
+  "conv_save_attachment": {
+    "text": "Sábháil an ceangaltán"
+  },
+  "conv_save_attachments": {
+    "text": "Sábháil na ceangaltáin"
+  },
+  "conv_save_succeeded": {
+    "text": "Sábháilte"
+  },
+  "conv_save_failed": {
+    "text": "Níorbh fhéidir an comhad a shábháil"
+  },
+  "conv_play_video": {
+    "text": "Seinn an físeán"
+  },
+  "conv_receiving": {
+    "text": "Á fháil…"
+  },
+  "conv_download": {
+    "text": "Íoslódáil"
+  },
+  "conv_cancel_download": {
+    "text": "Cealaigh an íoslódáil"
+  },
+  "conv_download_place_unusable": {
+    "text": "Ní féidir le Bounce íoslódáil chuig an áit sin. Roghnaigh fillteán ar an ngléas seo."
+  },
+  "conv_photo": {
+    "text": "Grianghraf"
+  },
+  "conv_photo_count": {
+    "text": "Grianghraf {index} as {total}"
+  },
+  "conv_message_hint": {
+    "text": "Teachtaireacht"
+  },
+  "conv_send": {
+    "text": "Seol"
+  },
+  "conv_attach": {
+    "text": "Cuir ceangaltán leis"
+  },
+  "conv_attach_photos": {
+    "text": "Grianghraif"
+  },
+  "conv_attach_file": {
+    "text": "Comhad"
+  },
+  "conv_remove_attachment": {
+    "text": "Bain {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "Tá “{name}” níos mó ná {limitMb} MB, rud atá rómhór le roinnt isteach i Bounce. Ceangail anseo é le + ina ionad sin."
+  },
+  "conv_share_too_large_many": {
+    "text": "Tá {count} comhad níos mó ná {limitMb} MB, rud atá rómhór le roinnt isteach i Bounce. Ceangail anseo iad le + ina ionad sin."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Níorbh fhéidir “{name}” a oscailt, mar sin níor ceanglaíodh é."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Níorbh fhéidir {count} comhad a oscailt, mar sin níor ceanglaíodh iad."
+  },
+  "conv_image_too_large": {
+    "text": "Tá an íomhá sin rómhór."
+  },
+  "conv_invalid_image": {
+    "text": "Ní íomhá bhailí é an comhad sin."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Ní féidir ach le riarthóirí postáil sa ghrúpa seo"
+  },
+  "conv_composer_blocked": {
+    "text": "Chuir tú bac ar an teagmháil seo. Bain an bac díobh chun teachtaireachtaí a sheoladh."
+  },
+  "conv_composer_removed": {
+    "text": "Ní ball den ghrúpa seo tú a thuilleadh"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Glac páirt sa ghrúpa seo chun teachtaireachtaí a sheoladh"
+  },
+  "conv_sys_you": {
+    "text": "Tú"
+  },
+  "conv_sys_you_object": {
+    "text": "tú"
+  },
+  "conv_sys_someone": {
+    "text": "Duine éigin"
+  },
+  "conv_sys_retention_off": {
+    "text": "Chuir {actor} teachtaireachtaí a imíonn as"
+  },
+  "conv_sys_retention_set": {
+    "text": "Shocraigh {actor} teachtaireachtaí a imíonn ar {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "Ghlan {actor} an stair"
+  },
+  "conv_sys_group_created": {
+    "text": "Chruthaigh {actor} an grúpa"
+  },
+  "conv_sys_group_renamed": {
+    "text": "D'athraigh {actor} ainm an ghrúpa go {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "Thug {actor} cuireadh do {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "Bhain {actor} {target} as an ngrúpa"
+  },
+  "conv_sys_user_left": {
+    "text": "D'fhág {actor} an grúpa"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "Chúlghair {actor} an cuireadh do {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "Ghlac {actor} páirt sa ghrúpa"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "Dhiúltaigh {actor} don chuireadh"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "Cheap {actor} {target} mar riarthóir"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "Bhain {actor} stádas riarthóra de {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "Chuir {actor} srian ar dhaoine a chur leis nó a bhaint do riarthóirí amháin"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "Cheadaigh {actor} d'aon duine daoine a chur leis agus a bhaint"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "Chuir {actor} srian ar ainm agus grianghraf an ghrúpa a athrú do riarthóirí amháin"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "Cheadaigh {actor} d'aon duine ainm agus grianghraf an ghrúpa a athrú"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "Chuir {actor} srian ar phostáil do riarthóirí amháin"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "Cheadaigh {actor} d'aon duine postáil"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "Chuir {actor} bac ar an ngrúpa seo"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "D'athraigh {actor} grianghraf an ghrúpa"
+  },
+  "conv_sys_user_renamed": {
+    "text": "Tugtar {newName} ar {oldName} anois"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Tugtar {newName} ort anois"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "D'athraigh {actor} an grianghraf próifíle"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "D'athraigh tú do ghrianghraf"
+  },
+  "conv_sys_user_aliased": {
+    "text": "Taispeántar {name} mar {alias} anois"
+  },
+  "conv_sys_unknown": {
+    "text": "Nuashonraíodh an comhrá"
+  },
+  "readmore_read_more": {
+    "text": "Léigh níos mó"
+  },
+  "readmore_read_more_description": {
+    "text": "Léigh níos mó. Taispeánann sé an teachtaireacht iomlán."
+  },
+  "readmore_show_full_message": {
+    "text": "Taispeáin an teachtaireacht iomlán"
+  },
+  "readmore_dialog_title": {
+    "text": "Teachtaireacht iomlán"
+  },
+  "readmore_unknown_sender": {
+    "text": "Anaithnid"
+  },
+  "video_pane_title": {
+    "text": "Seinnteoir físe, {name}"
+  },
+  "video_save": {
+    "text": "Sábháil an físeán"
+  },
+  "video_close": {
+    "text": "Dún an físeán"
+  },
+  "video_toggle_controls": {
+    "text": "taispeáin nó folaigh na rialtáin athsheinnte"
+  },
+  "video_untitled": {
+    "text": "Físeán"
+  },
+  "video_playback_failed": {
+    "text": "Ní féidir an físeán seo a sheinm"
+  },
+  "video_playback_failed_detail": {
+    "text": "Níl aon díchódóir ar an ngléas seo don fhormáid inar taifeadadh é. Íoslódáladh i gceart é, mar sin d'fhéadfadh sé seinm in áit eile fós."
+  },
+  "user_card_message": {
+    "text": "Teachtaireacht"
+  },
+  "user_card_details": {
+    "text": "Féach ar shonraí"
+  },
+  "retention_off": {
+    "text": "As"
+  },
+  "retention_1_hour": {
+    "text": "1 uair an chloig"
+  },
+  "retention_1_day": {
+    "text": "1 lá"
+  },
+  "retention_1_week": {
+    "text": "1 seachtain"
+  },
+  "retention_4_weeks": {
+    "text": "4 seachtaine"
+  },
+  "retention_seconds": {
+    "one": "{count} soicind",
+    "two": "{count} shoicind",
+    "few": "{count} shoicind",
+    "many": "{count} soicind",
+    "other": "{count} soicind"
+  },
+  "retention_minutes": {
+    "one": "{count} nóiméad",
+    "two": "{count} nóiméad",
+    "few": "{count} nóiméad",
+    "many": "{count} nóiméad",
+    "other": "{count} nóiméad"
+  },
+  "retention_hours": {
+    "one": "{count} uair an chloig",
+    "two": "{count} uair an chloig",
+    "few": "{count} huaire an chloig",
+    "many": "{count} n-uair an chloig",
+    "other": "{count} uair an chloig"
+  },
+  "retention_days": {
+    "one": "{count} lá",
+    "two": "{count} lá",
+    "few": "{count} lá",
+    "many": "{count} lá",
+    "other": "{count} lá"
+  },
+  "retention_weeks": {
+    "one": "{count} seachtain",
+    "two": "{count} sheachtain",
+    "few": "{count} seachtaine",
+    "many": "{count} seachtaine",
+    "other": "{count} seachtain"
+  },
+  "retention_duration_off": {
+    "text": "as"
+  },
+  "override_default": {
+    "text": "Úsáid an réamhshocrú ({value})"
+  },
+  "override_on": {
+    "text": "Ar siúl"
+  },
+  "override_off": {
+    "text": "As"
+  },
+  "contact_profile_title": {
+    "text": "Teagmháil"
+  },
+  "contact_not_found": {
+    "text": "Níl an teagmháil seo ar an ngléas seo."
+  },
+  "contact_header_self_named": {
+    "text": "Is é seo an t-ainm a roghnaigh siad dóibh féin, agus is féidir leo é a athrú."
+  },
+  "contact_header_alias_for": {
+    "text": "Do leasainm ar {name}."
+  },
+  "contact_unnamed": {
+    "text": "an teagmháil seo"
+  },
+  "contact_online": {
+    "text": "Ceangailte"
+  },
+  "contact_offline": {
+    "text": "As líne"
+  },
+  "contact_blocked_banner": {
+    "text": "Tá bac curtha agat ar an teagmháil seo."
+  },
+  "contact_message": {
+    "text": "Teachtaireacht"
+  },
+  "contact_alias_label": {
+    "text": "Leasainm"
+  },
+  "contact_alias_help": {
+    "text": "Ar do ghléasanna féin amháin. Ní insítear dóibh choíche, agus má ghlantar é taispeántar a n-ainm féin arís."
+  },
+  "contact_alias_save": {
+    "text": "Sábháil an leasainm"
+  },
+  "contact_notes": {
+    "text": "Nótaí"
+  },
+  "contact_notes_label": {
+    "text": "Nótaí príobháideacha"
+  },
+  "contact_notes_help": {
+    "text": "Coinnithe ar do ghléasanna féin. Ní fheicfidh an teagmháil seo é choíche."
+  },
+  "contact_retention_label": {
+    "text": "Imíonn teachtaireachtaí tar éis"
+  },
+  "contact_retention_help": {
+    "text": "Clúdaíonn an t-amadóir an dá thaobh den chomhrá seo, agus cuirtear in iúl dóibh nuair a athraíonn sé."
+  },
+  "contact_notifications": {
+    "text": "Fógraí"
+  },
+  "contact_read_receipts_help": {
+    "text": "Baineann sé seo leis an gcomhrá seo amháin."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Baineann sé seo leis an gcomhrá seo amháin."
+  },
+  "contact_groups_in_common": {
+    "text": "Grúpaí i gcoiteann"
+  },
+  "contact_groups_none": {
+    "text": "Níl tú in aon ghrúpa leis an teagmháil seo."
+  },
+  "contact_advanced": {
+    "text": "Ardsocruithe"
+  },
+  "contact_user_id": {
+    "text": "Aitheantas úsáideora"
+  },
+  "contact_introduced_on": {
+    "text": "Curtha leis ar {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Limistéar contúirte"
+  },
+  "contact_hide_help": {
+    "text": "Baintear an comhrá de do liosta. Ní scriostar aon rud."
+  },
+  "contact_show_chat": {
+    "text": "Taispeáin an comhrá sa liosta"
+  },
+  "contact_show_help": {
+    "text": "Tá an comhrá seo i bhfolach. Ní sheolann a thaispeáint arís aon rud."
+  },
+  "contact_clear_history_help": {
+    "text": "Scriosann sé gach teachtaireacht sa chomhrá seo, ar a ngléasanna féin chomh maith le do chuidse."
+  },
+  "contact_block_help": {
+    "text": "Cuireann sé stop lena gcuid teachtaireachtaí teacht chugat, agus baineann sé thú as na grúpaí atá agaibh i gcoiteann."
+  },
+  "contact_unblock_help": {
+    "text": "Ligeann sé dóibh teachtaireachtaí a sheoladh chugat arís."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Bain bac den teagmháil?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Beidh siad in ann teachtaireachtaí a sheoladh chugat arís. Ní thiocfaidh na grúpaí ar baineadh thú astu nuair a chuir tú bac orthu ar ais."
+  },
+  "group_info_title": {
+    "text": "Eolas an ghrúpa"
+  },
+  "group_info_missing": {
+    "text": "Níl an grúpa seo ar fáil a thuilleadh."
+  },
+  "group_info_change_photo": {
+    "text": "Athraigh grianghraf an ghrúpa"
+  },
+  "group_info_name": {
+    "text": "Ainm an ghrúpa"
+  },
+  "group_info_edit_name": {
+    "text": "Cuir ainm an ghrúpa in eagar"
+  },
+  "group_info_created_by_on": {
+    "text": "Cruthaitheoir: {creator} ({date})"
+  },
+  "group_info_created_by": {
+    "text": "Cruthaitheoir: {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Cruthaithe ar {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Ní féidir ach le riarthóirí an t-ainm agus an grianghraf a athrú."
+  },
+  "group_info_notifications": {
+    "text": "Fógraí"
+  },
+  "group_info_privacy": {
+    "text": "Príobháideachas"
+  },
+  "group_info_privacy_help": {
+    "text": "Sáraíonn siad seo an méid a roghnaigh tú i Socruithe, don ghrúpa seo amháin."
+  },
+  "group_info_members": {
+    "text": "Baill"
+  },
+  "group_info_admin": {
+    "text": "Riarthóir"
+  },
+  "group_info_member_options": {
+    "text": "Roghanna do {name}"
+  },
+  "group_info_promote": {
+    "text": "Ardaigh go riarthóir"
+  },
+  "group_info_demote": {
+    "text": "Bain stádas riarthóra"
+  },
+  "group_info_remove_member": {
+    "text": "Bain as an ngrúpa"
+  },
+  "group_info_remove_member_title": {
+    "text": "Bain {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Scoirfidh siad de theachtaireachtaí a fháil ón ngrúpa seo. Is féidir leat cuireadh a thabhairt dóibh arís níos déanaí."
+  },
+  "group_info_management_restricted": {
+    "text": "Ní féidir ach le riarthóirí daoine a chur leis nó a bhaint."
+  },
+  "group_info_invites": {
+    "text": "Cuirí ar feitheamh"
+  },
+  "group_info_invite_people": {
+    "text": "Tabhair cuireadh do dhaoine"
+  },
+  "group_info_invite_empty": {
+    "text": "Tá gach duine ar phéireáil tú leo sa ghrúpa seo cheana."
+  },
+  "group_info_history_warning_title": {
+    "text": "Roinnfear stair an ghrúpa"
+  },
+  "group_info_history_warning_body": {
+    "text": "Nuair a ghlacann duine páirt i ngrúpa, beidh siad in ann a stair teachtaireachtaí reatha go léir a fheiceáil."
+  },
+  "group_info_revoke_title": {
+    "text": "Cúlghair an cuireadh do {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Ní bheidh siad in ann páirt a ghlacadh mura dtugann tú cuireadh dóibh arís."
+  },
+  "group_info_permissions": {
+    "text": "Ceadanna"
+  },
+  "group_info_permissions_help": {
+    "text": "Ní féidir ach le riarthóirí iad seo a athrú."
+  },
+  "group_info_advanced": {
+    "text": "Ardsocruithe"
+  },
+  "group_info_group_id": {
+    "text": "Aitheantas grúpa"
+  },
+  "group_info_danger_zone": {
+    "text": "Limistéar contúirte"
+  },
+  "group_info_delete": {
+    "text": "Scrios an grúpa do gach duine"
+  },
+  "group_info_delete_title": {
+    "text": "Scrios an grúpa seo?"
+  },
+  "group_info_delete_body": {
+    "text": "Imíonn an grúpa do gach ball agus scriostar a stair ar gach gléas. Ní féidir é seo a chealú."
+  },
+  "group_info_action_remove": {
+    "text": "Bain"
+  },
+  "group_info_action_revoke": {
+    "text": "Cúlghair"
+  },
+  "group_info_action_clear": {
+    "text": "Glan"
+  },
+  "group_info_action_block": {
+    "text": "Cuir bac"
+  },
+  "group_info_action_leave": {
+    "text": "Fág"
+  },
+  "group_info_action_delete": {
+    "text": "Scrios"
+  },
+  "devices_empty": {
+    "text": "Níor cuireadh aon ghléas eile leis an bpróifíl seo fós."
+  },
+  "devices_this_device": {
+    "text": "An gléas seo"
+  },
+  "devices_online": {
+    "text": "Ar líne"
+  },
+  "devices_encrypted": {
+    "text": "Gléas criptithe"
+  },
+  "devices_never_seen": {
+    "text": "Níor ceanglaíodh riamh"
+  },
+  "devices_last_seen": {
+    "text": "Feicthe go deireanach {when}"
+  },
+  "devices_seen_now": {
+    "text": "díreach anois"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} nóim ó shin"
+  },
+  "devices_seen_hours": {
+    "one": "{count} uair an chloig ó shin",
+    "two": "{count} uair an chloig ó shin",
+    "few": "{count} huaire an chloig ó shin",
+    "many": "{count} n-uair an chloig ó shin",
+    "other": "{count} uair an chloig ó shin"
+  },
+  "devices_seen_days": {
+    "one": "{count} lá ó shin",
+    "two": "{count} lá ó shin",
+    "few": "{count} lá ó shin",
+    "many": "{count} lá ó shin",
+    "other": "{count} lá ó shin"
+  },
+  "devices_details_title": {
+    "text": "Gléas"
+  },
+  "devices_device_name": {
+    "text": "Ainm an ghléis"
+  },
+  "devices_address_label": {
+    "text": "Seoladh"
+  },
+  "devices_last_seen_label": {
+    "text": "Feicthe go deireanach"
+  },
+  "devices_created_label": {
+    "text": "Cruthaithe"
+  },
+  "devices_revoke": {
+    "text": "Cúlghair"
+  },
+  "devices_revoke_title": {
+    "text": "Cúlghair {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Ní féidir é seo a chealú. Cailleann an gléas rochtain láithreach agus athraítear eochracha do phróifíle, mar sin caithfidh gach gléas eile atá fágtha a cheangail a atógáil. Beidh aon rud atá stóráilte ar an ngléas sin amháin imithe."
+  },
+  "devices_link_title": {
+    "text": "Cuir gléas leis"
+  },
+  "devices_link_tab_standard": {
+    "text": "Caighdeánach"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Criptithe"
+  },
+  "devices_link_instructions": {
+    "text": "Ar an ngléas nua, roghnaigh Cuir le próifíl atá ann cheana agus scan nó greamaigh an cód seo."
+  },
+  "devices_link_code_label": {
+    "text": "Cód péireála"
+  },
+  "devices_added_title": {
+    "text": "Gléas péireáilte"
+  },
+  "devices_added": {
+    "text": "Péireáladh gléas nua le do phróifíl."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Is cóip gan chomhéadan de do phróifíl é gléas criptithe. Fanann sé ar líne chun athsheachadadh a dhéanamh duit ach ní féidir leis do chuid teachtaireachtaí a léamh. Scan nó greamaigh an cód a thaispeánann sé."
+  },
+  "devices_encrypted_sending": {
+    "text": "Ag seoladh an iarratais bainistíochta…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Níor glacadh leis an iarratas. Seiceáil go bhfuil an gléas ar líne agus go bhfuil an cód úr."
+  },
+  "devices_unmanageable_title": {
+    "text": "Ní féidir an gléas criptithe a bhainistiú"
+  },
+  "devices_unmanageable_body": {
+    "text": "Níorbh fhéidir le Bounce {device} a bhainistiú toisc nach bhfuil a eochair bhainistíochta reatha ag an bpróifíl seo. Bain an gléas criptithe seo?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Bain an gléas"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Coinnigh an gléas"
+  },
+  "settings_your_name": {
+    "text": "D'ainm"
+  },
+  "settings_edit_name": {
+    "text": "Cuir an t-ainm in eagar"
+  },
+  "settings_change_photo": {
+    "text": "Athraigh an grianghraf"
+  },
+  "settings_disappearing": {
+    "text": "Teachtaireachtaí a imíonn"
+  },
+  "settings_disappearing_help": {
+    "text": "Tosaíonn comhráite nua leis an amadóir seo. Is féidir leat é a athrú in aghaidh an chomhrá níos déanaí."
+  },
+  "settings_default_dm_retention": {
+    "text": "Teachtaireachtaí díreacha nua"
+  },
+  "settings_default_group_retention": {
+    "text": "Grúpaí nua"
+  },
+  "settings_privacy": {
+    "text": "Príobháideachas"
+  },
+  "settings_read_receipts": {
+    "text": "Seol admhálacha léite"
+  },
+  "settings_read_receipts_help": {
+    "text": "Lig do dhaoine a fheiceáil nuair a bhíonn a dteachtaireacht léite agat."
+  },
+  "settings_typing_indicators": {
+    "text": "Seol táscairí clóscríofa"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Lig do dhaoine a fheiceáil nuair a bhíonn tú ag clóscríobh."
+  },
+  "settings_auto_join": {
+    "text": "Glac le cuirí grúpa go huathoibríoch"
+  },
+  "settings_auto_join_known": {
+    "text": "Nuair atá aithne agam ar gach duine sa ghrúpa"
+  },
+  "settings_auto_join_never": {
+    "text": "Choíche"
+  },
+  "settings_auto_join_always": {
+    "text": "I gcónaí"
+  },
+  "settings_new_group_defaults": {
+    "text": "Réamhshocruithe grúpa nua"
+  },
+  "security_title": {
+    "text": "Slándáil"
+  },
+  "security_status_keystore_password": {
+    "text": "Cosanta ag an ngléas seo agus ag do phasfhocal"
+  },
+  "security_status_keystore": {
+    "text": "Cosanta ag an ngléas seo"
+  },
+  "security_status_password": {
+    "text": "Cosanta ag do phasfhocal"
+  },
+  "security_status_none": {
+    "text": "Gan chosaint ar an ngléas seo"
+  },
+  "security_help_mobile": {
+    "text": "Tá Bounce criptithe ag do ghléas. Is féidir pasfhocal a chur leis sa bhreis, ach cuireann sé sin cosc ar Bounce seiceáil sa chúlra."
+  },
+  "security_help_desktop": {
+    "text": "Tá gach rud a stórálann Bounce ar an ngléas seo criptithe. Má shocraítear pasfhocal, caithfear é a chlóscríobh gach uair a thosaíonn Bounce, rud a chosnaíonn do chuid sonraí nuair a bhíonn Bounce dúnta."
+  },
+  "security_set_password": {
+    "text": "Socraigh pasfhocal"
+  },
+  "security_change_password": {
+    "text": "Athraigh an pasfhocal"
+  },
+  "security_remove_password": {
+    "text": "Bain an pasfhocal"
+  },
+  "security_recovery_none": {
+    "text": "Cód aisghabhála: gan cheann"
+  },
+  "security_recovery_created": {
+    "text": "Cód aisghabhála: cruthaithe {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Is féidir cód aisghabhála a chruthú a luaithe a shocraítear pasfhocal."
+  },
+  "security_create_code": {
+    "text": "Cruthaigh cód aisghabhála"
+  },
+  "security_create_new_code": {
+    "text": "Cruthaigh cód aisghabhála nua"
+  },
+  "security_password": {
+    "text": "Pasfhocal"
+  },
+  "security_current_password": {
+    "text": "Pasfhocal reatha"
+  },
+  "security_new_password": {
+    "text": "Pasfhocal nua"
+  },
+  "security_confirm_password": {
+    "text": "Deimhnigh an pasfhocal nua"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Iarrann Bounce an pasfhocal seo gach uair a thosaíonn sé. Tar éis don ghléas atosú, nó má atosaíonn an córas Bounce sa chúlra, ní thiocfaidh aon teachtaireacht go dtí go n-osclóidh tú Bounce agus go gclóscríobhfaidh tú é.\n\nCuireann cumasú pasfhocail sioncronú sa chúlra ó chumas.\n\nMá dhéanann tú dearmad ar an bpasfhocal agus mura bhfuil cód aisghabhála agat, ní féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Iarrann Bounce an pasfhocal seo gach uair a thosaíonn sé.\n\nMá dhéanann tú dearmad ar an bpasfhocal agus mura bhfuil cód aisghabhála agat, ní féidir na sonraí a choinníonn Bounce ar an ngléas seo a oscailt."
+  },
+  "security_enter_new_password": {
+    "text": "Cuir isteach pasfhocal nua."
+  },
+  "security_passwords_differ": {
+    "text": "Níl an dá phasfhocal mar an gcéanna."
+  },
+  "security_password_set_title": {
+    "text": "Pasfhocal socraithe"
+  },
+  "security_password_changed_title": {
+    "text": "Pasfhocal athraithe"
+  },
+  "security_password_set": {
+    "text": "Iarrfaidh Bounce do phasfhocal ón gcéad tosú eile ar aghaidh."
+  },
+  "security_password_set_restart": {
+    "text": "Iarrfaidh Bounce do phasfhocal ón gcéad tosú eile ar aghaidh. Críochnaíonn atosú cosaint na sonraí atá ar an ngléas seo cheana, mar sin atosaigh Bounce nuair is féidir leat."
+  },
+  "security_password_changed": {
+    "text": "Iarrfaidh Bounce do phasfhocal nua ón gcéad tosú eile ar aghaidh."
+  },
+  "security_not_now": {
+    "text": "Ní anois"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Osclóidh Bounce gan pasfhocal a iarraidh, agus a chuid sonraí cosanta ag an ngléas seo amháin."
+  },
+  "security_remove_unprotected": {
+    "text": "Ní chosnóidh aon rud na sonraí a choinníonn Bounce ar an ngléas seo, agus scoirfidh do chód aisghabhála d'oibriú."
+  },
+  "security_code_dialog_title": {
+    "text": "Cód aisghabhála"
+  },
+  "security_code_explanation": {
+    "text": "Osclaíonn cód aisghabhála Bounce má dhéanann tú dearmad ar do phasfhocal, nó má chailleann an gléas seo an eochair do shonraí Bounce. Taispeántar uair amháin é, le scríobh síos agus le coinneáil in áit shábháilte."
+  },
+  "security_code_replaces": {
+    "text": "Scoirfidh an cód atá agat anois d'oibriú."
+  },
+  "security_code_title": {
+    "text": "Do chód aisghabhála"
+  },
+  "security_code_instructions": {
+    "text": "Scríobh an cód seo síos agus coinnigh in áit shábháilte é. Ní thaispeánfar arís é, agus is féidir le duine ar bith a bhfuil sé aige mar aon leis an ngléas seo do chuid teachtaireachtaí a oscailt."
+  },
+  "security_code_done": {
+    "text": "Tá sé scríofa síos agam"
+  },
+  "security_code_clip_label": {
+    "text": "Cód aisghabhála Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Níl an pasfhocal sin ceart."
+  },
+  "security_error_password_required": {
+    "text": "Cuir isteach do phasfhocal."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Níorbh fhéidir teacht ar stór eochracha an ghléis seo. Bain triail as arís."
+  },
+  "security_error_keystore_missing": {
+    "text": "Níl an eochair do shonraí Bounce ar an ngléas seo a thuilleadh."
+  },
+  "security_error_restart_first": {
+    "text": "Caithfear Bounce a atosú sular féidir pasfhocal a shocrú arís."
+  },
+  "security_error_other": {
+    "text": "Níor oibrigh sé sin: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Sioncronú sa chúlra"
+  },
+  "settings_polling_enable": {
+    "text": "Seiceáil sa chúlra"
+  },
+  "settings_polling_help": {
+    "text": "Sioncronaigh le gléasanna eile de réir sceidil seachas fanacht ar líne. Sábhálann sé cadhnra, ach cuirfidh sé moill ar fhógraí."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Níl sé ar fáil agus pasfhocal socraithe. Ní féidir le Bounce do chuid sonraí a dhíghlasáil de réir sceidil nuair atá siad cosanta le pasfhocal."
+  },
+  "settings_polling_interval": {
+    "text": "Eatramh seiceála"
+  },
+  "settings_polling_interval_15": {
+    "text": "Gach 15 nóiméad"
+  },
+  "settings_polling_interval_30": {
+    "text": "Gach 30 nóiméad"
+  },
+  "settings_polling_interval_60": {
+    "text": "Gach 60 nóiméad"
+  },
+  "settings_device_only_help": {
+    "text": "Ní bhaineann sé seo ach leis an ngléas seo. Coinníonn do ghléasanna eile a socrú féin."
+  },
+  "settings_appearance": {
+    "text": "Cuma"
+  },
+  "settings_theme": {
+    "text": "Téama"
+  },
+  "settings_theme_system": {
+    "text": "Lean an córas"
+  },
+  "settings_theme_light": {
+    "text": "Geal"
+  },
+  "settings_theme_dark": {
+    "text": "Dorcha"
+  },
+  "settings_language": {
+    "text": "Teanga"
+  },
+  "settings_desktop": {
+    "text": "Deasc"
+  },
+  "settings_system_tray": {
+    "text": "Úsáid tráidire an chórais (atosú ag teastáil)"
+  },
+  "tray_show": {
+    "text": "Taispeáin"
+  },
+  "battery_opt_title": {
+    "text": "Ceadaigh rith sa chúlra"
+  },
+  "battery_opt_body": {
+    "text": "Chun teachtaireachtaí a fháil nuair a bhíonn Bounce sa chúlra, ceadaigh do Bounce rith gan srianta cadhnra."
+  },
+  "settings_about": {
+    "text": "Faoi"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Leagan an Fheidhmchláir {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Leagan an Fheidhmchláir {appVersion}"
+  },
+  "share_title": {
+    "text": "Roinn le…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} mhír",
+    "two": "{count} mhír",
+    "few": "{count} mhír",
+    "many": "{count} mír",
+    "other": "{count} mír"
+  },
+  "share_no_threads_title": {
+    "text": "Níl aon chomhrá ann fós"
+  },
+  "share_no_threads_body": {
+    "text": "Tosaigh comhrá i Bounce ar dtús, agus ansin is féidir leat roinnt chuige ó fheidhmchláir eile."
+  }
+}

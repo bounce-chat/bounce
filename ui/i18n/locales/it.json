@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇹"
+  },
+  "locale_name": {
+    "text": "Italiano"
+  },
+  "action_back": {
+    "text": "Indietro"
+  },
+  "action_cancel": {
+    "text": "Annulla"
+  },
+  "action_confirm": {
+    "text": "Conferma"
+  },
+  "action_save": {
+    "text": "Salva"
+  },
+  "action_copy": {
+    "text": "Copia"
+  },
+  "action_close": {
+    "text": "Chiudi"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Fine"
+  },
+  "action_next": {
+    "text": "Avanti"
+  },
+  "action_quit": {
+    "text": "Esci"
+  },
+  "action_dismiss": {
+    "text": "Ignora"
+  },
+  "action_dont_show_again": {
+    "text": "Non mostrare più"
+  },
+  "action_continue": {
+    "text": "Continua"
+  },
+  "action_later": {
+    "text": "Più tardi"
+  },
+  "action_never": {
+    "text": "Mai"
+  },
+  "action_allow": {
+    "text": "Consenti"
+  },
+  "copied_to_clipboard": {
+    "text": "Copiato"
+  },
+  "startup_opening": {
+    "text": "Apertura in corso…"
+  },
+  "startup_loading": {
+    "text": "Caricamento…"
+  },
+  "time_now": {
+    "text": "ora"
+  },
+  "time_minutes_short": {
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "text": "{count}h"
+  },
+  "service_channel_name": {
+    "text": "In esecuzione"
+  },
+  "service_channel_description": {
+    "text": "Mostra che Bounce è connesso e in grado di ricevere messaggi."
+  },
+  "service_notification_title": {
+    "text": "Bounce è in esecuzione"
+  },
+  "service_notification_connecting": {
+    "text": "Connessione alla rete…"
+  },
+  "service_notification_online": {
+    "text": "Connesso"
+  },
+  "service_notification_offline": {
+    "text": "Offline — in attesa di connessione"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce è bloccato"
+  },
+  "service_notification_locked": {
+    "text": "Apri Bounce per sbloccarlo. Non arriverà alcun messaggio finché non lo fai."
+  },
+  "service_stop": {
+    "text": "Arresta"
+  },
+  "messages_channel_name": {
+    "text": "Messaggi"
+  },
+  "messages_channel_description": {
+    "text": "Nuovi messaggi diretti e messaggi di gruppo."
+  },
+  "notification_reply": {
+    "text": "Rispondi"
+  },
+  "notification_reply_hint": {
+    "text": "Messaggio"
+  },
+  "notification_mark_read": {
+    "text": "Segna come letto"
+  },
+  "notification_you": {
+    "text": "Tu"
+  },
+  "notification_attachment_photo": {
+    "one": "Foto",
+    "other": "{count} foto"
+  },
+  "notification_attachment_file": {
+    "one": "File",
+    "other": "{count} file"
+  },
+  "notification_attachment_mixed": {
+    "text": "Allegati"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Sei stato aggiunto a questo gruppo."
+  },
+  "notification_group_invited": {
+    "text": "Sei stato invitato in questo gruppo."
+  },
+  "menu_chat": {
+    "text": "Chat"
+  },
+  "threads_title": {
+    "text": "Chat"
+  },
+  "settings_title": {
+    "text": "Impostazioni"
+  },
+  "devices_title": {
+    "text": "I miei dispositivi"
+  },
+  "new_chat": {
+    "text": "Nuova chat"
+  },
+  "new_group": {
+    "text": "Nuovo gruppo"
+  },
+  "add_contact": {
+    "text": "Aggiungi contatto"
+  },
+  "link_device": {
+    "text": "Aggiungi un dispositivo"
+  },
+  "scan_qr_title": {
+    "text": "Scansiona un codice"
+  },
+  "threads_search": {
+    "text": "Cerca"
+  },
+  "threads_search_close": {
+    "text": "Chiudi ricerca"
+  },
+  "threads_search_hint": {
+    "text": "Cerca chat"
+  },
+  "threads_more": {
+    "text": "Altre opzioni"
+  },
+  "threads_connecting": {
+    "text": "Connessione alla rete…"
+  },
+  "threads_offline": {
+    "text": "Connessione di rete persa, riconnessione…"
+  },
+  "threads_device_revoked": {
+    "text": "Questo dispositivo è stato revocato. Non può più inviare o ricevere messaggi."
+  },
+  "threads_syncing": {
+    "text": "Importazione dei messaggi…"
+  },
+  "threads_empty_title": {
+    "text": "Nessuna chat ancora"
+  },
+  "threads_empty_body": {
+    "text": "Aggiungi un contatto per iniziare la tua prima conversazione. Bounce non ha server, quindi aggiungi le persone scansionando un codice."
+  },
+  "threads_no_results": {
+    "text": "Nessuna chat corrisponde alla ricerca"
+  },
+  "threads_select_prompt": {
+    "text": "Seleziona una chat per iniziare"
+  },
+  "new_chat_no_contacts": {
+    "text": "Nessun contatto ancora"
+  },
+  "recovery_banner_password": {
+    "text": "Un codice di recupero ti permette di rientrare in Bounce se dimentichi la password."
+  },
+  "recovery_banner_keystore": {
+    "text": "Un codice di recupero ti permette di rientrare in Bounce se l'archivio chiavi di questo dispositivo perde la sua chiave."
+  },
+  "thread_typing": {
+    "text": "sta scrivendo…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Silenziata"
+  },
+  "thread_draft_prefix": {
+    "text": "Bozza: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Silenzia notifiche"
+  },
+  "thread_action_unmute": {
+    "text": "Riattiva notifiche"
+  },
+  "thread_action_clear_history": {
+    "text": "Cancella cronologia"
+  },
+  "thread_action_hide": {
+    "text": "Nascondi chat"
+  },
+  "thread_action_leave": {
+    "text": "Abbandona gruppo"
+  },
+  "thread_action_block_user": {
+    "text": "Blocca contatto"
+  },
+  "thread_action_unblock_user": {
+    "text": "Sblocca contatto"
+  },
+  "thread_action_block_group": {
+    "text": "Blocca gruppo"
+  },
+  "mute_title": {
+    "text": "Silenzia notifiche"
+  },
+  "mute_5_minutes": {
+    "text": "Per 5 minuti"
+  },
+  "mute_1_hour": {
+    "text": "Per 1 ora"
+  },
+  "mute_1_day": {
+    "text": "Per 1 giorno"
+  },
+  "mute_1_week": {
+    "text": "Per 1 settimana"
+  },
+  "mute_forever": {
+    "text": "Finché non le riattivo"
+  },
+  "mute_until": {
+    "text": "Silenziata fino alle {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Riattiva ora"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "I nuovi messaggi ti inviano notifiche come al solito."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Silenziata fino alle {time}. Tocca per riattivare."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Silenziata finché non la riattivi. Tocca per riattivare."
+  },
+  "confirm_clear_history_title": {
+    "text": "Cancellare la cronologia?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Questa azione elimina definitivamente tutti i messaggi di questa conversazione su tutti i tuoi dispositivi."
+  },
+  "confirm_block_user_title": {
+    "text": "Bloccare il contatto?"
+  },
+  "confirm_block_user_body": {
+    "text": "Non potrà più inviarti messaggi e verrai rimosso da tutti i gruppi che avete in comune."
+  },
+  "confirm_block_group_title": {
+    "text": "Bloccare questo gruppo?"
+  },
+  "confirm_block_group_body": {
+    "text": "Non potrai mai più unirti a questo gruppo e nessuno potrà invitarti di nuovo."
+  },
+  "confirm_leave_title": {
+    "text": "Abbandonare il gruppo?"
+  },
+  "confirm_leave_body": {
+    "text": "Non riceverai più messaggi da questo gruppo."
+  },
+  "confirm_hide_title": {
+    "text": "Nascondere la chat?"
+  },
+  "confirm_hide_body": {
+    "text": "La conversazione viene rimossa dall'elenco. Non viene eliminato nulla e riapparirà se ti scrive di nuovo."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Note personali viene rimossa dall'elenco. Non viene eliminato nulla e puoi riaprirla in qualsiasi momento da Contatti."
+  },
+  "password_show": {
+    "text": "Mostra password"
+  },
+  "password_hide": {
+    "text": "Nascondi password"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce è bloccato"
+  },
+  "lock_password": {
+    "text": "Password"
+  },
+  "lock_wrong_password": {
+    "text": "Password non corretta."
+  },
+  "lock_unlock": {
+    "text": "Sblocca"
+  },
+  "lock_forgot_password": {
+    "text": "Password dimenticata?"
+  },
+  "lock_recover_title": {
+    "text": "Recupera Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Inserisci il codice di recupero per aprire di nuovo Bounce. Puoi scegliere una nuova password oppure lasciare il campo vuoto per non impostarne alcuna."
+  },
+  "lock_recover_keystore": {
+    "text": "Questo dispositivo non conserva più la chiave per i dati di Bounce. Succede quando i dati dell'app vengono spostati o ripristinati su un altro dispositivo. Inserisci il codice di recupero per aprire di nuovo Bounce."
+  },
+  "lock_recovery_code": {
+    "text": "Codice di recupero"
+  },
+  "lock_new_password": {
+    "text": "Nuova password (facoltativa)"
+  },
+  "lock_confirm_password": {
+    "text": "Conferma nuova password"
+  },
+  "lock_passwords_differ": {
+    "text": "Le due password non coincidono."
+  },
+  "lock_recover": {
+    "text": "Recupera"
+  },
+  "lock_no_code": {
+    "text": "Non ho un codice di recupero"
+  },
+  "lock_code_mistyped": {
+    "text": "Questo codice contiene un errore di battitura. Controllalo rispetto a quello che hai annotato."
+  },
+  "lock_code_wrong": {
+    "text": "Questo non è il codice di recupero di questa installazione. Funziona solo l'ultimo codice creato per essa."
+  },
+  "lock_recover_failed": {
+    "text": "Impossibile recuperare Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce recuperato"
+  },
+  "lock_recovered_password": {
+    "text": "I dati che Bounce conserva su questo dispositivo possono essere aperti di nuovo. D'ora in poi Bounce chiederà la nuova password all'avvio."
+  },
+  "lock_recovered_no_password": {
+    "text": "I dati che Bounce conserva su questo dispositivo possono essere aperti di nuovo. Non è impostata alcuna password."
+  },
+  "lock_recovered_settings": {
+    "text": "In Sicurezza nelle Impostazioni puoi vedere come è protetta ora questa installazione e se il codice di recupero è ancora valido."
+  },
+  "lock_open": {
+    "text": "Apri Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce non riesce ad aprire i suoi dati"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Senza un codice di recupero non è possibile aprire i dati che Bounce conserva su questo dispositivo."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Non è mai stato creato un codice di recupero per questa installazione. Senza un codice non è possibile aprire i dati che Bounce conserva su questo dispositivo."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Il file che contiene la chiave dei dati di Bounce manca da questo dispositivo e senza di esso i dati non possono essere aperti."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Il file che contiene la chiave dei dati di Bounce è danneggiato e senza di esso i dati non possono essere aperti."
+  },
+  "lock_reset_explanation": {
+    "text": "Il ripristino elimina messaggi, file, contatti e identità che Bounce conserva su questo dispositivo e ricomincia come nuova installazione. Gli altri tuoi dispositivi non vengono modificati."
+  },
+  "lock_reset": {
+    "text": "Ripristina Bounce su questo dispositivo"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Ripristinare Bounce su questo dispositivo?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Tutto ciò che Bounce conserva su questo dispositivo verrà eliminato e non potrà essere recuperato."
+  },
+  "lock_reset_confirm": {
+    "text": "Ripristina"
+  },
+  "lock_reset_failed": {
+    "text": "Impossibile ripristinare Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Impossibile aprire Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce non riesce a raggiungere l'archivio chiavi del dispositivo"
+  },
+  "lock_keystore_unavailable": {
+    "text": "La chiave dei dati di Bounce è conservata nell'archivio chiavi di questo dispositivo, che non ha risposto. Riprova e, se il problema persiste, riavvia il dispositivo."
+  },
+  "lock_try_again": {
+    "text": "Riprova"
+  },
+  "qr_code_description": {
+    "text": "Codice QR"
+  },
+  "qr_point_at_code": {
+    "text": "Inquadra con la fotocamera il codice sull'altro dispositivo."
+  },
+  "qr_camera_unavailable": {
+    "text": "Questo dispositivo non dispone di una fotocamera utilizzabile. Incolla invece il codice come testo."
+  },
+  "qr_permission_title": {
+    "text": "Accesso alla fotocamera necessario"
+  },
+  "qr_permission_body": {
+    "text": "Bounce usa la fotocamera solo per leggere il codice di abbinamento. Non viene registrato nulla e nulla lascia il dispositivo."
+  },
+  "qr_permission_grant": {
+    "text": "Consenti fotocamera"
+  },
+  "qr_permission_denied": {
+    "text": "Accesso alla fotocamera negato. Puoi comunque incollare il codice come testo."
+  },
+  "qr_permission_settings": {
+    "text": "Apri impostazioni"
+  },
+  "qr_paste_instead": {
+    "text": "Oppure incolla un codice"
+  },
+  "qr_paste_label": {
+    "text": "Codice di abbinamento"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Incolla"
+  },
+  "qr_paste_submit": {
+    "text": "Continua"
+  },
+  "qr_invalid_code": {
+    "text": "Non sembra un codice di Bounce."
+  },
+  "onboarding_starting": {
+    "text": "Avvio della rete…"
+  },
+  "onboarding_create_profile": {
+    "text": "Crea un nuovo profilo"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Inizia da zero su questo dispositivo"
+  },
+  "onboarding_link_device": {
+    "text": "Aggiungi a un profilo esistente"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Collegati a un dispositivo già configurato"
+  },
+  "onboarding_your_name": {
+    "text": "Il tuo nome"
+  },
+  "onboarding_device_name": {
+    "text": "Nome dispositivo"
+  },
+  "onboarding_device_name_help": {
+    "text": "Lo vedi solo tu"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Dai un nome a questo dispositivo"
+  },
+  "onboarding_name_required": {
+    "text": "Inserisci un nome per il tuo profilo."
+  },
+  "onboarding_device_name_required": {
+    "text": "Inserisci un nome per questo dispositivo."
+  },
+  "onboarding_add_photo": {
+    "text": "Aggiungi una foto"
+  },
+  "onboarding_change_photo": {
+    "text": "Cambia foto"
+  },
+  "onboarding_create": {
+    "text": "Crea profilo"
+  },
+  "onboarding_profile_failed": {
+    "text": "Impossibile creare il profilo. Riprova."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Sull'altro dispositivo"
+  },
+  "onboarding_link_instructions": {
+    "text": "Apri Bounce, vai su I miei dispositivi e scegli Aggiungi un dispositivo. Scansiona o incolla il codice mostrato con questo dispositivo."
+  },
+  "onboarding_scan_code": {
+    "text": "Scansiona il codice"
+  },
+  "onboarding_sync_button": {
+    "text": "Sincronizza"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "In attesa della rete…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Invio della richiesta di abbinamento. Potrebbe richiedere un minuto…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "In attesa di risposta…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Importazione dei messaggi…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Preparazione del database…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "L'altro dispositivo ha rifiutato la richiesta. I codici scadono rapidamente, quindi mostra un nuovo codice e scansionalo subito."
+  },
+  "onboarding_sync_refused": {
+    "text": "L'altro dispositivo ha risposto, ma questo dispositivo non ha potuto usare ciò che ha inviato. Assicurati che entrambi i dispositivi abbiano la stessa versione di Bounce. In caso affermativo, il profilo sull'altro dispositivo è stato creato da una versione precedente e deve essere configurato di nuovo."
+  },
+  "onboarding_sync_failed": {
+    "text": "Impossibile inviare la richiesta di abbinamento. Verifica che entrambi i dispositivi siano online e riprova."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Tieni entrambi i dispositivi attivi con Bounce aperto fino al termine"
+  },
+  "onboarding_try_again": {
+    "text": "Riprova"
+  },
+  "contacts_title": {
+    "text": "Contatti"
+  },
+  "contacts_search_hint": {
+    "text": "Cerca contatti"
+  },
+  "contacts_search_clear": {
+    "text": "Cancella ricerca"
+  },
+  "contacts_details": {
+    "text": "Dettagli di {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Note personali"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Sincronizzate tra i tuoi dispositivi"
+  },
+  "contacts_show_blocked": {
+    "text": "Mostra bloccati"
+  },
+  "contacts_blocked_section": {
+    "text": "Bloccati"
+  },
+  "contacts_blocked_badge": {
+    "text": "Bloccato"
+  },
+  "contacts_empty_title": {
+    "text": "Nessun contatto ancora"
+  },
+  "contacts_empty_body": {
+    "text": "Aggiungi un contatto scansionando il codice sul suo dispositivo o facendogli scansionare il tuo."
+  },
+  "contacts_no_results": {
+    "text": "Nessun contatto corrisponde alla ricerca"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Il mio codice"
+  },
+  "add_contact_tab_scan": {
+    "text": "Scansiona"
+  },
+  "add_contact_share_instructions": {
+    "text": "Fai scansionare questo codice all'altra persona con Bounce, oppure inviale il testo qui sotto."
+  },
+  "add_contact_code_label": {
+    "text": "Il tuo codice di abbinamento"
+  },
+  "add_contact_both_online": {
+    "text": "Dovete essere entrambi online e su Bounce nello stesso momento. Il codice scade rapidamente, quindi generane uno nuovo se non funziona."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Scansiona il codice mostrato sul dispositivo del tuo contatto, oppure incollalo qui sotto."
+  },
+  "add_contact_sending": {
+    "text": "Invio della richiesta…"
+  },
+  "add_contact_waiting_response": {
+    "text": "In attesa di risposta…"
+  },
+  "add_contact_added_title": {
+    "text": "Nuovo contatto aggiunto"
+  },
+  "add_contact_added": {
+    "text": "{name} è stato aggiunto."
+  },
+  "add_contact_rejected": {
+    "text": "La richiesta è stata rifiutata. I codici scadono rapidamente, quindi riprova con un nuovo codice."
+  },
+  "add_contact_failed": {
+    "text": "Impossibile aggiungere il contatto: {error}"
+  },
+  "new_group_photo": {
+    "text": "Foto del gruppo"
+  },
+  "new_group_name": {
+    "text": "Nome del gruppo"
+  },
+  "new_group_name_required": {
+    "text": "Inserisci un nome per il gruppo."
+  },
+  "new_group_members": {
+    "text": "Membri"
+  },
+  "new_group_selected": {
+    "text": "{count} selezionati"
+  },
+  "new_group_no_contacts": {
+    "text": "Aggiungi prima un contatto. Puoi invitare solo persone che già conosci."
+  },
+  "new_group_add_members": {
+    "text": "Aggiungi membri"
+  },
+  "new_group_members_to_add": {
+    "text": "Membri da aggiungere"
+  },
+  "new_group_all_contacts": {
+    "text": "Tutti i contatti"
+  },
+  "new_group_advanced": {
+    "text": "Avanzate"
+  },
+  "new_group_create": {
+    "text": "Crea"
+  },
+  "new_group_failed": {
+    "text": "Impossibile creare il gruppo."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Solo gli amministratori possono aggiungere o rimuovere persone"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Solo gli amministratori possono cambiare nome e foto"
+  },
+  "new_group_restrict_posting": {
+    "text": "Solo gli amministratori possono scrivere"
+  },
+  "group_invite_title": {
+    "text": "Invito al gruppo"
+  },
+  "group_invite_by": {
+    "text": "{name} ti ha invitato a unirti a questo gruppo."
+  },
+  "group_invite_generic": {
+    "text": "Sei stato invitato a unirti a questo gruppo."
+  },
+  "group_invite_join": {
+    "text": "Unisciti"
+  },
+  "group_invite_reject": {
+    "text": "Rifiuta"
+  },
+  "group_invite_current_members": {
+    "text": "Membri attuali"
+  },
+  "group_invite_pending_invites": {
+    "text": "Inviti in sospeso"
+  },
+  "group_invite_reject_title": {
+    "text": "Rifiutare questo invito?"
+  },
+  "group_invite_reject_body": {
+    "text": "Non ti unirai a questo gruppo. Puoi anche bloccarlo permanentemente così nessuno potrà più invitarti."
+  },
+  "group_invite_block_permanently": {
+    "text": "Blocca il gruppo permanentemente"
+  },
+  "group_removed_title": {
+    "text": "Rimosso dal gruppo"
+  },
+  "group_removed_body": {
+    "text": "{actor} ti ha rimosso da {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ha revocato il tuo invito a {group}."
+  },
+  "group_deleted_title": {
+    "text": "Gruppo eliminato"
+  },
+  "group_deleted_body": {
+    "text": "{actor} ha eliminato il gruppo \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Indietro"
+  },
+  "conv_more_options": {
+    "text": "Altre opzioni"
+  },
+  "conv_online": {
+    "text": "Connesso"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} membro",
+    "other": "{count} membri"
+  },
+  "conv_mute": {
+    "text": "Silenzia notifiche"
+  },
+  "conv_unmute": {
+    "text": "Riattiva notifiche"
+  },
+  "conv_view_info": {
+    "text": "Mostra info"
+  },
+  "conv_disappearing_messages": {
+    "text": "Messaggi effimeri"
+  },
+  "conv_clear_history": {
+    "text": "Cancella cronologia"
+  },
+  "conv_clear": {
+    "text": "Cancella"
+  },
+  "conv_today": {
+    "text": "Oggi"
+  },
+  "conv_yesterday": {
+    "text": "Ieri"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Vai all'ultimo messaggio"
+  },
+  "conv_empty_title": {
+    "text": "Nessun messaggio ancora"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} sta scrivendo…"
+  },
+  "conv_typing_two": {
+    "text": "{first} e {second} stanno scrivendo…"
+  },
+  "conv_typing_many": {
+    "text": "Più persone stanno scrivendo…"
+  },
+  "conv_status_on_device": {
+    "text": "Non ancora inviato"
+  },
+  "conv_status_synced": {
+    "text": "Inviato agli altri tuoi dispositivi"
+  },
+  "conv_status_delivered": {
+    "text": "Consegnato"
+  },
+  "conv_status_read": {
+    "text": "Letto"
+  },
+  "conv_status_undeliverable": {
+    "text": "Non consegnato"
+  },
+  "conv_disappearing": {
+    "text": "Messaggio effimero"
+  },
+  "conv_copy_text": {
+    "text": "Copia testo"
+  },
+  "conv_save_attachment": {
+    "text": "Salva allegato"
+  },
+  "conv_save_attachments": {
+    "text": "Salva allegati"
+  },
+  "conv_save_succeeded": {
+    "text": "Salvato"
+  },
+  "conv_save_failed": {
+    "text": "Impossibile salvare il file"
+  },
+  "conv_play_video": {
+    "text": "Riproduci video"
+  },
+  "conv_receiving": {
+    "text": "Ricezione…"
+  },
+  "conv_download": {
+    "text": "Scarica"
+  },
+  "conv_cancel_download": {
+    "text": "Annulla download"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce non può scaricare in quella posizione. Scegli una cartella su questo dispositivo."
+  },
+  "conv_photo": {
+    "text": "Foto"
+  },
+  "conv_photo_count": {
+    "text": "Foto {index} di {total}"
+  },
+  "conv_message_hint": {
+    "text": "Messaggio"
+  },
+  "conv_send": {
+    "text": "Invia"
+  },
+  "conv_attach": {
+    "text": "Aggiungi un allegato"
+  },
+  "conv_attach_photos": {
+    "text": "Foto"
+  },
+  "conv_attach_file": {
+    "text": "File"
+  },
+  "conv_remove_attachment": {
+    "text": "Rimuovi {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” supera i {limitMb} MB, quindi è troppo grande per essere condiviso in Bounce. Allegalo qui usando +."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} file superano i {limitMb} MB, quindi sono troppo grandi per essere condivisi in Bounce. Allegali qui usando +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Impossibile aprire “{name}”, quindi non è stato allegato."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Impossibile aprire {count} file, quindi non sono stati allegati."
+  },
+  "conv_image_too_large": {
+    "text": "L'immagine è troppo grande."
+  },
+  "conv_invalid_image": {
+    "text": "Questo file non è un'immagine valida."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Solo gli amministratori possono scrivere in questo gruppo"
+  },
+  "conv_composer_blocked": {
+    "text": "Hai bloccato questo contatto. Sbloccalo per inviare messaggi."
+  },
+  "conv_composer_removed": {
+    "text": "Non fai più parte di questo gruppo"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Unisciti a questo gruppo per inviare messaggi"
+  },
+  "conv_sys_you": {
+    "text": "Tu"
+  },
+  "conv_sys_you_object": {
+    "text": "te"
+  },
+  "conv_sys_someone": {
+    "text": "Qualcuno"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}: messaggi effimeri disattivati"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}: messaggi effimeri impostati su {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}: cronologia cancellata"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}: gruppo creato"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}: nome del gruppo cambiato in {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor}: invito inviato a {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor}: rimozione di {target} dal gruppo"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}: uscita dal gruppo"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor}: invito revocato per {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}: invito accettato"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}: invito rifiutato"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor}: ruolo di amministratore assegnato a {target}"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor}: ruolo di amministratore revocato a {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}: aggiunta e rimozione membri limitate agli amministratori"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}: aggiunta e rimozione membri consentite a tutti"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}: modifica di nome e foto limitata agli amministratori"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}: modifica di nome e foto consentita a tutti"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}: invio di messaggi limitato agli amministratori"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}: invio di messaggi consentito a tutti"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}: gruppo bloccato"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}: foto del gruppo cambiata"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} ora si chiama {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Ora ti chiami {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} ha cambiato la sua foto"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Hai cambiato la tua foto"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} ora viene mostrato come {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "La conversazione è stata aggiornata"
+  },
+  "readmore_read_more": {
+    "text": "Leggi tutto"
+  },
+  "readmore_read_more_description": {
+    "text": "Leggi tutto. Mostra il messaggio completo."
+  },
+  "readmore_show_full_message": {
+    "text": "Mostra il messaggio completo"
+  },
+  "readmore_dialog_title": {
+    "text": "Messaggio completo"
+  },
+  "readmore_unknown_sender": {
+    "text": "Sconosciuto"
+  },
+  "video_pane_title": {
+    "text": "Lettore video, {name}"
+  },
+  "video_save": {
+    "text": "Salva video"
+  },
+  "video_close": {
+    "text": "Chiudi video"
+  },
+  "video_toggle_controls": {
+    "text": "mostra o nascondi i controlli di riproduzione"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Impossibile riprodurre questo video"
+  },
+  "video_playback_failed_detail": {
+    "text": "Questo dispositivo non ha un decoder per il formato in cui è stato registrato. Il file è stato scaricato correttamente, quindi potrebbe funzionare altrove."
+  },
+  "user_card_message": {
+    "text": "Messaggio"
+  },
+  "user_card_details": {
+    "text": "Mostra dettagli"
+  },
+  "retention_off": {
+    "text": "Disattivati"
+  },
+  "retention_1_hour": {
+    "text": "1 ora"
+  },
+  "retention_1_day": {
+    "text": "1 giorno"
+  },
+  "retention_1_week": {
+    "text": "1 settimana"
+  },
+  "retention_4_weeks": {
+    "text": "4 settimane"
+  },
+  "retention_seconds": {
+    "one": "{count} secondo",
+    "other": "{count} secondi"
+  },
+  "retention_minutes": {
+    "one": "{count} minuto",
+    "other": "{count} minuti"
+  },
+  "retention_hours": {
+    "one": "{count} ora",
+    "other": "{count} ore"
+  },
+  "retention_days": {
+    "one": "{count} giorno",
+    "other": "{count} giorni"
+  },
+  "retention_weeks": {
+    "one": "{count} settimana",
+    "other": "{count} settimane"
+  },
+  "retention_duration_off": {
+    "text": "disattivati"
+  },
+  "override_default": {
+    "text": "Usa predefinito ({value})"
+  },
+  "override_on": {
+    "text": "Attivo"
+  },
+  "override_off": {
+    "text": "Disattivo"
+  },
+  "contact_profile_title": {
+    "text": "Contatto"
+  },
+  "contact_not_found": {
+    "text": "Questo contatto non è presente su questo dispositivo."
+  },
+  "contact_header_self_named": {
+    "text": "Questo è il nome che ha scelto per sé e può cambiarlo."
+  },
+  "contact_header_alias_for": {
+    "text": "Il tuo soprannome per {name}."
+  },
+  "contact_unnamed": {
+    "text": "questo contatto"
+  },
+  "contact_online": {
+    "text": "Connesso"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Hai bloccato questo contatto."
+  },
+  "contact_message": {
+    "text": "Messaggio"
+  },
+  "contact_alias_label": {
+    "text": "Soprannome"
+  },
+  "contact_alias_help": {
+    "text": "Solo sui tuoi dispositivi. Il contatto non viene mai avvisato e svuotando il campo torna visibile il suo nome."
+  },
+  "contact_alias_save": {
+    "text": "Salva il soprannome"
+  },
+  "contact_notes": {
+    "text": "Note"
+  },
+  "contact_notes_label": {
+    "text": "Note private"
+  },
+  "contact_notes_help": {
+    "text": "Conservate sui tuoi dispositivi. Questo contatto non potrà mai vederle."
+  },
+  "contact_retention_label": {
+    "text": "I messaggi scompaiono dopo"
+  },
+  "contact_retention_help": {
+    "text": "Il timer vale per entrambi i lati della conversazione e l'altra persona viene avvisata quando cambia."
+  },
+  "contact_notifications": {
+    "text": "Notifiche"
+  },
+  "contact_read_receipts_help": {
+    "text": "Vale solo per questa conversazione."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Vale solo per questa conversazione."
+  },
+  "contact_groups_in_common": {
+    "text": "Gruppi in comune"
+  },
+  "contact_groups_none": {
+    "text": "Non hai gruppi in comune con questo contatto."
+  },
+  "contact_advanced": {
+    "text": "Avanzate"
+  },
+  "contact_user_id": {
+    "text": "ID utente"
+  },
+  "contact_introduced_on": {
+    "text": "Aggiunto il {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Zona pericolosa"
+  },
+  "contact_hide_help": {
+    "text": "Rimuove la chat dall'elenco. Non viene eliminato nulla."
+  },
+  "contact_show_chat": {
+    "text": "Mostra chat nell'elenco"
+  },
+  "contact_show_help": {
+    "text": "Questa chat è nascosta. Mostrarla di nuovo non invia nulla."
+  },
+  "contact_clear_history_help": {
+    "text": "Elimina ogni messaggio di questa conversazione, sia sui suoi dispositivi sia sui tuoi."
+  },
+  "contact_block_help": {
+    "text": "Impedisce ai suoi messaggi di raggiungerti e ti rimuove dai gruppi che avete in comune."
+  },
+  "contact_unblock_help": {
+    "text": "Gli consente di scriverti di nuovo."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Sbloccare il contatto?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Potrà scriverti di nuovo. I gruppi da cui sei stato rimosso quando l'hai bloccato non vengono ripristinati."
+  },
+  "group_info_title": {
+    "text": "Info gruppo"
+  },
+  "group_info_missing": {
+    "text": "Questo gruppo non è più disponibile."
+  },
+  "group_info_change_photo": {
+    "text": "Cambia la foto del gruppo"
+  },
+  "group_info_name": {
+    "text": "Nome del gruppo"
+  },
+  "group_info_edit_name": {
+    "text": "Modifica il nome del gruppo"
+  },
+  "group_info_created_by_on": {
+    "text": "Creato da {creator} il {date}"
+  },
+  "group_info_created_by": {
+    "text": "Creato da {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Creato il {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Solo gli amministratori possono cambiare nome e foto."
+  },
+  "group_info_notifications": {
+    "text": "Notifiche"
+  },
+  "group_info_privacy": {
+    "text": "Privacy"
+  },
+  "group_info_privacy_help": {
+    "text": "Queste opzioni sovrascrivono ciò che hai scelto nelle Impostazioni, solo per questo gruppo."
+  },
+  "group_info_members": {
+    "text": "Membri"
+  },
+  "group_info_admin": {
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "text": "Opzioni per {name}"
+  },
+  "group_info_promote": {
+    "text": "Nomina amministratore"
+  },
+  "group_info_demote": {
+    "text": "Rimuovi amministratore"
+  },
+  "group_info_remove_member": {
+    "text": "Rimuovi dal gruppo"
+  },
+  "group_info_remove_member_title": {
+    "text": "Rimuovere {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Non riceverà più messaggi da questo gruppo. Potrai invitarlo di nuovo in seguito."
+  },
+  "group_info_management_restricted": {
+    "text": "Solo gli amministratori possono aggiungere o rimuovere persone."
+  },
+  "group_info_invites": {
+    "text": "Inviti in sospeso"
+  },
+  "group_info_invite_people": {
+    "text": "Invita persone"
+  },
+  "group_info_invite_empty": {
+    "text": "Tutte le persone con cui ti sei abbinato sono già in questo gruppo."
+  },
+  "group_info_history_warning_title": {
+    "text": "La cronologia del gruppo sarà condivisa"
+  },
+  "group_info_history_warning_body": {
+    "text": "Quando qualcuno si unisce a un gruppo, potrà vedere tutta la cronologia dei messaggi esistenti."
+  },
+  "group_info_revoke_title": {
+    "text": "Revocare l'invito per {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Non potrà unirsi al gruppo a meno che non lo inviti di nuovo."
+  },
+  "group_info_permissions": {
+    "text": "Permessi"
+  },
+  "group_info_permissions_help": {
+    "text": "Solo gli amministratori possono modificarli."
+  },
+  "group_info_advanced": {
+    "text": "Avanzate"
+  },
+  "group_info_group_id": {
+    "text": "ID gruppo"
+  },
+  "group_info_danger_zone": {
+    "text": "Zona pericolosa"
+  },
+  "group_info_delete": {
+    "text": "Elimina il gruppo per tutti"
+  },
+  "group_info_delete_title": {
+    "text": "Eliminare questo gruppo?"
+  },
+  "group_info_delete_body": {
+    "text": "Il gruppo scompare per tutti i membri e la sua cronologia viene eliminata da ogni dispositivo. Questa azione non può essere annullata."
+  },
+  "group_info_action_remove": {
+    "text": "Rimuovi"
+  },
+  "group_info_action_revoke": {
+    "text": "Revoca"
+  },
+  "group_info_action_clear": {
+    "text": "Cancella"
+  },
+  "group_info_action_block": {
+    "text": "Blocca"
+  },
+  "group_info_action_leave": {
+    "text": "Abbandona"
+  },
+  "group_info_action_delete": {
+    "text": "Elimina"
+  },
+  "devices_empty": {
+    "text": "Non sono ancora stati aggiunti altri dispositivi a questo profilo."
+  },
+  "devices_this_device": {
+    "text": "Questo dispositivo"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Dispositivo cifrato"
+  },
+  "devices_never_seen": {
+    "text": "Mai connesso"
+  },
+  "devices_last_seen": {
+    "text": "Ultimo accesso {when}"
+  },
+  "devices_seen_now": {
+    "text": "proprio ora"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} min fa"
+  },
+  "devices_seen_hours": {
+    "one": "{count} ora fa",
+    "other": "{count} ore fa"
+  },
+  "devices_seen_days": {
+    "one": "{count} giorno fa",
+    "other": "{count} giorni fa"
+  },
+  "devices_details_title": {
+    "text": "Dispositivo"
+  },
+  "devices_device_name": {
+    "text": "Nome dispositivo"
+  },
+  "devices_address_label": {
+    "text": "Indirizzo"
+  },
+  "devices_last_seen_label": {
+    "text": "Ultimo accesso"
+  },
+  "devices_created_label": {
+    "text": "Creato"
+  },
+  "devices_revoke": {
+    "text": "Revoca"
+  },
+  "devices_revoke_title": {
+    "text": "Revocare {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Questa azione non può essere annullata. Il dispositivo perde subito l'accesso e le chiavi del tuo profilo vengono ruotate, quindi ogni altro dispositivo dovrà ristabilire le proprie connessioni. Tutto ciò che è salvato solo su quel dispositivo andrà perso."
+  },
+  "devices_link_title": {
+    "text": "Aggiungi un dispositivo"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standard"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Cifrato"
+  },
+  "devices_link_instructions": {
+    "text": "Sul nuovo dispositivo, scegli Aggiungi a un profilo esistente e scansiona o incolla questo codice."
+  },
+  "devices_link_code_label": {
+    "text": "Codice di abbinamento"
+  },
+  "devices_added_title": {
+    "text": "Dispositivo abbinato"
+  },
+  "devices_added": {
+    "text": "Un nuovo dispositivo è stato abbinato al tuo profilo."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Un dispositivo cifrato è una copia senza interfaccia del tuo profilo. Rimane online per inoltrare i messaggi al posto tuo, ma non può leggerli. Scansiona o incolla il codice che mostra."
+  },
+  "devices_encrypted_sending": {
+    "text": "Invio della richiesta di gestione…"
+  },
+  "devices_encrypted_failed": {
+    "text": "La richiesta non è stata accettata. Verifica che il dispositivo sia online e che il codice sia recente."
+  },
+  "devices_unmanageable_title": {
+    "text": "Impossibile gestire il dispositivo cifrato"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce non ha potuto gestire {device} perché questo profilo non possiede la sua chiave di gestione attuale. Rimuovere questo dispositivo cifrato?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Rimuovi dispositivo"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Mantieni dispositivo"
+  },
+  "settings_your_name": {
+    "text": "Il tuo nome"
+  },
+  "settings_edit_name": {
+    "text": "Modifica nome"
+  },
+  "settings_change_photo": {
+    "text": "Cambia foto"
+  },
+  "settings_disappearing": {
+    "text": "Messaggi effimeri"
+  },
+  "settings_disappearing_help": {
+    "text": "Le nuove conversazioni iniziano con questo timer. Puoi cambiarlo in seguito per singola conversazione."
+  },
+  "settings_default_dm_retention": {
+    "text": "Nuovi messaggi diretti"
+  },
+  "settings_default_group_retention": {
+    "text": "Nuovi gruppi"
+  },
+  "settings_privacy": {
+    "text": "Privacy"
+  },
+  "settings_read_receipts": {
+    "text": "Invia conferme di lettura"
+  },
+  "settings_read_receipts_help": {
+    "text": "Consenti alle persone di vedere quando hai letto i loro messaggi."
+  },
+  "settings_typing_indicators": {
+    "text": "Invia indicatori di scrittura"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Consenti alle persone di vedere quando stai scrivendo."
+  },
+  "settings_auto_join": {
+    "text": "Accetta automaticamente gli inviti ai gruppi"
+  },
+  "settings_auto_join_known": {
+    "text": "Quando conosco tutti nel gruppo"
+  },
+  "settings_auto_join_never": {
+    "text": "Mai"
+  },
+  "settings_auto_join_always": {
+    "text": "Sempre"
+  },
+  "settings_new_group_defaults": {
+    "text": "Impostazioni predefinite per i nuovi gruppi"
+  },
+  "security_title": {
+    "text": "Sicurezza"
+  },
+  "security_status_keystore_password": {
+    "text": "Protetto da questo dispositivo e dalla tua password"
+  },
+  "security_status_keystore": {
+    "text": "Protetto da questo dispositivo"
+  },
+  "security_status_password": {
+    "text": "Protetto dalla tua password"
+  },
+  "security_status_none": {
+    "text": "Non protetto su questo dispositivo"
+  },
+  "security_help_mobile": {
+    "text": "Bounce è cifrato dal tuo dispositivo. Puoi aggiungere anche una password, ma farlo impedisce a Bounce di effettuare il controllo periodico in background."
+  },
+  "security_help_desktop": {
+    "text": "Tutto ciò che Bounce salva su questo dispositivo è cifrato. Impostare una password richiede di digitarla a ogni avvio di Bounce, proteggendo i tuoi dati quando l'app è chiusa."
+  },
+  "security_set_password": {
+    "text": "Imposta password"
+  },
+  "security_change_password": {
+    "text": "Cambia password"
+  },
+  "security_remove_password": {
+    "text": "Rimuovi password"
+  },
+  "security_recovery_none": {
+    "text": "Codice di recupero: nessuno"
+  },
+  "security_recovery_created": {
+    "text": "Codice di recupero: creato il {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "È possibile creare un codice di recupero dopo aver impostato una password."
+  },
+  "security_create_code": {
+    "text": "Crea codice di recupero"
+  },
+  "security_create_new_code": {
+    "text": "Crea nuovo codice di recupero"
+  },
+  "security_password": {
+    "text": "Password"
+  },
+  "security_current_password": {
+    "text": "Password attuale"
+  },
+  "security_new_password": {
+    "text": "Nuova password"
+  },
+  "security_confirm_password": {
+    "text": "Conferma nuova password"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce chiede questa password ogni volta che viene avviato. Dopo il riavvio del dispositivo, o quando il sistema riavvia Bounce in background, non arriva alcun messaggio finché non apri Bounce e la inserisci.\n\nAttivare una password disattiva la sincronizzazione in background.\n\nSe dimentichi la password e non hai un codice di recupero, non sarà più possibile aprire i dati che Bounce conserva su questo dispositivo."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce chiede questa password ogni volta che viene avviato.\n\nSe dimentichi la password e non hai un codice di recupero, non sarà più possibile aprire i dati che Bounce conserva su questo dispositivo."
+  },
+  "security_enter_new_password": {
+    "text": "Inserisci una nuova password."
+  },
+  "security_passwords_differ": {
+    "text": "Le due password non coincidono."
+  },
+  "security_password_set_title": {
+    "text": "Password impostata"
+  },
+  "security_password_changed_title": {
+    "text": "Password cambiata"
+  },
+  "security_password_set": {
+    "text": "Bounce chiederà la tua password dal prossimo avvio."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce chiederà la tua password dal prossimo avvio. Il riavvio completa la protezione dei dati già presenti su questo dispositivo, quindi riavvia Bounce appena puoi."
+  },
+  "security_password_changed": {
+    "text": "Bounce chiederà la tua nuova password dal prossimo avvio."
+  },
+  "security_not_now": {
+    "text": "Non ora"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce si aprirà senza chiedere la password, con i dati protetti solo da questo dispositivo."
+  },
+  "security_remove_unprotected": {
+    "text": "Nulla proteggerà i dati che Bounce conserva su questo dispositivo e il tuo codice di recupero smetterà di funzionare."
+  },
+  "security_code_dialog_title": {
+    "text": "Codice di recupero"
+  },
+  "security_code_explanation": {
+    "text": "Un codice di recupero permette di aprire Bounce se dimentichi la password o se questo dispositivo perde la chiave dei dati di Bounce. Viene mostrato una sola volta, affinché tu possa annotarlo e conservarlo in un luogo sicuro."
+  },
+  "security_code_replaces": {
+    "text": "Il codice attuale smetterà di funzionare."
+  },
+  "security_code_title": {
+    "text": "Il tuo codice di recupero"
+  },
+  "security_code_instructions": {
+    "text": "Annota questo codice e conservalo in un luogo sicuro. Non verrà mostrato di nuovo e chiunque lo possieda insieme a questo dispositivo può aprire i tuoi messaggi."
+  },
+  "security_code_done": {
+    "text": "L'ho annotato"
+  },
+  "security_code_clip_label": {
+    "text": "Codice di recupero Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Password non corretta."
+  },
+  "security_error_password_required": {
+    "text": "Inserisci la tua password."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Impossibile raggiungere l'archivio chiavi di questo dispositivo. Riprova."
+  },
+  "security_error_keystore_missing": {
+    "text": "Questo dispositivo non conserva più la chiave per i dati di Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "È necessario riavviare Bounce prima di poter impostare di nuovo una password."
+  },
+  "security_error_other": {
+    "text": "Operazione non riuscita: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Sincronizzazione in background"
+  },
+  "settings_polling_enable": {
+    "text": "Controllo periodico in background"
+  },
+  "settings_polling_help": {
+    "text": "Sincronizza con gli altri dispositivi a intervalli programmati invece di restare sempre online. Risparmia batteria, ma ritarda le notifiche."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Non disponibile quando è impostata una password. Bounce non può sbloccare i tuoi dati in modo programmato se sono protetti da password."
+  },
+  "settings_polling_interval": {
+    "text": "Intervallo di controllo"
+  },
+  "settings_polling_interval_15": {
+    "text": "Ogni 15 minuti"
+  },
+  "settings_polling_interval_30": {
+    "text": "Ogni 30 minuti"
+  },
+  "settings_polling_interval_60": {
+    "text": "Ogni 60 minuti"
+  },
+  "settings_device_only_help": {
+    "text": "Ha effetto solo su questo dispositivo. Gli altri tuoi dispositivi mantengono la propria impostazione."
+  },
+  "settings_appearance": {
+    "text": "Aspetto"
+  },
+  "settings_theme": {
+    "text": "Tema"
+  },
+  "settings_theme_system": {
+    "text": "Segui il sistema"
+  },
+  "settings_theme_light": {
+    "text": "Chiaro"
+  },
+  "settings_theme_dark": {
+    "text": "Scuro"
+  },
+  "settings_language": {
+    "text": "Lingua"
+  },
+  "settings_desktop": {
+    "text": "Desktop"
+  },
+  "settings_system_tray": {
+    "text": "Usa l'area di notifica (richiede il riavvio)"
+  },
+  "tray_show": {
+    "text": "Mostra"
+  },
+  "battery_opt_title": {
+    "text": "Consenti esecuzione in background"
+  },
+  "battery_opt_body": {
+    "text": "Per ricevere messaggi mentre Bounce è in background, consenti a Bounce di funzionare senza restrizioni della batteria."
+  },
+  "settings_about": {
+    "text": "Informazioni"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, versione app {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Versione app {appVersion}"
+  },
+  "share_title": {
+    "text": "Condividi con…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} elemento",
+    "other": "{count} elementi"
+  },
+  "share_no_threads_title": {
+    "text": "Nessuna chat ancora"
+  },
+  "share_no_threads_body": {
+    "text": "Inizia prima una conversazione su Bounce, poi potrai condividere contenuti da altre app."
+  }
+}

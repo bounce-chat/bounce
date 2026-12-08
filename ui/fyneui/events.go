@@ -314,7 +314,7 @@ func (ui *ui) handleEvent(ev chat.Event) {
 
 	// Notifications
 	case chat.PostNotification:
-		ui.PostNotification(e.ID, e.Title, e.Content, e.OpenThread, e.Icon)
+		ui.PostNotification(e)
 	case chat.ClearNotification:
 		ui.ClearNotification(e.ID)
 

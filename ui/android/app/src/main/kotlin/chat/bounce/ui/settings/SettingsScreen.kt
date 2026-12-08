@@ -55,6 +55,7 @@ import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.AvatarPickerButton
 import chat.bounce.ui.components.LabelledRetentionPicker
 import chat.bounce.ui.components.rememberAvatarPicker
+import chat.bounce.ui.i18n.LanguagePicker
 import chat.bounce.ui.theme.ThemeChoice
 import chat.bounce.ui.theme.ThemePreference
 import kotlinx.coroutines.CoroutineScope
@@ -118,7 +119,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_disappearing))
-            Column(Modifier.padding(horizontal = 24.dp)) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
                 Text(
                     text = stringResource(R.string.settings_disappearing_help),
                     style = MaterialTheme.typography.bodySmall,
@@ -136,7 +137,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                     value = settings.defaultGroupRetention,
                     onValueChange = { value -> scope.engine { it.setNewGroupRetention(value) } },
                 )
-                Spacer(Modifier.height(16.dp))
             }
 
             HorizontalDivider()
@@ -156,7 +156,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 },
             )
 
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)) {
                 Text(
                     text = stringResource(R.string.settings_auto_join),
                     style = MaterialTheme.typography.bodyLarge,
@@ -189,6 +189,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 checked = settings.newGroupRestrictPosting,
                 onCheckedChange = { value -> scope.engine { it.setNewGroupRestrictPosting(value) } },
             )
+            Spacer(Modifier.height(10.dp))
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.security_title))
@@ -212,7 +213,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = { enabled -> PollingPreference.setEnabled(context, enabled) },
             )
             if (pollingEnabled && !passwordSet) {
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)) {
                     Text(
                         text = stringResource(R.string.settings_polling_interval),
                         style = MaterialTheme.typography.bodyLarge,
@@ -224,17 +225,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.settings_polling_interval_help),
+                        text = stringResource(R.string.settings_device_only_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+            } else {
+                Spacer(Modifier.height(10.dp))
             }
 
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_appearance))
-            Column(Modifier.padding(horizontal = 24.dp)) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
                 Text(
                     text = stringResource(R.string.settings_theme),
                     style = MaterialTheme.typography.bodyLarge,
@@ -244,9 +246,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                     value = themeChoice,
                     onValueChange = { ThemePreference.set(it) },
                 )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.settings_language),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(Modifier.height(6.dp))
+                LanguagePicker()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.settings_theme_help),
+                    text = stringResource(R.string.settings_device_only_help),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -255,12 +264,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_about))
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_about_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
                 Text(
                     // Both halves: the APK version says which release this is,
                     // the engine's string says which build is actually running -

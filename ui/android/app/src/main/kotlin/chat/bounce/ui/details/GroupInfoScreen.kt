@@ -1,5 +1,9 @@
 package chat.bounce.ui.details
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +25,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,8 +57,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,8 +69,8 @@ import chat.bounce.R
 import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.AvatarPickerButton
 import chat.bounce.ui.components.LabelledRetentionPicker
+import chat.bounce.ui.components.MuteNotificationRow
 import chat.bounce.ui.components.rememberAvatarPicker
-import chat.bounce.ui.threads.MuteDuration
 
 /**
  * Everything about one group: who is in it, what it remembers, and who is
@@ -81,11 +91,14 @@ fun GroupInfoScreen(
     onBack: () -> Unit,
     onOpenContact: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val factory = remember(groupId) { GroupInfoViewModel.factory(groupId) }
     val viewModel: GroupInfoViewModel = viewModel(key = groupId, factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     var confirming by remember { mutableStateOf<GroupConfirmation?>(null) }
+    var rejectingInvite by remember { mutableStateOf(false) }
+    var showingHistoryWarning by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
 
     // Deleting, blocking and leaving all drop the group from the repository, and
@@ -145,12 +158,11 @@ fun GroupInfoScreen(
                 item {
                     PendingInviteCard(
                         invitedByName = state.invitedByName,
-                        onAccept = viewModel::acceptInvite,
-                        onDecline = { confirming = GroupConfirmation.DeclineInvite },
-                        onBlock = { confirming = GroupConfirmation.BlockGroup },
+                        onJoin = viewModel::acceptInvite,
+                        onReject = { rejectingInvite = true },
                     )
                     HorizontalDivider()
-                    SectionTitle(stringResource(R.string.group_info_members))
+                    SectionTitle(stringResource(R.string.group_invite_current_members))
                 }
                 // Seeing who is already in the group is most of what an invite
                 // decision rests on, so the list stays - without any of the
@@ -170,15 +182,16 @@ fun GroupInfoScreen(
             item {
                 HorizontalDivider()
                 SectionTitle(stringResource(R.string.group_info_notifications))
-                MuteRow(
-                    muted = state.muted,
-                    onMute = { duration -> viewModel.setMutedUntil(duration.mutedUntil()) },
+                MuteNotificationRow(
+                    mutedUntil = state.mutedUntil,
+                    onMute = viewModel::setMutedUntil,
                     onUnmute = { viewModel.setMutedUntil(0L) },
                 )
+                Spacer(Modifier.height(8.dp))
 
                 HorizontalDivider()
                 SectionTitle(stringResource(R.string.settings_disappearing))
-                Column(Modifier.padding(horizontal = 24.dp)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
                     LabelledRetentionPicker(
                         label = stringResource(R.string.settings_default_group_retention),
                         value = state.retention,
@@ -189,7 +202,7 @@ fun GroupInfoScreen(
 
                 HorizontalDivider()
                 SectionTitle(stringResource(R.string.group_info_privacy))
-                Column(Modifier.padding(horizontal = 24.dp)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
                     Text(
                         text = stringResource(R.string.group_info_privacy_help),
                         style = MaterialTheme.typography.bodySmall,
@@ -211,10 +224,17 @@ fun GroupInfoScreen(
                     )
                 }
 
-                HorizontalDivider(Modifier.padding(top = 20.dp))
+                HorizontalDivider()
                 MembersHeader(
                     canInvite = state.canManageUsers,
-                    onInvite = { inviting = true },
+                    onInvite = {
+                        val prefs = context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                        if (prefs.getBoolean(PREF_DONT_WARN_HISTORY, false)) {
+                            inviting = true
+                        } else {
+                            showingHistoryWarning = true
+                        }
+                    },
                 )
                 if (!state.canManageUsers && state.amMember) {
                     HelpText(stringResource(R.string.group_info_management_restricted))
@@ -271,7 +291,10 @@ fun GroupInfoScreen(
                     onCheckedChange = viewModel::setRestrictPosting,
                 )
 
-                HorizontalDivider(Modifier.padding(top = 12.dp))
+                HorizontalDivider(Modifier.padding(top = 10.dp))
+                GroupAdvancedSection(groupId = state.groupId)
+
+                HorizontalDivider()
                 SectionTitle(stringResource(R.string.group_info_danger_zone))
                 DangerRow(
                     title = stringResource(R.string.thread_action_clear_history),
@@ -307,6 +330,48 @@ fun GroupInfoScreen(
             onConfirm = {
                 confirming = null
                 pending.perform(viewModel)
+            },
+        )
+    }
+
+    if (rejectingInvite) {
+        RejectGroupInviteDialog(
+            onDismiss = { rejectingInvite = false },
+            onConfirm = { blockPermanently ->
+                rejectingInvite = false
+                if (blockPermanently) viewModel.blockGroup() else viewModel.declineInvite()
+            },
+        )
+    }
+
+    if (showingHistoryWarning) {
+        AlertDialog(
+            onDismissRequest = { showingHistoryWarning = false },
+            title = { Text(stringResource(R.string.group_info_history_warning_title)) },
+            text = { Text(stringResource(R.string.group_info_history_warning_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showingHistoryWarning = false
+                        inviting = true
+                    },
+                ) {
+                    Text(stringResource(R.string.action_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(PREF_DONT_WARN_HISTORY, true)
+                            .apply()
+                        showingHistoryWarning = false
+                        inviting = true
+                    },
+                ) {
+                    Text(stringResource(R.string.action_dont_show_again))
+                }
             },
         )
     }
@@ -433,7 +498,7 @@ private fun GroupHeader(
         Spacer(Modifier.height(8.dp))
         Text(
             text = pluralStringResource(
-                R.plurals.group_info_member_count,
+                R.plurals.conv_member_count,
                 state.memberCount,
                 state.memberCount,
             ),
@@ -484,9 +549,8 @@ private fun createdLine(state: GroupInfoState): String? {
 @Composable
 private fun PendingInviteCard(
     invitedByName: String,
-    onAccept: () -> Unit,
-    onDecline: () -> Unit,
-    onBlock: () -> Unit,
+    onJoin: () -> Unit,
+    onReject: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -494,9 +558,9 @@ private fun PendingInviteCard(
     ) {
         Text(
             text = if (invitedByName.isEmpty()) {
-                stringResource(R.string.group_info_invited)
+                stringResource(R.string.group_invite_generic)
             } else {
-                stringResource(R.string.group_info_invited_by, invitedByName)
+                stringResource(R.string.group_invite_by, invitedByName)
             },
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -506,24 +570,69 @@ private fun PendingInviteCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Button(onClick = onAccept, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.thread_accept))
+            Button(onClick = onJoin, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.group_invite_join))
             }
-            OutlinedButton(onClick = onDecline, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.thread_decline))
+            OutlinedButton(
+                onClick = onReject,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.group_invite_reject))
             }
         }
-        // Declining leaves the door open for another invite; blocking is the
-        // only answer that closes it permanently.
-        TextButton(
-            onClick = onBlock,
-            colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.error,
-            ),
-        ) {
-            Text(stringResource(R.string.thread_action_block_group))
-        }
+        Spacer(Modifier.height(16.dp))
     }
+}
+
+@Composable
+internal fun RejectGroupInviteDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (blockPermanently: Boolean) -> Unit,
+) {
+    var blockPermanently by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_invite_reject_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.group_invite_reject_body))
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { blockPermanently = !blockPermanently },
+                ) {
+                    Checkbox(
+                        checked = blockPermanently,
+                        onCheckedChange = { blockPermanently = it },
+                    )
+                    Text(
+                        text = stringResource(R.string.group_invite_block_permanently),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(blockPermanently) },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.group_invite_reject))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 // --- members and invites ----------------------------------------------------
@@ -747,54 +856,6 @@ private fun HelpText(text: String) {
     )
 }
 
-@Composable
-private fun MuteRow(muted: Boolean, onMute: (MuteDuration) -> Unit, onUnmute: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = true }
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.group_info_mute),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f).padding(end = 16.dp),
-            )
-            Text(
-                text = stringResource(
-                    if (muted) R.string.thread_muted else R.string.group_info_not_muted
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (muted) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.thread_action_unmute)) },
-                    onClick = {
-                        expanded = false
-                        onUnmute()
-                    },
-                )
-            }
-            MuteDuration.entries.forEach { duration ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(duration.label)) },
-                    onClick = {
-                        expanded = false
-                        onMute(duration)
-                    },
-                )
-            }
-        }
-    }
-}
-
 /**
  * The per-thread override of a global privacy default. "Default" carries the
  * current global value in its label so choosing it is not a guess.
@@ -832,17 +893,76 @@ private fun PreferencePicker(
 }
 
 @Composable
+private fun GroupAdvancedSection(groupId: String) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.group_info_advanced),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (expanded) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 12.dp, bottom = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.group_info_group_id),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = groupId,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            IconButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.group_info_group_id), groupId))
+                    Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = stringResource(R.string.action_copy),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun preferenceLabel(
     preference: GroupInfoPreference,
     defaultEnabled: Boolean,
 ): String = when (preference) {
     GroupInfoPreference.Default -> stringResource(
-        if (defaultEnabled) R.string.group_info_pref_default_on
-        else R.string.group_info_pref_default_off
+        R.string.override_default,
+        stringResource(if (defaultEnabled) R.string.override_on else R.string.override_off),
     )
 
-    GroupInfoPreference.On -> stringResource(R.string.group_info_pref_on)
-    GroupInfoPreference.Off -> stringResource(R.string.group_info_pref_off)
+    GroupInfoPreference.On -> stringResource(R.string.override_on)
+    GroupInfoPreference.Off -> stringResource(R.string.override_off)
 }
 
 @Composable
@@ -897,7 +1017,6 @@ private sealed interface GroupConfirmation {
     data object BlockGroup : GroupConfirmation
     data object LeaveGroup : GroupConfirmation
     data object DeleteGroup : GroupConfirmation
-    data object DeclineInvite : GroupConfirmation
     data class RemoveMember(val id: String, val name: String) : GroupConfirmation
     data class RevokeInvite(val id: String, val name: String) : GroupConfirmation
 }
@@ -907,7 +1026,6 @@ private fun GroupConfirmation.perform(viewModel: GroupInfoViewModel) = when (thi
     GroupConfirmation.BlockGroup -> viewModel.blockGroup()
     GroupConfirmation.LeaveGroup -> viewModel.leaveGroup()
     GroupConfirmation.DeleteGroup -> viewModel.deleteGroup()
-    GroupConfirmation.DeclineInvite -> viewModel.declineInvite()
     is GroupConfirmation.RemoveMember -> viewModel.removeMember(id)
     is GroupConfirmation.RevokeInvite -> viewModel.revokeInvite(id)
 }
@@ -938,12 +1056,6 @@ private fun confirmCopyFor(confirmation: GroupConfirmation): ConfirmCopy = when 
         title = stringResource(R.string.group_info_delete_title),
         body = stringResource(R.string.group_info_delete_body),
         action = stringResource(R.string.group_info_action_delete),
-    )
-
-    GroupConfirmation.DeclineInvite -> ConfirmCopy(
-        title = stringResource(R.string.group_info_decline_title),
-        body = stringResource(R.string.group_info_decline_body),
-        action = stringResource(R.string.group_info_action_decline),
     )
 
     is GroupConfirmation.RemoveMember -> ConfirmCopy(
@@ -991,3 +1103,5 @@ private val AVATAR_SIZE = 96.dp
 private val INVITE_LIST_MAX_HEIGHT = 320.dp
 
 private const val MAX_GROUP_NAME_LENGTH = 128
+private const val UI_PREFS_NAME = "bounce_ui_prefs"
+private const val PREF_DONT_WARN_HISTORY = "dont_warn_group_history"

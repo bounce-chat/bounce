@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇩🇰"
+  },
+  "locale_name": {
+    "text": "Dansk"
+  },
+  "action_back": {
+    "text": "Tilbage"
+  },
+  "action_cancel": {
+    "text": "Annuller"
+  },
+  "action_confirm": {
+    "text": "Bekræft"
+  },
+  "action_save": {
+    "text": "Gem"
+  },
+  "action_copy": {
+    "text": "Kopiér"
+  },
+  "action_close": {
+    "text": "Luk"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Færdig"
+  },
+  "action_next": {
+    "text": "Næste"
+  },
+  "action_quit": {
+    "text": "Afslut"
+  },
+  "action_dismiss": {
+    "text": "Afvis"
+  },
+  "action_dont_show_again": {
+    "text": "Vis ikke igen"
+  },
+  "action_continue": {
+    "text": "Fortsæt"
+  },
+  "action_later": {
+    "text": "Senere"
+  },
+  "action_never": {
+    "text": "Aldrig"
+  },
+  "action_allow": {
+    "text": "Tillad"
+  },
+  "copied_to_clipboard": {
+    "text": "Kopieret"
+  },
+  "startup_opening": {
+    "text": "Åbner…"
+  },
+  "startup_loading": {
+    "text": "Indlæser…"
+  },
+  "time_now": {
+    "text": "nu"
+  },
+  "time_minutes_short": {
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "text": "{count}t"
+  },
+  "service_channel_name": {
+    "text": "Kører"
+  },
+  "service_channel_description": {
+    "text": "Viser, at Bounce er forbundet og kan modtage beskeder."
+  },
+  "service_notification_title": {
+    "text": "Bounce kører"
+  },
+  "service_notification_connecting": {
+    "text": "Forbinder til netværket…"
+  },
+  "service_notification_online": {
+    "text": "Forbundet"
+  },
+  "service_notification_offline": {
+    "text": "Offline — venter på forbindelse"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce er låst"
+  },
+  "service_notification_locked": {
+    "text": "Åbn Bounce for at låse op. Der modtages ingen beskeder, før du gør det."
+  },
+  "service_stop": {
+    "text": "Stop"
+  },
+  "messages_channel_name": {
+    "text": "Beskeder"
+  },
+  "messages_channel_description": {
+    "text": "Nye direkte beskeder og gruppebeskeder."
+  },
+  "notification_reply": {
+    "text": "Svar"
+  },
+  "notification_reply_hint": {
+    "text": "Besked"
+  },
+  "notification_mark_read": {
+    "text": "Markér som læst"
+  },
+  "notification_you": {
+    "text": "Dig"
+  },
+  "notification_attachment_photo": {
+    "one": "Billede",
+    "other": "{count} billeder"
+  },
+  "notification_attachment_file": {
+    "one": "Fil",
+    "other": "{count} filer"
+  },
+  "notification_attachment_mixed": {
+    "text": "Vedhæftede filer"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Du er blevet tilføjet til denne gruppe."
+  },
+  "notification_group_invited": {
+    "text": "Du er blevet inviteret til denne gruppe."
+  },
+  "menu_chat": {
+    "text": "Chat"
+  },
+  "threads_title": {
+    "text": "Chats"
+  },
+  "settings_title": {
+    "text": "Indstillinger"
+  },
+  "devices_title": {
+    "text": "Mine enheder"
+  },
+  "new_chat": {
+    "text": "Ny chat"
+  },
+  "new_group": {
+    "text": "Ny gruppe"
+  },
+  "add_contact": {
+    "text": "Tilføj kontakt"
+  },
+  "link_device": {
+    "text": "Tilføj en enhed"
+  },
+  "scan_qr_title": {
+    "text": "Scan en kode"
+  },
+  "threads_search": {
+    "text": "Søg"
+  },
+  "threads_search_close": {
+    "text": "Luk søgning"
+  },
+  "threads_search_hint": {
+    "text": "Søg i chats"
+  },
+  "threads_more": {
+    "text": "Flere muligheder"
+  },
+  "threads_connecting": {
+    "text": "Forbinder til netværket…"
+  },
+  "threads_offline": {
+    "text": "Netværksforbindelsen blev afbrudt, genopretter…"
+  },
+  "threads_device_revoked": {
+    "text": "Denne enhed er blevet tilbagekaldt. Den kan ikke længere sende eller modtage beskeder."
+  },
+  "threads_syncing": {
+    "text": "Importerer dine beskeder…"
+  },
+  "threads_empty_title": {
+    "text": "Ingen chats endnu"
+  },
+  "threads_empty_body": {
+    "text": "Tilføj en kontakt for at starte din første samtale. Bounce har ingen servere, så du tilføjer personer ved at scanne en kode."
+  },
+  "threads_no_results": {
+    "text": "Ingen chats matcher din søgning"
+  },
+  "threads_select_prompt": {
+    "text": "Vælg en chat for at komme i gang"
+  },
+  "new_chat_no_contacts": {
+    "text": "Ingen kontakter endnu"
+  },
+  "recovery_banner_password": {
+    "text": "En gendannelseskode giver dig adgang til Bounce igen, hvis du glemmer din adgangskode."
+  },
+  "recovery_banner_keystore": {
+    "text": "En gendannelseskode giver dig adgang til Bounce igen, hvis denne enheds nøglelager mister sin nøgle."
+  },
+  "thread_typing": {
+    "text": "skriver…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Lydløs"
+  },
+  "thread_draft_prefix": {
+    "text": "Kladde: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Slå notifikationer fra"
+  },
+  "thread_action_unmute": {
+    "text": "Slå notifikationer til"
+  },
+  "thread_action_clear_history": {
+    "text": "Ryd historik"
+  },
+  "thread_action_hide": {
+    "text": "Skjul chat"
+  },
+  "thread_action_leave": {
+    "text": "Forlad gruppe"
+  },
+  "thread_action_block_user": {
+    "text": "Blokér kontakt"
+  },
+  "thread_action_unblock_user": {
+    "text": "Fjern blokering af kontakt"
+  },
+  "thread_action_block_group": {
+    "text": "Blokér gruppe"
+  },
+  "mute_title": {
+    "text": "Slå notifikationer fra"
+  },
+  "mute_5_minutes": {
+    "text": "I 5 minutter"
+  },
+  "mute_1_hour": {
+    "text": "I 1 time"
+  },
+  "mute_1_day": {
+    "text": "I 1 dag"
+  },
+  "mute_1_week": {
+    "text": "I 1 uge"
+  },
+  "mute_forever": {
+    "text": "Indtil jeg slår dem til igen"
+  },
+  "mute_until": {
+    "text": "Slået fra indtil {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Slå til nu"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Nye beskeder giver notifikationer som normalt."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Slået fra indtil {time}. Tryk for at slå til igen."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Slået fra, indtil du slår dem til igen. Tryk for at slå til igen."
+  },
+  "confirm_clear_history_title": {
+    "text": "Ryd historik?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Dette sletter permanent alle beskeder i denne samtale på alle dine enheder."
+  },
+  "confirm_block_user_title": {
+    "text": "Blokér kontakt?"
+  },
+  "confirm_block_user_body": {
+    "text": "Vedkommende vil ikke kunne sende dig beskeder, og du bliver fjernet fra alle grupper, I har til fælles."
+  },
+  "confirm_block_group_title": {
+    "text": "Blokér denne gruppe?"
+  },
+  "confirm_block_group_body": {
+    "text": "Du vil aldrig kunne deltage i denne gruppe igen, og ingen vil kunne invitere dig tilbage til den."
+  },
+  "confirm_leave_title": {
+    "text": "Forlad gruppe?"
+  },
+  "confirm_leave_body": {
+    "text": "Du vil ikke længere modtage beskeder fra denne gruppe."
+  },
+  "confirm_hide_title": {
+    "text": "Skjul chat?"
+  },
+  "confirm_hide_body": {
+    "text": "Samtalen fjernes fra din liste. Intet bliver slettet, og den dukker op igen, hvis vedkommende skriver til dig."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Note til mig selv fjernes fra din liste. Intet bliver slettet, og du kan altid åbne den igen fra Kontakter."
+  },
+  "password_show": {
+    "text": "Vis adgangskode"
+  },
+  "password_hide": {
+    "text": "Skjul adgangskode"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce er låst"
+  },
+  "lock_password": {
+    "text": "Adgangskode"
+  },
+  "lock_wrong_password": {
+    "text": "Adgangskoden er ikke korrekt."
+  },
+  "lock_unlock": {
+    "text": "Lås op"
+  },
+  "lock_forgot_password": {
+    "text": "Glemt adgangskode?"
+  },
+  "lock_recover_title": {
+    "text": "Gendan Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Indtast din gendannelseskode for at åbne Bounce igen. Du kan vælge en ny adgangskode eller lade feltet stå tomt for ikke at have nogen."
+  },
+  "lock_recover_keystore": {
+    "text": "Denne enhed har ikke længere nøglen til Bounces data. Det sker, når appens data flyttes eller gendannes på en anden enhed. Indtast din gendannelseskode for at åbne Bounce igen."
+  },
+  "lock_recovery_code": {
+    "text": "Gendannelseskode"
+  },
+  "lock_new_password": {
+    "text": "Ny adgangskode (valgfri)"
+  },
+  "lock_confirm_password": {
+    "text": "Bekræft ny adgangskode"
+  },
+  "lock_passwords_differ": {
+    "text": "De to adgangskoder er ikke ens."
+  },
+  "lock_recover": {
+    "text": "Gendan"
+  },
+  "lock_no_code": {
+    "text": "Jeg har ikke en gendannelseskode"
+  },
+  "lock_code_mistyped": {
+    "text": "Der er en tastefejl i koden. Sammenlign den med den kode, du skrev ned."
+  },
+  "lock_code_wrong": {
+    "text": "Det er ikke gendannelseskoden for denne installation. Kun den senest oprettede kode fungerer."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce kunne ikke gendannes: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce er gendannet"
+  },
+  "lock_recovered_password": {
+    "text": "De data, Bounce gemmer på denne enhed, kan åbnes igen. Fremover beder Bounce om din nye adgangskode ved opstart."
+  },
+  "lock_recovered_no_password": {
+    "text": "De data, Bounce gemmer på denne enhed, kan åbnes igen. Der er ikke angivet nogen adgangskode."
+  },
+  "lock_recovered_settings": {
+    "text": "Under Sikkerhed i Indstillinger kan du se, hvordan denne installation er beskyttet nu, og om din gendannelseskode stadig virker."
+  },
+  "lock_open": {
+    "text": "Åbn Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce kan ikke åbne sine data"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Uden en gendannelseskode kan de data, Bounce gemmer på denne enhed, ikke åbnes."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Der blev aldrig oprettet en gendannelseskode for denne installation. Uden en sådan kan de data, Bounce gemmer på denne enhed, ikke åbnes."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Filen, der indeholder nøglen til Bounces data, mangler på denne enhed, og uden den kan dataene ikke åbnes."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Filen, der indeholder nøglen til Bounces data, er beskadiget, og uden den kan dataene ikke åbnes."
+  },
+  "lock_reset_explanation": {
+    "text": "Nulstilling sletter de beskeder, filer, kontakter og den identitet, Bounce gemmer på denne enhed, og starter forfra som en ny installation. Dine andre enheder ændres ikke."
+  },
+  "lock_reset": {
+    "text": "Nulstil Bounce på denne enhed"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Nulstil Bounce på denne enhed?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Alt, hvad Bounce gemmer på denne enhed, bliver slettet og kan ikke gendannes."
+  },
+  "lock_reset_confirm": {
+    "text": "Nulstil"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce kunne ikke nulstilles: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce kunne ikke åbnes"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce kan ikke nå denne enheds nøglelager"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Nøglen til Bounces data opbevares i denne enheds nøglelager, som ikke svarede. Prøv igen, og genstart enheden, hvis det bliver ved med at ske."
+  },
+  "lock_try_again": {
+    "text": "Prøv igen"
+  },
+  "qr_code_description": {
+    "text": "QR-kode"
+  },
+  "qr_point_at_code": {
+    "text": "Ret kameraet mod koden på den anden enhed."
+  },
+  "qr_camera_unavailable": {
+    "text": "Denne enhed har ikke noget brugbart kamera. Indsæt koden som tekst i stedet."
+  },
+  "qr_permission_title": {
+    "text": "Kameraadgang påkrævet"
+  },
+  "qr_permission_body": {
+    "text": "Bounce bruger kun kameraet til at aflæse parringskoden. Intet optages, og intet forlader enheden."
+  },
+  "qr_permission_grant": {
+    "text": "Tillad kamera"
+  },
+  "qr_permission_denied": {
+    "text": "Kameraadgang blev afvist. Du kan stadig indsætte koden som tekst."
+  },
+  "qr_permission_settings": {
+    "text": "Åbn indstillinger"
+  },
+  "qr_paste_instead": {
+    "text": "Indsæt en kode i stedet"
+  },
+  "qr_paste_label": {
+    "text": "Parringskode"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Indsæt"
+  },
+  "qr_paste_submit": {
+    "text": "Fortsæt"
+  },
+  "qr_invalid_code": {
+    "text": "Det ligner ikke en Bounce-kode."
+  },
+  "onboarding_starting": {
+    "text": "Starter netværket…"
+  },
+  "onboarding_create_profile": {
+    "text": "Opret en ny profil"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Start forfra på denne enhed"
+  },
+  "onboarding_link_device": {
+    "text": "Tilføj til en eksisterende profil"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Forbind til en enhed, du allerede har konfigureret"
+  },
+  "onboarding_your_name": {
+    "text": "Dit navn"
+  },
+  "onboarding_device_name": {
+    "text": "Enhedsnavn"
+  },
+  "onboarding_device_name_help": {
+    "text": "Kun du kan se dette"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Giv denne enhed et navn"
+  },
+  "onboarding_name_required": {
+    "text": "Indtast et navn til din profil."
+  },
+  "onboarding_device_name_required": {
+    "text": "Indtast et navn til denne enhed."
+  },
+  "onboarding_add_photo": {
+    "text": "Tilføj et billede"
+  },
+  "onboarding_change_photo": {
+    "text": "Skift billede"
+  },
+  "onboarding_create": {
+    "text": "Opret profil"
+  },
+  "onboarding_profile_failed": {
+    "text": "Din profil kunne ikke oprettes. Prøv igen."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "På din anden enhed"
+  },
+  "onboarding_link_instructions": {
+    "text": "Åbn Bounce, gå til Mine enheder, og vælg Tilføj en enhed. Scan eller indsæt koden, der vises, med denne enhed."
+  },
+  "onboarding_scan_code": {
+    "text": "Scan koden"
+  },
+  "onboarding_sync_button": {
+    "text": "Synkroniser"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Venter på netværket…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Sender parringsanmodning. Det kan tage et minut…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Venter på svar…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Importerer dine beskeder…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Forbereder databasen…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Den anden enhed afviste anmodningen. Koder udløber hurtigt, så vis en ny kode og scan den med det samme."
+  },
+  "onboarding_sync_refused": {
+    "text": "Den anden enhed svarede, men denne enhed kunne ikke bruge det, der blev sendt. Sørg for, at begge enheder kører samme version af Bounce. Hvis de gør det, blev profilen på den anden enhed oprettet af en ældre version og skal konfigureres igen."
+  },
+  "onboarding_sync_failed": {
+    "text": "Parringsanmodningen kunne ikke sendes. Kontrollér, at begge enheder er online, og prøv igen."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Hold begge enheder vågne med Bounce åben, indtil dette er færdigt"
+  },
+  "onboarding_try_again": {
+    "text": "Prøv igen"
+  },
+  "contacts_title": {
+    "text": "Kontakter"
+  },
+  "contacts_search_hint": {
+    "text": "Søg i kontakter"
+  },
+  "contacts_search_clear": {
+    "text": "Ryd søgningen"
+  },
+  "contacts_details": {
+    "text": "Detaljer for {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Note til mig selv"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Synkroniseret på tværs af dine egne enheder"
+  },
+  "contacts_show_blocked": {
+    "text": "Vis blokerede"
+  },
+  "contacts_blocked_section": {
+    "text": "Blokerede"
+  },
+  "contacts_blocked_badge": {
+    "text": "Blokeret"
+  },
+  "contacts_empty_title": {
+    "text": "Ingen kontakter endnu"
+  },
+  "contacts_empty_body": {
+    "text": "Tilføj en kontakt ved at scanne koden på vedkommendes enhed eller ved at lade dem scanne din."
+  },
+  "contacts_no_results": {
+    "text": "Ingen kontakter matcher din søgning"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Min kode"
+  },
+  "add_contact_tab_scan": {
+    "text": "Scan"
+  },
+  "add_contact_share_instructions": {
+    "text": "Lad den anden person scanne denne kode med Bounce, eller send dem teksten nedenfor."
+  },
+  "add_contact_code_label": {
+    "text": "Din parringskode"
+  },
+  "add_contact_both_online": {
+    "text": "I skal begge være online og i Bounce på samme tidspunkt. Koden udløber hurtigt, så opret en ny, hvis det mislykkes."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Scan koden, der vises på din vens enhed, eller indsæt den nedenfor."
+  },
+  "add_contact_sending": {
+    "text": "Sender anmodning…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Venter på svar…"
+  },
+  "add_contact_added_title": {
+    "text": "Ny kontakt tilføjet"
+  },
+  "add_contact_added": {
+    "text": "{name} blev tilføjet."
+  },
+  "add_contact_rejected": {
+    "text": "Anmodningen blev afvist. Koder udløber hurtigt, så prøv igen med en ny."
+  },
+  "add_contact_failed": {
+    "text": "Kunne ikke tilføje kontakt: {error}"
+  },
+  "new_group_photo": {
+    "text": "Gruppebillede"
+  },
+  "new_group_name": {
+    "text": "Gruppenavn"
+  },
+  "new_group_name_required": {
+    "text": "Indtast et navn til gruppen."
+  },
+  "new_group_members": {
+    "text": "Medlemmer"
+  },
+  "new_group_selected": {
+    "text": "{count} valgt"
+  },
+  "new_group_no_contacts": {
+    "text": "Tilføj en kontakt først. Du kan kun invitere personer, du allerede kender."
+  },
+  "new_group_add_members": {
+    "text": "Tilføj medlemmer"
+  },
+  "new_group_members_to_add": {
+    "text": "Medlemmer der tilføjes"
+  },
+  "new_group_all_contacts": {
+    "text": "Alle kontakter"
+  },
+  "new_group_advanced": {
+    "text": "Avanceret"
+  },
+  "new_group_create": {
+    "text": "Opret"
+  },
+  "new_group_failed": {
+    "text": "Gruppen kunne ikke oprettes."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Kun administratorer kan tilføje eller fjerne personer"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Kun administratorer kan ændre navn og billede"
+  },
+  "new_group_restrict_posting": {
+    "text": "Kun administratorer kan sende beskeder"
+  },
+  "group_invite_title": {
+    "text": "Gruppeinvitation"
+  },
+  "group_invite_by": {
+    "text": "{name} inviterede dig til at deltage i denne gruppe."
+  },
+  "group_invite_generic": {
+    "text": "Du blev inviteret til at deltage i denne gruppe."
+  },
+  "group_invite_join": {
+    "text": "Deltag"
+  },
+  "group_invite_reject": {
+    "text": "Afvis"
+  },
+  "group_invite_current_members": {
+    "text": "Nuværende medlemmer"
+  },
+  "group_invite_pending_invites": {
+    "text": "Afventende invitationer"
+  },
+  "group_invite_reject_title": {
+    "text": "Afvis denne invitation?"
+  },
+  "group_invite_reject_body": {
+    "text": "Du deltager ikke i denne gruppe. Du kan også blokere den permanent, så ingen kan invitere dig tilbage."
+  },
+  "group_invite_block_permanently": {
+    "text": "Blokér gruppen permanent"
+  },
+  "group_removed_title": {
+    "text": "Fjernet fra gruppe"
+  },
+  "group_removed_body": {
+    "text": "{actor} fjernede dig fra {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} tilbagekaldte din invitation til {group}."
+  },
+  "group_deleted_title": {
+    "text": "Gruppe slettet"
+  },
+  "group_deleted_body": {
+    "text": "{actor} slettede gruppen \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Tilbage"
+  },
+  "conv_more_options": {
+    "text": "Flere muligheder"
+  },
+  "conv_online": {
+    "text": "Forbundet"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} medlem",
+    "other": "{count} medlemmer"
+  },
+  "conv_mute": {
+    "text": "Slå notifikationer fra"
+  },
+  "conv_unmute": {
+    "text": "Slå notifikationer til"
+  },
+  "conv_view_info": {
+    "text": "Vis info"
+  },
+  "conv_disappearing_messages": {
+    "text": "Forsvindende beskeder"
+  },
+  "conv_clear_history": {
+    "text": "Ryd historik"
+  },
+  "conv_clear": {
+    "text": "Ryd"
+  },
+  "conv_today": {
+    "text": "I dag"
+  },
+  "conv_yesterday": {
+    "text": "I går"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Gå til seneste besked"
+  },
+  "conv_empty_title": {
+    "text": "Ingen beskeder endnu"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} skriver…"
+  },
+  "conv_typing_two": {
+    "text": "{first} og {second} skriver…"
+  },
+  "conv_typing_many": {
+    "text": "Flere personer skriver…"
+  },
+  "conv_status_on_device": {
+    "text": "Ikke sendt endnu"
+  },
+  "conv_status_synced": {
+    "text": "Sendt til dine andre enheder"
+  },
+  "conv_status_delivered": {
+    "text": "Leveret"
+  },
+  "conv_status_read": {
+    "text": "Læst"
+  },
+  "conv_status_undeliverable": {
+    "text": "Ikke leveret"
+  },
+  "conv_disappearing": {
+    "text": "Forsvindende besked"
+  },
+  "conv_copy_text": {
+    "text": "Kopiér tekst"
+  },
+  "conv_save_attachment": {
+    "text": "Gem vedhæftet fil"
+  },
+  "conv_save_attachments": {
+    "text": "Gem vedhæftede filer"
+  },
+  "conv_save_succeeded": {
+    "text": "Gemt"
+  },
+  "conv_save_failed": {
+    "text": "Kunne ikke gemme filen"
+  },
+  "conv_play_video": {
+    "text": "Afspil video"
+  },
+  "conv_receiving": {
+    "text": "Modtager…"
+  },
+  "conv_download": {
+    "text": "Download"
+  },
+  "conv_cancel_download": {
+    "text": "Annuller download"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce kan ikke downloade til den placering. Vælg en mappe på denne enhed."
+  },
+  "conv_photo": {
+    "text": "Billede"
+  },
+  "conv_photo_count": {
+    "text": "Billede {index} af {total}"
+  },
+  "conv_message_hint": {
+    "text": "Besked"
+  },
+  "conv_send": {
+    "text": "Send"
+  },
+  "conv_attach": {
+    "text": "Tilføj vedhæftet fil"
+  },
+  "conv_attach_photos": {
+    "text": "Billeder"
+  },
+  "conv_attach_file": {
+    "text": "Fil"
+  },
+  "conv_remove_attachment": {
+    "text": "Fjern {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” er over {limitMb} MB, hvilket er for stort til at dele i Bounce. Vedhæft filen her med + i stedet."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} filer er over {limitMb} MB, hvilket er for stort til at dele i Bounce. Vedhæft dem her med + i stedet."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "“{name}” kunne ikke åbnes og blev derfor ikke vedhæftet."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} filer kunne ikke åbnes og blev derfor ikke vedhæftet."
+  },
+  "conv_image_too_large": {
+    "text": "Det billede er for stort."
+  },
+  "conv_invalid_image": {
+    "text": "Den fil er ikke et gyldigt billede."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Kun administratorer kan sende beskeder i denne gruppe"
+  },
+  "conv_composer_blocked": {
+    "text": "Du har blokeret denne kontakt. Fjern blokeringen for at sende beskeder."
+  },
+  "conv_composer_removed": {
+    "text": "Du er ikke længere medlem af denne gruppe"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Deltag i denne gruppe for at sende beskeder"
+  },
+  "conv_sys_you": {
+    "text": "Du"
+  },
+  "conv_sys_you_object": {
+    "text": "dig"
+  },
+  "conv_sys_someone": {
+    "text": "Nogen"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} slog forsvindende beskeder fra"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} satte forsvindende beskeder til {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} ryddede historikken"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} oprettede gruppen"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} ændrede gruppenavnet til {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} inviterede {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} fjernede {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} forlod gruppen"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} tilbagekaldte invitationen til {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} blev medlem af gruppen"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} afviste invitationen"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} gjorde {target} til administrator"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} fjernede administratorrettigheder fra {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} begrænsede tilføjelse og fjernelse af personer til administratorer"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} tillod alle at tilføje og fjerne personer"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} begrænsede ændring af gruppenavn og billede til administratorer"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} tillod alle at ændre gruppenavn og billede"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} begrænsede afsendelse af beskeder til administratorer"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} tillod alle at sende beskeder"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} blokerede denne gruppe"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} ændrede gruppebilledet"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} hedder nu {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Du hedder nu {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} ændrede sit profilbillede"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Du ændrede dit profilbillede"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} vises nu som {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Samtalen blev opdateret"
+  },
+  "readmore_read_more": {
+    "text": "Læs mere"
+  },
+  "readmore_read_more_description": {
+    "text": "Læs mere. Viser hele beskeden."
+  },
+  "readmore_show_full_message": {
+    "text": "Vis hele beskeden"
+  },
+  "readmore_dialog_title": {
+    "text": "Fuld besked"
+  },
+  "readmore_unknown_sender": {
+    "text": "Ukendt"
+  },
+  "video_pane_title": {
+    "text": "Videoafspiller, {name}"
+  },
+  "video_save": {
+    "text": "Gem video"
+  },
+  "video_close": {
+    "text": "Luk video"
+  },
+  "video_toggle_controls": {
+    "text": "vis eller skjul afspilningsknapperne"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Kan ikke afspille denne video"
+  },
+  "video_playback_failed_detail": {
+    "text": "Denne enhed har ingen dekoder til det format, videoen blev optaget i. Den blev downloadet korrekt, så den kan måske afspilles på en anden enhed."
+  },
+  "user_card_message": {
+    "text": "Besked"
+  },
+  "user_card_details": {
+    "text": "Vis detaljer"
+  },
+  "retention_off": {
+    "text": "Fra"
+  },
+  "retention_1_hour": {
+    "text": "1 time"
+  },
+  "retention_1_day": {
+    "text": "1 dag"
+  },
+  "retention_1_week": {
+    "text": "1 uge"
+  },
+  "retention_4_weeks": {
+    "text": "4 uger"
+  },
+  "retention_seconds": {
+    "one": "{count} sekund",
+    "other": "{count} sekunder"
+  },
+  "retention_minutes": {
+    "one": "{count} minut",
+    "other": "{count} minutter"
+  },
+  "retention_hours": {
+    "one": "{count} time",
+    "other": "{count} timer"
+  },
+  "retention_days": {
+    "one": "{count} dag",
+    "other": "{count} dage"
+  },
+  "retention_weeks": {
+    "one": "{count} uge",
+    "other": "{count} uger"
+  },
+  "retention_duration_off": {
+    "text": "fra"
+  },
+  "override_default": {
+    "text": "Brug standard ({value})"
+  },
+  "override_on": {
+    "text": "Til"
+  },
+  "override_off": {
+    "text": "Fra"
+  },
+  "contact_profile_title": {
+    "text": "Kontakt"
+  },
+  "contact_not_found": {
+    "text": "Denne kontakt findes ikke på denne enhed."
+  },
+  "contact_header_self_named": {
+    "text": "Dette er det navn, vedkommende selv har valgt, og de kan ændre det."
+  },
+  "contact_header_alias_for": {
+    "text": "Dit kælenavn for {name}."
+  },
+  "contact_unnamed": {
+    "text": "denne kontakt"
+  },
+  "contact_online": {
+    "text": "Forbundet"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Du har blokeret denne kontakt."
+  },
+  "contact_message": {
+    "text": "Besked"
+  },
+  "contact_alias_label": {
+    "text": "Kælenavn"
+  },
+  "contact_alias_help": {
+    "text": "Gemmes kun på dine egne enheder. Kontakten får aldrig besked, og hvis du rydder feltet, vises vedkommendes eget navn igen."
+  },
+  "contact_alias_save": {
+    "text": "Gem kælenavn"
+  },
+  "contact_notes": {
+    "text": "Noter"
+  },
+  "contact_notes_label": {
+    "text": "Private noter"
+  },
+  "contact_notes_help": {
+    "text": "Gemmes på dine egne enheder. Denne kontakt kan aldrig se dem."
+  },
+  "contact_retention_label": {
+    "text": "Beskeder forsvinder efter"
+  },
+  "contact_retention_help": {
+    "text": "Timeren gælder for begge sider af denne samtale, og den anden får besked, når den ændres."
+  },
+  "contact_notifications": {
+    "text": "Notifikationer"
+  },
+  "contact_read_receipts_help": {
+    "text": "Gælder kun for denne samtale."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Gælder kun for denne samtale."
+  },
+  "contact_groups_in_common": {
+    "text": "Fælles grupper"
+  },
+  "contact_groups_none": {
+    "text": "Du er ikke i nogen grupper med denne kontakt."
+  },
+  "contact_advanced": {
+    "text": "Avanceret"
+  },
+  "contact_user_id": {
+    "text": "Bruger-id"
+  },
+  "contact_introduced_on": {
+    "text": "Tilføjet den {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Farezone"
+  },
+  "contact_hide_help": {
+    "text": "Fjerner chatten fra din liste. Intet bliver slettet."
+  },
+  "contact_show_chat": {
+    "text": "Vis chat på listen"
+  },
+  "contact_show_help": {
+    "text": "Denne chat er skjult. At vise den igen sender intet."
+  },
+  "contact_clear_history_help": {
+    "text": "Sletter alle beskeder i denne samtale, både på deres enheder og på dine."
+  },
+  "contact_block_help": {
+    "text": "Forhindrer deres beskeder i at nå frem til dig og fjerner dig fra fælles grupper."
+  },
+  "contact_unblock_help": {
+    "text": "Giver dem mulighed for at skrive til dig igen."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Fjern blokering af kontakt?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Vedkommende vil kunne skrive til dig igen. Grupper, du blev fjernet fra, da du blokerede kontakten, kommer ikke tilbage."
+  },
+  "group_info_title": {
+    "text": "Gruppeinfo"
+  },
+  "group_info_missing": {
+    "text": "Denne gruppe er ikke længere tilgængelig."
+  },
+  "group_info_change_photo": {
+    "text": "Skift gruppebilledet"
+  },
+  "group_info_name": {
+    "text": "Gruppenavn"
+  },
+  "group_info_edit_name": {
+    "text": "Rediger gruppenavnet"
+  },
+  "group_info_created_by_on": {
+    "text": "Oprettet af {creator} den {date}"
+  },
+  "group_info_created_by": {
+    "text": "Oprettet af {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Oprettet den {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Kun administratorer kan ændre navn og billede."
+  },
+  "group_info_notifications": {
+    "text": "Notifikationer"
+  },
+  "group_info_privacy": {
+    "text": "Privatliv"
+  },
+  "group_info_privacy_help": {
+    "text": "Disse tilsidesætter dine valg i Indstillinger, men kun for denne gruppe."
+  },
+  "group_info_members": {
+    "text": "Medlemmer"
+  },
+  "group_info_admin": {
+    "text": "Administrator"
+  },
+  "group_info_member_options": {
+    "text": "Indstillinger for {name}"
+  },
+  "group_info_promote": {
+    "text": "Gør til administrator"
+  },
+  "group_info_demote": {
+    "text": "Fjern som administrator"
+  },
+  "group_info_remove_member": {
+    "text": "Fjern fra gruppe"
+  },
+  "group_info_remove_member_title": {
+    "text": "Fjern {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Vedkommende modtager ikke længere beskeder fra denne gruppe. Du kan invitere dem igen senere."
+  },
+  "group_info_management_restricted": {
+    "text": "Kun administratorer kan tilføje eller fjerne personer."
+  },
+  "group_info_invites": {
+    "text": "Afventende invitationer"
+  },
+  "group_info_invite_people": {
+    "text": "Inviter personer"
+  },
+  "group_info_invite_empty": {
+    "text": "Alle, du er parret med, er allerede i denne gruppe."
+  },
+  "group_info_history_warning_title": {
+    "text": "Gruppehistorik bliver delt"
+  },
+  "group_info_history_warning_body": {
+    "text": "Når nogen deltager i en gruppe, kan de se hele gruppens eksisterende beskedhistorik."
+  },
+  "group_info_revoke_title": {
+    "text": "Tilbagekald invitationen til {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Vedkommende vil ikke kunne deltage, medmindre du inviterer dem igen."
+  },
+  "group_info_permissions": {
+    "text": "Tilladelser"
+  },
+  "group_info_permissions_help": {
+    "text": "Kun administratorer kan ændre disse."
+  },
+  "group_info_advanced": {
+    "text": "Avanceret"
+  },
+  "group_info_group_id": {
+    "text": "Gruppe-id"
+  },
+  "group_info_danger_zone": {
+    "text": "Farezone"
+  },
+  "group_info_delete": {
+    "text": "Slet gruppen for alle"
+  },
+  "group_info_delete_title": {
+    "text": "Slet denne gruppe?"
+  },
+  "group_info_delete_body": {
+    "text": "Gruppen forsvinder for alle medlemmer, og dens historik slettes på alle enheder. Dette kan ikke fortrydes."
+  },
+  "group_info_action_remove": {
+    "text": "Fjern"
+  },
+  "group_info_action_revoke": {
+    "text": "Tilbagekald"
+  },
+  "group_info_action_clear": {
+    "text": "Ryd"
+  },
+  "group_info_action_block": {
+    "text": "Blokér"
+  },
+  "group_info_action_leave": {
+    "text": "Forlad"
+  },
+  "group_info_action_delete": {
+    "text": "Slet"
+  },
+  "devices_empty": {
+    "text": "Der er endnu ikke tilføjet andre enheder til denne profil."
+  },
+  "devices_this_device": {
+    "text": "Denne enhed"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Krypteret enhed"
+  },
+  "devices_never_seen": {
+    "text": "Aldrig forbundet"
+  },
+  "devices_last_seen": {
+    "text": "Sidst set {when}"
+  },
+  "devices_seen_now": {
+    "text": "lige nu"
+  },
+  "devices_seen_minutes": {
+    "text": "for {count} min. siden"
+  },
+  "devices_seen_hours": {
+    "one": "for {count} time siden",
+    "other": "for {count} timer siden"
+  },
+  "devices_seen_days": {
+    "one": "for {count} dag siden",
+    "other": "for {count} dage siden"
+  },
+  "devices_details_title": {
+    "text": "Enhed"
+  },
+  "devices_device_name": {
+    "text": "Enhedsnavn"
+  },
+  "devices_address_label": {
+    "text": "Adresse"
+  },
+  "devices_last_seen_label": {
+    "text": "Sidst set"
+  },
+  "devices_created_label": {
+    "text": "Oprettet"
+  },
+  "devices_revoke": {
+    "text": "Tilbagekald"
+  },
+  "devices_revoke_title": {
+    "text": "Tilbagekald {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Dette kan ikke fortrydes. Enheden mister straks adgangen, og dine profilnøgler udskiftes, så alle tilbageværende enheder skal genopbygge deres forbindelser. Alt, der kun er gemt på den enhed, går tabt."
+  },
+  "devices_link_title": {
+    "text": "Tilføj en enhed"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standard"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Krypteret"
+  },
+  "devices_link_instructions": {
+    "text": "På den nye enhed vælger du Tilføj til en eksisterende profil og scanner eller indsætter denne kode."
+  },
+  "devices_link_code_label": {
+    "text": "Parringskode"
+  },
+  "devices_added_title": {
+    "text": "Enhed parret"
+  },
+  "devices_added": {
+    "text": "En ny enhed blev parret med din profil."
+  },
+  "devices_encrypted_explainer": {
+    "text": "En krypteret enhed er en skærmløs kopi af din profil. Den forbliver online for at videresende for dig, men kan ikke læse dine beskeder. Scan eller indsæt den kode, den viser."
+  },
+  "devices_encrypted_sending": {
+    "text": "Sender administrationsanmodning…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Anmodningen blev ikke accepteret. Kontrollér, at enheden er online, og at koden er ny."
+  },
+  "devices_unmanageable_title": {
+    "text": "Krypteret enhed kan ikke administreres"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce kunne ikke administrere {device}, fordi denne profil ikke har enhedens nuværende administrationsnøgle. Vil du fjerne denne krypterede enhed?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Fjern enhed"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Behold enhed"
+  },
+  "settings_your_name": {
+    "text": "Dit navn"
+  },
+  "settings_edit_name": {
+    "text": "Rediger navn"
+  },
+  "settings_change_photo": {
+    "text": "Skift billede"
+  },
+  "settings_disappearing": {
+    "text": "Forsvindende beskeder"
+  },
+  "settings_disappearing_help": {
+    "text": "Nye samtaler starter med denne timer. Du kan ændre den for hver enkelt samtale senere."
+  },
+  "settings_default_dm_retention": {
+    "text": "Nye direkte beskeder"
+  },
+  "settings_default_group_retention": {
+    "text": "Nye grupper"
+  },
+  "settings_privacy": {
+    "text": "Privatliv"
+  },
+  "settings_read_receipts": {
+    "text": "Send læsekvitteringer"
+  },
+  "settings_read_receipts_help": {
+    "text": "Lad andre se, når du har læst deres besked."
+  },
+  "settings_typing_indicators": {
+    "text": "Send skriveindikatorer"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Lad andre se, når du skriver."
+  },
+  "settings_auto_join": {
+    "text": "Acceptér gruppeinvitationer automatisk"
+  },
+  "settings_auto_join_known": {
+    "text": "Når jeg kender alle i gruppen"
+  },
+  "settings_auto_join_never": {
+    "text": "Aldrig"
+  },
+  "settings_auto_join_always": {
+    "text": "Altid"
+  },
+  "settings_new_group_defaults": {
+    "text": "Standarder for nye grupper"
+  },
+  "security_title": {
+    "text": "Sikkerhed"
+  },
+  "security_status_keystore_password": {
+    "text": "Beskyttet af denne enhed og din adgangskode"
+  },
+  "security_status_keystore": {
+    "text": "Beskyttet af denne enhed"
+  },
+  "security_status_password": {
+    "text": "Beskyttet af din adgangskode"
+  },
+  "security_status_none": {
+    "text": "Ikke beskyttet på denne enhed"
+  },
+  "security_help_mobile": {
+    "text": "Bounce er blevet krypteret af din enhed. Der kan tilføjes en adgangskode derudover, men det forhindrer Bounce i at hente beskeder i baggrunden."
+  },
+  "security_help_desktop": {
+    "text": "Alt, hvad Bounce gemmer på denne enhed, er krypteret. Hvis du angiver en adgangskode, skal du indtaste den, hver gang Bounce starter, hvilket beskytter dine data, når Bounce er lukket."
+  },
+  "security_set_password": {
+    "text": "Angiv adgangskode"
+  },
+  "security_change_password": {
+    "text": "Skift adgangskode"
+  },
+  "security_remove_password": {
+    "text": "Fjern adgangskode"
+  },
+  "security_recovery_none": {
+    "text": "Gendannelseskode: ingen"
+  },
+  "security_recovery_created": {
+    "text": "Gendannelseskode: oprettet {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "En gendannelseskode kan oprettes, når der er angivet en adgangskode."
+  },
+  "security_create_code": {
+    "text": "Opret gendannelseskode"
+  },
+  "security_create_new_code": {
+    "text": "Opret ny gendannelseskode"
+  },
+  "security_password": {
+    "text": "Adgangskode"
+  },
+  "security_current_password": {
+    "text": "Nuværende adgangskode"
+  },
+  "security_new_password": {
+    "text": "Ny adgangskode"
+  },
+  "security_confirm_password": {
+    "text": "Bekræft ny adgangskode"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce beder om denne adgangskode, hver gang appen starter. Når enheden genstarter, eller systemet genstarter Bounce i baggrunden, modtages der ingen beskeder, før du åbner Bounce og indtaster den.\n\nAktivering af en adgangskode deaktiverer baggrundssynkronisering.\n\nHvis du glemmer adgangskoden og ikke har nogen gendannelseskode, kan de data, Bounce gemmer på denne enhed, ikke åbnes."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce beder om denne adgangskode, hver gang appen starter.\n\nHvis du glemmer adgangskoden og ikke har nogen gendannelseskode, kan de data, Bounce gemmer på denne enhed, ikke åbnes."
+  },
+  "security_enter_new_password": {
+    "text": "Indtast en ny adgangskode."
+  },
+  "security_passwords_differ": {
+    "text": "De to adgangskoder er ikke ens."
+  },
+  "security_password_set_title": {
+    "text": "Adgangskode angivet"
+  },
+  "security_password_changed_title": {
+    "text": "Adgangskode ændret"
+  },
+  "security_password_set": {
+    "text": "Bounce beder om din adgangskode fra næste opstart."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce beder om din adgangskode fra næste opstart. En genstart afslutter beskyttelsen af de data, der allerede findes på denne enhed, så genstart Bounce, når du har mulighed for det."
+  },
+  "security_password_changed": {
+    "text": "Bounce beder om din nye adgangskode fra næste opstart."
+  },
+  "security_not_now": {
+    "text": "Ikke nu"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce åbner uden at bede om en adgangskode, og dataene beskyttes kun af denne enhed."
+  },
+  "security_remove_unprotected": {
+    "text": "Intet vil beskytte de data, Bounce gemmer på denne enhed, og din gendannelseskode holder op med at virke."
+  },
+  "security_code_dialog_title": {
+    "text": "Gendannelseskode"
+  },
+  "security_code_explanation": {
+    "text": "En gendannelseskode åbner Bounce, hvis du glemmer din adgangskode, eller hvis denne enhed mister nøglen til Bounces data. Den vises én gang, så du kan skrive den ned og opbevare den et sikkert sted."
+  },
+  "security_code_replaces": {
+    "text": "Den kode, du har nu, holder op med at virke."
+  },
+  "security_code_title": {
+    "text": "Din gendannelseskode"
+  },
+  "security_code_instructions": {
+    "text": "Skriv denne kode ned, og opbevar den et sikkert sted. Den vises ikke igen, og enhver, der har både koden og denne enhed, kan åbne dine beskeder."
+  },
+  "security_code_done": {
+    "text": "Jeg har skrevet den ned"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce-gendannelseskode"
+  },
+  "security_error_wrong_password": {
+    "text": "Adgangskoden er ikke korrekt."
+  },
+  "security_error_password_required": {
+    "text": "Indtast din adgangskode."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Denne enheds nøglelager kunne ikke nås. Prøv igen."
+  },
+  "security_error_keystore_missing": {
+    "text": "Denne enhed har ikke længere nøglen til Bounces data."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce skal genstartes, før der kan angives en adgangskode igen."
+  },
+  "security_error_other": {
+    "text": "Det lykkedes ikke: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Baggrundssynkronisering"
+  },
+  "settings_polling_enable": {
+    "text": "Hent i baggrunden"
+  },
+  "settings_polling_help": {
+    "text": "Synkroniser med andre enheder efter en tidsplan i stedet for at forblive online. Sparer batteri, men forsinker notifikationer."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Ikke tilgængelig, mens en adgangskode er angivet. Bounce kan ikke låse dine data op efter en tidsplan, når de er beskyttet med adgangskode."
+  },
+  "settings_polling_interval": {
+    "text": "Henteinterval"
+  },
+  "settings_polling_interval_15": {
+    "text": "Hvert 15. minut"
+  },
+  "settings_polling_interval_30": {
+    "text": "Hvert 30. minut"
+  },
+  "settings_polling_interval_60": {
+    "text": "Hvert 60. minut"
+  },
+  "settings_device_only_help": {
+    "text": "Påvirker kun denne enhed. Dine andre enheder beholder deres egne indstillinger."
+  },
+  "settings_appearance": {
+    "text": "Udseende"
+  },
+  "settings_theme": {
+    "text": "Tema"
+  },
+  "settings_theme_system": {
+    "text": "Følg system"
+  },
+  "settings_theme_light": {
+    "text": "Lyst"
+  },
+  "settings_theme_dark": {
+    "text": "Mørkt"
+  },
+  "settings_language": {
+    "text": "Sprog"
+  },
+  "settings_desktop": {
+    "text": "Skrivebord"
+  },
+  "settings_system_tray": {
+    "text": "Brug systembakke (kræver genstart)"
+  },
+  "tray_show": {
+    "text": "Vis"
+  },
+  "battery_opt_title": {
+    "text": "Tillad kørsel i baggrunden"
+  },
+  "battery_opt_body": {
+    "text": "For at modtage beskeder, mens Bounce kører i baggrunden, skal du tillade Bounce at køre uden batteribegrænsninger."
+  },
+  "settings_about": {
+    "text": "Om"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Appversion {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Appversion {appVersion}"
+  },
+  "share_title": {
+    "text": "Del med…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} element",
+    "other": "{count} elementer"
+  },
+  "share_no_threads_title": {
+    "text": "Ingen chats endnu"
+  },
+  "share_no_threads_body": {
+    "text": "Start en samtale i Bounce først, så kan du dele til den fra andre apps."
+  }
+}

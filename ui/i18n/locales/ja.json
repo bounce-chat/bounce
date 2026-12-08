@@ -1,0 +1,1646 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇯🇵"
+  },
+  "locale_name": {
+    "text": "日本語"
+  },
+  "action_back": {
+    "text": "戻る"
+  },
+  "action_cancel": {
+    "text": "キャンセル"
+  },
+  "action_confirm": {
+    "text": "確定"
+  },
+  "action_save": {
+    "text": "保存"
+  },
+  "action_copy": {
+    "text": "コピー"
+  },
+  "action_close": {
+    "text": "閉じる"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "完了"
+  },
+  "action_next": {
+    "text": "次へ"
+  },
+  "action_quit": {
+    "text": "終了"
+  },
+  "action_dismiss": {
+    "text": "閉じる"
+  },
+  "action_dont_show_again": {
+    "text": "今後表示しない"
+  },
+  "action_continue": {
+    "text": "続行"
+  },
+  "action_later": {
+    "text": "後で"
+  },
+  "action_never": {
+    "text": "表示しない"
+  },
+  "action_allow": {
+    "text": "許可"
+  },
+  "copied_to_clipboard": {
+    "text": "コピーしました"
+  },
+  "startup_opening": {
+    "text": "開いています…"
+  },
+  "startup_loading": {
+    "text": "読み込み中…"
+  },
+  "time_now": {
+    "text": "今"
+  },
+  "time_minutes_short": {
+    "text": "{count}分"
+  },
+  "time_hours_short": {
+    "text": "{count}時間"
+  },
+  "service_channel_name": {
+    "text": "実行中"
+  },
+  "service_channel_description": {
+    "text": "Bounceが接続されており、メッセージを受信できる状態であることを示します。"
+  },
+  "service_notification_title": {
+    "text": "Bounceは実行中です"
+  },
+  "service_notification_connecting": {
+    "text": "ネットワークに接続中…"
+  },
+  "service_notification_online": {
+    "text": "接続済み"
+  },
+  "service_notification_offline": {
+    "text": "オフライン — 接続を待機しています"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounceはロックされています"
+  },
+  "service_notification_locked": {
+    "text": "Bounceを開いてロックを解除してください。解除するまでメッセージは届きません。"
+  },
+  "service_stop": {
+    "text": "停止"
+  },
+  "messages_channel_name": {
+    "text": "メッセージ"
+  },
+  "messages_channel_description": {
+    "text": "新しいダイレクトメッセージとグループメッセージ。"
+  },
+  "notification_reply": {
+    "text": "返信"
+  },
+  "notification_reply_hint": {
+    "text": "メッセージ"
+  },
+  "notification_mark_read": {
+    "text": "既読にする"
+  },
+  "notification_you": {
+    "text": "あなた"
+  },
+  "notification_attachment_photo": {
+    "other": "写真 {count}枚"
+  },
+  "notification_attachment_file": {
+    "other": "ファイル {count}件"
+  },
+  "notification_attachment_mixed": {
+    "text": "添付ファイル"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "このグループに追加されました。"
+  },
+  "notification_group_invited": {
+    "text": "このグループに招待されました。"
+  },
+  "menu_chat": {
+    "text": "チャット"
+  },
+  "threads_title": {
+    "text": "チャット"
+  },
+  "settings_title": {
+    "text": "設定"
+  },
+  "devices_title": {
+    "text": "マイデバイス"
+  },
+  "new_chat": {
+    "text": "新しいチャット"
+  },
+  "new_group": {
+    "text": "新しいグループ"
+  },
+  "add_contact": {
+    "text": "連絡先を追加"
+  },
+  "link_device": {
+    "text": "デバイスを追加"
+  },
+  "scan_qr_title": {
+    "text": "コードをスキャン"
+  },
+  "threads_search": {
+    "text": "検索"
+  },
+  "threads_search_close": {
+    "text": "検索を閉じる"
+  },
+  "threads_search_hint": {
+    "text": "チャットを検索"
+  },
+  "threads_more": {
+    "text": "その他のオプション"
+  },
+  "threads_connecting": {
+    "text": "ネットワークに接続中…"
+  },
+  "threads_offline": {
+    "text": "ネットワーク接続が切れました。再接続中…"
+  },
+  "threads_device_revoked": {
+    "text": "このデバイスは無効化されました。メッセージの送受信はできなくなります。"
+  },
+  "threads_syncing": {
+    "text": "メッセージを読み込み中…"
+  },
+  "threads_empty_title": {
+    "text": "チャットはまだありません"
+  },
+  "threads_empty_body": {
+    "text": "連絡先を追加して最初の会話を始めましょう。Bounceにはサーバーがないため、コードをスキャンして相手を追加します。"
+  },
+  "threads_no_results": {
+    "text": "検索条件に一致するチャットはありません"
+  },
+  "threads_select_prompt": {
+    "text": "チャットを選択して開始してください"
+  },
+  "new_chat_no_contacts": {
+    "text": "連絡先はまだありません"
+  },
+  "recovery_banner_password": {
+    "text": "リカバリーコードを作成しておくと、パスワードを忘れた場合でもBounceに再びアクセスできます。"
+  },
+  "recovery_banner_keystore": {
+    "text": "リカバリーコードを作成しておくと、このデバイスのキーストアから鍵が失われた場合でもBounceに再びアクセスできます。"
+  },
+  "thread_typing": {
+    "text": "入力中…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "ミュート中"
+  },
+  "thread_draft_prefix": {
+    "text": "下書き："
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "通知をミュート"
+  },
+  "thread_action_unmute": {
+    "text": "ミュートを解除"
+  },
+  "thread_action_clear_history": {
+    "text": "履歴を消去"
+  },
+  "thread_action_hide": {
+    "text": "チャットを非表示"
+  },
+  "thread_action_leave": {
+    "text": "グループを退出"
+  },
+  "thread_action_block_user": {
+    "text": "連絡先をブロック"
+  },
+  "thread_action_unblock_user": {
+    "text": "ブロックを解除"
+  },
+  "thread_action_block_group": {
+    "text": "グループをブロック"
+  },
+  "mute_title": {
+    "text": "通知をミュート"
+  },
+  "mute_5_minutes": {
+    "text": "5分間"
+  },
+  "mute_1_hour": {
+    "text": "1時間"
+  },
+  "mute_1_day": {
+    "text": "1日間"
+  },
+  "mute_1_week": {
+    "text": "1週間"
+  },
+  "mute_forever": {
+    "text": "手動でオンにするまで"
+  },
+  "mute_until": {
+    "text": "{time}までミュート中"
+  },
+  "mute_unmute_now": {
+    "text": "今すぐミュートを解除"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "新しいメッセージは通常通り通知されます。"
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "{time}までミュート中です。タップして解除できます。"
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "手動でオンにするまでミュート中です。タップして解除できます。"
+  },
+  "confirm_clear_history_title": {
+    "text": "履歴を消去しますか？"
+  },
+  "confirm_clear_history_body": {
+    "text": "この会話のすべてのメッセージが、お使いのすべてのデバイスから完全に削除されます。"
+  },
+  "confirm_block_user_title": {
+    "text": "連絡先をブロックしますか？"
+  },
+  "confirm_block_user_body": {
+    "text": "相手からメッセージが届かなくなり、共通のグループからも自動的に退出します。"
+  },
+  "confirm_block_group_title": {
+    "text": "このグループをブロックしますか？"
+  },
+  "confirm_block_group_body": {
+    "text": "今後このグループに再び参加することはできなくなり、誰からも再招待されなくなります。"
+  },
+  "confirm_leave_title": {
+    "text": "グループを退出しますか？"
+  },
+  "confirm_leave_body": {
+    "text": "このグループからのメッセージを受信しなくなります。"
+  },
+  "confirm_hide_title": {
+    "text": "チャットを非表示にしますか？"
+  },
+  "confirm_hide_body": {
+    "text": "会話が一覧から非表示になります。メッセージは削除されず、相手から新しいメッセージが届くと再び表示されます。"
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "自分用メモが一覧から非表示になります。内容は削除されず、連絡先からいつでも再び開けます。"
+  },
+  "password_show": {
+    "text": "パスワードを表示"
+  },
+  "password_hide": {
+    "text": "パスワードを非表示"
+  },
+  "lock_unlock_title": {
+    "text": "Bounceはロックされています"
+  },
+  "lock_password": {
+    "text": "パスワード"
+  },
+  "lock_wrong_password": {
+    "text": "パスワードが正しくありません。"
+  },
+  "lock_unlock": {
+    "text": "ロック解除"
+  },
+  "lock_forgot_password": {
+    "text": "パスワードを忘れましたか？"
+  },
+  "lock_recover_title": {
+    "text": "Bounceを復元"
+  },
+  "lock_recover_forgotten": {
+    "text": "リカバリーコードを入力してBounceを再び開きます。新しいパスワードを設定することも、空欄のままパスワードなしにすることもできます。"
+  },
+  "lock_recover_keystore": {
+    "text": "このデバイスにはBounceのデータ用の鍵が保存されていません。アプリのデータを別のデバイスへ移動または復元した場合に起こります。リカバリーコードを入力してBounceを再び開いてください。"
+  },
+  "lock_recovery_code": {
+    "text": "リカバリーコード"
+  },
+  "lock_new_password": {
+    "text": "新しいパスワード（任意）"
+  },
+  "lock_confirm_password": {
+    "text": "新しいパスワード（確認）"
+  },
+  "lock_passwords_differ": {
+    "text": "2つのパスワードが一致しません。"
+  },
+  "lock_recover": {
+    "text": "復元"
+  },
+  "lock_no_code": {
+    "text": "リカバリーコードを持っていません"
+  },
+  "lock_code_mistyped": {
+    "text": "コードに入力ミスがあります。控えたコードを確認してください。"
+  },
+  "lock_code_wrong": {
+    "text": "このインストールのリカバリーコードではありません。最後に作成したコードのみ有効です。"
+  },
+  "lock_recover_failed": {
+    "text": "Bounceを復元できませんでした：{error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounceが復元されました"
+  },
+  "lock_recovered_password": {
+    "text": "このデバイス上のBounceのデータを開けるようになりました。今後は起動時に新しいパスワードが求められます。"
+  },
+  "lock_recovered_no_password": {
+    "text": "このデバイス上のBounceのデータを開けるようになりました。パスワードは設定されていません。"
+  },
+  "lock_recovered_settings": {
+    "text": "現在の保護状態とリカバリーコードが有効かどうかは、「設定」の「セキュリティ」で確認できます。"
+  },
+  "lock_open": {
+    "text": "Bounceを開く"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounceのデータを開けません"
+  },
+  "lock_dead_end_no_code": {
+    "text": "リカバリーコードがないため、このデバイス上のBounceのデータを開くことができません。"
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "このインストールではリカバリーコードが作成されていません。コードがないため、このデバイス上のBounceのデータを開くことができません。"
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Bounceのデータ用の鍵ファイルがこのデバイスに見つからないため、データを開くことができません。"
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Bounceのデータ用の鍵ファイルが破損しているため、データを開くことができません。"
+  },
+  "lock_reset_explanation": {
+    "text": "リセットすると、このデバイス上のメッセージ、ファイル、連絡先、IDがすべて削除され、新しいインストールとして最初からやり直します。他のデバイスには影響しません。"
+  },
+  "lock_reset": {
+    "text": "このデバイスのBounceをリセット"
+  },
+  "lock_reset_confirm_title": {
+    "text": "このデバイスのBounceをリセットしますか？"
+  },
+  "lock_reset_confirm_body": {
+    "text": "このデバイスに保存されているBounceのデータはすべて削除され、元に戻すことはできません。"
+  },
+  "lock_reset_confirm": {
+    "text": "リセット"
+  },
+  "lock_reset_failed": {
+    "text": "Bounceをリセットできませんでした：{error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounceを開けませんでした"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "このデバイスのキーストアに接続できません"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Bounceのデータ用の鍵はこのデバイスのキーストアに保存されていますが、応答がありませんでした。もう一度お試しください。解決しない場合はデバイスを再起動してください。"
+  },
+  "lock_try_again": {
+    "text": "再試行"
+  },
+  "qr_code_description": {
+    "text": "QRコード"
+  },
+  "qr_point_at_code": {
+    "text": "もう一方のデバイスに表示されたコードにカメラを向けてください。"
+  },
+  "qr_camera_unavailable": {
+    "text": "このデバイスではカメラを使用できません。代わりにコードをテキストとして貼り付けてください。"
+  },
+  "qr_permission_title": {
+    "text": "カメラへのアクセスが必要です"
+  },
+  "qr_permission_body": {
+    "text": "Bounceはペアリングコードを読み取るためだけにカメラを使用します。録画されることはなく、映像がデバイス外に送信されることもありません。"
+  },
+  "qr_permission_grant": {
+    "text": "カメラを許可"
+  },
+  "qr_permission_denied": {
+    "text": "カメラへのアクセスが拒否されました。コードはテキストとして貼り付けることもできます。"
+  },
+  "qr_permission_settings": {
+    "text": "設定を開く"
+  },
+  "qr_paste_instead": {
+    "text": "代わりにコードを貼り付ける"
+  },
+  "qr_paste_label": {
+    "text": "ペアリングコード"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "貼り付け"
+  },
+  "qr_paste_submit": {
+    "text": "続行"
+  },
+  "qr_invalid_code": {
+    "text": "有効なBounceコードではありません。"
+  },
+  "onboarding_starting": {
+    "text": "ネットワークを起動中…"
+  },
+  "onboarding_create_profile": {
+    "text": "新しいプロフィールを作成"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "このデバイスで新しく始める"
+  },
+  "onboarding_link_device": {
+    "text": "既存のプロフィールに追加"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "設定済みの別のデバイスに接続する"
+  },
+  "onboarding_your_name": {
+    "text": "あなたの名前"
+  },
+  "onboarding_device_name": {
+    "text": "デバイス名"
+  },
+  "onboarding_device_name_help": {
+    "text": "あなたにのみ表示されます"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "このデバイスに名前を付けてください"
+  },
+  "onboarding_name_required": {
+    "text": "プロフィール名を入力してください。"
+  },
+  "onboarding_device_name_required": {
+    "text": "このデバイスの名前を入力してください。"
+  },
+  "onboarding_add_photo": {
+    "text": "写真を追加"
+  },
+  "onboarding_change_photo": {
+    "text": "写真を変更"
+  },
+  "onboarding_create": {
+    "text": "プロフィールを作成"
+  },
+  "onboarding_profile_failed": {
+    "text": "プロフィールを作成できませんでした。もう一度お試しください。"
+  },
+  "onboarding_link_instructions_title": {
+    "text": "もう一方のデバイスでの操作"
+  },
+  "onboarding_link_instructions": {
+    "text": "Bounceを開き、「マイデバイス」から「デバイスを追加」を選択してください。表示されたコードをこのデバイスでスキャンまたは貼り付けます。"
+  },
+  "onboarding_scan_code": {
+    "text": "コードをスキャン"
+  },
+  "onboarding_sync_button": {
+    "text": "同期"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "ネットワークを待機中…"
+  },
+  "onboarding_sync_sending": {
+    "text": "ペアリングリクエストを送信しています。1分ほどかかる場合があります…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "応答を待っています…"
+  },
+  "onboarding_sync_importing": {
+    "text": "メッセージを読み込み中…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "データベースを準備中…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "もう一方のデバイスがリクエストを拒否しました。コードはすぐに期限切れになるため、新しいコードを表示してすぐにスキャンしてください。"
+  },
+  "onboarding_sync_refused": {
+    "text": "もう一方のデバイスから応答がありましたが、送信されたデータをこのデバイスで使用できませんでした。両方のデバイスで同じバージョンのBounceが動作していることを確認してください。同じバージョンの場合、もう一方のプロフィールは古いバージョンで作成されたため、再設定が必要です。"
+  },
+  "onboarding_sync_failed": {
+    "text": "ペアリングリクエストを送信できませんでした。両方のデバイスがオンラインであることを確認して、もう一度お試しください。"
+  },
+  "onboarding_keep_app_open": {
+    "text": "完了するまで両方のデバイスでBounceを開いたままにしてください"
+  },
+  "onboarding_try_again": {
+    "text": "再試行"
+  },
+  "contacts_title": {
+    "text": "連絡先"
+  },
+  "contacts_search_hint": {
+    "text": "連絡先を検索"
+  },
+  "contacts_search_clear": {
+    "text": "検索をクリア"
+  },
+  "contacts_details": {
+    "text": "{name}の詳細"
+  },
+  "contacts_note_to_self": {
+    "text": "自分用メモ"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "自分のデバイス間で同期されます"
+  },
+  "contacts_show_blocked": {
+    "text": "ブロック済みを表示"
+  },
+  "contacts_blocked_section": {
+    "text": "ブロック済み"
+  },
+  "contacts_blocked_badge": {
+    "text": "ブロック済み"
+  },
+  "contacts_empty_title": {
+    "text": "連絡先はまだありません"
+  },
+  "contacts_empty_body": {
+    "text": "相手のデバイスに表示されたコードをスキャンするか、自分のコードを相手にスキャンしてもらって連絡先を追加します。"
+  },
+  "contacts_no_results": {
+    "text": "検索条件に一致する連絡先はありません"
+  },
+  "add_contact_tab_my_code": {
+    "text": "自分のコード"
+  },
+  "add_contact_tab_scan": {
+    "text": "スキャン"
+  },
+  "add_contact_share_instructions": {
+    "text": "相手にBounceでこのコードをスキャンしてもらうか、下のテキストを送信してください。"
+  },
+  "add_contact_code_label": {
+    "text": "あなたのペアリングコード"
+  },
+  "add_contact_both_online": {
+    "text": "ペアリングには、双方が同時にオンラインでBounceを開いている必要があります。コードはすぐに期限切れになるため、失敗した場合は新しいコードを生成してください。"
+  },
+  "add_contact_scan_instructions": {
+    "text": "相手のデバイスに表示されたコードをスキャンするか、下に貼り付けてください。"
+  },
+  "add_contact_sending": {
+    "text": "リクエストを送信中…"
+  },
+  "add_contact_waiting_response": {
+    "text": "応答を待っています…"
+  },
+  "add_contact_added_title": {
+    "text": "新しい連絡先を追加しました"
+  },
+  "add_contact_added": {
+    "text": "{name}を追加しました。"
+  },
+  "add_contact_rejected": {
+    "text": "リクエストが拒否されました。コードはすぐに期限切れになるため、新しいコードでもう一度お試しください。"
+  },
+  "add_contact_failed": {
+    "text": "連絡先を追加できませんでした：{error}"
+  },
+  "new_group_photo": {
+    "text": "グループ写真"
+  },
+  "new_group_name": {
+    "text": "グループ名"
+  },
+  "new_group_name_required": {
+    "text": "グループ名を入力してください。"
+  },
+  "new_group_members": {
+    "text": "メンバー"
+  },
+  "new_group_selected": {
+    "text": "{count}人選択中"
+  },
+  "new_group_no_contacts": {
+    "text": "先に連絡先を追加してください。招待できるのは追加済みの相手のみです。"
+  },
+  "new_group_add_members": {
+    "text": "メンバーを追加"
+  },
+  "new_group_members_to_add": {
+    "text": "追加するメンバー"
+  },
+  "new_group_all_contacts": {
+    "text": "すべての連絡先"
+  },
+  "new_group_advanced": {
+    "text": "詳細設定"
+  },
+  "new_group_create": {
+    "text": "作成"
+  },
+  "new_group_failed": {
+    "text": "グループを作成できませんでした。"
+  },
+  "new_group_restrict_user_management": {
+    "text": "管理者のみメンバーを追加・削除可能"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "管理者のみグループ名と写真を変更可能"
+  },
+  "new_group_restrict_posting": {
+    "text": "管理者のみ投稿可能"
+  },
+  "group_invite_title": {
+    "text": "グループへの招待"
+  },
+  "group_invite_by": {
+    "text": "{name}からこのグループに招待されました。"
+  },
+  "group_invite_generic": {
+    "text": "このグループに招待されました。"
+  },
+  "group_invite_join": {
+    "text": "参加"
+  },
+  "group_invite_reject": {
+    "text": "辞退"
+  },
+  "group_invite_current_members": {
+    "text": "現在のメンバー"
+  },
+  "group_invite_pending_invites": {
+    "text": "保留中の招待"
+  },
+  "group_invite_reject_title": {
+    "text": "この招待を辞退しますか？"
+  },
+  "group_invite_reject_body": {
+    "text": "このグループには参加しません。今後誰からも再招待されないように永久にブロックすることもできます。"
+  },
+  "group_invite_block_permanently": {
+    "text": "このグループを永久にブロックする"
+  },
+  "group_removed_title": {
+    "text": "グループから削除されました"
+  },
+  "group_removed_body": {
+    "text": "{actor}によって「{group}」から削除されました。"
+  },
+  "group_invite_removed_body": {
+    "text": "{actor}によって「{group}」への招待が取り消されました。"
+  },
+  "group_deleted_title": {
+    "text": "グループが削除されました"
+  },
+  "group_deleted_body": {
+    "text": "{actor}がグループ「{group}」を削除しました。"
+  },
+  "conv_back": {
+    "text": "戻る"
+  },
+  "conv_more_options": {
+    "text": "その他のオプション"
+  },
+  "conv_online": {
+    "text": "接続済み"
+  },
+  "conv_offline": {
+    "text": "オフライン"
+  },
+  "conv_member_count": {
+    "other": "メンバー {count}人"
+  },
+  "conv_mute": {
+    "text": "通知をミュート"
+  },
+  "conv_unmute": {
+    "text": "ミュートを解除"
+  },
+  "conv_view_info": {
+    "text": "情報を表示"
+  },
+  "conv_disappearing_messages": {
+    "text": "消えるメッセージ"
+  },
+  "conv_clear_history": {
+    "text": "履歴を消去"
+  },
+  "conv_clear": {
+    "text": "消去"
+  },
+  "conv_today": {
+    "text": "今日"
+  },
+  "conv_yesterday": {
+    "text": "昨日"
+  },
+  "conv_jump_to_bottom": {
+    "text": "最新のメッセージへ移動"
+  },
+  "conv_empty_title": {
+    "text": "メッセージはまだありません"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name}が入力中…"
+  },
+  "conv_typing_two": {
+    "text": "{first}と{second}が入力中…"
+  },
+  "conv_typing_many": {
+    "text": "複数人が入力中…"
+  },
+  "conv_status_on_device": {
+    "text": "未送信"
+  },
+  "conv_status_synced": {
+    "text": "他のデバイスに同期済み"
+  },
+  "conv_status_delivered": {
+    "text": "配信済み"
+  },
+  "conv_status_read": {
+    "text": "既読"
+  },
+  "conv_status_undeliverable": {
+    "text": "未配信"
+  },
+  "conv_disappearing": {
+    "text": "消えるメッセージ"
+  },
+  "conv_copy_text": {
+    "text": "テキストをコピー"
+  },
+  "conv_save_attachment": {
+    "text": "添付ファイルを保存"
+  },
+  "conv_save_attachments": {
+    "text": "添付ファイルを保存"
+  },
+  "conv_save_succeeded": {
+    "text": "保存しました"
+  },
+  "conv_save_failed": {
+    "text": "ファイルを保存できませんでした"
+  },
+  "conv_play_video": {
+    "text": "動画を再生"
+  },
+  "conv_receiving": {
+    "text": "受信中…"
+  },
+  "conv_download": {
+    "text": "ダウンロード"
+  },
+  "conv_cancel_download": {
+    "text": "ダウンロードをキャンセル"
+  },
+  "conv_download_place_unusable": {
+    "text": "その場所にはダウンロードできません。このデバイス上のフォルダーを選択してください。"
+  },
+  "conv_photo": {
+    "text": "写真"
+  },
+  "conv_photo_count": {
+    "text": "写真 {index} / {total}"
+  },
+  "conv_message_hint": {
+    "text": "メッセージ"
+  },
+  "conv_send": {
+    "text": "送信"
+  },
+  "conv_attach": {
+    "text": "添付ファイルを追加"
+  },
+  "conv_attach_photos": {
+    "text": "写真"
+  },
+  "conv_attach_file": {
+    "text": "ファイル"
+  },
+  "conv_remove_attachment": {
+    "text": "{name}を削除"
+  },
+  "conv_share_too_large_one": {
+    "text": "「{name}」は {limitMb} MB を超えているため、Bounceへの共有には大きすぎます。代わりにこちらで「+」から添付してください。"
+  },
+  "conv_share_too_large_many": {
+    "text": "{count}件のファイルが {limitMb} MB を超えているため、Bounceへの共有には大きすぎます。代わりにこちらで「+」から添付してください。"
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "「{name}」を開けなかったため、添付されませんでした。"
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count}件のファイルを開けなかったため、添付されませんでした。"
+  },
+  "conv_image_too_large": {
+    "text": "画像のサイズが大きすぎます。"
+  },
+  "conv_invalid_image": {
+    "text": "有効な画像ファイルではありません。"
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "このグループでは管理者のみ投稿できます"
+  },
+  "conv_composer_blocked": {
+    "text": "この連絡先をブロックしています。メッセージを送信するにはブロックを解除してください。"
+  },
+  "conv_composer_removed": {
+    "text": "このグループのメンバーではなくなりました"
+  },
+  "conv_composer_invite_pending": {
+    "text": "メッセージを送信するにはこのグループに参加してください"
+  },
+  "conv_sys_you": {
+    "text": "あなた"
+  },
+  "conv_sys_you_object": {
+    "text": "あなた"
+  },
+  "conv_sys_someone": {
+    "text": "誰か"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}が消えるメッセージをオフにしました"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}が消えるメッセージを{duration}に設定しました"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}が履歴を消去しました"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}がグループを作成しました"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}がグループ名を「{name}」に変更しました"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor}が{target}を招待しました"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor}が{target}を削除しました"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}がグループを退出しました"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor}が{target}への招待を取り消しました"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}がグループに参加しました"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}が招待を辞退しました"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor}が{target}を管理者に設定しました"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor}が{target}の管理者権限を解除しました"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}がメンバーの追加と削除を管理者のみに制限しました"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}が誰でもメンバーを追加・削除できるようにしました"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}がグループ名と写真の変更を管理者のみに制限しました"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}が誰でもグループ名と写真を変更できるようにしました"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}が投稿を管理者のみに制限しました"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}が誰でも投稿できるようにしました"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}がこのグループをブロックしました"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}がグループ写真を変更しました"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName}が名前を{newName}に変更しました"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "あなたは名前を{newName}に変更しました"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor}がプロフィール写真を変更しました"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "あなたはプロフィール写真を変更しました"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name}は{alias}として表示されるようになりました"
+  },
+  "conv_sys_unknown": {
+    "text": "会話が更新されました"
+  },
+  "readmore_read_more": {
+    "text": "続きを読む"
+  },
+  "readmore_read_more_description": {
+    "text": "続きを読む。メッセージの全文を表示します。"
+  },
+  "readmore_show_full_message": {
+    "text": "メッセージ全文を表示"
+  },
+  "readmore_dialog_title": {
+    "text": "メッセージ全文"
+  },
+  "readmore_unknown_sender": {
+    "text": "不明"
+  },
+  "video_pane_title": {
+    "text": "動画プレーヤー、{name}"
+  },
+  "video_save": {
+    "text": "動画を保存"
+  },
+  "video_close": {
+    "text": "動画を閉じる"
+  },
+  "video_toggle_controls": {
+    "text": "再生コントロールの表示を切り替え"
+  },
+  "video_untitled": {
+    "text": "動画"
+  },
+  "video_playback_failed": {
+    "text": "この動画を再生できません"
+  },
+  "video_playback_failed_detail": {
+    "text": "このデバイスには、この動画形式のデコーダーがありません。ダウンロードは完了しているため、他のアプリやデバイスでは再生できる場合があります。"
+  },
+  "user_card_message": {
+    "text": "メッセージ"
+  },
+  "user_card_details": {
+    "text": "詳細を表示"
+  },
+  "retention_off": {
+    "text": "オフ"
+  },
+  "retention_1_hour": {
+    "text": "1時間"
+  },
+  "retention_1_day": {
+    "text": "1日"
+  },
+  "retention_1_week": {
+    "text": "1週間"
+  },
+  "retention_4_weeks": {
+    "text": "4週間"
+  },
+  "retention_seconds": {
+    "other": "{count}秒"
+  },
+  "retention_minutes": {
+    "other": "{count}分"
+  },
+  "retention_hours": {
+    "other": "{count}時間"
+  },
+  "retention_days": {
+    "other": "{count}日"
+  },
+  "retention_weeks": {
+    "other": "{count}週間"
+  },
+  "retention_duration_off": {
+    "text": "オフ"
+  },
+  "override_default": {
+    "text": "デフォルトを使用（{value}）"
+  },
+  "override_on": {
+    "text": "オン"
+  },
+  "override_off": {
+    "text": "オフ"
+  },
+  "contact_profile_title": {
+    "text": "連絡先"
+  },
+  "contact_not_found": {
+    "text": "この連絡先はこのデバイスに存在しません。"
+  },
+  "contact_header_self_named": {
+    "text": "相手が自分で設定した名前です。相手が変更することがあります。"
+  },
+  "contact_header_alias_for": {
+    "text": "{name}に設定したニックネームです。"
+  },
+  "contact_unnamed": {
+    "text": "この連絡先"
+  },
+  "contact_online": {
+    "text": "接続済み"
+  },
+  "contact_offline": {
+    "text": "オフライン"
+  },
+  "contact_blocked_banner": {
+    "text": "この連絡先をブロックしています。"
+  },
+  "contact_message": {
+    "text": "メッセージ"
+  },
+  "contact_alias_label": {
+    "text": "ニックネーム"
+  },
+  "contact_alias_help": {
+    "text": "自分のデバイスにのみ表示されます。相手には通知されず、空欄に戻すと元の名前が表示されます。"
+  },
+  "contact_alias_save": {
+    "text": "ニックネームを保存"
+  },
+  "contact_notes": {
+    "text": "メモ"
+  },
+  "contact_notes_label": {
+    "text": "プライベートメモ"
+  },
+  "contact_notes_help": {
+    "text": "自分のデバイスにのみ保存されます。この連絡先には見られません。"
+  },
+  "contact_retention_label": {
+    "text": "メッセージが消えるまでの期間"
+  },
+  "contact_retention_help": {
+    "text": "このタイマーはこの会話の双方に適用され、変更すると相手に通知されます。"
+  },
+  "contact_notifications": {
+    "text": "通知"
+  },
+  "contact_read_receipts_help": {
+    "text": "この会話にのみ適用されます。"
+  },
+  "contact_typing_indicators_help": {
+    "text": "この会話にのみ適用されます。"
+  },
+  "contact_groups_in_common": {
+    "text": "共通のグループ"
+  },
+  "contact_groups_none": {
+    "text": "この連絡先との共通のグループはありません。"
+  },
+  "contact_advanced": {
+    "text": "詳細設定"
+  },
+  "contact_user_id": {
+    "text": "ユーザーID"
+  },
+  "contact_introduced_on": {
+    "text": "{date}に追加"
+  },
+  "contact_danger_zone": {
+    "text": "危険な操作"
+  },
+  "contact_hide_help": {
+    "text": "チャット一覧から非表示にします。メッセージは削除されません。"
+  },
+  "contact_show_chat": {
+    "text": "チャットを一覧に表示"
+  },
+  "contact_show_help": {
+    "text": "このチャットは非表示です。再表示しても相手には何も送信されません。"
+  },
+  "contact_clear_history_help": {
+    "text": "この会話のすべてのメッセージを、相手とあなたの両方のデバイスから削除します。"
+  },
+  "contact_block_help": {
+    "text": "相手からのメッセージを受信拒否し、共通のグループから退出します。"
+  },
+  "contact_unblock_help": {
+    "text": "相手から再びメッセージを受け取れるようにします。"
+  },
+  "contact_confirm_unblock_title": {
+    "text": "ブロックを解除しますか？"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "相手から再びメッセージが届くようになります。ブロック時に退出したグループには自動では戻りません。"
+  },
+  "group_info_title": {
+    "text": "グループ情報"
+  },
+  "group_info_missing": {
+    "text": "このグループは利用できなくなりました。"
+  },
+  "group_info_change_photo": {
+    "text": "グループ写真を変更"
+  },
+  "group_info_name": {
+    "text": "グループ名"
+  },
+  "group_info_edit_name": {
+    "text": "グループ名を編集"
+  },
+  "group_info_created_by_on": {
+    "text": "{date}に{creator}が作成"
+  },
+  "group_info_created_by": {
+    "text": "{creator}が作成"
+  },
+  "group_info_created_on": {
+    "text": "{date}に作成"
+  },
+  "group_info_edits_restricted": {
+    "text": "グループ名と写真を変更できるのは管理者のみです。"
+  },
+  "group_info_notifications": {
+    "text": "通知"
+  },
+  "group_info_privacy": {
+    "text": "プライバシー"
+  },
+  "group_info_privacy_help": {
+    "text": "このグループに限り、「設定」での選択を上書きします。"
+  },
+  "group_info_members": {
+    "text": "メンバー"
+  },
+  "group_info_admin": {
+    "text": "管理者"
+  },
+  "group_info_member_options": {
+    "text": "{name}のオプション"
+  },
+  "group_info_promote": {
+    "text": "管理者に昇格"
+  },
+  "group_info_demote": {
+    "text": "管理者権限を解除"
+  },
+  "group_info_remove_member": {
+    "text": "グループから削除"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name}を削除しますか？"
+  },
+  "group_info_remove_member_body": {
+    "text": "このグループからのメッセージを受信しなくなります。後で再度招待することもできます。"
+  },
+  "group_info_management_restricted": {
+    "text": "メンバーを追加・削除できるのは管理者のみです。"
+  },
+  "group_info_invites": {
+    "text": "保留中の招待"
+  },
+  "group_info_invite_people": {
+    "text": "メンバーを招待"
+  },
+  "group_info_invite_empty": {
+    "text": "ペアリング済みの連絡先は全員このグループに参加しています。"
+  },
+  "group_info_history_warning_title": {
+    "text": "グループの履歴が共有されます"
+  },
+  "group_info_history_warning_body": {
+    "text": "新しいメンバーがグループに参加すると、既存のメッセージ履歴をすべて閲覧できるようになります。"
+  },
+  "group_info_revoke_title": {
+    "text": "{name}への招待を取り消しますか？"
+  },
+  "group_info_revoke_body": {
+    "text": "再度招待しない限り、グループに参加できなくなります。"
+  },
+  "group_info_permissions": {
+    "text": "権限"
+  },
+  "group_info_permissions_help": {
+    "text": "これらを変更できるのは管理者のみです。"
+  },
+  "group_info_advanced": {
+    "text": "詳細設定"
+  },
+  "group_info_group_id": {
+    "text": "グループID"
+  },
+  "group_info_danger_zone": {
+    "text": "危険な操作"
+  },
+  "group_info_delete": {
+    "text": "全員に対してグループを削除"
+  },
+  "group_info_delete_title": {
+    "text": "このグループを削除しますか？"
+  },
+  "group_info_delete_body": {
+    "text": "すべてのメンバーからこのグループが消え、すべてのデバイスから履歴が削除されます。この操作は元に戻せません。"
+  },
+  "group_info_action_remove": {
+    "text": "削除"
+  },
+  "group_info_action_revoke": {
+    "text": "取り消す"
+  },
+  "group_info_action_clear": {
+    "text": "消去"
+  },
+  "group_info_action_block": {
+    "text": "ブロック"
+  },
+  "group_info_action_leave": {
+    "text": "退出"
+  },
+  "group_info_action_delete": {
+    "text": "削除"
+  },
+  "devices_empty": {
+    "text": "このプロフィールにはまだ他のデバイスが追加されていません。"
+  },
+  "devices_this_device": {
+    "text": "このデバイス"
+  },
+  "devices_online": {
+    "text": "オンライン"
+  },
+  "devices_encrypted": {
+    "text": "暗号化デバイス"
+  },
+  "devices_never_seen": {
+    "text": "未接続"
+  },
+  "devices_last_seen": {
+    "text": "最終接続：{when}"
+  },
+  "devices_seen_now": {
+    "text": "たった今"
+  },
+  "devices_seen_minutes": {
+    "text": "{count}分前"
+  },
+  "devices_seen_hours": {
+    "other": "{count}時間前"
+  },
+  "devices_seen_days": {
+    "other": "{count}日前"
+  },
+  "devices_details_title": {
+    "text": "デバイス"
+  },
+  "devices_device_name": {
+    "text": "デバイス名"
+  },
+  "devices_address_label": {
+    "text": "アドレス"
+  },
+  "devices_last_seen_label": {
+    "text": "最終接続"
+  },
+  "devices_created_label": {
+    "text": "作成日時"
+  },
+  "devices_revoke": {
+    "text": "無効化"
+  },
+  "devices_revoke_title": {
+    "text": "{name}を無効化しますか？"
+  },
+  "devices_revoke_body": {
+    "text": "この操作は元に戻せません。このデバイスは直ちにアクセスを失い、プロフィールの鍵が更新されるため、残りのすべてのデバイスで接続が再構築されます。このデバイスのみに保存されているデータは失われます。"
+  },
+  "devices_link_title": {
+    "text": "デバイスを追加"
+  },
+  "devices_link_tab_standard": {
+    "text": "標準"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "暗号化"
+  },
+  "devices_link_instructions": {
+    "text": "新しいデバイスで「既存のプロフィールに追加」を選択し、このコードをスキャンまたは貼り付けてください。"
+  },
+  "devices_link_code_label": {
+    "text": "ペアリングコード"
+  },
+  "devices_added_title": {
+    "text": "デバイスをペアリングしました"
+  },
+  "devices_added": {
+    "text": "新しいデバイスがプロフィールにペアリングされました。"
+  },
+  "devices_encrypted_explainer": {
+    "text": "暗号化デバイスはプロフィールのヘッドレスコピーです。常時オンラインで中継を行いますが、メッセージの内容を読むことはできません。表示されたコードをスキャンまたは貼り付けてください。"
+  },
+  "devices_encrypted_sending": {
+    "text": "管理リクエストを送信中…"
+  },
+  "devices_encrypted_failed": {
+    "text": "リクエストが承認されませんでした。デバイスがオンラインであり、コードが新しいことを確認してください。"
+  },
+  "devices_unmanageable_title": {
+    "text": "暗号化デバイスを管理できません"
+  },
+  "devices_unmanageable_body": {
+    "text": "このプロフィールに現在の管理鍵がないため、Bounceは{device}を管理できませんでした。この暗号化デバイスを削除しますか？"
+  },
+  "devices_unmanageable_remove": {
+    "text": "デバイスを削除"
+  },
+  "devices_unmanageable_keep": {
+    "text": "デバイスを残す"
+  },
+  "settings_your_name": {
+    "text": "あなたの名前"
+  },
+  "settings_edit_name": {
+    "text": "名前を編集"
+  },
+  "settings_change_photo": {
+    "text": "写真を変更"
+  },
+  "settings_disappearing": {
+    "text": "消えるメッセージ"
+  },
+  "settings_disappearing_help": {
+    "text": "新しい会話はこのタイマーで開始されます。後から会話ごとに変更できます。"
+  },
+  "settings_default_dm_retention": {
+    "text": "新しいダイレクトメッセージ"
+  },
+  "settings_default_group_retention": {
+    "text": "新しいグループ"
+  },
+  "settings_privacy": {
+    "text": "プライバシー"
+  },
+  "settings_read_receipts": {
+    "text": "既読通知を送信"
+  },
+  "settings_read_receipts_help": {
+    "text": "メッセージを読んだことを相手に知らせます。"
+  },
+  "settings_typing_indicators": {
+    "text": "入力中インジケーターを送信"
+  },
+  "settings_typing_indicators_help": {
+    "text": "メッセージを入力中であることを相手に知らせます。"
+  },
+  "settings_auto_join": {
+    "text": "グループ招待を自動承認"
+  },
+  "settings_auto_join_known": {
+    "text": "グループの全員が連絡先にある場合"
+  },
+  "settings_auto_join_never": {
+    "text": "しない"
+  },
+  "settings_auto_join_always": {
+    "text": "常に許可"
+  },
+  "settings_new_group_defaults": {
+    "text": "新しいグループのデフォルト設定"
+  },
+  "security_title": {
+    "text": "セキュリティ"
+  },
+  "security_status_keystore_password": {
+    "text": "このデバイスとパスワードで保護されています"
+  },
+  "security_status_keystore": {
+    "text": "このデバイスで保護されています"
+  },
+  "security_status_password": {
+    "text": "パスワードで保護されています"
+  },
+  "security_status_none": {
+    "text": "このデバイスでは保護されていません"
+  },
+  "security_help_mobile": {
+    "text": "Bounceはお使いのデバイスによって暗号化されています。追加でパスワードを設定することもできますが、設定するとバックグラウンドでの定期同期ができなくなります。"
+  },
+  "security_help_desktop": {
+    "text": "Bounceがこのデバイスに保存するデータはすべて暗号化されています。パスワードを設定すると起動のたびに入力が必要になり、Bounceを閉じている間のデータを保護できます。"
+  },
+  "security_set_password": {
+    "text": "パスワードを設定"
+  },
+  "security_change_password": {
+    "text": "パスワードを変更"
+  },
+  "security_remove_password": {
+    "text": "パスワードを削除"
+  },
+  "security_recovery_none": {
+    "text": "リカバリーコード：なし"
+  },
+  "security_recovery_created": {
+    "text": "リカバリーコード：{date}に作成"
+  },
+  "security_recovery_unavailable": {
+    "text": "パスワードを設定するとリカバリーコードを作成できます。"
+  },
+  "security_create_code": {
+    "text": "リカバリーコードを作成"
+  },
+  "security_create_new_code": {
+    "text": "新しいリカバリーコードを作成"
+  },
+  "security_password": {
+    "text": "パスワード"
+  },
+  "security_current_password": {
+    "text": "現在のパスワード"
+  },
+  "security_new_password": {
+    "text": "新しいパスワード"
+  },
+  "security_confirm_password": {
+    "text": "新しいパスワード（確認）"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounceは起動のたびにこのパスワードを求めます。デバイスの再起動後や、システムがバックグラウンドでBounceを再起動した後は、Bounceを開いてパスワードを入力するまでメッセージは届きません。\n\nパスワードを有効にすると、バックグラウンド同期は無効になります。\n\nパスワードを忘れ、リカバリーコードもない場合、このデバイス上のBounceのデータは開けなくなります。"
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounceは起動のたびにこのパスワードを求めます。\n\nパスワードを忘れ、リカバリーコードもない場合、このデバイス上のBounceのデータは開けなくなります。"
+  },
+  "security_enter_new_password": {
+    "text": "新しいパスワードを入力してください。"
+  },
+  "security_passwords_differ": {
+    "text": "2つのパスワードが一致しません。"
+  },
+  "security_password_set_title": {
+    "text": "パスワードを設定しました"
+  },
+  "security_password_changed_title": {
+    "text": "パスワードを変更しました"
+  },
+  "security_password_set": {
+    "text": "次回起動時からBounceはパスワードを求めます。"
+  },
+  "security_password_set_restart": {
+    "text": "次回起動時からBounceはパスワードを求めます。このデバイスにすでにあるデータの保護を完了するには再起動が必要なため、都合のよいときにBounceを再起動してください。"
+  },
+  "security_password_changed": {
+    "text": "次回起動時からBounceは新しいパスワードを求めます。"
+  },
+  "security_not_now": {
+    "text": "今はしない"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounceはパスワードなしで開くようになり、データはこのデバイスのみで保護されます。"
+  },
+  "security_remove_unprotected": {
+    "text": "このデバイス上のBounceのデータを保護する手段がなくなり、リカバリーコードも使用できなくなります。"
+  },
+  "security_code_dialog_title": {
+    "text": "リカバリーコード"
+  },
+  "security_code_explanation": {
+    "text": "リカバリーコードは、パスワードを忘れた場合や、このデバイスからBounceのデータ用の鍵が失われた場合にBounceを開くためのものです。一度だけ表示されますので、書き留めて安全な場所に保管してください。"
+  },
+  "security_code_replaces": {
+    "text": "現在のコードは使用できなくなります。"
+  },
+  "security_code_title": {
+    "text": "あなたのリカバリーコード"
+  },
+  "security_code_instructions": {
+    "text": "このコードを書き留めて安全な場所に保管してください。二度と表示されません。このコードとこのデバイスの両方を持つ人は誰でもあなたのメッセージを開けます。"
+  },
+  "security_code_done": {
+    "text": "書き留めました"
+  },
+  "security_code_clip_label": {
+    "text": "Bounceリカバリーコード"
+  },
+  "security_error_wrong_password": {
+    "text": "パスワードが正しくありません。"
+  },
+  "security_error_password_required": {
+    "text": "パスワードを入力してください。"
+  },
+  "security_error_keystore_unavailable": {
+    "text": "このデバイスのキーストアに接続できませんでした。もう一度お試しください。"
+  },
+  "security_error_keystore_missing": {
+    "text": "このデバイスにはBounceのデータ用の鍵が保存されていません。"
+  },
+  "security_error_restart_first": {
+    "text": "パスワードを再び設定する前に、Bounceを再起動する必要があります。"
+  },
+  "security_error_other": {
+    "text": "処理に失敗しました：{error}"
+  },
+  "settings_background_sync": {
+    "text": "バックグラウンド同期"
+  },
+  "settings_polling_enable": {
+    "text": "バックグラウンドで定期同期"
+  },
+  "settings_polling_help": {
+    "text": "常時オンラインにせず、定期的に他のデバイスと同期します。バッテリーを節約できますが、通知が遅れる場合があります。"
+  },
+  "settings_polling_disabled_password": {
+    "text": "パスワードが設定されている間は利用できません。パスワード保護時はスケジュールに従ってデータを復号できないためです。"
+  },
+  "settings_polling_interval": {
+    "text": "同期間隔"
+  },
+  "settings_polling_interval_15": {
+    "text": "15分ごと"
+  },
+  "settings_polling_interval_30": {
+    "text": "30分ごと"
+  },
+  "settings_polling_interval_60": {
+    "text": "60分ごと"
+  },
+  "settings_device_only_help": {
+    "text": "このデバイスにのみ影響します。他のデバイスはそれぞれの設定を保持します。"
+  },
+  "settings_appearance": {
+    "text": "外観"
+  },
+  "settings_theme": {
+    "text": "テーマ"
+  },
+  "settings_theme_system": {
+    "text": "システムに従う"
+  },
+  "settings_theme_light": {
+    "text": "ライト"
+  },
+  "settings_theme_dark": {
+    "text": "ダーク"
+  },
+  "settings_language": {
+    "text": "言語"
+  },
+  "settings_desktop": {
+    "text": "デスクトップ"
+  },
+  "settings_system_tray": {
+    "text": "システムトレイを使用（再起動が必要）"
+  },
+  "tray_show": {
+    "text": "表示"
+  },
+  "battery_opt_title": {
+    "text": "バックグラウンド実行を許可"
+  },
+  "battery_opt_body": {
+    "text": "Bounceがバックグラウンドにある間もメッセージを受信できるよう、バッテリー制限なしでの実行を許可してください。"
+  },
+  "settings_about": {
+    "text": "このアプリについて"
+  },
+  "settings_version": {
+    "text": "{engineVersion}、アプリバージョン {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "アプリバージョン {appVersion}"
+  },
+  "share_title": {
+    "text": "共有先…"
+  },
+  "share_subtitle_items": {
+    "other": "{count}件のアイテム"
+  },
+  "share_no_threads_title": {
+    "text": "チャットはまだありません"
+  },
+  "share_no_threads_body": {
+    "text": "まずBounceで会話を開始すると、他のアプリからその会話へ共有できるようになります。"
+  }
+}

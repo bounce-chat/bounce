@@ -2396,20 +2396,20 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 	// Wait for the SetGroupState that ends each setGroupStateInDatabase call so any
 	// PostNotification emitted ahead of it is already in the recorder, then collect
 	// notifications since the previous reset.
-	collectNotificationsForGroup := func(groupID ID) []string {
+	collectNotificationsForGroup := func(groupID ID) []NotificationKind {
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
 			events := recorder.snapshot()
 			for _, ev := range events {
 				if gs, ok := ev.(SetGroupState); ok && gs.ID == groupID {
-					var msgs []string
+					var kinds []NotificationKind
 					for _, e := range events {
 						if n, ok := e.(PostNotification); ok {
-							msgs = append(msgs, n.Content)
+							kinds = append(kinds, n.Kind)
 						}
 					}
 					recorder.reset()
-					return msgs
+					return kinds
 				}
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -2459,7 +2459,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(reinvitedGroup, []user{aliceUser, myUser}, reinvitedState, nil))
-	assert.Equal(t, []string{"You have been invited to a group"}, collectNotificationsForGroup(reinvitedGroupID), "must notify when re-invited to own group by someone else")
+	assert.Equal(t, []NotificationKind{NotificationGroupInvited}, collectNotificationsForGroup(reinvitedGroupID), "must notify when re-invited to own group by someone else")
 
 	// Case 3: A group we created, left, and were re-added to by Alice (e.g. auto-accepted / accepted on another device).
 	readdedGroupID := NewID()
@@ -2477,7 +2477,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(readdedGroup, []user{aliceUser, myUser}, readdedState, nil))
-	assert.Equal(t, []string{"You have been added to a group"}, collectNotificationsForGroup(readdedGroupID), "must notify when re-added to own group by someone else")
+	assert.Equal(t, []NotificationKind{NotificationGroupAdded}, collectNotificationsForGroup(readdedGroupID), "must notify when re-added to own group by someone else")
 
 	// Case 4: A group created by Alice where we are already a member (auto-join).
 	otherGroupID := NewID()
@@ -2495,7 +2495,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		invitedBy: aliceID,
 	}
 	assert.NoError(t, me.setGroupStateInDatabase(otherGroup, []user{aliceUser, myUser}, otherState, nil))
-	assert.Equal(t, []string{"You have been added to a group"}, collectNotificationsForGroup(otherGroupID), "must still notify for groups created by someone else")
+	assert.Equal(t, []NotificationKind{NotificationGroupAdded}, collectNotificationsForGroup(otherGroupID), "must still notify for groups created by someone else")
 }
 
 func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T) {

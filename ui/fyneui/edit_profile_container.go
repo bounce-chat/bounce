@@ -1,8 +1,6 @@
 package fyneui
 
 import (
-	"errors"
-	"io"
 	"strings"
 	"time"
 	"unicode"
@@ -15,36 +13,27 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
-	log "github.com/sirupsen/logrus"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
-type editProfile struct {
-	profileNameEntry *widget.Entry
-	profileIcon      *defaultImage
-}
-
-func (ui *ui) showEditProfile() {
+func (ui *ui) showDevices() {
 	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeEditProfile})
+		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeDevices})
 	}
-
-	ui.widgets.editProfile.profileIcon.id = ui.state.profile.id
-	ui.widgets.editProfile.profileIcon.images = ui.state.profile.images
-	ui.widgets.editProfile.profileIcon.foregroundText.Text = ui.state.profile.initials
-	ui.widgets.editProfile.profileIcon.setBackground()
-	ui.widgets.editProfile.profileIcon.Refresh()
-
-	ui.widgets.editProfile.profileNameEntry.Text = ui.state.profile.getDisplayName()
-	ui.widgets.editProfile.profileNameEntry.Refresh()
-	ui.widgets.editProfile.profileNameEntry.FocusLost()
-
-	ui.containers.profileOptions.Refresh()
-	ui.setContent(viewTypeEditProfile, ui.views.editProfile)
+	ui.updateDeviceStatus()
+	ui.setContent(viewTypeDevices, ui.views.devices)
 }
 
 func (ui *ui) updateDeviceStatus() {
 	currentDevicesList := container.NewVBox()
-	for _, dev := range ui.devices.all() {
+	allDevices := ui.devices.all()
+	if len(allDevices) <= 1 {
+		emptyLabel := widget.NewLabel(i18n.DevicesEmpty())
+		emptyLabel.Wrapping = fyne.TextWrapWord
+		currentDevicesList.Add(emptyLabel)
+	}
+
+	for _, dev := range allDevices {
 		editDeviceDialog, editDeviceCleanup, state := func(dev chat.Device) (dialog.Dialog, func(), int) {
 			state := deviceStatusOffline
 			if dev.Online {
@@ -54,10 +43,9 @@ func (ui *ui) updateDeviceStatus() {
 				state = deviceStatusLocal
 			}
 
-			nameLabel := widget.NewLabel("Name:")
+			nameLabel := widget.NewLabel(i18n.DevicesDeviceName())
 			nameEntry := widget.NewEntry()
 			nameEntry.OnChanged = func(str string) {
-				// Remove any leading whitespace
 				if trimmed := strings.TrimLeftFunc(str, unicode.IsSpace); trimmed != str {
 					str = trimmed
 					nameEntry.CursorRow = 0
@@ -65,11 +53,9 @@ func (ui *ui) updateDeviceStatus() {
 				}
 				nameEntry.Text = str
 
-				// Enforce length limit
 				if utf8.RuneCountInString(str) > chat.MaximumNameLength {
 					runes := []rune(str)
-					truncated := runes[0:chat.MaximumNameLength]
-					nameEntry.Text = string(truncated)
+					nameEntry.Text = string(runes[0:chat.MaximumNameLength])
 				}
 				nameEntry.Refresh()
 			}
@@ -77,24 +63,30 @@ func (ui *ui) updateDeviceStatus() {
 				nameEntry.SetText(dev.Name)
 			}
 
-			addressLabel := widget.NewLabel("Address:")
+			addressLabel := widget.NewLabel(i18n.DevicesAddressLabel())
 			addressEntry := widget.NewEntry()
 			addressEntry.SetText(dev.Address)
 			addressEntry.Disable()
+			copyAddressButton := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+				if ui.window != nil {
+					ui.window.Clipboard().SetContent(dev.Address)
+				}
+			})
+			copyAddressButton.Importance = widget.LowImportance
 
-			lastSeenLabel := widget.NewLabel("Last Seen:")
+			lastSeenLabel := widget.NewLabel(i18n.DevicesLastSeenLabel())
 			var lastSeenString string
 			if !dev.Local {
 				if dev.Online {
-					lastSeenString = "now"
+					lastSeenString = i18n.DevicesOnline()
 				} else if dev.LastSeen == 0 {
-					lastSeenString = "never"
+					lastSeenString = i18n.DevicesNeverSeen()
 				} else {
 					lastSeenString = time.Unix(dev.LastSeen, 0).Format("1/2 2006 3:04PM")
 				}
 			}
 
-			createdAtLabel := widget.NewLabel("Created:")
+			createdAtLabel := widget.NewLabel(i18n.DevicesCreatedLabel())
 			createdAtString := time.Unix(dev.CreatedAt, 0).Format("1/2 2006")
 
 			var editDeviceDialog dialog.Dialog
@@ -104,18 +96,26 @@ func (ui *ui) updateDeviceStatus() {
 					editDeviceDialog.Hide()
 				}
 			}
-			confirmRevokeDialog := dialog.NewConfirm(
-				"Revoke Device?",
-				"Are you sure you want to permanently revoke this device?",
+			deviceDisplayName := dev.Name
+			if deviceDisplayName == "" {
+				deviceDisplayName = dev.Address
+			}
+			revokeBody := widget.NewLabel(i18n.DevicesRevokeBody())
+			revokeBody.Wrapping = fyne.TextWrapWord
+			confirmRevokeDialog := dialog.NewCustomConfirm(
+				i18n.DevicesRevokeTitle(deviceDisplayName),
+				i18n.DevicesRevoke(),
+				i18n.ActionCancel(),
+				revokeBody,
 				func(confirmed bool) {
 					hideEditDialog = confirmed
 					if confirmed {
-						ui.bounce.RevokeDevice(dev.ID, ui.onActionError("error revoking device: ", nil))
+						ui.bounce.RevokeDevice(dev.ID, ui.onActionError("", nil))
 					}
 				},
 				ui.window,
 			)
-			revokeButton := widget.NewButton("Revoke", func() {
+			revokeButton := widget.NewButton(i18n.DevicesRevoke(), func() {
 				ui.showDialog(confirmRevokeDialog, confirmRevokeCleanup)
 			})
 			revokeButton.Importance = widget.DangerImportance
@@ -127,8 +127,9 @@ func (ui *ui) updateDeviceStatus() {
 					nameEntry,
 				),
 				container.New(
-					layout.NewBorderLayout(nil, nil, addressLabel, nil),
+					layout.NewBorderLayout(nil, nil, addressLabel, copyAddressButton),
 					addressLabel,
+					copyAddressButton,
 					addressEntry,
 				),
 			)
@@ -148,9 +149,9 @@ func (ui *ui) updateDeviceStatus() {
 					widget.NewLabel(createdAtString),
 				),
 			)
-			editDeviceContainer.Add(
-				revokeButton,
-			)
+			if !dev.Local {
+				editDeviceContainer.Add(revokeButton)
+			}
 
 			var applied bool
 			editDeviceCleanup := func() {
@@ -158,7 +159,7 @@ func (ui *ui) updateDeviceStatus() {
 					nameEntry.Text = dev.Name
 				}
 			}
-			editDeviceDialog = dialog.NewCustomConfirm("Edit Device", "Apply", "Cancel", editDeviceContainer, func(apply bool) {
+			editDeviceDialog = dialog.NewCustomConfirm(i18n.DevicesDetailsTitle(), i18n.ActionSave(), i18n.ActionCancel(), editDeviceContainer, func(apply bool) {
 				applied = apply
 				if apply {
 					if dev.Name != nameEntry.Text {
@@ -197,115 +198,15 @@ func (ui *ui) updateDeviceStatus() {
 	ui.containers.currentDevices.SetMinSize(fyne.Size{Height: currentDevicesHeight})
 
 	ui.containers.currentDevices.Refresh()
-	ui.views.editProfile.Refresh()
+	if ui.views.devices != nil {
+		ui.views.devices.Refresh()
+	}
 }
 
-func (ui *ui) buildEditProfile() {
-	ui.widgets.editProfile = &editProfile{}
-	//
-	// Personal details section
-	//
-	ui.widgets.editProfile.profileIcon = newDefaultImage(chat.NilID, []chat.ID{}, "", 128, ui.bounce.GetFileData, func() {
-		dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
-			if reader == nil {
-				return
-			}
-
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Debug("error selecting new profile image")
-				return
-			}
-
-			var size int64
-			size, reader, err = fileSizeInReader(reader)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error getting file size")
-				reader.Close()
-				return
-			}
-			if size > chat.EmbeddedFileLimit {
-				ui.showDialog(dialog.NewError(errors.New("file is too large"), ui.window), nil)
-				reader.Close()
-				return
-			}
-
-			data, err := io.ReadAll(reader)
-			reader.Close()
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Debug("error reading new profile image")
-				return
-			}
-
-			// TODO: make sure data is a valid image, allow for editing, etc
-			// TODO: don't actually set it until they hit save?
-
-			ui.bounce.UpdateProfileImage(data, chat.NilID)
-		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
-	})
-
-	ui.widgets.editProfile.profileNameEntry = widget.NewEntry()
-	ui.widgets.editProfile.profileNameEntry.OnChanged = func(str string) {
-		// Remove any leading whitespace
-		if trimmed := strings.TrimLeftFunc(str, unicode.IsSpace); trimmed != str {
-			str = trimmed
-			ui.widgets.editProfile.profileNameEntry.CursorRow = 0
-			ui.widgets.editProfile.profileNameEntry.CursorColumn = 0
-		}
-		ui.widgets.editProfile.profileNameEntry.Text = str
-
-		// Enforce length limit
-		if utf8.RuneCountInString(str) > chat.MaximumNameLength {
-			runes := []rune(str)
-			truncated := runes[0:chat.MaximumNameLength]
-			ui.widgets.editProfile.profileNameEntry.Text = string(truncated)
-
-		}
-		ui.widgets.editProfile.profileNameEntry.Refresh()
-	}
-
-	saveProfileButton := widget.NewButton("Update", func() {
-		id := ui.onAction(func(res chat.ActionResult) {
-			if !res.OK {
-				ui.showDialog(dialog.NewError(errors.New("error updating name: "+res.Error), ui.window), nil)
-			} else {
-				ui.showMainContainer()
-				t, ok := ui.threads.get(ui.state.activeThread)
-				if ok && t.getEntry() != nil {
-					ui.window.Canvas().Focus(t.getEntry())
-				}
-			}
-		})
-		ui.bounce.UpdateProfileName(strings.TrimSpace(ui.widgets.editProfile.profileNameEntry.Text), id)
-	})
-	saveProfileButton.Importance = widget.HighImportance
-
-	saveProfileButtonBar := container.New(
-		layout.NewBorderLayout(nil, nil, nil, saveProfileButton),
-		saveProfileButton,
-	)
-
-	ui.containers.profileOptions = container.NewVBox(
-		container.NewCenter(ui.widgets.editProfile.profileIcon),
-		ui.widgets.editProfile.profileNameEntry,
-		saveProfileButtonBar,
-	)
-
-	//
-	// Sync devices section
-	//
-
-	devicesLabel := widget.NewLabel("Devices")
-	devicesLabel.TextStyle = fyne.TextStyle{Bold: true}
-
+func (ui *ui) buildDevices() {
 	ui.containers.currentDevices = container.NewVScroll(container.NewVBox())
 
-	addDeviceButton := widget.NewButton("Add Device", func() {
+	addDeviceButton := widget.NewButton(i18n.LinkDevice(), func() {
 		ui.showDisplaySyncString()
 	})
 	addDeviceButton.Importance = widget.HighImportance
@@ -314,55 +215,23 @@ func (ui *ui) buildEditProfile() {
 		addDeviceButton,
 	)
 
-	devicesContainer := container.NewVBox(
+	devicesContainer := container.NewPadded(container.NewVBox(
 		ui.containers.currentDevices,
+		widget.NewSeparator(),
 		addDeviceButtonBar,
-	)
+	))
 
-	//
-	// Layout of all sections
-	//
+	closeBar := newScreenHeader(i18n.DevicesTitle(), func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else {
+			ui.showMainContainer()
+		}
+	})
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
-
-	nonScrollingContainers := container.NewVBox(
-		ui.containers.profileOptions,
-		devicesLabel,
-		devicesContainer,
-	)
-	ui.views.editProfile = container.New(
+	ui.views.devices = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),
 		closeBar,
-		nonScrollingContainers,
+		devicesContainer,
 	)
 }

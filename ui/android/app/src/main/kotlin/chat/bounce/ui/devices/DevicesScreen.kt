@@ -3,6 +3,7 @@ package chat.bounce.ui.devices
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +47,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,12 +63,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import chat.bounce.BounceApplication
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.RepositoryEffect
+import chat.bounce.data.awaitNetworkOnline
 import chat.bounce.engine.Device
 import chat.bounce.engine.EngineHolder
 import chat.bounce.ui.qr.QrCodeImage
+import chat.bounce.ui.qr.QrScannerContent
 import chat.bounce.ui.theme.LocalBounceColors
 import kotlinx.coroutines.launch
 
@@ -75,20 +81,11 @@ import kotlinx.coroutines.launch
  * A Bounce profile is a set of devices that all hold the same keys; there is no
  * server copy. Revoking one therefore has to roll the profile's keys, which is
  * why it is behind a confirmation rather than a swipe.
- *
- * [onLinkDevice] is the host's route to [chat.bounce.ui.qr.QrScannerScreen]; it
- * is used for the encrypted-device path, which is the only one where *this*
- * device does the scanning. The ordinary "link a device" direction shows a code
- * for the new device to read, so it stays inline.
- *
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesScreen(
     onBack: () -> Unit,
-    onLinkDevice: () -> Unit,
-    /** True once the scanner has actually read a code, not merely been opened. */
-    scanSubmitted: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val devices by ChatRepository.devices.collectAsStateWithLifecycle()
@@ -132,8 +129,6 @@ fun DevicesScreen(
         if (linking) {
             LinkDevicePanel(
                 modifier = Modifier.padding(padding),
-                onScanEncrypted = onLinkDevice,
-                scanSubmitted = scanSubmitted,
                 snackbars = snackbars,
             )
         } else {
@@ -375,8 +370,6 @@ private fun DeviceDialog(
 
 @Composable
 private fun LinkDevicePanel(
-    onScanEncrypted: () -> Unit,
-    scanSubmitted: Boolean,
     snackbars: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -405,8 +398,7 @@ private fun LinkDevicePanel(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(16.dp))
-            if (tab == 0) StandardLinkTab(snackbars)
-            else EncryptedLinkTab(onScanEncrypted, scanSubmitted)
+            if (tab == 0) StandardLinkTab(snackbars) else EncryptedLinkTab()
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -481,22 +473,29 @@ private fun StandardLinkTab(snackbars: SnackbarHostState) {
 }
 
 @Composable
-private fun EncryptedLinkTab(onScan: () -> Unit, scanSubmitted: Boolean) {
-    val devices by ChatRepository.devices.collectAsStateWithLifecycle()
-
-    // Saveable for the same reason the panel itself is: the scanner destination
-    // replaces this screen, and the accept/reject lands after it is dismissed.
-    var deviceCountAtScan by rememberSaveable { mutableStateOf(-1) }
+private fun EncryptedLinkTab() {
+    var submitting by rememberSaveable { mutableStateOf(false) }
+    var added by rememberSaveable { mutableStateOf(false) }
     var rejected by rememberSaveable { mutableStateOf(false) }
+    var scanAttempt by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         ChatRepository.effects.collect { effect ->
-            if (effect is RepositoryEffect.EncryptedDeviceRejected) rejected = true
+            when (effect) {
+                is RepositoryEffect.EncryptedDeviceAdded -> {
+                    submitting = false
+                    added = true
+                    rejected = false
+                }
+                is RepositoryEffect.EncryptedDeviceRejected -> {
+                    submitting = false
+                    rejected = true
+                    scanAttempt++
+                }
+                else -> Unit
+            }
         }
     }
-
-    val scanned = scanSubmitted && deviceCountAtScan >= 0
-    val added = scanned && devices.size > deviceCountAtScan
 
     Text(
         text = stringResource(R.string.devices_encrypted_explainer),
@@ -504,48 +503,76 @@ private fun EncryptedLinkTab(onScan: () -> Unit, scanSubmitted: Boolean) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
-    Spacer(Modifier.height(20.dp))
-    Button(
-        onClick = {
-            deviceCountAtScan = devices.size
-            rejected = false
-            onScan()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(R.string.devices_encrypted_scan))
-    }
+    Spacer(Modifier.height(16.dp))
 
-    if (scanned) {
-        Spacer(Modifier.height(20.dp))
-        when {
-            added -> Text(
-                text = stringResource(R.string.devices_added),
+    when {
+        added -> Text(
+            text = stringResource(R.string.devices_added),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+
+        submitting -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(vertical = 24.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text(
+                text = stringResource(R.string.devices_encrypted_sending),
                 style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(start = 12.dp),
             )
+        }
 
-            rejected -> Text(
-                text = stringResource(R.string.devices_encrypted_failed),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-            )
-
-            else -> Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        else -> {
+            if (rejected) {
                 Text(
-                    text = stringResource(R.string.devices_encrypted_sending),
+                    text = stringResource(R.string.devices_encrypted_failed),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 12.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            key(scanAttempt) {
+                QrScannerContent(
+                    onResult = { code ->
+                        submitting = true
+                        rejected = false
+                        added = false
+                        val client = EngineHolder.client
+                        if (client == null) {
+                            submitting = false
+                            rejected = true
+                            scanAttempt++
+                            return@QrScannerContent
+                        }
+                        BounceApplication.scope.launch {
+                            if (!awaitNetworkOnline()) {
+                                Log.w(TAG, "network never came online, dropping encrypted device request")
+                                submitting = false
+                                rejected = true
+                                scanAttempt++
+                                return@launch
+                            }
+                            runCatching { client.requestToManageEncryptedDevice(code) }.onFailure { err ->
+                                Log.w(TAG, "manage encrypted device request failed", err)
+                                submitting = false
+                                rejected = true
+                                scanAttempt++
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
     }
 }
+
+private const val TAG = "DevicesScreen"
 
 private fun Context.copyToClipboard(label: String, text: String) {
     val manager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

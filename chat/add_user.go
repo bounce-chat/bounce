@@ -611,6 +611,12 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 		go b.refreshMailboxRequests()
 	}
 
+	// Broadcast locally-created addUsers before updateDMState broadcasts OfferRetention (or the UI
+	// responds to UserAdded with SetOpenDM) so peers and sync devices see addUser first.
+	if !fromPeer {
+		b.broadcast(&au)
+	}
+
 	// Inform the UI that a new friend has been added
 	if userIsNew {
 		b.emit(UserAdded{User: counterparty.exportedUser()})

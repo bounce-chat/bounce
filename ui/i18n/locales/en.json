@@ -1,0 +1,2283 @@
+{
+  "app_name": {
+    "comment": "Application name.",
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "comment": "Country flag emoji displayed before the native language name in the language selector.",
+    "text": "🇺🇸"
+  },
+  "locale_name": {
+    "comment": "Native name of this language displayed in the language selector (e.g. English, Español, Français).",
+    "text": "English"
+  },
+  "action_back": {
+    "comment": "Navigate back.",
+    "text": "Back"
+  },
+  "action_cancel": {
+    "comment": "Cancel the current dialog or edit.",
+    "text": "Cancel"
+  },
+  "action_confirm": {
+    "comment": "Generic confirmation button.",
+    "text": "Confirm"
+  },
+  "action_save": {
+    "comment": "Save an edit.",
+    "text": "Save"
+  },
+  "action_copy": {
+    "comment": "Copy text to the clipboard.",
+    "text": "Copy"
+  },
+  "action_close": {
+    "comment": "Close a dialog or viewer.",
+    "text": "Close"
+  },
+  "action_ok": {
+    "comment": "Acknowledge an informational dialog.",
+    "text": "OK"
+  },
+  "action_done": {
+    "comment": "Finish an action.",
+    "text": "Done"
+  },
+  "action_next": {
+    "comment": "Advance to the next step.",
+    "text": "Next"
+  },
+  "action_quit": {
+    "comment": "Quit the desktop application.",
+    "text": "Quit"
+  },
+  "action_dismiss": {
+    "comment": "Dismiss a warning or banner.",
+    "text": "Dismiss"
+  },
+  "action_dont_show_again": {
+    "comment": "Permanently dismiss a one-time warning.",
+    "text": "Don't show again"
+  },
+  "action_continue": {
+    "comment": "Continue past a warning or step.",
+    "text": "Continue"
+  },
+  "action_later": {
+    "comment": "Defer a prompt until later.",
+    "text": "Later"
+  },
+  "action_never": {
+    "comment": "Never show a prompt again.",
+    "text": "Never"
+  },
+  "action_allow": {
+    "comment": "Grant a requested capability.",
+    "text": "Allow"
+  },
+  "copied_to_clipboard": {
+    "comment": "Confirmation shown after copying text to the clipboard.",
+    "text": "Copied"
+  },
+  "startup_opening": {
+    "comment": "Shown on cold start while the encrypted install is opening.",
+    "text": "Opening…"
+  },
+  "startup_loading": {
+    "comment": "Shown while initial state is loading from the local database.",
+    "text": "Loading…"
+  },
+  "time_now": {
+    "comment": "Timestamp label for events less than a minute ago.",
+    "text": "now"
+  },
+  "time_minutes_short": {
+    "comment": "Compact relative timestamp in minutes (e.g. 12m).",
+    "args": ["count:int"],
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "comment": "Compact relative timestamp in hours (e.g. 3h).",
+    "args": ["count:int"],
+    "text": "{count}h"
+  },
+  "service_channel_name": {
+    "comment": "Android notification channel name for the persistent foreground service.",
+    "text": "Running"
+  },
+  "service_channel_description": {
+    "comment": "Android notification channel description for the foreground service.",
+    "text": "Shows that Bounce is connected and able to receive messages."
+  },
+  "service_notification_title": {
+    "comment": "Title of the foreground service notification while running.",
+    "text": "Bounce is running"
+  },
+  "service_notification_connecting": {
+    "comment": "Foreground service status while connecting to Tor.",
+    "text": "Connecting to the network…"
+  },
+  "service_notification_online": {
+    "comment": "Foreground service status when connected.",
+    "text": "Connected"
+  },
+  "service_notification_offline": {
+    "comment": "Foreground service status when offline.",
+    "text": "Offline — waiting for a connection"
+  },
+  "service_notification_locked_title": {
+    "comment": "Foreground service title while the install is waiting for the user's password.",
+    "text": "Bounce is locked"
+  },
+  "service_notification_locked": {
+    "comment": "Foreground service body while the install is locked.",
+    "text": "Open Bounce to unlock it. No messages arrive until you do."
+  },
+  "service_stop": {
+    "comment": "Action button on the foreground service notification to stop Bounce.",
+    "text": "Stop"
+  },
+  "messages_channel_name": {
+    "comment": "Android notification channel name for incoming messages.",
+    "text": "Messages"
+  },
+  "messages_channel_description": {
+    "comment": "Android notification channel description for incoming messages.",
+    "text": "New direct messages and group messages."
+  },
+  "notification_reply": {
+    "comment": "Inline reply action on a message notification.",
+    "text": "Reply"
+  },
+  "notification_reply_hint": {
+    "comment": "Hint text inside the notification inline reply field.",
+    "text": "Message"
+  },
+  "notification_mark_read": {
+    "comment": "Action button on a message notification to mark the thread read.",
+    "text": "Mark read"
+  },
+  "notification_you": {
+    "comment": "Label for the current user inside a conversation notification.",
+    "text": "You"
+  },
+  "notification_attachment_photo": {
+    "comment": "Notification body when a message contains only photos.",
+    "args": ["count:int"],
+    "one": "Photo",
+    "other": "{count} photos"
+  },
+  "notification_attachment_file": {
+    "comment": "Notification body when a message contains only files.",
+    "args": ["count:int"],
+    "one": "File",
+    "other": "{count} files"
+  },
+  "notification_attachment_mixed": {
+    "comment": "Notification body when a message contains both photos and files.",
+    "text": "Attachments"
+  },
+  "notification_group_message": {
+    "comment": "Plain notification body for a group message when sender is not shown separately.",
+    "args": ["author:string", "body:string"],
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "comment": "Notification body when added to a group.",
+    "text": "You have been added to this group."
+  },
+  "notification_group_invited": {
+    "comment": "Notification body when invited to a group.",
+    "text": "You have been invited to this group."
+  },
+  "menu_chat": {
+    "comment": "Desktop top menu bar category for chat actions.",
+    "text": "Chat"
+  },
+  "threads_title": {
+    "comment": "Title of the conversation list screen.",
+    "text": "Chats"
+  },
+  "settings_title": {
+    "comment": "Title of the Settings screen.",
+    "text": "Settings"
+  },
+  "devices_title": {
+    "comment": "Title of the My Devices screen.",
+    "text": "My devices"
+  },
+  "new_chat": {
+    "comment": "Title and label for starting a new chat.",
+    "text": "New chat"
+  },
+  "new_group": {
+    "comment": "Title and label for creating a new group.",
+    "text": "New group"
+  },
+  "add_contact": {
+    "comment": "Title and label for adding a contact.",
+    "text": "Add contact"
+  },
+  "link_device": {
+    "comment": "Action and title for linking another device to this profile.",
+    "text": "Add a device"
+  },
+  "scan_qr_title": {
+    "comment": "Default title of the QR code scanner screen.",
+    "text": "Scan a code"
+  },
+  "threads_search": {
+    "comment": "Content description and label for the thread search action.",
+    "text": "Search"
+  },
+  "threads_search_close": {
+    "comment": "Content description for closing thread search.",
+    "text": "Close search"
+  },
+  "threads_search_hint": {
+    "comment": "Placeholder text inside the thread search field.",
+    "text": "Search chats"
+  },
+  "threads_more": {
+    "comment": "Content description for the thread list overflow menu.",
+    "text": "More options"
+  },
+  "threads_connecting": {
+    "comment": "Status banner shown while connecting to Tor on startup.",
+    "text": "Connecting to the network…"
+  },
+  "threads_offline": {
+    "comment": "Status banner shown when the Tor connection drops.",
+    "text": "Network connection lost, reconnecting…"
+  },
+  "threads_device_revoked": {
+    "comment": "Status banner shown when this device has been revoked from the profile.",
+    "text": "This device has been revoked. It can no longer send or receive messages."
+  },
+  "threads_syncing": {
+    "comment": "Status banner shown while initial sync is still importing messages.",
+    "text": "Importing your messages…"
+  },
+  "threads_empty_title": {
+    "comment": "Headline when the user has no conversations yet.",
+    "text": "No chats yet"
+  },
+  "threads_empty_body": {
+    "comment": "Explanation shown when the user has no conversations yet.",
+    "text": "Add a contact to start your first conversation. Bounce has no servers, so you add people by scanning a code."
+  },
+  "threads_no_results": {
+    "comment": "Shown when a thread search matches nothing.",
+    "text": "No chats match your search"
+  },
+  "threads_select_prompt": {
+    "comment": "Placeholder shown in the desktop chat pane when no thread is selected.",
+    "text": "Select a chat to get started"
+  },
+  "new_chat_no_contacts": {
+    "comment": "Shown in the New Chat picker when the user has no contacts yet.",
+    "text": "No contacts yet"
+  },
+  "recovery_banner_password": {
+    "comment": "Desktop-only banner encouraging users with a password to create a recovery code.",
+    "text": "A recovery code lets you back into Bounce if you forget your password."
+  },
+  "recovery_banner_keystore": {
+    "comment": "Desktop-only banner encouraging keystore-protected users to create a recovery code.",
+    "text": "A recovery code lets you back into Bounce if this device's keystore loses its key."
+  },
+  "thread_typing": {
+    "comment": "Preview line for a DM row when the contact is typing.",
+    "text": "typing…"
+  },
+  "thread_note_to_self_badge": {
+    "comment": "Badge overlaid on your own avatar for the Note to Self thread.",
+    "text": "📝"
+  },
+  "thread_muted": {
+    "comment": "Content description for the muted indicator on a thread row.",
+    "text": "Muted"
+  },
+  "thread_draft_prefix": {
+    "comment": "Prefix shown before unsent draft text in a thread row preview.",
+    "text": "Draft: "
+  },
+  "thread_unread_overflow": {
+    "comment": "Badge text when a thread has 1000 or more unread messages.",
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "comment": "Action to mute notifications for a conversation.",
+    "text": "Mute notifications"
+  },
+  "thread_action_unmute": {
+    "comment": "Action to unmute notifications for a conversation.",
+    "text": "Unmute"
+  },
+  "thread_action_clear_history": {
+    "comment": "Action to clear chat history for a conversation.",
+    "text": "Clear history"
+  },
+  "thread_action_hide": {
+    "comment": "Action to hide a DM conversation from the thread list.",
+    "text": "Hide chat"
+  },
+  "thread_action_leave": {
+    "comment": "Action to leave a group conversation.",
+    "text": "Leave group"
+  },
+  "thread_action_block_user": {
+    "comment": "Action to block a contact.",
+    "text": "Block contact"
+  },
+  "thread_action_unblock_user": {
+    "comment": "Action to unblock a contact.",
+    "text": "Unblock contact"
+  },
+  "thread_action_block_group": {
+    "comment": "Action to permanently block a group.",
+    "text": "Block group"
+  },
+  "mute_title": {
+    "comment": "Title of the mute duration dialog.",
+    "text": "Mute notifications"
+  },
+  "mute_5_minutes": {
+    "comment": "Mute notifications for 5 minutes.",
+    "text": "For 5 minutes"
+  },
+  "mute_1_hour": {
+    "comment": "Mute notifications for 1 hour.",
+    "text": "For 1 hour"
+  },
+  "mute_1_day": {
+    "comment": "Mute notifications for 1 day.",
+    "text": "For 1 day"
+  },
+  "mute_1_week": {
+    "comment": "Mute notifications for 1 week.",
+    "text": "For 1 week"
+  },
+  "mute_forever": {
+    "comment": "Mute notifications indefinitely until manually unmuted.",
+    "text": "Until I turn it back on"
+  },
+  "mute_until": {
+    "comment": "Status showing when a timed mute expires.",
+    "args": ["time:string"],
+    "text": "Muted until {time}"
+  },
+  "mute_unmute_now": {
+    "comment": "Button to immediately end an active mute.",
+    "text": "Unmute now"
+  },
+  "mute_unmuted_subtitle": {
+    "comment": "Subtitle on the Notifications mute row when notifications are active.",
+    "text": "New messages notify you as usual."
+  },
+  "mute_until_tap_to_unmute": {
+    "comment": "Subtitle on the Notifications mute row when muted until a specific time.",
+    "args": ["time:string"],
+    "text": "Muted until {time}. Tap to unmute."
+  },
+  "mute_forever_tap_to_unmute": {
+    "comment": "Subtitle on the Notifications mute row when muted indefinitely.",
+    "text": "Muted until you turn it back on. Tap to unmute."
+  },
+  "confirm_clear_history_title": {
+    "comment": "Confirmation title for clearing a conversation's history.",
+    "text": "Clear history?"
+  },
+  "confirm_clear_history_body": {
+    "comment": "Confirmation message for clearing a conversation's history.",
+    "text": "This permanently deletes every message in this conversation on all of your devices."
+  },
+  "confirm_block_user_title": {
+    "comment": "Confirmation title when blocking a contact.",
+    "text": "Block contact?"
+  },
+  "confirm_block_user_body": {
+    "comment": "Confirmation body when blocking a contact.",
+    "text": "They will not be able to message you, and you will be removed from any groups you have in common."
+  },
+  "confirm_block_group_title": {
+    "comment": "Confirmation title when permanently blocking a group.",
+    "text": "Block this group?"
+  },
+  "confirm_block_group_body": {
+    "comment": "Confirmation body when permanently blocking a group.",
+    "text": "You will never be able to join this group again, and nobody will be able to invite you back to it."
+  },
+  "confirm_leave_title": {
+    "comment": "Confirmation title when leaving a group.",
+    "text": "Leave group?"
+  },
+  "confirm_leave_body": {
+    "comment": "Confirmation body when leaving a group.",
+    "text": "You will stop receiving messages from this group."
+  },
+  "confirm_hide_title": {
+    "comment": "Confirmation title when hiding a DM from the thread list.",
+    "text": "Hide chat?"
+  },
+  "confirm_hide_body": {
+    "comment": "Confirmation body when hiding a DM from the thread list.",
+    "text": "The conversation is removed from your list. Nothing is deleted, and it comes back if they message you again."
+  },
+  "confirm_hide_note_to_self_body": {
+    "comment": "Confirmation body when hiding Note to Self from the thread list.",
+    "text": "Note to self is removed from your list. Nothing is deleted, and you can open it again anytime from Contacts."
+  },
+  "password_show": {
+    "comment": "Content description for showing password characters.",
+    "text": "Show password"
+  },
+  "password_hide": {
+    "comment": "Content description for hiding password characters.",
+    "text": "Hide password"
+  },
+  "lock_unlock_title": {
+    "comment": "Headline on the password unlock screen.",
+    "text": "Bounce is locked"
+  },
+  "lock_password": {
+    "comment": "Label for the password input on the unlock screen.",
+    "text": "Password"
+  },
+  "lock_wrong_password": {
+    "comment": "Error shown when the entered password does not unlock the install.",
+    "text": "That password is not right."
+  },
+  "lock_unlock": {
+    "comment": "Primary button on the unlock screen.",
+    "text": "Unlock"
+  },
+  "lock_forgot_password": {
+    "comment": "Secondary button on the unlock screen to begin recovery.",
+    "text": "Forgot password?"
+  },
+  "lock_recover_title": {
+    "comment": "Headline on the recovery code screen.",
+    "text": "Recover Bounce"
+  },
+  "lock_recover_forgotten": {
+    "comment": "Explanation on the recovery screen after tapping Forgot password.",
+    "text": "Enter your recovery code to open Bounce again. You can choose a new password, or leave it empty to have none."
+  },
+  "lock_recover_keystore": {
+    "comment": "Explanation on the recovery screen when the OS keystore no longer holds Bounce's key.",
+    "text": "This device no longer holds the key to Bounce's data. That happens when the app's data is moved or restored onto another device. Enter your recovery code to open Bounce again."
+  },
+  "lock_recovery_code": {
+    "comment": "Label for the recovery code input field.",
+    "text": "Recovery code"
+  },
+  "lock_new_password": {
+    "comment": "Label for the optional new password input during recovery.",
+    "text": "New password (optional)"
+  },
+  "lock_confirm_password": {
+    "comment": "Label for confirming the new password during recovery.",
+    "text": "Confirm new password"
+  },
+  "lock_passwords_differ": {
+    "comment": "Error shown when new password and confirmation do not match.",
+    "text": "The two passwords are not the same."
+  },
+  "lock_recover": {
+    "comment": "Primary button on the recovery screen.",
+    "text": "Recover"
+  },
+  "lock_no_code": {
+    "comment": "Secondary button on the recovery screen when the user has no recovery code.",
+    "text": "I don't have a recovery code"
+  },
+  "lock_code_mistyped": {
+    "comment": "Error when the recovery code fails its checksum.",
+    "text": "That code has a typing mistake in it. Check it against the one you wrote down."
+  },
+  "lock_code_wrong": {
+    "comment": "Error when the recovery code is valid format but does not open this install.",
+    "text": "That is not the recovery code for this install. Only the last code created for it works."
+  },
+  "lock_recover_failed": {
+    "comment": "Fallback error when recovery fails unexpectedly.",
+    "args": ["error:string"],
+    "text": "Bounce could not be recovered: {error}"
+  },
+  "lock_recovered_title": {
+    "comment": "Headline shown after recovery succeeds.",
+    "text": "Bounce is recovered"
+  },
+  "lock_recovered_password": {
+    "comment": "Body shown after recovery succeeds with a new password set.",
+    "text": "The data Bounce keeps on this device can be opened again. From now on Bounce asks for your new password when it starts."
+  },
+  "lock_recovered_no_password": {
+    "comment": "Body shown after recovery succeeds with no password set.",
+    "text": "The data Bounce keeps on this device can be opened again. No password is set."
+  },
+  "lock_recovered_settings": {
+    "comment": "Note pointing the user to Security settings after recovery.",
+    "text": "How this install is protected now, and whether your recovery code still works, is shown under Security in Settings."
+  },
+  "lock_open": {
+    "comment": "Button on the recovered confirmation screen to open Bounce.",
+    "text": "Open Bounce"
+  },
+  "lock_dead_end_title": {
+    "comment": "Headline when the local install cannot be opened.",
+    "text": "Bounce can't open its data"
+  },
+  "lock_dead_end_no_code": {
+    "comment": "Dead-end explanation when the user has no recovery code.",
+    "text": "Without a recovery code, the data Bounce keeps on this device cannot be opened."
+  },
+  "lock_dead_end_never_had_code": {
+    "comment": "Dead-end explanation when no recovery code was ever created for this install.",
+    "text": "No recovery code was ever created for this install. Without one, the data Bounce keeps on this device cannot be opened."
+  },
+  "lock_dead_end_key_file_missing": {
+    "comment": "Dead-end explanation when the encrypted database's key file is missing.",
+    "text": "The file that holds the key to Bounce's data is missing from this device, and without it the data cannot be opened."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "comment": "Dead-end explanation when the key file is damaged.",
+    "text": "The file that holds the key to Bounce's data is damaged, and without it the data cannot be opened."
+  },
+  "lock_reset_explanation": {
+    "comment": "Explanation of what resetting Bounce on this device deletes.",
+    "text": "Resetting deletes the messages, files, contacts and identity Bounce keeps on this device, and starts over as a new install. Your other devices are not changed."
+  },
+  "lock_reset": {
+    "comment": "Destructive button to reset Bounce on this device.",
+    "text": "Reset Bounce on this device"
+  },
+  "lock_reset_confirm_title": {
+    "comment": "Confirmation dialog title before resetting Bounce.",
+    "text": "Reset Bounce on this device?"
+  },
+  "lock_reset_confirm_body": {
+    "comment": "Confirmation dialog body before resetting Bounce.",
+    "text": "Everything Bounce keeps on this device will be deleted, and it cannot be brought back."
+  },
+  "lock_reset_confirm": {
+    "comment": "Destructive confirm button in the reset dialog.",
+    "text": "Reset"
+  },
+  "lock_reset_failed": {
+    "comment": "Error shown if resetting the local install fails.",
+    "args": ["error:string"],
+    "text": "Bounce could not be reset: {error}"
+  },
+  "lock_failed_title": {
+    "comment": "Headline when opening Bounce fails with a retryable error.",
+    "text": "Bounce could not be opened"
+  },
+  "lock_keystore_unavailable_title": {
+    "comment": "Headline when the OS keystore cannot be reached.",
+    "text": "Bounce can't reach this device's keystore"
+  },
+  "lock_keystore_unavailable": {
+    "comment": "Body when the OS keystore cannot be reached on startup.",
+    "text": "The key to Bounce's data is kept in this device's keystore, which did not answer. Try again, and restart the device if it keeps happening."
+  },
+  "lock_try_again": {
+    "comment": "Retry button on a retryable startup error.",
+    "text": "Try again"
+  },
+  "qr_code_description": {
+    "comment": "Content description for a displayed QR code.",
+    "text": "QR code"
+  },
+  "qr_point_at_code": {
+    "comment": "Instruction shown above or below the camera viewfinder.",
+    "text": "Point the camera at the code on the other device."
+  },
+  "qr_camera_unavailable": {
+    "comment": "Fallback note when the device has no usable camera.",
+    "text": "This device has no usable camera. Paste the code as text instead."
+  },
+  "qr_permission_title": {
+    "comment": "Title when requesting camera permission for QR scanning.",
+    "text": "Camera access needed"
+  },
+  "qr_permission_body": {
+    "comment": "Privacy explanation for camera permission.",
+    "text": "Bounce uses the camera only to read the pairing code. Nothing is recorded and nothing leaves the device."
+  },
+  "qr_permission_grant": {
+    "comment": "Button to request camera permission.",
+    "text": "Allow camera"
+  },
+  "qr_permission_denied": {
+    "comment": "Note shown when camera permission has been denied.",
+    "text": "Camera access was denied. You can still paste the code as text."
+  },
+  "qr_permission_settings": {
+    "comment": "Button to open OS app settings to enable camera permission.",
+    "text": "Open settings"
+  },
+  "qr_paste_instead": {
+    "comment": "Heading above the manual code paste section.",
+    "text": "Paste a code instead"
+  },
+  "qr_paste_label": {
+    "comment": "Label for the pairing code text input.",
+    "text": "Pairing code"
+  },
+  "qr_paste_from_clipboard": {
+    "comment": "Button to paste the clipboard into the pairing code field.",
+    "text": "Paste"
+  },
+  "qr_paste_submit": {
+    "comment": "Button to submit a pasted pairing code.",
+    "text": "Continue"
+  },
+  "qr_invalid_code": {
+    "comment": "Validation error when pasted text is not a Bounce pairing URI.",
+    "text": "That does not look like a Bounce code."
+  },
+  "onboarding_starting": {
+    "comment": "Status shown on onboarding while Tor/engine finishes starting.",
+    "text": "Starting the network…"
+  },
+  "onboarding_create_profile": {
+    "comment": "Onboarding choice to start a brand-new profile.",
+    "text": "Create a new profile"
+  },
+  "onboarding_create_profile_subtitle": {
+    "comment": "Subtitle for creating a new profile.",
+    "text": "Start fresh on this device"
+  },
+  "onboarding_link_device": {
+    "comment": "Onboarding choice to link to an existing profile.",
+    "text": "Add to an existing profile"
+  },
+  "onboarding_link_device_subtitle": {
+    "comment": "Subtitle for linking to an existing profile.",
+    "text": "Connect to a device you already set up"
+  },
+  "onboarding_your_name": {
+    "comment": "Label for the user's display name during profile setup.",
+    "text": "Your name"
+  },
+  "onboarding_device_name": {
+    "comment": "Label for this device's name during onboarding.",
+    "text": "Device name"
+  },
+  "onboarding_device_name_help": {
+    "comment": "Help text under the device name input.",
+    "text": "Only you see this"
+  },
+  "onboarding_device_name_prompt": {
+    "comment": "Heading when naming a new device before pairing.",
+    "text": "Give this device a name"
+  },
+  "onboarding_name_required": {
+    "comment": "Validation error when profile name is empty.",
+    "text": "Please enter a name for your profile."
+  },
+  "onboarding_device_name_required": {
+    "comment": "Validation error when device name is empty.",
+    "text": "Please enter a name for this device."
+  },
+  "onboarding_add_photo": {
+    "comment": "Button to add a profile photo when none is chosen.",
+    "text": "Add a photo"
+  },
+  "onboarding_change_photo": {
+    "comment": "Button to replace the chosen profile photo.",
+    "text": "Change photo"
+  },
+  "onboarding_create": {
+    "comment": "Primary button to finish creating a new profile.",
+    "text": "Create profile"
+  },
+  "onboarding_profile_failed": {
+    "comment": "Error shown if creating the profile fails.",
+    "text": "Your profile could not be created. Try again."
+  },
+  "onboarding_link_instructions_title": {
+    "comment": "Heading for instructions on the existing device during pairing.",
+    "text": "On your other device"
+  },
+  "onboarding_link_instructions": {
+    "comment": "Instructions telling the user where to find the pairing code on their existing device.",
+    "text": "Open Bounce, open My devices, and choose Add a device. Scan or paste the code it shows with this device."
+  },
+  "onboarding_scan_code": {
+    "comment": "Button to open the code scanner/paste step during pairing.",
+    "text": "Scan the code"
+  },
+  "onboarding_sync_button": {
+    "comment": "Button to submit a pasted sync code.",
+    "text": "Sync"
+  },
+  "onboarding_sync_waiting_network": {
+    "comment": "Pairing progress while waiting for Tor to connect.",
+    "text": "Waiting for the network…"
+  },
+  "onboarding_sync_sending": {
+    "comment": "Pairing progress while sending the sync request over Tor.",
+    "text": "Sending the pairing request. This can take a minute…"
+  },
+  "onboarding_sync_waiting_response": {
+    "comment": "Pairing progress after sending the sync request.",
+    "text": "Waiting for a response…"
+  },
+  "onboarding_sync_importing": {
+    "comment": "Pairing progress while importing history from the existing device.",
+    "text": "Importing your messages…"
+  },
+  "onboarding_sync_preparing": {
+    "comment": "Pairing progress while finalizing the local database.",
+    "text": "Preparing the database…"
+  },
+  "onboarding_sync_rejected": {
+    "comment": "Error shown when the other device rejects the pairing request.",
+    "text": "The other device turned the request down. Codes expire quickly, so show a fresh one and scan it right away."
+  },
+  "onboarding_sync_refused": {
+    "comment": "Error shown when the synced profile cannot be used due to version mismatch.",
+    "text": "The other device answered, but this device could not use what it sent. Make sure both devices are running the same version of Bounce. If they are, the profile on the other device was made by an older version and has to be set up again."
+  },
+  "onboarding_sync_failed": {
+    "comment": "Error shown when the pairing request could not be sent.",
+    "text": "The pairing request could not be sent. Check that both devices are online and try again."
+  },
+  "onboarding_keep_app_open": {
+    "comment": "Footer reminder during initial sync.",
+    "text": "Keep both devices awake with Bounce open until this finishes"
+  },
+  "onboarding_try_again": {
+    "comment": "Button to retry after a failed pairing attempt.",
+    "text": "Try again"
+  },
+  "contacts_title": {
+    "comment": "Title of the Contacts address book screen.",
+    "text": "Contacts"
+  },
+  "contacts_search_hint": {
+    "comment": "Placeholder text inside the Contacts search box.",
+    "text": "Search contacts"
+  },
+  "contacts_search_clear": {
+    "comment": "Content description for clearing the Contacts search box.",
+    "text": "Clear the search"
+  },
+  "contacts_details": {
+    "comment": "Content description for opening a contact's details screen.",
+    "args": ["name:string"],
+    "text": "Details for {name}"
+  },
+  "contacts_note_to_self": {
+    "comment": "Display label for the user's own self-conversation.",
+    "text": "Note to self"
+  },
+  "contacts_note_to_self_subtitle": {
+    "comment": "Subtitle under Note to self in Contacts.",
+    "text": "Synced across your own devices"
+  },
+  "contacts_show_blocked": {
+    "comment": "Checkbox label to toggle visibility of blocked contacts.",
+    "text": "Show blocked"
+  },
+  "contacts_blocked_section": {
+    "comment": "Section heading for blocked contacts.",
+    "text": "Blocked"
+  },
+  "contacts_blocked_badge": {
+    "comment": "Badge shown next to a blocked contact.",
+    "text": "Blocked"
+  },
+  "contacts_empty_title": {
+    "comment": "Headline when the user has no contacts yet.",
+    "text": "No contacts yet"
+  },
+  "contacts_empty_body": {
+    "comment": "Explanation shown when the user has no contacts yet.",
+    "text": "Add a contact by scanning the code on their device, or by letting them scan yours."
+  },
+  "contacts_no_results": {
+    "comment": "Shown when a contacts search matches nothing.",
+    "text": "No contacts match your search"
+  },
+  "add_contact_tab_my_code": {
+    "comment": "Tab title on Add Contact for sharing your own code.",
+    "text": "My code"
+  },
+  "add_contact_tab_scan": {
+    "comment": "Tab title on Add Contact for scanning or pasting someone else's code.",
+    "text": "Scan"
+  },
+  "add_contact_share_instructions": {
+    "comment": "Instructions on the My code tab of Add Contact.",
+    "text": "Have the other person scan this with Bounce, or send them the text below."
+  },
+  "add_contact_code_label": {
+    "comment": "Label for the user's shareable pairing code field.",
+    "text": "Your pairing code"
+  },
+  "add_contact_both_online": {
+    "comment": "Caveat explaining that both users must be online simultaneously to pair.",
+    "text": "You both need to be online and in Bounce at the same moment. The code expires quickly, so generate a fresh one if it fails."
+  },
+  "add_contact_scan_instructions": {
+    "comment": "Instructions on the Scan tab of Add Contact.",
+    "text": "Scan the code shown on your friend's device, or paste it below."
+  },
+  "add_contact_sending": {
+    "comment": "Progress message while sending a contact request.",
+    "text": "Sending the request…"
+  },
+  "add_contact_waiting_response": {
+    "comment": "Progress message while awaiting acceptance of a contact request.",
+    "text": "Waiting for a response…"
+  },
+  "add_contact_added_title": {
+    "comment": "Dialog title shown when a new contact is added while away from the Add Contact screen.",
+    "text": "New contact added"
+  },
+  "add_contact_added": {
+    "comment": "Notification or status shown when a contact has been added.",
+    "args": ["name:string"],
+    "text": "{name} was added."
+  },
+  "add_contact_rejected": {
+    "comment": "Error shown when a contact request is rejected or expired.",
+    "text": "The request was turned down. Codes expire quickly, so try again with a fresh one."
+  },
+  "add_contact_failed": {
+    "comment": "Error shown when sending a contact request fails.",
+    "args": ["error:string"],
+    "text": "Could not add contact: {error}"
+  },
+  "new_group_photo": {
+    "comment": "Content description and label for picking a new group photo.",
+    "text": "Group photo"
+  },
+  "new_group_name": {
+    "comment": "Label for the new group name input.",
+    "text": "Group name"
+  },
+  "new_group_name_required": {
+    "comment": "Validation error when the new group name is empty.",
+    "text": "Please enter a name for the group."
+  },
+  "new_group_members": {
+    "comment": "Section heading for selecting initial group members.",
+    "text": "Members"
+  },
+  "new_group_selected": {
+    "comment": "Count of selected members on the New Group screen.",
+    "args": ["count:int"],
+    "text": "{count} selected"
+  },
+  "new_group_no_contacts": {
+    "comment": "Shown on New Group when the user has no contacts to invite.",
+    "text": "Add a contact first. You can only invite people you already know."
+  },
+  "new_group_add_members": {
+    "comment": "Button to open the member picker dialog on New Group.",
+    "text": "Add members"
+  },
+  "new_group_members_to_add": {
+    "comment": "Heading above selected members in the member picker dialog.",
+    "text": "Members to add"
+  },
+  "new_group_all_contacts": {
+    "comment": "Heading above available contacts in the member picker dialog.",
+    "text": "All contacts"
+  },
+  "new_group_advanced": {
+    "comment": "Section heading for advanced options when creating a group.",
+    "text": "Advanced"
+  },
+  "new_group_create": {
+    "comment": "Button to create the new group.",
+    "text": "Create"
+  },
+  "new_group_failed": {
+    "comment": "Error shown when creating a group fails.",
+    "text": "The group could not be created."
+  },
+  "new_group_restrict_user_management": {
+    "comment": "Permission toggle restricting inviting and removing group members to admins.",
+    "text": "Only admins can add or remove people"
+  },
+  "new_group_restrict_group_edits": {
+    "comment": "Permission toggle restricting group name, photo, retention, and history clearing to admins.",
+    "text": "Only admins can change the name and photo"
+  },
+  "new_group_restrict_posting": {
+    "comment": "Permission toggle restricting sending messages in the group to admins.",
+    "text": "Only admins can post"
+  },
+  "group_invite_title": {
+    "comment": "Title of the pending group invite screen.",
+    "text": "Group invite"
+  },
+  "group_invite_by": {
+    "comment": "Attribution shown on a pending group invite when the inviter is known.",
+    "args": ["name:string"],
+    "text": "{name} invited you to join this group."
+  },
+  "group_invite_generic": {
+    "comment": "Attribution shown on a pending group invite when the inviter is unknown.",
+    "text": "You were invited to join this group."
+  },
+  "group_invite_join": {
+    "comment": "Primary button on the Group Invite screen to accept the invite.",
+    "text": "Join"
+  },
+  "group_invite_reject": {
+    "comment": "Destructive button on the Group Invite screen to reject the invite.",
+    "text": "Reject"
+  },
+  "group_invite_current_members": {
+    "comment": "Heading above current members on the Group Invite screen.",
+    "text": "Current members"
+  },
+  "group_invite_pending_invites": {
+    "comment": "Heading above other pending invites on the Group Invite screen.",
+    "text": "Pending invites"
+  },
+  "group_invite_reject_title": {
+    "comment": "Confirmation dialog title when rejecting a group invite.",
+    "text": "Reject this invite?"
+  },
+  "group_invite_reject_body": {
+    "comment": "Confirmation dialog body when rejecting a group invite.",
+    "text": "You will not join this group. You can also block it permanently so nobody can invite you back."
+  },
+  "group_invite_block_permanently": {
+    "comment": "Checkbox in the Reject Group Invite dialog to permanently block the group.",
+    "text": "Permanently block group"
+  },
+  "group_removed_title": {
+    "comment": "Dialog title when someone removes you from a group.",
+    "text": "Removed from group"
+  },
+  "group_removed_body": {
+    "comment": "Dialog body when someone removes you from a group.",
+    "args": ["actor:string", "group:string"],
+    "text": "{actor} removed you from {group}."
+  },
+  "group_invite_removed_body": {
+    "comment": "Dialog body when someone revokes your pending invite to a group.",
+    "args": ["actor:string", "group:string"],
+    "text": "{actor} revoked your invite to {group}."
+  },
+  "group_deleted_title": {
+    "comment": "Dialog title when an admin deletes a group you belonged to.",
+    "text": "Group deleted"
+  },
+  "group_deleted_body": {
+    "comment": "Dialog body when an admin deletes a group you belonged to.",
+    "args": ["actor:string", "group:string"],
+    "text": "{actor} deleted the group \"{group}\"."
+  },
+  "conv_back": {
+    "comment": "Content description for the back button in a conversation.",
+    "text": "Back"
+  },
+  "conv_more_options": {
+    "comment": "Content description for the overflow menu in a conversation.",
+    "text": "More options"
+  },
+  "conv_online": {
+    "comment": "Subtitle in a DM header when the contact is reachable.",
+    "text": "Connected"
+  },
+  "conv_offline": {
+    "comment": "Subtitle in a DM header when the contact is offline.",
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "comment": "Subtitle in a group header and Group Info showing member count.",
+    "args": ["count:int"],
+    "one": "{count} member",
+    "other": "{count} members"
+  },
+  "conv_mute": {
+    "comment": "Overflow menu item to mute a conversation.",
+    "text": "Mute notifications"
+  },
+  "conv_unmute": {
+    "comment": "Overflow menu item to unmute a conversation.",
+    "text": "Unmute notifications"
+  },
+  "conv_view_info": {
+    "comment": "Overflow menu item to open Contact Profile or Group Info.",
+    "text": "View info"
+  },
+  "conv_disappearing_messages": {
+    "comment": "Overflow menu item to configure disappearing messages (used on Note to Self).",
+    "text": "Disappearing messages"
+  },
+  "conv_clear_history": {
+    "comment": "Overflow menu item to clear chat history.",
+    "text": "Clear history"
+  },
+  "conv_clear": {
+    "comment": "Destructive confirmation button for clearing chat history.",
+    "text": "Clear"
+  },
+  "conv_today": {
+    "comment": "Date separator label for today.",
+    "text": "Today"
+  },
+  "conv_yesterday": {
+    "comment": "Date separator label for yesterday.",
+    "text": "Yesterday"
+  },
+  "conv_jump_to_bottom": {
+    "comment": "Content description for the jump-to-bottom button.",
+    "text": "Jump to the latest message"
+  },
+  "conv_empty_title": {
+    "comment": "Empty state headline inside a conversation with no messages.",
+    "text": "No messages yet"
+  },
+  "conv_empty_subtitle": {
+    "comment": "Empty state explanation inside a conversation.",
+    "text": " "
+  },
+  "conv_typing_one": {
+    "comment": "Typing indicator when one person is typing.",
+    "args": ["name:string"],
+    "text": "{name} is typing…"
+  },
+  "conv_typing_two": {
+    "comment": "Typing indicator when two people are typing.",
+    "args": ["first:string", "second:string"],
+    "text": "{first} and {second} are typing…"
+  },
+  "conv_typing_many": {
+    "comment": "Typing indicator when three or more people are typing.",
+    "text": "Several people are typing…"
+  },
+  "conv_status_on_device": {
+    "comment": "Accessibility label for an outgoing message not yet synced or delivered.",
+    "text": "Not sent yet"
+  },
+  "conv_status_synced": {
+    "comment": "Accessibility label for an outgoing message synced to your other devices.",
+    "text": "Sent to your other devices"
+  },
+  "conv_status_delivered": {
+    "comment": "Accessibility label for a delivered outgoing message.",
+    "text": "Delivered"
+  },
+  "conv_status_read": {
+    "comment": "Accessibility label for a read outgoing message.",
+    "text": "Read"
+  },
+  "conv_status_undeliverable": {
+    "comment": "Accessibility label for an undeliverable outgoing message.",
+    "text": "Not delivered"
+  },
+  "conv_disappearing": {
+    "comment": "Accessibility label for the disappearing-message timer icon on a bubble.",
+    "text": "Disappearing message"
+  },
+  "conv_copy_text": {
+    "comment": "Context menu action to copy a message's text.",
+    "text": "Copy text"
+  },
+  "conv_save_attachment": {
+    "comment": "Context menu action to save a single attachment.",
+    "text": "Save attachment"
+  },
+  "conv_save_attachments": {
+    "comment": "Context menu action to save multiple attachments.",
+    "text": "Save attachments"
+  },
+  "conv_save_succeeded": {
+    "comment": "Confirmation when an image or attachment is saved.",
+    "text": "Saved"
+  },
+  "conv_save_failed": {
+    "comment": "Error when saving an image or attachment fails.",
+    "text": "Could not save the file"
+  },
+  "conv_play_video": {
+    "comment": "Content description for the play button on a video attachment card.",
+    "text": "Play video"
+  },
+  "conv_receiving": {
+    "comment": "Status shown on a small attachment while it downloads automatically.",
+    "text": "Receiving…"
+  },
+  "conv_download": {
+    "comment": "Action button to download a large attachment.",
+    "text": "Download"
+  },
+  "conv_cancel_download": {
+    "comment": "Action button to cancel an in-progress attachment download.",
+    "text": "Cancel download"
+  },
+  "conv_download_place_unusable": {
+    "comment": "Error when the chosen download folder cannot be written incrementally.",
+    "text": "Bounce can't download to that place. Choose a folder on this device."
+  },
+  "conv_photo": {
+    "comment": "Content description for an attached photo.",
+    "text": "Photo"
+  },
+  "conv_photo_count": {
+    "comment": "Counter in the full-screen image viewer.",
+    "args": ["index:int", "total:int"],
+    "text": "Photo {index} of {total}"
+  },
+  "conv_message_hint": {
+    "comment": "Placeholder text inside the message composer.",
+    "text": "Message"
+  },
+  "conv_send": {
+    "comment": "Send button label and content description.",
+    "text": "Send"
+  },
+  "conv_attach": {
+    "comment": "Content description for the attach button in the composer.",
+    "text": "Add an attachment"
+  },
+  "conv_attach_photos": {
+    "comment": "Attach menu option for photos and videos.",
+    "text": "Photos"
+  },
+  "conv_attach_file": {
+    "comment": "Attach menu option for arbitrary files.",
+    "text": "File"
+  },
+  "conv_remove_attachment": {
+    "comment": "Content description for removing a pending attachment.",
+    "args": ["name:string"],
+    "text": "Remove {name}"
+  },
+  "conv_share_too_large_one": {
+    "comment": "Error when a single shared file exceeds the embed limit.",
+    "args": ["name:string", "limitMb:int"],
+    "text": "“{name}” is over {limitMb} MB, which is too large to share into Bounce. Attach it here with + instead."
+  },
+  "conv_share_too_large_many": {
+    "comment": "Error when multiple shared files exceed the embed limit.",
+    "args": ["count:int", "limitMb:int"],
+    "text": "{count} files are over {limitMb} MB, which is too large to share into Bounce. Attach them here with + instead."
+  },
+  "conv_attachment_unreadable_one": {
+    "comment": "Error when a single attached file cannot be opened.",
+    "args": ["name:string"],
+    "text": "“{name}” could not be opened, so it was not attached."
+  },
+  "conv_attachment_unreadable_many": {
+    "comment": "Error when multiple attached files cannot be opened.",
+    "args": ["count:int"],
+    "text": "{count} files could not be opened, so they were not attached."
+  },
+  "conv_image_too_large": {
+    "comment": "Error when a chosen profile or group image exceeds the maximum size.",
+    "text": "That image is too large."
+  },
+  "conv_invalid_image": {
+    "comment": "Error when a chosen file is not a valid image.",
+    "text": "That file is not a valid image."
+  },
+  "conv_character_count": {
+    "comment": "Character counter shown near the message length limit.",
+    "args": ["current:int", "max:int"],
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "comment": "Banner replacing the composer when only admins may post in a group.",
+    "text": "Only admins can post in this group"
+  },
+  "conv_composer_blocked": {
+    "comment": "Banner replacing the composer when the contact is blocked.",
+    "text": "You blocked this contact. Unblock them to send messages."
+  },
+  "conv_composer_removed": {
+    "comment": "Banner replacing the composer when you are no longer a member of the group.",
+    "text": "You are no longer a member of this group"
+  },
+  "conv_composer_invite_pending": {
+    "comment": "Banner replacing the composer if an invited group is viewed before accepting.",
+    "text": "Join this group to send messages"
+  },
+  "conv_sys_you": {
+    "comment": "Subject form of the current user inside system event sentences.",
+    "text": "You"
+  },
+  "conv_sys_you_object": {
+    "comment": "Object form of the current user inside system event sentences.",
+    "text": "you"
+  },
+  "conv_sys_someone": {
+    "comment": "Fallback name inside system event sentences when a user is unknown.",
+    "text": "Someone"
+  },
+  "conv_sys_retention_off": {
+    "comment": "System row when disappearing messages are turned off.",
+    "args": ["actor:string"],
+    "text": "{actor} turned off disappearing messages"
+  },
+  "conv_sys_retention_set": {
+    "comment": "System row when disappearing messages are set to a duration.",
+    "args": ["actor:string", "duration:string"],
+    "text": "{actor} set disappearing messages to {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "comment": "System row when chat history is cleared.",
+    "args": ["actor:string"],
+    "text": "{actor} cleared the history"
+  },
+  "conv_sys_group_created": {
+    "comment": "System row when a group is created.",
+    "args": ["actor:string"],
+    "text": "{actor} created the group"
+  },
+  "conv_sys_group_renamed": {
+    "comment": "System row when a group is renamed.",
+    "args": ["actor:string", "name:string"],
+    "text": "{actor} changed the group name to {name}"
+  },
+  "conv_sys_user_invited": {
+    "comment": "System row when someone invites a contact to a group.",
+    "args": ["actor:string", "target:string"],
+    "text": "{actor} invited {target}"
+  },
+  "conv_sys_user_removed": {
+    "comment": "System row when someone removes a member from a group.",
+    "args": ["actor:string", "target:string"],
+    "text": "{actor} removed {target}"
+  },
+  "conv_sys_user_left": {
+    "comment": "System row when a member leaves a group.",
+    "args": ["actor:string"],
+    "text": "{actor} left the group"
+  },
+  "conv_sys_invite_revoked": {
+    "comment": "System row when a pending group invitation is revoked.",
+    "args": ["actor:string", "target:string"],
+    "text": "{actor} revoked the invitation for {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "comment": "System row when an invitee joins the group.",
+    "args": ["actor:string"],
+    "text": "{actor} joined the group"
+  },
+  "conv_sys_invite_rejected": {
+    "comment": "System row when an invitee rejects the group invitation.",
+    "args": ["actor:string"],
+    "text": "{actor} declined the invitation"
+  },
+  "conv_sys_admin_promoted": {
+    "comment": "System row when a member is promoted to group admin.",
+    "args": ["actor:string", "target:string"],
+    "text": "{actor} made {target} an admin"
+  },
+  "conv_sys_admin_demoted": {
+    "comment": "System row when a member has admin privileges removed.",
+    "args": ["actor:string", "target:string"],
+    "text": "{actor} removed admin from {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "comment": "System row when adding and removing members is restricted to admins.",
+    "args": ["actor:string"],
+    "text": "{actor} restricted adding and removing people to admins"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "comment": "System row when anyone is allowed to add and remove members.",
+    "args": ["actor:string"],
+    "text": "{actor} let anyone add and remove people"
+  },
+  "conv_sys_group_edits_restricted": {
+    "comment": "System row when editing group name and photo is restricted to admins.",
+    "args": ["actor:string"],
+    "text": "{actor} restricted the group name and photo to admins"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "comment": "System row when anyone is allowed to edit group name and photo.",
+    "args": ["actor:string"],
+    "text": "{actor} let anyone change the group name and photo"
+  },
+  "conv_sys_posting_restricted": {
+    "comment": "System row when posting in a group is restricted to admins.",
+    "args": ["actor:string"],
+    "text": "{actor} restricted posting to admins"
+  },
+  "conv_sys_posting_unrestricted": {
+    "comment": "System row when anyone is allowed to post in a group.",
+    "args": ["actor:string"],
+    "text": "{actor} let anyone post"
+  },
+  "conv_sys_user_blocked_group": {
+    "comment": "System row when a member blocks the group.",
+    "args": ["actor:string"],
+    "text": "{actor} blocked this group"
+  },
+  "conv_sys_group_image_changed": {
+    "comment": "System row when a group's photo is changed.",
+    "args": ["actor:string"],
+    "text": "{actor} changed the group photo"
+  },
+  "conv_sys_user_renamed": {
+    "comment": "System row when another user changes their display name.",
+    "args": ["oldName:string", "newName:string"],
+    "text": "{oldName} is now known as {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "comment": "System row when the current user changes their display name.",
+    "args": ["newName:string"],
+    "text": "You are now known as {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "comment": "System row when another user changes their profile photo.",
+    "args": ["actor:string"],
+    "text": "{actor} changed their photo"
+  },
+  "conv_sys_user_image_changed_self": {
+    "comment": "System row when the current user changes their profile photo.",
+    "text": "You changed your photo"
+  },
+  "conv_sys_user_aliased": {
+    "comment": "System row when a local nickname is displayed.",
+    "args": ["name:string", "alias:string"],
+    "text": "{name} is now shown as {alias}"
+  },
+  "conv_sys_unknown": {
+    "comment": "Fallback system row text for an unknown event.",
+    "text": "The conversation was updated"
+  },
+  "readmore_read_more": {
+    "comment": "Button on a truncated long message to expand it.",
+    "text": "Read more"
+  },
+  "readmore_read_more_description": {
+    "comment": "Screen-reader label for the Read more button.",
+    "text": "Read more. Shows the full message."
+  },
+  "readmore_show_full_message": {
+    "comment": "Accessibility action label to open the full message dialog.",
+    "text": "Show the full message"
+  },
+  "readmore_dialog_title": {
+    "comment": "Title of the expanded message dialog.",
+    "text": "Full message"
+  },
+  "readmore_unknown_sender": {
+    "comment": "Fallback sender label in the expanded message dialog.",
+    "text": "Unknown"
+  },
+  "video_pane_title": {
+    "comment": "Screen-reader title when the full-screen video player opens.",
+    "args": ["name:string"],
+    "text": "Video player, {name}"
+  },
+  "video_save": {
+    "comment": "Button in the video player to save the video file.",
+    "text": "Save video"
+  },
+  "video_close": {
+    "comment": "Button to close the video player.",
+    "text": "Close video"
+  },
+  "video_toggle_controls": {
+    "comment": "Screen-reader action label for tapping the video surface.",
+    "text": "show or hide the playback controls"
+  },
+  "video_untitled": {
+    "comment": "Fallback title when a video attachment has no filename.",
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "comment": "Headline when the platform cannot decode a video attachment.",
+    "text": "Can't play this video"
+  },
+  "video_playback_failed_detail": {
+    "comment": "Explanation when the platform cannot decode a video attachment.",
+    "text": "This device has no decoder for the format it was recorded in. It downloaded fine, so it may still play elsewhere."
+  },
+  "user_card_message": {
+    "comment": "Button on the group sender quick card to open a DM.",
+    "text": "Message"
+  },
+  "user_card_details": {
+    "comment": "Button on the group sender quick card to open Contact Profile.",
+    "text": "View details"
+  },
+  "retention_off": {
+    "comment": "Disappearing messages picker option for Off.",
+    "text": "Off"
+  },
+  "retention_1_hour": {
+    "comment": "Disappearing messages picker option for 1 hour.",
+    "text": "1 hour"
+  },
+  "retention_1_day": {
+    "comment": "Disappearing messages picker option for 1 day.",
+    "text": "1 day"
+  },
+  "retention_1_week": {
+    "comment": "Disappearing messages picker option for 1 week.",
+    "text": "1 week"
+  },
+  "retention_4_weeks": {
+    "comment": "Disappearing messages picker option for 4 weeks.",
+    "text": "4 weeks"
+  },
+  "retention_seconds": {
+    "comment": "Custom disappearing message duration in seconds.",
+    "args": ["count:int"],
+    "one": "{count} second",
+    "other": "{count} seconds"
+  },
+  "retention_minutes": {
+    "comment": "Custom disappearing message duration in minutes.",
+    "args": ["count:int"],
+    "one": "{count} minute",
+    "other": "{count} minutes"
+  },
+  "retention_hours": {
+    "comment": "Custom disappearing message duration in hours.",
+    "args": ["count:int"],
+    "one": "{count} hour",
+    "other": "{count} hours"
+  },
+  "retention_days": {
+    "comment": "Custom disappearing message duration in days.",
+    "args": ["count:int"],
+    "one": "{count} day",
+    "other": "{count} days"
+  },
+  "retention_weeks": {
+    "comment": "Custom disappearing message duration in weeks.",
+    "args": ["count:int"],
+    "one": "{count} week",
+    "other": "{count} weeks"
+  },
+  "retention_duration_off": {
+    "comment": "Lowercase 'off' used inside system event sentences.",
+    "text": "off"
+  },
+  "override_default": {
+    "comment": "Per-conversation privacy dropdown option inheriting the global default.",
+    "args": ["value:string"],
+    "text": "Use default ({value})"
+  },
+  "override_on": {
+    "comment": "Per-conversation privacy dropdown option for On.",
+    "text": "On"
+  },
+  "override_off": {
+    "comment": "Per-conversation privacy dropdown option for Off.",
+    "text": "Off"
+  },
+  "contact_profile_title": {
+    "comment": "Title of the Contact Profile screen.",
+    "text": "Contact"
+  },
+  "contact_not_found": {
+    "comment": "Shown if the requested contact does not exist locally.",
+    "text": "This contact is not on this device."
+  },
+  "contact_header_self_named": {
+    "comment": "Subtitle under a contact's name when no local nickname is set.",
+    "text": "This is the name they chose for themselves, and they can change it."
+  },
+  "contact_header_alias_for": {
+    "comment": "Subtitle under a contact's nickname showing their self-chosen name.",
+    "args": ["name:string"],
+    "text": "Your nickname for {name}."
+  },
+  "contact_unnamed": {
+    "comment": "Fallback noun when a contact has no self-chosen name.",
+    "text": "this contact"
+  },
+  "contact_online": {
+    "comment": "Connection status on Contact Profile when reachable.",
+    "text": "Connected"
+  },
+  "contact_offline": {
+    "comment": "Connection status on Contact Profile when offline.",
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "comment": "Warning banner on Contact Profile when the contact is blocked.",
+    "text": "You have blocked this contact."
+  },
+  "contact_message": {
+    "comment": "Primary button on Contact Profile to open a DM.",
+    "text": "Message"
+  },
+  "contact_alias_label": {
+    "comment": "Field label for setting a local nickname for a contact.",
+    "text": "Nickname"
+  },
+  "contact_alias_help": {
+    "comment": "Help text under the Nickname field.",
+    "text": "Only on your own devices. They are never told, and clearing it shows their own name again."
+  },
+  "contact_alias_save": {
+    "comment": "Content description for saving a contact's nickname.",
+    "text": "Save the nickname"
+  },
+  "contact_notes": {
+    "comment": "Section heading for private contact notes.",
+    "text": "Notes"
+  },
+  "contact_notes_label": {
+    "comment": "Field label for private contact notes.",
+    "text": "Private notes"
+  },
+  "contact_notes_help": {
+    "comment": "Help text under Private notes.",
+    "text": "Kept on your own devices. This contact can never see it."
+  },
+  "contact_retention_label": {
+    "comment": "Picker label for per-conversation disappearing messages.",
+    "text": "Messages disappear after"
+  },
+  "contact_retention_help": {
+    "comment": "Help text under disappearing messages on Contact Profile.",
+    "text": "The timer covers both sides of this conversation, and they are told when it changes."
+  },
+  "contact_notifications": {
+    "comment": "Section heading for per-contact notifications.",
+    "text": "Notifications"
+  },
+  "contact_read_receipts_help": {
+    "comment": "Help text under the per-DM read receipts override.",
+    "text": "Applies to this conversation only."
+  },
+  "contact_typing_indicators_help": {
+    "comment": "Help text under the per-DM typing indicators override.",
+    "text": "Applies to this conversation only."
+  },
+  "contact_groups_in_common": {
+    "comment": "Section heading listing shared groups on Contact Profile.",
+    "text": "Groups in common"
+  },
+  "contact_groups_none": {
+    "comment": "Shown when you share no groups with this contact.",
+    "text": "You are not in any groups with this contact."
+  },
+  "contact_advanced": {
+    "comment": "Collapsible section heading on Contact Profile for raw identity details.",
+    "text": "Advanced"
+  },
+  "contact_user_id": {
+    "comment": "Label for the raw cryptographic User ID.",
+    "text": "User ID"
+  },
+  "contact_introduced_on": {
+    "comment": "Label showing the date a contact was added.",
+    "args": ["date:string"],
+    "text": "Added on {date}"
+  },
+  "contact_danger_zone": {
+    "comment": "Section heading for destructive actions on Contact Profile.",
+    "text": "Danger zone"
+  },
+  "contact_hide_help": {
+    "comment": "Help text under Hide chat on Contact Profile.",
+    "text": "Removes the chat from your list. Nothing is deleted."
+  },
+  "contact_show_chat": {
+    "comment": "Action to unhide a hidden DM from Contact Profile.",
+    "text": "Show chat in the list"
+  },
+  "contact_show_help": {
+    "comment": "Help text under Show chat in the list.",
+    "text": "This chat is hidden. Showing it again sends nothing."
+  },
+  "contact_clear_history_help": {
+    "comment": "Help text under Clear history on Contact Profile.",
+    "text": "Deletes every message in this conversation, on their devices as well as yours."
+  },
+  "contact_block_help": {
+    "comment": "Help text under Block contact on Contact Profile.",
+    "text": "Stops their messages reaching you, and takes you out of the groups you share."
+  },
+  "contact_unblock_help": {
+    "comment": "Help text under Unblock contact on Contact Profile.",
+    "text": "Lets them message you again."
+  },
+  "contact_confirm_unblock_title": {
+    "comment": "Confirmation title when unblocking a contact.",
+    "text": "Unblock contact?"
+  },
+  "contact_confirm_unblock_body": {
+    "comment": "Confirmation body when unblocking a contact.",
+    "text": "They will be able to message you again. Groups you were removed from when you blocked them do not come back."
+  },
+  "group_info_title": {
+    "comment": "Title of the Group Info screen.",
+    "text": "Group info"
+  },
+  "group_info_missing": {
+    "comment": "Shown briefly if the group is no longer available.",
+    "text": "This group is no longer available."
+  },
+  "group_info_change_photo": {
+    "comment": "Content description for changing the group photo.",
+    "text": "Change the group photo"
+  },
+  "group_info_name": {
+    "comment": "Field label for editing the group name.",
+    "text": "Group name"
+  },
+  "group_info_edit_name": {
+    "comment": "Content description for entering group name edit mode.",
+    "text": "Edit the group name"
+  },
+  "group_info_created_by_on": {
+    "comment": "Group creation attribution with creator and date.",
+    "args": ["creator:string", "date:string"],
+    "text": "Created by {creator} on {date}"
+  },
+  "group_info_created_by": {
+    "comment": "Group creation attribution with creator only.",
+    "args": ["creator:string"],
+    "text": "Created by {creator}"
+  },
+  "group_info_created_on": {
+    "comment": "Group creation attribution with date only.",
+    "args": ["date:string"],
+    "text": "Created on {date}"
+  },
+  "group_info_edits_restricted": {
+    "comment": "Notice shown when non-admins cannot edit group metadata.",
+    "text": "Only admins can change the name and photo."
+  },
+  "group_info_notifications": {
+    "comment": "Section heading for group notification settings.",
+    "text": "Notifications"
+  },
+  "group_info_privacy": {
+    "comment": "Section heading for per-group privacy overrides.",
+    "text": "Privacy"
+  },
+  "group_info_privacy_help": {
+    "comment": "Help text for per-group privacy overrides.",
+    "text": "These override what you chose in Settings, for this group only."
+  },
+  "group_info_members": {
+    "comment": "Section heading for group members.",
+    "text": "Members"
+  },
+  "group_info_admin": {
+    "comment": "Badge or label indicating a group admin.",
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "comment": "Content description for a group member's action menu.",
+    "args": ["name:string"],
+    "text": "Options for {name}"
+  },
+  "group_info_promote": {
+    "comment": "Action to promote a member to group admin.",
+    "text": "Promote to admin"
+  },
+  "group_info_demote": {
+    "comment": "Action to remove admin privileges from a member.",
+    "text": "Remove admin"
+  },
+  "group_info_remove_member": {
+    "comment": "Action to remove a member from the group.",
+    "text": "Remove from group"
+  },
+  "group_info_remove_member_title": {
+    "comment": "Confirmation title when removing a member from a group.",
+    "args": ["name:string"],
+    "text": "Remove {name}?"
+  },
+  "group_info_remove_member_body": {
+    "comment": "Confirmation body when removing a member from a group.",
+    "text": "They stop receiving messages from this group. You can invite them again later."
+  },
+  "group_info_management_restricted": {
+    "comment": "Notice shown when non-admins cannot invite or remove members.",
+    "text": "Only admins can add or remove people."
+  },
+  "group_info_invites": {
+    "comment": "Section heading for pending group invitations.",
+    "text": "Pending invites"
+  },
+  "group_info_invite_people": {
+    "comment": "Button to invite contacts to the group.",
+    "text": "Invite people"
+  },
+  "group_info_invite_empty": {
+    "comment": "Shown in the invite picker when all contacts are already in or invited to the group.",
+    "text": "Everyone you have paired with is already in this group."
+  },
+  "group_info_history_warning_title": {
+    "comment": "Title of the one-time warning before inviting new people to an existing group.",
+    "text": "Group history will be shared"
+  },
+  "group_info_history_warning_body": {
+    "comment": "Body of the one-time warning before inviting new people to an existing group.",
+    "text": "When someone joins a group, they will be able to see all of its existing message history."
+  },
+  "group_info_revoke_title": {
+    "comment": "Confirmation title when revoking a pending group invitation.",
+    "args": ["name:string"],
+    "text": "Revoke the invitation for {name}?"
+  },
+  "group_info_revoke_body": {
+    "comment": "Confirmation body when revoking a pending group invitation.",
+    "text": "They will not be able to join unless you invite them again."
+  },
+  "group_info_permissions": {
+    "comment": "Section heading for group permissions.",
+    "text": "Permissions"
+  },
+  "group_info_permissions_help": {
+    "comment": "Help text shown to non-admins under group permissions.",
+    "text": "Only admins can change these."
+  },
+  "group_info_advanced": {
+    "comment": "Collapsible section heading on Group Info for raw identity details.",
+    "text": "Advanced"
+  },
+  "group_info_group_id": {
+    "comment": "Label for the raw cryptographic Group ID.",
+    "text": "Group ID"
+  },
+  "group_info_danger_zone": {
+    "comment": "Section heading for destructive actions on Group Info.",
+    "text": "Danger zone"
+  },
+  "group_info_delete": {
+    "comment": "Action to delete the group for every member.",
+    "text": "Delete the group for everyone"
+  },
+  "group_info_delete_title": {
+    "comment": "Confirmation title when deleting a group for everyone.",
+    "text": "Delete this group?"
+  },
+  "group_info_delete_body": {
+    "comment": "Confirmation body when deleting a group for everyone.",
+    "text": "The group disappears for every member and its history is deleted on every device. This cannot be undone."
+  },
+  "group_info_action_remove": {
+    "comment": "Destructive confirm button to remove a member.",
+    "text": "Remove"
+  },
+  "group_info_action_revoke": {
+    "comment": "Destructive confirm button to revoke an invitation.",
+    "text": "Revoke"
+  },
+  "group_info_action_clear": {
+    "comment": "Destructive confirm button to clear group history.",
+    "text": "Clear"
+  },
+  "group_info_action_block": {
+    "comment": "Destructive confirm button to block a group.",
+    "text": "Block"
+  },
+  "group_info_action_leave": {
+    "comment": "Destructive confirm button to leave a group.",
+    "text": "Leave"
+  },
+  "group_info_action_delete": {
+    "comment": "Destructive confirm button to delete a group.",
+    "text": "Delete"
+  },
+  "devices_empty": {
+    "comment": "Note shown when only the current device is linked to the profile.",
+    "text": "No other devices have been added to this profile yet."
+  },
+  "devices_this_device": {
+    "comment": "Status subtitle or tag for the local device.",
+    "text": "This device"
+  },
+  "devices_online": {
+    "comment": "Status subtitle for an online linked device.",
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "comment": "Label or badge indicating a headless encrypted relay device.",
+    "text": "Encrypted device"
+  },
+  "devices_never_seen": {
+    "comment": "Status subtitle for a linked device that has never connected.",
+    "text": "Never connected"
+  },
+  "devices_last_seen": {
+    "comment": "Status subtitle showing when an offline linked device was last seen.",
+    "args": ["when:string"],
+    "text": "Last seen {when}"
+  },
+  "devices_seen_now": {
+    "comment": "Relative last-seen phrase for under a minute ago.",
+    "text": "just now"
+  },
+  "devices_seen_minutes": {
+    "comment": "Relative last-seen phrase in minutes.",
+    "args": ["count:int"],
+    "text": "{count} min ago"
+  },
+  "devices_seen_hours": {
+    "comment": "Relative last-seen phrase in hours.",
+    "args": ["count:int"],
+    "one": "{count} hour ago",
+    "other": "{count} hours ago"
+  },
+  "devices_seen_days": {
+    "comment": "Relative last-seen phrase in days.",
+    "args": ["count:int"],
+    "one": "{count} day ago",
+    "other": "{count} days ago"
+  },
+  "devices_details_title": {
+    "comment": "Title of the Edit Device dialog.",
+    "text": "Device"
+  },
+  "devices_device_name": {
+    "comment": "Field label for renaming a linked device.",
+    "text": "Device name"
+  },
+  "devices_address_label": {
+    "comment": "Label for a device's onion address in Edit Device.",
+    "text": "Address"
+  },
+  "devices_last_seen_label": {
+    "comment": "Label for a device's last-seen timestamp in Edit Device.",
+    "text": "Last seen"
+  },
+  "devices_created_label": {
+    "comment": "Label for a device's creation date in Edit Device.",
+    "text": "Created"
+  },
+  "devices_revoke": {
+    "comment": "Destructive button to revoke a linked device.",
+    "text": "Revoke"
+  },
+  "devices_revoke_title": {
+    "comment": "Confirmation title when revoking a linked device.",
+    "args": ["name:string"],
+    "text": "Revoke {name}?"
+  },
+  "devices_revoke_body": {
+    "comment": "Confirmation body explaining the effects of revoking a device.",
+    "text": "This cannot be undone. The device loses access immediately and your profile keys are rolled, so every remaining device has to rebuild its connections. Anything stored only on that device is gone."
+  },
+  "devices_link_title": {
+    "comment": "Title of the Add a Device screen or panel.",
+    "text": "Add a device"
+  },
+  "devices_link_tab_standard": {
+    "comment": "Tab title for linking a regular Bounce device.",
+    "text": "Standard"
+  },
+  "devices_link_tab_encrypted": {
+    "comment": "Tab title for linking a headless encrypted relay device.",
+    "text": "Encrypted"
+  },
+  "devices_link_instructions": {
+    "comment": "Instructions on the Standard tab of Add a Device.",
+    "text": "On the new device, choose Add to an existing profile and scan or paste this code."
+  },
+  "devices_link_code_label": {
+    "comment": "Label for the device pairing code field.",
+    "text": "Pairing code"
+  },
+  "devices_added_title": {
+    "comment": "Dialog title when a new device finishes pairing.",
+    "text": "Device paired"
+  },
+  "devices_added": {
+    "comment": "Confirmation text when a new device is paired to the profile.",
+    "text": "A new device was paired to your profile."
+  },
+  "devices_encrypted_explainer": {
+    "comment": "Explanation of encrypted devices on the Encrypted tab.",
+    "text": "An encrypted device is a headless copy of your profile. It stays online to relay for you but cannot read your messages. Scan or paste the code it displays."
+  },
+  "devices_encrypted_sending": {
+    "comment": "Progress message while sending the encrypted device management request.",
+    "text": "Sending the management request…"
+  },
+  "devices_encrypted_failed": {
+    "comment": "Error shown when pairing an encrypted device fails.",
+    "text": "The request was not accepted. Check that the device is online and the code is fresh."
+  },
+  "devices_unmanageable_title": {
+    "comment": "Dialog title when an encrypted device can no longer be managed.",
+    "text": "Encrypted device can't be managed"
+  },
+  "devices_unmanageable_body": {
+    "comment": "Dialog body explaining why an encrypted device cannot be managed.",
+    "args": ["device:string"],
+    "text": "Bounce could not manage {device} because this profile does not hold its current management key. Remove this encrypted device?"
+  },
+  "devices_unmanageable_remove": {
+    "comment": "Destructive button to revoke an unmanageable encrypted device.",
+    "text": "Remove device"
+  },
+  "devices_unmanageable_keep": {
+    "comment": "Dismiss button to keep an unmanageable encrypted device.",
+    "text": "Keep device"
+  },
+  "settings_your_name": {
+    "comment": "Field label for the user's own display name.",
+    "text": "Your name"
+  },
+  "settings_edit_name": {
+    "comment": "Content description for editing your display name.",
+    "text": "Edit name"
+  },
+  "settings_change_photo": {
+    "comment": "Content description and label for changing your profile photo.",
+    "text": "Change photo"
+  },
+  "settings_disappearing": {
+    "comment": "Section heading for default disappearing message timers.",
+    "text": "Disappearing messages"
+  },
+  "settings_disappearing_help": {
+    "comment": "Help text under default disappearing messages in Settings.",
+    "text": "New conversations start with this timer. You can change it per conversation later."
+  },
+  "settings_default_dm_retention": {
+    "comment": "Setting label for default direct message retention.",
+    "text": "New direct messages"
+  },
+  "settings_default_group_retention": {
+    "comment": "Setting label for default group retention.",
+    "text": "New groups"
+  },
+  "settings_privacy": {
+    "comment": "Section heading for privacy settings.",
+    "text": "Privacy"
+  },
+  "settings_read_receipts": {
+    "comment": "Toggle label for sending read receipts by default.",
+    "text": "Send read receipts"
+  },
+  "settings_read_receipts_help": {
+    "comment": "Help text under Send read receipts.",
+    "text": "Let people see when you have read their message."
+  },
+  "settings_typing_indicators": {
+    "comment": "Toggle label for sending typing indicators by default.",
+    "text": "Send typing indicators"
+  },
+  "settings_typing_indicators_help": {
+    "comment": "Help text under Send typing indicators.",
+    "text": "Let people see when you are typing."
+  },
+  "settings_auto_join": {
+    "comment": "Dropdown label for automatic group invite acceptance.",
+    "text": "Accept group invites automatically"
+  },
+  "settings_auto_join_known": {
+    "comment": "Auto-join option accepting invites only when every member is already a contact.",
+    "text": "When I know everyone in the group"
+  },
+  "settings_auto_join_never": {
+    "comment": "Auto-join option never accepting invites automatically.",
+    "text": "Never"
+  },
+  "settings_auto_join_always": {
+    "comment": "Auto-join option always accepting invites automatically.",
+    "text": "Always"
+  },
+  "settings_new_group_defaults": {
+    "comment": "Section heading for default permissions on newly created groups.",
+    "text": "New group defaults"
+  },
+  "security_title": {
+    "comment": "Section heading for local encryption, password, and recovery code settings.",
+    "text": "Security"
+  },
+  "security_status_keystore_password": {
+    "comment": "Status line when protected by both the OS keystore and a password.",
+    "text": "Protected by this device and your password"
+  },
+  "security_status_keystore": {
+    "comment": "Status line when protected by the OS keystore only.",
+    "text": "Protected by this device"
+  },
+  "security_status_password": {
+    "comment": "Status line when protected by a password only.",
+    "text": "Protected by your password"
+  },
+  "security_status_none": {
+    "comment": "Status line when neither keystore nor password protects the local install.",
+    "text": "Not protected on this device"
+  },
+  "security_help_mobile": {
+    "comment": "Explanation of local encryption and passwords on mobile platforms.",
+    "text": "Bounce has been encrypted by your device.  A password can be added in addition, but doing so prevents Bounce from polling in the background."
+  },
+  "security_help_desktop": {
+    "comment": "Explanation of local encryption and passwords on desktop platforms.",
+    "text": "Everything Bounce stores on this device is encrypted. Setting a password requires typing it each time Bounce starts, protecting your data when Bounce is closed."
+  },
+  "security_set_password": {
+    "comment": "Button to set a local password when none is set.",
+    "text": "Set password"
+  },
+  "security_change_password": {
+    "comment": "Button to change an existing local password.",
+    "text": "Change password"
+  },
+  "security_remove_password": {
+    "comment": "Button to remove the local password.",
+    "text": "Remove password"
+  },
+  "security_recovery_none": {
+    "comment": "Recovery code status when no code has been created.",
+    "text": "Recovery code: none"
+  },
+  "security_recovery_created": {
+    "comment": "Recovery code status showing when the current code was created.",
+    "args": ["date:string"],
+    "text": "Recovery code: created {date}"
+  },
+  "security_recovery_unavailable": {
+    "comment": "Recovery code status when the install has neither keystore nor password.",
+    "text": "A recovery code can be created once a password is set."
+  },
+  "security_create_code": {
+    "comment": "Button to create a first recovery code.",
+    "text": "Create recovery code"
+  },
+  "security_create_new_code": {
+    "comment": "Button to replace an existing recovery code.",
+    "text": "Create new recovery code"
+  },
+  "security_password": {
+    "comment": "Label for a password input field.",
+    "text": "Password"
+  },
+  "security_current_password": {
+    "comment": "Label for the current password input field.",
+    "text": "Current password"
+  },
+  "security_new_password": {
+    "comment": "Label for the new password input field.",
+    "text": "New password"
+  },
+  "security_confirm_password": {
+    "comment": "Label for confirming the new password.",
+    "text": "Confirm new password"
+  },
+  "security_password_consequences_mobile": {
+    "comment": "Warning shown before setting a password on mobile.",
+    "text": "Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it.\n\nEnabling a password disables background sync.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened."
+  },
+  "security_password_consequences_desktop": {
+    "comment": "Warning shown before setting a password on desktop.",
+    "text": "Bounce asks for this password every time it starts.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened."
+  },
+  "security_enter_new_password": {
+    "comment": "Validation error when the new password field is left blank.",
+    "text": "Enter a new password."
+  },
+  "security_passwords_differ": {
+    "comment": "Validation error when new password and confirmation do not match.",
+    "text": "The two passwords are not the same."
+  },
+  "security_password_set_title": {
+    "comment": "Dialog title after setting a password for the first time.",
+    "text": "Password set"
+  },
+  "security_password_changed_title": {
+    "comment": "Dialog title after changing an existing password.",
+    "text": "Password changed"
+  },
+  "security_password_set": {
+    "comment": "Dialog body after setting a password on a keystore-protected install.",
+    "text": "Bounce asks for your password from the next start on."
+  },
+  "security_password_set_restart": {
+    "comment": "Dialog body after setting a first password on an unprotected install.",
+    "text": "Bounce asks for your password from the next start on. Restarting finishes protecting the data already on this device, so restart Bounce when you can."
+  },
+  "security_password_changed": {
+    "comment": "Dialog body after changing an existing password.",
+    "text": "Bounce asks for your new password from the next start on."
+  },
+  "security_not_now": {
+    "comment": "Dismiss button when offered immediate recovery code creation.",
+    "text": "Not now"
+  },
+  "security_remove_keeps_keystore": {
+    "comment": "Warning before removing a password when the OS keystore still protects the install.",
+    "text": "Bounce will open without asking for a password, with its data protected by this device alone."
+  },
+  "security_remove_unprotected": {
+    "comment": "Warning before removing a password when no keystore is present.",
+    "text": "Nothing will protect the data Bounce keeps on this device, and your recovery code will stop working."
+  },
+  "security_code_dialog_title": {
+    "comment": "Title of the dialog to create a recovery code.",
+    "text": "Recovery code"
+  },
+  "security_code_explanation": {
+    "comment": "Explanation shown before creating a recovery code.",
+    "text": "A recovery code opens Bounce if you forget your password, or if this device loses the key to Bounce's data. It is shown once, to be written down and kept somewhere safe."
+  },
+  "security_code_replaces": {
+    "comment": "Warning shown when replacing an existing recovery code.",
+    "text": "The code you have now will stop working."
+  },
+  "security_code_title": {
+    "comment": "Title of the one-time recovery code display dialog.",
+    "text": "Your recovery code"
+  },
+  "security_code_instructions": {
+    "comment": "Instructions on the one-time recovery code display dialog.",
+    "text": "Write this code down and keep it somewhere safe. It is not shown again, and anyone who has it and this device can open your messages."
+  },
+  "security_code_done": {
+    "comment": "Confirmation button to dismiss the one-time recovery code dialog.",
+    "text": "I have written it down"
+  },
+  "security_code_clip_label": {
+    "comment": "OS clipboard label for a copied recovery code.",
+    "text": "Bounce recovery code"
+  },
+  "security_error_wrong_password": {
+    "comment": "Error when the current password is wrong.",
+    "text": "That password is not right."
+  },
+  "security_error_password_required": {
+    "comment": "Error when the current password field is empty.",
+    "text": "Enter your password."
+  },
+  "security_error_keystore_unavailable": {
+    "comment": "Error when the OS keystore cannot be reached during a security change.",
+    "text": "This device's keystore could not be reached. Try again."
+  },
+  "security_error_keystore_missing": {
+    "comment": "Error when the OS keystore secret is missing.",
+    "text": "This device no longer holds the key to Bounce's data."
+  },
+  "security_error_restart_first": {
+    "comment": "Error when a master key roll from an earlier password change has not finished yet.",
+    "text": "Bounce has to be restarted before a password can be set again."
+  },
+  "security_error_other": {
+    "comment": "Fallback error for unexpected security failures.",
+    "args": ["error:string"],
+    "text": "That did not work: {error}"
+  },
+  "settings_background_sync": {
+    "comment": "Section heading for mobile background sync settings.",
+    "text": "Background sync"
+  },
+  "settings_polling_enable": {
+    "comment": "Toggle to switch mobile from continuous connection to scheduled polling.",
+    "text": "Poll in the background"
+  },
+  "settings_polling_help": {
+    "comment": "Help text explaining scheduled background polling.",
+    "text": "Sync with other devices on a schedule instead of staying online. Saves battery, but will delay notifications."
+  },
+  "settings_polling_disabled_password": {
+    "comment": "Explanation shown when polling is unavailable because a password is set.",
+    "text": "Unavailable while a password is set. Bounce cannot unlock your data on a schedule when it is password protected."
+  },
+  "settings_polling_interval": {
+    "comment": "Dropdown label for the background polling interval.",
+    "text": "Poll interval"
+  },
+  "settings_polling_interval_15": {
+    "comment": "15-minute polling interval option.",
+    "text": "Every 15 minutes"
+  },
+  "settings_polling_interval_30": {
+    "comment": "30-minute polling interval option.",
+    "text": "Every 30 minutes"
+  },
+  "settings_polling_interval_60": {
+    "comment": "60-minute polling interval option.",
+    "text": "Every 60 minutes"
+  },
+  "settings_device_only_help": {
+    "comment": "Help text noting that a setting applies only to this device.",
+    "text": "Only affects this device. Your other devices keep their own setting."
+  },
+  "settings_appearance": {
+    "comment": "Section heading for theme and visual settings.",
+    "text": "Appearance"
+  },
+  "settings_theme": {
+    "comment": "Dropdown label for selecting the app theme.",
+    "text": "Theme"
+  },
+  "settings_theme_system": {
+    "comment": "Theme option matching the OS theme.",
+    "text": "Follow system"
+  },
+  "settings_theme_light": {
+    "comment": "Light theme option.",
+    "text": "Light"
+  },
+  "settings_theme_dark": {
+    "comment": "Dark theme option.",
+    "text": "Dark"
+  },
+  "settings_language": {
+    "comment": "Dropdown label for selecting the app language.",
+    "text": "Language"
+  },
+  "settings_desktop": {
+    "comment": "Section heading for desktop-specific behavior settings.",
+    "text": "Desktop"
+  },
+  "settings_system_tray": {
+    "comment": "Desktop toggle to keep Bounce running in the system tray when closed.",
+    "text": "Use system tray (requires restart)"
+  },
+  "tray_show": {
+    "comment": "Desktop system tray menu item to show the main window.",
+    "text": "Show"
+  },
+  "battery_opt_title": {
+    "comment": "Legacy Android Fyne dialog title requesting exemption from battery optimization.",
+    "text": "Allow backgrounding"
+  },
+  "battery_opt_body": {
+    "comment": "Legacy Android Fyne dialog body explaining background execution.",
+    "text": "To receive messages while Bounce is in the background, allow Bounce to run without battery restrictions."
+  },
+  "settings_about": {
+    "comment": "Section heading for About information at the bottom of Settings.",
+    "text": "About"
+  },
+  "settings_version": {
+    "comment": "Combined engine and app version line. engineVersion already begins with 'Version'.",
+    "args": ["engineVersion:string", "appVersion:string"],
+    "text": "{engineVersion}, App Version {appVersion}"
+  },
+  "settings_version_app_only": {
+    "comment": "Fallback version line shown before the engine responds.",
+    "args": ["appVersion:string"],
+    "text": "App Version {appVersion}"
+  },
+  "share_title": {
+    "comment": "Title of the OS Share Target screen.",
+    "text": "Share with…"
+  },
+  "share_subtitle_items": {
+    "comment": "Subtitle on the Share Target screen showing how many items are being shared.",
+    "args": ["count:int"],
+    "one": "{count} item",
+    "other": "{count} items"
+  },
+  "share_no_threads_title": {
+    "comment": "Empty state headline on the Share Target screen.",
+    "text": "No chats yet"
+  },
+  "share_no_threads_body": {
+    "comment": "Empty state body on the Share Target screen.",
+    "text": "Start a conversation in Bounce first, then you can share to it from other apps."
+  }
+}

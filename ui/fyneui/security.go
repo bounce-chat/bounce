@@ -11,45 +11,44 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 // How the install is protected on this device, and the user's side of it: the password, the recovery code, and the
-// one banner that suggests a recovery code to somebody who never opens the settings
+// desktop-only banner that suggests a recovery code to somebody who never opens the settings
 
 const recoveryBannerDismissed = "recoveryBannerDismissed"
 
 const securityDialogWidth = float32(420)
 
-const recoveryCodeExplanation = "A recovery code opens Bounce if you forget your password, or if this device's keystore loses the key to Bounce's data.  It is shown once, to be written down and kept somewhere safe."
-
 // securityErrorText is what the user is told when a change to how the install is protected was refused
 func securityErrorText(res chat.ActionResult) string {
 	switch res.ErrorCode {
 	case chat.ErrorWrongPassword:
-		return "That password is not right."
+		return i18n.SecurityErrorWrongPassword()
 	case chat.ErrorPasswordRequired:
-		return "Enter your password."
+		return i18n.SecurityErrorPasswordRequired()
 	case chat.ErrorKeystoreUnavailable:
-		return "This device's keystore could not be reached.  Unlock it and try again."
+		return i18n.SecurityErrorKeystoreUnavailable()
 	case chat.ErrorKeystoreSecretMissing:
-		return "This device's keystore no longer holds the key to Bounce's data."
+		return i18n.SecurityErrorKeystoreMissing()
 	case chat.ErrorRollUnfinished:
-		return "Bounce has to be restarted before a password can be set again."
+		return i18n.SecurityErrorRestartFirst()
 	}
-	return res.Error
+	return i18n.SecurityErrorOther(res.Error)
 }
 
 // buildSecurity makes the security section of the settings and the recovery code banner of the main view.  Both
 // are filled in by refreshSecurity.
 func (ui *ui) buildSecurity() {
 	ui.widgets.settings.securityStatus = widget.NewLabel("")
-	ui.widgets.settings.setPassword = widget.NewButton("Set Password", ui.showSetPassword)
-	ui.widgets.settings.removePassword = widget.NewButton("Remove Password", ui.showRemovePassword)
+	ui.widgets.settings.setPassword = widget.NewButton(i18n.SecuritySetPassword(), ui.showSetPassword)
+	ui.widgets.settings.removePassword = widget.NewButton(i18n.SecurityRemovePassword(), ui.showRemovePassword)
 	ui.widgets.settings.recoveryCodeStatus = widget.NewLabel("")
-	ui.widgets.settings.createRecoveryCode = widget.NewButton("Create Recovery Code", ui.showCreateRecoveryCode)
+	ui.widgets.settings.createRecoveryCode = widget.NewButton(i18n.SecurityCreateCode(), ui.showCreateRecoveryCode)
 
 	ui.widgets.recoveryBannerText = widget.NewLabel("")
-	createButton := widget.NewButton("Create Recovery Code", ui.showCreateRecoveryCode)
+	createButton := widget.NewButton(i18n.SecurityCreateCode(), ui.showCreateRecoveryCode)
 	dismissButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
 		ui.app.Preferences().SetBool(recoveryBannerDismissed, true)
 		ui.containers.recoveryBanner.Hide()
@@ -73,46 +72,46 @@ func (ui *ui) applySecurityStatus(status chat.SecurityStatus) {
 
 	switch {
 	case status.KeystoreUsed && status.PasswordSet:
-		ui.widgets.settings.securityStatus.SetText("Protected by this device and your password")
+		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusKeystorePassword())
 	case status.KeystoreUsed:
-		ui.widgets.settings.securityStatus.SetText("Protected by this device")
+		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusKeystore())
 	case status.PasswordSet:
-		ui.widgets.settings.securityStatus.SetText("Protected by your password")
+		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusPassword())
 	default:
-		ui.widgets.settings.securityStatus.SetText("Not protected on this device")
+		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusNone())
 	}
 
 	if status.PasswordSet {
-		ui.widgets.settings.setPassword.SetText("Change Password")
+		ui.widgets.settings.setPassword.SetText(i18n.SecurityChangePassword())
 		ui.widgets.settings.removePassword.Show()
 	} else {
-		ui.widgets.settings.setPassword.SetText("Set Password")
+		ui.widgets.settings.setPassword.SetText(i18n.SecuritySetPassword())
 		ui.widgets.settings.removePassword.Hide()
 	}
 
 	switch {
 	case !protected:
-		ui.widgets.settings.recoveryCodeStatus.SetText("A recovery code can be created once a password is set")
+		ui.widgets.settings.recoveryCodeStatus.SetText(i18n.SecurityRecoveryUnavailable())
 		ui.widgets.settings.createRecoveryCode.Hide()
 	case status.RecoveryCodeCreatedAt == 0:
-		ui.widgets.settings.recoveryCodeStatus.SetText("Recovery code: none")
-		ui.widgets.settings.createRecoveryCode.SetText("Create Recovery Code")
+		ui.widgets.settings.recoveryCodeStatus.SetText(i18n.SecurityRecoveryNone())
+		ui.widgets.settings.createRecoveryCode.SetText(i18n.SecurityCreateCode())
 		ui.widgets.settings.createRecoveryCode.Show()
 	default:
 		created := time.Unix(status.RecoveryCodeCreatedAt, 0).Format("2 Jan 2006")
-		ui.widgets.settings.recoveryCodeStatus.SetText("Recovery code: created " + created)
-		ui.widgets.settings.createRecoveryCode.SetText("Create New Recovery Code")
+		ui.widgets.settings.recoveryCodeStatus.SetText(i18n.SecurityRecoveryCreated(created))
+		ui.widgets.settings.createRecoveryCode.SetText(i18n.SecurityCreateNewCode())
 		ui.widgets.settings.createRecoveryCode.Show()
 	}
 
-	// The banner is for an install that has something to lose and somebody to lose it with: protected, with no
-	// recovery code, and with a first contact made
+	// The banner is desktop-only, for an install that has something to lose and somebody to lose it with:
+	// protected, with no recovery code, and with a first contact made.
 	if status.PasswordSet {
-		ui.widgets.recoveryBannerText.SetText("A recovery code lets you back into Bounce if you forget your password.")
+		ui.widgets.recoveryBannerText.SetText(i18n.RecoveryBannerPassword())
 	} else {
-		ui.widgets.recoveryBannerText.SetText("A recovery code lets you back into Bounce if this device's keystore loses its key.")
+		ui.widgets.recoveryBannerText.SetText(i18n.RecoveryBannerKeystore())
 	}
-	if protected && status.RecoveryCodeCreatedAt == 0 && len(ui.users.alphabetized()) > 1 && !ui.app.Preferences().Bool(recoveryBannerDismissed) {
+	if !fyne.CurrentDevice().IsMobile() && protected && status.RecoveryCodeCreatedAt == 0 && len(ui.users.alphabetized()) > 1 && !ui.app.Preferences().Bool(recoveryBannerDismissed) {
 		ui.containers.recoveryBanner.Show()
 	} else {
 		ui.containers.recoveryBanner.Hide()
@@ -130,24 +129,24 @@ func (ui *ui) showSetPassword() {
 
 	message := lockedMessage("")
 	currentEntry := widget.NewPasswordEntry()
-	currentEntry.SetPlaceHolder("Current password")
+	currentEntry.SetPlaceHolder(i18n.SecurityCurrentPassword())
 	if !before.PasswordSet {
 		currentEntry.Hide()
 	}
 	passwordEntry := widget.NewPasswordEntry()
-	passwordEntry.SetPlaceHolder("New password")
+	passwordEntry.SetPlaceHolder(i18n.SecurityNewPassword())
 	confirmEntry := widget.NewPasswordEntry()
-	confirmEntry.SetPlaceHolder("Confirm new password")
+	confirmEntry.SetPlaceHolder(i18n.SecurityConfirmPassword())
 
 	var saveButton *widget.Button
-	saveButton = widget.NewButton("Set Password", func() {
+	saveButton = widget.NewButton(i18n.SecuritySetPassword(), func() {
 		if passwordEntry.Text == "" {
-			message.SetText("Enter a new password.")
+			message.SetText(i18n.SecurityEnterNewPassword())
 			message.Show()
 			return
 		}
 		if passwordEntry.Text != confirmEntry.Text {
-			message.SetText("The two passwords are not the same.")
+			message.SetText(i18n.SecurityPasswordsDiffer())
 			message.Show()
 			return
 		}
@@ -168,18 +167,22 @@ func (ui *ui) showSetPassword() {
 		ui.bounce.SetPassword(current, password, id)
 	})
 	saveButton.Importance = widget.HighImportance
-	cancelButton := widget.NewButton("Cancel", func() {
+	cancelButton := widget.NewButton(i18n.ActionCancel(), func() {
 		setPasswordDialog.Hide()
 	})
 
-	title := "Set Password"
+	title := i18n.SecuritySetPassword()
 	if before.PasswordSet {
-		title = "Change Password"
+		title = i18n.SecurityChangePassword()
+	}
+	consequences := i18n.SecurityPasswordConsequencesDesktop()
+	if fyne.CurrentDevice().IsMobile() {
+		consequences = i18n.SecurityPasswordConsequencesMobile()
 	}
 	setPasswordDialog = dialog.NewCustomWithoutButtons(
 		title,
 		securityDialog(
-			lockedText("Bounce asks for this password every time it starts.  If you forget it and have no recovery code, the data Bounce keeps on this device cannot be opened."),
+			lockedText(consequences),
 			message,
 			currentEntry,
 			passwordEntry,
@@ -194,28 +197,26 @@ func (ui *ui) showSetPassword() {
 // showPasswordSet confirms a new password, and offers a recovery code to an install that has none.  before is how
 // the install was protected until now.
 func (ui *ui) showPasswordSet(before chat.SecurityStatus, password string) {
-	title := "Password Set"
-	text := "Bounce asks for your password from the next start on."
+	title := i18n.SecurityPasswordSetTitle()
+	text := i18n.SecurityPasswordSet()
 	if before.PasswordSet {
-		title = "Password Changed"
-		text = "Bounce asks for your new password from the next start on."
+		title = i18n.SecurityPasswordChangedTitle()
+		text = i18n.SecurityPasswordChanged()
 	}
 	if !before.KeystoreUsed && !before.PasswordSet {
-		// The first protection this install has had, which the engine finishes at the next start by moving
-		// everything to a new master key
-		text = "Bounce asks for your password from the next start on.  That start also finishes protecting the data already on this device, so restart Bounce when you can."
+		text = i18n.SecurityPasswordSetRestart()
 	}
 	if ui.state.security.RecoveryCodeCreatedAt != 0 {
-		ui.showDialog(dialog.NewCustom(title, "OK", securityDialog(lockedText(text)), ui.window), nil)
+		ui.showDialog(dialog.NewCustom(title, i18n.ActionOk(), securityDialog(lockedText(text)), ui.window), nil)
 		return
 	}
 
 	ui.showDialog(
 		dialog.NewCustomConfirm(
 			title,
-			"Create Recovery Code",
-			"Not Now",
-			securityDialog(lockedText(text), lockedText(recoveryCodeExplanation)),
+			i18n.SecurityCreateCode(),
+			i18n.SecurityNotNow(),
+			securityDialog(lockedText(text), lockedText(i18n.SecurityCodeExplanation())),
 			func(create bool) {
 				if !create {
 					return
@@ -226,7 +227,7 @@ func (ui *ui) showPasswordSet(before chat.SecurityStatus, password string) {
 					},
 					func(res chat.ActionResult) {
 						if !res.OK {
-							ui.showDialog(dialog.NewError(errors.New("Error creating a recovery code: "+securityErrorText(res)), ui.window), nil)
+							ui.showDialog(dialog.NewError(errors.New(securityErrorText(res)), ui.window), nil)
 						}
 					},
 				)
@@ -241,16 +242,16 @@ func (ui *ui) showPasswordSet(before chat.SecurityStatus, password string) {
 func (ui *ui) showRemovePassword() {
 	var removePasswordDialog dialog.Dialog
 
-	text := "Bounce will open without asking for a password, with its data protected by this device alone."
+	text := i18n.SecurityRemoveKeepsKeystore()
 	if !ui.state.security.KeystoreUsed {
-		text = "Nothing will protect the data Bounce keeps on this device, and your recovery code will stop working."
+		text = i18n.SecurityRemoveUnprotected()
 	}
 	message := lockedMessage("")
 	currentEntry := widget.NewPasswordEntry()
-	currentEntry.SetPlaceHolder("Current password")
+	currentEntry.SetPlaceHolder(i18n.SecurityCurrentPassword())
 
 	var removeButton *widget.Button
-	removeButton = widget.NewButton("Remove Password", func() {
+	removeButton = widget.NewButton(i18n.SecurityRemovePassword(), func() {
 		current := currentEntry.Text
 		message.Hide()
 		removeButton.Disable()
@@ -266,12 +267,12 @@ func (ui *ui) showRemovePassword() {
 		ui.bounce.SetPassword(current, "", id)
 	})
 	removeButton.Importance = widget.DangerImportance
-	cancelButton := widget.NewButton("Cancel", func() {
+	cancelButton := widget.NewButton(i18n.ActionCancel(), func() {
 		removePasswordDialog.Hide()
 	})
 
 	removePasswordDialog = dialog.NewCustomWithoutButtons(
-		"Remove Password",
+		i18n.SecurityRemovePassword(),
 		securityDialog(
 			lockedText(text),
 			message,
@@ -287,19 +288,19 @@ func (ui *ui) showCreateRecoveryCode() {
 	status := ui.state.security
 	var createDialog dialog.Dialog
 
-	text := recoveryCodeExplanation
+	text := i18n.SecurityCodeExplanation()
 	if status.RecoveryCodeCreatedAt != 0 {
-		text = recoveryCodeExplanation + "  The code you have now will stop working."
+		text = i18n.SecurityCodeExplanation() + "\n\n" + i18n.SecurityCodeReplaces()
 	}
 	message := lockedMessage("")
 	passwordEntry := widget.NewPasswordEntry()
-	passwordEntry.SetPlaceHolder("Password")
+	passwordEntry.SetPlaceHolder(i18n.SecurityPassword())
 	if !status.PasswordSet {
 		passwordEntry.Hide()
 	}
 
 	var createButton *widget.Button
-	createButton = widget.NewButton("Create Recovery Code", func() {
+	createButton = widget.NewButton(i18n.SecurityCreateCode(), func() {
 		password := passwordEntry.Text
 		message.Hide()
 		createButton.Disable()
@@ -319,12 +320,12 @@ func (ui *ui) showCreateRecoveryCode() {
 		ui.bounce.CreateRecoveryCode(password, id)
 	})
 	createButton.Importance = widget.HighImportance
-	cancelButton := widget.NewButton("Cancel", func() {
+	cancelButton := widget.NewButton(i18n.ActionCancel(), func() {
 		createDialog.Hide()
 	})
 
 	createDialog = dialog.NewCustomWithoutButtons(
-		"Recovery Code",
+		i18n.SecurityCodeDialogTitle(),
 		securityDialog(
 			lockedText(text),
 			message,
@@ -354,18 +355,18 @@ func (ui *ui) showRecoveryCode(code string) {
 			},
 		}))
 	}
-	copyButton := widget.NewButtonWithIcon("Copy", theme.ContentCopyIcon(), func() {
+	copyButton := widget.NewButtonWithIcon(i18n.ActionCopy(), theme.ContentCopyIcon(), func() {
 		ui.app.Clipboard().SetContent(code)
 	})
-	doneButton := widget.NewButton("I Have Written It Down", func() {
+	doneButton := widget.NewButton(i18n.SecurityCodeDone(), func() {
 		codeDialog.Hide()
 	})
 	doneButton.Importance = widget.HighImportance
 
 	codeDialog = dialog.NewCustomWithoutButtons(
-		"Your Recovery Code",
+		i18n.SecurityCodeTitle(),
 		securityDialog(
-			lockedText("Write this code down and keep it somewhere safe.  It is not shown again, and anyone who has it and this device can open your messages."),
+			lockedText(i18n.SecurityCodeInstructions()),
 			rows,
 			container.NewGridWithColumns(2, copyButton, doneButton),
 		),

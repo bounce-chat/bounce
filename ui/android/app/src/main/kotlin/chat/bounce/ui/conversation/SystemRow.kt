@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -181,33 +182,25 @@ private fun targetName(userId: String?, eventName: String): String {
 /** The duration fragment of the retention sentence: "1 week", "3 days", "45 minutes". */
 @Composable
 private fun formatRetention(seconds: Long): String = when {
-    seconds <= 0L -> stringResource(R.string.conv_sys_duration_off)
-    seconds % WEEK == 0L -> counted(
-        seconds / WEEK,
-        R.string.conv_sys_duration_1_week,
-        R.string.conv_sys_duration_weeks,
-    )
-    seconds % DAY == 0L -> counted(
-        seconds / DAY,
-        R.string.conv_sys_duration_1_day,
-        R.string.conv_sys_duration_days,
-    )
-    seconds % HOUR == 0L -> counted(
-        seconds / HOUR,
-        R.string.conv_sys_duration_1_hour,
-        R.string.conv_sys_duration_hours,
-    )
+    seconds <= 0L -> stringResource(R.string.retention_duration_off)
+    seconds % WEEK == 0L -> {
+        val n = (seconds / WEEK).toInt()
+        pluralStringResource(R.plurals.retention_weeks, n, n)
+    }
+    seconds % DAY == 0L -> {
+        val n = (seconds / DAY).toInt()
+        pluralStringResource(R.plurals.retention_days, n, n)
+    }
+    seconds % HOUR == 0L -> {
+        val n = (seconds / HOUR).toInt()
+        pluralStringResource(R.plurals.retention_hours, n, n)
+    }
     // Sub-minute retentions exist on the wire but read as noise, so they round up.
-    else -> counted(
-        (seconds / MINUTE).coerceAtLeast(1L),
-        R.string.conv_sys_duration_1_minute,
-        R.string.conv_sys_duration_minutes,
-    )
+    else -> {
+        val n = (seconds / MINUTE).coerceAtLeast(1L).toInt()
+        pluralStringResource(R.plurals.retention_minutes, n, n)
+    }
 }
-
-@Composable
-private fun counted(count: Long, one: Int, many: Int): String =
-    if (count == 1L) stringResource(one) else stringResource(many, count)
 
 private const val MINUTE = 60L
 private const val HOUR = 3_600L

@@ -368,15 +368,8 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 		}})
 
 		if b.shouldNotifyGM(&gm) {
-			title, content, err := b.getGMNotificationContent(&gm)
-			if err == nil {
-				b.emit(PostNotification{
-					ID:         gm.ID.String(),
-					Title:      title,
-					Content:    content,
-					OpenThread: gm.Destination.String(),
-					Icon:       b.getNotificationIcon(gm.Destination.String()),
-				})
+			if notification, ok := b.buildGMNotification(&gm); ok {
+				b.emit(notification)
 			}
 		}
 
@@ -435,14 +428,14 @@ func (b *Bounce) shouldNotifyGM(gm *groupMessage) bool {
 	return true
 }
 
-func (b *Bounce) getGMNotificationContent(gm *groupMessage) (string, string, error) {
+func (b *Bounce) buildGMNotification(gm *groupMessage) (PostNotification, bool) {
 	var g group
 	err := b.database.Take(&g, "id = ?", gm.Destination).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error getting group for group message")
-		return "", "", err
+		return PostNotification{}, false
 	}
 
 	var author user
@@ -451,33 +444,22 @@ func (b *Bounce) getGMNotificationContent(gm *groupMessage) (string, string, err
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error getting the author of a group message")
-		return "", "", err
+		return PostNotification{}, false
 	}
 
-	content := author.Name + ": " + gm.Text
-	if len(gm.Text) == 0 {
-		content = author.Name + " posted "
-
-		if len(gm.ImageAttachments) > 1 {
-			content += "images"
-		} else if len(gm.ImageAttachments) == 1 {
-			content += "an image"
-		}
-
-		if len(gm.FileAttachments) > 1 {
-			if len(gm.ImageAttachments) != 0 {
-				content += " and "
-			}
-			content += "files"
-		} else if len(gm.FileAttachments) == 1 {
-			if len(gm.ImageAttachments) != 0 {
-				content += " and "
-			}
-			content += "a file"
-		}
-	}
-
-	return g.Name, content, nil
+	thread := gm.Destination.String()
+	return PostNotification{
+		ID:         gm.ID.String(),
+		Kind:       NotificationGroupMessage,
+		OpenThread: thread,
+		Icon:       b.getNotificationIcon(thread),
+		GroupName:  g.Name,
+		AuthorID:   gm.Author,
+		AuthorName: author.Name,
+		Text:       gm.Text,
+		ImageCount: len(gm.ImageAttachments),
+		FileCount:  len(gm.FileAttachments),
+	}, true
 }
 
 // SendGroupMessage sends a message to a group asynchronously.  Attachments that cannot be read or are too large to

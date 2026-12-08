@@ -295,7 +295,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 		ID:                     g.ID,
 		Name:                   g.Name,
 		Retention:              ng.Retention,
-		Users:                  []User{User{ID: profile.ID}},
+		Users:                  []User{profile.exportedUser()},
 		Admins:                 []ID{b.currentUserID()},
 		CreatedBy:              g.CreatedBy,
 		CreatedAt:              g.CreatedAt,

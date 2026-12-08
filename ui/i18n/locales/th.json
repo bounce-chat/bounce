@@ -1,0 +1,1646 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇹🇭"
+  },
+  "locale_name": {
+    "text": "ไทย"
+  },
+  "action_back": {
+    "text": "กลับ"
+  },
+  "action_cancel": {
+    "text": "ยกเลิก"
+  },
+  "action_confirm": {
+    "text": "ยืนยัน"
+  },
+  "action_save": {
+    "text": "บันทึก"
+  },
+  "action_copy": {
+    "text": "คัดลอก"
+  },
+  "action_close": {
+    "text": "ปิด"
+  },
+  "action_ok": {
+    "text": "ตกลง"
+  },
+  "action_done": {
+    "text": "เสร็จสิ้น"
+  },
+  "action_next": {
+    "text": "ถัดไป"
+  },
+  "action_quit": {
+    "text": "ออกจากโปรแกรม"
+  },
+  "action_dismiss": {
+    "text": "ปิดการแจ้งเตือน"
+  },
+  "action_dont_show_again": {
+    "text": "ไม่ต้องแสดงอีก"
+  },
+  "action_continue": {
+    "text": "ดำเนินการต่อ"
+  },
+  "action_later": {
+    "text": "ไว้ภายหลัง"
+  },
+  "action_never": {
+    "text": "ไม่เลย"
+  },
+  "action_allow": {
+    "text": "อนุญาต"
+  },
+  "copied_to_clipboard": {
+    "text": "คัดลอกแล้ว"
+  },
+  "startup_opening": {
+    "text": "กำลังเปิด…"
+  },
+  "startup_loading": {
+    "text": "กำลังโหลด…"
+  },
+  "time_now": {
+    "text": "ตอนนี้"
+  },
+  "time_minutes_short": {
+    "text": "{count} นาที"
+  },
+  "time_hours_short": {
+    "text": "{count} ชม."
+  },
+  "service_channel_name": {
+    "text": "กำลังทำงาน"
+  },
+  "service_channel_description": {
+    "text": "แสดงว่า Bounce เชื่อมต่ออยู่และพร้อมรับข้อความ"
+  },
+  "service_notification_title": {
+    "text": "Bounce กำลังทำงาน"
+  },
+  "service_notification_connecting": {
+    "text": "กำลังเชื่อมต่อเครือข่าย…"
+  },
+  "service_notification_online": {
+    "text": "เชื่อมต่อแล้ว"
+  },
+  "service_notification_offline": {
+    "text": "ออฟไลน์ — กำลังรอการเชื่อมต่อ"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce ถูกล็อกอยู่"
+  },
+  "service_notification_locked": {
+    "text": "เปิด Bounce เพื่อปลดล็อก จะยังไม่ได้รับข้อความจนกว่าคุณจะปลดล็อก"
+  },
+  "service_stop": {
+    "text": "หยุด"
+  },
+  "messages_channel_name": {
+    "text": "ข้อความ"
+  },
+  "messages_channel_description": {
+    "text": "ข้อความส่วนตัวและข้อความกลุ่มใหม่"
+  },
+  "notification_reply": {
+    "text": "ตอบกลับ"
+  },
+  "notification_reply_hint": {
+    "text": "ข้อความ"
+  },
+  "notification_mark_read": {
+    "text": "ทำเครื่องหมายว่าอ่านแล้ว"
+  },
+  "notification_you": {
+    "text": "คุณ"
+  },
+  "notification_attachment_photo": {
+    "other": "รูปภาพ {count} รูป"
+  },
+  "notification_attachment_file": {
+    "other": "ไฟล์ {count} ไฟล์"
+  },
+  "notification_attachment_mixed": {
+    "text": "ไฟล์แนบ"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "คุณถูกเพิ่มเข้าในกลุ่มนี้แล้ว"
+  },
+  "notification_group_invited": {
+    "text": "คุณได้รับคำเชิญให้เข้าร่วมกลุ่มนี้"
+  },
+  "menu_chat": {
+    "text": "แชท"
+  },
+  "threads_title": {
+    "text": "แชท"
+  },
+  "settings_title": {
+    "text": "การตั้งค่า"
+  },
+  "devices_title": {
+    "text": "อุปกรณ์ของฉัน"
+  },
+  "new_chat": {
+    "text": "แชทใหม่"
+  },
+  "new_group": {
+    "text": "กลุ่มใหม่"
+  },
+  "add_contact": {
+    "text": "เพิ่มรายชื่อติดต่อ"
+  },
+  "link_device": {
+    "text": "เพิ่มอุปกรณ์"
+  },
+  "scan_qr_title": {
+    "text": "สแกนรหัส"
+  },
+  "threads_search": {
+    "text": "ค้นหา"
+  },
+  "threads_search_close": {
+    "text": "ปิดการค้นหา"
+  },
+  "threads_search_hint": {
+    "text": "ค้นหาแชท"
+  },
+  "threads_more": {
+    "text": "ตัวเลือกเพิ่มเติม"
+  },
+  "threads_connecting": {
+    "text": "กำลังเชื่อมต่อเครือข่าย…"
+  },
+  "threads_offline": {
+    "text": "การเชื่อมต่อเครือข่ายขาดหาย กำลังเชื่อมต่อใหม่…"
+  },
+  "threads_device_revoked": {
+    "text": "อุปกรณ์นี้ถูกเพิกถอนแล้ว จึงไม่สามารถส่งหรือรับข้อความได้อีก"
+  },
+  "threads_syncing": {
+    "text": "กำลังนำเข้าข้อความของคุณ…"
+  },
+  "threads_empty_title": {
+    "text": "ยังไม่มีแชท"
+  },
+  "threads_empty_body": {
+    "text": "เพิ่มรายชื่อติดต่อเพื่อเริ่มการสนทนาแรกของคุณ Bounce ไม่มีเซิร์ฟเวอร์ จึงเพิ่มผู้อื่นได้ด้วยการสแกนรหัส"
+  },
+  "threads_no_results": {
+    "text": "ไม่พบแชทที่ตรงกับการค้นหา"
+  },
+  "threads_select_prompt": {
+    "text": "เลือกแชทเพื่อเริ่มต้น"
+  },
+  "new_chat_no_contacts": {
+    "text": "ยังไม่มีรายชื่อติดต่อ"
+  },
+  "recovery_banner_password": {
+    "text": "รหัสกู้คืนช่วยให้คุณกลับเข้าใช้งาน Bounce ได้หากลืมรหัสผ่าน"
+  },
+  "recovery_banner_keystore": {
+    "text": "รหัสกู้คืนช่วยให้คุณกลับเข้าใช้งาน Bounce ได้หากที่เก็บคีย์ของอุปกรณ์นี้สูญหาย"
+  },
+  "thread_typing": {
+    "text": "กำลังพิมพ์…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "ปิดเสียงแล้ว"
+  },
+  "thread_draft_prefix": {
+    "text": "แบบร่าง: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "ปิดเสียงการแจ้งเตือน"
+  },
+  "thread_action_unmute": {
+    "text": "เปิดเสียง"
+  },
+  "thread_action_clear_history": {
+    "text": "ล้างประวัติ"
+  },
+  "thread_action_hide": {
+    "text": "ซ่อนแชท"
+  },
+  "thread_action_leave": {
+    "text": "ออกจากกลุ่ม"
+  },
+  "thread_action_block_user": {
+    "text": "บล็อกผู้ติดต่อ"
+  },
+  "thread_action_unblock_user": {
+    "text": "เลิกบล็อกผู้ติดต่อ"
+  },
+  "thread_action_block_group": {
+    "text": "บล็อกกลุ่ม"
+  },
+  "mute_title": {
+    "text": "ปิดเสียงการแจ้งเตือน"
+  },
+  "mute_5_minutes": {
+    "text": "เป็นเวลา 5 นาที"
+  },
+  "mute_1_hour": {
+    "text": "เป็นเวลา 1 ชั่วโมง"
+  },
+  "mute_1_day": {
+    "text": "เป็นเวลา 1 วัน"
+  },
+  "mute_1_week": {
+    "text": "เป็นเวลา 1 สัปดาห์"
+  },
+  "mute_forever": {
+    "text": "จนกว่าฉันจะเปิดอีกครั้ง"
+  },
+  "mute_until": {
+    "text": "ปิดเสียงจนถึง {time}"
+  },
+  "mute_unmute_now": {
+    "text": "เปิดเสียงตอนนี้"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "ข้อความใหม่จะแจ้งเตือนตามปกติ"
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "ปิดเสียงจนถึง {time} แตะเพื่อเปิดเสียง"
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "ปิดเสียงจนกว่าคุณจะเปิดอีกครั้ง แตะเพื่อเปิดเสียง"
+  },
+  "confirm_clear_history_title": {
+    "text": "ล้างประวัติหรือไม่?"
+  },
+  "confirm_clear_history_body": {
+    "text": "การดำเนินการนี้จะลบข้อความทั้งหมดในการสนทนานี้อย่างถาวรบนอุปกรณ์ทุกเครื่องของคุณ"
+  },
+  "confirm_block_user_title": {
+    "text": "บล็อกผู้ติดต่อหรือไม่?"
+  },
+  "confirm_block_user_body": {
+    "text": "อีกฝ่ายจะไม่สามารถส่งข้อความถึงคุณได้ และคุณจะถูกนำออกจากกลุ่มทั้งหมดที่อยู่ร่วมกัน"
+  },
+  "confirm_block_group_title": {
+    "text": "บล็อกกลุ่มนี้หรือไม่?"
+  },
+  "confirm_block_group_body": {
+    "text": "คุณจะไม่สามารถเข้าร่วมกลุ่มนี้ได้อีก และจะไม่มีใครสามารถเชิญคุณกลับเข้ากลุ่มได้"
+  },
+  "confirm_leave_title": {
+    "text": "ออกจากกลุ่มหรือไม่?"
+  },
+  "confirm_leave_body": {
+    "text": "คุณจะหยุดรับข้อความจากกลุ่มนี้"
+  },
+  "confirm_hide_title": {
+    "text": "ซ่อนแชทหรือไม่?"
+  },
+  "confirm_hide_body": {
+    "text": "การสนทนาจะถูกซ่อนจากรายการของคุณ โดยไม่มีข้อมูลใดถูกลบ และจะกลับมาแสดงอีกครั้งเมื่ออีกฝ่ายส่งข้อความถึงคุณ"
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "บันทึกถึงตัวเองจะถูกซ่อนจากรายการของคุณ โดยไม่มีข้อมูลใดถูกลบ และคุณสามารถเปิดดูได้ทุกเมื่อจากรายชื่อติดต่อ"
+  },
+  "password_show": {
+    "text": "แสดงรหัสผ่าน"
+  },
+  "password_hide": {
+    "text": "ซ่อนรหัสผ่าน"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce ถูกล็อกอยู่"
+  },
+  "lock_password": {
+    "text": "รหัสผ่าน"
+  },
+  "lock_wrong_password": {
+    "text": "รหัสผ่านไม่ถูกต้อง"
+  },
+  "lock_unlock": {
+    "text": "ปลดล็อก"
+  },
+  "lock_forgot_password": {
+    "text": "ลืมรหัสผ่าน?"
+  },
+  "lock_recover_title": {
+    "text": "กู้คืน Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "ป้อนรหัสกู้คืนเพื่อเปิดใช้งาน Bounce อีกครั้ง คุณสามารถตั้งรหัสผ่านใหม่ หรือเว้นว่างไว้หากไม่ต้องการตั้งรหัสผ่าน"
+  },
+  "lock_recover_keystore": {
+    "text": "อุปกรณ์นี้ไม่มีคีย์สำหรับข้อมูลของ Bounce แล้ว กรณีนี้เกิดขึ้นเมื่อย้ายหรือกู้คืนข้อมูลแอปไปยังอุปกรณ์อื่น ป้อนรหัสกู้คืนเพื่อเปิดใช้งาน Bounce อีกครั้ง"
+  },
+  "lock_recovery_code": {
+    "text": "รหัสกู้คืน"
+  },
+  "lock_new_password": {
+    "text": "รหัสผ่านใหม่ (ไม่บังคับ)"
+  },
+  "lock_confirm_password": {
+    "text": "ยืนยันรหัสผ่านใหม่"
+  },
+  "lock_passwords_differ": {
+    "text": "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
+  },
+  "lock_recover": {
+    "text": "กู้คืน"
+  },
+  "lock_no_code": {
+    "text": "ฉันไม่มีรหัสกู้คืน"
+  },
+  "lock_code_mistyped": {
+    "text": "รหัสนี้พิมพ์ผิด โปรดตรวจสอบกับรหัสที่คุณจดบันทึกไว้"
+  },
+  "lock_code_wrong": {
+    "text": "รหัสนี้ไม่ใช่รหัสกู้คืนสำหรับการติดตั้งนี้ ใช้ได้เฉพาะรหัสล่าสุดที่สร้างขึ้นเท่านั้น"
+  },
+  "lock_recover_failed": {
+    "text": "ไม่สามารถกู้คืน Bounce ได้: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "กู้คืน Bounce เรียบร้อยแล้ว"
+  },
+  "lock_recovered_password": {
+    "text": "สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้อีกครั้ง นับจากนี้ Bounce จะถามรหัสผ่านใหม่ของคุณทุกครั้งที่เปิดใช้งาน"
+  },
+  "lock_recovered_no_password": {
+    "text": "สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้อีกครั้ง โดยไม่ได้ตั้งรหัสผ่านไว้"
+  },
+  "lock_recovered_settings": {
+    "text": "คุณสามารถดูวิธีการปกป้องการติดตั้งนี้ในปัจจุบัน และตรวจสอบว่ารหัสกู้คืนของคุณยังใช้ได้หรือไม่ในหัวข้อความปลอดภัยภายในการตั้งค่า"
+  },
+  "lock_open": {
+    "text": "เปิด Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce ไม่สามารถเปิดข้อมูลได้"
+  },
+  "lock_dead_end_no_code": {
+    "text": "หากไม่มีรหัสกู้คืน จะไม่สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้"
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "ไม่เคยมีการสร้างรหัสกู้คืนสำหรับการติดตั้งนี้ หากไม่มีรหัสกู้คืน จะไม่สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้"
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "ไฟล์ที่เก็บคีย์สำหรับข้อมูลของ Bounce หายไปจากอุปกรณ์นี้ และหากไม่มีไฟล์ดังกล่าวจะไม่สามารถเปิดข้อมูลได้"
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "ไฟล์ที่เก็บคีย์สำหรับข้อมูลของ Bounce เสียหาย และหากไม่มีไฟล์ดังกล่าวจะไม่สามารถเปิดข้อมูลได้"
+  },
+  "lock_reset_explanation": {
+    "text": "การรีเซ็ตจะลบข้อความ ไฟล์ รายชื่อติดต่อ และตัวตนที่ Bounce เก็บไว้บนอุปกรณ์นี้ แล้วเริ่มต้นใหม่เหมือนติดตั้งครั้งแรก อุปกรณ์อื่นของคุณจะไม่ได้รับผลกระทบ"
+  },
+  "lock_reset": {
+    "text": "รีเซ็ต Bounce บนอุปกรณ์นี้"
+  },
+  "lock_reset_confirm_title": {
+    "text": "รีเซ็ต Bounce บนอุปกรณ์นี้หรือไม่?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "ข้อมูลทั้งหมดที่ Bounce เก็บไว้บนอุปกรณ์นี้จะถูกลบ และไม่สามารถกู้คืนได้"
+  },
+  "lock_reset_confirm": {
+    "text": "รีเซ็ต"
+  },
+  "lock_reset_failed": {
+    "text": "ไม่สามารถรีเซ็ต Bounce ได้: {error}"
+  },
+  "lock_failed_title": {
+    "text": "ไม่สามารถเปิด Bounce ได้"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce ไม่สามารถเข้าถึงที่เก็บคีย์ของอุปกรณ์นี้ได้"
+  },
+  "lock_keystore_unavailable": {
+    "text": "คีย์สำหรับข้อมูลของ Bounce เก็บอยู่ในที่เก็บคีย์ของอุปกรณ์นี้ซึ่งไม่ตอบสนอง ลองใหม่อีกครั้ง และรีสตาร์ทอุปกรณ์หากยังเกิดปัญหานี้"
+  },
+  "lock_try_again": {
+    "text": "ลองอีกครั้ง"
+  },
+  "qr_code_description": {
+    "text": "รหัส QR"
+  },
+  "qr_point_at_code": {
+    "text": "หันกล้องไปที่รหัสบนอุปกรณ์อีกเครื่อง"
+  },
+  "qr_camera_unavailable": {
+    "text": "อุปกรณ์นี้ไม่มีกล้องที่ใช้งานได้ โปรดวางรหัสเป็นข้อความแทน"
+  },
+  "qr_permission_title": {
+    "text": "ต้องได้รับสิทธิ์เข้าถึงกล้อง"
+  },
+  "qr_permission_body": {
+    "text": "Bounce ใช้กล้องเพื่ออ่านรหัสจับคู่เท่านั้น ไม่มีการบันทึกภาพและไม่มีข้อมูลใดออกจากอุปกรณ์"
+  },
+  "qr_permission_grant": {
+    "text": "อนุญาตกล้อง"
+  },
+  "qr_permission_denied": {
+    "text": "สิทธิ์การเข้าถึงกล้องถูกปฏิเสธ คุณยังสามารถวางรหัสเป็นข้อความได้"
+  },
+  "qr_permission_settings": {
+    "text": "เปิดการตั้งค่า"
+  },
+  "qr_paste_instead": {
+    "text": "วางรหัสแทน"
+  },
+  "qr_paste_label": {
+    "text": "รหัสจับคู่"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "วาง"
+  },
+  "qr_paste_submit": {
+    "text": "ดำเนินการต่อ"
+  },
+  "qr_invalid_code": {
+    "text": "ข้อความนี้ไม่ถูกต้องตามรูปแบบรหัสของ Bounce"
+  },
+  "onboarding_starting": {
+    "text": "กำลังเริ่มต้นเครือข่าย…"
+  },
+  "onboarding_create_profile": {
+    "text": "สร้างโปรไฟล์ใหม่"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "เริ่มต้นใหม่บนอุปกรณ์นี้"
+  },
+  "onboarding_link_device": {
+    "text": "เพิ่มเข้ากับโปรไฟล์ที่มีอยู่"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "เชื่อมต่อกับอุปกรณ์ที่คุณตั้งค่าไว้แล้ว"
+  },
+  "onboarding_your_name": {
+    "text": "ชื่อของคุณ"
+  },
+  "onboarding_device_name": {
+    "text": "ชื่ออุปกรณ์"
+  },
+  "onboarding_device_name_help": {
+    "text": "มีเพียงคุณเท่านั้นที่เห็นชื่อนี้"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "ตั้งชื่อให้อุปกรณ์นี้"
+  },
+  "onboarding_name_required": {
+    "text": "โปรดป้อนชื่อสำหรับโปรไฟล์ของคุณ"
+  },
+  "onboarding_device_name_required": {
+    "text": "โปรดป้อนชื่อสำหรับอุปกรณ์นี้"
+  },
+  "onboarding_add_photo": {
+    "text": "เพิ่มรูปภาพ"
+  },
+  "onboarding_change_photo": {
+    "text": "เปลี่ยนรูปภาพ"
+  },
+  "onboarding_create": {
+    "text": "สร้างโปรไฟล์"
+  },
+  "onboarding_profile_failed": {
+    "text": "ไม่สามารถสร้างโปรไฟล์ของคุณได้ โปรดลองอีกครั้ง"
+  },
+  "onboarding_link_instructions_title": {
+    "text": "บนอุปกรณ์อีกเครื่องของคุณ"
+  },
+  "onboarding_link_instructions": {
+    "text": "เปิด Bounce ไปที่ อุปกรณ์ของฉัน แล้วเลือก เพิ่มอุปกรณ์ จากนั้นใช้อุปกรณ์นี้สแกนหรือวางรหัสที่แสดง"
+  },
+  "onboarding_scan_code": {
+    "text": "สแกนรหัส"
+  },
+  "onboarding_sync_button": {
+    "text": "ซิงค์"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "กำลังรอเครือข่าย…"
+  },
+  "onboarding_sync_sending": {
+    "text": "กำลังส่งคำขอจับคู่ อาจใช้เวลาสักครู่…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "กำลังรอการตอบกลับ…"
+  },
+  "onboarding_sync_importing": {
+    "text": "กำลังนำเข้าข้อความของคุณ…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "กำลังเตรียมฐานข้อมูล…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "อุปกรณ์อีกเครื่องปฏิเสธคำขอ รหัสจะหมดอายุอย่างรวดเร็ว โปรดแสดงรหัสใหม่แล้วสแกนทันที"
+  },
+  "onboarding_sync_refused": {
+    "text": "อุปกรณ์อีกเครื่องตอบกลับแล้ว แต่อุปกรณ์นี้ไม่สามารถใช้ข้อมูลที่ส่งมาได้ ตรวจสอบให้แน่ใจว่าอุปกรณ์ทั้งสองใช้ Bounce เวอร์ชันเดียวกัน หากเป็นเวอร์ชันเดียวกัน โปรไฟล์บนอุปกรณ์อีกเครื่องถูกสร้างด้วยเวอร์ชันที่เก่ากว่าและจำเป็นต้องตั้งค่าใหม่"
+  },
+  "onboarding_sync_failed": {
+    "text": "ไม่สามารถส่งคำขอจับคู่ได้ ตรวจสอบว่าอุปกรณ์ทั้งสองออนไลน์อยู่แล้วลองอีกครั้ง"
+  },
+  "onboarding_keep_app_open": {
+    "text": "เปิดหน้าจออุปกรณ์ทั้งสองเครื่องและเปิด Bounce ค้างไว้จนกว่าจะเสร็จสิ้น"
+  },
+  "onboarding_try_again": {
+    "text": "ลองอีกครั้ง"
+  },
+  "contacts_title": {
+    "text": "รายชื่อติดต่อ"
+  },
+  "contacts_search_hint": {
+    "text": "ค้นหารายชื่อติดต่อ"
+  },
+  "contacts_search_clear": {
+    "text": "ล้างการค้นหา"
+  },
+  "contacts_details": {
+    "text": "รายละเอียดของ {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "บันทึกถึงตัวเอง"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "ซิงค์ข้ามอุปกรณ์ของคุณเอง"
+  },
+  "contacts_show_blocked": {
+    "text": "แสดงที่บล็อกไว้"
+  },
+  "contacts_blocked_section": {
+    "text": "บล็อกแล้ว"
+  },
+  "contacts_blocked_badge": {
+    "text": "บล็อกแล้ว"
+  },
+  "contacts_empty_title": {
+    "text": "ยังไม่มีรายชื่อติดต่อ"
+  },
+  "contacts_empty_body": {
+    "text": "เพิ่มรายชื่อติดต่อโดยสแกนรหัสบนอุปกรณ์ของอีกฝ่าย หรือให้อีกฝ่ายสแกนรหัสของคุณ"
+  },
+  "contacts_no_results": {
+    "text": "ไม่พบรายชื่อติดต่อที่ตรงกับการค้นหา"
+  },
+  "add_contact_tab_my_code": {
+    "text": "รหัสของฉัน"
+  },
+  "add_contact_tab_scan": {
+    "text": "สแกน"
+  },
+  "add_contact_share_instructions": {
+    "text": "ให้อีกฝ่ายสแกนรหัสนี้ด้วย Bounce หรือส่งข้อความด้านล่างให้พวกเขา"
+  },
+  "add_contact_code_label": {
+    "text": "รหัสจับคู่ของคุณ"
+  },
+  "add_contact_both_online": {
+    "text": "คุณทั้งคู่ต้องออนไลน์และเปิด Bounce อยู่พร้อมกัน รหัสจะหมดอายุอย่างรวดเร็ว หากไม่สำเร็จให้สร้างรหัสใหม่"
+  },
+  "add_contact_scan_instructions": {
+    "text": "สแกนรหัสที่แสดงบนอุปกรณ์ของเพื่อน หรือวางรหัสไว้ด้านล่าง"
+  },
+  "add_contact_sending": {
+    "text": "กำลังส่งคำขอ…"
+  },
+  "add_contact_waiting_response": {
+    "text": "กำลังรอการตอบกลับ…"
+  },
+  "add_contact_added_title": {
+    "text": "เพิ่มรายชื่อติดต่อใหม่แล้ว"
+  },
+  "add_contact_added": {
+    "text": "เพิ่ม {name} แล้ว"
+  },
+  "add_contact_rejected": {
+    "text": "คำขอถูกปฏิเสธ รหัสจะหมดอายุอย่างรวดเร็ว โปรดลองอีกครั้งด้วยรหัสใหม่"
+  },
+  "add_contact_failed": {
+    "text": "ไม่สามารถเพิ่มรายชื่อติดต่อได้: {error}"
+  },
+  "new_group_photo": {
+    "text": "รูปกลุ่ม"
+  },
+  "new_group_name": {
+    "text": "ชื่อกลุ่ม"
+  },
+  "new_group_name_required": {
+    "text": "โปรดป้อนชื่อกลุ่ม"
+  },
+  "new_group_members": {
+    "text": "สมาชิก"
+  },
+  "new_group_selected": {
+    "text": "เลือกแล้ว {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "เพิ่มรายชื่อติดต่อก่อน คุณสามารถเชิญได้เฉพาะผู้ที่คุณรู้จักอยู่แล้วเท่านั้น"
+  },
+  "new_group_add_members": {
+    "text": "เพิ่มสมาชิก"
+  },
+  "new_group_members_to_add": {
+    "text": "สมาชิกที่จะเพิ่ม"
+  },
+  "new_group_all_contacts": {
+    "text": "รายชื่อติดต่อทั้งหมด"
+  },
+  "new_group_advanced": {
+    "text": "ขั้นสูง"
+  },
+  "new_group_create": {
+    "text": "สร้าง"
+  },
+  "new_group_failed": {
+    "text": "ไม่สามารถสร้างกลุ่มได้"
+  },
+  "new_group_restrict_user_management": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่เพิ่มหรือลบสมาชิกได้"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่เปลี่ยนชื่อและรูปกลุ่มได้"
+  },
+  "new_group_restrict_posting": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่ส่งข้อความได้"
+  },
+  "group_invite_title": {
+    "text": "คำเชิญเข้ากลุ่ม"
+  },
+  "group_invite_by": {
+    "text": "{name} เชิญคุณเข้าร่วมกลุ่มนี้"
+  },
+  "group_invite_generic": {
+    "text": "คุณได้รับคำเชิญให้เข้าร่วมกลุ่มนี้"
+  },
+  "group_invite_join": {
+    "text": "เข้าร่วม"
+  },
+  "group_invite_reject": {
+    "text": "ปฏิเสธ"
+  },
+  "group_invite_current_members": {
+    "text": "สมาชิกปัจจุบัน"
+  },
+  "group_invite_pending_invites": {
+    "text": "คำเชิญที่รอดำเนินการ"
+  },
+  "group_invite_reject_title": {
+    "text": "ปฏิเสธคำเชิญนี้หรือไม่?"
+  },
+  "group_invite_reject_body": {
+    "text": "คุณจะไม่เข้าร่วมกลุ่มนี้ และคุณยังสามารถบล็อกกลุ่มนี้อย่างถาวรเพื่อไม่ให้ใครเชิญคุณกลับเข้ามาอีก"
+  },
+  "group_invite_block_permanently": {
+    "text": "บล็อกกลุ่มอย่างถาวร"
+  },
+  "group_removed_title": {
+    "text": "ถูกลบออกจากกลุ่ม"
+  },
+  "group_removed_body": {
+    "text": "{actor} ลบคุณออกจาก {group}"
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ยกเลิกคำเชิญของคุณเข้ากลุ่ม {group}"
+  },
+  "group_deleted_title": {
+    "text": "กลุ่มถูกลบแล้ว"
+  },
+  "group_deleted_body": {
+    "text": "{actor} ลบกลุ่ม \"{group}\" แล้ว"
+  },
+  "conv_back": {
+    "text": "กลับ"
+  },
+  "conv_more_options": {
+    "text": "ตัวเลือกเพิ่มเติม"
+  },
+  "conv_online": {
+    "text": "เชื่อมต่อแล้ว"
+  },
+  "conv_offline": {
+    "text": "ออฟไลน์"
+  },
+  "conv_member_count": {
+    "other": "สมาชิก {count} คน"
+  },
+  "conv_mute": {
+    "text": "ปิดเสียงการแจ้งเตือน"
+  },
+  "conv_unmute": {
+    "text": "เปิดเสียงการแจ้งเตือน"
+  },
+  "conv_view_info": {
+    "text": "ดูข้อมูล"
+  },
+  "conv_disappearing_messages": {
+    "text": "ข้อความชั่วคราว"
+  },
+  "conv_clear_history": {
+    "text": "ล้างประวัติ"
+  },
+  "conv_clear": {
+    "text": "ล้าง"
+  },
+  "conv_today": {
+    "text": "วันนี้"
+  },
+  "conv_yesterday": {
+    "text": "เมื่อวาน"
+  },
+  "conv_jump_to_bottom": {
+    "text": "ไปที่ข้อความล่าสุด"
+  },
+  "conv_empty_title": {
+    "text": "ยังไม่มีข้อความ"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} กำลังพิมพ์…"
+  },
+  "conv_typing_two": {
+    "text": "{first} และ {second} กำลังพิมพ์…"
+  },
+  "conv_typing_many": {
+    "text": "หลายคนกำลังพิมพ์…"
+  },
+  "conv_status_on_device": {
+    "text": "ยังไม่ได้ส่ง"
+  },
+  "conv_status_synced": {
+    "text": "ส่งไปยังอุปกรณ์อื่นของคุณแล้ว"
+  },
+  "conv_status_delivered": {
+    "text": "ส่งถึงแล้ว"
+  },
+  "conv_status_read": {
+    "text": "อ่านแล้ว"
+  },
+  "conv_status_undeliverable": {
+    "text": "ส่งไม่สำเร็จ"
+  },
+  "conv_disappearing": {
+    "text": "ข้อความชั่วคราว"
+  },
+  "conv_copy_text": {
+    "text": "คัดลอกข้อความ"
+  },
+  "conv_save_attachment": {
+    "text": "บันทึกไฟล์แนบ"
+  },
+  "conv_save_attachments": {
+    "text": "บันทึกไฟล์แนบทั้งหมด"
+  },
+  "conv_save_succeeded": {
+    "text": "บันทึกแล้ว"
+  },
+  "conv_save_failed": {
+    "text": "ไม่สามารถบันทึกไฟล์ได้"
+  },
+  "conv_play_video": {
+    "text": "เล่นวิดีโอ"
+  },
+  "conv_receiving": {
+    "text": "กำลังรับไฟล์…"
+  },
+  "conv_download": {
+    "text": "ดาวน์โหลด"
+  },
+  "conv_cancel_download": {
+    "text": "ยกเลิกการดาวน์โหลด"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce ไม่สามารถดาวน์โหลดไปยังตำแหน่งนั้นได้ โปรดเลือกโฟลเดอร์บนอุปกรณ์นี้"
+  },
+  "conv_photo": {
+    "text": "รูปภาพ"
+  },
+  "conv_photo_count": {
+    "text": "รูปภาพ {index} จาก {total}"
+  },
+  "conv_message_hint": {
+    "text": "ข้อความ"
+  },
+  "conv_send": {
+    "text": "ส่ง"
+  },
+  "conv_attach": {
+    "text": "เพิ่มไฟล์แนบ"
+  },
+  "conv_attach_photos": {
+    "text": "รูปภาพ"
+  },
+  "conv_attach_file": {
+    "text": "ไฟล์"
+  },
+  "conv_remove_attachment": {
+    "text": "ลบ {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” มีขนาดเกิน {limitMb} MB ซึ่งใหญ่เกินกว่าจะแชร์เข้ามายัง Bounce ได้ โปรดแนบไฟล์ที่นี่ด้วยปุ่ม + แทน"
+  },
+  "conv_share_too_large_many": {
+    "text": "มี {count} ไฟล์ที่มีขนาดเกิน {limitMb} MB ซึ่งใหญ่เกินกว่าจะแชร์เข้ามายัง Bounce ได้ โปรดแนบไฟล์ที่นี่ด้วยปุ่ม + แทน"
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "ไม่สามารถเปิด “{name}” ได้ จึงไม่ได้แนบไฟล์นี้"
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "ไม่สามารถเปิดไฟล์ {count} ไฟล์ได้ จึงไม่ได้แนบไฟล์เหล่านี้"
+  },
+  "conv_image_too_large": {
+    "text": "รูปภาพนั้นมีขนาดใหญ่เกินไป"
+  },
+  "conv_invalid_image": {
+    "text": "ไฟล์นั้นไม่ใช่รูปภาพที่ถูกต้อง"
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่ส่งข้อความในกลุ่มนี้ได้"
+  },
+  "conv_composer_blocked": {
+    "text": "คุณบล็อกผู้ติดต่อนี้ไว้ เลิกบล็อกเพื่อส่งข้อความ"
+  },
+  "conv_composer_removed": {
+    "text": "คุณไม่ได้เป็นสมาชิกของกลุ่มนี้อีกต่อไป"
+  },
+  "conv_composer_invite_pending": {
+    "text": "เข้าร่วมกลุ่มนี้เพื่อส่งข้อความ"
+  },
+  "conv_sys_you": {
+    "text": "คุณ"
+  },
+  "conv_sys_you_object": {
+    "text": "คุณ"
+  },
+  "conv_sys_someone": {
+    "text": "ใครบางคน"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} ปิดข้อความชั่วคราว"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} ตั้งเวลาข้อความชั่วคราวเป็น {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} ล้างประวัติแชท"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} สร้างกลุ่ม"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} เปลี่ยนชื่อกลุ่มเป็น {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} เชิญ {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} ลบ {target} ออกจากกลุ่ม"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} ออกจากกลุ่ม"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} ยกเลิกคำเชิญของ {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} เข้าร่วมกลุ่ม"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} ปฏิเสธคำเชิญ"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} ตั้ง {target} เป็นผู้ดูแล"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} ลบสิทธิ์ผู้ดูแลของ {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} จำกัดการเพิ่มและลบสมาชิกเฉพาะผู้ดูแล"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} อนุญาตให้ทุกคนเพิ่มและลบสมาชิกได้"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} จำกัดการเปลี่ยนชื่อและรูปกลุ่มเฉพาะผู้ดูแล"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} อนุญาตให้ทุกคนเปลี่ยนชื่อและรูปกลุ่มได้"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} จำกัดการส่งข้อความเฉพาะผู้ดูแล"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} อนุญาตให้ทุกคนส่งข้อความได้"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} บล็อกกลุ่มนี้"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} เปลี่ยนรูปกลุ่ม"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} เปลี่ยนชื่อเป็น {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "คุณเปลี่ยนชื่อเป็น {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} เปลี่ยนรูปโปรไฟล์"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "คุณเปลี่ยนรูปโปรไฟล์"
+  },
+  "conv_sys_user_aliased": {
+    "text": "ตอนนี้ {name} แสดงเป็น {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "มีการอัปเดตการสนทนา"
+  },
+  "readmore_read_more": {
+    "text": "อ่านเพิ่มเติม"
+  },
+  "readmore_read_more_description": {
+    "text": "อ่านเพิ่มเติม แสดงข้อความฉบับเต็ม"
+  },
+  "readmore_show_full_message": {
+    "text": "แสดงข้อความฉบับเต็ม"
+  },
+  "readmore_dialog_title": {
+    "text": "ข้อความฉบับเต็ม"
+  },
+  "readmore_unknown_sender": {
+    "text": "ไม่ทราบผู้ส่ง"
+  },
+  "video_pane_title": {
+    "text": "เครื่องเล่นวิดีโอ, {name}"
+  },
+  "video_save": {
+    "text": "บันทึกวิดีโอ"
+  },
+  "video_close": {
+    "text": "ปิดวิดีโอ"
+  },
+  "video_toggle_controls": {
+    "text": "แสดงหรือซ่อนปุ่มควบคุมการเล่น"
+  },
+  "video_untitled": {
+    "text": "วิดีโอ"
+  },
+  "video_playback_failed": {
+    "text": "ไม่สามารถเล่นวิดีโอนี้ได้"
+  },
+  "video_playback_failed_detail": {
+    "text": "อุปกรณ์นี้ไม่มีตัวถอดรหัสสำหรับรูปแบบวิดีโอนี้ ไฟล์ดาวน์โหลดเสร็จสมบูรณ์แล้ว จึงอาจเปิดเล่นบนอุปกรณ์อื่นได้"
+  },
+  "user_card_message": {
+    "text": "ส่งข้อความ"
+  },
+  "user_card_details": {
+    "text": "ดูรายละเอียด"
+  },
+  "retention_off": {
+    "text": "ปิด"
+  },
+  "retention_1_hour": {
+    "text": "1 ชั่วโมง"
+  },
+  "retention_1_day": {
+    "text": "1 วัน"
+  },
+  "retention_1_week": {
+    "text": "1 สัปดาห์"
+  },
+  "retention_4_weeks": {
+    "text": "4 สัปดาห์"
+  },
+  "retention_seconds": {
+    "other": "{count} วินาที"
+  },
+  "retention_minutes": {
+    "other": "{count} นาที"
+  },
+  "retention_hours": {
+    "other": "{count} ชั่วโมง"
+  },
+  "retention_days": {
+    "other": "{count} วัน"
+  },
+  "retention_weeks": {
+    "other": "{count} สัปดาห์"
+  },
+  "retention_duration_off": {
+    "text": "ปิด"
+  },
+  "override_default": {
+    "text": "ใช้ค่าเริ่มต้น ({value})"
+  },
+  "override_on": {
+    "text": "เปิด"
+  },
+  "override_off": {
+    "text": "ปิด"
+  },
+  "contact_profile_title": {
+    "text": "ผู้ติดต่อ"
+  },
+  "contact_not_found": {
+    "text": "ไม่พบผู้ติดต่อนี้บนอุปกรณ์นี้"
+  },
+  "contact_header_self_named": {
+    "text": "นี่คือชื่อที่อีกฝ่ายตั้งเองและสามารถเปลี่ยนได้"
+  },
+  "contact_header_alias_for": {
+    "text": "ชื่อเล่นที่คุณตั้งให้ {name}"
+  },
+  "contact_unnamed": {
+    "text": "ผู้ติดต่อนี้"
+  },
+  "contact_online": {
+    "text": "เชื่อมต่อแล้ว"
+  },
+  "contact_offline": {
+    "text": "ออฟไลน์"
+  },
+  "contact_blocked_banner": {
+    "text": "คุณบล็อกผู้ติดต่อนี้ไว้"
+  },
+  "contact_message": {
+    "text": "ส่งข้อความ"
+  },
+  "contact_alias_label": {
+    "text": "ชื่อเล่น"
+  },
+  "contact_alias_help": {
+    "text": "เก็บไว้เฉพาะบนอุปกรณ์ของคุณเอง อีกฝ่ายจะไม่ทราบ และหากล้างชื่อเล่นจะกลับมาแสดงชื่อเดิมของอีกฝ่าย"
+  },
+  "contact_alias_save": {
+    "text": "บันทึกชื่อเล่น"
+  },
+  "contact_notes": {
+    "text": "บันทึก"
+  },
+  "contact_notes_label": {
+    "text": "บันทึกส่วนตัว"
+  },
+  "contact_notes_help": {
+    "text": "เก็บไว้เฉพาะบนอุปกรณ์ของคุณเอง ผู้ติดต่อนี้จะไม่สามารถเห็นได้"
+  },
+  "contact_retention_label": {
+    "text": "ข้อความจะหายไปหลังจาก"
+  },
+  "contact_retention_help": {
+    "text": "ตัวตั้งเวลานี้มีผลกับทั้งสองฝ่ายในการสนทนา และอีกฝ่ายจะได้รับแจ้งเมื่อมีการเปลี่ยนแปลง"
+  },
+  "contact_notifications": {
+    "text": "การแจ้งเตือน"
+  },
+  "contact_read_receipts_help": {
+    "text": "มีผลกับการสนทนานี้เท่านั้น"
+  },
+  "contact_typing_indicators_help": {
+    "text": "มีผลกับการสนทนานี้เท่านั้น"
+  },
+  "contact_groups_in_common": {
+    "text": "กลุ่มที่อยู่ร่วมกัน"
+  },
+  "contact_groups_none": {
+    "text": "คุณไม่ได้อยู่ในกลุ่มใดร่วมกับผู้ติดต่อนี้"
+  },
+  "contact_advanced": {
+    "text": "ขั้นสูง"
+  },
+  "contact_user_id": {
+    "text": "รหัสผู้ใช้"
+  },
+  "contact_introduced_on": {
+    "text": "เพิ่มเมื่อ {date}"
+  },
+  "contact_danger_zone": {
+    "text": "การดำเนินการที่มีความเสี่ยง"
+  },
+  "contact_hide_help": {
+    "text": "ซ่อนแชทจากรายการของคุณ โดยไม่มีข้อมูลใดถูกลบ"
+  },
+  "contact_show_chat": {
+    "text": "แสดงแชทในรายการ"
+  },
+  "contact_show_help": {
+    "text": "แชทนี้ถูกซ่อนอยู่ การนำกลับมาแสดงจะไม่ส่งข้อมูลใดออกไป"
+  },
+  "contact_clear_history_help": {
+    "text": "ลบข้อความทั้งหมดในการสนทนานี้ ทั้งบนอุปกรณ์ของอีกฝ่ายและของคุณ"
+  },
+  "contact_block_help": {
+    "text": "หยุดรับข้อความจากอีกฝ่าย และนำคุณออกจากกลุ่มที่อยู่ร่วมกัน"
+  },
+  "contact_unblock_help": {
+    "text": "อนุญาตให้อีกฝ่ายส่งข้อความถึงคุณได้อีกครั้ง"
+  },
+  "contact_confirm_unblock_title": {
+    "text": "เลิกบล็อกผู้ติดต่อหรือไม่?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "อีกฝ่ายจะสามารถส่งข้อความถึงคุณได้อีกครั้ง กลุ่มที่คุณถูกนำออกตอนบล็อกจะไม่กลับมา"
+  },
+  "group_info_title": {
+    "text": "ข้อมูลกลุ่ม"
+  },
+  "group_info_missing": {
+    "text": "กลุ่มนี้ไม่สามารถใช้งานได้อีกต่อไป"
+  },
+  "group_info_change_photo": {
+    "text": "เปลี่ยนรูปกลุ่ม"
+  },
+  "group_info_name": {
+    "text": "ชื่อกลุ่ม"
+  },
+  "group_info_edit_name": {
+    "text": "แก้ไขชื่อกลุ่ม"
+  },
+  "group_info_created_by_on": {
+    "text": "สร้างโดย {creator} เมื่อ {date}"
+  },
+  "group_info_created_by": {
+    "text": "สร้างโดย {creator}"
+  },
+  "group_info_created_on": {
+    "text": "สร้างเมื่อ {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่เปลี่ยนชื่อและรูปกลุ่มได้"
+  },
+  "group_info_notifications": {
+    "text": "การแจ้งเตือน"
+  },
+  "group_info_privacy": {
+    "text": "ความเป็นส่วนตัว"
+  },
+  "group_info_privacy_help": {
+    "text": "การตั้งค่านี้จะใช้แทนค่าที่คุณเลือกไว้ในการตั้งค่าหลัก เฉพาะสำหรับกลุ่มนี้เท่านั้น"
+  },
+  "group_info_members": {
+    "text": "สมาชิก"
+  },
+  "group_info_admin": {
+    "text": "ผู้ดูแล"
+  },
+  "group_info_member_options": {
+    "text": "ตัวเลือกสำหรับ {name}"
+  },
+  "group_info_promote": {
+    "text": "เลื่อนเป็นผู้ดูแล"
+  },
+  "group_info_demote": {
+    "text": "ลบสิทธิ์ผู้ดูแล"
+  },
+  "group_info_remove_member": {
+    "text": "ลบออกจากกลุ่ม"
+  },
+  "group_info_remove_member_title": {
+    "text": "ลบ {name} ออกจากกลุ่มหรือไม่?"
+  },
+  "group_info_remove_member_body": {
+    "text": "อีกฝ่ายจะหยุดรับข้อความจากกลุ่มนี้ คุณสามารถเชิญกลับเข้ามาใหม่ได้ในภายหลัง"
+  },
+  "group_info_management_restricted": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่เพิ่มหรือลบสมาชิกได้"
+  },
+  "group_info_invites": {
+    "text": "คำเชิญที่รอดำเนินการ"
+  },
+  "group_info_invite_people": {
+    "text": "เชิญสมาชิก"
+  },
+  "group_info_invite_empty": {
+    "text": "ทุกคนที่คุณจับคู่ไว้แล้วอยู่ในกลุ่มนี้ทั้งหมด"
+  },
+  "group_info_history_warning_title": {
+    "text": "จะมีการแชร์ประวัติกลุ่ม"
+  },
+  "group_info_history_warning_body": {
+    "text": "เมื่อมีคนเข้าร่วมกลุ่ม พวกเขาจะสามารถเห็นประวัติข้อความที่มีอยู่ทั้งหมดของกลุ่มได้"
+  },
+  "group_info_revoke_title": {
+    "text": "ยกเลิกคำเชิญสำหรับ {name} หรือไม่?"
+  },
+  "group_info_revoke_body": {
+    "text": "อีกฝ่ายจะไม่สามารถเข้าร่วมได้จนกว่าคุณจะเชิญอีกครั้ง"
+  },
+  "group_info_permissions": {
+    "text": "สิทธิ์"
+  },
+  "group_info_permissions_help": {
+    "text": "เฉพาะผู้ดูแลเท่านั้นที่เปลี่ยนแปลงสิทธิ์เหล่านี้ได้"
+  },
+  "group_info_advanced": {
+    "text": "ขั้นสูง"
+  },
+  "group_info_group_id": {
+    "text": "รหัสกลุ่ม"
+  },
+  "group_info_danger_zone": {
+    "text": "การดำเนินการที่มีความเสี่ยง"
+  },
+  "group_info_delete": {
+    "text": "ลบกลุ่มสำหรับทุกคน"
+  },
+  "group_info_delete_title": {
+    "text": "ลบกลุ่มนี้หรือไม่?"
+  },
+  "group_info_delete_body": {
+    "text": "กลุ่มนี้จะหายไปสำหรับสมาชิกทุกคนและประวัติข้อความจะถูกลบบนอุปกรณ์ทุกเครื่อง การดำเนินการนี้ไม่สามารถย้อนกลับได้"
+  },
+  "group_info_action_remove": {
+    "text": "ลบออก"
+  },
+  "group_info_action_revoke": {
+    "text": "ยกเลิกคำเชิญ"
+  },
+  "group_info_action_clear": {
+    "text": "ล้าง"
+  },
+  "group_info_action_block": {
+    "text": "บล็อก"
+  },
+  "group_info_action_leave": {
+    "text": "ออกจากกลุ่ม"
+  },
+  "group_info_action_delete": {
+    "text": "ลบ"
+  },
+  "devices_empty": {
+    "text": "ยังไม่มีการเพิ่มอุปกรณ์อื่นเข้ากับโปรไฟล์นี้"
+  },
+  "devices_this_device": {
+    "text": "อุปกรณ์นี้"
+  },
+  "devices_online": {
+    "text": "ออนไลน์"
+  },
+  "devices_encrypted": {
+    "text": "อุปกรณ์เข้ารหัส"
+  },
+  "devices_never_seen": {
+    "text": "ไม่เคยเชื่อมต่อ"
+  },
+  "devices_last_seen": {
+    "text": "ใช้งานล่าสุด {when}"
+  },
+  "devices_seen_now": {
+    "text": "เมื่อสักครู่"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} นาทีที่แล้ว"
+  },
+  "devices_seen_hours": {
+    "other": "{count} ชั่วโมงที่แล้ว"
+  },
+  "devices_seen_days": {
+    "other": "{count} วันที่แล้ว"
+  },
+  "devices_details_title": {
+    "text": "อุปกรณ์"
+  },
+  "devices_device_name": {
+    "text": "ชื่ออุปกรณ์"
+  },
+  "devices_address_label": {
+    "text": "ที่อยู่"
+  },
+  "devices_last_seen_label": {
+    "text": "ใช้งานล่าสุด"
+  },
+  "devices_created_label": {
+    "text": "สร้างเมื่อ"
+  },
+  "devices_revoke": {
+    "text": "เพิกถอน"
+  },
+  "devices_revoke_title": {
+    "text": "เพิกถอน {name} หรือไม่?"
+  },
+  "devices_revoke_body": {
+    "text": "การดำเนินการนี้ไม่สามารถย้อนกลับได้ อุปกรณ์จะเสียสิทธิ์การเข้าถึงทันทีและคีย์โปรไฟล์ของคุณจะถูกเปลี่ยนใหม่ ทำให้อุปกรณ์ที่เหลือทั้งหมดต้องสร้างการเชื่อมต่อใหม่ ข้อมูลใดที่เก็บไว้บนอุปกรณ์นั้นเพียงเครื่องเดียวจะสูญหาย"
+  },
+  "devices_link_title": {
+    "text": "เพิ่มอุปกรณ์"
+  },
+  "devices_link_tab_standard": {
+    "text": "มาตรฐาน"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "เข้ารหัส"
+  },
+  "devices_link_instructions": {
+    "text": "บนอุปกรณ์ใหม่ เลือก เพิ่มเข้ากับโปรไฟล์ที่มีอยู่ แล้วสแกนหรือวางรหัสนี้"
+  },
+  "devices_link_code_label": {
+    "text": "รหัสจับคู่"
+  },
+  "devices_added_title": {
+    "text": "จับคู่อุปกรณ์แล้ว"
+  },
+  "devices_added": {
+    "text": "จับคู่อุปกรณ์ใหม่เข้ากับโปรไฟล์ของคุณเรียบร้อยแล้ว"
+  },
+  "devices_encrypted_explainer": {
+    "text": "อุปกรณ์เข้ารหัสคือสำเนาโปรไฟล์ของคุณที่ทำงานแบบไม่มีหน้าจอ โดยจะออนไลน์คอยส่งต่อข้อมูลให้คุณแต่ไม่สามารถอ่านข้อความของคุณได้ สแกนหรือวางรหัสที่อุปกรณ์นั้นแสดง"
+  },
+  "devices_encrypted_sending": {
+    "text": "กำลังส่งคำขอการจัดการ…"
+  },
+  "devices_encrypted_failed": {
+    "text": "คำขอไม่ได้รับการยอมรับ ตรวจสอบว่าอุปกรณ์ออนไลน์อยู่และใช้รหัสใหม่"
+  },
+  "devices_unmanageable_title": {
+    "text": "ไม่สามารถจัดการอุปกรณ์เข้ารหัสได้"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce ไม่สามารถจัดการ {device} ได้เนื่องจากโปรไฟล์นี้ไม่มีคีย์จัดการปัจจุบันของอุปกรณ์ดังกล่าว ต้องการลบอุปกรณ์เข้ารหัสนี้หรือไม่?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "ลบอุปกรณ์"
+  },
+  "devices_unmanageable_keep": {
+    "text": "เก็บอุปกรณ์ไว้"
+  },
+  "settings_your_name": {
+    "text": "ชื่อของคุณ"
+  },
+  "settings_edit_name": {
+    "text": "แก้ไขชื่อ"
+  },
+  "settings_change_photo": {
+    "text": "เปลี่ยนรูปภาพ"
+  },
+  "settings_disappearing": {
+    "text": "ข้อความชั่วคราว"
+  },
+  "settings_disappearing_help": {
+    "text": "การสนทนาใหม่จะเริ่มต้นด้วยตัวตั้งเวลานี้ คุณสามารถเปลี่ยนแยกตามแต่ละการสนทนาได้ในภายหลัง"
+  },
+  "settings_default_dm_retention": {
+    "text": "ข้อความส่วนตัวใหม่"
+  },
+  "settings_default_group_retention": {
+    "text": "กลุ่มใหม่"
+  },
+  "settings_privacy": {
+    "text": "ความเป็นส่วนตัว"
+  },
+  "settings_read_receipts": {
+    "text": "ส่งการยืนยันการอ่าน"
+  },
+  "settings_read_receipts_help": {
+    "text": "อนุญาตให้ผู้อื่นเห็นเมื่อคุณอ่านข้อความของพวกเขาแล้ว"
+  },
+  "settings_typing_indicators": {
+    "text": "ส่งสถานะกำลังพิมพ์"
+  },
+  "settings_typing_indicators_help": {
+    "text": "อนุญาตให้ผู้อื่นเห็นเมื่อคุณกำลังพิมพ์"
+  },
+  "settings_auto_join": {
+    "text": "ตอบรับคำเชิญเข้ากลุ่มอัตโนมัติ"
+  },
+  "settings_auto_join_known": {
+    "text": "เมื่อฉันรู้จักทุกคนในกลุ่ม"
+  },
+  "settings_auto_join_never": {
+    "text": "ไม่เลย"
+  },
+  "settings_auto_join_always": {
+    "text": "เสมอ"
+  },
+  "settings_new_group_defaults": {
+    "text": "ค่าเริ่มต้นสำหรับกลุ่มใหม่"
+  },
+  "security_title": {
+    "text": "ความปลอดภัย"
+  },
+  "security_status_keystore_password": {
+    "text": "ปกป้องโดยอุปกรณ์นี้และรหัสผ่านของคุณ"
+  },
+  "security_status_keystore": {
+    "text": "ปกป้องโดยอุปกรณ์นี้"
+  },
+  "security_status_password": {
+    "text": "ปกป้องโดยรหัสผ่านของคุณ"
+  },
+  "security_status_none": {
+    "text": "ไม่ได้รับการปกป้องบนอุปกรณ์นี้"
+  },
+  "security_help_mobile": {
+    "text": "Bounce ได้รับการเข้ารหัสโดยอุปกรณ์ของคุณ คุณสามารถเพิ่มรหัสผ่านเพิ่มเติมได้ แต่จะทำให้ Bounce ไม่สามารถซิงค์เป็นระยะในพื้นหลังได้"
+  },
+  "security_help_desktop": {
+    "text": "ข้อมูลทั้งหมดที่ Bounce เก็บไว้บนอุปกรณ์นี้ถูกเข้ารหัสไว้ การตั้งรหัสผ่านจะบังคับให้ป้อนรหัสผ่านทุกครั้งที่เปิด Bounce เพื่อปกป้องข้อมูลของคุณขณะที่ปิดแอป"
+  },
+  "security_set_password": {
+    "text": "ตั้งรหัสผ่าน"
+  },
+  "security_change_password": {
+    "text": "เปลี่ยนรหัสผ่าน"
+  },
+  "security_remove_password": {
+    "text": "ลบรหัสผ่าน"
+  },
+  "security_recovery_none": {
+    "text": "รหัสกู้คืน: ไม่มี"
+  },
+  "security_recovery_created": {
+    "text": "รหัสกู้คืน: สร้างเมื่อ {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "สามารถสร้างรหัสกู้คืนได้เมื่อตั้งรหัสผ่านแล้ว"
+  },
+  "security_create_code": {
+    "text": "สร้างรหัสกู้คืน"
+  },
+  "security_create_new_code": {
+    "text": "สร้างรหัสกู้คืนใหม่"
+  },
+  "security_password": {
+    "text": "รหัสผ่าน"
+  },
+  "security_current_password": {
+    "text": "รหัสผ่านปัจจุบัน"
+  },
+  "security_new_password": {
+    "text": "รหัสผ่านใหม่"
+  },
+  "security_confirm_password": {
+    "text": "ยืนยันรหัสผ่านใหม่"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce จะถามรหัสผ่านนี้ทุกครั้งที่เริ่มต้นใช้งาน หลังจากรีสตาร์ทอุปกรณ์ หรือเมื่อระบบเริ่ม Bounce ใหม่ในพื้นหลัง จะไม่มีข้อความใดเข้ามาจนกว่าคุณจะเปิด Bounce และป้อนรหัสผ่าน\n\nการเปิดใช้รหัสผ่านจะปิดการซิงค์ในพื้นหลัง\n\nหากคุณลืมรหัสผ่านและไม่มีรหัสกู้คืน จะไม่สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้"
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce จะถามรหัสผ่านนี้ทุกครั้งที่เริ่มต้นใช้งาน\n\nหากคุณลืมรหัสผ่านและไม่มีรหัสกู้คืน จะไม่สามารถเปิดข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ได้"
+  },
+  "security_enter_new_password": {
+    "text": "ป้อนรหัสผ่านใหม่"
+  },
+  "security_passwords_differ": {
+    "text": "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
+  },
+  "security_password_set_title": {
+    "text": "ตั้งรหัสผ่านแล้ว"
+  },
+  "security_password_changed_title": {
+    "text": "เปลี่ยนรหัสผ่านแล้ว"
+  },
+  "security_password_set": {
+    "text": "Bounce จะถามรหัสผ่านของคุณตั้งแต่การเปิดใช้งานครั้งถัดไปเป็นต้นไป"
+  },
+  "security_password_set_restart": {
+    "text": "Bounce จะถามรหัสผ่านของคุณตั้งแต่การเปิดใช้งานครั้งถัดไปเป็นต้นไป การรีสตาร์ทจะทำให้การปกป้องข้อมูลที่มีอยู่บนอุปกรณ์นี้เสร็จสมบูรณ์ โปรดรีสตาร์ท Bounce เมื่อสะดวก"
+  },
+  "security_password_changed": {
+    "text": "Bounce จะถามรหัสผ่านใหม่ของคุณตั้งแต่การเปิดใช้งานครั้งถัดไปเป็นต้นไป"
+  },
+  "security_not_now": {
+    "text": "ยังไม่ใช่ตอนนี้"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce จะเปิดใช้งานได้โดยไม่ถามรหัสผ่าน โดยข้อมูลจะได้รับการปกป้องด้วยอุปกรณ์นี้เพียงอย่างเดียว"
+  },
+  "security_remove_unprotected": {
+    "text": "จะไม่มีสิ่งใดปกป้องข้อมูลที่ Bounce เก็บไว้บนอุปกรณ์นี้ และรหัสกู้คืนของคุณจะใช้งานไม่ได้อีกต่อไป"
+  },
+  "security_code_dialog_title": {
+    "text": "รหัสกู้คืน"
+  },
+  "security_code_explanation": {
+    "text": "รหัสกู้คืนใช้เปิด Bounce หากคุณลืมรหัสผ่าน หรือหากอุปกรณ์นี้สูญเสียคีย์สำหรับข้อมูลของ Bounce รหัสจะแสดงเพียงครั้งเดียวเพื่อให้คุณจดบันทึกและเก็บไว้ในที่ปลอดภัย"
+  },
+  "security_code_replaces": {
+    "text": "รหัสที่คุณมีอยู่ในปัจจุบันจะใช้งานไม่ได้อีกต่อไป"
+  },
+  "security_code_title": {
+    "text": "รหัสกู้คืนของคุณ"
+  },
+  "security_code_instructions": {
+    "text": "จดรหัสนี้ไว้และเก็บในที่ปลอดภัย รหัสจะไม่แสดงอีกครั้ง และใครก็ตามที่มีรหัสนี้พร้อมกับอุปกรณ์นี้จะสามารถเปิดอ่านข้อความของคุณได้"
+  },
+  "security_code_done": {
+    "text": "ฉันจดบันทึกไว้แล้ว"
+  },
+  "security_code_clip_label": {
+    "text": "รหัสกู้คืน Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "รหัสผ่านไม่ถูกต้อง"
+  },
+  "security_error_password_required": {
+    "text": "ป้อนรหัสผ่านของคุณ"
+  },
+  "security_error_keystore_unavailable": {
+    "text": "ไม่สามารถเข้าถึงที่เก็บคีย์ของอุปกรณ์นี้ได้ โปรดลองอีกครั้ง"
+  },
+  "security_error_keystore_missing": {
+    "text": "อุปกรณ์นี้ไม่มีคีย์สำหรับข้อมูลของ Bounce แล้ว"
+  },
+  "security_error_restart_first": {
+    "text": "ต้องรีสตาร์ท Bounce ก่อนจึงจะตั้งรหัสผ่านได้อีกครั้ง"
+  },
+  "security_error_other": {
+    "text": "ดำเนินการไม่สำเร็จ: {error}"
+  },
+  "settings_background_sync": {
+    "text": "การซิงค์ในพื้นหลัง"
+  },
+  "settings_polling_enable": {
+    "text": "ซิงค์เป็นระยะในพื้นหลัง"
+  },
+  "settings_polling_help": {
+    "text": "ซิงค์กับอุปกรณ์อื่นตามตารางเวลาแทนการออนไลน์ตลอดเวลา ช่วยประหยัดแบตเตอรี่แต่อาจทำให้การแจ้งเตือนล่าช้า"
+  },
+  "settings_polling_disabled_password": {
+    "text": "ไม่สามารถใช้งานได้ขณะตั้งรหัสผ่านอยู่ Bounce ไม่สามารถปลดล็อกข้อมูลของคุณตามตารางเวลาได้เมื่อมีการป้องกันด้วยรหัสผ่าน"
+  },
+  "settings_polling_interval": {
+    "text": "ช่วงเวลาการซิงค์"
+  },
+  "settings_polling_interval_15": {
+    "text": "ทุก 15 นาที"
+  },
+  "settings_polling_interval_30": {
+    "text": "ทุก 30 นาที"
+  },
+  "settings_polling_interval_60": {
+    "text": "ทุก 60 นาที"
+  },
+  "settings_device_only_help": {
+    "text": "มีผลเฉพาะอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นของคุณจะใช้การตั้งค่าของตนเอง"
+  },
+  "settings_appearance": {
+    "text": "รูปลักษณ์"
+  },
+  "settings_theme": {
+    "text": "ธีม"
+  },
+  "settings_theme_system": {
+    "text": "ตามระบบ"
+  },
+  "settings_theme_light": {
+    "text": "สว่าง"
+  },
+  "settings_theme_dark": {
+    "text": "มืด"
+  },
+  "settings_language": {
+    "text": "ภาษา"
+  },
+  "settings_desktop": {
+    "text": "เดสก์ท็อป"
+  },
+  "settings_system_tray": {
+    "text": "ใช้ถาดระบบ (ต้องรีสตาร์ท)"
+  },
+  "tray_show": {
+    "text": "แสดง"
+  },
+  "battery_opt_title": {
+    "text": "อนุญาตการทำงานในพื้นหลัง"
+  },
+  "battery_opt_body": {
+    "text": "หากต้องการรับข้อความขณะที่ Bounce ทำงานในพื้นหลัง โปรดอนุญาตให้ Bounce ทำงานโดยไม่จำกัดการใช้แบตเตอรี่"
+  },
+  "settings_about": {
+    "text": "เกี่ยวกับ"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, เวอร์ชันแอป {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "เวอร์ชันแอป {appVersion}"
+  },
+  "share_title": {
+    "text": "แชร์ไปยัง…"
+  },
+  "share_subtitle_items": {
+    "other": "{count} รายการ"
+  },
+  "share_no_threads_title": {
+    "text": "ยังไม่มีแชท"
+  },
+  "share_no_threads_body": {
+    "text": "เริ่มการสนทนาใน Bounce ก่อน จากนั้นคุณจึงจะแชร์มายังแชทนั้นจากแอปอื่นได้"
+  }
+}

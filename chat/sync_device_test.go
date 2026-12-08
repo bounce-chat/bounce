@@ -286,7 +286,7 @@ func awaitNotificationWithContent(r *testEventRecorder, substr string) bool {
 	deadline := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		for _, ev := range r.snapshot() {
-			if n, ok := ev.(PostNotification); ok && n.Content == substr {
+			if n, ok := ev.(PostNotification); ok && n.Text == substr {
 				return true
 			}
 		}

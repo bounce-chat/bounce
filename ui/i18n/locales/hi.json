@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇳"
+  },
+  "locale_name": {
+    "text": "हिन्दी"
+  },
+  "action_back": {
+    "text": "वापस"
+  },
+  "action_cancel": {
+    "text": "रद्द करें"
+  },
+  "action_confirm": {
+    "text": "पुष्टि करें"
+  },
+  "action_save": {
+    "text": "सहेजें"
+  },
+  "action_copy": {
+    "text": "कॉपी करें"
+  },
+  "action_close": {
+    "text": "बंद करें"
+  },
+  "action_ok": {
+    "text": "ठीक है"
+  },
+  "action_done": {
+    "text": "हो गया"
+  },
+  "action_next": {
+    "text": "आगे"
+  },
+  "action_quit": {
+    "text": "बाहर निकलें"
+  },
+  "action_dismiss": {
+    "text": "हटाएँ"
+  },
+  "action_dont_show_again": {
+    "text": "फिर न दिखाएँ"
+  },
+  "action_continue": {
+    "text": "जारी रखें"
+  },
+  "action_later": {
+    "text": "बाद में"
+  },
+  "action_never": {
+    "text": "कभी नहीं"
+  },
+  "action_allow": {
+    "text": "अनुमति दें"
+  },
+  "copied_to_clipboard": {
+    "text": "कॉपी किया गया"
+  },
+  "startup_opening": {
+    "text": "खुल रहा है…"
+  },
+  "startup_loading": {
+    "text": "लोड हो रहा है…"
+  },
+  "time_now": {
+    "text": "अभी"
+  },
+  "time_minutes_short": {
+    "text": "{count} मि"
+  },
+  "time_hours_short": {
+    "text": "{count} घं"
+  },
+  "service_channel_name": {
+    "text": "सक्रिय"
+  },
+  "service_channel_description": {
+    "text": "दर्शाता है कि Bounce कनेक्ट है और मैसेज प्राप्त कर सकता है।"
+  },
+  "service_notification_title": {
+    "text": "Bounce चल रहा है"
+  },
+  "service_notification_connecting": {
+    "text": "नेटवर्क से कनेक्ट हो रहा है…"
+  },
+  "service_notification_online": {
+    "text": "कनेक्टेड"
+  },
+  "service_notification_offline": {
+    "text": "ऑफ़लाइन — कनेक्शन की प्रतीक्षा है"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce लॉक है"
+  },
+  "service_notification_locked": {
+    "text": "अनलॉक करने के लिए Bounce खोलें। अनलॉक करने तक कोई मैसेज नहीं आएगा।"
+  },
+  "service_stop": {
+    "text": "रोकें"
+  },
+  "messages_channel_name": {
+    "text": "मैसेज"
+  },
+  "messages_channel_description": {
+    "text": "नए डायरेक्ट मैसेज और ग्रुप मैसेज।"
+  },
+  "notification_reply": {
+    "text": "जवाब दें"
+  },
+  "notification_reply_hint": {
+    "text": "मैसेज"
+  },
+  "notification_mark_read": {
+    "text": "पढ़ा हुआ मार्क करें"
+  },
+  "notification_you": {
+    "text": "आप"
+  },
+  "notification_attachment_photo": {
+    "one": "फ़ोटो",
+    "other": "{count} फ़ोटो"
+  },
+  "notification_attachment_file": {
+    "one": "फ़ाइल",
+    "other": "{count} फ़ाइलें"
+  },
+  "notification_attachment_mixed": {
+    "text": "अटैचमेंट"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "आपको इस ग्रुप में जोड़ा गया है।"
+  },
+  "notification_group_invited": {
+    "text": "आपको इस ग्रुप में आमंत्रित किया गया है।"
+  },
+  "menu_chat": {
+    "text": "चैट"
+  },
+  "threads_title": {
+    "text": "चैट"
+  },
+  "settings_title": {
+    "text": "सेटिंग्स"
+  },
+  "devices_title": {
+    "text": "मेरे डिवाइस"
+  },
+  "new_chat": {
+    "text": "नई चैट"
+  },
+  "new_group": {
+    "text": "नया ग्रुप"
+  },
+  "add_contact": {
+    "text": "संपर्क जोड़ें"
+  },
+  "link_device": {
+    "text": "डिवाइस जोड़ें"
+  },
+  "scan_qr_title": {
+    "text": "कोड स्कैन करें"
+  },
+  "threads_search": {
+    "text": "खोजें"
+  },
+  "threads_search_close": {
+    "text": "खोज बंद करें"
+  },
+  "threads_search_hint": {
+    "text": "चैट खोजें"
+  },
+  "threads_more": {
+    "text": "अधिक विकल्प"
+  },
+  "threads_connecting": {
+    "text": "नेटवर्क से कनेक्ट हो रहा है…"
+  },
+  "threads_offline": {
+    "text": "नेटवर्क कनेक्शन टूट गया, फिर से कनेक्ट हो रहा है…"
+  },
+  "threads_device_revoked": {
+    "text": "इस डिवाइस का एक्सेस रद्द कर दिया गया है। अब यह मैसेज भेज या प्राप्त नहीं कर सकता।"
+  },
+  "threads_syncing": {
+    "text": "आपके मैसेज इम्पोर्ट हो रहे हैं…"
+  },
+  "threads_empty_title": {
+    "text": "अभी कोई चैट नहीं है"
+  },
+  "threads_empty_body": {
+    "text": "अपनी पहली बातचीत शुरू करने के लिए संपर्क जोड़ें। Bounce में कोई सर्वर नहीं हैं, इसलिए आप कोड स्कैन करके लोगों को जोड़ते हैं।"
+  },
+  "threads_no_results": {
+    "text": "आपकी खोज से कोई चैट मेल नहीं खाती"
+  },
+  "threads_select_prompt": {
+    "text": "शुरू करने के लिए कोई चैट चुनें"
+  },
+  "new_chat_no_contacts": {
+    "text": "अभी कोई संपर्क नहीं है"
+  },
+  "recovery_banner_password": {
+    "text": "यदि आप अपना पासवर्ड भूल जाते हैं, तो रिकवरी कोड आपको Bounce में वापस आने देता है।"
+  },
+  "recovery_banner_keystore": {
+    "text": "यदि इस डिवाइस के कीस्टोर से कुंजी खो जाती है, तो रिकवरी कोड आपको Bounce में वापस आने देता है।"
+  },
+  "thread_typing": {
+    "text": "टाइप कर रहे हैं…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "म्यूट"
+  },
+  "thread_draft_prefix": {
+    "text": "ड्राफ़्ट: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "नोटिफ़िकेशन म्यूट करें"
+  },
+  "thread_action_unmute": {
+    "text": "अनम्यूट करें"
+  },
+  "thread_action_clear_history": {
+    "text": "इतिहास साफ़ करें"
+  },
+  "thread_action_hide": {
+    "text": "चैट छिपाएँ"
+  },
+  "thread_action_leave": {
+    "text": "ग्रुप छोड़ें"
+  },
+  "thread_action_block_user": {
+    "text": "संपर्क ब्लॉक करें"
+  },
+  "thread_action_unblock_user": {
+    "text": "संपर्क अनब्लॉक करें"
+  },
+  "thread_action_block_group": {
+    "text": "ग्रुप ब्लॉक करें"
+  },
+  "mute_title": {
+    "text": "नोटिफ़िकेशन म्यूट करें"
+  },
+  "mute_5_minutes": {
+    "text": "5 मिनट के लिए"
+  },
+  "mute_1_hour": {
+    "text": "1 घंटे के लिए"
+  },
+  "mute_1_day": {
+    "text": "1 दिन के लिए"
+  },
+  "mute_1_week": {
+    "text": "1 सप्ताह के लिए"
+  },
+  "mute_forever": {
+    "text": "जब तक मैं इसे फिर से चालू न करूँ"
+  },
+  "mute_until": {
+    "text": "{time} तक म्यूट"
+  },
+  "mute_unmute_now": {
+    "text": "अभी अनम्यूट करें"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "नए मैसेज के नोटिफ़िकेशन सामान्य रूप से आएँगे।"
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "{time} तक म्यूट। अनम्यूट करने के लिए टैप करें।"
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "आपके फिर से चालू करने तक म्यूट। अनम्यूट करने के लिए टैप करें।"
+  },
+  "confirm_clear_history_title": {
+    "text": "इतिहास साफ़ करें?"
+  },
+  "confirm_clear_history_body": {
+    "text": "इससे इस बातचीत का हर मैसेज आपके सभी डिवाइस से स्थायी रूप से हट जाएगा।"
+  },
+  "confirm_block_user_title": {
+    "text": "संपर्क ब्लॉक करें?"
+  },
+  "confirm_block_user_body": {
+    "text": "वे आपको मैसेज नहीं भेज पाएँगे, और आपको उन सभी ग्रुप से हटा दिया जाएगा जिनमें आप दोनों शामिल हैं।"
+  },
+  "confirm_block_group_title": {
+    "text": "इस ग्रुप को ब्लॉक करें?"
+  },
+  "confirm_block_group_body": {
+    "text": "आप इस ग्रुप में फिर कभी शामिल नहीं हो पाएँगे, और कोई भी आपको इसमें वापस आमंत्रित नहीं कर पाएगा।"
+  },
+  "confirm_leave_title": {
+    "text": "ग्रुप छोड़ें?"
+  },
+  "confirm_leave_body": {
+    "text": "आपको इस ग्रुप से मैसेज मिलना बंद हो जाएगा।"
+  },
+  "confirm_hide_title": {
+    "text": "चैट छिपाएँ?"
+  },
+  "confirm_hide_body": {
+    "text": "यह बातचीत आपकी सूची से हट जाएगी। कुछ भी हटाया नहीं जाएगा, और यदि वे फिर से मैसेज भेजते हैं तो यह वापस आ जाएगी।"
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "स्वयं के लिए नोट आपकी सूची से हट जाएगा। कुछ भी हटाया नहीं जाएगा, और आप इसे संपर्क से कभी भी फिर से खोल सकते हैं।"
+  },
+  "password_show": {
+    "text": "पासवर्ड दिखाएँ"
+  },
+  "password_hide": {
+    "text": "पासवर्ड छिपाएँ"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce लॉक है"
+  },
+  "lock_password": {
+    "text": "पासवर्ड"
+  },
+  "lock_wrong_password": {
+    "text": "यह पासवर्ड सही नहीं है।"
+  },
+  "lock_unlock": {
+    "text": "अनलॉक करें"
+  },
+  "lock_forgot_password": {
+    "text": "पासवर्ड भूल गए?"
+  },
+  "lock_recover_title": {
+    "text": "Bounce रिकवर करें"
+  },
+  "lock_recover_forgotten": {
+    "text": "Bounce को फिर से खोलने के लिए अपना रिकवरी कोड दर्ज करें। आप नया पासवर्ड चुन सकते हैं, या बिना पासवर्ड के रखने के लिए इसे खाली छोड़ सकते हैं।"
+  },
+  "lock_recover_keystore": {
+    "text": "इस डिवाइस में अब Bounce के डेटा की कुंजी नहीं है। ऐसा तब होता है जब ऐप का डेटा किसी दूसरे डिवाइस पर ले जाया या रिस्टोर किया जाता है। Bounce को फिर से खोलने के लिए अपना रिकवरी कोड दर्ज करें।"
+  },
+  "lock_recovery_code": {
+    "text": "रिकवरी कोड"
+  },
+  "lock_new_password": {
+    "text": "नया पासवर्ड (वैकल्पिक)"
+  },
+  "lock_confirm_password": {
+    "text": "नए पासवर्ड की पुष्टि करें"
+  },
+  "lock_passwords_differ": {
+    "text": "दोनों पासवर्ड एक जैसे नहीं हैं।"
+  },
+  "lock_recover": {
+    "text": "रिकवर करें"
+  },
+  "lock_no_code": {
+    "text": "मेरे पास रिकवरी कोड नहीं है"
+  },
+  "lock_code_mistyped": {
+    "text": "उस कोड में टाइपिंग की गलती है। आपने जो कोड लिखा था, उससे इसे मिलाएँ।"
+  },
+  "lock_code_wrong": {
+    "text": "यह इस इंस्टॉल का रिकवरी कोड नहीं है। केवल इसके लिए बनाया गया अंतिम कोड ही काम करता है।"
+  },
+  "lock_recover_failed": {
+    "text": "Bounce को रिकवर नहीं किया जा सका: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce रिकवर हो गया है"
+  },
+  "lock_recovered_password": {
+    "text": "Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा अब फिर से खोला जा सकता है। अब से शुरू होते समय Bounce आपका नया पासवर्ड माँगेगा।"
+  },
+  "lock_recovered_no_password": {
+    "text": "Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा अब फिर से खोला जा सकता है। कोई पासवर्ड सेट नहीं है।"
+  },
+  "lock_recovered_settings": {
+    "text": "यह इंस्टॉल अभी कैसे सुरक्षित है और क्या आपका रिकवरी कोड अभी भी काम करता है, यह सेटिंग्स में सुरक्षा के अंतर्गत दिखाया गया है।"
+  },
+  "lock_open": {
+    "text": "Bounce खोलें"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce अपना डेटा नहीं खोल सकता"
+  },
+  "lock_dead_end_no_code": {
+    "text": "रिकवरी कोड के बिना, Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा नहीं खोला जा सकता।"
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "इस इंस्टॉल के लिए कभी कोई रिकवरी कोड नहीं बनाया गया था। इसके बिना, Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा नहीं खोला जा सकता।"
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Bounce के डेटा की कुंजी रखने वाली फ़ाइल इस डिवाइस पर मौजूद नहीं है, और इसके बिना डेटा नहीं खोला जा सकता।"
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Bounce के डेटा की कुंजी रखने वाली फ़ाइल खराब हो गई है, और इसके बिना डेटा नहीं खोला जा सकता।"
+  },
+  "lock_reset_explanation": {
+    "text": "रीसेट करने से Bounce द्वारा इस डिवाइस पर सहेजे गए मैसेज, फ़ाइलें, संपर्क और पहचान हट जाती हैं, और यह एक नए इंस्टॉल की तरह फिर से शुरू होता है। आपके अन्य डिवाइस में कोई बदलाव नहीं होता।"
+  },
+  "lock_reset": {
+    "text": "इस डिवाइस पर Bounce रीसेट करें"
+  },
+  "lock_reset_confirm_title": {
+    "text": "इस डिवाइस पर Bounce रीसेट करें?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Bounce द्वारा इस डिवाइस पर सहेजा गया सब कुछ हटा दिया जाएगा, और इसे वापस नहीं लाया जा सकता।"
+  },
+  "lock_reset_confirm": {
+    "text": "रीसेट करें"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce को रीसेट नहीं किया जा सका: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce खोला नहीं जा सका"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce इस डिवाइस के कीस्टोर तक नहीं पहुँच पा रहा"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Bounce के डेटा की कुंजी इस डिवाइस के कीस्टोर में रखी है, जिसने कोई जवाब नहीं दिया। फिर से प्रयास करें, और यदि यह समस्या बनी रहे तो डिवाइस को रीस्टार्ट करें।"
+  },
+  "lock_try_again": {
+    "text": "फिर से प्रयास करें"
+  },
+  "qr_code_description": {
+    "text": "QR कोड"
+  },
+  "qr_point_at_code": {
+    "text": "दूसरे डिवाइस पर दिख रहे कोड की ओर कैमरा करें।"
+  },
+  "qr_camera_unavailable": {
+    "text": "इस डिवाइस में उपयोग करने योग्य कैमरा नहीं है। इसके बजाय कोड को टेक्स्ट के रूप में पेस्ट करें।"
+  },
+  "qr_permission_title": {
+    "text": "कैमरा एक्सेस आवश्यक है"
+  },
+  "qr_permission_body": {
+    "text": "Bounce कैमरे का उपयोग केवल पेयरिंग कोड पढ़ने के लिए करता है। कुछ भी रिकॉर्ड नहीं होता और डिवाइस से बाहर कुछ भी नहीं भेजा जाता।"
+  },
+  "qr_permission_grant": {
+    "text": "कैमरे की अनुमति दें"
+  },
+  "qr_permission_denied": {
+    "text": "कैमरा एक्सेस अस्वीकार कर दिया गया। आप फिर भी कोड को टेक्स्ट के रूप में पेस्ट कर सकते हैं।"
+  },
+  "qr_permission_settings": {
+    "text": "सेटिंग्स खोलें"
+  },
+  "qr_paste_instead": {
+    "text": "इसके बजाय कोड पेस्ट करें"
+  },
+  "qr_paste_label": {
+    "text": "पेयरिंग कोड"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "पेस्ट करें"
+  },
+  "qr_paste_submit": {
+    "text": "जारी रखें"
+  },
+  "qr_invalid_code": {
+    "text": "यह Bounce कोड जैसा नहीं लगता।"
+  },
+  "onboarding_starting": {
+    "text": "नेटवर्क शुरू हो रहा है…"
+  },
+  "onboarding_create_profile": {
+    "text": "नई प्रोफ़ाइल बनाएँ"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "इस डिवाइस पर नई शुरुआत करें"
+  },
+  "onboarding_link_device": {
+    "text": "मौजूदा प्रोफ़ाइल में जोड़ें"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "अपने पहले से सेट किए गए डिवाइस से कनेक्ट करें"
+  },
+  "onboarding_your_name": {
+    "text": "आपका नाम"
+  },
+  "onboarding_device_name": {
+    "text": "डिवाइस का नाम"
+  },
+  "onboarding_device_name_help": {
+    "text": "यह केवल आपको दिखाई देता है"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "इस डिवाइस को एक नाम दें"
+  },
+  "onboarding_name_required": {
+    "text": "कृपया अपनी प्रोफ़ाइल के लिए एक नाम दर्ज करें।"
+  },
+  "onboarding_device_name_required": {
+    "text": "कृपया इस डिवाइस के लिए एक नाम दर्ज करें।"
+  },
+  "onboarding_add_photo": {
+    "text": "फ़ोटो जोड़ें"
+  },
+  "onboarding_change_photo": {
+    "text": "फ़ोटो बदलें"
+  },
+  "onboarding_create": {
+    "text": "प्रोफ़ाइल बनाएँ"
+  },
+  "onboarding_profile_failed": {
+    "text": "आपकी प्रोफ़ाइल नहीं बनाई जा सकी। फिर से प्रयास करें।"
+  },
+  "onboarding_link_instructions_title": {
+    "text": "आपके दूसरे डिवाइस पर"
+  },
+  "onboarding_link_instructions": {
+    "text": "Bounce खोलें, मेरे डिवाइस में जाएँ और डिवाइस जोड़ें चुनें। वहाँ दिखने वाले कोड को इस डिवाइस से स्कैन या पेस्ट करें।"
+  },
+  "onboarding_scan_code": {
+    "text": "कोड स्कैन करें"
+  },
+  "onboarding_sync_button": {
+    "text": "सिंक करें"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "नेटवर्क की प्रतीक्षा है…"
+  },
+  "onboarding_sync_sending": {
+    "text": "पेयरिंग अनुरोध भेजा जा रहा है। इसमें एक मिनट लग सकता है…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "जवाब की प्रतीक्षा है…"
+  },
+  "onboarding_sync_importing": {
+    "text": "आपके मैसेज इम्पोर्ट हो रहे हैं…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "डेटाबेस तैयार हो रहा है…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "दूसरे डिवाइस ने अनुरोध अस्वीकार कर दिया। कोड जल्दी समाप्त हो जाते हैं, इसलिए एक नया कोड दिखाएँ और उसे तुरंत स्कैन करें।"
+  },
+  "onboarding_sync_refused": {
+    "text": "दूसरे डिवाइस ने जवाब दिया, लेकिन यह डिवाइस उसके भेजे गए डेटा का उपयोग नहीं कर सका। सुनिश्चित करें कि दोनों डिवाइस पर Bounce का एक ही वर्ज़न चल रहा है। यदि ऐसा है, तो दूसरे डिवाइस पर प्रोफ़ाइल किसी पुराने वर्ज़न से बनी थी और उसे फिर से सेटअप करना होगा।"
+  },
+  "onboarding_sync_failed": {
+    "text": "पेयरिंग अनुरोध नहीं भेजा जा सका। जाँचें कि दोनों डिवाइस ऑनलाइन हैं और फिर से प्रयास करें।"
+  },
+  "onboarding_keep_app_open": {
+    "text": "यह पूरा होने तक दोनों डिवाइस को जगाए रखें और Bounce खुला रखें"
+  },
+  "onboarding_try_again": {
+    "text": "फिर से प्रयास करें"
+  },
+  "contacts_title": {
+    "text": "संपर्क"
+  },
+  "contacts_search_hint": {
+    "text": "संपर्क खोजें"
+  },
+  "contacts_search_clear": {
+    "text": "खोज साफ़ करें"
+  },
+  "contacts_details": {
+    "text": "{name} का विवरण"
+  },
+  "contacts_note_to_self": {
+    "text": "स्वयं के लिए नोट"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "आपके अपने डिवाइस पर सिंक किया गया"
+  },
+  "contacts_show_blocked": {
+    "text": "ब्लॉक किए गए दिखाएँ"
+  },
+  "contacts_blocked_section": {
+    "text": "ब्लॉक किए गए"
+  },
+  "contacts_blocked_badge": {
+    "text": "ब्लॉक"
+  },
+  "contacts_empty_title": {
+    "text": "अभी कोई संपर्क नहीं है"
+  },
+  "contacts_empty_body": {
+    "text": "उनके डिवाइस पर दिखने वाला कोड स्कैन करके, या उन्हें अपना कोड स्कैन कराकर संपर्क जोड़ें।"
+  },
+  "contacts_no_results": {
+    "text": "आपकी खोज से कोई संपर्क मेल नहीं खाता"
+  },
+  "add_contact_tab_my_code": {
+    "text": "मेरा कोड"
+  },
+  "add_contact_tab_scan": {
+    "text": "स्कैन करें"
+  },
+  "add_contact_share_instructions": {
+    "text": "दूसरे व्यक्ति से इसे Bounce से स्कैन कराएँ, या उन्हें नीचे दिया गया टेक्स्ट भेजें।"
+  },
+  "add_contact_code_label": {
+    "text": "आपका पेयरिंग कोड"
+  },
+  "add_contact_both_online": {
+    "text": "आप दोनों को एक ही समय पर ऑनलाइन और Bounce में होना ज़रूरी है। कोड जल्दी समाप्त हो जाता है, इसलिए विफल होने पर नया कोड बनाएँ।"
+  },
+  "add_contact_scan_instructions": {
+    "text": "अपने मित्र के डिवाइस पर दिखने वाला कोड स्कैन करें, या इसे नीचे पेस्ट करें।"
+  },
+  "add_contact_sending": {
+    "text": "अनुरोध भेजा जा रहा है…"
+  },
+  "add_contact_waiting_response": {
+    "text": "जवाब की प्रतीक्षा है…"
+  },
+  "add_contact_added_title": {
+    "text": "नया संपर्क जोड़ा गया"
+  },
+  "add_contact_added": {
+    "text": "{name} को जोड़ दिया गया है।"
+  },
+  "add_contact_rejected": {
+    "text": "अनुरोध अस्वीकार कर दिया गया। कोड जल्दी समाप्त हो जाते हैं, इसलिए नए कोड के साथ फिर से प्रयास करें।"
+  },
+  "add_contact_failed": {
+    "text": "संपर्क नहीं जोड़ा जा सका: {error}"
+  },
+  "new_group_photo": {
+    "text": "ग्रुप का फ़ोटो"
+  },
+  "new_group_name": {
+    "text": "ग्रुप का नाम"
+  },
+  "new_group_name_required": {
+    "text": "कृपया ग्रुप के लिए एक नाम दर्ज करें।"
+  },
+  "new_group_members": {
+    "text": "सदस्य"
+  },
+  "new_group_selected": {
+    "text": "{count} चयनित"
+  },
+  "new_group_no_contacts": {
+    "text": "पहले कोई संपर्क जोड़ें। आप केवल उन्हीं लोगों को आमंत्रित कर सकते हैं जिन्हें आप पहले से जानते हैं।"
+  },
+  "new_group_add_members": {
+    "text": "सदस्य जोड़ें"
+  },
+  "new_group_members_to_add": {
+    "text": "जोड़ने के लिए सदस्य"
+  },
+  "new_group_all_contacts": {
+    "text": "सभी संपर्क"
+  },
+  "new_group_advanced": {
+    "text": "उन्नत"
+  },
+  "new_group_create": {
+    "text": "बनाएँ"
+  },
+  "new_group_failed": {
+    "text": "ग्रुप नहीं बनाया जा सका।"
+  },
+  "new_group_restrict_user_management": {
+    "text": "केवल एडमिन लोगों को जोड़ या हटा सकते हैं"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "केवल एडमिन नाम और फ़ोटो बदल सकते हैं"
+  },
+  "new_group_restrict_posting": {
+    "text": "केवल एडमिन मैसेज भेज सकते हैं"
+  },
+  "group_invite_title": {
+    "text": "ग्रुप आमंत्रण"
+  },
+  "group_invite_by": {
+    "text": "{name} ने आपको इस ग्रुप में शामिल होने के लिए आमंत्रित किया है।"
+  },
+  "group_invite_generic": {
+    "text": "आपको इस ग्रुप में शामिल होने के लिए आमंत्रित किया गया है।"
+  },
+  "group_invite_join": {
+    "text": "शामिल हों"
+  },
+  "group_invite_reject": {
+    "text": "अस्वीकार करें"
+  },
+  "group_invite_current_members": {
+    "text": "वर्तमान सदस्य"
+  },
+  "group_invite_pending_invites": {
+    "text": "लंबित आमंत्रण"
+  },
+  "group_invite_reject_title": {
+    "text": "इस आमंत्रण को अस्वीकार करें?"
+  },
+  "group_invite_reject_body": {
+    "text": "आप इस ग्रुप में शामिल नहीं होंगे। आप इसे स्थायी रूप से ब्लॉक भी कर सकते हैं ताकि कोई आपको वापस आमंत्रित न कर सके।"
+  },
+  "group_invite_block_permanently": {
+    "text": "ग्रुप को स्थायी रूप से ब्लॉक करें"
+  },
+  "group_removed_title": {
+    "text": "ग्रुप से हटाया गया"
+  },
+  "group_removed_body": {
+    "text": "{actor} ने आपको {group} से हटा दिया।"
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ने {group} के लिए आपका आमंत्रण रद्द कर दिया।"
+  },
+  "group_deleted_title": {
+    "text": "ग्रुप हटाया गया"
+  },
+  "group_deleted_body": {
+    "text": "{actor} ने \"{group}\" ग्रुप हटा दिया।"
+  },
+  "conv_back": {
+    "text": "वापस"
+  },
+  "conv_more_options": {
+    "text": "अधिक विकल्प"
+  },
+  "conv_online": {
+    "text": "कनेक्टेड"
+  },
+  "conv_offline": {
+    "text": "ऑफ़लाइन"
+  },
+  "conv_member_count": {
+    "one": "{count} सदस्य",
+    "other": "{count} सदस्य"
+  },
+  "conv_mute": {
+    "text": "नोटिफ़िकेशन म्यूट करें"
+  },
+  "conv_unmute": {
+    "text": "नोटिफ़िकेशन अनम्यूट करें"
+  },
+  "conv_view_info": {
+    "text": "जानकारी देखें"
+  },
+  "conv_disappearing_messages": {
+    "text": "गायब होने वाले मैसेज"
+  },
+  "conv_clear_history": {
+    "text": "इतिहास साफ़ करें"
+  },
+  "conv_clear": {
+    "text": "साफ़ करें"
+  },
+  "conv_today": {
+    "text": "आज"
+  },
+  "conv_yesterday": {
+    "text": "कल"
+  },
+  "conv_jump_to_bottom": {
+    "text": "नवीनतम मैसेज पर जाएँ"
+  },
+  "conv_empty_title": {
+    "text": "अभी कोई मैसेज नहीं है"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} टाइप कर रहे हैं…"
+  },
+  "conv_typing_two": {
+    "text": "{first} और {second} टाइप कर रहे हैं…"
+  },
+  "conv_typing_many": {
+    "text": "कई लोग टाइप कर रहे हैं…"
+  },
+  "conv_status_on_device": {
+    "text": "अभी भेजा नहीं गया"
+  },
+  "conv_status_synced": {
+    "text": "आपके अन्य डिवाइस पर भेजा गया"
+  },
+  "conv_status_delivered": {
+    "text": "डिलीवर हुआ"
+  },
+  "conv_status_read": {
+    "text": "पढ़ा गया"
+  },
+  "conv_status_undeliverable": {
+    "text": "डिलीवर नहीं हुआ"
+  },
+  "conv_disappearing": {
+    "text": "गायब होने वाला मैसेज"
+  },
+  "conv_copy_text": {
+    "text": "टेक्स्ट कॉपी करें"
+  },
+  "conv_save_attachment": {
+    "text": "अटैचमेंट सहेजें"
+  },
+  "conv_save_attachments": {
+    "text": "अटैचमेंट सहेजें"
+  },
+  "conv_save_succeeded": {
+    "text": "सहेजा गया"
+  },
+  "conv_save_failed": {
+    "text": "फ़ाइल सहेजी नहीं जा सकी"
+  },
+  "conv_play_video": {
+    "text": "वीडियो चलाएँ"
+  },
+  "conv_receiving": {
+    "text": "प्राप्त हो रहा है…"
+  },
+  "conv_download": {
+    "text": "डाउनलोड करें"
+  },
+  "conv_cancel_download": {
+    "text": "डाउनलोड रद्द करें"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce उस स्थान पर डाउनलोड नहीं कर सकता। इस डिवाइस पर कोई फ़ोल्डर चुनें।"
+  },
+  "conv_photo": {
+    "text": "फ़ोटो"
+  },
+  "conv_photo_count": {
+    "text": "{total} में से फ़ोटो {index}"
+  },
+  "conv_message_hint": {
+    "text": "मैसेज"
+  },
+  "conv_send": {
+    "text": "भेजें"
+  },
+  "conv_attach": {
+    "text": "अटैचमेंट जोड़ें"
+  },
+  "conv_attach_photos": {
+    "text": "फ़ोटो"
+  },
+  "conv_attach_file": {
+    "text": "फ़ाइल"
+  },
+  "conv_remove_attachment": {
+    "text": "{name} हटाएँ"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” का आकार {limitMb} MB से अधिक है, जो Bounce में शेयर करने के लिए बहुत बड़ा है। इसके बजाय इसे यहाँ + से अटैच करें।"
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} फ़ाइलों का आकार {limitMb} MB से अधिक है, जो Bounce में शेयर करने के लिए बहुत बड़ा है। इसके बजाय इन्हें यहाँ + से अटैच करें।"
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "“{name}” को खोला नहीं जा सका, इसलिए इसे अटैच नहीं किया गया।"
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} फ़ाइलों को खोला नहीं जा सका, इसलिए उन्हें अटैच नहीं किया गया।"
+  },
+  "conv_image_too_large": {
+    "text": "यह छवि बहुत बड़ी है।"
+  },
+  "conv_invalid_image": {
+    "text": "यह फ़ाइल मान्य छवि नहीं है।"
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "इस ग्रुप में केवल एडमिन ही मैसेज भेज सकते हैं"
+  },
+  "conv_composer_blocked": {
+    "text": "आपने इस संपर्क को ब्लॉक किया है। मैसेज भेजने के लिए उन्हें अनब्लॉक करें।"
+  },
+  "conv_composer_removed": {
+    "text": "आप अब इस ग्रुप के सदस्य नहीं हैं"
+  },
+  "conv_composer_invite_pending": {
+    "text": "मैसेज भेजने के लिए इस ग्रुप में शामिल हों"
+  },
+  "conv_sys_you": {
+    "text": "आप"
+  },
+  "conv_sys_you_object": {
+    "text": "आप"
+  },
+  "conv_sys_someone": {
+    "text": "किसी व्यक्ति"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} ने गायब होने वाले मैसेज बंद कर दिए"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} ने गायब होने वाले मैसेज का समय {duration} सेट किया"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} ने इतिहास साफ़ कर दिया"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} ने ग्रुप बनाया"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} ने ग्रुप का नाम बदलकर {name} कर दिया"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} ने {target} को आमंत्रित किया"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} ने {target} को हटा दिया"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} ने ग्रुप छोड़ दिया"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} ने {target} का आमंत्रण रद्द किया"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} ने ग्रुप जॉइन किया"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} ने आमंत्रण अस्वीकार कर दिया"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} ने {target} को एडमिन बनाया"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} ने {target} से एडमिन अधिकार हटाए"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} ने लोगों को जोड़ने और हटाने की अनुमति केवल एडमिन तक सीमित की"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} ने किसी को भी लोगों को जोड़ने और हटाने की अनुमति दी"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} ने ग्रुप का नाम और फ़ोटो बदलने की अनुमति केवल एडमिन तक सीमित की"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} ने किसी को भी ग्रुप का नाम और फ़ोटो बदलने की अनुमति दी"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} ने मैसेज भेजने की अनुमति केवल एडमिन तक सीमित की"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} ने किसी को भी मैसेज भेजने की अनुमति दी"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} ने इस ग्रुप को ब्लॉक कर दिया"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} ने ग्रुप का फ़ोटो बदला"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} का नाम अब {newName} है"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "आपका नाम अब {newName} है"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} ने अपना फ़ोटो बदला"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "आपने अपना फ़ोटो बदला"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} को अब {alias} के रूप में दिखाया जा रहा है"
+  },
+  "conv_sys_unknown": {
+    "text": "बातचीत अपडेट की गई"
+  },
+  "readmore_read_more": {
+    "text": "और पढ़ें"
+  },
+  "readmore_read_more_description": {
+    "text": "और पढ़ें। पूरा मैसेज दिखाता है।"
+  },
+  "readmore_show_full_message": {
+    "text": "पूरा मैसेज दिखाएँ"
+  },
+  "readmore_dialog_title": {
+    "text": "पूरा मैसेज"
+  },
+  "readmore_unknown_sender": {
+    "text": "अज्ञात"
+  },
+  "video_pane_title": {
+    "text": "वीडियो प्लेयर, {name}"
+  },
+  "video_save": {
+    "text": "वीडियो सहेजें"
+  },
+  "video_close": {
+    "text": "वीडियो बंद करें"
+  },
+  "video_toggle_controls": {
+    "text": "प्लेबैक नियंत्रण दिखाएँ या छिपाएँ"
+  },
+  "video_untitled": {
+    "text": "वीडियो"
+  },
+  "video_playback_failed": {
+    "text": "यह वीडियो नहीं चलाया जा सकता"
+  },
+  "video_playback_failed_detail": {
+    "text": "इस डिवाइस में इस वीडियो के फ़ॉर्मेट के लिए डिकोडर नहीं है। यह सही से डाउनलोड हो गया है, इसलिए यह किसी अन्य डिवाइस पर चल सकता है।"
+  },
+  "user_card_message": {
+    "text": "मैसेज"
+  },
+  "user_card_details": {
+    "text": "विवरण देखें"
+  },
+  "retention_off": {
+    "text": "बंद"
+  },
+  "retention_1_hour": {
+    "text": "1 घंटा"
+  },
+  "retention_1_day": {
+    "text": "1 दिन"
+  },
+  "retention_1_week": {
+    "text": "1 सप्ताह"
+  },
+  "retention_4_weeks": {
+    "text": "4 सप्ताह"
+  },
+  "retention_seconds": {
+    "one": "{count} सेकंड",
+    "other": "{count} सेकंड"
+  },
+  "retention_minutes": {
+    "one": "{count} मिनट",
+    "other": "{count} मिनट"
+  },
+  "retention_hours": {
+    "one": "{count} घंटा",
+    "other": "{count} घंटे"
+  },
+  "retention_days": {
+    "one": "{count} दिन",
+    "other": "{count} दिन"
+  },
+  "retention_weeks": {
+    "one": "{count} सप्ताह",
+    "other": "{count} सप्ताह"
+  },
+  "retention_duration_off": {
+    "text": "बंद"
+  },
+  "override_default": {
+    "text": "डिफ़ॉल्ट उपयोग करें ({value})"
+  },
+  "override_on": {
+    "text": "चालू"
+  },
+  "override_off": {
+    "text": "बंद"
+  },
+  "contact_profile_title": {
+    "text": "संपर्क"
+  },
+  "contact_not_found": {
+    "text": "यह संपर्क इस डिवाइस पर नहीं है।"
+  },
+  "contact_header_self_named": {
+    "text": "यह वह नाम है जो उन्होंने अपने लिए चुना है, और वे इसे बदल सकते हैं।"
+  },
+  "contact_header_alias_for": {
+    "text": "{name} के लिए आपका उपनाम।"
+  },
+  "contact_unnamed": {
+    "text": "यह संपर्क"
+  },
+  "contact_online": {
+    "text": "कनेक्टेड"
+  },
+  "contact_offline": {
+    "text": "ऑफ़लाइन"
+  },
+  "contact_blocked_banner": {
+    "text": "आपने इस संपर्क को ब्लॉक किया है।"
+  },
+  "contact_message": {
+    "text": "मैसेज"
+  },
+  "contact_alias_label": {
+    "text": "उपनाम"
+  },
+  "contact_alias_help": {
+    "text": "केवल आपके अपने डिवाइस पर। उन्हें इसकी जानकारी कभी नहीं दी जाती, और इसे हटाने पर उनका अपना नाम फिर से दिखाई देता है।"
+  },
+  "contact_alias_save": {
+    "text": "उपनाम सहेजें"
+  },
+  "contact_notes": {
+    "text": "नोट्स"
+  },
+  "contact_notes_label": {
+    "text": "निजी नोट्स"
+  },
+  "contact_notes_help": {
+    "text": "आपके अपने डिवाइस पर सहेजा जाता है। यह संपर्क इसे कभी नहीं देख सकता।"
+  },
+  "contact_retention_label": {
+    "text": "मैसेज इसके बाद गायब हों"
+  },
+  "contact_retention_help": {
+    "text": "यह टाइमर बातचीत के दोनों पक्षों पर लागू होता है, और बदलने पर उन्हें सूचित किया जाता है।"
+  },
+  "contact_notifications": {
+    "text": "नोटिफ़िकेशन"
+  },
+  "contact_read_receipts_help": {
+    "text": "केवल इस बातचीत पर लागू होता है।"
+  },
+  "contact_typing_indicators_help": {
+    "text": "केवल इस बातचीत पर लागू होता है।"
+  },
+  "contact_groups_in_common": {
+    "text": "समान ग्रुप"
+  },
+  "contact_groups_none": {
+    "text": "आप इस संपर्क के साथ किसी भी ग्रुप में नहीं हैं।"
+  },
+  "contact_advanced": {
+    "text": "उन्नत"
+  },
+  "contact_user_id": {
+    "text": "यूज़र ID"
+  },
+  "contact_introduced_on": {
+    "text": "{date} को जोड़ा गया"
+  },
+  "contact_danger_zone": {
+    "text": "खतरनाक क्षेत्र"
+  },
+  "contact_hide_help": {
+    "text": "चैट को आपकी सूची से हटाता है। कुछ भी हटाया नहीं जाता।"
+  },
+  "contact_show_chat": {
+    "text": "सूची में चैट दिखाएँ"
+  },
+  "contact_show_help": {
+    "text": "यह चैट छिपी हुई है। इसे फिर से दिखाने से कुछ भेजा नहीं जाता।"
+  },
+  "contact_clear_history_help": {
+    "text": "इस बातचीत का हर मैसेज आपके साथ-साथ उनके डिवाइस से भी हटा देता है।"
+  },
+  "contact_block_help": {
+    "text": "उनके मैसेज आप तक पहुँचने से रोकता है, और आपको साझा ग्रुप से बाहर निकाल देता है।"
+  },
+  "contact_unblock_help": {
+    "text": "उन्हें फिर से आपको मैसेज भेजने की अनुमति देता है।"
+  },
+  "contact_confirm_unblock_title": {
+    "text": "संपर्क अनब्लॉक करें?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "वे आपको फिर से मैसेज भेज पाएँगे। उन्हें ब्लॉक करते समय जिन ग्रुप से आपको हटाया गया था, वे वापस नहीं आएँगे।"
+  },
+  "group_info_title": {
+    "text": "ग्रुप की जानकारी"
+  },
+  "group_info_missing": {
+    "text": "यह ग्रुप अब उपलब्ध नहीं है।"
+  },
+  "group_info_change_photo": {
+    "text": "ग्रुप का फ़ोटो बदलें"
+  },
+  "group_info_name": {
+    "text": "ग्रुप का नाम"
+  },
+  "group_info_edit_name": {
+    "text": "ग्रुप का नाम संपादित करें"
+  },
+  "group_info_created_by_on": {
+    "text": "{creator} द्वारा {date} को बनाया गया"
+  },
+  "group_info_created_by": {
+    "text": "{creator} द्वारा बनाया गया"
+  },
+  "group_info_created_on": {
+    "text": "{date} को बनाया गया"
+  },
+  "group_info_edits_restricted": {
+    "text": "केवल एडमिन नाम और फ़ोटो बदल सकते हैं।"
+  },
+  "group_info_notifications": {
+    "text": "नोटिफ़िकेशन"
+  },
+  "group_info_privacy": {
+    "text": "गोपनीयता"
+  },
+  "group_info_privacy_help": {
+    "text": "ये केवल इस ग्रुप के लिए सेटिंग्स में चुने गए आपके विकल्पों को बदलते हैं।"
+  },
+  "group_info_members": {
+    "text": "सदस्य"
+  },
+  "group_info_admin": {
+    "text": "एडमिन"
+  },
+  "group_info_member_options": {
+    "text": "{name} के लिए विकल्प"
+  },
+  "group_info_promote": {
+    "text": "एडमिन बनाएँ"
+  },
+  "group_info_demote": {
+    "text": "एडमिन से हटाएँ"
+  },
+  "group_info_remove_member": {
+    "text": "ग्रुप से हटाएँ"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name} को हटाएँ?"
+  },
+  "group_info_remove_member_body": {
+    "text": "उन्हें इस ग्रुप से मैसेज मिलना बंद हो जाएगा। आप उन्हें बाद में फिर से आमंत्रित कर सकते हैं।"
+  },
+  "group_info_management_restricted": {
+    "text": "केवल एडमिन लोगों को जोड़ या हटा सकते हैं।"
+  },
+  "group_info_invites": {
+    "text": "लंबित आमंत्रण"
+  },
+  "group_info_invite_people": {
+    "text": "लोगों को आमंत्रित करें"
+  },
+  "group_info_invite_empty": {
+    "text": "जिन लोगों से आप पेयर हैं, वे सभी पहले से ही इस ग्रुप में हैं।"
+  },
+  "group_info_history_warning_title": {
+    "text": "ग्रुप इतिहास साझा किया जाएगा"
+  },
+  "group_info_history_warning_body": {
+    "text": "जब कोई व्यक्ति ग्रुप में शामिल होता है, तो वह इसका पूरा मौजूदा मैसेज इतिहास देख पाएगा।"
+  },
+  "group_info_revoke_title": {
+    "text": "{name} का आमंत्रण रद्द करें?"
+  },
+  "group_info_revoke_body": {
+    "text": "जब तक आप उन्हें फिर से आमंत्रित नहीं करते, वे शामिल नहीं हो पाएँगे।"
+  },
+  "group_info_permissions": {
+    "text": "अनुमतियाँ"
+  },
+  "group_info_permissions_help": {
+    "text": "केवल एडमिन इन्हें बदल सकते हैं।"
+  },
+  "group_info_advanced": {
+    "text": "उन्नत"
+  },
+  "group_info_group_id": {
+    "text": "ग्रुप ID"
+  },
+  "group_info_danger_zone": {
+    "text": "खतरनाक क्षेत्र"
+  },
+  "group_info_delete": {
+    "text": "सभी के लिए ग्रुप हटाएँ"
+  },
+  "group_info_delete_title": {
+    "text": "इस ग्रुप को हटाएँ?"
+  },
+  "group_info_delete_body": {
+    "text": "यह ग्रुप हर सदस्य के लिए गायब हो जाएगा और इसका इतिहास हर डिवाइस से हट जाएगा। इसे वापस नहीं किया जा सकता।"
+  },
+  "group_info_action_remove": {
+    "text": "हटाएँ"
+  },
+  "group_info_action_revoke": {
+    "text": "रद्द करें"
+  },
+  "group_info_action_clear": {
+    "text": "साफ़ करें"
+  },
+  "group_info_action_block": {
+    "text": "ब्लॉक करें"
+  },
+  "group_info_action_leave": {
+    "text": "छोड़ें"
+  },
+  "group_info_action_delete": {
+    "text": "हटाएँ"
+  },
+  "devices_empty": {
+    "text": "इस प्रोफ़ाइल में अभी तक कोई अन्य डिवाइस नहीं जोड़ा गया है।"
+  },
+  "devices_this_device": {
+    "text": "यह डिवाइस"
+  },
+  "devices_online": {
+    "text": "ऑनलाइन"
+  },
+  "devices_encrypted": {
+    "text": "एन्क्रिप्टेड डिवाइस"
+  },
+  "devices_never_seen": {
+    "text": "कभी कनेक्ट नहीं हुआ"
+  },
+  "devices_last_seen": {
+    "text": "अंतिम बार देखा गया: {when}"
+  },
+  "devices_seen_now": {
+    "text": "अभी-अभी"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} मिनट पहले"
+  },
+  "devices_seen_hours": {
+    "one": "{count} घंटा पहले",
+    "other": "{count} घंटे पहले"
+  },
+  "devices_seen_days": {
+    "one": "{count} दिन पहले",
+    "other": "{count} दिन पहले"
+  },
+  "devices_details_title": {
+    "text": "डिवाइस"
+  },
+  "devices_device_name": {
+    "text": "डिवाइस का नाम"
+  },
+  "devices_address_label": {
+    "text": "पता"
+  },
+  "devices_last_seen_label": {
+    "text": "अंतिम बार देखा गया"
+  },
+  "devices_created_label": {
+    "text": "बनाया गया"
+  },
+  "devices_revoke": {
+    "text": "रद्द करें"
+  },
+  "devices_revoke_title": {
+    "text": "{name} को रद्द करें?"
+  },
+  "devices_revoke_body": {
+    "text": "इसे वापस नहीं किया जा सकता। डिवाइस का एक्सेस तुरंत समाप्त हो जाएगा और आपकी प्रोफ़ाइल की कुंजियाँ बदल दी जाएँगी, इसलिए शेष हर डिवाइस को अपने कनेक्शन फिर से बनाने होंगे। जो कुछ भी केवल उस डिवाइस पर सहेजा गया है, वह हमेशा के लिए चला जाएगा।"
+  },
+  "devices_link_title": {
+    "text": "डिवाइस जोड़ें"
+  },
+  "devices_link_tab_standard": {
+    "text": "सामान्य"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "एन्क्रिप्टेड"
+  },
+  "devices_link_instructions": {
+    "text": "नए डिवाइस पर, मौजूदा प्रोफ़ाइल में जोड़ें चुनें और इस कोड को स्कैन या पेस्ट करें।"
+  },
+  "devices_link_code_label": {
+    "text": "पेयरिंग कोड"
+  },
+  "devices_added_title": {
+    "text": "डिवाइस पेयर हो गया"
+  },
+  "devices_added": {
+    "text": "आपकी प्रोफ़ाइल के साथ एक नया डिवाइस पेयर किया गया है।"
+  },
+  "devices_encrypted_explainer": {
+    "text": "एन्क्रिप्टेड डिवाइस आपकी प्रोफ़ाइल की एक हेडलेस कॉपी है। यह आपके लिए रिले करने हेतु ऑनलाइन रहता है, लेकिन आपके मैसेज नहीं पढ़ सकता। इसके द्वारा दिखाए जाने वाले कोड को स्कैन या पेस्ट करें।"
+  },
+  "devices_encrypted_sending": {
+    "text": "प्रबंधन अनुरोध भेजा जा रहा है…"
+  },
+  "devices_encrypted_failed": {
+    "text": "अनुरोध स्वीकार नहीं किया गया। जाँचें कि डिवाइस ऑनलाइन है और कोड नया है।"
+  },
+  "devices_unmanageable_title": {
+    "text": "एन्क्रिप्टेड डिवाइस प्रबंधित नहीं किया जा सकता"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce {device} को प्रबंधित नहीं कर सका क्योंकि इस प्रोफ़ाइल के पास इसकी वर्तमान प्रबंधन कुंजी नहीं है। इस एन्क्रिप्टेड डिवाइस को हटाएँ?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "डिवाइस हटाएँ"
+  },
+  "devices_unmanageable_keep": {
+    "text": "डिवाइस रखें"
+  },
+  "settings_your_name": {
+    "text": "आपका नाम"
+  },
+  "settings_edit_name": {
+    "text": "नाम संपादित करें"
+  },
+  "settings_change_photo": {
+    "text": "फ़ोटो बदलें"
+  },
+  "settings_disappearing": {
+    "text": "गायब होने वाले मैसेज"
+  },
+  "settings_disappearing_help": {
+    "text": "नई बातचीत इस टाइमर के साथ शुरू होती है। आप इसे बाद में हर बातचीत के लिए अलग से बदल सकते हैं।"
+  },
+  "settings_default_dm_retention": {
+    "text": "नए डायरेक्ट मैसेज"
+  },
+  "settings_default_group_retention": {
+    "text": "नए ग्रुप"
+  },
+  "settings_privacy": {
+    "text": "गोपनीयता"
+  },
+  "settings_read_receipts": {
+    "text": "रीड रिसीट भेजें"
+  },
+  "settings_read_receipts_help": {
+    "text": "लोगों को यह देखने दें कि आपने उनका मैसेज कब पढ़ लिया है।"
+  },
+  "settings_typing_indicators": {
+    "text": "टाइपिंग इंडिकेटर भेजें"
+  },
+  "settings_typing_indicators_help": {
+    "text": "लोगों को यह देखने दें कि आप कब टाइप कर रहे हैं।"
+  },
+  "settings_auto_join": {
+    "text": "ग्रुप आमंत्रण स्वतः स्वीकार करें"
+  },
+  "settings_auto_join_known": {
+    "text": "जब मैं ग्रुप में हर किसी को जानता हूँ"
+  },
+  "settings_auto_join_never": {
+    "text": "कभी नहीं"
+  },
+  "settings_auto_join_always": {
+    "text": "हमेशा"
+  },
+  "settings_new_group_defaults": {
+    "text": "नए ग्रुप के डिफ़ॉल्ट"
+  },
+  "security_title": {
+    "text": "सुरक्षा"
+  },
+  "security_status_keystore_password": {
+    "text": "इस डिवाइस और आपके पासवर्ड से सुरक्षित"
+  },
+  "security_status_keystore": {
+    "text": "इस डिवाइस से सुरक्षित"
+  },
+  "security_status_password": {
+    "text": "आपके पासवर्ड से सुरक्षित"
+  },
+  "security_status_none": {
+    "text": "इस डिवाइस पर सुरक्षित नहीं है"
+  },
+  "security_help_mobile": {
+    "text": "Bounce को आपके डिवाइस द्वारा एन्क्रिप्ट किया गया है। इसके अतिरिक्त पासवर्ड भी जोड़ा जा सकता है, लेकिन ऐसा करने से Bounce बैकग्राउंड में पोल नहीं कर पाएगा।"
+  },
+  "security_help_desktop": {
+    "text": "Bounce इस डिवाइस पर जो कुछ भी सहेजता है, वह एन्क्रिप्टेड होता है। पासवर्ड सेट करने पर हर बार Bounce शुरू होते समय उसे दर्ज करना होता है, जिससे Bounce बंद होने पर आपका डेटा सुरक्षित रहता है।"
+  },
+  "security_set_password": {
+    "text": "पासवर्ड सेट करें"
+  },
+  "security_change_password": {
+    "text": "पासवर्ड बदलें"
+  },
+  "security_remove_password": {
+    "text": "पासवर्ड हटाएँ"
+  },
+  "security_recovery_none": {
+    "text": "रिकवरी कोड: कोई नहीं"
+  },
+  "security_recovery_created": {
+    "text": "रिकवरी कोड: {date} को बनाया गया"
+  },
+  "security_recovery_unavailable": {
+    "text": "पासवर्ड सेट करने के बाद रिकवरी कोड बनाया जा सकता है।"
+  },
+  "security_create_code": {
+    "text": "रिकवरी कोड बनाएँ"
+  },
+  "security_create_new_code": {
+    "text": "नया रिकवरी कोड बनाएँ"
+  },
+  "security_password": {
+    "text": "पासवर्ड"
+  },
+  "security_current_password": {
+    "text": "वर्तमान पासवर्ड"
+  },
+  "security_new_password": {
+    "text": "नया पासवर्ड"
+  },
+  "security_confirm_password": {
+    "text": "नए पासवर्ड की पुष्टि करें"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce हर बार शुरू होते समय यह पासवर्ड माँगता है। डिवाइस रीस्टार्ट होने के बाद, या सिस्टम द्वारा बैकग्राउंड में Bounce को फिर से शुरू करने पर, जब तक आप Bounce खोलकर पासवर्ड नहीं डालते, कोई मैसेज नहीं आएगा।\n\nपासवर्ड चालू करने से बैकग्राउंड सिंक बंद हो जाता है।\n\nयदि आप पासवर्ड भूल जाते हैं और आपके पास रिकवरी कोड नहीं है, तो Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा नहीं खोला जा सकता।"
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce हर बार शुरू होते समय यह पासवर्ड माँगता है।\n\nयदि आप पासवर्ड भूल जाते हैं और आपके पास रिकवरी कोड नहीं है, तो Bounce द्वारा इस डिवाइस पर सहेजा गया डेटा नहीं खोला जा सकता।"
+  },
+  "security_enter_new_password": {
+    "text": "नया पासवर्ड दर्ज करें।"
+  },
+  "security_passwords_differ": {
+    "text": "दोनों पासवर्ड एक जैसे नहीं हैं।"
+  },
+  "security_password_set_title": {
+    "text": "पासवर्ड सेट किया गया"
+  },
+  "security_password_changed_title": {
+    "text": "पासवर्ड बदला गया"
+  },
+  "security_password_set": {
+    "text": "अगली बार शुरू होने से Bounce आपका पासवर्ड माँगेगा।"
+  },
+  "security_password_set_restart": {
+    "text": "अगली बार शुरू होने से Bounce आपका पासवर्ड माँगेगा। रीस्टार्ट करने से इस डिवाइस पर पहले से मौजूद डेटा की सुरक्षा पूरी हो जाती है, इसलिए जब संभव हो Bounce को रीस्टार्ट करें।"
+  },
+  "security_password_changed": {
+    "text": "अगली बार शुरू होने से Bounce आपका नया पासवर्ड माँगेगा।"
+  },
+  "security_not_now": {
+    "text": "अभी नहीं"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce बिना पासवर्ड माँगे खुलेगा, और इसका डेटा केवल इस डिवाइस द्वारा सुरक्षित रहेगा।"
+  },
+  "security_remove_unprotected": {
+    "text": "इस डिवाइस पर Bounce के डेटा को कुछ भी सुरक्षित नहीं करेगा, और आपका रिकवरी कोड काम करना बंद कर देगा।"
+  },
+  "security_code_dialog_title": {
+    "text": "रिकवरी कोड"
+  },
+  "security_code_explanation": {
+    "text": "यदि आप अपना पासवर्ड भूल जाते हैं, या इस डिवाइस से Bounce के डेटा की कुंजी खो जाती है, तो रिकवरी कोड Bounce को खोल देता है। यह केवल एक बार दिखाया जाता है, ताकि आप इसे लिखकर किसी सुरक्षित स्थान पर रख सकें।"
+  },
+  "security_code_replaces": {
+    "text": "आपके पास अभी जो कोड है, वह काम करना बंद कर देगा।"
+  },
+  "security_code_title": {
+    "text": "आपका रिकवरी कोड"
+  },
+  "security_code_instructions": {
+    "text": "इस कोड को लिख लें और किसी सुरक्षित स्थान पर रखें। यह दोबारा नहीं दिखाया जाएगा, और जिसके पास यह कोड और यह डिवाइस दोनों होंगे, वह आपके मैसेज खोल सकता है।"
+  },
+  "security_code_done": {
+    "text": "मैंने इसे लिख लिया है"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce रिकवरी कोड"
+  },
+  "security_error_wrong_password": {
+    "text": "यह पासवर्ड सही नहीं है।"
+  },
+  "security_error_password_required": {
+    "text": "अपना पासवर्ड दर्ज करें।"
+  },
+  "security_error_keystore_unavailable": {
+    "text": "इस डिवाइस के कीस्टोर तक नहीं पहुँचा जा सका। फिर से प्रयास करें।"
+  },
+  "security_error_keystore_missing": {
+    "text": "इस डिवाइस में अब Bounce के डेटा की कुंजी नहीं है।"
+  },
+  "security_error_restart_first": {
+    "text": "फिर से पासवर्ड सेट करने से पहले Bounce को रीस्टार्ट करना आवश्यक है।"
+  },
+  "security_error_other": {
+    "text": "यह काम नहीं कर सका: {error}"
+  },
+  "settings_background_sync": {
+    "text": "बैकग्राउंड सिंक"
+  },
+  "settings_polling_enable": {
+    "text": "बैकग्राउंड में पोल करें"
+  },
+  "settings_polling_help": {
+    "text": "लगातार ऑनलाइन रहने के बजाय निर्धारित समय पर अन्य डिवाइस के साथ सिंक करें। इससे बैटरी बचती है, लेकिन नोटिफ़िकेशन में देरी होगी।"
+  },
+  "settings_polling_disabled_password": {
+    "text": "पासवर्ड सेट होने पर उपलब्ध नहीं है। पासवर्ड से सुरक्षित होने पर Bounce निर्धारित समय पर आपका डेटा अनलॉक नहीं कर सकता।"
+  },
+  "settings_polling_interval": {
+    "text": "पोल अंतराल"
+  },
+  "settings_polling_interval_15": {
+    "text": "हर 15 मिनट में"
+  },
+  "settings_polling_interval_30": {
+    "text": "हर 30 मिनट में"
+  },
+  "settings_polling_interval_60": {
+    "text": "हर 60 मिनट में"
+  },
+  "settings_device_only_help": {
+    "text": "केवल इस डिवाइस पर लागू होता है। आपके अन्य डिवाइस की अपनी सेटिंग बनी रहती है।"
+  },
+  "settings_appearance": {
+    "text": "दिखावट"
+  },
+  "settings_theme": {
+    "text": "थीम"
+  },
+  "settings_theme_system": {
+    "text": "सिस्टम के अनुसार"
+  },
+  "settings_theme_light": {
+    "text": "लाइट"
+  },
+  "settings_theme_dark": {
+    "text": "डार्क"
+  },
+  "settings_language": {
+    "text": "भाषा"
+  },
+  "settings_desktop": {
+    "text": "डेस्कटॉप"
+  },
+  "settings_system_tray": {
+    "text": "सिस्टम ट्रे का उपयोग करें (रीस्टार्ट आवश्यक)"
+  },
+  "tray_show": {
+    "text": "दिखाएँ"
+  },
+  "battery_opt_title": {
+    "text": "बैकग्राउंड में चलने की अनुमति दें"
+  },
+  "battery_opt_body": {
+    "text": "Bounce के बैकग्राउंड में रहते हुए मैसेज प्राप्त करने के लिए, Bounce को बैटरी प्रतिबंधों के बिना चलने की अनुमति दें।"
+  },
+  "settings_about": {
+    "text": "परिचय"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, ऐप वर्ज़न {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "ऐप वर्ज़न {appVersion}"
+  },
+  "share_title": {
+    "text": "इनके साथ शेयर करें…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} आइटम",
+    "other": "{count} आइटम"
+  },
+  "share_no_threads_title": {
+    "text": "अभी कोई चैट नहीं है"
+  },
+  "share_no_threads_body": {
+    "text": "पहले Bounce में कोई बातचीत शुरू करें, फिर आप अन्य ऐप्स से उसमें शेयर कर सकते हैं।"
+  }
+}

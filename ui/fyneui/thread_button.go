@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 var threadButtonHeight = float32(64)
@@ -215,7 +216,7 @@ func (tb *threadButton) setContent(tbd *threadButtonData) {
 		tb.lastMessage.Refresh()
 		tb.lastMessage.Show()
 	} else {
-		tb.draft.Segments[0].(*widget.TextSegment).Text = "Draft: "
+		tb.draft.Segments[0].(*widget.TextSegment).Text = i18n.ThreadDraftPrefix()
 		tb.draft.Segments[0].(*widget.TextSegment).Style.TextStyle.Italic = true
 		tb.draft.Segments[0].(*widget.TextSegment).Style.TextStyle.Bold = true
 		tb.draft.Segments[1].(*widget.TextSegment).Text = strings.ReplaceAll(tbd.draft, "\n", " ") // TODO: use non-platform-specific newlines?
@@ -296,11 +297,11 @@ func (tb *threadButton) updateLastMessageTimeText() { //TODO: use the same time 
 	displayTime := ""
 
 	if elapsed.Seconds() < 60 {
-		displayTime = "now"
+		displayTime = i18n.TimeNow()
 	} else if elapsed.Minutes() < 60 {
-		displayTime = strconv.Itoa(int(elapsed.Minutes())) + "m"
+		displayTime = i18n.TimeMinutesShort(int(elapsed.Minutes()))
 	} else if elapsed.Hours() < 24 {
-		displayTime = strconv.Itoa(int(elapsed.Hours())) + "h"
+		displayTime = i18n.TimeHoursShort(int(elapsed.Hours()))
 	} else if elapsed.Hours() < 24*7 {
 		displayTime = tb.lastMessageTime.Weekday().String()[0:3]
 	} else if elapsed.Hours() < 24*365 { // TODO: bad time assumption but whatever
@@ -333,7 +334,7 @@ func (tb *threadButton) displayCorrectUnreadCount() {
 		tb.statusIcons.Hide()
 		unreadCountDisplay := strconv.Itoa(tb.unreadCount)
 		if tb.unreadCount > 999 {
-			unreadCountDisplay = "999+"
+			unreadCountDisplay = i18n.ThreadUnreadOverflow()
 		}
 		tb.unreadCounterText.Segments[0].(*widget.TextSegment).Text = unreadCountDisplay
 		tb.unreadCounterText.Refresh()

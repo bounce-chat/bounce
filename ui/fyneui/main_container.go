@@ -17,8 +17,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	//xwidget "fyne.io/x/fyne/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -64,8 +64,8 @@ func (ui *ui) buildMainContainer() {
 		container.New(
 			layout.NewCenterLayout(),
 			container.NewVBox(
-				makeLogo(228, 167), // TODO: choose reasonable values here, https://github.com/fyne-io/fyne/blob/v2.0.3/cmd/fyne_demo/tutorials/welcome.go#L25
-				widget.NewLabel("Select a thread on the left to get started"),
+				makeLogo(228, 167),
+				widget.NewLabel(i18n.ThreadsSelectPrompt()),
 			),
 		),
 	)
@@ -149,7 +149,7 @@ func (ui *ui) buildMainContainer() {
 				Style: widget.RichTextStyle{
 					SizeName: theme.SizeNameHeadingText,
 				},
-				Text: "Bounce",
+				Text: i18n.AppName(),
 			}),
 		)
 		threadSearch.OnTapped = func() {
@@ -219,15 +219,14 @@ func (ui *ui) buildMainContainer() {
 }
 
 func (ui *ui) buildDatabaseLoading() {
-	loading := widget.NewLabel("loading...")
+	loading := widget.NewLabel(i18n.StartupLoading())
 	loading.Alignment = fyne.TextAlignCenter
 
 	ui.views.databaseLoading = container.NewMax(
 		container.New(
 			layout.NewCenterLayout(),
 			container.NewVBox(
-				makeLogo(228, 167), // TODO: choose reasonable values here, https://github.com/fyne-io/fyne/blob/v2.0.3/cmd/fyne_demo/tutorials/welcome.go#L25
-				//progress,
+				makeLogo(228, 167),
 				loading,
 			),
 		),
@@ -236,14 +235,14 @@ func (ui *ui) buildDatabaseLoading() {
 
 func (ui *ui) buildNewInstall() {
 	header := container.NewVBox(
-		container.NewCenter(makeLogo(228, 167)), // TODO: choose reasonable values here, https://github.com/fyne-io/fyne/blob/v2.0.3/cmd/fyne_demo/tutorials/welcome.go#L25
+		container.NewCenter(makeLogo(228, 167)),
 	)
 
-	selectNewProfile := newClickableImage("Create a new profile", canvas.NewImageFromResource(newEmbeddedResource("icons/setup/new_profile.png")), 200, 200, true, func() {
+	selectNewProfile := newClickableImage(i18n.OnboardingCreateProfile(), canvas.NewImageFromResource(newEmbeddedResource("icons/setup/new_profile.png")), 200, 200, true, func() {
 		ui.showNewProfileCreator()
 	})
 
-	selectSyncDevice := newClickableImage("Add device to profile", canvas.NewImageFromResource(newEmbeddedResource("icons/setup/add_to_profile.png")), 200, 200, true, func() {
+	selectSyncDevice := newClickableImage(i18n.OnboardingLinkDevice(), canvas.NewImageFromResource(newEmbeddedResource("icons/setup/add_to_profile.png")), 200, 200, true, func() {
 		ui.showNameNewDevice()
 	})
 
@@ -253,9 +252,12 @@ func (ui *ui) buildNewInstall() {
 		selectSyncDevice,
 	)
 
+	footer := container.NewCenter(ui.newLanguageSelect())
+
 	ui.views.newInstall = container.New(
-		layout.NewBorderLayout(header, nil, nil, nil),
+		layout.NewBorderLayout(header, footer, nil, nil),
 		header,
+		footer,
 		content,
 	)
 }
@@ -380,13 +382,13 @@ func (ui *ui) buildNewProfileCreator() {
 
 	profileForm := widget.NewForm(
 		&widget.FormItem{
-			Text:   "Your Name:",
+			Text:   i18n.OnboardingYourName(),
 			Widget: ui.widgets.newInstall.profileNameEntry,
 		},
 		&widget.FormItem{
-			Text:     "Device Name:",
+			Text:     i18n.OnboardingDeviceName(),
 			Widget:   deviceNameEntry,
-			HintText: "\"Phone\", \"Laptop\", etc",
+			HintText: i18n.OnboardingDeviceNameHelp(),
 		},
 	)
 
@@ -395,9 +397,9 @@ func (ui *ui) buildNewProfileCreator() {
 		profileForm,
 	)
 
-	saveButton := widget.NewButton("Save", func() {
+	saveButton := widget.NewButton(i18n.OnboardingCreate(), func() {
 		if ui.widgets.newInstall.profileNameEntry.Text == "" {
-			ui.showDialog(dialog.NewError(errors.New("Profile name must be set"), ui.window), nil)
+			ui.showDialog(dialog.NewError(errors.New(i18n.OnboardingNameRequired()), ui.window), nil)
 			return
 		}
 
@@ -405,18 +407,22 @@ func (ui *ui) buildNewProfileCreator() {
 			deviceNameEntry.Text = deviceNameEntry.PlaceHolder
 		}
 		if deviceNameEntry.Text == "" {
-			ui.showDialog(dialog.NewError(errors.New("Device name must be set"), ui.window), nil)
+			ui.showDialog(dialog.NewError(errors.New(i18n.OnboardingDeviceNameRequired()), ui.window), nil)
 			return
 		}
 		ui.bounce.SetProfile(
 			strings.TrimSpace(ui.widgets.newInstall.profileNameEntry.Text),
 			ui.widgets.newInstall.newProfileImageData,
 			strings.TrimSpace(deviceNameEntry.Text),
-			ui.onActionError("Error saving profile: ", nil),
+			ui.onAction(func(res chat.ActionResult) {
+				if !res.OK {
+					ui.showDialog(dialog.NewError(errors.New(i18n.OnboardingProfileFailed()), ui.window), nil)
+				}
+			}),
 		)
 	})
 	saveButton.Importance = widget.HighImportance
-	backButton := widget.NewButton("Back", func() {
+	backButton := widget.NewButton(i18n.ActionBack(), func() {
 		ui.widgets.newInstall.profileNameEntry.Text = ""
 		ui.widgets.newInstall.profileNameEntry.Refresh()
 		ui.widgets.newInstall.newProfileImage.setString("")
@@ -446,7 +452,7 @@ func (ui *ui) ProfileSet(u chat.User, d chat.Device) {
 		profile := makeUser(u)
 		ui.users.add(profile)
 		ui.state.profile = profile
-		ui.widgets.editProfile.profileIcon.images = ui.state.profile.images
+		ui.widgets.settings.profileIcon.images = ui.state.profile.images
 		ui.showMainContainer()
 		ui.NewDirectMessage(u)
 

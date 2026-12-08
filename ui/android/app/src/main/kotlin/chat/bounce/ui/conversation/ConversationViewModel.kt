@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import chat.bounce.BounceApplication
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.PendingShare
@@ -102,6 +103,8 @@ class ConversationViewModel(
     private var lastDraftPublish = 0L
     private var lastTypingSignal = 0L
     private var lastScrolledDown: Boolean? = null
+    private var sawGroup = false
+    private var sentInSession = false
     private val markedRead = mutableSetOf<String>()
 
     /**
@@ -237,9 +240,27 @@ class ConversationViewModel(
     // --- composing ---------------------------------------------------------
 
     fun updateDraft(text: String) {
+        val wasBlank = localDraft.value.isBlank()
+        val isNowBlank = text.isBlank()
         localDraft.value = text
         lastLocalEdit = System.currentTimeMillis()
         signalTyping()
+
+        if (!isNowBlank) {
+            if (wasBlank) {
+                // Publish the empty -> non-empty transition immediately (once, not
+                // per keystroke) so the thread lifts to index 0 before the user
+                // can hit Back inside the debounce window.
+                ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+                ChatRepository.setDraft(threadId, text)
+            }
+            ChatRepository.requestThreadListScrollToTop(threadId)
+        } else if (!wasBlank) {
+            ChatRepository.setDraft(threadId, "")
+            if (!sentInSession) {
+                ChatRepository.clearThreadListScrollToTop(threadId)
+            }
+        }
 
         // Trailing debounce with a ceiling. Rescheduling on every keystroke means
         // a fast typist never reaches the delay and the draft is never published
@@ -259,6 +280,20 @@ class ConversationViewModel(
     }
 
     /**
+     * Flushes the in-memory draft into [ChatRepository] as soon as the screen
+     * pauses (e.g. when navigating back), before the exit animation finishes
+     * and [onCleared] runs, so the thread list immediately shows the full draft.
+     */
+    fun flushDraftToRepository() {
+        val text = localDraft.value
+        if (ChatRepository.drafts.value[threadId].orEmpty() == text) return
+        if (text.isNotBlank()) {
+            ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+        }
+        ChatRepository.setDraft(threadId, text)
+    }
+
+    /**
      * Hands the draft to the rest of the app.
      *
      * The repository write is not an optimistic guess at what the engine will
@@ -273,6 +308,9 @@ class ConversationViewModel(
      */
     private suspend fun publishDraft(text: String) {
         lastDraftPublish = System.currentTimeMillis()
+        if (text.isNotBlank()) {
+            ChatRepository.setLastOpened(threadId, System.currentTimeMillis() / 1000)
+        }
         ChatRepository.setDraft(threadId, text)
         engine()?.updateDraft(threadId, text)
     }
@@ -281,6 +319,7 @@ class ConversationViewModel(
         val body = text.trim().limitCodePoints(MAX_CHARACTERS)
         if (body.isEmpty() && attachments.isEmpty()) return
 
+        sentInSession = true
         val sentIds = attachments.mapTo(HashSet()) { it.id }
         localDraft.value = ""
         pending.update { current -> current.filterNot { it.id in sentIds } }
@@ -293,7 +332,7 @@ class ConversationViewModel(
         // become the newest in the list, and the request has to be standing by
         // the time the user backs out - which can happen before a blocking send
         // returns.
-        ChatRepository.requestThreadListScrollToTop()
+        ChatRepository.requestThreadListScrollToTop(threadId)
 
         // The engine reports the sent message when it has finished sending, which for a large attachment is
         // after hashing the whole file, and for one it has to copy in, after the copy. The message is shown
@@ -436,10 +475,12 @@ class ConversationViewModel(
      * navigation on a bound call would stall the tap for as long as it takes.
      */
     fun openDirectMessageWith(userId: String, onOpened: (String) -> Unit) {
-        viewModelScope.launch {
+        BounceApplication.scope.launch {
             val client = engine() ?: return@launch
-            client.setOpenDM(userId, true)
-            client.userConnectionDesired(userId)
+            runCatching {
+                client.setOpenDM(userId, true)
+                client.userConnectionDesired(userId)
+            }.onFailure { Log.w(TAG, "open DM $userId failed", it) }
         }
         onOpened(userId)
     }
@@ -593,6 +634,26 @@ class ConversationViewModel(
 
     // --- thread management -------------------------------------------------
 
+    fun setRetention(seconds: Long) {
+        viewModelScope.launch {
+            val client = engine() ?: return@launch
+            if (isGroup) client.setGroupRetention(threadId, seconds)
+            else client.setDMRetention(threadId, seconds)
+        }
+    }
+
+    fun hideChat() {
+        // Launched on the application scope because ConversationScreen pops
+        // immediately after invoking hideChat(), cancelling viewModelScope.
+        BounceApplication.scope.launch {
+            val client = engine() ?: return@launch
+            if (!isGroup) {
+                runCatching { client.setOpenDM(threadId, false) }
+                    .onFailure { Log.w(TAG, "hide chat $threadId failed", it) }
+            }
+        }
+    }
+
     fun setMutedUntil(until: Long) {
         viewModelScope.launch {
             val client = engine() ?: return@launch
@@ -606,19 +667,6 @@ class ConversationViewModel(
             val client = engine() ?: return@launch
             if (isGroup) client.clearGroupChatHistory(threadId)
             else client.clearDMChatHistory(threadId)
-        }
-    }
-
-    fun setBlocked(blocked: Boolean) {
-        viewModelScope.launch {
-            val client = engine() ?: return@launch
-            when {
-                // Blocking a group is permanent - the engine has no unblock.
-                isGroup && blocked -> client.blockGroup(threadId)
-                isGroup -> Unit
-                blocked -> client.blockUser(threadId)
-                else -> client.unblockUser(threadId)
-            }
         }
     }
 
@@ -685,6 +733,7 @@ class ConversationViewModel(
 
     private fun build(repo: RepoSlice, local: LocalSlice): ConversationUiState {
         val group = repo.group
+        if (group != null) sawGroup = true
         val user = repo.users[threadId]
         val isGroupThread = repo.summary?.isGroup ?: (group != null)
         val amAdmin = group != null && repo.me in group.admins
@@ -702,10 +751,12 @@ class ConversationViewModel(
         val typing = local.typing - repo.me
         val isSelf = threadId == repo.me && repo.me.isNotEmpty()
         val self = repo.profile?.takeIf { isSelf }
+        val retention = group?.retention ?: self?.state?.retention ?: user?.state?.retention ?: 0L
 
         return ConversationUiState(
             threadId = threadId,
-            loading = repo.summary == null && group == null && user == null && !isSelf,
+            loading = !sawGroup && repo.summary == null && group == null && user == null && !isSelf,
+            removed = sawGroup && group == null,
             // `self` first: a note-to-self thread has no entry in `users` -
             // InitialState.Users is queried with `profile = false` - and no
             // summary at all until it has messages, so without the profile
@@ -721,6 +772,7 @@ class ConversationViewModel(
             memberCount = group?.users?.size ?: 0,
             unreadCount = repo.summary?.unreadCount ?: 0,
             muted = mutedUntil == Goengine.MutedForever || mutedUntil > System.currentTimeMillis() / 1000,
+            retention = retention,
             blocked = user?.blocked == true,
             typingNames = typing.mapNotNull { repo.users[it]?.displayName?.takeIf(String::isNotBlank) },
             draft = local.draft,
@@ -827,6 +879,7 @@ sealed interface ComposerState {
 data class ConversationUiState(
     val threadId: String = "",
     val loading: Boolean = true,
+    val removed: Boolean = false,
     val title: String = "",
     val isGroup: Boolean = false,
     val avatarImages: List<String> = emptyList(),
@@ -838,6 +891,7 @@ data class ConversationUiState(
     val memberCount: Int = 0,
     val unreadCount: Int = 0,
     val muted: Boolean = false,
+    val retention: Long = 0L,
     val blocked: Boolean = false,
     val typingNames: List<String> = emptyList(),
     val draft: String = "",

@@ -1,5 +1,7 @@
 package chat.bounce.ui.details
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -7,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import chat.bounce.BounceApplication
 import chat.bounce.data.ChatRepository
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.EngineHolder
@@ -14,6 +17,7 @@ import chat.bounce.engine.Group
 import chat.bounce.engine.Settings
 import chat.bounce.engine.User
 import chat.bounce.goengine.Goengine
+import chat.bounce.ui.components.exportEngineFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +85,7 @@ data class ContactProfileUiState(
     /** False once the DM has been hidden with SetOpenDM(false). */
     val chatOpen: Boolean = false,
     val retention: Long = 0,
+    val mutedUntil: Long = 0,
     val muted: Boolean = false,
     val aliasDraft: String = "",
     /** True while the alias field holds something the engine has not been told about. */
@@ -91,6 +96,7 @@ data class ContactProfileUiState(
     /** The account-wide values, so "Use default" can say what the default is. */
     val defaultReadReceipts: Boolean = true,
     val defaultTypingIndicators: Boolean = true,
+    val introductionTime: Long = 0,
     val groupsInCommon: List<GroupInCommon> = emptyList(),
 )
 
@@ -227,9 +233,14 @@ class ContactProfileViewModel(private val userId: String) : ViewModel() {
      * in the thread list until the engine has been told, and marking the
      * connection desired is what gets the peer dialled.
      */
-    fun openChat() = onEngine {
-        it.setOpenDM(userId, true)
-        it.userConnectionDesired(userId)
+    fun openChat() {
+        val client = EngineHolder.client ?: return
+        BounceApplication.scope.launch {
+            runCatching {
+                client.setOpenDM(userId, true)
+                client.userConnectionDesired(userId)
+            }.onFailure { Log.w(TAG, "open chat $userId failed", it) }
+        }
     }
 
     fun clearHistory() = onEngine { it.clearDMChatHistory(userId) }
@@ -237,6 +248,19 @@ class ContactProfileViewModel(private val userId: String) : ViewModel() {
     /** Blocking also drops us out of every group we share; the engine reloads their consensus. */
     fun setBlocked(blocked: Boolean) = onEngine {
         if (blocked) it.blockUser(userId) else it.unblockUser(userId)
+    }
+
+    /** Copies the contact's avatar blob to a user-selected document Uri. */
+    fun exportImage(context: Context, fileId: String, destination: Uri, onResult: (Boolean) -> Unit) {
+        val client = EngineHolder.client
+        if (client == null) {
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            val saved = exportEngineFile(context, client, fileId, destination)
+            onResult(saved)
+        }
     }
 
     // --- internals ---------------------------------------------------------
@@ -273,6 +297,7 @@ class ContactProfileViewModel(private val userId: String) : ViewModel() {
             blocked = user.blocked,
             chatOpen = user.state.open,
             retention = user.state.retention,
+            mutedUntil = mutedUntil,
             // A mute is stored as a deadline with a sentinel for "never unmute",
             // so an expired deadline has to read as unmuted.
             muted = mutedUntil == Goengine.MutedForever ||
@@ -290,6 +315,7 @@ class ContactProfileViewModel(private val userId: String) : ViewModel() {
             ),
             defaultReadReceipts = settings.defaultSendReadReceipts,
             defaultTypingIndicators = settings.defaultSendTypingIndicators,
+            introductionTime = user.introductionTime,
             groupsInCommon = groups
                 .filter { group -> group.users.any { it.id == userId } }
                 .map { GroupInCommon(it.id, it.name, it.images) }

@@ -22,8 +22,7 @@ const (
 	viewTypeMenu
 	viewTypeDisplaySyncString
 	viewTypeAddUser
-	viewTypeAbout
-	viewTypeEditProfile
+	viewTypeDevices
 	viewTypeNameNewDevice
 	viewTypeDialog
 	viewTypeImageViewer
@@ -186,20 +185,9 @@ func (ui *ui) mobileBack() {
 	case viewTypeAddUser:
 		ui.refreshAddUserString()
 		ui.setContent(displayView.viewType, ui.views.addUser)
-	case viewTypeAbout:
-		ui.setContent(displayView.viewType, ui.views.about)
-	case viewTypeEditProfile:
-		ui.widgets.editProfile.profileIcon.id = ui.state.profile.id
-		ui.widgets.editProfile.profileIcon.images = ui.state.profile.images
-		ui.widgets.editProfile.profileIcon.foregroundText.Text = ui.state.profile.initials
-		ui.widgets.editProfile.profileIcon.Refresh()
-
-		ui.widgets.editProfile.profileNameEntry.Text = ui.state.profile.getDisplayName()
-		ui.widgets.editProfile.profileNameEntry.Refresh()
-		ui.widgets.editProfile.profileNameEntry.FocusLost()
-
-		ui.containers.profileOptions.Refresh()
-		ui.setContent(displayView.viewType, ui.views.editProfile)
+	case viewTypeDevices:
+		ui.updateDeviceStatus()
+		ui.setContent(displayView.viewType, ui.views.devices)
 	case viewTypeNameNewDevice:
 		ui.setContent(displayView.viewType, ui.views.nameNewDevice)
 	case viewTypeImageViewer:

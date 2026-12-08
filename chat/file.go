@@ -2008,6 +2008,12 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 
 // prepareEmbeddedFile prepares a file from data held in memory, which is embedded in the blobs directory
 func (b *Bounce) prepareEmbeddedFile(data []byte, scope int, fileType int) (*file, error) {
+	return b.prepareEmbeddedFileForAuthor(b.currentUserID(), data, scope, fileType)
+}
+
+// prepareEmbeddedFileForAuthor is prepareEmbeddedFile with an explicit author ID, used during SetProfile before the
+// profile row exists in the database for currentUserID to look up.
+func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int, fileType int) (*file, error) {
 	if len(data) > EmbeddedFileLimit {
 		return nil, ErrFileTooBig
 	}
@@ -2032,7 +2038,7 @@ func (b *Bounce) prepareEmbeddedFile(data []byte, scope int, fileType int) (*fil
 		Referenced:         true,
 		Scope:              scope,
 		Timestamp:          time.Now().Unix(),
-		Author:             b.currentUserID(),
+		Author:             author,
 		HashList:           hashList,
 		EncryptedHashList:  encryptedHashList,
 		Chunks:             chunks,

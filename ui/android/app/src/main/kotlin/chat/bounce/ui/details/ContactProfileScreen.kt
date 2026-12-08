@@ -1,5 +1,9 @@
 package chat.bounce.ui.details
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,24 +45,34 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chat.bounce.R
+import chat.bounce.data.Avatars
+import chat.bounce.engine.EngineHolder
+import chat.bounce.engine.ImageAttachment
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.ImageViewerDialog
 import chat.bounce.ui.components.LabelledRetentionPicker
+import chat.bounce.ui.components.MuteNotificationRow
 import chat.bounce.ui.theme.LocalBounceColors
-import chat.bounce.ui.threads.MuteDuration
 
 /**
  * Everything this device knows about one contact, and every per-conversation
@@ -78,11 +95,12 @@ fun ContactProfileScreen(
     onOpenGroup: (String) -> Unit,
     onMessage: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val factory = remember(userId) { ContactProfileViewModel.factory(userId) }
     val viewModel: ContactProfileViewModel = viewModel(key = userId, factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    var muting by remember { mutableStateOf(false) }
+    var viewingAvatarId by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf<ConfirmAction?>(null) }
 
     Scaffold(
@@ -126,20 +144,29 @@ fun ContactProfileScreen(
                 viewModel = viewModel,
                 onOpenGroup = onOpenGroup,
                 onMessage = onMessage,
-                onMute = { muting = true },
+                onViewAvatar = { viewingAvatarId = it },
                 onConfirm = { confirming = it },
                 modifier = Modifier.padding(padding),
             )
         }
     }
 
-    if (muting) {
-        MuteDialog(
-            onDismiss = { muting = false },
-            onPick = { duration ->
-                muting = false
-                viewModel.setMutedUntil(duration.mutedUntil())
+    viewingAvatarId?.let { fileId ->
+        ImageViewerDialog(
+            images = listOf(ImageAttachment(id = fileId, name = "")),
+            initialIndex = 0,
+            onSave = { attachment, destination ->
+                viewModel.exportImage(context.applicationContext, attachment.id, destination) { saved ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (saved) R.string.conv_save_succeeded else R.string.conv_save_failed,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             },
+            onDismiss = { viewingAvatarId = null },
         )
     }
 
@@ -166,7 +193,7 @@ private fun ProfileBody(
     viewModel: ContactProfileViewModel,
     onOpenGroup: (String) -> Unit,
     onMessage: (String) -> Unit,
-    onMute: () -> Unit,
+    onViewAvatar: (String) -> Unit,
     onConfirm: (ConfirmAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -177,6 +204,7 @@ private fun ProfileBody(
     ) {
         Header(
             state = state,
+            onViewAvatar = onViewAvatar,
             onMessage = {
                 viewModel.openChat()
                 onMessage(state.id)
@@ -187,7 +215,7 @@ private fun ProfileBody(
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.contact_notes))
-        Column(Modifier.padding(horizontal = 24.dp)) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
             OutlinedTextField(
                 value = state.notesDraft,
                 onValueChange = viewModel::editNotes,
@@ -204,7 +232,7 @@ private fun ProfileBody(
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.settings_disappearing))
-        Column(Modifier.padding(horizontal = 24.dp)) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
             Text(
                 text = stringResource(R.string.contact_retention_help),
                 style = MaterialTheme.typography.bodySmall,
@@ -220,16 +248,12 @@ private fun ProfileBody(
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.contact_notifications))
-        ActionRow(
-            title = stringResource(
-                if (state.muted) R.string.thread_action_unmute else R.string.thread_action_mute
-            ),
-            subtitle = stringResource(
-                if (state.muted) R.string.contact_muted_subtitle
-                else R.string.contact_unmuted_subtitle
-            ),
-            onClick = { if (state.muted) viewModel.setMutedUntil(0L) else onMute() },
+        MuteNotificationRow(
+            mutedUntil = state.mutedUntil,
+            onMute = viewModel::setMutedUntil,
+            onUnmute = { viewModel.setMutedUntil(0L) },
         )
+        Spacer(Modifier.height(8.dp))
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.settings_privacy))
@@ -247,6 +271,7 @@ private fun ProfileBody(
             default = state.defaultTypingIndicators,
             onValueChange = viewModel::setTypingIndicators,
         )
+        Spacer(Modifier.height(12.dp))
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.contact_groups_in_common))
@@ -255,13 +280,20 @@ private fun ProfileBody(
                 text = stringResource(R.string.contact_groups_none),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
             )
         } else {
             state.groupsInCommon.forEach { group ->
                 GroupRow(group = group, onClick = { onOpenGroup(group.id) })
             }
+            Spacer(Modifier.height(10.dp))
         }
+
+        HorizontalDivider()
+        ContactAdvancedSection(
+            userId = state.id,
+            introductionTime = state.introductionTime,
+        )
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.contact_danger_zone))
@@ -306,12 +338,20 @@ private fun ProfileBody(
 @Composable
 private fun Header(
     state: ContactProfileUiState,
+    onViewAvatar: (String) -> Unit,
     onMessage: () -> Unit,
     onEditAlias: (String) -> Unit,
     onSaveAlias: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     val colors = LocalBounceColors.current
+    val avatarSize = 96.dp
+    val avatarSizePx = with(LocalDensity.current) { avatarSize.roundToPx() }
+
+    // Only real on-disk photos are tappable; generated initials avatars have nothing to zoom or save.
+    val photoId by produceState<String?>(null, state.imageIds, avatarSizePx) {
+        value = EngineHolder.client?.let { Avatars.avatarFileId(it, state.imageIds, avatarSizePx) }
+    }
 
     // The heading is whichever name the rest of the app uses for this person, so
     // the line under it has to say where that name came from - otherwise an alias
@@ -327,12 +367,14 @@ private fun Header(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val photo = photoId
         Avatar(
             fileIds = state.imageIds,
             fallbackId = state.id,
             fallbackName = state.displayName,
-            size = 96.dp,
+            size = avatarSize,
             online = state.online,
+            onClick = photo?.let { id -> { onViewAvatar(id) } },
         )
 
         Spacer(Modifier.height(16.dp))
@@ -467,18 +509,84 @@ private fun PrivacyChoiceRow(
     }
 }
 
+@Composable
+private fun ContactAdvancedSection(userId: String, introductionTime: Long) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.contact_advanced),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (expanded) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.contact_user_id),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = userId,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.contact_user_id), userId))
+                        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.action_copy),
+                    )
+                }
+            }
+            if (introductionTime > 0L) {
+                Spacer(Modifier.height(8.dp))
+                val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
+                    .format(Date(introductionTime * 1000L))
+                Text(
+                    text = stringResource(R.string.contact_introduced_on, date),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /** "Use default" names the account value, so the effect of picking it is visible. */
 @Composable
 private fun choiceLabel(choice: ContactPrivacyChoice, default: Boolean): String = when (choice) {
     ContactPrivacyChoice.Default -> stringResource(
-        R.string.contact_override_default,
+        R.string.override_default,
         stringResource(
-            if (default) R.string.contact_override_on else R.string.contact_override_off
+            if (default) R.string.override_on else R.string.override_off
         ),
     )
 
-    ContactPrivacyChoice.On -> stringResource(R.string.contact_override_on)
-    ContactPrivacyChoice.Off -> stringResource(R.string.contact_override_off)
+    ContactPrivacyChoice.On -> stringResource(R.string.override_on)
+    ContactPrivacyChoice.Off -> stringResource(R.string.override_off)
 }
 
 @Composable
@@ -580,31 +688,6 @@ private fun ConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mute_title)) },
-        text = {
-            Column {
-                MuteDuration.entries.forEach { duration ->
-                    Text(
-                        text = stringResource(duration.label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(duration) }
-                            .padding(vertical = 14.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )

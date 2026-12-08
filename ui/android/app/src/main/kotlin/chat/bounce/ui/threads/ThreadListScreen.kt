@@ -101,8 +101,10 @@ import chat.bounce.ui.conversation.systemEventText
 import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.EmptyState
+import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.scaledDp
 import chat.bounce.ui.theme.BounceTheme
+import kotlinx.coroutines.delay
 
 /**
  * The inbox.
@@ -113,6 +115,7 @@ import chat.bounce.ui.theme.BounceTheme
 @Composable
 fun ThreadListScreen(
     onOpenThread: (String) -> Unit,
+    onOpenGroupInvite: (String) -> Unit,
     onNewChat: () -> Unit,
     onNewGroup: () -> Unit,
     onAddContact: () -> Unit,
@@ -142,16 +145,25 @@ fun ThreadListScreen(
         viewModel.setQuery("")
     }
 
-    // Sending a message moves that thread to the top, and the list restores
-    // whatever scroll position it had before the conversation was opened - so
-    // without this the thread just messaged is off screen. Not animated: this
-    // runs as the screen is coming back, and an animation would read as the list
-    // moving on its own after the transition finished.
-    val scrollToTop by ChatRepository.scrollThreadListToTop.collectAsStateWithLifecycle()
-    LaunchedEffect(scrollToTop) {
-        if (scrollToTop) {
+    // Sending a message or typing a draft moves that thread to the top, and the
+    // list restores whatever scroll position it had before the conversation was
+    // opened - so without this the thread just touched is off screen. Holding
+    // the target thread ID avoids a LazyColumn key-anchoring race: if the inbox
+    // state refreshes a frame after returning (e.g. after >5s away or while
+    // DisplaySent* is still in flight), re-pinning to index 0 once the target
+    // actually lands at index 0 keeps it visible instead of drifting to index 1.
+    val scrollToTopTarget by ChatRepository.scrollThreadListToTop.collectAsStateWithLifecycle()
+    val firstRowId = state.rows.firstOrNull()?.id
+    LaunchedEffect(scrollToTopTarget, firstRowId) {
+        val target = scrollToTopTarget ?: return@LaunchedEffect
+        if (!listState.isScrollInProgress) {
             listState.scrollToItem(0)
-            ChatRepository.threadListScrolledToTop()
+        }
+        if (firstRowId == target) {
+            ChatRepository.clearThreadListScrollToTop(target)
+        } else {
+            delay(SCROLL_TO_TOP_SETTLE_MS)
+            ChatRepository.clearThreadListScrollToTop(target)
         }
     }
 
@@ -206,10 +218,13 @@ fun ThreadListScreen(
                     items(state.rows, key = { it.id }) { row ->
                         ThreadRowItem(
                             row = row,
-                            onClick = { onOpenThread(row.id) },
-                            onLongClick = { actionsFor = row },
-                            onAccept = { viewModel.acceptInvite(row.id) },
-                            onDecline = { viewModel.declineInvite(row.id) },
+                            onClick = {
+                                if (row.pendingInvite) onOpenGroupInvite(row.id)
+                                else onOpenThread(row.id)
+                            },
+                            onLongClick = {
+                                if (!row.pendingInvite) actionsFor = row
+                            },
                         )
                     }
                 }
@@ -391,8 +406,6 @@ private fun ThreadRowItem(
     row: ThreadRow,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onAccept: () -> Unit,
-    onDecline: () -> Unit,
 ) {
     Column(
         Modifier
@@ -470,14 +483,6 @@ private fun ThreadRowItem(
                         size = ROW_STATUS_SIZE.scaledDp(ROW_STATUS_MAX),
                     )
                 }
-            }
-        }
-
-        if (row.pendingInvite) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAccept) { Text(stringResource(R.string.thread_accept)) }
-                OutlinedButton(onClick = onDecline) { Text(stringResource(R.string.thread_decline)) }
             }
         }
     }
@@ -700,13 +705,15 @@ private fun ThreadActionsSheet(
             )
             HorizontalDivider()
 
-            if (row.muted) {
-                ActionRow(stringResource(R.string.thread_action_unmute)) {
-                    viewModel.unmute(row)
-                    onDismiss()
+            if (!row.isSelf) {
+                if (row.muted) {
+                    ActionRow(stringResource(R.string.thread_action_unmute)) {
+                        viewModel.unmute(row)
+                        onDismiss()
+                    }
+                } else {
+                    ActionRow(stringResource(R.string.thread_action_mute)) { muteDialog = true }
                 }
-            } else {
-                ActionRow(stringResource(R.string.thread_action_mute)) { muteDialog = true }
             }
 
             ActionRow(stringResource(R.string.thread_action_clear_history)) {
@@ -718,14 +725,16 @@ private fun ThreadActionsSheet(
                 ActionRow(stringResource(R.string.thread_action_block_group)) { confirm = Confirmation.Block }
             } else {
                 ActionRow(stringResource(R.string.thread_action_hide)) { confirm = Confirmation.Remove }
-                if (row.blocked) {
-                    ActionRow(stringResource(R.string.thread_action_unblock_user)) {
-                        viewModel.unblock(row)
-                        onDismiss()
-                    }
-                } else {
-                    ActionRow(stringResource(R.string.thread_action_block_user)) {
-                        confirm = Confirmation.Block
+                if (!row.isSelf) {
+                    if (row.blocked) {
+                        ActionRow(stringResource(R.string.thread_action_unblock_user)) {
+                            viewModel.unblock(row)
+                            onDismiss()
+                        }
+                    } else {
+                        ActionRow(stringResource(R.string.thread_action_block_user)) {
+                            confirm = Confirmation.Block
+                        }
                     }
                 }
             }
@@ -735,7 +744,7 @@ private fun ThreadActionsSheet(
     }
 
     if (muteDialog) {
-        MuteDialog(
+        MuteDurationDialog(
             onDismiss = { muteDialog = false },
             onPick = { duration ->
                 viewModel.mute(row, duration)
@@ -749,6 +758,7 @@ private fun ThreadActionsSheet(
         ConfirmDialog(
             confirmation = pending,
             isGroup = row.isGroup,
+            isSelf = row.isSelf,
             onDismiss = { confirm = null },
             onConfirm = {
                 when (pending) {
@@ -779,34 +789,10 @@ private fun ActionRow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mute_title)) },
-        text = {
-            Column {
-                MuteDuration.entries.forEach { duration ->
-                    Text(
-                        text = stringResource(duration.label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(duration) }
-                            .padding(vertical = 14.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
-@Composable
 private fun ConfirmDialog(
     confirmation: Confirmation,
     isGroup: Boolean,
+    isSelf: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -820,10 +806,10 @@ private fun ConfirmDialog(
             R.string.confirm_block_user_title to R.string.confirm_block_user_body
         }
 
-        Confirmation.Remove -> if (isGroup) {
-            R.string.confirm_leave_title to R.string.confirm_leave_body
-        } else {
-            R.string.confirm_hide_title to R.string.confirm_hide_body
+        Confirmation.Remove -> when {
+            isGroup -> R.string.confirm_leave_title to R.string.confirm_leave_body
+            isSelf -> R.string.confirm_hide_title to R.string.confirm_hide_note_to_self_body
+            else -> R.string.confirm_hide_title to R.string.confirm_hide_body
         }
     }
 
@@ -1010,3 +996,4 @@ private const val TITLE_LOGO_ASPECT = 96f / 92f
  * but not to 56dp.
  */
 private val TITLE_LOGO_MAX = 36.dp
+private const val SCROLL_TO_TOP_SETTLE_MS = 1_500L

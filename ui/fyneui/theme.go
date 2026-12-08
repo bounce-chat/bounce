@@ -17,13 +17,29 @@ var colorNameDeviceOnline = fyne.ThemeColorName("deviceOnline")
 
 var iconNameLogo = fyne.ThemeIconName("bounceLogo")
 
+const (
+	themeModeSystem = "system"
+	themeModeLight  = "light"
+	themeModeDark   = "dark"
+)
+
 type forcedVariant struct {
 	fyne.Theme
 
+	force   bool
 	variant fyne.ThemeVariant
 }
 
-func (f *forcedVariant) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+func (f *forcedVariant) effectiveVariant(v fyne.ThemeVariant) fyne.ThemeVariant {
+	if f.force {
+		return f.variant
+	}
+	return v
+}
+
+func (f *forcedVariant) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	variant := f.effectiveVariant(v)
+
 	// ID tags
 	if len(name) > 3 && name[0:3] == "id:" {
 		trimmed := string(name[3:])
@@ -42,12 +58,12 @@ func (f *forcedVariant) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	// Custom names
 	switch name {
 	case colorNameOutgoingChatBubble:
-		if f.variant == theme.VariantDark {
+		if variant == theme.VariantDark {
 			return color.NRGBA{0, 0x2c, 0x94, 0xff}
 		}
 		return color.NRGBA{0xb5, 0xd0, 0xff, 0xff}
 	case colorNameIncomingChatBubble:
-		if f.variant == theme.VariantDark {
+		if variant == theme.VariantDark {
 			return color.NRGBA{0x20, 0x20, 0x20, 0xff}
 		}
 		return color.NRGBA{0xdd, 0xdd, 0xdd, 0xff}
@@ -63,17 +79,16 @@ func (f *forcedVariant) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	if name == theme.ColorNameHyperlink {
 		if fyne.CurrentDevice().IsMobile() {
 			// Mobile devices don't have a hover effect, until I can add underlining, make the links more obvious
-			if f.variant == theme.VariantDark {
+			if variant == theme.VariantDark {
 				return color.NRGBA{R: 0xe0, G: 0xe0, B: 0xff, A: 0xff}
-			} else {
-				return color.NRGBA{R: 0x46, G: 0x46, B: 0x56, A: 0xff}
 			}
+			return color.NRGBA{R: 0x46, G: 0x46, B: 0x56, A: 0xff}
 		}
-		return f.Theme.Color(theme.ColorNameForeground, f.variant)
+		return f.Theme.Color(theme.ColorNameForeground, variant)
 	}
 
 	// Default to the default theme
-	return f.Theme.Color(name, f.variant)
+	return f.Theme.Color(name, variant)
 }
 
 func (f *forcedVariant) Size(name fyne.ThemeSizeName) float32 {
@@ -85,11 +100,16 @@ func (f *forcedVariant) Size(name fyne.ThemeSizeName) float32 {
 
 func (f *forcedVariant) Icon(name fyne.ThemeIconName) fyne.Resource {
 	if name == iconNameLogo {
-		if f.variant == theme.VariantDark {
-			return newEmbeddedResource("logo_dark.png")
-		} else {
-			return newEmbeddedResource("logo.png")
+		variant := f.variant
+		if !f.force {
+			if a := fyne.CurrentApp(); a != nil {
+				variant = a.Settings().ThemeVariant()
+			}
 		}
+		if variant == theme.VariantDark {
+			return newEmbeddedResource("logo_dark.png")
+		}
+		return newEmbeddedResource("logo.png")
 	}
 
 	return f.Theme.Icon(name)

@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇳🇱"
+  },
+  "locale_name": {
+    "text": "Nederlands"
+  },
+  "action_back": {
+    "text": "Terug"
+  },
+  "action_cancel": {
+    "text": "Annuleren"
+  },
+  "action_confirm": {
+    "text": "Bevestigen"
+  },
+  "action_save": {
+    "text": "Opslaan"
+  },
+  "action_copy": {
+    "text": "Kopiëren"
+  },
+  "action_close": {
+    "text": "Sluiten"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Klaar"
+  },
+  "action_next": {
+    "text": "Volgende"
+  },
+  "action_quit": {
+    "text": "Afsluiten"
+  },
+  "action_dismiss": {
+    "text": "Sluiten"
+  },
+  "action_dont_show_again": {
+    "text": "Niet meer tonen"
+  },
+  "action_continue": {
+    "text": "Doorgaan"
+  },
+  "action_later": {
+    "text": "Later"
+  },
+  "action_never": {
+    "text": "Nooit"
+  },
+  "action_allow": {
+    "text": "Toestaan"
+  },
+  "copied_to_clipboard": {
+    "text": "Gekopieerd"
+  },
+  "startup_opening": {
+    "text": "Openen…"
+  },
+  "startup_loading": {
+    "text": "Laden…"
+  },
+  "time_now": {
+    "text": "nu"
+  },
+  "time_minutes_short": {
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "text": "{count}u"
+  },
+  "service_channel_name": {
+    "text": "Actief"
+  },
+  "service_channel_description": {
+    "text": "Laat zien dat Bounce verbonden is en berichten kan ontvangen."
+  },
+  "service_notification_title": {
+    "text": "Bounce is actief"
+  },
+  "service_notification_connecting": {
+    "text": "Verbinding maken met het netwerk…"
+  },
+  "service_notification_online": {
+    "text": "Verbonden"
+  },
+  "service_notification_offline": {
+    "text": "Offline — wachten op verbinding"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce is vergrendeld"
+  },
+  "service_notification_locked": {
+    "text": "Open Bounce om te ontgrendelen. Er komen geen berichten binnen totdat je dit doet."
+  },
+  "service_stop": {
+    "text": "Stoppen"
+  },
+  "messages_channel_name": {
+    "text": "Berichten"
+  },
+  "messages_channel_description": {
+    "text": "Nieuwe privéberichten en groepsberichten."
+  },
+  "notification_reply": {
+    "text": "Beantwoorden"
+  },
+  "notification_reply_hint": {
+    "text": "Bericht"
+  },
+  "notification_mark_read": {
+    "text": "Als gelezen markeren"
+  },
+  "notification_you": {
+    "text": "Jij"
+  },
+  "notification_attachment_photo": {
+    "one": "Foto",
+    "other": "{count} foto's"
+  },
+  "notification_attachment_file": {
+    "one": "Bestand",
+    "other": "{count} bestanden"
+  },
+  "notification_attachment_mixed": {
+    "text": "Bijlagen"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Je bent toegevoegd aan deze groep."
+  },
+  "notification_group_invited": {
+    "text": "Je bent uitgenodigd voor deze groep."
+  },
+  "menu_chat": {
+    "text": "Chat"
+  },
+  "threads_title": {
+    "text": "Chats"
+  },
+  "settings_title": {
+    "text": "Instellingen"
+  },
+  "devices_title": {
+    "text": "Mijn apparaten"
+  },
+  "new_chat": {
+    "text": "Nieuwe chat"
+  },
+  "new_group": {
+    "text": "Nieuwe groep"
+  },
+  "add_contact": {
+    "text": "Contact toevoegen"
+  },
+  "link_device": {
+    "text": "Apparaat toevoegen"
+  },
+  "scan_qr_title": {
+    "text": "Code scannen"
+  },
+  "threads_search": {
+    "text": "Zoeken"
+  },
+  "threads_search_close": {
+    "text": "Zoeken sluiten"
+  },
+  "threads_search_hint": {
+    "text": "Chats zoeken"
+  },
+  "threads_more": {
+    "text": "Meer opties"
+  },
+  "threads_connecting": {
+    "text": "Verbinding maken met het netwerk…"
+  },
+  "threads_offline": {
+    "text": "Netwerkverbinding verbroken, opnieuw verbinden…"
+  },
+  "threads_device_revoked": {
+    "text": "Dit apparaat is ingetrokken. Het kan geen berichten meer versturen of ontvangen."
+  },
+  "threads_syncing": {
+    "text": "Je berichten worden geïmporteerd…"
+  },
+  "threads_empty_title": {
+    "text": "Nog geen chats"
+  },
+  "threads_empty_body": {
+    "text": "Voeg een contact toe om je eerste gesprek te starten. Bounce heeft geen servers, dus je voegt mensen toe door een code te scannen."
+  },
+  "threads_no_results": {
+    "text": "Geen chats gevonden voor je zoekopdracht"
+  },
+  "threads_select_prompt": {
+    "text": "Selecteer een chat om te beginnen"
+  },
+  "new_chat_no_contacts": {
+    "text": "Nog geen contacten"
+  },
+  "recovery_banner_password": {
+    "text": "Met een herstelcode kun je weer toegang krijgen tot Bounce als je je wachtwoord vergeet."
+  },
+  "recovery_banner_keystore": {
+    "text": "Met een herstelcode kun je weer toegang krijgen tot Bounce als de sleutelopslag van dit apparaat de sleutel verliest."
+  },
+  "thread_typing": {
+    "text": "is aan het typen…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Gedempt"
+  },
+  "thread_draft_prefix": {
+    "text": "Concept: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Meldingen dempen"
+  },
+  "thread_action_unmute": {
+    "text": "Dempen opheffen"
+  },
+  "thread_action_clear_history": {
+    "text": "Geschiedenis wissen"
+  },
+  "thread_action_hide": {
+    "text": "Chat verbergen"
+  },
+  "thread_action_leave": {
+    "text": "Groep verlaten"
+  },
+  "thread_action_block_user": {
+    "text": "Contact blokkeren"
+  },
+  "thread_action_unblock_user": {
+    "text": "Contact deblokkeren"
+  },
+  "thread_action_block_group": {
+    "text": "Groep blokkeren"
+  },
+  "mute_title": {
+    "text": "Meldingen dempen"
+  },
+  "mute_5_minutes": {
+    "text": "5 minuten"
+  },
+  "mute_1_hour": {
+    "text": "1 uur"
+  },
+  "mute_1_day": {
+    "text": "1 dag"
+  },
+  "mute_1_week": {
+    "text": "1 week"
+  },
+  "mute_forever": {
+    "text": "Tot ik het weer aanzet"
+  },
+  "mute_until": {
+    "text": "Gedempt tot {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Nu dempen opheffen"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Je krijgt zoals gewoonlijk meldingen bij nieuwe berichten."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Gedempt tot {time}. Tik om het dempen op te heffen."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Gedempt tot je het weer aanzet. Tik om het dempen op te heffen."
+  },
+  "confirm_clear_history_title": {
+    "text": "Geschiedenis wissen?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Hiermee worden alle berichten in dit gesprek permanent verwijderd op al je apparaten."
+  },
+  "confirm_block_user_title": {
+    "text": "Contact blokkeren?"
+  },
+  "confirm_block_user_body": {
+    "text": "Deze persoon kan je geen berichten meer sturen en je wordt verwijderd uit alle gezamenlijke groepen."
+  },
+  "confirm_block_group_title": {
+    "text": "Deze groep blokkeren?"
+  },
+  "confirm_block_group_body": {
+    "text": "Je kunt nooit meer lid worden van deze groep en niemand kan je opnieuw uitnodigen."
+  },
+  "confirm_leave_title": {
+    "text": "Groep verlaten?"
+  },
+  "confirm_leave_body": {
+    "text": "Je ontvangt geen berichten meer uit deze groep."
+  },
+  "confirm_hide_title": {
+    "text": "Chat verbergen?"
+  },
+  "confirm_hide_body": {
+    "text": "Het gesprek wordt uit je lijst verwijderd. Er wordt niets gewist en het verschijnt weer als ze je opnieuw een bericht sturen."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Notitie aan mezelf wordt uit je lijst verwijderd. Er wordt niets gewist en je kunt het altijd weer openen via Contacten."
+  },
+  "password_show": {
+    "text": "Wachtwoord tonen"
+  },
+  "password_hide": {
+    "text": "Wachtwoord verbergen"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce is vergrendeld"
+  },
+  "lock_password": {
+    "text": "Wachtwoord"
+  },
+  "lock_wrong_password": {
+    "text": "Dat wachtwoord klopt niet."
+  },
+  "lock_unlock": {
+    "text": "Ontgrendelen"
+  },
+  "lock_forgot_password": {
+    "text": "Wachtwoord vergeten?"
+  },
+  "lock_recover_title": {
+    "text": "Bounce herstellen"
+  },
+  "lock_recover_forgotten": {
+    "text": "Voer je herstelcode in om Bounce weer te openen. Je kunt een nieuw wachtwoord kiezen of het veld leeg laten om geen wachtwoord in te stellen."
+  },
+  "lock_recover_keystore": {
+    "text": "Dit apparaat heeft de sleutel voor de gegevens van Bounce niet meer. Dit gebeurt wanneer app-gegevens worden verplaatst of teruggezet op een ander apparaat. Voer je herstelcode in om Bounce weer te openen."
+  },
+  "lock_recovery_code": {
+    "text": "Herstelcode"
+  },
+  "lock_new_password": {
+    "text": "Nieuw wachtwoord (optioneel)"
+  },
+  "lock_confirm_password": {
+    "text": "Nieuw wachtwoord bevestigen"
+  },
+  "lock_passwords_differ": {
+    "text": "De twee wachtwoorden komen niet overeen."
+  },
+  "lock_recover": {
+    "text": "Herstellen"
+  },
+  "lock_no_code": {
+    "text": "Ik heb geen herstelcode"
+  },
+  "lock_code_mistyped": {
+    "text": "Er staat een typfout in die code. Controleer deze aan de hand van de code die je hebt opgeschreven."
+  },
+  "lock_code_wrong": {
+    "text": "Dat is niet de herstelcode voor deze installatie. Alleen de laatst aangemaakte code werkt."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce kon niet worden hersteld: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce is hersteld"
+  },
+  "lock_recovered_password": {
+    "text": "De gegevens die Bounce op dit apparaat bewaart kunnen weer worden geopend. Vanaf nu vraagt Bounce bij het opstarten om je nieuwe wachtwoord."
+  },
+  "lock_recovered_no_password": {
+    "text": "De gegevens die Bounce op dit apparaat bewaart kunnen weer worden geopend. Er is geen wachtwoord ingesteld."
+  },
+  "lock_recovered_settings": {
+    "text": "Hoe deze installatie nu is beveiligd en of je herstelcode nog werkt, zie je onder Beveiliging in Instellingen."
+  },
+  "lock_open": {
+    "text": "Bounce openen"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce kan zijn gegevens niet openen"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Zonder herstelcode kunnen de gegevens die Bounce op dit apparaat bewaart niet worden geopend."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Er is nooit een herstelcode aangemaakt voor deze installatie. Zonder code kunnen de gegevens die Bounce op dit apparaat bewaart niet worden geopend."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Het bestand met de sleutel voor de gegevens van Bounce ontbreekt op dit apparaat, en zonder dit bestand kunnen de gegevens niet worden geopend."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Het bestand met de sleutel voor de gegevens van Bounce is beschadigd, en zonder dit bestand kunnen de gegevens niet worden geopend."
+  },
+  "lock_reset_explanation": {
+    "text": "Opnieuw instellen verwijdert de berichten, bestanden, contacten en identiteit die Bounce op dit apparaat bewaart, en begint opnieuw als een nieuwe installatie. Je andere apparaten blijven ongewijzigd."
+  },
+  "lock_reset": {
+    "text": "Bounce op dit apparaat opnieuw instellen"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Bounce op dit apparaat opnieuw instellen?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Alles wat Bounce op dit apparaat bewaart wordt verwijderd en kan niet worden teruggehaald."
+  },
+  "lock_reset_confirm": {
+    "text": "Opnieuw instellen"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce kon niet opnieuw worden ingesteld: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce kon niet worden geopend"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce kan de sleutelopslag van dit apparaat niet bereiken"
+  },
+  "lock_keystore_unavailable": {
+    "text": "De sleutel voor de gegevens van Bounce wordt bewaard in de sleutelopslag van dit apparaat, maar deze reageerde niet. Probeer het opnieuw en start het apparaat opnieuw op als dit blijft gebeuren."
+  },
+  "lock_try_again": {
+    "text": "Opnieuw proberen"
+  },
+  "qr_code_description": {
+    "text": "QR-code"
+  },
+  "qr_point_at_code": {
+    "text": "Richt de camera op de code op het andere apparaat."
+  },
+  "qr_camera_unavailable": {
+    "text": "Dit apparaat heeft geen bruikbare camera. Plak in plaats daarvan de code als tekst."
+  },
+  "qr_permission_title": {
+    "text": "Cameratoegang nodig"
+  },
+  "qr_permission_body": {
+    "text": "Bounce gebruikt de camera alleen om de koppelcode te lezen. Er wordt niets opgenomen en niets verlaat het apparaat."
+  },
+  "qr_permission_grant": {
+    "text": "Camera toestaan"
+  },
+  "qr_permission_denied": {
+    "text": "Cameratoegang is geweigerd. Je kunt de code nog steeds als tekst plakken."
+  },
+  "qr_permission_settings": {
+    "text": "Instellingen openen"
+  },
+  "qr_paste_instead": {
+    "text": "Of plak een code"
+  },
+  "qr_paste_label": {
+    "text": "Koppelcode"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Plakken"
+  },
+  "qr_paste_submit": {
+    "text": "Doorgaan"
+  },
+  "qr_invalid_code": {
+    "text": "Dat ziet er niet uit als een Bounce-code."
+  },
+  "onboarding_starting": {
+    "text": "Netwerk wordt gestart…"
+  },
+  "onboarding_create_profile": {
+    "text": "Nieuw profiel aanmaken"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Begin opnieuw op dit apparaat"
+  },
+  "onboarding_link_device": {
+    "text": "Toevoegen aan een bestaand profiel"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Verbind met een apparaat dat je al hebt ingesteld"
+  },
+  "onboarding_your_name": {
+    "text": "Je naam"
+  },
+  "onboarding_device_name": {
+    "text": "Apparaatnaam"
+  },
+  "onboarding_device_name_help": {
+    "text": "Alleen jij ziet dit"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Geef dit apparaat een naam"
+  },
+  "onboarding_name_required": {
+    "text": "Voer een naam voor je profiel in."
+  },
+  "onboarding_device_name_required": {
+    "text": "Voer een naam voor dit apparaat in."
+  },
+  "onboarding_add_photo": {
+    "text": "Foto toevoegen"
+  },
+  "onboarding_change_photo": {
+    "text": "Foto wijzigen"
+  },
+  "onboarding_create": {
+    "text": "Profiel aanmaken"
+  },
+  "onboarding_profile_failed": {
+    "text": "Je profiel kon niet worden aangemaakt. Probeer het opnieuw."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Op je andere apparaat"
+  },
+  "onboarding_link_instructions": {
+    "text": "Open Bounce, ga naar Mijn apparaten en kies Apparaat toevoegen. Scan of plak de getoonde code met dit apparaat."
+  },
+  "onboarding_scan_code": {
+    "text": "Code scannen"
+  },
+  "onboarding_sync_button": {
+    "text": "Synchroniseren"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Wachten op het netwerk…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Koppelverzoek wordt verstuurd. Dit kan een minuut duren…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Wachten op reactie…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Je berichten worden geïmporteerd…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Database wordt voorbereid…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Het andere apparaat heeft het verzoek geweigerd. Codes verlopen snel, dus toon een nieuwe code en scan die direct."
+  },
+  "onboarding_sync_refused": {
+    "text": "Het andere apparaat reageerde, maar dit apparaat kon niet gebruiken wat het stuurde. Zorg ervoor dat beide apparaten dezelfde versie van Bounce gebruiken. Als dat zo is, is het profiel op het andere apparaat gemaakt door een oudere versie en moet het opnieuw worden ingesteld."
+  },
+  "onboarding_sync_failed": {
+    "text": "Het koppelverzoek kon niet worden verstuurd. Controleer of beide apparaten online zijn en probeer het opnieuw."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Houd beide apparaten actief met Bounce open totdat dit klaar is"
+  },
+  "onboarding_try_again": {
+    "text": "Opnieuw proberen"
+  },
+  "contacts_title": {
+    "text": "Contacten"
+  },
+  "contacts_search_hint": {
+    "text": "Contacten zoeken"
+  },
+  "contacts_search_clear": {
+    "text": "Zoekopdracht wissen"
+  },
+  "contacts_details": {
+    "text": "Details voor {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Notitie aan mezelf"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Gesynchroniseerd tussen je eigen apparaten"
+  },
+  "contacts_show_blocked": {
+    "text": "Geblokkeerde tonen"
+  },
+  "contacts_blocked_section": {
+    "text": "Geblokkeerd"
+  },
+  "contacts_blocked_badge": {
+    "text": "Geblokkeerd"
+  },
+  "contacts_empty_title": {
+    "text": "Nog geen contacten"
+  },
+  "contacts_empty_body": {
+    "text": "Voeg een contact toe door de code op hun apparaat te scannen of door hen jouw code te laten scannen."
+  },
+  "contacts_no_results": {
+    "text": "Geen contacten gevonden voor je zoekopdracht"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Mijn code"
+  },
+  "add_contact_tab_scan": {
+    "text": "Scannen"
+  },
+  "add_contact_share_instructions": {
+    "text": "Laat de ander dit scannen met Bounce, of stuur ze de tekst hieronder."
+  },
+  "add_contact_code_label": {
+    "text": "Jouw koppelcode"
+  },
+  "add_contact_both_online": {
+    "text": "Jullie moeten allebei op hetzelfde moment online en in Bounce zijn. De code verloopt snel, dus maak een nieuwe aan als het mislukt."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Scan de code op het apparaat van je vriend(in), of plak deze hieronder."
+  },
+  "add_contact_sending": {
+    "text": "Verzoek wordt verstuurd…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Wachten op reactie…"
+  },
+  "add_contact_added_title": {
+    "text": "Nieuw contact toegevoegd"
+  },
+  "add_contact_added": {
+    "text": "{name} is toegevoegd."
+  },
+  "add_contact_rejected": {
+    "text": "Het verzoek is geweigerd. Codes verlopen snel, dus probeer het opnieuw met een nieuwe code."
+  },
+  "add_contact_failed": {
+    "text": "Kon contact niet toevoegen: {error}"
+  },
+  "new_group_photo": {
+    "text": "Groepsfoto"
+  },
+  "new_group_name": {
+    "text": "Groepsnaam"
+  },
+  "new_group_name_required": {
+    "text": "Voer een naam voor de groep in."
+  },
+  "new_group_members": {
+    "text": "Leden"
+  },
+  "new_group_selected": {
+    "text": "{count} geselecteerd"
+  },
+  "new_group_no_contacts": {
+    "text": "Voeg eerst een contact toe. Je kunt alleen mensen uitnodigen die je al kent."
+  },
+  "new_group_add_members": {
+    "text": "Leden toevoegen"
+  },
+  "new_group_members_to_add": {
+    "text": "Toe te voegen leden"
+  },
+  "new_group_all_contacts": {
+    "text": "Alle contacten"
+  },
+  "new_group_advanced": {
+    "text": "Geavanceerd"
+  },
+  "new_group_create": {
+    "text": "Aanmaken"
+  },
+  "new_group_failed": {
+    "text": "De groep kon niet worden aangemaakt."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Alleen beheerders kunnen mensen toevoegen of verwijderen"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Alleen beheerders kunnen de naam en foto wijzigen"
+  },
+  "new_group_restrict_posting": {
+    "text": "Alleen beheerders kunnen berichten plaatsen"
+  },
+  "group_invite_title": {
+    "text": "Groepsuitnodiging"
+  },
+  "group_invite_by": {
+    "text": "{name} heeft je uitgenodigd om lid te worden van deze groep."
+  },
+  "group_invite_generic": {
+    "text": "Je bent uitgenodigd om lid te worden van deze groep."
+  },
+  "group_invite_join": {
+    "text": "Deelnemen"
+  },
+  "group_invite_reject": {
+    "text": "Afwijzen"
+  },
+  "group_invite_current_members": {
+    "text": "Huidige leden"
+  },
+  "group_invite_pending_invites": {
+    "text": "Openstaande uitnodigingen"
+  },
+  "group_invite_reject_title": {
+    "text": "Deze uitnodiging afwijzen?"
+  },
+  "group_invite_reject_body": {
+    "text": "Je wordt geen lid van deze groep. Je kunt de groep ook permanent blokkeren zodat niemand je opnieuw kan uitnodigen."
+  },
+  "group_invite_block_permanently": {
+    "text": "Groep permanent blokkeren"
+  },
+  "group_removed_title": {
+    "text": "Verwijderd uit groep"
+  },
+  "group_removed_body": {
+    "text": "{actor} heeft je uit {group} verwijderd."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} heeft je uitnodiging voor {group} ingetrokken."
+  },
+  "group_deleted_title": {
+    "text": "Groep verwijderd"
+  },
+  "group_deleted_body": {
+    "text": "{actor} heeft de groep \"{group}\" verwijderd."
+  },
+  "conv_back": {
+    "text": "Terug"
+  },
+  "conv_more_options": {
+    "text": "Meer opties"
+  },
+  "conv_online": {
+    "text": "Verbonden"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} lid",
+    "other": "{count} leden"
+  },
+  "conv_mute": {
+    "text": "Meldingen dempen"
+  },
+  "conv_unmute": {
+    "text": "Dempen opheffen"
+  },
+  "conv_view_info": {
+    "text": "Info bekijken"
+  },
+  "conv_disappearing_messages": {
+    "text": "Verdwijnende berichten"
+  },
+  "conv_clear_history": {
+    "text": "Geschiedenis wissen"
+  },
+  "conv_clear": {
+    "text": "Wissen"
+  },
+  "conv_today": {
+    "text": "Vandaag"
+  },
+  "conv_yesterday": {
+    "text": "Gisteren"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Naar nieuwste bericht"
+  },
+  "conv_empty_title": {
+    "text": "Nog geen berichten"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} is aan het typen…"
+  },
+  "conv_typing_two": {
+    "text": "{first} en {second} zijn aan het typen…"
+  },
+  "conv_typing_many": {
+    "text": "Meerdere mensen zijn aan het typen…"
+  },
+  "conv_status_on_device": {
+    "text": "Nog niet verstuurd"
+  },
+  "conv_status_synced": {
+    "text": "Verstuurd naar je andere apparaten"
+  },
+  "conv_status_delivered": {
+    "text": "Afgeleverd"
+  },
+  "conv_status_read": {
+    "text": "Gelezen"
+  },
+  "conv_status_undeliverable": {
+    "text": "Niet afgeleverd"
+  },
+  "conv_disappearing": {
+    "text": "Verdwijnend bericht"
+  },
+  "conv_copy_text": {
+    "text": "Tekst kopiëren"
+  },
+  "conv_save_attachment": {
+    "text": "Bijlage opslaan"
+  },
+  "conv_save_attachments": {
+    "text": "Bijlagen opslaan"
+  },
+  "conv_save_succeeded": {
+    "text": "Opgeslagen"
+  },
+  "conv_save_failed": {
+    "text": "Kon het bestand niet opslaan"
+  },
+  "conv_play_video": {
+    "text": "Video afspelen"
+  },
+  "conv_receiving": {
+    "text": "Ontvangen…"
+  },
+  "conv_download": {
+    "text": "Downloaden"
+  },
+  "conv_cancel_download": {
+    "text": "Download annuleren"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce kan niet naar die locatie downloaden. Kies een map op dit apparaat."
+  },
+  "conv_photo": {
+    "text": "Foto"
+  },
+  "conv_photo_count": {
+    "text": "Foto {index} van {total}"
+  },
+  "conv_message_hint": {
+    "text": "Bericht"
+  },
+  "conv_send": {
+    "text": "Versturen"
+  },
+  "conv_attach": {
+    "text": "Bijlage toevoegen"
+  },
+  "conv_attach_photos": {
+    "text": "Foto's"
+  },
+  "conv_attach_file": {
+    "text": "Bestand"
+  },
+  "conv_remove_attachment": {
+    "text": "{name} verwijderen"
+  },
+  "conv_share_too_large_one": {
+    "text": "“{name}” is groter dan {limitMb} MB en daarmee te groot om met Bounce te delen. Voeg het bestand hier in plaats daarvan toe met +."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} bestanden zijn groter dan {limitMb} MB en daarmee te groot om met Bounce te delen. Voeg ze hier in plaats daarvan toe met +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "“{name}” kon niet worden geopend en is daarom niet bijgevoegd."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} bestanden konden niet worden geopend en zijn daarom niet bijgevoegd."
+  },
+  "conv_image_too_large": {
+    "text": "Die afbeelding is te groot."
+  },
+  "conv_invalid_image": {
+    "text": "Dat bestand is geen geldige afbeelding."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Alleen beheerders kunnen berichten plaatsen in deze groep"
+  },
+  "conv_composer_blocked": {
+    "text": "Je hebt dit contact geblokkeerd. Deblokkeer dit contact om berichten te versturen."
+  },
+  "conv_composer_removed": {
+    "text": "Je bent geen lid meer van deze groep"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Word lid van deze groep om berichten te versturen"
+  },
+  "conv_sys_you": {
+    "text": "Jij"
+  },
+  "conv_sys_you_object": {
+    "text": "jou"
+  },
+  "conv_sys_someone": {
+    "text": "Iemand"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} zette verdwijnende berichten uit"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} stelde verdwijnende berichten in op {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} wiste de geschiedenis"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} maakte de groep aan"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} wijzigde de groepsnaam in {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} nodigde {target} uit"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} verwijderde {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} verliet de groep"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} trok de uitnodiging voor {target} in"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} werd lid van de groep"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} wees de uitnodiging af"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} maakte {target} beheerder"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} nam de beheerdersrechten van {target} af"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} beperkte het toevoegen en verwijderen van mensen tot beheerders"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} stond iedereen toe om mensen toe te voegen en te verwijderen"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} beperkte de groepsnaam en foto tot beheerders"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} stond iedereen toe om de groepsnaam en foto te wijzigen"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} beperkte het plaatsen van berichten tot beheerders"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} stond iedereen toe om berichten te plaatsen"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} blokkeerde deze groep"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} wijzigde de groepsfoto"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} heet nu {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Je heet nu {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} wijzigde de profielfoto"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Je wijzigde je profielfoto"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} wordt nu weergegeven als {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Het gesprek is bijgewerkt"
+  },
+  "readmore_read_more": {
+    "text": "Meer lezen"
+  },
+  "readmore_read_more_description": {
+    "text": "Meer lezen. Toont het volledige bericht."
+  },
+  "readmore_show_full_message": {
+    "text": "Volledige bericht tonen"
+  },
+  "readmore_dialog_title": {
+    "text": "Volledig bericht"
+  },
+  "readmore_unknown_sender": {
+    "text": "Onbekend"
+  },
+  "video_pane_title": {
+    "text": "Videospeler, {name}"
+  },
+  "video_save": {
+    "text": "Video opslaan"
+  },
+  "video_close": {
+    "text": "Video sluiten"
+  },
+  "video_toggle_controls": {
+    "text": "afspeelknoppen tonen of verbergen"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Kan deze video niet afspelen"
+  },
+  "video_playback_failed_detail": {
+    "text": "Dit apparaat heeft geen decoder voor het formaat waarin deze video is opgenomen. Het bestand is goed gedownload, dus het speelt mogelijk elders wel af."
+  },
+  "user_card_message": {
+    "text": "Bericht"
+  },
+  "user_card_details": {
+    "text": "Details bekijken"
+  },
+  "retention_off": {
+    "text": "Uit"
+  },
+  "retention_1_hour": {
+    "text": "1 uur"
+  },
+  "retention_1_day": {
+    "text": "1 dag"
+  },
+  "retention_1_week": {
+    "text": "1 week"
+  },
+  "retention_4_weeks": {
+    "text": "4 weken"
+  },
+  "retention_seconds": {
+    "one": "{count} seconde",
+    "other": "{count} seconden"
+  },
+  "retention_minutes": {
+    "one": "{count} minuut",
+    "other": "{count} minuten"
+  },
+  "retention_hours": {
+    "one": "{count} uur",
+    "other": "{count} uur"
+  },
+  "retention_days": {
+    "one": "{count} dag",
+    "other": "{count} dagen"
+  },
+  "retention_weeks": {
+    "one": "{count} week",
+    "other": "{count} weken"
+  },
+  "retention_duration_off": {
+    "text": "uit"
+  },
+  "override_default": {
+    "text": "Standaard gebruiken ({value})"
+  },
+  "override_on": {
+    "text": "Aan"
+  },
+  "override_off": {
+    "text": "Uit"
+  },
+  "contact_profile_title": {
+    "text": "Contact"
+  },
+  "contact_not_found": {
+    "text": "Dit contact staat niet op dit apparaat."
+  },
+  "contact_header_self_named": {
+    "text": "Dit is de naam die ze zelf hebben gekozen en ze kunnen die wijzigen."
+  },
+  "contact_header_alias_for": {
+    "text": "Jouw bijnaam voor {name}."
+  },
+  "contact_unnamed": {
+    "text": "dit contact"
+  },
+  "contact_online": {
+    "text": "Verbonden"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Je hebt dit contact geblokkeerd."
+  },
+  "contact_message": {
+    "text": "Bericht"
+  },
+  "contact_alias_label": {
+    "text": "Bijnaam"
+  },
+  "contact_alias_help": {
+    "text": "Alleen op je eigen apparaten. Ze krijgen hier geen melding van, en als je dit veld leegmaakt zie je weer hun eigen naam."
+  },
+  "contact_alias_save": {
+    "text": "Bijnaam opslaan"
+  },
+  "contact_notes": {
+    "text": "Notities"
+  },
+  "contact_notes_label": {
+    "text": "Privénotities"
+  },
+  "contact_notes_help": {
+    "text": "Wordt alleen op je eigen apparaten bewaard. Dit contact kan dit nooit zien."
+  },
+  "contact_retention_label": {
+    "text": "Berichten verdwijnen na"
+  },
+  "contact_retention_help": {
+    "text": "De timer geldt voor beide kanten van dit gesprek en de ander krijgt melding als deze verandert."
+  },
+  "contact_notifications": {
+    "text": "Meldingen"
+  },
+  "contact_read_receipts_help": {
+    "text": "Geldt alleen voor dit gesprek."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Geldt alleen voor dit gesprek."
+  },
+  "contact_groups_in_common": {
+    "text": "Gezamenlijke groepen"
+  },
+  "contact_groups_none": {
+    "text": "Je zit niet met dit contact in een groep."
+  },
+  "contact_advanced": {
+    "text": "Geavanceerd"
+  },
+  "contact_user_id": {
+    "text": "Gebruikers-ID"
+  },
+  "contact_introduced_on": {
+    "text": "Toegevoegd op {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Gevarenzone"
+  },
+  "contact_hide_help": {
+    "text": "Verwijdert de chat uit je lijst. Er wordt niets gewist."
+  },
+  "contact_show_chat": {
+    "text": "Chat in lijst tonen"
+  },
+  "contact_show_help": {
+    "text": "Deze chat is verborgen. Opnieuw tonen verstuurt niets."
+  },
+  "contact_clear_history_help": {
+    "text": "Wist alle berichten in dit gesprek, zowel op hun apparaten als op die van jou."
+  },
+  "contact_block_help": {
+    "text": "Voorkomt dat hun berichten je bereiken en verwijdert je uit gezamenlijke groepen."
+  },
+  "contact_unblock_help": {
+    "text": "Laat ze je weer berichten sturen."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Contact deblokkeren?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Ze kunnen je weer berichten sturen. Groepen waaruit je bent verwijderd toen je ze blokkeerde komen niet terug."
+  },
+  "group_info_title": {
+    "text": "Groepsinfo"
+  },
+  "group_info_missing": {
+    "text": "Deze groep is niet meer beschikbaar."
+  },
+  "group_info_change_photo": {
+    "text": "Groepsfoto wijzigen"
+  },
+  "group_info_name": {
+    "text": "Groepsnaam"
+  },
+  "group_info_edit_name": {
+    "text": "Groepsnaam bewerken"
+  },
+  "group_info_created_by_on": {
+    "text": "Aangemaakt door {creator} op {date}"
+  },
+  "group_info_created_by": {
+    "text": "Aangemaakt door {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Aangemaakt op {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Alleen beheerders kunnen de naam en foto wijzigen."
+  },
+  "group_info_notifications": {
+    "text": "Meldingen"
+  },
+  "group_info_privacy": {
+    "text": "Privacy"
+  },
+  "group_info_privacy_help": {
+    "text": "Deze instellingen overschrijven wat je in Instellingen hebt gekozen, alleen voor deze groep."
+  },
+  "group_info_members": {
+    "text": "Leden"
+  },
+  "group_info_admin": {
+    "text": "Beheerder"
+  },
+  "group_info_member_options": {
+    "text": "Opties voor {name}"
+  },
+  "group_info_promote": {
+    "text": "Beheerder maken"
+  },
+  "group_info_demote": {
+    "text": "Beheerder verwijderen"
+  },
+  "group_info_remove_member": {
+    "text": "Uit groep verwijderen"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name} verwijderen?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Deze persoon ontvangt geen berichten meer uit deze groep. Je kunt deze persoon later opnieuw uitnodigen."
+  },
+  "group_info_management_restricted": {
+    "text": "Alleen beheerders kunnen mensen toevoegen of verwijderen."
+  },
+  "group_info_invites": {
+    "text": "Openstaande uitnodigingen"
+  },
+  "group_info_invite_people": {
+    "text": "Mensen uitnodigen"
+  },
+  "group_info_invite_empty": {
+    "text": "Iedereen waarmee je bent gekoppeld zit al in deze groep."
+  },
+  "group_info_history_warning_title": {
+    "text": "Groepsgeschiedenis wordt gedeeld"
+  },
+  "group_info_history_warning_body": {
+    "text": "Wanneer iemand lid wordt van een groep, kan diegene alle bestaande berichtengeschiedenis zien."
+  },
+  "group_info_revoke_title": {
+    "text": "Uitnodiging voor {name} intrekken?"
+  },
+  "group_info_revoke_body": {
+    "text": "Deze persoon kan geen lid worden tenzij je opnieuw een uitnodiging stuurt."
+  },
+  "group_info_permissions": {
+    "text": "Rechten"
+  },
+  "group_info_permissions_help": {
+    "text": "Alleen beheerders kunnen dit wijzigen."
+  },
+  "group_info_advanced": {
+    "text": "Geavanceerd"
+  },
+  "group_info_group_id": {
+    "text": "Groeps-ID"
+  },
+  "group_info_danger_zone": {
+    "text": "Gevarenzone"
+  },
+  "group_info_delete": {
+    "text": "Groep voor iedereen verwijderen"
+  },
+  "group_info_delete_title": {
+    "text": "Deze groep verwijderen?"
+  },
+  "group_info_delete_body": {
+    "text": "De groep verdwijnt voor elk lid en de geschiedenis wordt op elk apparaat gewist. Dit kan niet ongedaan worden gemaakt."
+  },
+  "group_info_action_remove": {
+    "text": "Verwijderen"
+  },
+  "group_info_action_revoke": {
+    "text": "Intrekken"
+  },
+  "group_info_action_clear": {
+    "text": "Wissen"
+  },
+  "group_info_action_block": {
+    "text": "Blokkeren"
+  },
+  "group_info_action_leave": {
+    "text": "Verlaten"
+  },
+  "group_info_action_delete": {
+    "text": "Verwijderen"
+  },
+  "devices_empty": {
+    "text": "Er zijn nog geen andere apparaten aan dit profiel toegevoegd."
+  },
+  "devices_this_device": {
+    "text": "Dit apparaat"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Versleuteld apparaat"
+  },
+  "devices_never_seen": {
+    "text": "Nooit verbonden geweest"
+  },
+  "devices_last_seen": {
+    "text": "Laatst gezien {when}"
+  },
+  "devices_seen_now": {
+    "text": "zojuist"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} min geleden"
+  },
+  "devices_seen_hours": {
+    "one": "{count} uur geleden",
+    "other": "{count} uur geleden"
+  },
+  "devices_seen_days": {
+    "one": "{count} dag geleden",
+    "other": "{count} dagen geleden"
+  },
+  "devices_details_title": {
+    "text": "Apparaat"
+  },
+  "devices_device_name": {
+    "text": "Apparaatnaam"
+  },
+  "devices_address_label": {
+    "text": "Adres"
+  },
+  "devices_last_seen_label": {
+    "text": "Laatst gezien"
+  },
+  "devices_created_label": {
+    "text": "Aangemaakt"
+  },
+  "devices_revoke": {
+    "text": "Intrekken"
+  },
+  "devices_revoke_title": {
+    "text": "{name} intrekken?"
+  },
+  "devices_revoke_body": {
+    "text": "Dit kan niet ongedaan worden gemaakt. Het apparaat verliest direct toegang en je profielsleutels worden vernieuwd, waardoor elk overgebleven apparaat zijn verbindingen opnieuw moet opbouwen. Alles wat alleen op dat apparaat staat gaat verloren."
+  },
+  "devices_link_title": {
+    "text": "Apparaat toevoegen"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standaard"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Versleuteld"
+  },
+  "devices_link_instructions": {
+    "text": "Kies op het nieuwe apparaat voor Toevoegen aan een bestaand profiel en scan of plak deze code."
+  },
+  "devices_link_code_label": {
+    "text": "Koppelcode"
+  },
+  "devices_added_title": {
+    "text": "Apparaat gekoppeld"
+  },
+  "devices_added": {
+    "text": "Er is een nieuw apparaat aan je profiel gekoppeld."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Een versleuteld apparaat is een kopie van je profiel zonder gebruikersinterface. Het blijft online om berichten voor je door te geven, maar kan je berichten niet lezen. Scan of plak de code die het toont."
+  },
+  "devices_encrypted_sending": {
+    "text": "Beheerverzoek wordt verstuurd…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Het verzoek is niet geaccepteerd. Controleer of het apparaat online is en of de code nog geldig is."
+  },
+  "devices_unmanageable_title": {
+    "text": "Versleuteld apparaat kan niet worden beheerd"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce kon {device} niet beheren omdat dit profiel de huidige beheersleutel niet heeft. Dit versleutelde apparaat verwijderen?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Apparaat verwijderen"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Apparaat behouden"
+  },
+  "settings_your_name": {
+    "text": "Je naam"
+  },
+  "settings_edit_name": {
+    "text": "Naam bewerken"
+  },
+  "settings_change_photo": {
+    "text": "Foto wijzigen"
+  },
+  "settings_disappearing": {
+    "text": "Verdwijnende berichten"
+  },
+  "settings_disappearing_help": {
+    "text": "Nieuwe gesprekken starten met deze timer. Je kunt deze later per gesprek wijzigen."
+  },
+  "settings_default_dm_retention": {
+    "text": "Nieuwe privéberichten"
+  },
+  "settings_default_group_retention": {
+    "text": "Nieuwe groepen"
+  },
+  "settings_privacy": {
+    "text": "Privacy"
+  },
+  "settings_read_receipts": {
+    "text": "Leesbewijzen versturen"
+  },
+  "settings_read_receipts_help": {
+    "text": "Laat anderen zien wanneer je hun bericht hebt gelezen."
+  },
+  "settings_typing_indicators": {
+    "text": "Typindicatoren versturen"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Laat anderen zien wanneer je aan het typen bent."
+  },
+  "settings_auto_join": {
+    "text": "Groepsuitnodigingen automatisch accepteren"
+  },
+  "settings_auto_join_known": {
+    "text": "Als ik iedereen in de groep ken"
+  },
+  "settings_auto_join_never": {
+    "text": "Nooit"
+  },
+  "settings_auto_join_always": {
+    "text": "Altijd"
+  },
+  "settings_new_group_defaults": {
+    "text": "Standaardinstellingen voor nieuwe groepen"
+  },
+  "security_title": {
+    "text": "Beveiliging"
+  },
+  "security_status_keystore_password": {
+    "text": "Beveiligd door dit apparaat en je wachtwoord"
+  },
+  "security_status_keystore": {
+    "text": "Beveiligd door dit apparaat"
+  },
+  "security_status_password": {
+    "text": "Beveiligd door je wachtwoord"
+  },
+  "security_status_none": {
+    "text": "Niet beveiligd op dit apparaat"
+  },
+  "security_help_mobile": {
+    "text": "Bounce is versleuteld door je apparaat. Je kunt daarnaast een wachtwoord toevoegen, maar dan kan Bounce niet meer op de achtergrond controleren op nieuwe berichten."
+  },
+  "security_help_desktop": {
+    "text": "Alles wat Bounce op dit apparaat opslaat is versleuteld. Als je een wachtwoord instelt, moet je dat elke keer invoeren wanneer Bounce start, zodat je gegevens beschermd blijven wanneer Bounce is gesloten."
+  },
+  "security_set_password": {
+    "text": "Wachtwoord instellen"
+  },
+  "security_change_password": {
+    "text": "Wachtwoord wijzigen"
+  },
+  "security_remove_password": {
+    "text": "Wachtwoord verwijderen"
+  },
+  "security_recovery_none": {
+    "text": "Herstelcode: geen"
+  },
+  "security_recovery_created": {
+    "text": "Herstelcode: aangemaakt op {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Een herstelcode kan worden aangemaakt zodra er een wachtwoord is ingesteld."
+  },
+  "security_create_code": {
+    "text": "Herstelcode aanmaken"
+  },
+  "security_create_new_code": {
+    "text": "Nieuwe herstelcode aanmaken"
+  },
+  "security_password": {
+    "text": "Wachtwoord"
+  },
+  "security_current_password": {
+    "text": "Huidig wachtwoord"
+  },
+  "security_new_password": {
+    "text": "Nieuw wachtwoord"
+  },
+  "security_confirm_password": {
+    "text": "Nieuw wachtwoord bevestigen"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce vraagt elke keer bij het opstarten om dit wachtwoord. Nadat het apparaat opnieuw is opgestart, of het systeem Bounce op de achtergrond opnieuw start, komen er geen berichten binnen totdat je Bounce opent en het wachtwoord invoert.\n\nHet inschakelen van een wachtwoord schakelt achtergrondsynchronisatie uit.\n\nAls je het wachtwoord vergeet en geen herstelcode hebt, kunnen de gegevens die Bounce op dit apparaat bewaart niet meer worden geopend."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce vraagt elke keer bij het opstarten om dit wachtwoord.\n\nAls je het wachtwoord vergeet en geen herstelcode hebt, kunnen de gegevens die Bounce op dit apparaat bewaart niet meer worden geopend."
+  },
+  "security_enter_new_password": {
+    "text": "Voer een nieuw wachtwoord in."
+  },
+  "security_passwords_differ": {
+    "text": "De twee wachtwoorden komen niet overeen."
+  },
+  "security_password_set_title": {
+    "text": "Wachtwoord ingesteld"
+  },
+  "security_password_changed_title": {
+    "text": "Wachtwoord gewijzigd"
+  },
+  "security_password_set": {
+    "text": "Bounce vraagt vanaf de volgende keer opstarten om je wachtwoord."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce vraagt vanaf de volgende keer opstarten om je wachtwoord. Opnieuw opstarten rondt de beveiliging van de gegevens op dit apparaat af, dus herstart Bounce zodra je kunt."
+  },
+  "security_password_changed": {
+    "text": "Bounce vraagt vanaf de volgende keer opstarten om je nieuwe wachtwoord."
+  },
+  "security_not_now": {
+    "text": "Niet nu"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce opent zonder om een wachtwoord te vragen, waarbij de gegevens alleen door dit apparaat worden beveiligd."
+  },
+  "security_remove_unprotected": {
+    "text": "Niets beveiligt dan de gegevens die Bounce op dit apparaat bewaart, en je herstelcode werkt niet meer."
+  },
+  "security_code_dialog_title": {
+    "text": "Herstelcode"
+  },
+  "security_code_explanation": {
+    "text": "Een herstelcode opent Bounce als je je wachtwoord vergeet of als dit apparaat de sleutel voor de gegevens van Bounce verliest. De code wordt eenmalig getoond, zodat je hem kunt opschrijven en veilig kunt bewaren."
+  },
+  "security_code_replaces": {
+    "text": "De code die je nu hebt werkt niet meer."
+  },
+  "security_code_title": {
+    "text": "Je herstelcode"
+  },
+  "security_code_instructions": {
+    "text": "Schrijf deze code op en bewaar hem op een veilige plek. Hij wordt niet opnieuw getoond, en iedereen die deze code en dit apparaat heeft, kan je berichten openen."
+  },
+  "security_code_done": {
+    "text": "Ik heb de code opgeschreven"
+  },
+  "security_code_clip_label": {
+    "text": "Bounce-herstelcode"
+  },
+  "security_error_wrong_password": {
+    "text": "Dat wachtwoord klopt niet."
+  },
+  "security_error_password_required": {
+    "text": "Voer je wachtwoord in."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "De sleutelopslag van dit apparaat kon niet worden bereikt. Probeer het opnieuw."
+  },
+  "security_error_keystore_missing": {
+    "text": "Dit apparaat heeft de sleutel voor de gegevens van Bounce niet meer."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce moet eerst opnieuw worden opgestart voordat er opnieuw een wachtwoord kan worden ingesteld."
+  },
+  "security_error_other": {
+    "text": "Dat is niet gelukt: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Achtergrondsynchronisatie"
+  },
+  "settings_polling_enable": {
+    "text": "Op de achtergrond controleren"
+  },
+  "settings_polling_help": {
+    "text": "Synchroniseer volgens een schema met andere apparaten in plaats van continu online te blijven. Bespaart batterij, maar vertraagt meldingen."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Niet beschikbaar zolang er een wachtwoord is ingesteld. Bounce kan je gegevens niet volgens een schema ontgrendelen als ze met een wachtwoord zijn beveiligd."
+  },
+  "settings_polling_interval": {
+    "text": "Controle-interval"
+  },
+  "settings_polling_interval_15": {
+    "text": "Elke 15 minuten"
+  },
+  "settings_polling_interval_30": {
+    "text": "Elke 30 minuten"
+  },
+  "settings_polling_interval_60": {
+    "text": "Elke 60 minuten"
+  },
+  "settings_device_only_help": {
+    "text": "Geldt alleen voor dit apparaat. Je andere apparaten behouden hun eigen instelling."
+  },
+  "settings_appearance": {
+    "text": "Weergave"
+  },
+  "settings_theme": {
+    "text": "Thema"
+  },
+  "settings_theme_system": {
+    "text": "Systeem volgen"
+  },
+  "settings_theme_light": {
+    "text": "Licht"
+  },
+  "settings_theme_dark": {
+    "text": "Donker"
+  },
+  "settings_language": {
+    "text": "Taal"
+  },
+  "settings_desktop": {
+    "text": "Bureaublad"
+  },
+  "settings_system_tray": {
+    "text": "Systeemvak gebruiken (herstart vereist)"
+  },
+  "tray_show": {
+    "text": "Tonen"
+  },
+  "battery_opt_title": {
+    "text": "Achtergrondgebruik toestaan"
+  },
+  "battery_opt_body": {
+    "text": "Om berichten te ontvangen terwijl Bounce op de achtergrond draait, moet je Bounce toestaan zonder batterijbeperkingen te werken."
+  },
+  "settings_about": {
+    "text": "Over"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, app-versie {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "App-versie {appVersion}"
+  },
+  "share_title": {
+    "text": "Delen met…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} item",
+    "other": "{count} items"
+  },
+  "share_no_threads_title": {
+    "text": "Nog geen chats"
+  },
+  "share_no_threads_body": {
+    "text": "Start eerst een gesprek in Bounce, daarna kun je vanuit andere apps naar dat gesprek delen."
+  }
+}

@@ -3,6 +3,7 @@ package chat.bounce.ui.components
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,7 @@ fun Avatar(
     fallbackName: String,
     size: Dp,
     online: Boolean? = null,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
@@ -67,6 +69,9 @@ fun Avatar(
 
     Box(modifier = modifier.size(size)) {
         val loaded = bitmap
+        // Clickable is applied to the circular avatar layer rather than the outer
+        // Box so the ripple follows the circle without clipping the presence dot.
+        val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
         if (loaded != null) {
             Image(
                 bitmap = loaded,
@@ -74,12 +79,13 @@ fun Avatar(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape),
+                    .clip(CircleShape)
+                    .then(clickModifier),
             )
         } else {
             // Only visible for the frame or two before the bitmap lands, and for
             // as long as the engine has not started yet.
-            InitialsAvatar(fallbackId, fallbackName, size)
+            InitialsAvatar(fallbackId, fallbackName, size, clickModifier)
         }
 
         if (online != null) {
@@ -115,12 +121,13 @@ fun Avatar(
 }
 
 @Composable
-private fun InitialsAvatar(id: String, name: String, size: Dp) {
+private fun InitialsAvatar(id: String, name: String, size: Dp, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .clip(CircleShape)
+            .then(modifier)
             .background(uuidColor(id)),
     ) {
         Text(

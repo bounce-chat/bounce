@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -523,7 +524,7 @@ func (ui *ui) UpdateDraft(d chat.Draft) {
 // and a date a year ago is never mistaken for today.
 func timestampString(timestamp int64, now time.Time) string {
 	if diff := now.Unix() - timestamp; diff >= 0 && diff < 60 {
-		return "Now"
+		return i18n.TimeNow()
 	}
 
 	t := time.Unix(timestamp, 0).In(now.Location())

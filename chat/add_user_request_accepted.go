@@ -191,8 +191,6 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 	au, _ := b.handleAddUser(b.network.Address(), newUserBytes, false)
 	if au == nil {
 		log.Error("failed to create add user frame from add user request accepted")
-	} else {
-		b.broadcast(au)
 	}
 
 	return nil, false

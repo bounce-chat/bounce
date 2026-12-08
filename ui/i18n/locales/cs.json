@@ -1,0 +1,1668 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇨🇿"
+  },
+  "locale_name": {
+    "text": "Čeština"
+  },
+  "action_back": {
+    "text": "Zpět"
+  },
+  "action_cancel": {
+    "text": "Zrušit"
+  },
+  "action_confirm": {
+    "text": "Potvrdit"
+  },
+  "action_save": {
+    "text": "Uložit"
+  },
+  "action_copy": {
+    "text": "Kopírovat"
+  },
+  "action_close": {
+    "text": "Zavřít"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Hotovo"
+  },
+  "action_next": {
+    "text": "Další"
+  },
+  "action_quit": {
+    "text": "Ukončit"
+  },
+  "action_dismiss": {
+    "text": "Zavřít"
+  },
+  "action_dont_show_again": {
+    "text": "Znovu nezobrazovat"
+  },
+  "action_continue": {
+    "text": "Pokračovat"
+  },
+  "action_later": {
+    "text": "Později"
+  },
+  "action_never": {
+    "text": "Nikdy"
+  },
+  "action_allow": {
+    "text": "Povolit"
+  },
+  "copied_to_clipboard": {
+    "text": "Zkopírováno"
+  },
+  "startup_opening": {
+    "text": "Otevírání…"
+  },
+  "startup_loading": {
+    "text": "Načítání…"
+  },
+  "time_now": {
+    "text": "teď"
+  },
+  "time_minutes_short": {
+    "text": "{count} min"
+  },
+  "time_hours_short": {
+    "text": "{count} h"
+  },
+  "service_channel_name": {
+    "text": "Běží na pozadí"
+  },
+  "service_channel_description": {
+    "text": "Zobrazuje, že je Bounce připojený a může přijímat zprávy."
+  },
+  "service_notification_title": {
+    "text": "Bounce běží"
+  },
+  "service_notification_connecting": {
+    "text": "Připojování k síti…"
+  },
+  "service_notification_online": {
+    "text": "Připojeno"
+  },
+  "service_notification_offline": {
+    "text": "Offline – čekání na připojení"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce je zamčený"
+  },
+  "service_notification_locked": {
+    "text": "Otevřete Bounce a odemkněte ho. Dokud tak neučiníte, nebudou přicházet žádné zprávy."
+  },
+  "service_stop": {
+    "text": "Zastavit"
+  },
+  "messages_channel_name": {
+    "text": "Zprávy"
+  },
+  "messages_channel_description": {
+    "text": "Nové přímé a skupinové zprávy."
+  },
+  "notification_reply": {
+    "text": "Odpovědět"
+  },
+  "notification_reply_hint": {
+    "text": "Zpráva"
+  },
+  "notification_mark_read": {
+    "text": "Označit jako přečtené"
+  },
+  "notification_you": {
+    "text": "Vy"
+  },
+  "notification_attachment_photo": {
+    "one": "Fotka",
+    "few": "{count} fotky",
+    "other": "{count} fotek"
+  },
+  "notification_attachment_file": {
+    "one": "Soubor",
+    "few": "{count} soubory",
+    "other": "{count} souborů"
+  },
+  "notification_attachment_mixed": {
+    "text": "Přílohy"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Byli jste přidáni do této skupiny."
+  },
+  "notification_group_invited": {
+    "text": "Byli jste pozváni do této skupiny."
+  },
+  "menu_chat": {
+    "text": "Chat"
+  },
+  "threads_title": {
+    "text": "Chaty"
+  },
+  "settings_title": {
+    "text": "Nastavení"
+  },
+  "devices_title": {
+    "text": "Moje zařízení"
+  },
+  "new_chat": {
+    "text": "Nový chat"
+  },
+  "new_group": {
+    "text": "Nová skupina"
+  },
+  "add_contact": {
+    "text": "Přidat kontakt"
+  },
+  "link_device": {
+    "text": "Přidat zařízení"
+  },
+  "scan_qr_title": {
+    "text": "Naskenovat kód"
+  },
+  "threads_search": {
+    "text": "Hledat"
+  },
+  "threads_search_close": {
+    "text": "Zavřít vyhledávání"
+  },
+  "threads_search_hint": {
+    "text": "Hledat v chatech"
+  },
+  "threads_more": {
+    "text": "Další možnosti"
+  },
+  "threads_connecting": {
+    "text": "Připojování k síti…"
+  },
+  "threads_offline": {
+    "text": "Síťové připojení bylo přerušeno, opětovné připojování…"
+  },
+  "threads_device_revoked": {
+    "text": "Tomuto zařízení byl odvolán přístup. Nemůže již odesílat ani přijímat zprávy."
+  },
+  "threads_syncing": {
+    "text": "Importování vašich zpráv…"
+  },
+  "threads_empty_title": {
+    "text": "Zatím žádné chaty"
+  },
+  "threads_empty_body": {
+    "text": "Přidejte si kontakt a začněte svou první konverzaci. Bounce nemá žádné servery, takže lidi přidáváte naskenováním kódu."
+  },
+  "threads_no_results": {
+    "text": "Vašemu hledání neodpovídají žádné chaty"
+  },
+  "threads_select_prompt": {
+    "text": "Vyberte chat a začněte"
+  },
+  "new_chat_no_contacts": {
+    "text": "Zatím žádné kontakty"
+  },
+  "recovery_banner_password": {
+    "text": "Kód pro obnovení vám umožní vrátit se do Bounce, pokud zapomenete heslo."
+  },
+  "recovery_banner_keystore": {
+    "text": "Kód pro obnovení vám umožní vrátit se do Bounce, pokud úložiště klíčů tohoto zařízení ztratí svůj klíč."
+  },
+  "thread_typing": {
+    "text": "píše…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Ztlumeno"
+  },
+  "thread_draft_prefix": {
+    "text": "Koncept: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Ztlumit oznámení"
+  },
+  "thread_action_unmute": {
+    "text": "Zrušit ztlumení"
+  },
+  "thread_action_clear_history": {
+    "text": "Vymazat historii"
+  },
+  "thread_action_hide": {
+    "text": "Skrýt chat"
+  },
+  "thread_action_leave": {
+    "text": "Opustit skupinu"
+  },
+  "thread_action_block_user": {
+    "text": "Zablokovat kontakt"
+  },
+  "thread_action_unblock_user": {
+    "text": "Odblokovat kontakt"
+  },
+  "thread_action_block_group": {
+    "text": "Zablokovat skupinu"
+  },
+  "mute_title": {
+    "text": "Ztlumit oznámení"
+  },
+  "mute_5_minutes": {
+    "text": "Na 5 minut"
+  },
+  "mute_1_hour": {
+    "text": "Na 1 hodinu"
+  },
+  "mute_1_day": {
+    "text": "Na 1 den"
+  },
+  "mute_1_week": {
+    "text": "Na 1 týden"
+  },
+  "mute_forever": {
+    "text": "Dokud je znovu nezapnu"
+  },
+  "mute_until": {
+    "text": "Ztlumeno do {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Zrušit ztlumení"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Nové zprávy vás upozorní jako obvykle."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Ztlumeno do {time}. Klepnutím ztlumení zrušíte."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Ztlumeno, dokud oznámení znovu nezapnete. Klepnutím ztlumení zrušíte."
+  },
+  "confirm_clear_history_title": {
+    "text": "Vymazat historii?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Tímto trvale smažete všechny zprávy v této konverzaci na všech vašich zařízeních."
+  },
+  "confirm_block_user_title": {
+    "text": "Zablokovat kontakt?"
+  },
+  "confirm_block_user_body": {
+    "text": "Tento kontakt vám nebude moci posílat zprávy a budete odebráni ze všech společných skupin."
+  },
+  "confirm_block_group_title": {
+    "text": "Zablokovat tuto skupinu?"
+  },
+  "confirm_block_group_body": {
+    "text": "Do této skupiny se už nikdy nebudete moci připojit a nikdo vás do ní nebude moci znovu pozvat."
+  },
+  "confirm_leave_title": {
+    "text": "Opustit skupinu?"
+  },
+  "confirm_leave_body": {
+    "text": "Přestanete dostávat zprávy z této skupiny."
+  },
+  "confirm_hide_title": {
+    "text": "Skrýt chat?"
+  },
+  "confirm_hide_body": {
+    "text": "Konverzace bude odebrána z vašeho seznamu. Nic se nesmaže a chat se znovu objeví, pokud vám tento kontakt napíše."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Poznámky pro sebe budou odebrány z vašeho seznamu. Nic se nesmaže a kdykoli je můžete znovu otevřít v Kontaktech."
+  },
+  "password_show": {
+    "text": "Zobrazit heslo"
+  },
+  "password_hide": {
+    "text": "Skrýt heslo"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce je zamčený"
+  },
+  "lock_password": {
+    "text": "Heslo"
+  },
+  "lock_wrong_password": {
+    "text": "Toto heslo není správné."
+  },
+  "lock_unlock": {
+    "text": "Odemknout"
+  },
+  "lock_forgot_password": {
+    "text": "Zapomněli jste heslo?"
+  },
+  "lock_recover_title": {
+    "text": "Obnovit Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Zadejte kód pro obnovení, abyste mohli Bounce znovu otevřít. Můžete si zvolit nové heslo, nebo pole nechat prázdné a žádné heslo nenastavovat."
+  },
+  "lock_recover_keystore": {
+    "text": "Toto zařízení již neobsahuje klíč k datům Bounce. K tomu dochází při přesunu nebo obnovení dat aplikace na jiné zařízení. Zadejte kód pro obnovení, abyste mohli Bounce znovu otevřít."
+  },
+  "lock_recovery_code": {
+    "text": "Kód pro obnovení"
+  },
+  "lock_new_password": {
+    "text": "Nové heslo (volitelné)"
+  },
+  "lock_confirm_password": {
+    "text": "Potvrďte nové heslo"
+  },
+  "lock_passwords_differ": {
+    "text": "Hesla se neshodují."
+  },
+  "lock_recover": {
+    "text": "Obnovit"
+  },
+  "lock_no_code": {
+    "text": "Nemám kód pro obnovení"
+  },
+  "lock_code_mistyped": {
+    "text": "V tomto kódu je překlep. Zkontrolujte ho podle toho, který jste si poznamenali."
+  },
+  "lock_code_wrong": {
+    "text": "Toto není kód pro obnovení pro tuto instalaci. Funguje pouze poslední vytvořený kód."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce se nepodařilo obnovit: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce je obnovený"
+  },
+  "lock_recovered_password": {
+    "text": "Data, která Bounce uchovává na tomto zařízení, lze opět otevřít. Od nynějška bude Bounce při každém spuštění vyžadovat vaše nové heslo."
+  },
+  "lock_recovered_no_password": {
+    "text": "Data, která Bounce uchovává na tomto zařízení, lze opět otevřít. Není nastaveno žádné heslo."
+  },
+  "lock_recovered_settings": {
+    "text": "Jak je tato instalace nyní chráněna a zda váš kód pro obnovení stále funguje, najdete v Nastavení v sekci Zabezpečení."
+  },
+  "lock_open": {
+    "text": "Otevřít Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce nemůže otevřít svá data"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Bez kódu pro obnovení nelze data, která Bounce uchovává na tomto zařízení, otevřít."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Pro tuto instalaci nebyl nikdy vytvořen kód pro obnovení. Bez něj nelze data, která Bounce uchovává na tomto zařízení, otevřít."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Soubor obsahující klíč k datům Bounce na tomto zařízení chybí a bez něj nelze data otevřít."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Soubor obsahující klíč k datům Bounce je poškozený a bez něj nelze data otevřít."
+  },
+  "lock_reset_explanation": {
+    "text": "Resetování smaže zprávy, soubory, kontakty i identitu, které Bounce uchovává na tomto zařízení, a začne znovu jako nová instalace. Vaše ostatní zařízení zůstanou beze změny."
+  },
+  "lock_reset": {
+    "text": "Resetovat Bounce na tomto zařízení"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Resetovat Bounce na tomto zařízení?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Vše, co Bounce uchovává na tomto zařízení, bude smazáno a nebude možné to obnovit."
+  },
+  "lock_reset_confirm": {
+    "text": "Resetovat"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce se nepodařilo resetovat: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce se nepodařilo otevřít"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce nemá přístup k úložišti klíčů tohoto zařízení"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Klíč k datům Bounce je uložen v úložišti klíčů tohoto zařízení, které neodpovídá. Zkuste to znovu a pokud problém přetrvává, restartujte zařízení."
+  },
+  "lock_try_again": {
+    "text": "Zkusit znovu"
+  },
+  "qr_code_description": {
+    "text": "QR kód"
+  },
+  "qr_point_at_code": {
+    "text": "Namiřte fotoaparát na kód na druhém zařízení."
+  },
+  "qr_camera_unavailable": {
+    "text": "Toto zařízení nemá použitelný fotoaparát. Místo toho vložte kód jako text."
+  },
+  "qr_permission_title": {
+    "text": "Je vyžadován přístup k fotoaparátu"
+  },
+  "qr_permission_body": {
+    "text": "Bounce používá fotoaparát pouze ke čtení párovacího kódu. Nic se nenahrává a nic neopouští vaše zařízení."
+  },
+  "qr_permission_grant": {
+    "text": "Povolit fotoaparát"
+  },
+  "qr_permission_denied": {
+    "text": "Přístup k fotoaparátu byl odepřen. Kód ale stále můžete vložit jako text."
+  },
+  "qr_permission_settings": {
+    "text": "Otevřít nastavení"
+  },
+  "qr_paste_instead": {
+    "text": "Nebo vložte kód ručně"
+  },
+  "qr_paste_label": {
+    "text": "Párovací kód"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Vložit"
+  },
+  "qr_paste_submit": {
+    "text": "Pokračovat"
+  },
+  "qr_invalid_code": {
+    "text": "Toto nevypadá jako kód aplikace Bounce."
+  },
+  "onboarding_starting": {
+    "text": "Spouštění sítě…"
+  },
+  "onboarding_create_profile": {
+    "text": "Vytvořit nový profil"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Začít od nuly na tomto zařízení"
+  },
+  "onboarding_link_device": {
+    "text": "Přidat k existujícímu profilu"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Připojit se k zařízení, které už máte nastavené"
+  },
+  "onboarding_your_name": {
+    "text": "Vaše jméno"
+  },
+  "onboarding_device_name": {
+    "text": "Název zařízení"
+  },
+  "onboarding_device_name_help": {
+    "text": "Vidíte ho pouze vy"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Pojmenujte toto zařízení"
+  },
+  "onboarding_name_required": {
+    "text": "Zadejte prosím jméno pro svůj profil."
+  },
+  "onboarding_device_name_required": {
+    "text": "Zadejte prosím název pro toto zařízení."
+  },
+  "onboarding_add_photo": {
+    "text": "Přidat fotku"
+  },
+  "onboarding_change_photo": {
+    "text": "Změnit fotku"
+  },
+  "onboarding_create": {
+    "text": "Vytvořit profil"
+  },
+  "onboarding_profile_failed": {
+    "text": "Váš profil se nepodařilo vytvořit. Zkuste to znovu."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Na vašem druhém zařízení"
+  },
+  "onboarding_link_instructions": {
+    "text": "Otevřete Bounce, přejděte do sekce Moje zařízení a zvolte Přidat zařízení. Zobrazený kód tímto zařízením naskenujte nebo vložte."
+  },
+  "onboarding_scan_code": {
+    "text": "Naskenovat kód"
+  },
+  "onboarding_sync_button": {
+    "text": "Synchronizovat"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Čekání na síť…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Odesílání žádosti o spárování. Může to trvat asi minutu…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Čekání na odpověď…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Importování vašich zpráv…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Příprava databáze…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Druhé zařízení žádost odmítlo. Kódy rychle vyprší, proto zobrazte nový a ihned ho naskenujte."
+  },
+  "onboarding_sync_refused": {
+    "text": "Druhé zařízení odpovědělo, ale toto zařízení nemohlo poslaná data použít. Ujistěte se, že na obou zařízeních běží stejná verze Bounce. Pokud ano, profil na druhém zařízení byl vytvořen starší verzí a je potřeba ho nastavit znovu."
+  },
+  "onboarding_sync_failed": {
+    "text": "Žádost o spárování se nepodařilo odeslat. Zkontrolujte, že jsou obě zařízení online, a zkuste to znovu."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Nechte obě zařízení probuzená s otevřeným Bounce, dokud se proces nedokončí"
+  },
+  "onboarding_try_again": {
+    "text": "Zkusit znovu"
+  },
+  "contacts_title": {
+    "text": "Kontakty"
+  },
+  "contacts_search_hint": {
+    "text": "Hledat kontakty"
+  },
+  "contacts_search_clear": {
+    "text": "Vymazat vyhledávání"
+  },
+  "contacts_details": {
+    "text": "Podrobnosti kontaktu {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Poznámky pro sebe"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Synchronizováno mezi vašimi zařízeními"
+  },
+  "contacts_show_blocked": {
+    "text": "Zobrazit zablokované"
+  },
+  "contacts_blocked_section": {
+    "text": "Zablokované"
+  },
+  "contacts_blocked_badge": {
+    "text": "Zablokováno"
+  },
+  "contacts_empty_title": {
+    "text": "Zatím žádné kontakty"
+  },
+  "contacts_empty_body": {
+    "text": "Přidejte kontakt naskenováním kódu na jeho zařízení, nebo mu nechte naskenovat váš kód."
+  },
+  "contacts_no_results": {
+    "text": "Vašemu hledání neodpovídají žádné kontakty"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Můj kód"
+  },
+  "add_contact_tab_scan": {
+    "text": "Skenovat"
+  },
+  "add_contact_share_instructions": {
+    "text": "Nechte druhou osobu tento kód naskenovat v Bounce, nebo jí pošlete text níže."
+  },
+  "add_contact_code_label": {
+    "text": "Váš párovací kód"
+  },
+  "add_contact_both_online": {
+    "text": "Oba musíte být online a mít ve stejnou chvíli otevřený Bounce. Kód rychle vyprší, takže pokud se to nepovede, vygenerujte nový."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Naskenujte kód zobrazený na zařízení vašeho přítele, nebo ho vložte níže."
+  },
+  "add_contact_sending": {
+    "text": "Odesílání žádosti…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Čekání na odpověď…"
+  },
+  "add_contact_added_title": {
+    "text": "Přidán nový kontakt"
+  },
+  "add_contact_added": {
+    "text": "Kontakt {name} byl přidán."
+  },
+  "add_contact_rejected": {
+    "text": "Žádost byla odmítnuta. Kódy rychle vyprší, zkuste to znovu s novým kódem."
+  },
+  "add_contact_failed": {
+    "text": "Kontakt se nepodařilo přidat: {error}"
+  },
+  "new_group_photo": {
+    "text": "Fotka skupiny"
+  },
+  "new_group_name": {
+    "text": "Název skupiny"
+  },
+  "new_group_name_required": {
+    "text": "Zadejte prosím název skupiny."
+  },
+  "new_group_members": {
+    "text": "Členové"
+  },
+  "new_group_selected": {
+    "text": "Vybráno: {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "Nejprve přidejte kontakt. Pozvat můžete jen lidi, které už znáte."
+  },
+  "new_group_add_members": {
+    "text": "Přidat členy"
+  },
+  "new_group_members_to_add": {
+    "text": "Členové k přidání"
+  },
+  "new_group_all_contacts": {
+    "text": "Všechny kontakty"
+  },
+  "new_group_advanced": {
+    "text": "Pokročilé"
+  },
+  "new_group_create": {
+    "text": "Vytvořit"
+  },
+  "new_group_failed": {
+    "text": "Skupinu se nepodařilo vytvořit."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Přidávat a odebírat lidi mohou jen správci"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Měnit název a fotku mohou jen správci"
+  },
+  "new_group_restrict_posting": {
+    "text": "Psát zprávy mohou jen správci"
+  },
+  "group_invite_title": {
+    "text": "Pozvánka do skupiny"
+  },
+  "group_invite_by": {
+    "text": "{name} vás pozval(a) do této skupiny."
+  },
+  "group_invite_generic": {
+    "text": "Byli jste pozváni do této skupiny."
+  },
+  "group_invite_join": {
+    "text": "Připojit se"
+  },
+  "group_invite_reject": {
+    "text": "Odmítnout"
+  },
+  "group_invite_current_members": {
+    "text": "Současní členové"
+  },
+  "group_invite_pending_invites": {
+    "text": "Čekající pozvánky"
+  },
+  "group_invite_reject_title": {
+    "text": "Odmítnout tuto pozvánku?"
+  },
+  "group_invite_reject_body": {
+    "text": "Nepřipojíte se k této skupině. Můžete ji také natrvalo zablokovat, aby vás do ní už nikdo nemohl pozvat."
+  },
+  "group_invite_block_permanently": {
+    "text": "Natrvalo zablokovat skupinu"
+  },
+  "group_removed_title": {
+    "text": "Odebrání ze skupiny"
+  },
+  "group_removed_body": {
+    "text": "{actor} vás odebral(a) ze skupiny {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} zrušil(a) vaši pozvánku do skupiny {group}."
+  },
+  "group_deleted_title": {
+    "text": "Skupina smazána"
+  },
+  "group_deleted_body": {
+    "text": "{actor} smazal(a) skupinu „{group}“."
+  },
+  "conv_back": {
+    "text": "Zpět"
+  },
+  "conv_more_options": {
+    "text": "Další možnosti"
+  },
+  "conv_online": {
+    "text": "Připojeno"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} člen",
+    "few": "{count} členové",
+    "other": "{count} členů"
+  },
+  "conv_mute": {
+    "text": "Ztlumit oznámení"
+  },
+  "conv_unmute": {
+    "text": "Zrušit ztlumení oznámení"
+  },
+  "conv_view_info": {
+    "text": "Zobrazit podrobnosti"
+  },
+  "conv_disappearing_messages": {
+    "text": "Mizející zprávy"
+  },
+  "conv_clear_history": {
+    "text": "Vymazat historii"
+  },
+  "conv_clear": {
+    "text": "Vymazat"
+  },
+  "conv_today": {
+    "text": "Dnes"
+  },
+  "conv_yesterday": {
+    "text": "Včera"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Přejít na nejnovější zprávu"
+  },
+  "conv_empty_title": {
+    "text": "Zatím žádné zprávy"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} píše…"
+  },
+  "conv_typing_two": {
+    "text": "{first} a {second} píšou…"
+  },
+  "conv_typing_many": {
+    "text": "Několik lidí píše…"
+  },
+  "conv_status_on_device": {
+    "text": "Zatím neodesláno"
+  },
+  "conv_status_synced": {
+    "text": "Odesláno do vašich dalších zařízení"
+  },
+  "conv_status_delivered": {
+    "text": "Doručeno"
+  },
+  "conv_status_read": {
+    "text": "Přečteno"
+  },
+  "conv_status_undeliverable": {
+    "text": "Nedoručeno"
+  },
+  "conv_disappearing": {
+    "text": "Mizející zpráva"
+  },
+  "conv_copy_text": {
+    "text": "Kopírovat text"
+  },
+  "conv_save_attachment": {
+    "text": "Uložit přílohu"
+  },
+  "conv_save_attachments": {
+    "text": "Uložit přílohy"
+  },
+  "conv_save_succeeded": {
+    "text": "Uloženo"
+  },
+  "conv_save_failed": {
+    "text": "Soubor se nepodařilo uložit"
+  },
+  "conv_play_video": {
+    "text": "Přehrát video"
+  },
+  "conv_receiving": {
+    "text": "Přijímání…"
+  },
+  "conv_download": {
+    "text": "Stáhnout"
+  },
+  "conv_cancel_download": {
+    "text": "Zrušit stahování"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce na toto místo nemůže stahovat. Vyberte složku v tomto zařízení."
+  },
+  "conv_photo": {
+    "text": "Fotka"
+  },
+  "conv_photo_count": {
+    "text": "Fotka {index} z {total}"
+  },
+  "conv_message_hint": {
+    "text": "Zpráva"
+  },
+  "conv_send": {
+    "text": "Odeslat"
+  },
+  "conv_attach": {
+    "text": "Přidat přílohu"
+  },
+  "conv_attach_photos": {
+    "text": "Fotky"
+  },
+  "conv_attach_file": {
+    "text": "Soubor"
+  },
+  "conv_remove_attachment": {
+    "text": "Odebrat {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "Soubor „{name}“ má více než {limitMb} MB, což je příliš mnoho pro sdílení do Bounce. Přiložte ho raději zde pomocí +."
+  },
+  "conv_share_too_large_many": {
+    "text": "Některé soubory ({count}) mají více než {limitMb} MB, což je příliš mnoho pro sdílení do Bounce. Přiložte je raději zde pomocí +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Soubor „{name}“ se nepodařilo otevřít, proto nebyl přiložen."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Nepodařilo se otevřít některé soubory ({count}), proto nebyly přiloženy."
+  },
+  "conv_image_too_large": {
+    "text": "Tento obrázek je příliš velký."
+  },
+  "conv_invalid_image": {
+    "text": "Tento soubor není platný obrázek."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "V této skupině mohou psát zprávy jen správci"
+  },
+  "conv_composer_blocked": {
+    "text": "Tento kontakt jste zablokovali. Pro odesílání zpráv ho odblokujte."
+  },
+  "conv_composer_removed": {
+    "text": "Již nejste členem této skupiny"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Pro odesílání zpráv se připojte k této skupině"
+  },
+  "conv_sys_you": {
+    "text": "Vy"
+  },
+  "conv_sys_you_object": {
+    "text": "vás"
+  },
+  "conv_sys_someone": {
+    "text": "Někdo"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} vypnul(a) mizející zprávy"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} nastavil(a) mizející zprávy: {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} vymazal(a) historii"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} vytvořil(a) skupinu"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} změnil(a) název skupiny na {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} pozval(a) {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} odebral(a) {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} opustil(a) skupinu"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} zrušil(a) pozvánku pro {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} se připojil(a) ke skupině"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} odmítl(a) pozvánku"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} jmenoval(a) {target} správcem"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} zbavil(a) {target} role správce"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} omezil(a) přidávání a odebírání lidí pouze na správce"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} povolil(a) přidávat a odebírat lidi komukoli"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} omezil(a) změnu názvu a fotky skupiny pouze na správce"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} povolil(a) změnu názvu a fotky skupiny komukoli"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} omezil(a) posílání zpráv pouze na správce"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} povolil(a) posílání zpráv komukoli"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} zablokoval(a) tuto skupinu"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} změnil(a) fotku skupiny"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} nyní používá jméno {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Nyní používáte jméno {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} si změnil(a) fotku"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Změnili jste svou fotku"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} se nyní zobrazuje jako {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Konverzace byla aktualizována"
+  },
+  "readmore_read_more": {
+    "text": "Číst dále"
+  },
+  "readmore_read_more_description": {
+    "text": "Číst dále. Zobrazí celou zprávu."
+  },
+  "readmore_show_full_message": {
+    "text": "Zobrazit celou zprávu"
+  },
+  "readmore_dialog_title": {
+    "text": "Celá zpráva"
+  },
+  "readmore_unknown_sender": {
+    "text": "Neznámý"
+  },
+  "video_pane_title": {
+    "text": "Přehrávač videa, {name}"
+  },
+  "video_save": {
+    "text": "Uložit video"
+  },
+  "video_close": {
+    "text": "Zavřít video"
+  },
+  "video_toggle_controls": {
+    "text": "zobrazit nebo skrýt ovládací prvky přehrávání"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Toto video nelze přehrát"
+  },
+  "video_playback_failed_detail": {
+    "text": "Toto zařízení nemá dekodér pro formát, ve kterém bylo video pořízeno. Soubor se ale stáhl v pořádku, takže jinde přehrát půjde."
+  },
+  "user_card_message": {
+    "text": "Napsat zprávu"
+  },
+  "user_card_details": {
+    "text": "Zobrazit podrobnosti"
+  },
+  "retention_off": {
+    "text": "Vypnuto"
+  },
+  "retention_1_hour": {
+    "text": "1 hodina"
+  },
+  "retention_1_day": {
+    "text": "1 den"
+  },
+  "retention_1_week": {
+    "text": "1 týden"
+  },
+  "retention_4_weeks": {
+    "text": "4 týdny"
+  },
+  "retention_seconds": {
+    "one": "{count} sekunda",
+    "few": "{count} sekundy",
+    "other": "{count} sekund"
+  },
+  "retention_minutes": {
+    "one": "{count} minuta",
+    "few": "{count} minuty",
+    "other": "{count} minut"
+  },
+  "retention_hours": {
+    "one": "{count} hodina",
+    "few": "{count} hodiny",
+    "other": "{count} hodin"
+  },
+  "retention_days": {
+    "one": "{count} den",
+    "few": "{count} dny",
+    "other": "{count} dní"
+  },
+  "retention_weeks": {
+    "one": "{count} týden",
+    "few": "{count} týdny",
+    "other": "{count} týdnů"
+  },
+  "retention_duration_off": {
+    "text": "vypnuto"
+  },
+  "override_default": {
+    "text": "Použít výchozí ({value})"
+  },
+  "override_on": {
+    "text": "Zapnuto"
+  },
+  "override_off": {
+    "text": "Vypnuto"
+  },
+  "contact_profile_title": {
+    "text": "Kontakt"
+  },
+  "contact_not_found": {
+    "text": "Tento kontakt není na tomto zařízení."
+  },
+  "contact_header_self_named": {
+    "text": "Toto je jméno, které si tento kontakt zvolil sám a může ho kdykoli změnit."
+  },
+  "contact_header_alias_for": {
+    "text": "Vaše přezdívka pro {name}."
+  },
+  "contact_unnamed": {
+    "text": "tento kontakt"
+  },
+  "contact_online": {
+    "text": "Připojeno"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Tento kontakt jste zablokovali."
+  },
+  "contact_message": {
+    "text": "Napsat zprávu"
+  },
+  "contact_alias_label": {
+    "text": "Přezdívka"
+  },
+  "contact_alias_help": {
+    "text": "Pouze na vašich zařízeních. Druhá strana se o ní nedozví a po jejím vymazání se znovu zobrazí její vlastní jméno."
+  },
+  "contact_alias_save": {
+    "text": "Uložit přezdívku"
+  },
+  "contact_notes": {
+    "text": "Poznámky"
+  },
+  "contact_notes_label": {
+    "text": "Soukromé poznámky"
+  },
+  "contact_notes_help": {
+    "text": "Uloženo pouze na vašich zařízeních. Tento kontakt je nikdy neuvidí."
+  },
+  "contact_retention_label": {
+    "text": "Zprávy zmizí po"
+  },
+  "contact_retention_help": {
+    "text": "Časovač platí pro obě strany této konverzace a druhá strana bude o jeho změně informována."
+  },
+  "contact_notifications": {
+    "text": "Oznámení"
+  },
+  "contact_read_receipts_help": {
+    "text": "Platí pouze pro tuto konverzaci."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Platí pouze pro tuto konverzaci."
+  },
+  "contact_groups_in_common": {
+    "text": "Společné skupiny"
+  },
+  "contact_groups_none": {
+    "text": "S tímto kontaktem nejste v žádných společných skupinách."
+  },
+  "contact_advanced": {
+    "text": "Pokročilé"
+  },
+  "contact_user_id": {
+    "text": "ID uživatele"
+  },
+  "contact_introduced_on": {
+    "text": "Přidáno {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Nebezpečná zóna"
+  },
+  "contact_hide_help": {
+    "text": "Odebere chat z vašeho seznamu. Nic se nesmaže."
+  },
+  "contact_show_chat": {
+    "text": "Zobrazit chat v seznamu"
+  },
+  "contact_show_help": {
+    "text": "Tento chat je skrytý. Jeho opětovné zobrazení nic neodesílá."
+  },
+  "contact_clear_history_help": {
+    "text": "Smaže všechny zprávy v této konverzaci na zařízeních kontaktu i na vašich."
+  },
+  "contact_block_help": {
+    "text": "Zabrání doručování zpráv od tohoto kontaktu a odebere vás ze společných skupin."
+  },
+  "contact_unblock_help": {
+    "text": "Umožní tomuto kontaktu znovu vám posílat zprávy."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Odblokovat kontakt?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Tento kontakt vám bude moci znovu posílat zprávy. Skupiny, ze kterých jste byli při zablokování odebráni, se neobnoví."
+  },
+  "group_info_title": {
+    "text": "Podrobnosti skupiny"
+  },
+  "group_info_missing": {
+    "text": "Tato skupina již není dostupná."
+  },
+  "group_info_change_photo": {
+    "text": "Změnit fotku skupiny"
+  },
+  "group_info_name": {
+    "text": "Název skupiny"
+  },
+  "group_info_edit_name": {
+    "text": "Upravit název skupiny"
+  },
+  "group_info_created_by_on": {
+    "text": "Vytvořil(a) {creator} dne {date}"
+  },
+  "group_info_created_by": {
+    "text": "Vytvořil(a) {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Vytvořeno {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Měnit název a fotku mohou jen správci."
+  },
+  "group_info_notifications": {
+    "text": "Oznámení"
+  },
+  "group_info_privacy": {
+    "text": "Soukromí"
+  },
+  "group_info_privacy_help": {
+    "text": "Tato nastavení přepisují vaši volbu v Nastavení pouze pro tuto skupinu."
+  },
+  "group_info_members": {
+    "text": "Členové"
+  },
+  "group_info_admin": {
+    "text": "Správce"
+  },
+  "group_info_member_options": {
+    "text": "Možnosti pro {name}"
+  },
+  "group_info_promote": {
+    "text": "Povýšit na správce"
+  },
+  "group_info_demote": {
+    "text": "Odebrat oprávnění správce"
+  },
+  "group_info_remove_member": {
+    "text": "Odebrat ze skupiny"
+  },
+  "group_info_remove_member_title": {
+    "text": "Odebrat {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Přestane dostávat zprávy z této skupiny. Později můžete tuto osobu znovu pozvat."
+  },
+  "group_info_management_restricted": {
+    "text": "Přidávat a odebírat lidi mohou jen správci."
+  },
+  "group_info_invites": {
+    "text": "Čekající pozvánky"
+  },
+  "group_info_invite_people": {
+    "text": "Pozvat lidi"
+  },
+  "group_info_invite_empty": {
+    "text": "Všichni lidé, se kterými jste spárovaní, už v této skupině jsou."
+  },
+  "group_info_history_warning_title": {
+    "text": "Historie skupiny bude sdílena"
+  },
+  "group_info_history_warning_body": {
+    "text": "Když se někdo připojí ke skupině, uvidí veškerou její dosavadní historii zpráv."
+  },
+  "group_info_revoke_title": {
+    "text": "Zrušit pozvánku pro {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Nebude se moci připojit, dokud nepošlete novou pozvánku."
+  },
+  "group_info_permissions": {
+    "text": "Oprávnění"
+  },
+  "group_info_permissions_help": {
+    "text": "Tato oprávnění mohou měnit jen správci."
+  },
+  "group_info_advanced": {
+    "text": "Pokročilé"
+  },
+  "group_info_group_id": {
+    "text": "ID skupiny"
+  },
+  "group_info_danger_zone": {
+    "text": "Nebezpečná zóna"
+  },
+  "group_info_delete": {
+    "text": "Smazat skupinu pro všechny"
+  },
+  "group_info_delete_title": {
+    "text": "Smazat tuto skupinu?"
+  },
+  "group_info_delete_body": {
+    "text": "Skupina zmizí všem členům a její historie bude smazána ze všech zařízení. Tuto akci nelze vrátit zpět."
+  },
+  "group_info_action_remove": {
+    "text": "Odebrat"
+  },
+  "group_info_action_revoke": {
+    "text": "Zrušit"
+  },
+  "group_info_action_clear": {
+    "text": "Vymazat"
+  },
+  "group_info_action_block": {
+    "text": "Zablokovat"
+  },
+  "group_info_action_leave": {
+    "text": "Opustit"
+  },
+  "group_info_action_delete": {
+    "text": "Smazat"
+  },
+  "devices_empty": {
+    "text": "K tomuto profilu zatím nebyla přidána žádná další zařízení."
+  },
+  "devices_this_device": {
+    "text": "Toto zařízení"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Šifrované zařízení"
+  },
+  "devices_never_seen": {
+    "text": "Nikdy nepřipojeno"
+  },
+  "devices_last_seen": {
+    "text": "Naposledy online {when}"
+  },
+  "devices_seen_now": {
+    "text": "právě teď"
+  },
+  "devices_seen_minutes": {
+    "text": "před {count} min"
+  },
+  "devices_seen_hours": {
+    "one": "před {count} hodinou",
+    "few": "před {count} hodinami",
+    "other": "před {count} hodinami"
+  },
+  "devices_seen_days": {
+    "one": "před {count} dnem",
+    "few": "před {count} dny",
+    "other": "před {count} dny"
+  },
+  "devices_details_title": {
+    "text": "Zařízení"
+  },
+  "devices_device_name": {
+    "text": "Název zařízení"
+  },
+  "devices_address_label": {
+    "text": "Adresa"
+  },
+  "devices_last_seen_label": {
+    "text": "Naposledy online"
+  },
+  "devices_created_label": {
+    "text": "Vytvořeno"
+  },
+  "devices_revoke": {
+    "text": "Odvolat"
+  },
+  "devices_revoke_title": {
+    "text": "Odvolat {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Tuto akci nelze vrátit zpět. Zařízení okamžitě ztratí přístup a klíče vašeho profilu se obmění, takže všechna zbývající zařízení budou muset znovu navázat svá spojení. Vše, co bylo uloženo pouze na tomto zařízení, bude nenávratně pryč."
+  },
+  "devices_link_title": {
+    "text": "Přidat zařízení"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standardní"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Šifrované"
+  },
+  "devices_link_instructions": {
+    "text": "Na novém zařízení zvolte Přidat k existujícímu profilu a naskenujte nebo vložte tento kód."
+  },
+  "devices_link_code_label": {
+    "text": "Párovací kód"
+  },
+  "devices_added_title": {
+    "text": "Zařízení spárováno"
+  },
+  "devices_added": {
+    "text": "K vašemu profilu bylo spárováno nové zařízení."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Šifrované zařízení je bezobslužná kopie vašeho profilu běžící bez rozhraní. Zůstává online, aby za vás přeposílalo data, ale nemůže číst vaše zprávy. Naskenujte nebo vložte kód, který zobrazuje."
+  },
+  "devices_encrypted_sending": {
+    "text": "Odesílání žádosti o správu…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Žádost nebyla přijata. Zkontrolujte, zda je zařízení online a kód je čerstvý."
+  },
+  "devices_unmanageable_title": {
+    "text": "Šifrované zařízení nelze spravovat"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce nemohl spravovat zařízení {device}, protože tento profil nemá jeho aktuální klíč pro správu. Chcete toto šifrované zařízení odebrat?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Odebrat zařízení"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Ponechat zařízení"
+  },
+  "settings_your_name": {
+    "text": "Vaše jméno"
+  },
+  "settings_edit_name": {
+    "text": "Upravit jméno"
+  },
+  "settings_change_photo": {
+    "text": "Změnit fotku"
+  },
+  "settings_disappearing": {
+    "text": "Mizející zprávy"
+  },
+  "settings_disappearing_help": {
+    "text": "Nové konverzace budou začínat s tímto časovačem. Později ho můžete pro každou konverzaci změnit zvlášť."
+  },
+  "settings_default_dm_retention": {
+    "text": "Nové přímé zprávy"
+  },
+  "settings_default_group_retention": {
+    "text": "Nové skupiny"
+  },
+  "settings_privacy": {
+    "text": "Soukromí"
+  },
+  "settings_read_receipts": {
+    "text": "Odesílat potvrzení o přečtení"
+  },
+  "settings_read_receipts_help": {
+    "text": "Umožní ostatním vidět, kdy jste si jejich zprávu přečetli."
+  },
+  "settings_typing_indicators": {
+    "text": "Odesílat indikátor psaní"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Umožní ostatním vidět, když právě píšete."
+  },
+  "settings_auto_join": {
+    "text": "Přijímat pozvánky do skupin automaticky"
+  },
+  "settings_auto_join_known": {
+    "text": "Když znám všechny ve skupině"
+  },
+  "settings_auto_join_never": {
+    "text": "Nikdy"
+  },
+  "settings_auto_join_always": {
+    "text": "Vždy"
+  },
+  "settings_new_group_defaults": {
+    "text": "Výchozí nastavení nových skupin"
+  },
+  "security_title": {
+    "text": "Zabezpečení"
+  },
+  "security_status_keystore_password": {
+    "text": "Chráněno tímto zařízením a vaším heslem"
+  },
+  "security_status_keystore": {
+    "text": "Chráněno tímto zařízením"
+  },
+  "security_status_password": {
+    "text": "Chráněno vaším heslem"
+  },
+  "security_status_none": {
+    "text": "Na tomto zařízení není chráněno"
+  },
+  "security_help_mobile": {
+    "text": "Bounce je zašifrovaný vaším zařízením. Navíc můžete nastavit heslo, ale to zabrání Bounce v pravidelné kontrole na pozadí."
+  },
+  "security_help_desktop": {
+    "text": "Vše, co Bounce na tomto zařízení ukládá, je zašifrované. Nastavení hesla bude vyžadovat jeho zadání při každém spuštění Bounce, čímž chrání vaše data, když je aplikace zavřená."
+  },
+  "security_set_password": {
+    "text": "Nastavit heslo"
+  },
+  "security_change_password": {
+    "text": "Změnit heslo"
+  },
+  "security_remove_password": {
+    "text": "Odebrat heslo"
+  },
+  "security_recovery_none": {
+    "text": "Kód pro obnovení: žádný"
+  },
+  "security_recovery_created": {
+    "text": "Kód pro obnovení: vytvořen {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Kód pro obnovení lze vytvořit po nastavení hesla."
+  },
+  "security_create_code": {
+    "text": "Vytvořit kód pro obnovení"
+  },
+  "security_create_new_code": {
+    "text": "Vytvořit nový kód pro obnovení"
+  },
+  "security_password": {
+    "text": "Heslo"
+  },
+  "security_current_password": {
+    "text": "Současné heslo"
+  },
+  "security_new_password": {
+    "text": "Nové heslo"
+  },
+  "security_confirm_password": {
+    "text": "Potvrďte nové heslo"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce bude toto heslo vyžadovat při každém spuštění. Po restartu zařízení, nebo pokud systém restartuje Bounce na pozadí, nebudou přicházet žádné zprávy, dokud Bounce neotevřete a heslo nezadáte.\n\nZapnutím hesla se vypne synchronizace na pozadí.\n\nPokud heslo zapomenete a nebudete mít kód pro obnovení, data, která Bounce uchovává na tomto zařízení, nebude možné otevřít."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce bude toto heslo vyžadovat při každém spuštění.\n\nPokud heslo zapomenete a nebudete mít kód pro obnovení, data, která Bounce uchovává na tomto zařízení, nebude možné otevřít."
+  },
+  "security_enter_new_password": {
+    "text": "Zadejte nové heslo."
+  },
+  "security_passwords_differ": {
+    "text": "Hesla se neshodují."
+  },
+  "security_password_set_title": {
+    "text": "Heslo nastaveno"
+  },
+  "security_password_changed_title": {
+    "text": "Heslo změněno"
+  },
+  "security_password_set": {
+    "text": "Bounce bude vyžadovat vaše heslo od příštího spuštění."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce bude vyžadovat vaše heslo od příštího spuštění. Restart dokončí ochranu dat, která už na tomto zařízení jsou, proto Bounce co nejdříve restartujte."
+  },
+  "security_password_changed": {
+    "text": "Bounce bude vyžadovat vaše nové heslo od příštího spuštění."
+  },
+  "security_not_now": {
+    "text": "Teď ne"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce se otevře bez vyžadování hesla a jeho data budou chráněna pouze tímto zařízením."
+  },
+  "security_remove_unprotected": {
+    "text": "Data, která Bounce uchovává na tomto zařízení, nebudou ničím chráněna a váš kód pro obnovení přestane fungovat."
+  },
+  "security_code_dialog_title": {
+    "text": "Kód pro obnovení"
+  },
+  "security_code_explanation": {
+    "text": "Kód pro obnovení otevře Bounce, pokud zapomenete heslo nebo pokud toto zařízení ztratí klíč k datům Bounce. Zobrazí se pouze jednou, abyste si ho mohli poznamenat a bezpečně uschovat."
+  },
+  "security_code_replaces": {
+    "text": "Kód, který máte nyní, přestane fungovat."
+  },
+  "security_code_title": {
+    "text": "Váš kód pro obnovení"
+  },
+  "security_code_instructions": {
+    "text": "Poznamenejte si tento kód a bezpečně ho uschovejte. Znovu se nezobrazí a kdokoli, kdo má tento kód a toto zařízení, může otevřít vaše zprávy."
+  },
+  "security_code_done": {
+    "text": "Mám ho poznamenaný"
+  },
+  "security_code_clip_label": {
+    "text": "Kód pro obnovení Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Toto heslo není správné."
+  },
+  "security_error_password_required": {
+    "text": "Zadejte své heslo."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "K úložišti klíčů tohoto zařízení se nepodařilo získat přístup. Zkuste to znovu."
+  },
+  "security_error_keystore_missing": {
+    "text": "Toto zařízení již neobsahuje klíč k datům Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Před opětovným nastavením hesla je potřeba Bounce restartovat."
+  },
+  "security_error_other": {
+    "text": "Nepodařilo se provést akci: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Synchronizace na pozadí"
+  },
+  "settings_polling_enable": {
+    "text": "Pravidelná kontrola na pozadí"
+  },
+  "settings_polling_help": {
+    "text": "Synchronizuje s ostatními zařízeními podle plánu místo stálého připojení online. Šetří baterii, ale může zpozdit oznámení."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Nedostupné, dokud je nastaveno heslo. Bounce nemůže podle plánu odemknout vaše data, pokud jsou chráněna heslem."
+  },
+  "settings_polling_interval": {
+    "text": "Interval kontroly"
+  },
+  "settings_polling_interval_15": {
+    "text": "Každých 15 minut"
+  },
+  "settings_polling_interval_30": {
+    "text": "Každých 30 minut"
+  },
+  "settings_polling_interval_60": {
+    "text": "Každých 60 minut"
+  },
+  "settings_device_only_help": {
+    "text": "Ovlivňuje pouze toto zařízení. Vaše ostatní zařízení si ponechají vlastní nastavení."
+  },
+  "settings_appearance": {
+    "text": "Vzhled"
+  },
+  "settings_theme": {
+    "text": "Motiv"
+  },
+  "settings_theme_system": {
+    "text": "Podle systému"
+  },
+  "settings_theme_light": {
+    "text": "Světlý"
+  },
+  "settings_theme_dark": {
+    "text": "Tmavý"
+  },
+  "settings_language": {
+    "text": "Jazyk"
+  },
+  "settings_desktop": {
+    "text": "Počítač"
+  },
+  "settings_system_tray": {
+    "text": "Používat oznamovací oblast (vyžaduje restart)"
+  },
+  "tray_show": {
+    "text": "Zobrazit"
+  },
+  "battery_opt_title": {
+    "text": "Povolit běh na pozadí"
+  },
+  "battery_opt_body": {
+    "text": "Abyste mohli přijímat zprávy, když Bounce běží na pozadí, povolte aplikaci Bounce běh bez omezení baterie."
+  },
+  "settings_about": {
+    "text": "O aplikaci"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, verze aplikace {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Verze aplikace {appVersion}"
+  },
+  "share_title": {
+    "text": "Sdílet s…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} položka",
+    "few": "{count} položky",
+    "other": "{count} položek"
+  },
+  "share_no_threads_title": {
+    "text": "Zatím žádné chaty"
+  },
+  "share_no_threads_body": {
+    "text": "Nejprve zahajte konverzaci v Bounce, pak do ní budete moci sdílet obsah z jiných aplikací."
+  }
+}

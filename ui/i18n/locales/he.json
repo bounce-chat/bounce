@@ -1,0 +1,1668 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇱"
+  },
+  "locale_name": {
+    "text": "עברית"
+  },
+  "action_back": {
+    "text": "חזרה"
+  },
+  "action_cancel": {
+    "text": "ביטול"
+  },
+  "action_confirm": {
+    "text": "אישור"
+  },
+  "action_save": {
+    "text": "שמירה"
+  },
+  "action_copy": {
+    "text": "העתקה"
+  },
+  "action_close": {
+    "text": "סגירה"
+  },
+  "action_ok": {
+    "text": "אישור"
+  },
+  "action_done": {
+    "text": "סיום"
+  },
+  "action_next": {
+    "text": "הבא"
+  },
+  "action_quit": {
+    "text": "יציאה"
+  },
+  "action_dismiss": {
+    "text": "התעלמות"
+  },
+  "action_dont_show_again": {
+    "text": "אל תציג שוב"
+  },
+  "action_continue": {
+    "text": "המשך"
+  },
+  "action_later": {
+    "text": "מאוחר יותר"
+  },
+  "action_never": {
+    "text": "אף פעם"
+  },
+  "action_allow": {
+    "text": "אפשר"
+  },
+  "copied_to_clipboard": {
+    "text": "הועתק"
+  },
+  "startup_opening": {
+    "text": "פותח…"
+  },
+  "startup_loading": {
+    "text": "טוען…"
+  },
+  "time_now": {
+    "text": "עכשיו"
+  },
+  "time_minutes_short": {
+    "text": "{count} דק׳"
+  },
+  "time_hours_short": {
+    "text": "{count} שע׳"
+  },
+  "service_channel_name": {
+    "text": "פועל"
+  },
+  "service_channel_description": {
+    "text": "מציג ש-Bounce מחוברת ויכולה לקבל הודעות."
+  },
+  "service_notification_title": {
+    "text": "Bounce פועלת"
+  },
+  "service_notification_connecting": {
+    "text": "מתחבר לרשת…"
+  },
+  "service_notification_online": {
+    "text": "מחובר"
+  },
+  "service_notification_offline": {
+    "text": "לא מקוון — ממתין לחיבור"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce נעולה"
+  },
+  "service_notification_locked": {
+    "text": "פתחו את Bounce כדי לבטל את הנעילה. לא יתקבלו הודעות עד שתעשו זאת."
+  },
+  "service_stop": {
+    "text": "עצירה"
+  },
+  "messages_channel_name": {
+    "text": "הודעות"
+  },
+  "messages_channel_description": {
+    "text": "הודעות ישירות והודעות קבוצתיות חדשות."
+  },
+  "notification_reply": {
+    "text": "השב"
+  },
+  "notification_reply_hint": {
+    "text": "הודעה"
+  },
+  "notification_mark_read": {
+    "text": "סמן כנקרא"
+  },
+  "notification_you": {
+    "text": "את/ה"
+  },
+  "notification_attachment_photo": {
+    "one": "תמונה",
+    "two": "שתי תמונות",
+    "other": "{count} תמונות"
+  },
+  "notification_attachment_file": {
+    "one": "קובץ",
+    "two": "שני קבצים",
+    "other": "{count} קבצים"
+  },
+  "notification_attachment_mixed": {
+    "text": "קבצים מצורפים"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "נוספת לקבוצה זו."
+  },
+  "notification_group_invited": {
+    "text": "הוזמנת לקבוצה זו."
+  },
+  "menu_chat": {
+    "text": "צ'אט"
+  },
+  "threads_title": {
+    "text": "צ'אטים"
+  },
+  "settings_title": {
+    "text": "הגדרות"
+  },
+  "devices_title": {
+    "text": "המכשירים שלי"
+  },
+  "new_chat": {
+    "text": "צ'אט חדש"
+  },
+  "new_group": {
+    "text": "קבוצה חדשה"
+  },
+  "add_contact": {
+    "text": "הוספת איש קשר"
+  },
+  "link_device": {
+    "text": "הוספת מכשיר"
+  },
+  "scan_qr_title": {
+    "text": "סריקת קוד"
+  },
+  "threads_search": {
+    "text": "חיפוש"
+  },
+  "threads_search_close": {
+    "text": "סגירת החיפוש"
+  },
+  "threads_search_hint": {
+    "text": "חיפוש צ'אטים"
+  },
+  "threads_more": {
+    "text": "אפשרויות נוספות"
+  },
+  "threads_connecting": {
+    "text": "מתחבר לרשת…"
+  },
+  "threads_offline": {
+    "text": "החיבור לרשת אבד, מתחבר מחדש…"
+  },
+  "threads_device_revoked": {
+    "text": "הגישה של מכשיר זה בוטלה. הוא אינו יכול עוד לשלוח או לקבל הודעות."
+  },
+  "threads_syncing": {
+    "text": "מייבא את ההודעות שלך…"
+  },
+  "threads_empty_title": {
+    "text": "אין צ'אטים עדיין"
+  },
+  "threads_empty_body": {
+    "text": "הוסיפו איש קשר כדי להתחיל את השיחה הראשונה. ל-Bounce אין שרתים, ולכן מוסיפים אנשים באמצעות סריקת קוד."
+  },
+  "threads_no_results": {
+    "text": "אין צ'אטים התואמים לחיפוש"
+  },
+  "threads_select_prompt": {
+    "text": "בחרו צ'אט כדי להתחיל"
+  },
+  "new_chat_no_contacts": {
+    "text": "אין אנשי קשר עדיין"
+  },
+  "recovery_banner_password": {
+    "text": "קוד שחזור מאפשר לך לחזור ל-Bounce אם תשכח את הסיסמה שלך."
+  },
+  "recovery_banner_keystore": {
+    "text": "קוד שחזור מאפשר לך לחזור ל-Bounce אם מאגר המפתחות של המכשיר יאבד את המפתח שלו."
+  },
+  "thread_typing": {
+    "text": "מקליד/ה…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "מושתק"
+  },
+  "thread_draft_prefix": {
+    "text": "טיוטה: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "השתקת התראות"
+  },
+  "thread_action_unmute": {
+    "text": "ביטול השתקה"
+  },
+  "thread_action_clear_history": {
+    "text": "ניקוי היסטוריה"
+  },
+  "thread_action_hide": {
+    "text": "הסתרת צ'אט"
+  },
+  "thread_action_leave": {
+    "text": "יציאה מהקבוצה"
+  },
+  "thread_action_block_user": {
+    "text": "חסימת איש קשר"
+  },
+  "thread_action_unblock_user": {
+    "text": "ביטול חסימת איש קשר"
+  },
+  "thread_action_block_group": {
+    "text": "חסימת קבוצה"
+  },
+  "mute_title": {
+    "text": "השתקת התראות"
+  },
+  "mute_5_minutes": {
+    "text": "למשך 5 דקות"
+  },
+  "mute_1_hour": {
+    "text": "למשך שעה"
+  },
+  "mute_1_day": {
+    "text": "למשך יום אחד"
+  },
+  "mute_1_week": {
+    "text": "למשך שבוע"
+  },
+  "mute_forever": {
+    "text": "עד שאפעיל מחדש"
+  },
+  "mute_until": {
+    "text": "מושתק עד {time}"
+  },
+  "mute_unmute_now": {
+    "text": "ביטול השתקה עכשיו"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "הודעות חדשות יתריעו כרגיל."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "מושתק עד {time}. יש להקיש כדי לבטל השתקה."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "מושתק עד להפעלה מחדש. יש להקיש כדי לבטל השתקה."
+  },
+  "confirm_clear_history_title": {
+    "text": "לנקות את ההיסטוריה?"
+  },
+  "confirm_clear_history_body": {
+    "text": "פעולה זו תמחק לצמיתות את כל ההודעות בשיחה זו בכל המכשירים שלך."
+  },
+  "confirm_block_user_title": {
+    "text": "לחסום את איש הקשר?"
+  },
+  "confirm_block_user_body": {
+    "text": "לא ניתן יהיה לקבל ממנו הודעות, ותוסר מכל הקבוצות המשותפות."
+  },
+  "confirm_block_group_title": {
+    "text": "לחסום קבוצה זו?"
+  },
+  "confirm_block_group_body": {
+    "text": "לא תוכל להצטרף שוב לקבוצה זו לעולם, ואף אחד לא יוכל להזמין אותך אליה בחזרה."
+  },
+  "confirm_leave_title": {
+    "text": "לצאת מהקבוצה?"
+  },
+  "confirm_leave_body": {
+    "text": "תפסיק לקבל הודעות מקבוצה זו."
+  },
+  "confirm_hide_title": {
+    "text": "להסתיר את הצ'אט?"
+  },
+  "confirm_hide_body": {
+    "text": "השיחה תוסר מהרשימה שלך. דבר לא נמחק, והיא תחזור אם יישלחו אליך הודעות נוספות."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "הערה לעצמי תוסר מהרשימה שלך. דבר לא נמחק, וניתן לפתוח אותה שוב בכל עת מתוך אנשי קשר."
+  },
+  "password_show": {
+    "text": "הצגת סיסמה"
+  },
+  "password_hide": {
+    "text": "הסתרת סיסמה"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce נעולה"
+  },
+  "lock_password": {
+    "text": "סיסמה"
+  },
+  "lock_wrong_password": {
+    "text": "הסיסמה הזו אינה נכונה."
+  },
+  "lock_unlock": {
+    "text": "ביטול נעילה"
+  },
+  "lock_forgot_password": {
+    "text": "שכחתי את הסיסמה"
+  },
+  "lock_recover_title": {
+    "text": "שחזור Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "הזינו את קוד השחזור כדי לפתוח את Bounce מחדש. תוכלו לבחור סיסמה חדשה, או להשאיר את השדה ריק כדי להישאר ללא סיסמה."
+  },
+  "lock_recover_keystore": {
+    "text": "מכשיר זה אינו מחזיק עוד במפתח לנתוני Bounce. מצב זה קורה כאשר נתוני האפליקציה מועברים או משוחזרים למכשיר אחר. הזינו את קוד השחזור כדי לפתוח את Bounce מחדש."
+  },
+  "lock_recovery_code": {
+    "text": "קוד שחזור"
+  },
+  "lock_new_password": {
+    "text": "סיסמה חדשה (אופציונלי)"
+  },
+  "lock_confirm_password": {
+    "text": "אימות סיסמה חדשה"
+  },
+  "lock_passwords_differ": {
+    "text": "שתי הסיסמאות אינן זהות."
+  },
+  "lock_recover": {
+    "text": "שחזור"
+  },
+  "lock_no_code": {
+    "text": "אין לי קוד שחזור"
+  },
+  "lock_code_mistyped": {
+    "text": "יש שגיאת הקלדה בקוד זה. בדקו אותו מול הקוד שרשמתם."
+  },
+  "lock_code_wrong": {
+    "text": "זה אינו קוד השחזור עבור התקנה זו. רק הקוד האחרון שנוצר עבורה יעבוד."
+  },
+  "lock_recover_failed": {
+    "text": "לא ניתן לשחזר את Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce שוחזרה"
+  },
+  "lock_recovered_password": {
+    "text": "ניתן לפתוח שוב את הנתונים ש-Bounce שומרת במכשיר זה. מעכשיו Bounce תבקש את הסיסמה החדשה שלך בכל הפעלה."
+  },
+  "lock_recovered_no_password": {
+    "text": "ניתן לפתוח שוב את הנתונים ש-Bounce שומרת במכשיר זה. לא הוגדרה סיסמה."
+  },
+  "lock_recovered_settings": {
+    "text": "אופן ההגנה על התקנה זו כעת, והאם קוד השחזור שלך עדיין תקף, מוצגים תחת אבטחה בהגדרות."
+  },
+  "lock_open": {
+    "text": "פתיחת Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce לא מצליחה לפתוח את הנתונים שלה"
+  },
+  "lock_dead_end_no_code": {
+    "text": "ללא קוד שחזור, לא ניתן לפתוח את הנתונים ש-Bounce שומרת במכשיר זה."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "מעולם לא נוצר קוד שחזור עבור התקנה זו. בלעדיו, לא ניתן לפתוח את הנתונים ש-Bounce שומרת במכשיר זה."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "הקובץ שמחזיק את המפתח לנתוני Bounce חסר ממכשיר זה, ובלעדיו לא ניתן לפתוח את הנתונים."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "הקובץ שמחזיק את המפתח לנתוני Bounce פגום, ובלעדיו לא ניתן לפתוח את הנתונים."
+  },
+  "lock_reset_explanation": {
+    "text": "איפוס מוחק את ההודעות, הקבצים, אנשי הקשר והזהות ש-Bounce שומרת במכשיר זה, ומתחיל מחדש כהתקנה חדשה. המכשירים האחרים שלך אינם מושפעים."
+  },
+  "lock_reset": {
+    "text": "איפוס Bounce במכשיר זה"
+  },
+  "lock_reset_confirm_title": {
+    "text": "לאפס את Bounce במכשיר זה?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "כל מה ש-Bounce שומרת במכשיר זה יימחק, ולא ניתן יהיה לשחזר זאת."
+  },
+  "lock_reset_confirm": {
+    "text": "איפוס"
+  },
+  "lock_reset_failed": {
+    "text": "לא ניתן לאפס את Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "לא ניתן לפתוח את Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce לא מצליחה לגשת למאגר המפתחות של מכשיר זה"
+  },
+  "lock_keystore_unavailable": {
+    "text": "המפתח לנתוני Bounce שמור במאגר המפתחות של מכשיר זה, אך הוא לא הגיב. נסו שוב, ואם הבעיה נמשכת הפעילו מחדש את המכשיר."
+  },
+  "lock_try_again": {
+    "text": "ניסיון חוזר"
+  },
+  "qr_code_description": {
+    "text": "קוד QR"
+  },
+  "qr_point_at_code": {
+    "text": "כוונו את המצלמה אל הקוד במכשיר השני."
+  },
+  "qr_camera_unavailable": {
+    "text": "במכשיר זה אין מצלמה זמינה. הדביקו את הקוד כטקסט במקום זאת."
+  },
+  "qr_permission_title": {
+    "text": "נדרשת גישה למצלמה"
+  },
+  "qr_permission_body": {
+    "text": "Bounce משתמשת במצלמה רק כדי לקרוא את קוד השיוך. דבר אינו מוקלט ודבר אינו עוזב את המכשיר."
+  },
+  "qr_permission_grant": {
+    "text": "אישור מצלמה"
+  },
+  "qr_permission_denied": {
+    "text": "הגישה למצלמה נדחתה. עדיין ניתן להדביק את הקוד כטקסט."
+  },
+  "qr_permission_settings": {
+    "text": "פתיחת הגדרות"
+  },
+  "qr_paste_instead": {
+    "text": "או הדביקו קוד במקום זאת"
+  },
+  "qr_paste_label": {
+    "text": "קוד שיוך"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "הדבקה"
+  },
+  "qr_paste_submit": {
+    "text": "המשך"
+  },
+  "qr_invalid_code": {
+    "text": "זה לא נראה כמו קוד של Bounce."
+  },
+  "onboarding_starting": {
+    "text": "מפעיל את הרשת…"
+  },
+  "onboarding_create_profile": {
+    "text": "יצירת פרופיל חדש"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "התחלה מחדש במכשיר זה"
+  },
+  "onboarding_link_device": {
+    "text": "הוספה לפרופיל קיים"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "התחברות למכשיר שכבר הגדרתם"
+  },
+  "onboarding_your_name": {
+    "text": "השם שלך"
+  },
+  "onboarding_device_name": {
+    "text": "שם המכשיר"
+  },
+  "onboarding_device_name_help": {
+    "text": "רק את/ה רואה את זה"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "תנו שם למכשיר זה"
+  },
+  "onboarding_name_required": {
+    "text": "נא להזין שם עבור הפרופיל שלך."
+  },
+  "onboarding_device_name_required": {
+    "text": "נא להזין שם עבור מכשיר זה."
+  },
+  "onboarding_add_photo": {
+    "text": "הוספת תמונה"
+  },
+  "onboarding_change_photo": {
+    "text": "החלפת תמונה"
+  },
+  "onboarding_create": {
+    "text": "יצירת פרופיל"
+  },
+  "onboarding_profile_failed": {
+    "text": "לא ניתן ליצור את הפרופיל. נסו שוב."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "במכשיר השני שלך"
+  },
+  "onboarding_link_instructions": {
+    "text": "פתחו את Bounce, עברו אל המכשירים שלי ובחרו בהוספת מכשיר. סרקו או הדביקו במכשיר זה את הקוד שמוצג שם."
+  },
+  "onboarding_scan_code": {
+    "text": "סריקת הקוד"
+  },
+  "onboarding_sync_button": {
+    "text": "סנכרון"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "ממתין לרשת…"
+  },
+  "onboarding_sync_sending": {
+    "text": "שולח את בקשת השיוך. זה עשוי לקחת דקה…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "ממתין לתגובה…"
+  },
+  "onboarding_sync_importing": {
+    "text": "מייבא את ההודעות שלך…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "מכין את מסד הנתונים…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "המכשיר השני דחה את הבקשה. הקודים פגים במהירות, לכן הציגו קוד חדש וסרקו אותו מיד."
+  },
+  "onboarding_sync_refused": {
+    "text": "המכשיר השני הגיב, אך מכשיר זה לא הצליח להשתמש במידע שנשלח. ודאו ששני המכשירים מריצים את אותה גרסה של Bounce. אם כן, הפרופיל במכשיר השני נוצר בגרסה ישנה יותר ויש להגדיר אותו מחדש."
+  },
+  "onboarding_sync_failed": {
+    "text": "לא ניתן לשלוח את בקשת השיוך. בדקו ששני המכשירים מחוברים לרשת ונסו שוב."
+  },
+  "onboarding_keep_app_open": {
+    "text": "השאירו את שני המכשירים ערים ועם Bounce פתוחה עד לסיום התהליך"
+  },
+  "onboarding_try_again": {
+    "text": "ניסיון חוזר"
+  },
+  "contacts_title": {
+    "text": "אנשי קשר"
+  },
+  "contacts_search_hint": {
+    "text": "חיפוש אנשי קשר"
+  },
+  "contacts_search_clear": {
+    "text": "ניקוי החיפוש"
+  },
+  "contacts_details": {
+    "text": "פרטים עבור {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "הערה לעצמי"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "מסונכרן בין המכשירים שלך"
+  },
+  "contacts_show_blocked": {
+    "text": "הצגת חסומים"
+  },
+  "contacts_blocked_section": {
+    "text": "חסומים"
+  },
+  "contacts_blocked_badge": {
+    "text": "חסום"
+  },
+  "contacts_empty_title": {
+    "text": "אין אנשי קשר עדיין"
+  },
+  "contacts_empty_body": {
+    "text": "הוסיפו איש קשר על ידי סריקת הקוד במכשיר שלו, או תנו לו לסרוק את הקוד שלכם."
+  },
+  "contacts_no_results": {
+    "text": "אין אנשי קשר התואמים לחיפוש"
+  },
+  "add_contact_tab_my_code": {
+    "text": "הקוד שלי"
+  },
+  "add_contact_tab_scan": {
+    "text": "סריקה"
+  },
+  "add_contact_share_instructions": {
+    "text": "תנו לאדם השני לסרוק קוד זה באמצעות Bounce, או שלחו לו את הטקסט שלמטה."
+  },
+  "add_contact_code_label": {
+    "text": "קוד השיוך שלך"
+  },
+  "add_contact_both_online": {
+    "text": "שניכם צריכים להיות מחוברים ובתוך Bounce באותו הרגע. הקוד פג במהירות, לכן צרו קוד חדש אם הניסיון נכשל."
+  },
+  "add_contact_scan_instructions": {
+    "text": "סרקו את הקוד המוצג במכשיר של החבר, או הדביקו אותו למטה."
+  },
+  "add_contact_sending": {
+    "text": "שולח את הבקשה…"
+  },
+  "add_contact_waiting_response": {
+    "text": "ממתין לתגובה…"
+  },
+  "add_contact_added_title": {
+    "text": "נוסף איש קשר חדש"
+  },
+  "add_contact_added": {
+    "text": "{name} נוסף."
+  },
+  "add_contact_rejected": {
+    "text": "הבקשה נדחתה. הקודים פגים במהירות, לכן נסו שוב עם קוד חדש."
+  },
+  "add_contact_failed": {
+    "text": "לא ניתן להוסיף איש קשר: {error}"
+  },
+  "new_group_photo": {
+    "text": "תמונת קבוצה"
+  },
+  "new_group_name": {
+    "text": "שם הקבוצה"
+  },
+  "new_group_name_required": {
+    "text": "נא להזין שם עבור הקבוצה."
+  },
+  "new_group_members": {
+    "text": "חברים"
+  },
+  "new_group_selected": {
+    "text": "{count} נבחרו"
+  },
+  "new_group_no_contacts": {
+    "text": "הוסיפו איש קשר תחילה. ניתן להזמין רק אנשים שכבר הוספתם."
+  },
+  "new_group_add_members": {
+    "text": "הוספת חברים"
+  },
+  "new_group_members_to_add": {
+    "text": "חברים להוספה"
+  },
+  "new_group_all_contacts": {
+    "text": "כל אנשי הקשר"
+  },
+  "new_group_advanced": {
+    "text": "מתקדם"
+  },
+  "new_group_create": {
+    "text": "יצירה"
+  },
+  "new_group_failed": {
+    "text": "לא ניתן ליצור את הקבוצה."
+  },
+  "new_group_restrict_user_management": {
+    "text": "רק מנהלים יכולים להוסיף או להסיר חברים"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "רק מנהלים יכולים לשנות את שם הקבוצה והתמונה"
+  },
+  "new_group_restrict_posting": {
+    "text": "רק מנהלים יכולים לשלוח הודעות"
+  },
+  "group_invite_title": {
+    "text": "הזמנה לקבוצה"
+  },
+  "group_invite_by": {
+    "text": "{name} הזמין אותך להצטרף לקבוצה זו."
+  },
+  "group_invite_generic": {
+    "text": "הוזמנת להצטרף לקבוצה זו."
+  },
+  "group_invite_join": {
+    "text": "הצטרפות"
+  },
+  "group_invite_reject": {
+    "text": "דחייה"
+  },
+  "group_invite_current_members": {
+    "text": "חברים נוכחיים"
+  },
+  "group_invite_pending_invites": {
+    "text": "הזמנות ממתינות"
+  },
+  "group_invite_reject_title": {
+    "text": "לדחות הזמנה זו?"
+  },
+  "group_invite_reject_body": {
+    "text": "לא תצטרף לקבוצה זו. ניתן גם לחסום אותה לצמיתות כדי שאף אחד לא יוכל להזמין אותך אליה שוב."
+  },
+  "group_invite_block_permanently": {
+    "text": "חסימת הקבוצה לצמיתות"
+  },
+  "group_removed_title": {
+    "text": "הוסרת מהקבוצה"
+  },
+  "group_removed_body": {
+    "text": "{actor} הסיר אותך מהקבוצה {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ביטל את ההזמנה שלך לקבוצה {group}."
+  },
+  "group_deleted_title": {
+    "text": "הקבוצה נמחקה"
+  },
+  "group_deleted_body": {
+    "text": "{actor} מחק את הקבוצה \"{group}\"."
+  },
+  "conv_back": {
+    "text": "חזרה"
+  },
+  "conv_more_options": {
+    "text": "אפשרויות נוספות"
+  },
+  "conv_online": {
+    "text": "מחובר"
+  },
+  "conv_offline": {
+    "text": "לא מקוון"
+  },
+  "conv_member_count": {
+    "one": "חבר אחד",
+    "two": "שני חברים",
+    "other": "{count} חברים"
+  },
+  "conv_mute": {
+    "text": "השתקת התראות"
+  },
+  "conv_unmute": {
+    "text": "ביטול השתקת התראות"
+  },
+  "conv_view_info": {
+    "text": "הצגת פרטים"
+  },
+  "conv_disappearing_messages": {
+    "text": "הודעות נעלמות"
+  },
+  "conv_clear_history": {
+    "text": "ניקוי היסטוריה"
+  },
+  "conv_clear": {
+    "text": "ניקוי"
+  },
+  "conv_today": {
+    "text": "היום"
+  },
+  "conv_yesterday": {
+    "text": "אתמול"
+  },
+  "conv_jump_to_bottom": {
+    "text": "מעבר להודעה האחרונה"
+  },
+  "conv_empty_title": {
+    "text": "אין הודעות עדיין"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} מקליד/ה…"
+  },
+  "conv_typing_two": {
+    "text": "{first} ו-{second} מקלידים…"
+  },
+  "conv_typing_many": {
+    "text": "מספר אנשים מקלידים…"
+  },
+  "conv_status_on_device": {
+    "text": "טרם נשלח"
+  },
+  "conv_status_synced": {
+    "text": "נשלח למכשירים האחרים שלך"
+  },
+  "conv_status_delivered": {
+    "text": "נמסר"
+  },
+  "conv_status_read": {
+    "text": "נקרא"
+  },
+  "conv_status_undeliverable": {
+    "text": "לא נמסר"
+  },
+  "conv_disappearing": {
+    "text": "הודעה נעלמת"
+  },
+  "conv_copy_text": {
+    "text": "העתקת טקסט"
+  },
+  "conv_save_attachment": {
+    "text": "שמירת קובץ מצורף"
+  },
+  "conv_save_attachments": {
+    "text": "שמירת קבצים מצורפים"
+  },
+  "conv_save_succeeded": {
+    "text": "נשמר"
+  },
+  "conv_save_failed": {
+    "text": "לא ניתן לשמור את הקובץ"
+  },
+  "conv_play_video": {
+    "text": "הפעלת סרטון"
+  },
+  "conv_receiving": {
+    "text": "מקבל…"
+  },
+  "conv_download": {
+    "text": "הורדה"
+  },
+  "conv_cancel_download": {
+    "text": "ביטול הורדה"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce אינה יכולה להוריד למיקום זה. בחרו תיקייה במכשיר זה."
+  },
+  "conv_photo": {
+    "text": "תמונה"
+  },
+  "conv_photo_count": {
+    "text": "תמונה {index} מתוך {total}"
+  },
+  "conv_message_hint": {
+    "text": "הודעה"
+  },
+  "conv_send": {
+    "text": "שליחה"
+  },
+  "conv_attach": {
+    "text": "צירוף קובץ"
+  },
+  "conv_attach_photos": {
+    "text": "תמונות"
+  },
+  "conv_attach_file": {
+    "text": "קובץ"
+  },
+  "conv_remove_attachment": {
+    "text": "הסרת {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "הקובץ \"{name}\" גדול מ-{limitMb} MB, ולכן גדול מדי לשיתוף אל Bounce. צרפו אותו כאן באמצעות + במקום זאת."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} קבצים גדולים מ-{limitMb} MB, ולכן גדולים מדי לשיתוף אל Bounce. צרפו אותם כאן באמצעות + במקום זאת."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "לא ניתן לפתוח את \"{name}\", ולכן הוא לא צורף."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "לא ניתן לפתוח {count} קבצים, ולכן הם לא צורפו."
+  },
+  "conv_image_too_large": {
+    "text": "התמונה הזו גדולה מדי."
+  },
+  "conv_invalid_image": {
+    "text": "הקובץ הזה אינו תמונה תקינה."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "רק מנהלים יכולים לשלוח הודעות בקבוצה זו"
+  },
+  "conv_composer_blocked": {
+    "text": "חסמת את איש הקשר הזה. יש לבטל את החסימה כדי לשלוח הודעות."
+  },
+  "conv_composer_removed": {
+    "text": "אינך חבר עוד בקבוצה זו"
+  },
+  "conv_composer_invite_pending": {
+    "text": "יש להצטרף לקבוצה זו כדי לשלוח הודעות"
+  },
+  "conv_sys_you": {
+    "text": "את/ה"
+  },
+  "conv_sys_you_object": {
+    "text": "את/ה"
+  },
+  "conv_sys_someone": {
+    "text": "מישהו"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} כיבה את ההודעות הנעלמות"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} הגדיר הודעות נעלמות ל-{duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} ניקה את ההיסטוריה"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} יצר את הקבוצה"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} שינה את שם הקבוצה ל-{name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} הזמין את {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} הסיר את {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} עזב את הקבוצה"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} ביטל את ההזמנה של {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} הצטרף לקבוצה"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} דחה את ההזמנה"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} מינה את {target} למנהל"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} הסיר הרשאות ניהול מ-{target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} הגביל הוספה והסרה של חברים למנהלים בלבד"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} איפשר לכל אחד להוסיף ולהסיר חברים"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} הגביל את שינוי שם הקבוצה והתמונה למנהלים בלבד"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} איפשר לכל אחד לשנות את שם הקבוצה והתמונה"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} הגביל שליחת הודעות למנהלים בלבד"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} איפשר לכל אחד לשלוח הודעות"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} חסם קבוצה זו"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} שינה את תמונת הקבוצה"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} מופיע כעת בשם {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "שמך כעת הוא {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} שינה את תמונת הפרופיל"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "שינית את תמונת הפרופיל שלך"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} מוצג כעת כ-{alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "השיחה עודכנה"
+  },
+  "readmore_read_more": {
+    "text": "קריאה נוספת"
+  },
+  "readmore_read_more_description": {
+    "text": "קריאה נוספת. מציג את ההודעה המלאה."
+  },
+  "readmore_show_full_message": {
+    "text": "הצגת ההודעה המלאה"
+  },
+  "readmore_dialog_title": {
+    "text": "הודעה מלאה"
+  },
+  "readmore_unknown_sender": {
+    "text": "לא ידוע"
+  },
+  "video_pane_title": {
+    "text": "נגן וידאו, {name}"
+  },
+  "video_save": {
+    "text": "שמירת סרטון"
+  },
+  "video_close": {
+    "text": "סגירת סרטון"
+  },
+  "video_toggle_controls": {
+    "text": "הצגה או הסתרה של פקדי ההפעלה"
+  },
+  "video_untitled": {
+    "text": "סרטון"
+  },
+  "video_playback_failed": {
+    "text": "לא ניתן להפעיל סרטון זה"
+  },
+  "video_playback_failed_detail": {
+    "text": "במכשיר זה אין מפענח לפורמט שבו הסרטון הוקלט. הוא ירד בהצלחה, כך שייתכן שיופעל במכשיר אחר."
+  },
+  "user_card_message": {
+    "text": "הודעה"
+  },
+  "user_card_details": {
+    "text": "הצגת פרטים"
+  },
+  "retention_off": {
+    "text": "כבוי"
+  },
+  "retention_1_hour": {
+    "text": "שעה אחת"
+  },
+  "retention_1_day": {
+    "text": "יום אחד"
+  },
+  "retention_1_week": {
+    "text": "שבוע אחד"
+  },
+  "retention_4_weeks": {
+    "text": "4 שבועות"
+  },
+  "retention_seconds": {
+    "one": "שנייה אחת",
+    "two": "שתי שניות",
+    "other": "{count} שניות"
+  },
+  "retention_minutes": {
+    "one": "דקה אחת",
+    "two": "שתי דקות",
+    "other": "{count} דקות"
+  },
+  "retention_hours": {
+    "one": "שעה אחת",
+    "two": "שעתיים",
+    "other": "{count} שעות"
+  },
+  "retention_days": {
+    "one": "יום אחד",
+    "two": "יומיים",
+    "other": "{count} ימים"
+  },
+  "retention_weeks": {
+    "one": "שבוע אחד",
+    "two": "שבועיים",
+    "other": "{count} שבועות"
+  },
+  "retention_duration_off": {
+    "text": "כבוי"
+  },
+  "override_default": {
+    "text": "ברירת מחדל ({value})"
+  },
+  "override_on": {
+    "text": "פעיל"
+  },
+  "override_off": {
+    "text": "כבוי"
+  },
+  "contact_profile_title": {
+    "text": "איש קשר"
+  },
+  "contact_not_found": {
+    "text": "איש קשר זה אינו נמצא במכשיר זה."
+  },
+  "contact_header_self_named": {
+    "text": "זהו השם שאיש הקשר בחר לעצמו, והוא יכול לשנות אותו."
+  },
+  "contact_header_alias_for": {
+    "text": "הכינוי שלך עבור {name}."
+  },
+  "contact_unnamed": {
+    "text": "איש קשר זה"
+  },
+  "contact_online": {
+    "text": "מחובר"
+  },
+  "contact_offline": {
+    "text": "לא מקוון"
+  },
+  "contact_blocked_banner": {
+    "text": "חסמת את איש הקשר הזה."
+  },
+  "contact_message": {
+    "text": "הודעה"
+  },
+  "contact_alias_label": {
+    "text": "כינוי"
+  },
+  "contact_alias_help": {
+    "text": "נשמר רק במכשירים שלך. איש הקשר לעולם אינו יודע על כך, ומחיקת הכינוי תציג שוב את השם המקורי שלו."
+  },
+  "contact_alias_save": {
+    "text": "שמירת הכינוי"
+  },
+  "contact_notes": {
+    "text": "הערות"
+  },
+  "contact_notes_label": {
+    "text": "הערות פרטיות"
+  },
+  "contact_notes_help": {
+    "text": "נשמרות רק במכשירים שלך. איש קשר זה לעולם אינו יכול לראות אותן."
+  },
+  "contact_retention_label": {
+    "text": "הודעות נעלמות לאחר"
+  },
+  "contact_retention_help": {
+    "text": "הטיימר חל על שני הצדדים בשיחה זו, והצד השני מקבל על כך הודעה כשהוא משתנה."
+  },
+  "contact_notifications": {
+    "text": "התראות"
+  },
+  "contact_read_receipts_help": {
+    "text": "חל על שיחה זו בלבד."
+  },
+  "contact_typing_indicators_help": {
+    "text": "חל על שיחה זו בלבד."
+  },
+  "contact_groups_in_common": {
+    "text": "קבוצות משותפות"
+  },
+  "contact_groups_none": {
+    "text": "אינך חבר באף קבוצה משותפת עם איש קשר זה."
+  },
+  "contact_advanced": {
+    "text": "מתקדם"
+  },
+  "contact_user_id": {
+    "text": "מזהה משתמש"
+  },
+  "contact_introduced_on": {
+    "text": "נוסף בתאריך {date}"
+  },
+  "contact_danger_zone": {
+    "text": "אזור מסוכן"
+  },
+  "contact_hide_help": {
+    "text": "מסיר את הצ'אט מהרשימה שלך. דבר אינו נמחק."
+  },
+  "contact_show_chat": {
+    "text": "הצגת הצ'אט ברשימה"
+  },
+  "contact_show_help": {
+    "text": "צ'אט זה מוסתר. הצגתו מחדש אינה שולחת דבר."
+  },
+  "contact_clear_history_help": {
+    "text": "מוחק את כל ההודעות בשיחה זו, גם במכשירים של הצד השני וגם בשלך."
+  },
+  "contact_block_help": {
+    "text": "חוסם קבלת הודעות מאיש קשר זה ומסיר אותך מהקבוצות המשותפות."
+  },
+  "contact_unblock_help": {
+    "text": "מאפשר לאיש הקשר לשלוח לך הודעות שוב."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "לבטל את חסימת איש הקשר?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "איש הקשר יוכל לשלוח לך הודעות שוב. קבוצות שהוסרת מהן בעת החסימה לא יחזרו."
+  },
+  "group_info_title": {
+    "text": "פרטי הקבוצה"
+  },
+  "group_info_missing": {
+    "text": "קבוצה זו אינה זמינה עוד."
+  },
+  "group_info_change_photo": {
+    "text": "שינוי תמונת הקבוצה"
+  },
+  "group_info_name": {
+    "text": "שם הקבוצה"
+  },
+  "group_info_edit_name": {
+    "text": "עריכת שם הקבוצה"
+  },
+  "group_info_created_by_on": {
+    "text": "נוצרה על ידי {creator} בתאריך {date}"
+  },
+  "group_info_created_by": {
+    "text": "נוצרה על ידי {creator}"
+  },
+  "group_info_created_on": {
+    "text": "נוצרה בתאריך {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "רק מנהלים יכולים לשנות את השם והתמונה."
+  },
+  "group_info_notifications": {
+    "text": "התראות"
+  },
+  "group_info_privacy": {
+    "text": "פרטיות"
+  },
+  "group_info_privacy_help": {
+    "text": "הגדרות אלה עוקפות את מה שבחרת בהגדרות, עבור קבוצה זו בלבד."
+  },
+  "group_info_members": {
+    "text": "חברים"
+  },
+  "group_info_admin": {
+    "text": "מנהל"
+  },
+  "group_info_member_options": {
+    "text": "אפשרויות עבור {name}"
+  },
+  "group_info_promote": {
+    "text": "מינוי למנהל"
+  },
+  "group_info_demote": {
+    "text": "הסרת הרשאות ניהול"
+  },
+  "group_info_remove_member": {
+    "text": "הסרה מהקבוצה"
+  },
+  "group_info_remove_member_title": {
+    "text": "להסיר את {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "חבר זה יפסיק לקבל הודעות מקבוצה זו. ניתן יהיה להזמין אותו שוב מאוחר יותר."
+  },
+  "group_info_management_restricted": {
+    "text": "רק מנהלים יכולים להוסיף או להסיר חברים."
+  },
+  "group_info_invites": {
+    "text": "הזמנות ממתינות"
+  },
+  "group_info_invite_people": {
+    "text": "הזמנת חברים"
+  },
+  "group_info_invite_empty": {
+    "text": "כל האנשים שצירפת כבר נמצאים בקבוצה זו."
+  },
+  "group_info_history_warning_title": {
+    "text": "היסטוריית הקבוצה תשותף"
+  },
+  "group_info_history_warning_body": {
+    "text": "כאשר מישהו מצטרף לקבוצה, הוא יוכל לראות את כל היסטוריית ההודעות הקיימת שלה."
+  },
+  "group_info_revoke_title": {
+    "text": "לבטל את ההזמנה של {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "הוא לא יוכל להצטרף אלא אם תזמין אותו שוב."
+  },
+  "group_info_permissions": {
+    "text": "הרשאות"
+  },
+  "group_info_permissions_help": {
+    "text": "רק מנהלים יכולים לשנות הגדרות אלה."
+  },
+  "group_info_advanced": {
+    "text": "מתקדם"
+  },
+  "group_info_group_id": {
+    "text": "מזהה קבוצה"
+  },
+  "group_info_danger_zone": {
+    "text": "אזור מסוכן"
+  },
+  "group_info_delete": {
+    "text": "מחיקת הקבוצה לכולם"
+  },
+  "group_info_delete_title": {
+    "text": "למחוק קבוצה זו?"
+  },
+  "group_info_delete_body": {
+    "text": "הקבוצה תיעלם עבור כל החברים וההיסטוריה שלה תימחק מכל מכשיר. לא ניתן לבטל פעולה זו."
+  },
+  "group_info_action_remove": {
+    "text": "הסרה"
+  },
+  "group_info_action_revoke": {
+    "text": "ביטול הזמנה"
+  },
+  "group_info_action_clear": {
+    "text": "ניקוי"
+  },
+  "group_info_action_block": {
+    "text": "חסימה"
+  },
+  "group_info_action_leave": {
+    "text": "יציאה"
+  },
+  "group_info_action_delete": {
+    "text": "מחיקה"
+  },
+  "devices_empty": {
+    "text": "עדיין לא נוספו מכשירים אחרים לפרופיל זה."
+  },
+  "devices_this_device": {
+    "text": "מכשיר זה"
+  },
+  "devices_online": {
+    "text": "מקוון"
+  },
+  "devices_encrypted": {
+    "text": "מכשיר מוצפן"
+  },
+  "devices_never_seen": {
+    "text": "מעולם לא התחבר"
+  },
+  "devices_last_seen": {
+    "text": "נראה לאחרונה {when}"
+  },
+  "devices_seen_now": {
+    "text": "ממש עכשיו"
+  },
+  "devices_seen_minutes": {
+    "text": "לפני {count} דק׳"
+  },
+  "devices_seen_hours": {
+    "one": "לפני שעה",
+    "two": "לפני שעתיים",
+    "other": "לפני {count} שעות"
+  },
+  "devices_seen_days": {
+    "one": "לפני יום",
+    "two": "לפני יומיים",
+    "other": "לפני {count} ימים"
+  },
+  "devices_details_title": {
+    "text": "מכשיר"
+  },
+  "devices_device_name": {
+    "text": "שם המכשיר"
+  },
+  "devices_address_label": {
+    "text": "כתובת"
+  },
+  "devices_last_seen_label": {
+    "text": "נראה לאחרונה"
+  },
+  "devices_created_label": {
+    "text": "נוצר"
+  },
+  "devices_revoke": {
+    "text": "ביטול גישה"
+  },
+  "devices_revoke_title": {
+    "text": "לבטל את הגישה של {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "לא ניתן לבטל פעולה זו. המכשיר מאבד גישה באופן מיידי ומפתחות הפרופיל שלך מוחלפים, כך שכל המכשירים הנותרים נדרשים לבנות מחדש את החיבורים שלהם. כל מה שנשמר רק במכשיר זה יאבד."
+  },
+  "devices_link_title": {
+    "text": "הוספת מכשיר"
+  },
+  "devices_link_tab_standard": {
+    "text": "רגיל"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "מוצפן"
+  },
+  "devices_link_instructions": {
+    "text": "במכשיר החדש, בחרו בהוספה לפרופיל קיים וסרקו או הדביקו קוד זה."
+  },
+  "devices_link_code_label": {
+    "text": "קוד שיוך"
+  },
+  "devices_added_title": {
+    "text": "המכשיר שויך"
+  },
+  "devices_added": {
+    "text": "מכשיר חדש שויך לפרופיל שלך."
+  },
+  "devices_encrypted_explainer": {
+    "text": "מכשיר מוצפן הוא עותק ללא ממשק של הפרופיל שלך. הוא נשאר מקוון כדי לסנכרן ולהעביר עבורך נתונים, אך אינו יכול לקרוא את ההודעות שלך. יש לסרוק או להדביק את הקוד שהוא מציג."
+  },
+  "devices_encrypted_sending": {
+    "text": "שולח את בקשת הניהול…"
+  },
+  "devices_encrypted_failed": {
+    "text": "הבקשה לא התקבלה. בדקו שהמכשיר מקוון ושהקוד עדכני."
+  },
+  "devices_unmanageable_title": {
+    "text": "לא ניתן לנהל את המכשיר המוצפן"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce לא הצליחה לנהל את {device} מכיוון שפרופיל זה אינו מחזיק במפתח הניהול הנוכחי שלו. להסיר מכשיר מוצפן זה?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "הסרת מכשיר"
+  },
+  "devices_unmanageable_keep": {
+    "text": "השארת מכשיר"
+  },
+  "settings_your_name": {
+    "text": "השם שלך"
+  },
+  "settings_edit_name": {
+    "text": "עריכת שם"
+  },
+  "settings_change_photo": {
+    "text": "החלפת תמונה"
+  },
+  "settings_disappearing": {
+    "text": "הודעות נעלמות"
+  },
+  "settings_disappearing_help": {
+    "text": "שיחות חדשות יתחילו עם טיימר זה. ניתן לשנות אותו לכל שיחה בנפרד בהמשך."
+  },
+  "settings_default_dm_retention": {
+    "text": "הודעות ישירות חדשות"
+  },
+  "settings_default_group_retention": {
+    "text": "קבוצות חדשות"
+  },
+  "settings_privacy": {
+    "text": "פרטיות"
+  },
+  "settings_read_receipts": {
+    "text": "שליחת אישורי קריאה"
+  },
+  "settings_read_receipts_help": {
+    "text": "אפשר לאנשים לראות מתי קראת את ההודעה שלהם."
+  },
+  "settings_typing_indicators": {
+    "text": "שליחת מחווני הקלדה"
+  },
+  "settings_typing_indicators_help": {
+    "text": "אפשר לאנשים לראות מתי את/ה מקליד/ה."
+  },
+  "settings_auto_join": {
+    "text": "קבלת הזמנות לקבוצות באופן אוטומטי"
+  },
+  "settings_auto_join_known": {
+    "text": "כאשר אני מכיר את כולם בקבוצה"
+  },
+  "settings_auto_join_never": {
+    "text": "אף פעם"
+  },
+  "settings_auto_join_always": {
+    "text": "תמיד"
+  },
+  "settings_new_group_defaults": {
+    "text": "ברירות מחדל לקבוצות חדשות"
+  },
+  "security_title": {
+    "text": "אבטחה"
+  },
+  "security_status_keystore_password": {
+    "text": "מוגן על ידי מכשיר זה והסיסמה שלך"
+  },
+  "security_status_keystore": {
+    "text": "מוגן על ידי מכשיר זה"
+  },
+  "security_status_password": {
+    "text": "מוגן על ידי הסיסמה שלך"
+  },
+  "security_status_none": {
+    "text": "לא מוגן במכשיר זה"
+  },
+  "security_help_mobile": {
+    "text": "Bounce מוצפנת על ידי המכשיר שלך. ניתן להוסיף גם סיסמה, אך פעולה זו תמנע מ-Bounce לבצע סנכרון תקופתי ברקע."
+  },
+  "security_help_desktop": {
+    "text": "כל מה ש-Bounce שומרת במכשיר זה מוצפן. הגדרת סיסמה דורשת להקליד אותה בכל הפעלה של Bounce, ומגינה על הנתונים שלך כאשר Bounce סגורה."
+  },
+  "security_set_password": {
+    "text": "הגדרת סיסמה"
+  },
+  "security_change_password": {
+    "text": "שינוי סיסמה"
+  },
+  "security_remove_password": {
+    "text": "הסרת סיסמה"
+  },
+  "security_recovery_none": {
+    "text": "קוד שחזור: אין"
+  },
+  "security_recovery_created": {
+    "text": "קוד שחזור: נוצר בתאריך {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "ניתן ליצור קוד שחזור לאחר הגדרת סיסמה."
+  },
+  "security_create_code": {
+    "text": "יצירת קוד שחזור"
+  },
+  "security_create_new_code": {
+    "text": "יצירת קוד שחזור חדש"
+  },
+  "security_password": {
+    "text": "סיסמה"
+  },
+  "security_current_password": {
+    "text": "סיסמה נוכחית"
+  },
+  "security_new_password": {
+    "text": "סיסמה חדשה"
+  },
+  "security_confirm_password": {
+    "text": "אימות סיסמה חדשה"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce תבקש סיסמה זו בכל פעם שהיא מופעלת. לאחר הפעלה מחדש של המכשיר, או כאשר המערכת מפעילה מחדש את Bounce ברקע, לא יתקבלו הודעות עד שתפתחו את Bounce ותקלידו אותה.\n\nהפעלת סיסמה משביתה את הסנכרון ברקע.\n\nאם תשכחו את הסיסמה ואין לכם קוד שחזור, לא ניתן יהיה לפתוח את הנתונים ש-Bounce שומרת במכשיר זה."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce תבקש סיסמה זו בכל פעם שהיא מופעלת.\n\nאם תשכחו את הסיסמה ואין לכם קוד שחזור, לא ניתן יהיה לפתוח את הנתונים ש-Bounce שומרת במכשיר זה."
+  },
+  "security_enter_new_password": {
+    "text": "הזינו סיסמה חדשה."
+  },
+  "security_passwords_differ": {
+    "text": "שתי הסיסמאות אינן זהות."
+  },
+  "security_password_set_title": {
+    "text": "הסיסמה הוגדרה"
+  },
+  "security_password_changed_title": {
+    "text": "הסיסמה שונתה"
+  },
+  "security_password_set": {
+    "text": "Bounce תבקש את הסיסמה שלך החל מההפעלה הבאה."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce תבקש את הסיסמה שלך החל מההפעלה הבאה. הפעלה מחדש משלימה את ההגנה על הנתונים שכבר נמצאים במכשיר זה, לכן מומלץ להפעיל מחדש את Bounce כשיתאפשר."
+  },
+  "security_password_changed": {
+    "text": "Bounce תבקש את הסיסמה החדשה שלך החל מההפעלה הבאה."
+  },
+  "security_not_now": {
+    "text": "לא עכשיו"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce תיפתח ללא בקשת סיסמה, והנתונים שלה יוגנו על ידי מכשיר זה בלבד."
+  },
+  "security_remove_unprotected": {
+    "text": "דבר לא יגן על הנתונים ש-Bounce שומרת במכשיר זה, וקוד השחזור שלך יפסיק לעבוד."
+  },
+  "security_code_dialog_title": {
+    "text": "קוד שחזור"
+  },
+  "security_code_explanation": {
+    "text": "קוד שחזור פותח את Bounce אם תשכחו את הסיסמה, או אם מכשיר זה יאבד את המפתח לנתוני Bounce. הוא מוצג פעם אחת בלבד — רשמו אותו ושמרו במקום בטוח."
+  },
+  "security_code_replaces": {
+    "text": "הקוד שיש לך כעת יפסיק לעבוד."
+  },
+  "security_code_title": {
+    "text": "קוד השחזור שלך"
+  },
+  "security_code_instructions": {
+    "text": "יש לרשום קוד זה ולשמור אותו במקום בטוח. הוא לא יוצג שוב, וכל מי שמחזיק בו ובמכשיר זה יוכל לפתוח את ההודעות שלך."
+  },
+  "security_code_done": {
+    "text": "רשמתי את הקוד"
+  },
+  "security_code_clip_label": {
+    "text": "קוד השחזור של Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "הסיסמה הזו אינה נכונה."
+  },
+  "security_error_password_required": {
+    "text": "יש להזין את הסיסמה."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "לא ניתן לגשת למאגר המפתחות של מכשיר זה. נסו שוב."
+  },
+  "security_error_keystore_missing": {
+    "text": "מכשיר זה אינו מחזיק עוד במפתח לנתוני Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "יש להפעיל מחדש את Bounce לפני שניתן יהיה להגדיר סיסמה שוב."
+  },
+  "security_error_other": {
+    "text": "הפעולה לא הצליחה: {error}"
+  },
+  "settings_background_sync": {
+    "text": "סנכרון ברקע"
+  },
+  "settings_polling_enable": {
+    "text": "בדיקה תקופתית ברקע"
+  },
+  "settings_polling_help": {
+    "text": "סנכרון מתוזמן עם מכשירים אחרים במקום להישאר מחובר ברציפות. חוסך סוללה, אך עלול לעכב התראות."
+  },
+  "settings_polling_disabled_password": {
+    "text": "לא זמין כל עוד מוגדרת סיסמה. Bounce אינה יכולה לפתוח את הנתונים שלך לפי לוח זמנים כשהם מוגנים בסיסמה."
+  },
+  "settings_polling_interval": {
+    "text": "תדירות בדיקה"
+  },
+  "settings_polling_interval_15": {
+    "text": "כל 15 דקות"
+  },
+  "settings_polling_interval_30": {
+    "text": "כל 30 דקות"
+  },
+  "settings_polling_interval_60": {
+    "text": "כל 60 דקות"
+  },
+  "settings_device_only_help": {
+    "text": "משפיע על מכשיר זה בלבד. המכשירים האחרים שלך שומרים על ההגדרה שלהם."
+  },
+  "settings_appearance": {
+    "text": "תצוגה"
+  },
+  "settings_theme": {
+    "text": "ערכת נושא"
+  },
+  "settings_theme_system": {
+    "text": "לפי המערכת"
+  },
+  "settings_theme_light": {
+    "text": "בהירה"
+  },
+  "settings_theme_dark": {
+    "text": "כהה"
+  },
+  "settings_language": {
+    "text": "שפה"
+  },
+  "settings_desktop": {
+    "text": "שולחן עבודה"
+  },
+  "settings_system_tray": {
+    "text": "שימוש במגש המערכת (דורש הפעלה מחדש)"
+  },
+  "tray_show": {
+    "text": "הצגה"
+  },
+  "battery_opt_title": {
+    "text": "אפשר פעולה ברקע"
+  },
+  "battery_opt_body": {
+    "text": "כדי לקבל הודעות כש-Bounce פועלת ברקע, אפשרו ל-Bounce לפעול ללא הגבלות סוללה."
+  },
+  "settings_about": {
+    "text": "אודות"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, גרסת אפליקציה {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "גרסת אפליקציה {appVersion}"
+  },
+  "share_title": {
+    "text": "שיתוף עם…"
+  },
+  "share_subtitle_items": {
+    "one": "פריט אחד",
+    "two": "שני פריטים",
+    "other": "{count} פריטים"
+  },
+  "share_no_threads_title": {
+    "text": "אין צ'אטים עדיין"
+  },
+  "share_no_threads_body": {
+    "text": "התחילו שיחה ב-Bounce תחילה, ולאחר מכן תוכלו לשתף אליה מאפליקציות אחרות."
+  }
+}

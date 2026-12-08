@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 type newDM struct {
@@ -30,44 +31,22 @@ func (ui *ui) buildNewDM() {
 		scroll: container.NewVScroll(container.NewVBox()),
 	}
 
-	var closeBar fyne.CanvasObject
-	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-	} else {
-		closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar = container.New(
-			layout.NewBorderLayout(nil, nil, nil, closeButton),
-			closeButton,
-		)
-	}
+	closeBar := newScreenHeader(i18n.ContactsTitle(), func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else {
+			ui.showMainContainer()
+		}
+	})
 
 	filters := container.NewHBox(
-		widget.NewCheck("Show Blocked", func(set bool) {
+		widget.NewCheck(i18n.ContactsShowBlocked(), func(set bool) {
 			ui.widgets.newDM.showBlocked = set
 			ui.refreshAllUsersDMLinks()
 		}),
 	)
 	ui.widgets.newDM.searchEntry = widget.NewEntry()
+	ui.widgets.newDM.searchEntry.SetPlaceHolder(i18n.ContactsSearchHint())
 	ui.widgets.newDM.searchEntry.OnChanged = func(str string) {
 		ui.refreshAllUsersDMLinks()
 	}
@@ -79,11 +58,11 @@ func (ui *ui) buildNewDM() {
 	ui.views.newDM = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),
 		closeBar,
-		container.New(
+		container.NewPadded(container.New(
 			layout.NewBorderLayout(searchBar, nil, nil, nil),
 			searchBar,
 			ui.widgets.newDM.scroll,
-		),
+		)),
 	)
 }
 
@@ -124,6 +103,11 @@ func (ui *ui) refreshAllUsersDMLinks() {
 				openDMButton,
 			)
 		}(thisUser)
+	}
+	if len(usersBox.Objects) == 0 {
+		emptyLabel := widget.NewLabel(i18n.ContactsEmptyTitle())
+		emptyLabel.Alignment = fyne.TextAlignCenter
+		usersBox.Add(emptyLabel)
 	}
 	ui.widgets.newDM.scroll.Content = usersBox
 	ui.widgets.newDM.scroll.Refresh()

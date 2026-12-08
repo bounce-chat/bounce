@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇬🇷"
+  },
+  "locale_name": {
+    "text": "Ελληνικά"
+  },
+  "action_back": {
+    "text": "Πίσω"
+  },
+  "action_cancel": {
+    "text": "Ακύρωση"
+  },
+  "action_confirm": {
+    "text": "Επιβεβαίωση"
+  },
+  "action_save": {
+    "text": "Αποθήκευση"
+  },
+  "action_copy": {
+    "text": "Αντιγραφή"
+  },
+  "action_close": {
+    "text": "Κλείσιμο"
+  },
+  "action_ok": {
+    "text": "Εντάξει"
+  },
+  "action_done": {
+    "text": "Τέλος"
+  },
+  "action_next": {
+    "text": "Επόμενο"
+  },
+  "action_quit": {
+    "text": "Έξοδος"
+  },
+  "action_dismiss": {
+    "text": "Απόρριψη"
+  },
+  "action_dont_show_again": {
+    "text": "Να μην εμφανιστεί ξανά"
+  },
+  "action_continue": {
+    "text": "Συνέχεια"
+  },
+  "action_later": {
+    "text": "Αργότερα"
+  },
+  "action_never": {
+    "text": "Ποτέ"
+  },
+  "action_allow": {
+    "text": "Επιτρέπεται"
+  },
+  "copied_to_clipboard": {
+    "text": "Αντιγράφηκε"
+  },
+  "startup_opening": {
+    "text": "Άνοιγμα…"
+  },
+  "startup_loading": {
+    "text": "Φόρτωση…"
+  },
+  "time_now": {
+    "text": "τώρα"
+  },
+  "time_minutes_short": {
+    "text": "{count}λ"
+  },
+  "time_hours_short": {
+    "text": "{count}ώ"
+  },
+  "service_channel_name": {
+    "text": "Σε εκτέλεση"
+  },
+  "service_channel_description": {
+    "text": "Δείχνει ότι το Bounce είναι συνδεδεμένο και μπορεί να λαμβάνει μηνύματα."
+  },
+  "service_notification_title": {
+    "text": "Το Bounce εκτελείται"
+  },
+  "service_notification_connecting": {
+    "text": "Σύνδεση στο δίκτυο…"
+  },
+  "service_notification_online": {
+    "text": "Συνδεδεμένο"
+  },
+  "service_notification_offline": {
+    "text": "Εκτός σύνδεσης — αναμονή για σύνδεση"
+  },
+  "service_notification_locked_title": {
+    "text": "Το Bounce είναι κλειδωμένο"
+  },
+  "service_notification_locked": {
+    "text": "Ανοίξτε το Bounce για να το ξεκλειδώσετε. Δεν θα λαμβάνετε μηνύματα μέχρι τότε."
+  },
+  "service_stop": {
+    "text": "Διακοπή"
+  },
+  "messages_channel_name": {
+    "text": "Μηνύματα"
+  },
+  "messages_channel_description": {
+    "text": "Νέα άμεσα και ομαδικά μηνύματα."
+  },
+  "notification_reply": {
+    "text": "Απάντηση"
+  },
+  "notification_reply_hint": {
+    "text": "Μήνυμα"
+  },
+  "notification_mark_read": {
+    "text": "Σήμανση ως αναγνωσμένο"
+  },
+  "notification_you": {
+    "text": "Εσείς"
+  },
+  "notification_attachment_photo": {
+    "one": "Φωτογραφία",
+    "other": "{count} φωτογραφίες"
+  },
+  "notification_attachment_file": {
+    "one": "Αρχείο",
+    "other": "{count} αρχεία"
+  },
+  "notification_attachment_mixed": {
+    "text": "Συνημμένα"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Προστεθήκατε σε αυτή την ομάδα."
+  },
+  "notification_group_invited": {
+    "text": "Λάβατε πρόσκληση σε αυτή την ομάδα."
+  },
+  "menu_chat": {
+    "text": "Συνομιλία"
+  },
+  "threads_title": {
+    "text": "Συνομιλίες"
+  },
+  "settings_title": {
+    "text": "Ρυθμίσεις"
+  },
+  "devices_title": {
+    "text": "Οι συσκευές μου"
+  },
+  "new_chat": {
+    "text": "Νέα συνομιλία"
+  },
+  "new_group": {
+    "text": "Νέα ομάδα"
+  },
+  "add_contact": {
+    "text": "Προσθήκη επαφής"
+  },
+  "link_device": {
+    "text": "Προσθήκη συσκευής"
+  },
+  "scan_qr_title": {
+    "text": "Σάρωση κωδικού"
+  },
+  "threads_search": {
+    "text": "Αναζήτηση"
+  },
+  "threads_search_close": {
+    "text": "Κλείσιμο αναζήτησης"
+  },
+  "threads_search_hint": {
+    "text": "Αναζήτηση συνομιλιών"
+  },
+  "threads_more": {
+    "text": "Περισσότερες επιλογές"
+  },
+  "threads_connecting": {
+    "text": "Σύνδεση στο δίκτυο…"
+  },
+  "threads_offline": {
+    "text": "Η σύνδεση δικτύου χάθηκε, επανασύνδεση…"
+  },
+  "threads_device_revoked": {
+    "text": "Αυτή η συσκευή έχει ανακληθεί. Δεν μπορεί πλέον να στέλνει ή να λαμβάνει μηνύματα."
+  },
+  "threads_syncing": {
+    "text": "Εισαγωγή των μηνυμάτων σας…"
+  },
+  "threads_empty_title": {
+    "text": "Δεν υπάρχουν συνομιλίες ακόμη"
+  },
+  "threads_empty_body": {
+    "text": "Προσθέστε μια επαφή για να ξεκινήσετε την πρώτη σας συνομιλία. Το Bounce δεν έχει διακομιστές, οπότε προσθέτετε άτομα σαρώνοντας έναν κωδικό."
+  },
+  "threads_no_results": {
+    "text": "Καμία συνομιλία δεν ταιριάζει με την αναζήτησή σας"
+  },
+  "threads_select_prompt": {
+    "text": "Επιλέξτε μια συνομιλία για να ξεκινήσετε"
+  },
+  "new_chat_no_contacts": {
+    "text": "Δεν υπάρχουν επαφές ακόμη"
+  },
+  "recovery_banner_password": {
+    "text": "Ένας κωδικός ανάκτησης σάς επιτρέπει να αποκτήσετε ξανά πρόσβαση στο Bounce αν ξεχάσετε τον κωδικό πρόσβασής σας."
+  },
+  "recovery_banner_keystore": {
+    "text": "Ένας κωδικός ανάκτησης σάς επιτρέπει να αποκτήσετε ξανά πρόσβαση στο Bounce αν ο χώρος αποθήκευσης κλειδιών αυτής της συσκευής χάσει το κλειδί του."
+  },
+  "thread_typing": {
+    "text": "πληκτρολογεί…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Σε σίγαση"
+  },
+  "thread_draft_prefix": {
+    "text": "Πρόχειρο: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Σίγαση ειδοποιήσεων"
+  },
+  "thread_action_unmute": {
+    "text": "Κατάργηση σίγασης"
+  },
+  "thread_action_clear_history": {
+    "text": "Εκκαθάριση ιστορικού"
+  },
+  "thread_action_hide": {
+    "text": "Απόκρυψη συνομιλίας"
+  },
+  "thread_action_leave": {
+    "text": "Αποχώρηση από την ομάδα"
+  },
+  "thread_action_block_user": {
+    "text": "Αποκλεισμός επαφής"
+  },
+  "thread_action_unblock_user": {
+    "text": "Άρση αποκλεισμού επαφής"
+  },
+  "thread_action_block_group": {
+    "text": "Αποκλεισμός ομάδας"
+  },
+  "mute_title": {
+    "text": "Σίγαση ειδοποιήσεων"
+  },
+  "mute_5_minutes": {
+    "text": "Για 5 λεπτά"
+  },
+  "mute_1_hour": {
+    "text": "Για 1 ώρα"
+  },
+  "mute_1_day": {
+    "text": "Για 1 ημέρα"
+  },
+  "mute_1_week": {
+    "text": "Για 1 εβδομάδα"
+  },
+  "mute_forever": {
+    "text": "Μέχρι να τις ενεργοποιήσω ξανά"
+  },
+  "mute_until": {
+    "text": "Σε σίγαση έως {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Κατάργηση σίγασης τώρα"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Τα νέα μηνύματα σάς ειδοποιούν κανονικά."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Σε σίγαση έως {time}. Πατήστε για κατάργηση σίγασης."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Σε σίγαση μέχρι να τις ενεργοποιήσετε ξανά. Πατήστε για κατάργηση σίγασης."
+  },
+  "confirm_clear_history_title": {
+    "text": "Εκκαθάριση ιστορικού;"
+  },
+  "confirm_clear_history_body": {
+    "text": "Αυτό διαγράφει οριστικά όλα τα μηνύματα αυτής της συνομιλίας σε όλες τις συσκευές σας."
+  },
+  "confirm_block_user_title": {
+    "text": "Αποκλεισμός επαφής;"
+  },
+  "confirm_block_user_body": {
+    "text": "Δεν θα μπορεί να σας στέλνει μηνύματα και θα αφαιρεθείτε από τυχόν κοινές ομάδες."
+  },
+  "confirm_block_group_title": {
+    "text": "Αποκλεισμός αυτής της ομάδας;"
+  },
+  "confirm_block_group_body": {
+    "text": "Δεν θα μπορείτε ποτέ να συμμετάσχετε ξανά σε αυτή την ομάδα και κανείς δεν θα μπορεί να σας προσκαλέσει ξανά."
+  },
+  "confirm_leave_title": {
+    "text": "Αποχώρηση από την ομάδα;"
+  },
+  "confirm_leave_body": {
+    "text": "Θα σταματήσετε να λαμβάνετε μηνύματα από αυτή την ομάδα."
+  },
+  "confirm_hide_title": {
+    "text": "Απόκρυψη συνομιλίας;"
+  },
+  "confirm_hide_body": {
+    "text": "Η συνομιλία αφαιρείται από τη λίστα σας. Δεν διαγράφεται τίποτα και θα εμφανιστεί ξανά αν σας στείλει νέο μήνυμα."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Η «Σημείωση προς τον εαυτό μου» αφαιρείται από τη λίστα σας. Δεν διαγράφεται τίποτα και μπορείτε να την ανοίξετε ξανά οποτεδήποτε από τις Επαφές."
+  },
+  "password_show": {
+    "text": "Εμφάνιση κωδικού πρόσβασης"
+  },
+  "password_hide": {
+    "text": "Απόκρυψη κωδικού πρόσβασης"
+  },
+  "lock_unlock_title": {
+    "text": "Το Bounce είναι κλειδωμένο"
+  },
+  "lock_password": {
+    "text": "Κωδικός πρόσβασης"
+  },
+  "lock_wrong_password": {
+    "text": "Αυτός ο κωδικός πρόσβασης δεν είναι σωστός."
+  },
+  "lock_unlock": {
+    "text": "Ξεκλείδωμα"
+  },
+  "lock_forgot_password": {
+    "text": "Ξεχάσατε τον κωδικό πρόσβασης;"
+  },
+  "lock_recover_title": {
+    "text": "Ανάκτηση του Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Εισαγάγετε τον κωδικό ανάκτησης για να ανοίξετε ξανά το Bounce. Μπορείτε να ορίσετε νέο κωδικό πρόσβασης ή να αφήσετε το πεδίο κενό για να μην υπάρχει κωδικός."
+  },
+  "lock_recover_keystore": {
+    "text": "Αυτή η συσκευή δεν διαθέτει πλέον το κλειδί για τα δεδομένα του Bounce. Αυτό συμβαίνει όταν τα δεδομένα της εφαρμογής μετακινούνται ή επαναφέρονται σε άλλη συσκευή. Εισαγάγετε τον κωδικό ανάκτησης για να ανοίξετε ξανά το Bounce."
+  },
+  "lock_recovery_code": {
+    "text": "Κωδικός ανάκτησης"
+  },
+  "lock_new_password": {
+    "text": "Νέος κωδικός πρόσβασης (προαιρετικό)"
+  },
+  "lock_confirm_password": {
+    "text": "Επιβεβαίωση νέου κωδικού πρόσβασης"
+  },
+  "lock_passwords_differ": {
+    "text": "Οι δύο κωδικοί πρόσβασης δεν ταιριάζουν."
+  },
+  "lock_recover": {
+    "text": "Ανάκτηση"
+  },
+  "lock_no_code": {
+    "text": "Δεν έχω κωδικό ανάκτησης"
+  },
+  "lock_code_mistyped": {
+    "text": "Αυτός ο κωδικός έχει τυπογραφικό λάθος. Ελέγξτε τον σε σχέση με αυτόν που σημειώσατε."
+  },
+  "lock_code_wrong": {
+    "text": "Αυτός δεν είναι ο κωδικός ανάκτησης για αυτή την εγκατάσταση. Μόνο ο τελευταίος κωδικός που δημιουργήθηκε για αυτήν λειτουργεί."
+  },
+  "lock_recover_failed": {
+    "text": "Δεν ήταν δυνατή η ανάκτηση του Bounce: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Το Bounce ανακτήθηκε"
+  },
+  "lock_recovered_password": {
+    "text": "Τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή μπορούν να ανοίξουν ξανά. Από εδώ και στο εξής το Bounce θα ζητά τον νέο σας κωδικό πρόσβασης κατά την εκκίνηση."
+  },
+  "lock_recovered_no_password": {
+    "text": "Τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή μπορούν να ανοίξουν ξανά. Δεν έχει οριστεί κωδικός πρόσβασης."
+  },
+  "lock_recovered_settings": {
+    "text": "Ο τρόπος προστασίας αυτής της εγκατάστασης και αν ο κωδικός ανάκτησης εξακολουθεί να ισχύει εμφανίζονται στην ενότητα Ασφάλεια στις Ρυθμίσεις."
+  },
+  "lock_open": {
+    "text": "Άνοιγμα του Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Το Bounce δεν μπορεί να ανοίξει τα δεδομένα του"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Χωρίς κωδικό ανάκτησης, τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή δεν μπορούν να ανοίξουν."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Δεν δημιουργήθηκε ποτέ κωδικός ανάκτησης για αυτή την εγκατάσταση. Χωρίς αυτόν, τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή δεν μπορούν να ανοίξουν."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Το αρχείο που περιέχει το κλειδί για τα δεδομένα του Bounce λείπει από αυτή τη συσκευή και χωρίς αυτό τα δεδομένα δεν μπορούν να ανοίξουν."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Το αρχείο που περιέχει το κλειδί για τα δεδομένα του Bounce είναι κατεστραμμένο και χωρίς αυτό τα δεδομένα δεν μπορούν να ανοίξουν."
+  },
+  "lock_reset_explanation": {
+    "text": "Η επαναφορά διαγράφει τα μηνύματα, τα αρχεία, τις επαφές και την ταυτότητα που διατηρεί το Bounce σε αυτή τη συσκευή και ξεκινά από την αρχή ως νέα εγκατάσταση. Οι άλλες συσκευές σας δεν επηρεάζονται."
+  },
+  "lock_reset": {
+    "text": "Επαναφορά του Bounce σε αυτή τη συσκευή"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Επαναφορά του Bounce σε αυτή τη συσκευή;"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Όλα όσα διατηρεί το Bounce σε αυτή τη συσκευή θα διαγραφούν και δεν θα μπορούν να ανακτηθούν."
+  },
+  "lock_reset_confirm": {
+    "text": "Επαναφορά"
+  },
+  "lock_reset_failed": {
+    "text": "Δεν ήταν δυνατή η επαναφορά του Bounce: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Δεν ήταν δυνατό το άνοιγμα του Bounce"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Το Bounce δεν έχει πρόσβαση στον χώρο αποθήκευσης κλειδιών της συσκευής"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Το κλειδί για τα δεδομένα του Bounce φυλάσσεται στον χώρο αποθήκευσης κλειδιών αυτής της συσκευής, ο οποίος δεν αποκρίθηκε. Δοκιμάστε ξανά και κάντε επανεκκίνηση της συσκευής αν το πρόβλημα επιμένει."
+  },
+  "lock_try_again": {
+    "text": "Δοκιμάστε ξανά"
+  },
+  "qr_code_description": {
+    "text": "Κωδικός QR"
+  },
+  "qr_point_at_code": {
+    "text": "Στρέψτε την κάμερα στον κωδικό της άλλης συσκευής."
+  },
+  "qr_camera_unavailable": {
+    "text": "Αυτή η συσκευή δεν διαθέτει χρησιμοποιήσιμη κάμερα. Επικολλήστε αντ' αυτού τον κωδικό ως κείμενο."
+  },
+  "qr_permission_title": {
+    "text": "Απαιτείται πρόσβαση στην κάμερα"
+  },
+  "qr_permission_body": {
+    "text": "Το Bounce χρησιμοποιεί την κάμερα μόνο για την ανάγνωση του κωδικού σύζευξης. Τίποτα δεν καταγράφεται και τίποτα δεν φεύγει από τη συσκευή."
+  },
+  "qr_permission_grant": {
+    "text": "Να επιτρέπεται η κάμερα"
+  },
+  "qr_permission_denied": {
+    "text": "Η πρόσβαση στην κάμερα απορρίφθηκε. Μπορείτε ακόμη να επικολλήσετε τον κωδικό ως κείμενο."
+  },
+  "qr_permission_settings": {
+    "text": "Άνοιγμα ρυθμίσεων"
+  },
+  "qr_paste_instead": {
+    "text": "Επικόλληση κωδικού αντ' αυτού"
+  },
+  "qr_paste_label": {
+    "text": "Κωδικός σύζευξης"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Επικόλληση"
+  },
+  "qr_paste_submit": {
+    "text": "Συνέχεια"
+  },
+  "qr_invalid_code": {
+    "text": "Αυτό δεν μοιάζει με κωδικό του Bounce."
+  },
+  "onboarding_starting": {
+    "text": "Εκκίνηση δικτύου…"
+  },
+  "onboarding_create_profile": {
+    "text": "Δημιουργία νέου προφίλ"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Ξεκινήστε από την αρχή σε αυτή τη συσκευή"
+  },
+  "onboarding_link_device": {
+    "text": "Προσθήκη σε υπάρχον προφίλ"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Σύνδεση με συσκευή που έχετε ήδη ρυθμίσει"
+  },
+  "onboarding_your_name": {
+    "text": "Το όνομά σας"
+  },
+  "onboarding_device_name": {
+    "text": "Όνομα συσκευής"
+  },
+  "onboarding_device_name_help": {
+    "text": "Μόνο εσείς το βλέπετε"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Δώστε ένα όνομα σε αυτή τη συσκευή"
+  },
+  "onboarding_name_required": {
+    "text": "Εισαγάγετε ένα όνομα για το προφίλ σας."
+  },
+  "onboarding_device_name_required": {
+    "text": "Εισαγάγετε ένα όνομα για αυτή τη συσκευή."
+  },
+  "onboarding_add_photo": {
+    "text": "Προσθήκη φωτογραφίας"
+  },
+  "onboarding_change_photo": {
+    "text": "Αλλαγή φωτογραφίας"
+  },
+  "onboarding_create": {
+    "text": "Δημιουργία προφίλ"
+  },
+  "onboarding_profile_failed": {
+    "text": "Δεν ήταν δυνατή η δημιουργία του προφίλ σας. Δοκιμάστε ξανά."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Στην άλλη συσκευή σας"
+  },
+  "onboarding_link_instructions": {
+    "text": "Ανοίξτε το Bounce, μεταβείτε στην ενότητα «Οι συσκευές μου» και επιλέξτε «Προσθήκη συσκευής». Σαρώστε ή επικολλήστε τον κωδικό που εμφανίζεται σε αυτή τη συσκευή."
+  },
+  "onboarding_scan_code": {
+    "text": "Σάρωση κωδικού"
+  },
+  "onboarding_sync_button": {
+    "text": "Συγχρονισμός"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Αναμονή για το δίκτυο…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Αποστολή αιτήματος σύζευξης. Αυτό μπορεί να διαρκέσει ένα λεπτό…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Αναμονή για απάντηση…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Εισαγωγή των μηνυμάτων σας…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Προετοιμασία της βάσης δεδομένων…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Η άλλη συσκευή απέρριψε το αίτημα. Οι κωδικοί λήγουν γρήγορα, οπότε εμφανίστε έναν νέο και σαρώστε τον αμέσως."
+  },
+  "onboarding_sync_refused": {
+    "text": "Η άλλη συσκευή απάντησε, αλλά αυτή η συσκευή δεν μπόρεσε να χρησιμοποιήσει όσα έστειλε. Βεβαιωθείτε ότι και οι δύο συσκευές εκτελούν την ίδια έκδοση του Bounce. Αν ναι, το προφίλ στην άλλη συσκευή δημιουργήθηκε από παλαιότερη έκδοση και πρέπει να ρυθμιστεί ξανά."
+  },
+  "onboarding_sync_failed": {
+    "text": "Δεν ήταν δυνατή η αποστολή του αιτήματος σύζευξης. Ελέγξτε ότι και οι δύο συσκευές είναι συνδεδεμένες και δοκιμάστε ξανά."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Κρατήστε και τις δύο συσκευές ενεργές με το Bounce ανοιχτό μέχρι να ολοκληρωθεί"
+  },
+  "onboarding_try_again": {
+    "text": "Δοκιμάστε ξανά"
+  },
+  "contacts_title": {
+    "text": "Επαφές"
+  },
+  "contacts_search_hint": {
+    "text": "Αναζήτηση επαφών"
+  },
+  "contacts_search_clear": {
+    "text": "Εκκαθάριση αναζήτησης"
+  },
+  "contacts_details": {
+    "text": "Λεπτομέρειες για {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Σημείωση προς τον εαυτό μου"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Συγχρονίζεται στις δικές σας συσκευές"
+  },
+  "contacts_show_blocked": {
+    "text": "Εμφάνιση αποκλεισμένων"
+  },
+  "contacts_blocked_section": {
+    "text": "Αποκλεισμένες"
+  },
+  "contacts_blocked_badge": {
+    "text": "Αποκλεισμένη"
+  },
+  "contacts_empty_title": {
+    "text": "Δεν υπάρχουν επαφές ακόμη"
+  },
+  "contacts_empty_body": {
+    "text": "Προσθέστε μια επαφή σαρώνοντας τον κωδικό στη συσκευή της ή αφήνοντάς την να σαρώσει τον δικό σας."
+  },
+  "contacts_no_results": {
+    "text": "Καμία επαφή δεν ταιριάζει με την αναζήτησή σας"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Ο κωδικός μου"
+  },
+  "add_contact_tab_scan": {
+    "text": "Σάρωση"
+  },
+  "add_contact_share_instructions": {
+    "text": "Ζητήστε από το άλλο άτομο να σαρώσει αυτό με το Bounce ή στείλτε του το παρακάτω κείμενο."
+  },
+  "add_contact_code_label": {
+    "text": "Ο κωδικός σύζευξής σας"
+  },
+  "add_contact_both_online": {
+    "text": "Πρέπει να είστε και οι δύο συνδεδεμένοι και μέσα στο Bounce την ίδια στιγμή. Ο κωδικός λήγει γρήγορα, οπότε δημιουργήστε έναν νέο αν αποτύχει."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Σαρώστε τον κωδικό που εμφανίζεται στη συσκευή του φίλου σας ή επικολλήστε τον παρακάτω."
+  },
+  "add_contact_sending": {
+    "text": "Αποστολή αιτήματος…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Αναμονή για απάντηση…"
+  },
+  "add_contact_added_title": {
+    "text": "Προστέθηκε νέα επαφή"
+  },
+  "add_contact_added": {
+    "text": "Η επαφή {name} προστέθηκε."
+  },
+  "add_contact_rejected": {
+    "text": "Το αίτημα απορρίφθηκε. Οι κωδικοί λήγουν γρήγορα, οπότε δοκιμάστε ξανά με έναν νέο."
+  },
+  "add_contact_failed": {
+    "text": "Δεν ήταν δυνατή η προσθήκη επαφής: {error}"
+  },
+  "new_group_photo": {
+    "text": "Φωτογραφία ομάδας"
+  },
+  "new_group_name": {
+    "text": "Όνομα ομάδας"
+  },
+  "new_group_name_required": {
+    "text": "Εισαγάγετε ένα όνομα για την ομάδα."
+  },
+  "new_group_members": {
+    "text": "Μέλη"
+  },
+  "new_group_selected": {
+    "text": "{count} επιλεγμένα"
+  },
+  "new_group_no_contacts": {
+    "text": "Προσθέστε πρώτα μια επαφή. Μπορείτε να προσκαλέσετε μόνο άτομα που ήδη γνωρίζετε."
+  },
+  "new_group_add_members": {
+    "text": "Προσθήκη μελών"
+  },
+  "new_group_members_to_add": {
+    "text": "Μέλη προς προσθήκη"
+  },
+  "new_group_all_contacts": {
+    "text": "Όλες οι επαφές"
+  },
+  "new_group_advanced": {
+    "text": "Σύνθετα"
+  },
+  "new_group_create": {
+    "text": "Δημιουργία"
+  },
+  "new_group_failed": {
+    "text": "Δεν ήταν δυνατή η δημιουργία της ομάδας."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Μόνο οι διαχειριστές μπορούν να προσθέτουν ή να αφαιρούν άτομα"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Μόνο οι διαχειριστές μπορούν να αλλάζουν το όνομα και τη φωτογραφία"
+  },
+  "new_group_restrict_posting": {
+    "text": "Μόνο οι διαχειριστές μπορούν να στέλνουν μηνύματα"
+  },
+  "group_invite_title": {
+    "text": "Πρόσκληση σε ομάδα"
+  },
+  "group_invite_by": {
+    "text": "{name} σας προσκάλεσε να συμμετάσχετε σε αυτή την ομάδα."
+  },
+  "group_invite_generic": {
+    "text": "Λάβατε πρόσκληση να συμμετάσχετε σε αυτή την ομάδα."
+  },
+  "group_invite_join": {
+    "text": "Συμμετοχή"
+  },
+  "group_invite_reject": {
+    "text": "Απόρριψη"
+  },
+  "group_invite_current_members": {
+    "text": "Τρέχοντα μέλη"
+  },
+  "group_invite_pending_invites": {
+    "text": "Εκκρεμείς προσκλήσεις"
+  },
+  "group_invite_reject_title": {
+    "text": "Απόρριψη αυτής της πρόσκλησης;"
+  },
+  "group_invite_reject_body": {
+    "text": "Δεν θα συμμετάσχετε σε αυτή την ομάδα. Μπορείτε επίσης να την αποκλείσετε οριστικά ώστε κανείς να μην μπορεί να σας προσκαλέσει ξανά."
+  },
+  "group_invite_block_permanently": {
+    "text": "Οριστικός αποκλεισμός ομάδας"
+  },
+  "group_removed_title": {
+    "text": "Αφαίρεση από ομάδα"
+  },
+  "group_removed_body": {
+    "text": "{actor} σας αφαίρεσε από την ομάδα «{group}»."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ανακάλεσε την πρόσκλησή σας στην ομάδα «{group}»."
+  },
+  "group_deleted_title": {
+    "text": "Η ομάδα διαγράφηκε"
+  },
+  "group_deleted_body": {
+    "text": "{actor} διέγραψε την ομάδα «{group}»."
+  },
+  "conv_back": {
+    "text": "Πίσω"
+  },
+  "conv_more_options": {
+    "text": "Περισσότερες επιλογές"
+  },
+  "conv_online": {
+    "text": "Σε σύνδεση"
+  },
+  "conv_offline": {
+    "text": "Εκτός σύνδεσης"
+  },
+  "conv_member_count": {
+    "one": "{count} μέλος",
+    "other": "{count} μέλη"
+  },
+  "conv_mute": {
+    "text": "Σίγαση ειδοποιήσεων"
+  },
+  "conv_unmute": {
+    "text": "Κατάργηση σίγασης ειδοποιήσεων"
+  },
+  "conv_view_info": {
+    "text": "Προβολή πληροφοριών"
+  },
+  "conv_disappearing_messages": {
+    "text": "Προσωρινά μηνύματα"
+  },
+  "conv_clear_history": {
+    "text": "Εκκαθάριση ιστορικού"
+  },
+  "conv_clear": {
+    "text": "Εκκαθάριση"
+  },
+  "conv_today": {
+    "text": "Σήμερα"
+  },
+  "conv_yesterday": {
+    "text": "Χθες"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Μετάβαση στο πιο πρόσφατο μήνυμα"
+  },
+  "conv_empty_title": {
+    "text": "Δεν υπάρχουν μηνύματα ακόμη"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} πληκτρολογεί…"
+  },
+  "conv_typing_two": {
+    "text": "{first} και {second} πληκτρολογούν…"
+  },
+  "conv_typing_many": {
+    "text": "Πολλά άτομα πληκτρολογούν…"
+  },
+  "conv_status_on_device": {
+    "text": "Δεν έχει σταλεί ακόμη"
+  },
+  "conv_status_synced": {
+    "text": "Στάλθηκε στις άλλες συσκευές σας"
+  },
+  "conv_status_delivered": {
+    "text": "Παραδόθηκε"
+  },
+  "conv_status_read": {
+    "text": "Αναγνώστηκε"
+  },
+  "conv_status_undeliverable": {
+    "text": "Δεν παραδόθηκε"
+  },
+  "conv_disappearing": {
+    "text": "Προσωρινό μήνυμα"
+  },
+  "conv_copy_text": {
+    "text": "Αντιγραφή κειμένου"
+  },
+  "conv_save_attachment": {
+    "text": "Αποθήκευση συνημμένου"
+  },
+  "conv_save_attachments": {
+    "text": "Αποθήκευση συνημμένων"
+  },
+  "conv_save_succeeded": {
+    "text": "Αποθηκεύτηκε"
+  },
+  "conv_save_failed": {
+    "text": "Δεν ήταν δυνατή η αποθήκευση του αρχείου"
+  },
+  "conv_play_video": {
+    "text": "Αναπαραγωγή βίντεο"
+  },
+  "conv_receiving": {
+    "text": "Λήψη…"
+  },
+  "conv_download": {
+    "text": "Λήψη"
+  },
+  "conv_cancel_download": {
+    "text": "Ακύρωση λήψης"
+  },
+  "conv_download_place_unusable": {
+    "text": "Το Bounce δεν μπορεί να κάνει λήψη σε αυτή τη θέση. Επιλέξτε έναν φάκελο σε αυτή τη συσκευή."
+  },
+  "conv_photo": {
+    "text": "Φωτογραφία"
+  },
+  "conv_photo_count": {
+    "text": "Φωτογραφία {index} από {total}"
+  },
+  "conv_message_hint": {
+    "text": "Μήνυμα"
+  },
+  "conv_send": {
+    "text": "Αποστολή"
+  },
+  "conv_attach": {
+    "text": "Προσθήκη συνημμένου"
+  },
+  "conv_attach_photos": {
+    "text": "Φωτογραφίες"
+  },
+  "conv_attach_file": {
+    "text": "Αρχείο"
+  },
+  "conv_remove_attachment": {
+    "text": "Αφαίρεση {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "Το αρχείο «{name}» υπερβαίνει τα {limitMb} MB και είναι πολύ μεγάλο για κοινή χρήση στο Bounce. Επισυνάψτε το εδώ με το +."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} αρχεία υπερβαίνουν τα {limitMb} MB και είναι πολύ μεγάλα για κοινή χρήση στο Bounce. Επισυνάψτε τα εδώ με το +."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "Δεν ήταν δυνατό το άνοιγμα του αρχείου «{name}», επομένως δεν επισυνάφθηκε."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "Δεν ήταν δυνατό το άνοιγμα {count} αρχείων, επομένως δεν επισυνάφθηκαν."
+  },
+  "conv_image_too_large": {
+    "text": "Αυτή η εικόνα είναι πολύ μεγάλη."
+  },
+  "conv_invalid_image": {
+    "text": "Αυτό το αρχείο δεν είναι έγκυρη εικόνα."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Μόνο οι διαχειριστές μπορούν να στέλνουν μηνύματα σε αυτή την ομάδα"
+  },
+  "conv_composer_blocked": {
+    "text": "Έχετε αποκλείσει αυτή την επαφή. Καταργήστε τον αποκλεισμό για να στείλετε μηνύματα."
+  },
+  "conv_composer_removed": {
+    "text": "Δεν είστε πλέον μέλος αυτής της ομάδας"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Συμμετάσχετε σε αυτή την ομάδα για να στείλετε μηνύματα"
+  },
+  "conv_sys_you": {
+    "text": "Εσείς"
+  },
+  "conv_sys_you_object": {
+    "text": "εσάς"
+  },
+  "conv_sys_someone": {
+    "text": "Κάποιος"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}: απενεργοποίηση προσωρινών μηνυμάτων"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}: ρύθμιση προσωρινών μηνυμάτων σε {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}: εκκαθάριση ιστορικού"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}: δημιουργία ομάδας"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}: αλλαγή ονόματος ομάδας σε «{name}»"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor}: πρόσκληση προς {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor}: αφαίρεση από την ομάδα ({target})"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}: αποχώρηση από την ομάδα"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor}: ανάκληση πρόσκλησης για {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}: συμμετοχή στην ομάδα"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}: απόρριψη πρόσκλησης"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor}: ανάθεση ρόλου διαχειριστή σε {target}"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor}: αφαίρεση ρόλου διαχειριστή από {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}: προσθήκη και αφαίρεση μελών μόνο από διαχειριστές"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}: προσθήκη και αφαίρεση μελών από όλους"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}: αλλαγή ονόματος και φωτογραφίας ομάδας μόνο από διαχειριστές"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}: αλλαγή ονόματος και φωτογραφίας ομάδας από όλους"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}: αποστολή μηνυμάτων μόνο από διαχειριστές"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}: αποστολή μηνυμάτων από όλους"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}: αποκλεισμός της ομάδας"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}: αλλαγή φωτογραφίας ομάδας"
+  },
+  "conv_sys_user_renamed": {
+    "text": "Το όνομα «{oldName}» άλλαξε σε «{newName}»"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Εμφανίζεστε πλέον ως {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor}: αλλαγή φωτογραφίας προφίλ"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Αλλάξατε τη φωτογραφία σας"
+  },
+  "conv_sys_user_aliased": {
+    "text": "Το όνομα «{name}» εμφανίζεται πλέον ως «{alias}»"
+  },
+  "conv_sys_unknown": {
+    "text": "Η συνομιλία ενημερώθηκε"
+  },
+  "readmore_read_more": {
+    "text": "Διαβάστε περισσότερα"
+  },
+  "readmore_read_more_description": {
+    "text": "Διαβάστε περισσότερα. Εμφανίζει ολόκληρο το μήνυμα."
+  },
+  "readmore_show_full_message": {
+    "text": "Εμφάνιση ολόκληρου του μηνύματος"
+  },
+  "readmore_dialog_title": {
+    "text": "Πλήρες μήνυμα"
+  },
+  "readmore_unknown_sender": {
+    "text": "Άγνωστος"
+  },
+  "video_pane_title": {
+    "text": "Αναπαραγωγή βίντεο, {name}"
+  },
+  "video_save": {
+    "text": "Αποθήκευση βίντεο"
+  },
+  "video_close": {
+    "text": "Κλείσιμο βίντεο"
+  },
+  "video_toggle_controls": {
+    "text": "εμφάνιση ή απόκρυψη στοιχείων ελέγχου αναπαραγωγής"
+  },
+  "video_untitled": {
+    "text": "Βίντεο"
+  },
+  "video_playback_failed": {
+    "text": "Δεν είναι δυνατή η αναπαραγωγή αυτού του βίντεο"
+  },
+  "video_playback_failed_detail": {
+    "text": "Αυτή η συσκευή δεν διαθέτει αποκωδικοποιητή για τη μορφή στην οποία καταγράφηκε. Η λήψη ολοκληρώθηκε κανονικά, οπότε ενδέχεται να αναπαράγεται σε άλλη συσκευή."
+  },
+  "user_card_message": {
+    "text": "Μήνυμα"
+  },
+  "user_card_details": {
+    "text": "Προβολή λεπτομερειών"
+  },
+  "retention_off": {
+    "text": "Ανενεργό"
+  },
+  "retention_1_hour": {
+    "text": "1 ώρα"
+  },
+  "retention_1_day": {
+    "text": "1 ημέρα"
+  },
+  "retention_1_week": {
+    "text": "1 εβδομάδα"
+  },
+  "retention_4_weeks": {
+    "text": "4 εβδομάδες"
+  },
+  "retention_seconds": {
+    "one": "{count} δευτερόλεπτο",
+    "other": "{count} δευτερόλεπτα"
+  },
+  "retention_minutes": {
+    "one": "{count} λεπτό",
+    "other": "{count} λεπτά"
+  },
+  "retention_hours": {
+    "one": "{count} ώρα",
+    "other": "{count} ώρες"
+  },
+  "retention_days": {
+    "one": "{count} ημέρα",
+    "other": "{count} ημέρες"
+  },
+  "retention_weeks": {
+    "one": "{count} εβδομάδα",
+    "other": "{count} εβδομάδες"
+  },
+  "retention_duration_off": {
+    "text": "ανενεργό"
+  },
+  "override_default": {
+    "text": "Προεπιλογή ({value})"
+  },
+  "override_on": {
+    "text": "Ενεργό"
+  },
+  "override_off": {
+    "text": "Ανενεργό"
+  },
+  "contact_profile_title": {
+    "text": "Επαφή"
+  },
+  "contact_not_found": {
+    "text": "Αυτή η επαφή δεν υπάρχει σε αυτή τη συσκευή."
+  },
+  "contact_header_self_named": {
+    "text": "Αυτό είναι το όνομα που επέλεξε η επαφή για τον εαυτό της και μπορεί να το αλλάξει."
+  },
+  "contact_header_alias_for": {
+    "text": "Το ψευδώνυμό σας για {name}."
+  },
+  "contact_unnamed": {
+    "text": "αυτή την επαφή"
+  },
+  "contact_online": {
+    "text": "Σε σύνδεση"
+  },
+  "contact_offline": {
+    "text": "Εκτός σύνδεσης"
+  },
+  "contact_blocked_banner": {
+    "text": "Έχετε αποκλείσει αυτή την επαφή."
+  },
+  "contact_message": {
+    "text": "Μήνυμα"
+  },
+  "contact_alias_label": {
+    "text": "Ψευδώνυμο"
+  },
+  "contact_alias_help": {
+    "text": "Μόνο στις δικές σας συσκευές. Η επαφή δεν ενημερώνεται ποτέ, και αν το διαγράψετε θα εμφανίζεται ξανά το δικό της όνομα."
+  },
+  "contact_alias_save": {
+    "text": "Αποθήκευση ψευδωνύμου"
+  },
+  "contact_notes": {
+    "text": "Σημειώσεις"
+  },
+  "contact_notes_label": {
+    "text": "Ιδιωτικές σημειώσεις"
+  },
+  "contact_notes_help": {
+    "text": "Διατηρούνται στις δικές σας συσκευές. Αυτή η επαφή δεν μπορεί ποτέ να τις δει."
+  },
+  "contact_retention_label": {
+    "text": "Τα μηνύματα εξαφανίζονται μετά από"
+  },
+  "contact_retention_help": {
+    "text": "Το χρονόμετρο ισχύει και για τις δύο πλευρές αυτής της συνομιλίας και η επαφή ενημερώνεται όταν αλλάζει."
+  },
+  "contact_notifications": {
+    "text": "Ειδοποιήσεις"
+  },
+  "contact_read_receipts_help": {
+    "text": "Ισχύει μόνο για αυτή τη συνομιλία."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Ισχύει μόνο για αυτή τη συνομιλία."
+  },
+  "contact_groups_in_common": {
+    "text": "Κοινές ομάδες"
+  },
+  "contact_groups_none": {
+    "text": "Δεν συμμετέχετε σε κοινές ομάδες με αυτή την επαφή."
+  },
+  "contact_advanced": {
+    "text": "Σύνθετα"
+  },
+  "contact_user_id": {
+    "text": "Αναγνωριστικό χρήστη"
+  },
+  "contact_introduced_on": {
+    "text": "Προστέθηκε στις {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Επικίνδυνη ζώνη"
+  },
+  "contact_hide_help": {
+    "text": "Αφαιρεί τη συνομιλία από τη λίστα σας. Δεν διαγράφεται τίποτα."
+  },
+  "contact_show_chat": {
+    "text": "Εμφάνιση συνομιλίας στη λίστα"
+  },
+  "contact_show_help": {
+    "text": "Αυτή η συνομιλία είναι κρυφή. Η επανεμφάνισή της δεν στέλνει τίποτα."
+  },
+  "contact_clear_history_help": {
+    "text": "Διαγράφει όλα τα μηνύματα αυτής της συνομιλίας, τόσο στις συσκευές της επαφής όσο και στις δικές σας."
+  },
+  "contact_block_help": {
+    "text": "Εμποδίζει τα μηνύματά της να φτάνουν σε εσάς και σας αφαιρεί από τις κοινές σας ομάδες."
+  },
+  "contact_unblock_help": {
+    "text": "Της επιτρέπει να σας στέλνει ξανά μηνύματα."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Άρση αποκλεισμού επαφής;"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Θα μπορεί να σας στέλνει ξανά μηνύματα. Οι ομάδες από τις οποίες αφαιρεθήκατε κατά τον αποκλεισμό δεν επανέρχονται."
+  },
+  "group_info_title": {
+    "text": "Πληροφορίες ομάδας"
+  },
+  "group_info_missing": {
+    "text": "Αυτή η ομάδα δεν είναι πλέον διαθέσιμη."
+  },
+  "group_info_change_photo": {
+    "text": "Αλλαγή φωτογραφίας ομάδας"
+  },
+  "group_info_name": {
+    "text": "Όνομα ομάδας"
+  },
+  "group_info_edit_name": {
+    "text": "Επεξεργασία ονόματος ομάδας"
+  },
+  "group_info_created_by_on": {
+    "text": "Δημιουργήθηκε από {creator} στις {date}"
+  },
+  "group_info_created_by": {
+    "text": "Δημιουργήθηκε από {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Δημιουργήθηκε στις {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Μόνο οι διαχειριστές μπορούν να αλλάζουν το όνομα και τη φωτογραφία."
+  },
+  "group_info_notifications": {
+    "text": "Ειδοποιήσεις"
+  },
+  "group_info_privacy": {
+    "text": "Απόρρητο"
+  },
+  "group_info_privacy_help": {
+    "text": "Αυτές οι ρυθμίσεις υπερισχύουν των επιλογών σας στις Ρυθμίσεις, μόνο για αυτή την ομάδα."
+  },
+  "group_info_members": {
+    "text": "Μέλη"
+  },
+  "group_info_admin": {
+    "text": "Διαχειριστής"
+  },
+  "group_info_member_options": {
+    "text": "Επιλογές για {name}"
+  },
+  "group_info_promote": {
+    "text": "Ορισμός ως διαχειριστή"
+  },
+  "group_info_demote": {
+    "text": "Αφαίρεση διαχειριστή"
+  },
+  "group_info_remove_member": {
+    "text": "Αφαίρεση από την ομάδα"
+  },
+  "group_info_remove_member_title": {
+    "text": "Αφαίρεση του μέλους {name};"
+  },
+  "group_info_remove_member_body": {
+    "text": "Θα σταματήσει να λαμβάνει μηνύματα από αυτή την ομάδα. Μπορείτε να το προσκαλέσετε ξανά αργότερα."
+  },
+  "group_info_management_restricted": {
+    "text": "Μόνο οι διαχειριστές μπορούν να προσθέτουν ή να αφαιρούν άτομα."
+  },
+  "group_info_invites": {
+    "text": "Εκκρεμείς προσκλήσεις"
+  },
+  "group_info_invite_people": {
+    "text": "Πρόσκληση ατόμων"
+  },
+  "group_info_invite_empty": {
+    "text": "Όλα τα άτομα με τα οποία έχετε κάνει σύζευξη βρίσκονται ήδη σε αυτή την ομάδα."
+  },
+  "group_info_history_warning_title": {
+    "text": "Θα κοινοποιηθεί το ιστορικό της ομάδας"
+  },
+  "group_info_history_warning_body": {
+    "text": "Όταν κάποιος συμμετέχει σε μια ομάδα, μπορεί να δει ολόκληρο το υπάρχον ιστορικό μηνυμάτων της."
+  },
+  "group_info_revoke_title": {
+    "text": "Ανάκληση πρόσκλησης για {name};"
+  },
+  "group_info_revoke_body": {
+    "text": "Δεν θα μπορεί να συμμετάσχει εκτός αν το προσκαλέσετε ξανά."
+  },
+  "group_info_permissions": {
+    "text": "Δικαιώματα"
+  },
+  "group_info_permissions_help": {
+    "text": "Μόνο οι διαχειριστές μπορούν να τα αλλάξουν."
+  },
+  "group_info_advanced": {
+    "text": "Σύνθετα"
+  },
+  "group_info_group_id": {
+    "text": "Αναγνωριστικό ομάδας"
+  },
+  "group_info_danger_zone": {
+    "text": "Επικίνδυνη ζώνη"
+  },
+  "group_info_delete": {
+    "text": "Διαγραφή της ομάδας για όλους"
+  },
+  "group_info_delete_title": {
+    "text": "Διαγραφή αυτής της ομάδας;"
+  },
+  "group_info_delete_body": {
+    "text": "Η ομάδα εξαφανίζεται για όλα τα μέλη και το ιστορικό της διαγράφεται από κάθε συσκευή. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί."
+  },
+  "group_info_action_remove": {
+    "text": "Αφαίρεση"
+  },
+  "group_info_action_revoke": {
+    "text": "Ανάκληση"
+  },
+  "group_info_action_clear": {
+    "text": "Εκκαθάριση"
+  },
+  "group_info_action_block": {
+    "text": "Αποκλεισμός"
+  },
+  "group_info_action_leave": {
+    "text": "Αποχώρηση"
+  },
+  "group_info_action_delete": {
+    "text": "Διαγραφή"
+  },
+  "devices_empty": {
+    "text": "Δεν έχουν προστεθεί άλλες συσκευές σε αυτό το προφίλ ακόμη."
+  },
+  "devices_this_device": {
+    "text": "Αυτή η συσκευή"
+  },
+  "devices_online": {
+    "text": "Σε σύνδεση"
+  },
+  "devices_encrypted": {
+    "text": "Κρυπτογραφημένη συσκευή"
+  },
+  "devices_never_seen": {
+    "text": "Δεν έχει συνδεθεί ποτέ"
+  },
+  "devices_last_seen": {
+    "text": "Τελευταία εμφάνιση {when}"
+  },
+  "devices_seen_now": {
+    "text": "μόλις τώρα"
+  },
+  "devices_seen_minutes": {
+    "text": "πριν από {count} λεπ."
+  },
+  "devices_seen_hours": {
+    "one": "πριν από {count} ώρα",
+    "other": "πριν από {count} ώρες"
+  },
+  "devices_seen_days": {
+    "one": "πριν από {count} ημέρα",
+    "other": "πριν από {count} ημέρες"
+  },
+  "devices_details_title": {
+    "text": "Συσκευή"
+  },
+  "devices_device_name": {
+    "text": "Όνομα συσκευής"
+  },
+  "devices_address_label": {
+    "text": "Διεύθυνση"
+  },
+  "devices_last_seen_label": {
+    "text": "Τελευταία εμφάνιση"
+  },
+  "devices_created_label": {
+    "text": "Δημιουργήθηκε"
+  },
+  "devices_revoke": {
+    "text": "Ανάκληση"
+  },
+  "devices_revoke_title": {
+    "text": "Ανάκληση της συσκευής {name};"
+  },
+  "devices_revoke_body": {
+    "text": "Αυτή η ενέργεια δεν μπορεί να αναιρεθεί. Η συσκευή χάνει αμέσως την πρόσβαση και τα κλειδιά του προφίλ σας ανανεώνονται, επομένως κάθε εναπομείνασα συσκευή πρέπει να αποκαταστήσει τις συνδέσεις της. Ό,τι είναι αποθηκευμένο μόνο σε εκείνη τη συσκευή χάνεται."
+  },
+  "devices_link_title": {
+    "text": "Προσθήκη συσκευής"
+  },
+  "devices_link_tab_standard": {
+    "text": "Κανονική"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Κρυπτογραφημένη"
+  },
+  "devices_link_instructions": {
+    "text": "Στη νέα συσκευή, επιλέξτε «Προσθήκη σε υπάρχον προφίλ» και σαρώστε ή επικολλήστε αυτόν τον κωδικό."
+  },
+  "devices_link_code_label": {
+    "text": "Κωδικός σύζευξης"
+  },
+  "devices_added_title": {
+    "text": "Η συσκευή συζεύχθηκε"
+  },
+  "devices_added": {
+    "text": "Μια νέα συσκευή συζεύχθηκε με το προφίλ σας."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Μια κρυπτογραφημένη συσκευή είναι ένα αντίγραφο του προφίλ σας χωρίς διεπαφή χρήστη. Παραμένει σε σύνδεση για να αναμεταδίδει για εσάς, αλλά δεν μπορεί να διαβάσει τα μηνύματά σας. Σαρώστε ή επικολλήστε τον κωδικό που εμφανίζει."
+  },
+  "devices_encrypted_sending": {
+    "text": "Αποστολή αιτήματος διαχείρισης…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Το αίτημα δεν έγινε αποδεκτό. Ελέγξτε ότι η συσκευή είναι σε σύνδεση και ότι ο κωδικός είναι πρόσφατος."
+  },
+  "devices_unmanageable_title": {
+    "text": "Δεν είναι δυνατή η διαχείριση της κρυπτογραφημένης συσκευής"
+  },
+  "devices_unmanageable_body": {
+    "text": "Το Bounce δεν μπόρεσε να διαχειριστεί τη συσκευή {device}, επειδή αυτό το προφίλ δεν διαθέτει το τρέχον κλειδί διαχείρισής της. Θέλετε να αφαιρέσετε αυτή την κρυπτογραφημένη συσκευή;"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Αφαίρεση συσκευής"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Διατήρηση συσκευής"
+  },
+  "settings_your_name": {
+    "text": "Το όνομά σας"
+  },
+  "settings_edit_name": {
+    "text": "Επεξεργασία ονόματος"
+  },
+  "settings_change_photo": {
+    "text": "Αλλαγή φωτογραφίας"
+  },
+  "settings_disappearing": {
+    "text": "Προσωρινά μηνύματα"
+  },
+  "settings_disappearing_help": {
+    "text": "Οι νέες συνομιλίες ξεκινούν με αυτό το χρονόμετρο. Μπορείτε να το αλλάξετε ανά συνομιλία αργότερα."
+  },
+  "settings_default_dm_retention": {
+    "text": "Νέα άμεσα μηνύματα"
+  },
+  "settings_default_group_retention": {
+    "text": "Νέες ομάδες"
+  },
+  "settings_privacy": {
+    "text": "Απόρρητο"
+  },
+  "settings_read_receipts": {
+    "text": "Αποστολή αποδεικτικών ανάγνωσης"
+  },
+  "settings_read_receipts_help": {
+    "text": "Επιτρέψτε στα άτομα να βλέπουν πότε διαβάσατε το μήνυμά τους."
+  },
+  "settings_typing_indicators": {
+    "text": "Αποστολή ενδείξεων πληκτρολόγησης"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Επιτρέψτε στα άτομα να βλέπουν πότε πληκτρολογείτε."
+  },
+  "settings_auto_join": {
+    "text": "Αυτόματη αποδοχή προσκλήσεων σε ομάδες"
+  },
+  "settings_auto_join_known": {
+    "text": "Όταν γνωρίζω όλους στην ομάδα"
+  },
+  "settings_auto_join_never": {
+    "text": "Ποτέ"
+  },
+  "settings_auto_join_always": {
+    "text": "Πάντα"
+  },
+  "settings_new_group_defaults": {
+    "text": "Προεπιλογές νέας ομάδας"
+  },
+  "security_title": {
+    "text": "Ασφάλεια"
+  },
+  "security_status_keystore_password": {
+    "text": "Προστατεύεται από αυτή τη συσκευή και τον κωδικό πρόσβασής σας"
+  },
+  "security_status_keystore": {
+    "text": "Προστατεύεται από αυτή τη συσκευή"
+  },
+  "security_status_password": {
+    "text": "Προστατεύεται από τον κωδικό πρόσβασής σας"
+  },
+  "security_status_none": {
+    "text": "Δεν προστατεύεται σε αυτή τη συσκευή"
+  },
+  "security_help_mobile": {
+    "text": "Το Bounce έχει κρυπτογραφηθεί από τη συσκευή σας. Μπορείτε να προσθέσετε επιπλέον έναν κωδικό πρόσβασης, αλλά αυτό εμποδίζει το Bounce από το να ελέγχει για μηνύματα στο παρασκήνιο."
+  },
+  "security_help_desktop": {
+    "text": "Όλα όσα αποθηκεύει το Bounce σε αυτή τη συσκευή είναι κρυπτογραφημένα. Ο ορισμός κωδικού πρόσβασης απαιτεί την πληκτρολόγησή του κάθε φορά που ξεκινά το Bounce, προστατεύοντας τα δεδομένα σας όταν το Bounce είναι κλειστό."
+  },
+  "security_set_password": {
+    "text": "Ορισμός κωδικού πρόσβασης"
+  },
+  "security_change_password": {
+    "text": "Αλλαγή κωδικού πρόσβασης"
+  },
+  "security_remove_password": {
+    "text": "Αφαίρεση κωδικού πρόσβασης"
+  },
+  "security_recovery_none": {
+    "text": "Κωδικός ανάκτησης: κανένας"
+  },
+  "security_recovery_created": {
+    "text": "Κωδικός ανάκτησης: δημιουργήθηκε στις {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Ένας κωδικός ανάκτησης μπορεί να δημιουργηθεί μόλις οριστεί κωδικός πρόσβασης."
+  },
+  "security_create_code": {
+    "text": "Δημιουργία κωδικού ανάκτησης"
+  },
+  "security_create_new_code": {
+    "text": "Δημιουργία νέου κωδικού ανάκτησης"
+  },
+  "security_password": {
+    "text": "Κωδικός πρόσβασης"
+  },
+  "security_current_password": {
+    "text": "Τρέχων κωδικός πρόσβασης"
+  },
+  "security_new_password": {
+    "text": "Νέος κωδικός πρόσβασης"
+  },
+  "security_confirm_password": {
+    "text": "Επιβεβαίωση νέου κωδικού πρόσβασης"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Το Bounce ζητά αυτόν τον κωδικό πρόσβασης κάθε φορά που ξεκινά. Μετά από επανεκκίνηση της συσκευής ή αν το σύστημα επανεκκινήσει το Bounce στο παρασκήνιο, δεν θα φτάνουν μηνύματα μέχρι να ανοίξετε το Bounce και να τον πληκτρολογήσετε.\n\nΗ ενεργοποίηση κωδικού πρόσβασης απενεργοποιεί τον συγχρονισμό στο παρασκήνιο.\n\nΑν ξεχάσετε τον κωδικό πρόσβασης και δεν έχετε κωδικό ανάκτησης, τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή δεν μπορούν να ανοίξουν."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Το Bounce ζητά αυτόν τον κωδικό πρόσβασης κάθε φορά που ξεκινά.\n\nΑν ξεχάσετε τον κωδικό πρόσβασης και δεν έχετε κωδικό ανάκτησης, τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή δεν μπορούν να ανοίξουν."
+  },
+  "security_enter_new_password": {
+    "text": "Εισαγάγετε έναν νέο κωδικό πρόσβασης."
+  },
+  "security_passwords_differ": {
+    "text": "Οι δύο κωδικοί πρόσβασης δεν ταιριάζουν."
+  },
+  "security_password_set_title": {
+    "text": "Ο κωδικός πρόσβασης ορίστηκε"
+  },
+  "security_password_changed_title": {
+    "text": "Ο κωδικός πρόσβασης άλλαξε"
+  },
+  "security_password_set": {
+    "text": "Το Bounce θα ζητά τον κωδικό πρόσβασής σας από την επόμενη εκκίνηση και μετά."
+  },
+  "security_password_set_restart": {
+    "text": "Το Bounce θα ζητά τον κωδικό πρόσβασής σας από την επόμενη εκκίνηση και μετά. Η επανεκκίνηση ολοκληρώνει την προστασία των δεδομένων που βρίσκονται ήδη σε αυτή τη συσκευή, οπότε επανεκκινήστε το Bounce όταν μπορέσετε."
+  },
+  "security_password_changed": {
+    "text": "Το Bounce θα ζητά τον νέο σας κωδικό πρόσβασης από την επόμενη εκκίνηση και μετά."
+  },
+  "security_not_now": {
+    "text": "Όχι τώρα"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Το Bounce θα ανοίγει χωρίς να ζητά κωδικό πρόσβασης, με τα δεδομένα του να προστατεύονται μόνο από αυτή τη συσκευή."
+  },
+  "security_remove_unprotected": {
+    "text": "Τίποτα δεν θα προστατεύει τα δεδομένα που διατηρεί το Bounce σε αυτή τη συσκευή και ο κωδικός ανάκτησής σας θα σταματήσει να λειτουργεί."
+  },
+  "security_code_dialog_title": {
+    "text": "Κωδικός ανάκτησης"
+  },
+  "security_code_explanation": {
+    "text": "Ένας κωδικός ανάκτησης ανοίγει το Bounce αν ξεχάσετε τον κωδικό πρόσβασής σας ή αν αυτή η συσκευή χάσει το κλειδί για τα δεδομένα του Bounce. Εμφανίζεται μία μόνο φορά, για να τον σημειώσετε και να τον φυλάξετε σε ασφαλές μέρος."
+  },
+  "security_code_replaces": {
+    "text": "Ο κωδικός που έχετε τώρα θα σταματήσει να λειτουργεί."
+  },
+  "security_code_title": {
+    "text": "Ο κωδικός ανάκτησής σας"
+  },
+  "security_code_instructions": {
+    "text": "Σημειώστε αυτόν τον κωδικό και φυλάξτε τον σε ασφαλές μέρος. Δεν θα εμφανιστεί ξανά και όποιος διαθέτει αυτόν και τη συσκευή αυτή μπορεί να ανοίξει τα μηνύματά σας."
+  },
+  "security_code_done": {
+    "text": "Τον έχω σημειώσει"
+  },
+  "security_code_clip_label": {
+    "text": "Κωδικός ανάκτησης Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Αυτός ο κωδικός πρόσβασης δεν είναι σωστός."
+  },
+  "security_error_password_required": {
+    "text": "Εισαγάγετε τον κωδικό πρόσβασής σας."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Δεν ήταν δυνατή η πρόσβαση στον χώρο αποθήκευσης κλειδιών αυτής της συσκευής. Δοκιμάστε ξανά."
+  },
+  "security_error_keystore_missing": {
+    "text": "Αυτή η συσκευή δεν διαθέτει πλέον το κλειδί για τα δεδομένα του Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Το Bounce πρέπει να επανεκκινηθεί πριν μπορέσει να οριστεί ξανά κωδικός πρόσβασης."
+  },
+  "security_error_other": {
+    "text": "Αυτό δεν λειτούργησε: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Συγχρονισμός στο παρασκήνιο"
+  },
+  "settings_polling_enable": {
+    "text": "Έλεγχος στο παρασκήνιο"
+  },
+  "settings_polling_help": {
+    "text": "Συγχρονισμός με άλλες συσκευές βάσει χρονοδιαγράμματος αντί να παραμένει συνεχώς σε σύνδεση. Εξοικονομεί μπαταρία, αλλά καθυστερεί τις ειδοποιήσεις."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Μη διαθέσιμο όσο έχει οριστεί κωδικός πρόσβασης. Το Bounce δεν μπορεί να ξεκλειδώσει τα δεδομένα σας βάσει χρονοδιαγράμματος όταν προστατεύονται με κωδικό πρόσβασης."
+  },
+  "settings_polling_interval": {
+    "text": "Διάστημα ελέγχου"
+  },
+  "settings_polling_interval_15": {
+    "text": "Κάθε 15 λεπτά"
+  },
+  "settings_polling_interval_30": {
+    "text": "Κάθε 30 λεπτά"
+  },
+  "settings_polling_interval_60": {
+    "text": "Κάθε 60 λεπτά"
+  },
+  "settings_device_only_help": {
+    "text": "Επηρεάζει μόνο αυτή τη συσκευή. Οι άλλες συσκευές σας διατηρούν τη δική τους ρύθμιση."
+  },
+  "settings_appearance": {
+    "text": "Εμφάνιση"
+  },
+  "settings_theme": {
+    "text": "Θέμα"
+  },
+  "settings_theme_system": {
+    "text": "Ακολούθηση συστήματος"
+  },
+  "settings_theme_light": {
+    "text": "Φωτεινό"
+  },
+  "settings_theme_dark": {
+    "text": "Σκοτεινό"
+  },
+  "settings_language": {
+    "text": "Γλώσσα"
+  },
+  "settings_desktop": {
+    "text": "Υπολογιστής"
+  },
+  "settings_system_tray": {
+    "text": "Χρήση περιοχής ειδοποιήσεων (απαιτεί επανεκκίνηση)"
+  },
+  "tray_show": {
+    "text": "Εμφάνιση"
+  },
+  "battery_opt_title": {
+    "text": "Να επιτρέπεται η εκτέλεση στο παρασκήνιο"
+  },
+  "battery_opt_body": {
+    "text": "Για να λαμβάνετε μηνύματα όσο το Bounce βρίσκεται στο παρασκήνιο, επιτρέψτε στο Bounce να εκτελείται χωρίς περιορισμούς μπαταρίας."
+  },
+  "settings_about": {
+    "text": "Σχετικά"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Έκδοση εφαρμογής {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Έκδοση εφαρμογής {appVersion}"
+  },
+  "share_title": {
+    "text": "Κοινή χρήση σε…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} στοιχείο",
+    "other": "{count} στοιχεία"
+  },
+  "share_no_threads_title": {
+    "text": "Δεν υπάρχουν συνομιλίες ακόμη"
+  },
+  "share_no_threads_body": {
+    "text": "Ξεκινήστε πρώτα μια συνομιλία στο Bounce και έπειτα μπορείτε να κάνετε κοινή χρήση σε αυτήν από άλλες εφαρμογές."
+  }
+}

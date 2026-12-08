@@ -304,7 +304,7 @@ fun ChatBubble(
         ExpandedMessageDialog(
             text = message.text,
             senderName = if (outgoing) {
-                stringResource(R.string.conv_you)
+                stringResource(R.string.conv_sys_you)
             } else {
                 author?.displayName?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.readmore_unknown_sender)

@@ -1,0 +1,1668 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇷🇴"
+  },
+  "locale_name": {
+    "text": "Română"
+  },
+  "action_back": {
+    "text": "Înapoi"
+  },
+  "action_cancel": {
+    "text": "Anulează"
+  },
+  "action_confirm": {
+    "text": "Confirmă"
+  },
+  "action_save": {
+    "text": "Salvează"
+  },
+  "action_copy": {
+    "text": "Copiază"
+  },
+  "action_close": {
+    "text": "Închide"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Gata"
+  },
+  "action_next": {
+    "text": "Înainte"
+  },
+  "action_quit": {
+    "text": "Ieși"
+  },
+  "action_dismiss": {
+    "text": "Respinge"
+  },
+  "action_dont_show_again": {
+    "text": "Nu mai afișa"
+  },
+  "action_continue": {
+    "text": "Continuă"
+  },
+  "action_later": {
+    "text": "Mai târziu"
+  },
+  "action_never": {
+    "text": "Niciodată"
+  },
+  "action_allow": {
+    "text": "Permite"
+  },
+  "copied_to_clipboard": {
+    "text": "Copiat"
+  },
+  "startup_opening": {
+    "text": "Se deschide…"
+  },
+  "startup_loading": {
+    "text": "Se încarcă…"
+  },
+  "time_now": {
+    "text": "acum"
+  },
+  "time_minutes_short": {
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "text": "{count}h"
+  },
+  "service_channel_name": {
+    "text": "În execuție"
+  },
+  "service_channel_description": {
+    "text": "Indică faptul că Bounce este conectat și poate primi mesaje."
+  },
+  "service_notification_title": {
+    "text": "Bounce rulează"
+  },
+  "service_notification_connecting": {
+    "text": "Se conectează la rețea…"
+  },
+  "service_notification_online": {
+    "text": "Conectat"
+  },
+  "service_notification_offline": {
+    "text": "Offline — se așteaptă conexiunea"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce este blocat"
+  },
+  "service_notification_locked": {
+    "text": "Deschide Bounce pentru a-l debloca. Nu sosesc mesaje până nu faci asta."
+  },
+  "service_stop": {
+    "text": "Oprește"
+  },
+  "messages_channel_name": {
+    "text": "Mesaje"
+  },
+  "messages_channel_description": {
+    "text": "Mesaje directe și mesaje de grup noi."
+  },
+  "notification_reply": {
+    "text": "Răspunde"
+  },
+  "notification_reply_hint": {
+    "text": "Mesaj"
+  },
+  "notification_mark_read": {
+    "text": "Marchează ca citit"
+  },
+  "notification_you": {
+    "text": "Tu"
+  },
+  "notification_attachment_photo": {
+    "one": "Fotografie",
+    "few": "{count} fotografii",
+    "other": "{count} de fotografii"
+  },
+  "notification_attachment_file": {
+    "one": "Fișier",
+    "few": "{count} fișiere",
+    "other": "{count} de fișiere"
+  },
+  "notification_attachment_mixed": {
+    "text": "Atașamente"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Ai fost adăugat în acest grup."
+  },
+  "notification_group_invited": {
+    "text": "Ai fost invitat în acest grup."
+  },
+  "menu_chat": {
+    "text": "Conversație"
+  },
+  "threads_title": {
+    "text": "Conversații"
+  },
+  "settings_title": {
+    "text": "Setări"
+  },
+  "devices_title": {
+    "text": "Dispozitivele mele"
+  },
+  "new_chat": {
+    "text": "Conversație nouă"
+  },
+  "new_group": {
+    "text": "Grup nou"
+  },
+  "add_contact": {
+    "text": "Adaugă contact"
+  },
+  "link_device": {
+    "text": "Adaugă un dispozitiv"
+  },
+  "scan_qr_title": {
+    "text": "Scanează un cod"
+  },
+  "threads_search": {
+    "text": "Caută"
+  },
+  "threads_search_close": {
+    "text": "Închide căutarea"
+  },
+  "threads_search_hint": {
+    "text": "Caută conversații"
+  },
+  "threads_more": {
+    "text": "Mai multe opțiuni"
+  },
+  "threads_connecting": {
+    "text": "Se conectează la rețea…"
+  },
+  "threads_offline": {
+    "text": "Conexiunea la rețea s-a pierdut, se reconectează…"
+  },
+  "threads_device_revoked": {
+    "text": "Acest dispozitiv a fost revocat. Nu mai poate trimite sau primi mesaje."
+  },
+  "threads_syncing": {
+    "text": "Se importă mesajele tale…"
+  },
+  "threads_empty_title": {
+    "text": "Nicio conversație încă"
+  },
+  "threads_empty_body": {
+    "text": "Adaugă un contact pentru a începe prima conversație. Bounce nu are servere, așa că adaugi persoane scanând un cod."
+  },
+  "threads_no_results": {
+    "text": "Nicio conversație nu corespunde căutării"
+  },
+  "threads_select_prompt": {
+    "text": "Selectează o conversație pentru a începe"
+  },
+  "new_chat_no_contacts": {
+    "text": "Niciun contact încă"
+  },
+  "recovery_banner_password": {
+    "text": "Un cod de recuperare îți permite să reintri în Bounce dacă îți uiți parola."
+  },
+  "recovery_banner_keystore": {
+    "text": "Un cod de recuperare îți permite să reintri în Bounce dacă depozitul de chei al acestui dispozitiv își pierde cheia."
+  },
+  "thread_typing": {
+    "text": "scrie…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Notificări dezactivate"
+  },
+  "thread_draft_prefix": {
+    "text": "Ciornă: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Dezactivează notificările"
+  },
+  "thread_action_unmute": {
+    "text": "Reactivează notificările"
+  },
+  "thread_action_clear_history": {
+    "text": "Șterge istoricul"
+  },
+  "thread_action_hide": {
+    "text": "Ascunde conversația"
+  },
+  "thread_action_leave": {
+    "text": "Părăsește grupul"
+  },
+  "thread_action_block_user": {
+    "text": "Blochează contactul"
+  },
+  "thread_action_unblock_user": {
+    "text": "Deblochează contactul"
+  },
+  "thread_action_block_group": {
+    "text": "Blochează grupul"
+  },
+  "mute_title": {
+    "text": "Dezactivează notificările"
+  },
+  "mute_5_minutes": {
+    "text": "Pentru 5 minute"
+  },
+  "mute_1_hour": {
+    "text": "Pentru 1 oră"
+  },
+  "mute_1_day": {
+    "text": "Pentru 1 zi"
+  },
+  "mute_1_week": {
+    "text": "Pentru 1 săptămână"
+  },
+  "mute_forever": {
+    "text": "Până când le reactivez"
+  },
+  "mute_until": {
+    "text": "Notificări dezactivate până la {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Reactivează acum"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Mesajele noi te notifică ca de obicei."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Notificări dezactivate până la {time}. Atinge pentru a reactiva."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Notificări dezactivate până când le reactivezi. Atinge pentru a reactiva."
+  },
+  "confirm_clear_history_title": {
+    "text": "Ștergi istoricul?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Această acțiune șterge definitiv toate mesajele din această conversație de pe toate dispozitivele tale."
+  },
+  "confirm_block_user_title": {
+    "text": "Blochezi contactul?"
+  },
+  "confirm_block_user_body": {
+    "text": "Nu îți va mai putea trimite mesaje, iar tu vei fi eliminat din toate grupurile pe care le aveți în comun."
+  },
+  "confirm_block_group_title": {
+    "text": "Blochezi acest grup?"
+  },
+  "confirm_block_group_body": {
+    "text": "Nu te vei mai putea alătura niciodată acestui grup și nimeni nu te va mai putea invita înapoi."
+  },
+  "confirm_leave_title": {
+    "text": "Părăsești grupul?"
+  },
+  "confirm_leave_body": {
+    "text": "Nu vei mai primi mesaje din acest grup."
+  },
+  "confirm_hide_title": {
+    "text": "Ascunzi conversația?"
+  },
+  "confirm_hide_body": {
+    "text": "Conversația este eliminată din lista ta. Nu se șterge nimic și reapare dacă îți scrie din nou."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Notițele personale sunt eliminate din lista ta. Nu se șterge nimic și le poți deschide din nou oricând din Contacte."
+  },
+  "password_show": {
+    "text": "Afișează parola"
+  },
+  "password_hide": {
+    "text": "Ascunde parola"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce este blocat"
+  },
+  "lock_password": {
+    "text": "Parolă"
+  },
+  "lock_wrong_password": {
+    "text": "Parola nu este corectă."
+  },
+  "lock_unlock": {
+    "text": "Deblochează"
+  },
+  "lock_forgot_password": {
+    "text": "Ai uitat parola?"
+  },
+  "lock_recover_title": {
+    "text": "Recuperează Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Introdu codul de recuperare pentru a deschide din nou Bounce. Poți alege o parolă nouă sau poți lăsa câmpul gol pentru a nu avea una."
+  },
+  "lock_recover_keystore": {
+    "text": "Acest dispozitiv nu mai deține cheia pentru datele Bounce. Asta se întâmplă când datele aplicației sunt mutate sau restaurate pe alt dispozitiv. Introdu codul de recuperare pentru a deschide din nou Bounce."
+  },
+  "lock_recovery_code": {
+    "text": "Cod de recuperare"
+  },
+  "lock_new_password": {
+    "text": "Parolă nouă (opțional)"
+  },
+  "lock_confirm_password": {
+    "text": "Confirmă parola nouă"
+  },
+  "lock_passwords_differ": {
+    "text": "Cele două parole nu coincid."
+  },
+  "lock_recover": {
+    "text": "Recuperează"
+  },
+  "lock_no_code": {
+    "text": "Nu am un cod de recuperare"
+  },
+  "lock_code_mistyped": {
+    "text": "Codul conține o greșeală de tastare. Verifică-l cu cel pe care l-ai notat."
+  },
+  "lock_code_wrong": {
+    "text": "Acesta nu este codul de recuperare pentru această instalare. Funcționează doar ultimul cod creat pentru ea."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce nu a putut fi recuperat: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce a fost recuperat"
+  },
+  "lock_recovered_password": {
+    "text": "Datele pe care Bounce le păstrează pe acest dispozitiv pot fi deschise din nou. De acum înainte, Bounce îți va cere parola nouă la pornire."
+  },
+  "lock_recovered_no_password": {
+    "text": "Datele pe care Bounce le păstrează pe acest dispozitiv pot fi deschise din nou. Nu este setată nicio parolă."
+  },
+  "lock_recovered_settings": {
+    "text": "Modul în care este protejată acum această instalare și dacă codul tău de recuperare încă funcționează sunt afișate la Securitate în Setări."
+  },
+  "lock_open": {
+    "text": "Deschide Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce nu își poate deschide datele"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Fără un cod de recuperare, datele pe care Bounce le păstrează pe acest dispozitiv nu pot fi deschise."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Nu a fost creat niciodată un cod de recuperare pentru această instalare. Fără unul, datele pe care Bounce le păstrează pe acest dispozitiv nu pot fi deschise."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Fișierul care conține cheia pentru datele Bounce lipsește de pe acest dispozitiv, iar fără el datele nu pot fi deschise."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Fișierul care conține cheia pentru datele Bounce este deteriorat, iar fără el datele nu pot fi deschise."
+  },
+  "lock_reset_explanation": {
+    "text": "Resetarea șterge mesajele, fișierele, contactele și identitatea pe care Bounce le păstrează pe acest dispozitiv și reia de la zero ca o instalare nouă. Celelalte dispozitive ale tale nu sunt afectate."
+  },
+  "lock_reset": {
+    "text": "Resetează Bounce pe acest dispozitiv"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Resetezi Bounce pe acest dispozitiv?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Tot ce păstrează Bounce pe acest dispozitiv va fi șters și nu va putea fi recuperat."
+  },
+  "lock_reset_confirm": {
+    "text": "Resetează"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce nu a putut fi resetat: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce nu a putut fi deschis"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce nu poate accesa depozitul de chei al dispozitivului"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Cheia pentru datele Bounce este păstrată în depozitul de chei al acestui dispozitiv, care nu a răspuns. Încearcă din nou și repornește dispozitivul dacă problema persistă."
+  },
+  "lock_try_again": {
+    "text": "Încearcă din nou"
+  },
+  "qr_code_description": {
+    "text": "Cod QR"
+  },
+  "qr_point_at_code": {
+    "text": "Îndreaptă camera către codul de pe celălalt dispozitiv."
+  },
+  "qr_camera_unavailable": {
+    "text": "Acest dispozitiv nu are o cameră utilizabilă. Lipește codul ca text în schimb."
+  },
+  "qr_permission_title": {
+    "text": "Este necesar accesul la cameră"
+  },
+  "qr_permission_body": {
+    "text": "Bounce folosește camera doar pentru a citi codul de asociere. Nimic nu este înregistrat și nimic nu părăsește dispozitivul."
+  },
+  "qr_permission_grant": {
+    "text": "Permite camera"
+  },
+  "qr_permission_denied": {
+    "text": "Accesul la cameră a fost refuzat. Poți lipi în continuare codul ca text."
+  },
+  "qr_permission_settings": {
+    "text": "Deschide setările"
+  },
+  "qr_paste_instead": {
+    "text": "Lipește un cod în schimb"
+  },
+  "qr_paste_label": {
+    "text": "Cod de asociere"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Lipește"
+  },
+  "qr_paste_submit": {
+    "text": "Continuă"
+  },
+  "qr_invalid_code": {
+    "text": "Acesta nu pare a fi un cod Bounce."
+  },
+  "onboarding_starting": {
+    "text": "Se pornește rețeaua…"
+  },
+  "onboarding_create_profile": {
+    "text": "Creează un profil nou"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Începe de la zero pe acest dispozitiv"
+  },
+  "onboarding_link_device": {
+    "text": "Adaugă la un profil existent"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Conectează la un dispozitiv pe care l-ai configurat deja"
+  },
+  "onboarding_your_name": {
+    "text": "Numele tău"
+  },
+  "onboarding_device_name": {
+    "text": "Numele dispozitivului"
+  },
+  "onboarding_device_name_help": {
+    "text": "Doar tu vezi acest nume"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Dă un nume acestui dispozitiv"
+  },
+  "onboarding_name_required": {
+    "text": "Te rugăm să introduci un nume pentru profilul tău."
+  },
+  "onboarding_device_name_required": {
+    "text": "Te rugăm să introduci un nume pentru acest dispozitiv."
+  },
+  "onboarding_add_photo": {
+    "text": "Adaugă o fotografie"
+  },
+  "onboarding_change_photo": {
+    "text": "Schimbă fotografia"
+  },
+  "onboarding_create": {
+    "text": "Creează profilul"
+  },
+  "onboarding_profile_failed": {
+    "text": "Profilul tău nu a putut fi creat. Încearcă din nou."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "Pe celălalt dispozitiv"
+  },
+  "onboarding_link_instructions": {
+    "text": "Deschide Bounce, mergi la Dispozitivele mele și alege Adaugă un dispozitiv. Scanează sau lipește codul afișat folosind acest dispozitiv."
+  },
+  "onboarding_scan_code": {
+    "text": "Scanează codul"
+  },
+  "onboarding_sync_button": {
+    "text": "Sincronizează"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Se așteaptă rețeaua…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Se trimite cererea de asociere. Poate dura un minut…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Se așteaptă un răspuns…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Se importă mesajele tale…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Se pregătește baza de date…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Celălalt dispozitiv a respins cererea. Codurile expiră rapid, așa că afișează unul nou și scanează-l imediat."
+  },
+  "onboarding_sync_refused": {
+    "text": "Celălalt dispozitiv a răspuns, dar acest dispozitiv nu a putut folosi datele trimise. Asigură-te că ambele dispozitive rulează aceeași versiune de Bounce. Dacă da, profilul de pe celălalt dispozitiv a fost creat cu o versiune mai veche și trebuie configurat din nou."
+  },
+  "onboarding_sync_failed": {
+    "text": "Cererea de asociere nu a putut fi trimisă. Verifică dacă ambele dispozitive sunt online și încearcă din nou."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Menține ambele dispozitive treze cu Bounce deschis până se termină procesul"
+  },
+  "onboarding_try_again": {
+    "text": "Încearcă din nou"
+  },
+  "contacts_title": {
+    "text": "Contacte"
+  },
+  "contacts_search_hint": {
+    "text": "Caută contacte"
+  },
+  "contacts_search_clear": {
+    "text": "Șterge căutarea"
+  },
+  "contacts_details": {
+    "text": "Detalii pentru {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Notițe personale"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Sincronizate între dispozitivele tale"
+  },
+  "contacts_show_blocked": {
+    "text": "Afișează blocate"
+  },
+  "contacts_blocked_section": {
+    "text": "Blocate"
+  },
+  "contacts_blocked_badge": {
+    "text": "Blocat"
+  },
+  "contacts_empty_title": {
+    "text": "Niciun contact încă"
+  },
+  "contacts_empty_body": {
+    "text": "Adaugă un contact scanând codul de pe dispozitivul său sau lăsându-l să-l scaneze pe al tău."
+  },
+  "contacts_no_results": {
+    "text": "Niciun contact nu corespunde căutării"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Codul meu"
+  },
+  "add_contact_tab_scan": {
+    "text": "Scanează"
+  },
+  "add_contact_share_instructions": {
+    "text": "Roagă cealaltă persoană să scaneze acest cod cu Bounce sau trimite-i textul de mai jos."
+  },
+  "add_contact_code_label": {
+    "text": "Codul tău de asociere"
+  },
+  "add_contact_both_online": {
+    "text": "Amândoi trebuie să fiți online și în Bounce în același timp. Codul expiră rapid, așa că generează unul nou dacă eșuează."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Scanează codul afișat pe dispozitivul prietenului tău sau lipește-l mai jos."
+  },
+  "add_contact_sending": {
+    "text": "Se trimite cererea…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Se așteaptă un răspuns…"
+  },
+  "add_contact_added_title": {
+    "text": "Contact nou adăugat"
+  },
+  "add_contact_added": {
+    "text": "{name} a fost adăugat."
+  },
+  "add_contact_rejected": {
+    "text": "Cererea a fost respinsă. Codurile expiră rapid, așa că încearcă din nou cu unul nou."
+  },
+  "add_contact_failed": {
+    "text": "Contactul nu a putut fi adăugat: {error}"
+  },
+  "new_group_photo": {
+    "text": "Fotografia grupului"
+  },
+  "new_group_name": {
+    "text": "Numele grupului"
+  },
+  "new_group_name_required": {
+    "text": "Te rugăm să introduci un nume pentru grup."
+  },
+  "new_group_members": {
+    "text": "Membri"
+  },
+  "new_group_selected": {
+    "text": "Selectați: {count}"
+  },
+  "new_group_no_contacts": {
+    "text": "Adaugă mai întâi un contact. Poți invita doar persoane pe care le cunoști deja."
+  },
+  "new_group_add_members": {
+    "text": "Adaugă membri"
+  },
+  "new_group_members_to_add": {
+    "text": "Membri de adăugat"
+  },
+  "new_group_all_contacts": {
+    "text": "Toate contactele"
+  },
+  "new_group_advanced": {
+    "text": "Avansat"
+  },
+  "new_group_create": {
+    "text": "Creează"
+  },
+  "new_group_failed": {
+    "text": "Grupul nu a putut fi creat."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Doar administratorii pot adăuga sau elimina persoane"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Doar administratorii pot schimba numele și fotografia"
+  },
+  "new_group_restrict_posting": {
+    "text": "Doar administratorii pot trimite mesaje"
+  },
+  "group_invite_title": {
+    "text": "Invitație în grup"
+  },
+  "group_invite_by": {
+    "text": "{name} te-a invitat să te alături acestui grup."
+  },
+  "group_invite_generic": {
+    "text": "Ai fost invitat să te alături acestui grup."
+  },
+  "group_invite_join": {
+    "text": "Alătură-te"
+  },
+  "group_invite_reject": {
+    "text": "Refuză"
+  },
+  "group_invite_current_members": {
+    "text": "Membri actuali"
+  },
+  "group_invite_pending_invites": {
+    "text": "Invitații în așteptare"
+  },
+  "group_invite_reject_title": {
+    "text": "Refuzi această invitație?"
+  },
+  "group_invite_reject_body": {
+    "text": "Nu te vei alătura acestui grup. De asemenea, îl poți bloca definitiv astfel încât nimeni să nu te mai poată invita înapoi."
+  },
+  "group_invite_block_permanently": {
+    "text": "Blochează definitiv grupul"
+  },
+  "group_removed_title": {
+    "text": "Eliminat din grup"
+  },
+  "group_removed_body": {
+    "text": "{actor} te-a eliminat din {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} ți-a revocat invitația în {group}."
+  },
+  "group_deleted_title": {
+    "text": "Grup șters"
+  },
+  "group_deleted_body": {
+    "text": "{actor} a șters grupul „{group}”."
+  },
+  "conv_back": {
+    "text": "Înapoi"
+  },
+  "conv_more_options": {
+    "text": "Mai multe opțiuni"
+  },
+  "conv_online": {
+    "text": "Conectat"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} membru",
+    "few": "{count} membri",
+    "other": "{count} de membri"
+  },
+  "conv_mute": {
+    "text": "Dezactivează notificările"
+  },
+  "conv_unmute": {
+    "text": "Reactivează notificările"
+  },
+  "conv_view_info": {
+    "text": "Vezi detalii"
+  },
+  "conv_disappearing_messages": {
+    "text": "Mesaje temporare"
+  },
+  "conv_clear_history": {
+    "text": "Șterge istoricul"
+  },
+  "conv_clear": {
+    "text": "Șterge"
+  },
+  "conv_today": {
+    "text": "Astăzi"
+  },
+  "conv_yesterday": {
+    "text": "Ieri"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Mergi la cel mai recent mesaj"
+  },
+  "conv_empty_title": {
+    "text": "Niciun mesaj încă"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} scrie…"
+  },
+  "conv_typing_two": {
+    "text": "{first} și {second} scriu…"
+  },
+  "conv_typing_many": {
+    "text": "Mai multe persoane scriu…"
+  },
+  "conv_status_on_device": {
+    "text": "Încă netrimis"
+  },
+  "conv_status_synced": {
+    "text": "Trimis către celelalte dispozitive ale tale"
+  },
+  "conv_status_delivered": {
+    "text": "Livrat"
+  },
+  "conv_status_read": {
+    "text": "Citit"
+  },
+  "conv_status_undeliverable": {
+    "text": "Nelivrat"
+  },
+  "conv_disappearing": {
+    "text": "Mesaj temporar"
+  },
+  "conv_copy_text": {
+    "text": "Copiază textul"
+  },
+  "conv_save_attachment": {
+    "text": "Salvează atașamentul"
+  },
+  "conv_save_attachments": {
+    "text": "Salvează atașamentele"
+  },
+  "conv_save_succeeded": {
+    "text": "Salvat"
+  },
+  "conv_save_failed": {
+    "text": "Fișierul nu a putut fi salvat"
+  },
+  "conv_play_video": {
+    "text": "Redă videoclipul"
+  },
+  "conv_receiving": {
+    "text": "Se primește…"
+  },
+  "conv_download": {
+    "text": "Descarcă"
+  },
+  "conv_cancel_download": {
+    "text": "Anulează descărcarea"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce nu poate descărca în acea locație. Alege un folder de pe acest dispozitiv."
+  },
+  "conv_photo": {
+    "text": "Fotografie"
+  },
+  "conv_photo_count": {
+    "text": "Fotografia {index} din {total}"
+  },
+  "conv_message_hint": {
+    "text": "Mesaj"
+  },
+  "conv_send": {
+    "text": "Trimite"
+  },
+  "conv_attach": {
+    "text": "Adaugă un atașament"
+  },
+  "conv_attach_photos": {
+    "text": "Fotografii"
+  },
+  "conv_attach_file": {
+    "text": "Fișier"
+  },
+  "conv_remove_attachment": {
+    "text": "Elimină {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "„{name}” depășește {limitMb} MB, fiind prea mare pentru a fi distribuit în Bounce. Atașează-l aici cu + în schimb."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} fișiere depășesc {limitMb} MB, fiind prea mari pentru a fi distribuite în Bounce. Atașează-le aici cu + în schimb."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "„{name}” nu a putut fi deschis, așa că nu a fost atașat."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} fișiere nu au putut fi deschise, așa că nu au fost atașate."
+  },
+  "conv_image_too_large": {
+    "text": "Imaginea este prea mare."
+  },
+  "conv_invalid_image": {
+    "text": "Fișierul nu este o imagine validă."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Doar administratorii pot trimite mesaje în acest grup"
+  },
+  "conv_composer_blocked": {
+    "text": "Ai blocat acest contact. Deblochează-l pentru a trimite mesaje."
+  },
+  "conv_composer_removed": {
+    "text": "Nu mai ești membru al acestui grup"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Alătură-te acestui grup pentru a trimite mesaje"
+  },
+  "conv_sys_you": {
+    "text": "Tu"
+  },
+  "conv_sys_you_object": {
+    "text": "tine"
+  },
+  "conv_sys_someone": {
+    "text": "Cineva"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor}: mesaje temporare dezactivate"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor}: mesaje temporare setate la {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor}: istoric șters"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor}: grup creat"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor}: numele grupului a fost schimbat în {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor}: invitație trimisă către {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor}: eliminare din grup pentru {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor}: ieșire din grup"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor}: invitație revocată pentru {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor}: invitație acceptată"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor}: invitație refuzată"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor}: rol de administrator acordat pentru {target}"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor}: rol de administrator retras pentru {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor}: adăugarea și eliminarea membrilor sunt limitate la administratori"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor}: oricine poate adăuga și elimina membri"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor}: schimbarea numelui și a fotografiei grupului este limitată la administratori"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor}: oricine poate schimba numele și fotografia grupului"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor}: trimiterea mesajelor este limitată la administratori"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor}: oricine poate trimite mesaje"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor}: grup blocat"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor}: fotografia grupului a fost schimbată"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} se numește acum {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Acum te numești {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} și-a schimbat fotografia"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Ți-ai schimbat fotografia"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} apare acum ca {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Conversația a fost actualizată"
+  },
+  "readmore_read_more": {
+    "text": "Citește mai mult"
+  },
+  "readmore_read_more_description": {
+    "text": "Citește mai mult. Afișează mesajul complet."
+  },
+  "readmore_show_full_message": {
+    "text": "Afișează mesajul complet"
+  },
+  "readmore_dialog_title": {
+    "text": "Mesaj complet"
+  },
+  "readmore_unknown_sender": {
+    "text": "Necunoscut"
+  },
+  "video_pane_title": {
+    "text": "Player video, {name}"
+  },
+  "video_save": {
+    "text": "Salvează videoclipul"
+  },
+  "video_close": {
+    "text": "Închide videoclipul"
+  },
+  "video_toggle_controls": {
+    "text": "afișează sau ascunde comenzile de redare"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Acest videoclip nu poate fi redat"
+  },
+  "video_playback_failed_detail": {
+    "text": "Acest dispozitiv nu are un decodor pentru formatul în care a fost înregistrat. S-a descărcat corect, așa că ar putea fi redat pe alt dispozitiv."
+  },
+  "user_card_message": {
+    "text": "Mesaj"
+  },
+  "user_card_details": {
+    "text": "Vezi detalii"
+  },
+  "retention_off": {
+    "text": "Dezactivat"
+  },
+  "retention_1_hour": {
+    "text": "1 oră"
+  },
+  "retention_1_day": {
+    "text": "1 zi"
+  },
+  "retention_1_week": {
+    "text": "1 săptămână"
+  },
+  "retention_4_weeks": {
+    "text": "4 săptămâni"
+  },
+  "retention_seconds": {
+    "one": "{count} secundă",
+    "few": "{count} secunde",
+    "other": "{count} de secunde"
+  },
+  "retention_minutes": {
+    "one": "{count} minut",
+    "few": "{count} minute",
+    "other": "{count} de minute"
+  },
+  "retention_hours": {
+    "one": "{count} oră",
+    "few": "{count} ore",
+    "other": "{count} de ore"
+  },
+  "retention_days": {
+    "one": "{count} zi",
+    "few": "{count} zile",
+    "other": "{count} de zile"
+  },
+  "retention_weeks": {
+    "one": "{count} săptămână",
+    "few": "{count} săptămâni",
+    "other": "{count} de săptămâni"
+  },
+  "retention_duration_off": {
+    "text": "dezactivat"
+  },
+  "override_default": {
+    "text": "Folosește setarea implicită ({value})"
+  },
+  "override_on": {
+    "text": "Activat"
+  },
+  "override_off": {
+    "text": "Dezactivat"
+  },
+  "contact_profile_title": {
+    "text": "Contact"
+  },
+  "contact_not_found": {
+    "text": "Acest contact nu se află pe acest dispozitiv."
+  },
+  "contact_header_self_named": {
+    "text": "Acesta este numele ales de persoană și îl poate schimba oricând."
+  },
+  "contact_header_alias_for": {
+    "text": "Porecla ta pentru {name}."
+  },
+  "contact_unnamed": {
+    "text": "acest contact"
+  },
+  "contact_online": {
+    "text": "Conectat"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Ai blocat acest contact."
+  },
+  "contact_message": {
+    "text": "Mesaj"
+  },
+  "contact_alias_label": {
+    "text": "Poreclă"
+  },
+  "contact_alias_help": {
+    "text": "Doar pe dispozitivele tale. Persoana nu este notificată niciodată, iar ștergerea ei afișează din nou numele ei real."
+  },
+  "contact_alias_save": {
+    "text": "Salvează porecla"
+  },
+  "contact_notes": {
+    "text": "Notițe"
+  },
+  "contact_notes_label": {
+    "text": "Notițe private"
+  },
+  "contact_notes_help": {
+    "text": "Păstrate pe dispozitivele tale. Acest contact nu le poate vedea niciodată."
+  },
+  "contact_retention_label": {
+    "text": "Mesajele dispar după"
+  },
+  "contact_retention_help": {
+    "text": "Cronometrul se aplică ambelor părți ale acestei conversații, iar contactul este anunțat când se schimbă."
+  },
+  "contact_notifications": {
+    "text": "Notificări"
+  },
+  "contact_read_receipts_help": {
+    "text": "Se aplică doar acestei conversații."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Se aplică doar acestei conversații."
+  },
+  "contact_groups_in_common": {
+    "text": "Grupuri comune"
+  },
+  "contact_groups_none": {
+    "text": "Nu faci parte din niciun grup împreună cu acest contact."
+  },
+  "contact_advanced": {
+    "text": "Avansat"
+  },
+  "contact_user_id": {
+    "text": "ID utilizator"
+  },
+  "contact_introduced_on": {
+    "text": "Adăugat pe {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Zonă periculoasă"
+  },
+  "contact_hide_help": {
+    "text": "Elimină conversația din lista ta. Nu se șterge nimic."
+  },
+  "contact_show_chat": {
+    "text": "Afișează conversația în listă"
+  },
+  "contact_show_help": {
+    "text": "Această conversație este ascunsă. Afișarea ei din nou nu trimite nimic."
+  },
+  "contact_clear_history_help": {
+    "text": "Șterge toate mesajele din această conversație, atât de pe dispozitivele contactului, cât și de pe ale tale."
+  },
+  "contact_block_help": {
+    "text": "Împiedică mesajele sale să ajungă la tine și te elimină din grupurile comune."
+  },
+  "contact_unblock_help": {
+    "text": "Îi permite să îți trimită din nou mesaje."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Deblochezi contactul?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Îți va putea trimite din nou mesaje. Grupurile din care ai fost eliminat când l-ai blocat nu revin."
+  },
+  "group_info_title": {
+    "text": "Detalii grup"
+  },
+  "group_info_missing": {
+    "text": "Acest grup nu mai este disponibil."
+  },
+  "group_info_change_photo": {
+    "text": "Schimbă fotografia grupului"
+  },
+  "group_info_name": {
+    "text": "Numele grupului"
+  },
+  "group_info_edit_name": {
+    "text": "Editează numele grupului"
+  },
+  "group_info_created_by_on": {
+    "text": "Creat de {creator} pe {date}"
+  },
+  "group_info_created_by": {
+    "text": "Creat de {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Creat pe {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Doar administratorii pot schimba numele și fotografia."
+  },
+  "group_info_notifications": {
+    "text": "Notificări"
+  },
+  "group_info_privacy": {
+    "text": "Confidențialitate"
+  },
+  "group_info_privacy_help": {
+    "text": "Acestea înlocuiesc opțiunile alese în Setări, doar pentru acest grup."
+  },
+  "group_info_members": {
+    "text": "Membri"
+  },
+  "group_info_admin": {
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "text": "Opțiuni pentru {name}"
+  },
+  "group_info_promote": {
+    "text": "Promovează la administrator"
+  },
+  "group_info_demote": {
+    "text": "Retrage rolul de administrator"
+  },
+  "group_info_remove_member": {
+    "text": "Elimină din grup"
+  },
+  "group_info_remove_member_title": {
+    "text": "Elimini pe {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Nu va mai primi mesaje din acest grup. Îl poți invita din nou mai târziu."
+  },
+  "group_info_management_restricted": {
+    "text": "Doar administratorii pot adăuga sau elimina persoane."
+  },
+  "group_info_invites": {
+    "text": "Invitații în așteptare"
+  },
+  "group_info_invite_people": {
+    "text": "Invită persoane"
+  },
+  "group_info_invite_empty": {
+    "text": "Toate persoanele cu care ești asociat sunt deja în acest grup."
+  },
+  "group_info_history_warning_title": {
+    "text": "Istoricul grupului va fi partajat"
+  },
+  "group_info_history_warning_body": {
+    "text": "Când cineva se alătură unui grup, va putea vedea tot istoricul existent al mesajelor."
+  },
+  "group_info_revoke_title": {
+    "text": "Revoci invitația pentru {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Nu se va putea alătura decât dacă o inviți din nou."
+  },
+  "group_info_permissions": {
+    "text": "Permisiuni"
+  },
+  "group_info_permissions_help": {
+    "text": "Doar administratorii pot schimba aceste setări."
+  },
+  "group_info_advanced": {
+    "text": "Avansat"
+  },
+  "group_info_group_id": {
+    "text": "ID grup"
+  },
+  "group_info_danger_zone": {
+    "text": "Zonă periculoasă"
+  },
+  "group_info_delete": {
+    "text": "Șterge grupul pentru toată lumea"
+  },
+  "group_info_delete_title": {
+    "text": "Ștergi acest grup?"
+  },
+  "group_info_delete_body": {
+    "text": "Grupul dispare pentru fiecare membru, iar istoricul lui este șters de pe toate dispozitivele. Această acțiune nu poate fi anulată."
+  },
+  "group_info_action_remove": {
+    "text": "Elimină"
+  },
+  "group_info_action_revoke": {
+    "text": "Revocă"
+  },
+  "group_info_action_clear": {
+    "text": "Șterge"
+  },
+  "group_info_action_block": {
+    "text": "Blochează"
+  },
+  "group_info_action_leave": {
+    "text": "Părăsește"
+  },
+  "group_info_action_delete": {
+    "text": "Șterge"
+  },
+  "devices_empty": {
+    "text": "Nu au fost adăugate încă alte dispozitive la acest profil."
+  },
+  "devices_this_device": {
+    "text": "Acest dispozitiv"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Dispozitiv criptat"
+  },
+  "devices_never_seen": {
+    "text": "Niciodată conectat"
+  },
+  "devices_last_seen": {
+    "text": "Văzut ultima dată {when}"
+  },
+  "devices_seen_now": {
+    "text": "chiar acum"
+  },
+  "devices_seen_minutes": {
+    "text": "acum {count} min"
+  },
+  "devices_seen_hours": {
+    "one": "acum {count} oră",
+    "few": "acum {count} ore",
+    "other": "acum {count} de ore"
+  },
+  "devices_seen_days": {
+    "one": "acum {count} zi",
+    "few": "acum {count} zile",
+    "other": "acum {count} de zile"
+  },
+  "devices_details_title": {
+    "text": "Dispozitiv"
+  },
+  "devices_device_name": {
+    "text": "Numele dispozitivului"
+  },
+  "devices_address_label": {
+    "text": "Adresă"
+  },
+  "devices_last_seen_label": {
+    "text": "Văzut ultima dată"
+  },
+  "devices_created_label": {
+    "text": "Creat"
+  },
+  "devices_revoke": {
+    "text": "Revocă"
+  },
+  "devices_revoke_title": {
+    "text": "Revoci {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Această acțiune nu poate fi anulată. Dispozitivul pierde accesul imediat și cheile profilului tău sunt rotite, astfel încât toate celelalte dispozitive trebuie să își refacă conexiunile. Orice este stocat doar pe acel dispozitiv se pierde."
+  },
+  "devices_link_title": {
+    "text": "Adaugă un dispozitiv"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standard"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Criptat"
+  },
+  "devices_link_instructions": {
+    "text": "Pe noul dispozitiv, alege Adaugă la un profil existent și scanează sau lipește acest cod."
+  },
+  "devices_link_code_label": {
+    "text": "Cod de asociere"
+  },
+  "devices_added_title": {
+    "text": "Dispozitiv asociat"
+  },
+  "devices_added": {
+    "text": "Un nou dispozitiv a fost asociat profilului tău."
+  },
+  "devices_encrypted_explainer": {
+    "text": "Un dispozitiv criptat este o copie fără interfață a profilului tău. Rămâne online pentru a retransmite datele pentru tine, dar nu îți poate citi mesajele. Scanează sau lipește codul pe care îl afișează."
+  },
+  "devices_encrypted_sending": {
+    "text": "Se trimite cererea de administrare…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Cererea nu a fost acceptată. Verifică dacă dispozitivul este online și dacă codul este recent."
+  },
+  "devices_unmanageable_title": {
+    "text": "Dispozitivul criptat nu poate fi administrat"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce nu a putut administra {device} deoarece acest profil nu deține cheia sa actuală de administrare. Elimini acest dispozitiv criptat?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Elimină dispozitivul"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Păstrează dispozitivul"
+  },
+  "settings_your_name": {
+    "text": "Numele tău"
+  },
+  "settings_edit_name": {
+    "text": "Editează numele"
+  },
+  "settings_change_photo": {
+    "text": "Schimbă fotografia"
+  },
+  "settings_disappearing": {
+    "text": "Mesaje temporare"
+  },
+  "settings_disappearing_help": {
+    "text": "Conversațiile noi încep cu acest cronometru. Îl poți schimba ulterior pentru fiecare conversație."
+  },
+  "settings_default_dm_retention": {
+    "text": "Mesaje directe noi"
+  },
+  "settings_default_group_retention": {
+    "text": "Grupuri noi"
+  },
+  "settings_privacy": {
+    "text": "Confidențialitate"
+  },
+  "settings_read_receipts": {
+    "text": "Trimite confirmări de citire"
+  },
+  "settings_read_receipts_help": {
+    "text": "Permite celorlalți să vadă când le-ai citit mesajul."
+  },
+  "settings_typing_indicators": {
+    "text": "Trimite indicatori de tastare"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Permite celorlalți să vadă când scrii."
+  },
+  "settings_auto_join": {
+    "text": "Acceptă automat invitațiile în grupuri"
+  },
+  "settings_auto_join_known": {
+    "text": "Când cunosc pe toată lumea din grup"
+  },
+  "settings_auto_join_never": {
+    "text": "Niciodată"
+  },
+  "settings_auto_join_always": {
+    "text": "Întotdeauna"
+  },
+  "settings_new_group_defaults": {
+    "text": "Setări implicite pentru grupuri noi"
+  },
+  "security_title": {
+    "text": "Securitate"
+  },
+  "security_status_keystore_password": {
+    "text": "Protejat de acest dispozitiv și de parola ta"
+  },
+  "security_status_keystore": {
+    "text": "Protejat de acest dispozitiv"
+  },
+  "security_status_password": {
+    "text": "Protejat de parola ta"
+  },
+  "security_status_none": {
+    "text": "Neprotejat pe acest dispozitiv"
+  },
+  "security_help_mobile": {
+    "text": "Bounce a fost criptat de dispozitivul tău. Poți adăuga și o parolă, dar acest lucru împiedică Bounce să verifice periodic în fundal."
+  },
+  "security_help_desktop": {
+    "text": "Tot ce stochează Bounce pe acest dispozitiv este criptat. Setarea unei parole necesită introducerea ei de fiecare dată când pornește Bounce, protejându-ți datele când aplicația este închisă."
+  },
+  "security_set_password": {
+    "text": "Setează o parolă"
+  },
+  "security_change_password": {
+    "text": "Schimbă parola"
+  },
+  "security_remove_password": {
+    "text": "Elimină parola"
+  },
+  "security_recovery_none": {
+    "text": "Cod de recuperare: niciunul"
+  },
+  "security_recovery_created": {
+    "text": "Cod de recuperare: creat pe {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "Poți crea un cod de recuperare după ce setezi o parolă."
+  },
+  "security_create_code": {
+    "text": "Creează cod de recuperare"
+  },
+  "security_create_new_code": {
+    "text": "Creează un cod de recuperare nou"
+  },
+  "security_password": {
+    "text": "Parolă"
+  },
+  "security_current_password": {
+    "text": "Parola actuală"
+  },
+  "security_new_password": {
+    "text": "Parolă nouă"
+  },
+  "security_confirm_password": {
+    "text": "Confirmă parola nouă"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce cere această parolă de fiecare dată când pornește. După repornirea dispozitivului sau dacă sistemul repornește Bounce în fundal, nu sosesc mesaje până când nu deschizi Bounce și o introduci.\n\nActivarea unei parole dezactivează sincronizarea în fundal.\n\nDacă uiți parola și nu ai un cod de recuperare, datele pe care Bounce le păstrează pe acest dispozitiv nu pot fi deschise."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce cere această parolă de fiecare dată când pornește.\n\nDacă uiți parola și nu ai un cod de recuperare, datele pe care Bounce le păstrează pe acest dispozitiv nu pot fi deschise."
+  },
+  "security_enter_new_password": {
+    "text": "Introdu o parolă nouă."
+  },
+  "security_passwords_differ": {
+    "text": "Cele două parole nu coincid."
+  },
+  "security_password_set_title": {
+    "text": "Parolă setată"
+  },
+  "security_password_changed_title": {
+    "text": "Parolă schimbată"
+  },
+  "security_password_set": {
+    "text": "Bounce îți va cere parola începând cu următoarea pornire."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce îți va cere parola începând cu următoarea pornire. Repornirea finalizează protejarea datelor aflate deja pe acest dispozitiv, așa că repornește Bounce când poți."
+  },
+  "security_password_changed": {
+    "text": "Bounce îți va cere noua parolă începând cu următoarea pornire."
+  },
+  "security_not_now": {
+    "text": "Nu acum"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce se va deschide fără să ceară parolă, iar datele sale vor fi protejate doar de acest dispozitiv."
+  },
+  "security_remove_unprotected": {
+    "text": "Nimic nu va mai proteja datele pe care Bounce le păstrează pe acest dispozitiv, iar codul tău de recuperare va înceta să funcționeze."
+  },
+  "security_code_dialog_title": {
+    "text": "Cod de recuperare"
+  },
+  "security_code_explanation": {
+    "text": "Un cod de recuperare deschide Bounce dacă îți uiți parola sau dacă acest dispozitiv pierde cheia pentru datele Bounce. Este afișat o singură dată, pentru a fi notat și păstrat într-un loc sigur."
+  },
+  "security_code_replaces": {
+    "text": "Codul pe care îl ai acum va înceta să funcționeze."
+  },
+  "security_code_title": {
+    "text": "Codul tău de recuperare"
+  },
+  "security_code_instructions": {
+    "text": "Notează acest cod și păstrează-l într-un loc sigur. Nu va mai fi afișat din nou, iar oricine îl are împreună cu acest dispozitiv îți poate deschide mesajele."
+  },
+  "security_code_done": {
+    "text": "L-am notat"
+  },
+  "security_code_clip_label": {
+    "text": "Cod de recuperare Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Parola nu este corectă."
+  },
+  "security_error_password_required": {
+    "text": "Introdu parola."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Depozitul de chei al acestui dispozitiv nu a putut fi accesat. Încearcă din nou."
+  },
+  "security_error_keystore_missing": {
+    "text": "Acest dispozitiv nu mai deține cheia pentru datele Bounce."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce trebuie repornit înainte de a putea seta din nou o parolă."
+  },
+  "security_error_other": {
+    "text": "Operațiunea nu a reușit: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Sincronizare în fundal"
+  },
+  "settings_polling_enable": {
+    "text": "Verifică periodic în fundal"
+  },
+  "settings_polling_help": {
+    "text": "Sincronizează cu celelalte dispozitive după un program în loc să rămână permanent online. Economisește bateria, dar întârzie notificările."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Indisponibil cât timp este setată o parolă. Bounce nu poate debloca datele după un program când este protejat prin parolă."
+  },
+  "settings_polling_interval": {
+    "text": "Interval de verificare"
+  },
+  "settings_polling_interval_15": {
+    "text": "La fiecare 15 minute"
+  },
+  "settings_polling_interval_30": {
+    "text": "La fiecare 30 de minute"
+  },
+  "settings_polling_interval_60": {
+    "text": "La fiecare 60 de minute"
+  },
+  "settings_device_only_help": {
+    "text": "Afectează doar acest dispozitiv. Celelalte dispozitive ale tale își păstrează propriile setări."
+  },
+  "settings_appearance": {
+    "text": "Aspect"
+  },
+  "settings_theme": {
+    "text": "Temă"
+  },
+  "settings_theme_system": {
+    "text": "Urmează sistemul"
+  },
+  "settings_theme_light": {
+    "text": "Luminos"
+  },
+  "settings_theme_dark": {
+    "text": "Întunecat"
+  },
+  "settings_language": {
+    "text": "Limbă"
+  },
+  "settings_desktop": {
+    "text": "Desktop"
+  },
+  "settings_system_tray": {
+    "text": "Folosește bara de sistem (necesită repornire)"
+  },
+  "tray_show": {
+    "text": "Afișează"
+  },
+  "battery_opt_title": {
+    "text": "Permite rularea în fundal"
+  },
+  "battery_opt_body": {
+    "text": "Pentru a primi mesaje când Bounce rulează în fundal, permite aplicației Bounce să funcționeze fără restricții de baterie."
+  },
+  "settings_about": {
+    "text": "Despre"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, Versiune aplicație {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Versiune aplicație {appVersion}"
+  },
+  "share_title": {
+    "text": "Distribuie către…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} element",
+    "few": "{count} elemente",
+    "other": "{count} de elemente"
+  },
+  "share_no_threads_title": {
+    "text": "Nicio conversație încă"
+  },
+  "share_no_threads_body": {
+    "text": "Începe mai întâi o conversație în Bounce, apoi vei putea distribui către ea din alte aplicații."
+  }
+}

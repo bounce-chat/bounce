@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇸🇪"
+  },
+  "locale_name": {
+    "text": "Svenska"
+  },
+  "action_back": {
+    "text": "Tillbaka"
+  },
+  "action_cancel": {
+    "text": "Avbryt"
+  },
+  "action_confirm": {
+    "text": "Bekräfta"
+  },
+  "action_save": {
+    "text": "Spara"
+  },
+  "action_copy": {
+    "text": "Kopiera"
+  },
+  "action_close": {
+    "text": "Stäng"
+  },
+  "action_ok": {
+    "text": "OK"
+  },
+  "action_done": {
+    "text": "Klar"
+  },
+  "action_next": {
+    "text": "Nästa"
+  },
+  "action_quit": {
+    "text": "Avsluta"
+  },
+  "action_dismiss": {
+    "text": "Avfärda"
+  },
+  "action_dont_show_again": {
+    "text": "Visa inte igen"
+  },
+  "action_continue": {
+    "text": "Fortsätt"
+  },
+  "action_later": {
+    "text": "Senare"
+  },
+  "action_never": {
+    "text": "Aldrig"
+  },
+  "action_allow": {
+    "text": "Tillåt"
+  },
+  "copied_to_clipboard": {
+    "text": "Kopierat"
+  },
+  "startup_opening": {
+    "text": "Öppnar…"
+  },
+  "startup_loading": {
+    "text": "Läser in…"
+  },
+  "time_now": {
+    "text": "nu"
+  },
+  "time_minutes_short": {
+    "text": "{count}m"
+  },
+  "time_hours_short": {
+    "text": "{count}t"
+  },
+  "service_channel_name": {
+    "text": "Igång"
+  },
+  "service_channel_description": {
+    "text": "Visar att Bounce är anslutet och kan ta emot meddelanden."
+  },
+  "service_notification_title": {
+    "text": "Bounce körs"
+  },
+  "service_notification_connecting": {
+    "text": "Ansluter till nätverket…"
+  },
+  "service_notification_online": {
+    "text": "Ansluten"
+  },
+  "service_notification_offline": {
+    "text": "Offline — väntar på anslutning"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce är låst"
+  },
+  "service_notification_locked": {
+    "text": "Öppna Bounce för att låsa upp det. Inga meddelanden tas emot förrän du gör det."
+  },
+  "service_stop": {
+    "text": "Stoppa"
+  },
+  "messages_channel_name": {
+    "text": "Meddelanden"
+  },
+  "messages_channel_description": {
+    "text": "Nya direktmeddelanden och gruppmeddelanden."
+  },
+  "notification_reply": {
+    "text": "Svara"
+  },
+  "notification_reply_hint": {
+    "text": "Meddelande"
+  },
+  "notification_mark_read": {
+    "text": "Markera som läst"
+  },
+  "notification_you": {
+    "text": "Du"
+  },
+  "notification_attachment_photo": {
+    "one": "Bild",
+    "other": "{count} bilder"
+  },
+  "notification_attachment_file": {
+    "one": "Fil",
+    "other": "{count} filer"
+  },
+  "notification_attachment_mixed": {
+    "text": "Bilagor"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "Du har lagts till i den här gruppen."
+  },
+  "notification_group_invited": {
+    "text": "Du har bjudits in till den här gruppen."
+  },
+  "menu_chat": {
+    "text": "Chatt"
+  },
+  "threads_title": {
+    "text": "Chattar"
+  },
+  "settings_title": {
+    "text": "Inställningar"
+  },
+  "devices_title": {
+    "text": "Mina enheter"
+  },
+  "new_chat": {
+    "text": "Ny chatt"
+  },
+  "new_group": {
+    "text": "Ny grupp"
+  },
+  "add_contact": {
+    "text": "Lägg till kontakt"
+  },
+  "link_device": {
+    "text": "Lägg till enhet"
+  },
+  "scan_qr_title": {
+    "text": "Skanna en kod"
+  },
+  "threads_search": {
+    "text": "Sök"
+  },
+  "threads_search_close": {
+    "text": "Stäng sökning"
+  },
+  "threads_search_hint": {
+    "text": "Sök i chattar"
+  },
+  "threads_more": {
+    "text": "Fler alternativ"
+  },
+  "threads_connecting": {
+    "text": "Ansluter till nätverket…"
+  },
+  "threads_offline": {
+    "text": "Nätverksanslutningen bröts, återansluter…"
+  },
+  "threads_device_revoked": {
+    "text": "Den här enheten har återkallats. Den kan inte längre skicka eller ta emot meddelanden."
+  },
+  "threads_syncing": {
+    "text": "Importerar dina meddelanden…"
+  },
+  "threads_empty_title": {
+    "text": "Inga chattar än"
+  },
+  "threads_empty_body": {
+    "text": "Lägg till en kontakt för att starta din första konversation. Bounce har inga servrar, så du lägger till personer genom att skanna en kod."
+  },
+  "threads_no_results": {
+    "text": "Inga chattar matchar din sökning"
+  },
+  "threads_select_prompt": {
+    "text": "Välj en chatt för att börja"
+  },
+  "new_chat_no_contacts": {
+    "text": "Inga kontakter än"
+  },
+  "recovery_banner_password": {
+    "text": "Med en återställningskod kan du komma in i Bounce igen om du glömmer ditt lösenord."
+  },
+  "recovery_banner_keystore": {
+    "text": "Med en återställningskod kan du komma in i Bounce igen om enhetens nyckellager förlorar sin nyckel."
+  },
+  "thread_typing": {
+    "text": "skriver…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "Aviseringar avstängda"
+  },
+  "thread_draft_prefix": {
+    "text": "Utkast: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "Stäng av aviseringar"
+  },
+  "thread_action_unmute": {
+    "text": "Slå på aviseringar"
+  },
+  "thread_action_clear_history": {
+    "text": "Rensa historik"
+  },
+  "thread_action_hide": {
+    "text": "Dölj chatt"
+  },
+  "thread_action_leave": {
+    "text": "Lämna grupp"
+  },
+  "thread_action_block_user": {
+    "text": "Blockera kontakt"
+  },
+  "thread_action_unblock_user": {
+    "text": "Avblockera kontakt"
+  },
+  "thread_action_block_group": {
+    "text": "Blockera grupp"
+  },
+  "mute_title": {
+    "text": "Stäng av aviseringar"
+  },
+  "mute_5_minutes": {
+    "text": "I 5 minuter"
+  },
+  "mute_1_hour": {
+    "text": "I 1 timme"
+  },
+  "mute_1_day": {
+    "text": "I 1 dag"
+  },
+  "mute_1_week": {
+    "text": "I 1 vecka"
+  },
+  "mute_forever": {
+    "text": "Tills jag slår på dem igen"
+  },
+  "mute_until": {
+    "text": "Avstängda till {time}"
+  },
+  "mute_unmute_now": {
+    "text": "Slå på nu"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "Nya meddelanden ger aviseringar som vanligt."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "Avstängda till {time}. Tryck för att slå på."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "Avstängda tills du slår på dem igen. Tryck för att slå på."
+  },
+  "confirm_clear_history_title": {
+    "text": "Rensa historik?"
+  },
+  "confirm_clear_history_body": {
+    "text": "Det här raderar alla meddelanden i den här konversationen permanent på alla dina enheter."
+  },
+  "confirm_block_user_title": {
+    "text": "Blockera kontakt?"
+  },
+  "confirm_block_user_body": {
+    "text": "Kontakten kan inte skicka meddelanden till dig, och du tas bort från alla grupper ni har gemensamt."
+  },
+  "confirm_block_group_title": {
+    "text": "Blockera den här gruppen?"
+  },
+  "confirm_block_group_body": {
+    "text": "Du kommer aldrig att kunna gå med i den här gruppen igen, och ingen kommer att kunna bjuda in dig till den igen."
+  },
+  "confirm_leave_title": {
+    "text": "Lämna grupp?"
+  },
+  "confirm_leave_body": {
+    "text": "Du slutar ta emot meddelanden från den här gruppen."
+  },
+  "confirm_hide_title": {
+    "text": "Dölj chatt?"
+  },
+  "confirm_hide_body": {
+    "text": "Konversationen tas bort från listan. Ingenting raderas, och den kommer tillbaka om personen skriver till dig igen."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "Anteckning till mig själv tas bort från listan. Ingenting raderas, och du kan öppna den igen när som helst under Kontakter."
+  },
+  "password_show": {
+    "text": "Visa lösenord"
+  },
+  "password_hide": {
+    "text": "Dölj lösenord"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce är låst"
+  },
+  "lock_password": {
+    "text": "Lösenord"
+  },
+  "lock_wrong_password": {
+    "text": "Det lösenordet stämmer inte."
+  },
+  "lock_unlock": {
+    "text": "Lås upp"
+  },
+  "lock_forgot_password": {
+    "text": "Glömt lösenord?"
+  },
+  "lock_recover_title": {
+    "text": "Återställ Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "Ange din återställningskod för att öppna Bounce igen. Du kan välja ett nytt lösenord eller lämna fältet tomt för att inte ha något."
+  },
+  "lock_recover_keystore": {
+    "text": "Den här enheten har inte längre nyckeln till Bounces data. Det händer när appens data flyttas eller återställs till en annan enhet. Ange din återställningskod för att öppna Bounce igen."
+  },
+  "lock_recovery_code": {
+    "text": "Återställningskod"
+  },
+  "lock_new_password": {
+    "text": "Nytt lösenord (valfritt)"
+  },
+  "lock_confirm_password": {
+    "text": "Bekräfta nytt lösenord"
+  },
+  "lock_passwords_differ": {
+    "text": "De två lösenorden matchar inte."
+  },
+  "lock_recover": {
+    "text": "Återställ"
+  },
+  "lock_no_code": {
+    "text": "Jag har ingen återställningskod"
+  },
+  "lock_code_mistyped": {
+    "text": "Det finns ett skrivfel i koden. Kontrollera den mot koden du skrev ner."
+  },
+  "lock_code_wrong": {
+    "text": "Det är inte återställningskoden för den här installationen. Endast den senast skapade koden fungerar."
+  },
+  "lock_recover_failed": {
+    "text": "Bounce kunde inte återställas: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce är återställt"
+  },
+  "lock_recovered_password": {
+    "text": "Den data som Bounce lagrar på den här enheten kan öppnas igen. Hädanefter frågar Bounce efter ditt nya lösenord när appen startar."
+  },
+  "lock_recovered_no_password": {
+    "text": "Den data som Bounce lagrar på den här enheten kan öppnas igen. Inget lösenord är inställt."
+  },
+  "lock_recovered_settings": {
+    "text": "Hur den här installationen är skyddad nu, och om din återställningskod fortfarande fungerar, visas under Säkerhet i Inställningar."
+  },
+  "lock_open": {
+    "text": "Öppna Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce kan inte öppna sin data"
+  },
+  "lock_dead_end_no_code": {
+    "text": "Utan en återställningskod går det inte att öppna den data som Bounce lagrar på den här enheten."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "Ingen återställningskod har någonsin skapats för den här installationen. Utan en sådan går det inte att öppna den data som Bounce lagrar på den här enheten."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "Filen som innehåller nyckeln till Bounces data saknas på den här enheten, och utan den kan datan inte öppnas."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "Filen som innehåller nyckeln till Bounces data är skadad, och utan den kan datan inte öppnas."
+  },
+  "lock_reset_explanation": {
+    "text": "En återställning raderar de meddelanden, filer, kontakter och den identitet som Bounce lagrar på den här enheten och börjar om som en ny installation. Dina andra enheter påverkas inte."
+  },
+  "lock_reset": {
+    "text": "Återställ Bounce på den här enheten"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Återställ Bounce på den här enheten?"
+  },
+  "lock_reset_confirm_body": {
+    "text": "Allt som Bounce lagrar på den här enheten raderas och kan inte återskapas."
+  },
+  "lock_reset_confirm": {
+    "text": "Återställ"
+  },
+  "lock_reset_failed": {
+    "text": "Bounce kunde inte återställas: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce kunde inte öppnas"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce kan inte nå enhetens nyckellager"
+  },
+  "lock_keystore_unavailable": {
+    "text": "Nyckeln till Bounces data lagras i enhetens nyckellager, som inte svarade. Försök igen och starta om enheten om problemet kvarstår."
+  },
+  "lock_try_again": {
+    "text": "Försök igen"
+  },
+  "qr_code_description": {
+    "text": "QR-kod"
+  },
+  "qr_point_at_code": {
+    "text": "Rikta kameran mot koden på den andra enheten."
+  },
+  "qr_camera_unavailable": {
+    "text": "Den här enheten har ingen användbar kamera. Klistra in koden som text istället."
+  },
+  "qr_permission_title": {
+    "text": "Kameraåtkomst krävs"
+  },
+  "qr_permission_body": {
+    "text": "Bounce använder bara kameran för att läsa av parkopplingskoden. Ingenting spelas in och ingenting lämnar enheten."
+  },
+  "qr_permission_grant": {
+    "text": "Tillåt kamera"
+  },
+  "qr_permission_denied": {
+    "text": "Kameraåtkomst nekades. Du kan fortfarande klistra in koden som text."
+  },
+  "qr_permission_settings": {
+    "text": "Öppna inställningar"
+  },
+  "qr_paste_instead": {
+    "text": "Klistra in en kod istället"
+  },
+  "qr_paste_label": {
+    "text": "Parkopplingskod"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "Klistra in"
+  },
+  "qr_paste_submit": {
+    "text": "Fortsätt"
+  },
+  "qr_invalid_code": {
+    "text": "Det där ser inte ut som en Bounce-kod."
+  },
+  "onboarding_starting": {
+    "text": "Startar nätverket…"
+  },
+  "onboarding_create_profile": {
+    "text": "Skapa en ny profil"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "Börja från början på den här enheten"
+  },
+  "onboarding_link_device": {
+    "text": "Lägg till i en befintlig profil"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "Anslut till en enhet som du redan har konfigurerat"
+  },
+  "onboarding_your_name": {
+    "text": "Ditt namn"
+  },
+  "onboarding_device_name": {
+    "text": "Enhetsnamn"
+  },
+  "onboarding_device_name_help": {
+    "text": "Endast du ser det här"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "Ge den här enheten ett namn"
+  },
+  "onboarding_name_required": {
+    "text": "Ange ett namn för din profil."
+  },
+  "onboarding_device_name_required": {
+    "text": "Ange ett namn för den här enheten."
+  },
+  "onboarding_add_photo": {
+    "text": "Lägg till en bild"
+  },
+  "onboarding_change_photo": {
+    "text": "Byt bild"
+  },
+  "onboarding_create": {
+    "text": "Skapa profil"
+  },
+  "onboarding_profile_failed": {
+    "text": "Din profil kunde inte skapas. Försök igen."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "På din andra enhet"
+  },
+  "onboarding_link_instructions": {
+    "text": "Öppna Bounce, gå till Mina enheter och välj Lägg till enhet. Skanna eller klistra in koden som visas med den här enheten."
+  },
+  "onboarding_scan_code": {
+    "text": "Skanna koden"
+  },
+  "onboarding_sync_button": {
+    "text": "Synkronisera"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "Väntar på nätverket…"
+  },
+  "onboarding_sync_sending": {
+    "text": "Skickar parkopplingsförfrågan. Det kan ta en minut…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "Väntar på svar…"
+  },
+  "onboarding_sync_importing": {
+    "text": "Importerar dina meddelanden…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "Förbereder databasen…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "Den andra enheten avvisade förfrågan. Koder löper ut snabbt, så visa en ny kod och skanna den direkt."
+  },
+  "onboarding_sync_refused": {
+    "text": "Den andra enheten svarade, men den här enheten kunde inte använda det som skickades. Kontrollera att båda enheterna kör samma version av Bounce. Om de gör det skapades profilen på den andra enheten med en äldre version och måste skapas på nytt."
+  },
+  "onboarding_sync_failed": {
+    "text": "Parkopplingsförfrågan kunde inte skickas. Kontrollera att båda enheterna är online och försök igen."
+  },
+  "onboarding_keep_app_open": {
+    "text": "Håll båda enheterna vakna med Bounce öppet tills det är klart"
+  },
+  "onboarding_try_again": {
+    "text": "Försök igen"
+  },
+  "contacts_title": {
+    "text": "Kontakter"
+  },
+  "contacts_search_hint": {
+    "text": "Sök kontakter"
+  },
+  "contacts_search_clear": {
+    "text": "Rensa sökningen"
+  },
+  "contacts_details": {
+    "text": "Information om {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "Anteckning till mig själv"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "Synkroniseras mellan dina egna enheter"
+  },
+  "contacts_show_blocked": {
+    "text": "Visa blockerade"
+  },
+  "contacts_blocked_section": {
+    "text": "Blockerade"
+  },
+  "contacts_blocked_badge": {
+    "text": "Blockerad"
+  },
+  "contacts_empty_title": {
+    "text": "Inga kontakter än"
+  },
+  "contacts_empty_body": {
+    "text": "Lägg till en kontakt genom att skanna koden på personens enhet, eller låt personen skanna din."
+  },
+  "contacts_no_results": {
+    "text": "Inga kontakter matchar din sökning"
+  },
+  "add_contact_tab_my_code": {
+    "text": "Min kod"
+  },
+  "add_contact_tab_scan": {
+    "text": "Skanna"
+  },
+  "add_contact_share_instructions": {
+    "text": "Låt den andra personen skanna den här koden med Bounce, eller skicka texten nedan."
+  },
+  "add_contact_code_label": {
+    "text": "Din parkopplingskod"
+  },
+  "add_contact_both_online": {
+    "text": "Ni måste båda vara online och ha Bounce öppet samtidigt. Koden löper ut snabbt, så skapa en ny om det misslyckas."
+  },
+  "add_contact_scan_instructions": {
+    "text": "Skanna koden som visas på din väns enhet, eller klistra in den nedan."
+  },
+  "add_contact_sending": {
+    "text": "Skickar förfrågan…"
+  },
+  "add_contact_waiting_response": {
+    "text": "Väntar på svar…"
+  },
+  "add_contact_added_title": {
+    "text": "Ny kontakt tillagd"
+  },
+  "add_contact_added": {
+    "text": "{name} lades till."
+  },
+  "add_contact_rejected": {
+    "text": "Förfrågan avvisades. Koder löper ut snabbt, så försök igen med en ny kod."
+  },
+  "add_contact_failed": {
+    "text": "Kunde inte lägga till kontakt: {error}"
+  },
+  "new_group_photo": {
+    "text": "Gruppbild"
+  },
+  "new_group_name": {
+    "text": "Gruppnamn"
+  },
+  "new_group_name_required": {
+    "text": "Ange ett namn för gruppen."
+  },
+  "new_group_members": {
+    "text": "Medlemmar"
+  },
+  "new_group_selected": {
+    "text": "{count} valda"
+  },
+  "new_group_no_contacts": {
+    "text": "Lägg till en kontakt först. Du kan bara bjuda in personer som du redan känner."
+  },
+  "new_group_add_members": {
+    "text": "Lägg till medlemmar"
+  },
+  "new_group_members_to_add": {
+    "text": "Medlemmar att lägga till"
+  },
+  "new_group_all_contacts": {
+    "text": "Alla kontakter"
+  },
+  "new_group_advanced": {
+    "text": "Avancerat"
+  },
+  "new_group_create": {
+    "text": "Skapa"
+  },
+  "new_group_failed": {
+    "text": "Gruppen kunde inte skapas."
+  },
+  "new_group_restrict_user_management": {
+    "text": "Endast administratörer kan lägga till eller ta bort personer"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "Endast administratörer kan ändra namn och bild"
+  },
+  "new_group_restrict_posting": {
+    "text": "Endast administratörer kan skicka meddelanden"
+  },
+  "group_invite_title": {
+    "text": "Gruppinbjudan"
+  },
+  "group_invite_by": {
+    "text": "{name} bjöd in dig att gå med i den här gruppen."
+  },
+  "group_invite_generic": {
+    "text": "Du bjöds in att gå med i den här gruppen."
+  },
+  "group_invite_join": {
+    "text": "Gå med"
+  },
+  "group_invite_reject": {
+    "text": "Avböj"
+  },
+  "group_invite_current_members": {
+    "text": "Nuvarande medlemmar"
+  },
+  "group_invite_pending_invites": {
+    "text": "Väntande inbjudningar"
+  },
+  "group_invite_reject_title": {
+    "text": "Avböja den här inbjudan?"
+  },
+  "group_invite_reject_body": {
+    "text": "Du kommer inte att gå med i den här gruppen. Du kan också blockera den permanent så att ingen kan bjuda in dig igen."
+  },
+  "group_invite_block_permanently": {
+    "text": "Blockera gruppen permanent"
+  },
+  "group_removed_title": {
+    "text": "Borttagen från gruppen"
+  },
+  "group_removed_body": {
+    "text": "{actor} tog bort dig från {group}."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} återkallade din inbjudan till {group}."
+  },
+  "group_deleted_title": {
+    "text": "Grupp raderad"
+  },
+  "group_deleted_body": {
+    "text": "{actor} raderade gruppen \"{group}\"."
+  },
+  "conv_back": {
+    "text": "Tillbaka"
+  },
+  "conv_more_options": {
+    "text": "Fler alternativ"
+  },
+  "conv_online": {
+    "text": "Ansluten"
+  },
+  "conv_offline": {
+    "text": "Offline"
+  },
+  "conv_member_count": {
+    "one": "{count} medlem",
+    "other": "{count} medlemmar"
+  },
+  "conv_mute": {
+    "text": "Stäng av aviseringar"
+  },
+  "conv_unmute": {
+    "text": "Slå på aviseringar"
+  },
+  "conv_view_info": {
+    "text": "Visa info"
+  },
+  "conv_disappearing_messages": {
+    "text": "Försvinnande meddelanden"
+  },
+  "conv_clear_history": {
+    "text": "Rensa historik"
+  },
+  "conv_clear": {
+    "text": "Rensa"
+  },
+  "conv_today": {
+    "text": "Idag"
+  },
+  "conv_yesterday": {
+    "text": "Igår"
+  },
+  "conv_jump_to_bottom": {
+    "text": "Hoppa till senaste meddelandet"
+  },
+  "conv_empty_title": {
+    "text": "Inga meddelanden än"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} skriver…"
+  },
+  "conv_typing_two": {
+    "text": "{first} och {second} skriver…"
+  },
+  "conv_typing_many": {
+    "text": "Flera personer skriver…"
+  },
+  "conv_status_on_device": {
+    "text": "Inte skickat än"
+  },
+  "conv_status_synced": {
+    "text": "Skickat till dina andra enheter"
+  },
+  "conv_status_delivered": {
+    "text": "Levererat"
+  },
+  "conv_status_read": {
+    "text": "Läst"
+  },
+  "conv_status_undeliverable": {
+    "text": "Ej levererat"
+  },
+  "conv_disappearing": {
+    "text": "Försvinnande meddelande"
+  },
+  "conv_copy_text": {
+    "text": "Kopiera text"
+  },
+  "conv_save_attachment": {
+    "text": "Spara bilaga"
+  },
+  "conv_save_attachments": {
+    "text": "Spara bilagor"
+  },
+  "conv_save_succeeded": {
+    "text": "Sparat"
+  },
+  "conv_save_failed": {
+    "text": "Kunde inte spara filen"
+  },
+  "conv_play_video": {
+    "text": "Spela upp video"
+  },
+  "conv_receiving": {
+    "text": "Tar emot…"
+  },
+  "conv_download": {
+    "text": "Ladda ner"
+  },
+  "conv_cancel_download": {
+    "text": "Avbryt nedladdning"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce kan inte ladda ner till den platsen. Välj en mapp på den här enheten."
+  },
+  "conv_photo": {
+    "text": "Bild"
+  },
+  "conv_photo_count": {
+    "text": "Bild {index} av {total}"
+  },
+  "conv_message_hint": {
+    "text": "Meddelande"
+  },
+  "conv_send": {
+    "text": "Skicka"
+  },
+  "conv_attach": {
+    "text": "Lägg till en bilaga"
+  },
+  "conv_attach_photos": {
+    "text": "Bilder"
+  },
+  "conv_attach_file": {
+    "text": "Fil"
+  },
+  "conv_remove_attachment": {
+    "text": "Ta bort {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "”{name}” är större än {limitMb} MB, vilket är för stort för att delas till Bounce. Bifoga den här med + istället."
+  },
+  "conv_share_too_large_many": {
+    "text": "{count} filer är större än {limitMb} MB, vilket är för stort för att delas till Bounce. Bifoga dem här med + istället."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "”{name}” kunde inte öppnas och bifogades därför inte."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} filer kunde inte öppnas och bifogades därför inte."
+  },
+  "conv_image_too_large": {
+    "text": "Den bilden är för stor."
+  },
+  "conv_invalid_image": {
+    "text": "Den filen är inte en giltig bild."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "Endast administratörer kan skicka meddelanden i den här gruppen"
+  },
+  "conv_composer_blocked": {
+    "text": "Du har blockerat den här kontakten. Avblockera den för att skicka meddelanden."
+  },
+  "conv_composer_removed": {
+    "text": "Du är inte längre medlem i den här gruppen"
+  },
+  "conv_composer_invite_pending": {
+    "text": "Gå med i den här gruppen för att skicka meddelanden"
+  },
+  "conv_sys_you": {
+    "text": "Du"
+  },
+  "conv_sys_you_object": {
+    "text": "dig"
+  },
+  "conv_sys_someone": {
+    "text": "Någon"
+  },
+  "conv_sys_retention_off": {
+    "text": "{actor} stängde av försvinnande meddelanden"
+  },
+  "conv_sys_retention_set": {
+    "text": "{actor} ställde in försvinnande meddelanden på {duration}"
+  },
+  "conv_sys_history_cleared": {
+    "text": "{actor} rensade historiken"
+  },
+  "conv_sys_group_created": {
+    "text": "{actor} skapade gruppen"
+  },
+  "conv_sys_group_renamed": {
+    "text": "{actor} ändrade gruppnamnet till {name}"
+  },
+  "conv_sys_user_invited": {
+    "text": "{actor} bjöd in {target}"
+  },
+  "conv_sys_user_removed": {
+    "text": "{actor} tog bort {target}"
+  },
+  "conv_sys_user_left": {
+    "text": "{actor} lämnade gruppen"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "{actor} återkallade inbjudan för {target}"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "{actor} gick med i gruppen"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "{actor} avböjde inbjudan"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "{actor} gjorde {target} till administratör"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "{actor} tog bort administratörsbehörigheten från {target}"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "{actor} begränsade tillägg och borttagning av medlemmar till administratörer"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "{actor} tillät alla att lägga till och ta bort medlemmar"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "{actor} begränsade ändring av gruppnamn och bild till administratörer"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "{actor} tillät alla att ändra gruppnamn och bild"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "{actor} begränsade skickande av meddelanden till administratörer"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "{actor} tillät alla att skicka meddelanden"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "{actor} blockerade den här gruppen"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "{actor} ändrade gruppbilden"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} heter nu {newName}"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "Du heter nu {newName}"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} ändrade sin bild"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "Du ändrade din bild"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} visas nu som {alias}"
+  },
+  "conv_sys_unknown": {
+    "text": "Konversationen uppdaterades"
+  },
+  "readmore_read_more": {
+    "text": "Läs mer"
+  },
+  "readmore_read_more_description": {
+    "text": "Läs mer. Visar hela meddelandet."
+  },
+  "readmore_show_full_message": {
+    "text": "Visa hela meddelandet"
+  },
+  "readmore_dialog_title": {
+    "text": "Hela meddelandet"
+  },
+  "readmore_unknown_sender": {
+    "text": "Okänd"
+  },
+  "video_pane_title": {
+    "text": "Videospelare, {name}"
+  },
+  "video_save": {
+    "text": "Spara video"
+  },
+  "video_close": {
+    "text": "Stäng video"
+  },
+  "video_toggle_controls": {
+    "text": "visa eller dölj uppspelningskontroller"
+  },
+  "video_untitled": {
+    "text": "Video"
+  },
+  "video_playback_failed": {
+    "text": "Kan inte spela upp den här videon"
+  },
+  "video_playback_failed_detail": {
+    "text": "Den här enheten saknar avkodare för formatet den spelades in i. Den laddades ner utan problem, så den kan fortfarande gå att spela upp någon annanstans."
+  },
+  "user_card_message": {
+    "text": "Meddelande"
+  },
+  "user_card_details": {
+    "text": "Visa detaljer"
+  },
+  "retention_off": {
+    "text": "Av"
+  },
+  "retention_1_hour": {
+    "text": "1 timme"
+  },
+  "retention_1_day": {
+    "text": "1 dag"
+  },
+  "retention_1_week": {
+    "text": "1 vecka"
+  },
+  "retention_4_weeks": {
+    "text": "4 veckor"
+  },
+  "retention_seconds": {
+    "one": "{count} sekund",
+    "other": "{count} sekunder"
+  },
+  "retention_minutes": {
+    "one": "{count} minut",
+    "other": "{count} minuter"
+  },
+  "retention_hours": {
+    "one": "{count} timme",
+    "other": "{count} timmar"
+  },
+  "retention_days": {
+    "one": "{count} dag",
+    "other": "{count} dagar"
+  },
+  "retention_weeks": {
+    "one": "{count} vecka",
+    "other": "{count} veckor"
+  },
+  "retention_duration_off": {
+    "text": "av"
+  },
+  "override_default": {
+    "text": "Använd standard ({value})"
+  },
+  "override_on": {
+    "text": "På"
+  },
+  "override_off": {
+    "text": "Av"
+  },
+  "contact_profile_title": {
+    "text": "Kontakt"
+  },
+  "contact_not_found": {
+    "text": "Den här kontakten finns inte på den här enheten."
+  },
+  "contact_header_self_named": {
+    "text": "Det här är namnet personen valde själv, och personen kan ändra det."
+  },
+  "contact_header_alias_for": {
+    "text": "Ditt smeknamn för {name}."
+  },
+  "contact_unnamed": {
+    "text": "den här kontakten"
+  },
+  "contact_online": {
+    "text": "Ansluten"
+  },
+  "contact_offline": {
+    "text": "Offline"
+  },
+  "contact_blocked_banner": {
+    "text": "Du har blockerat den här kontakten."
+  },
+  "contact_message": {
+    "text": "Meddelande"
+  },
+  "contact_alias_label": {
+    "text": "Smeknamn"
+  },
+  "contact_alias_help": {
+    "text": "Endast på dina egna enheter. Personen får aldrig veta det, och om du rensar fältet visas personens eget namn igen."
+  },
+  "contact_alias_save": {
+    "text": "Spara smeknamnet"
+  },
+  "contact_notes": {
+    "text": "Anteckningar"
+  },
+  "contact_notes_label": {
+    "text": "Privata anteckningar"
+  },
+  "contact_notes_help": {
+    "text": "Lagras bara på dina egna enheter. Den här kontakten kan aldrig se dem."
+  },
+  "contact_retention_label": {
+    "text": "Meddelanden försvinner efter"
+  },
+  "contact_retention_help": {
+    "text": "Timern gäller båda sidor av den här konversationen, och kontakten får veta när den ändras."
+  },
+  "contact_notifications": {
+    "text": "Aviseringar"
+  },
+  "contact_read_receipts_help": {
+    "text": "Gäller endast den här konversationen."
+  },
+  "contact_typing_indicators_help": {
+    "text": "Gäller endast den här konversationen."
+  },
+  "contact_groups_in_common": {
+    "text": "Gemensamma grupper"
+  },
+  "contact_groups_none": {
+    "text": "Du är inte med i några grupper med den här kontakten."
+  },
+  "contact_advanced": {
+    "text": "Avancerat"
+  },
+  "contact_user_id": {
+    "text": "Användar-ID"
+  },
+  "contact_introduced_on": {
+    "text": "Tillagd {date}"
+  },
+  "contact_danger_zone": {
+    "text": "Farozon"
+  },
+  "contact_hide_help": {
+    "text": "Tar bort chatten från din lista. Ingenting raderas."
+  },
+  "contact_show_chat": {
+    "text": "Visa chatten i listan"
+  },
+  "contact_show_help": {
+    "text": "Den här chatten är dold. Att visa den igen skickar ingenting."
+  },
+  "contact_clear_history_help": {
+    "text": "Raderar alla meddelanden i den här konversationen, på kontaktens enheter såväl som dina."
+  },
+  "contact_block_help": {
+    "text": "Hindrar kontaktens meddelanden från att nå dig och tar bort dig ur era gemensamma grupper."
+  },
+  "contact_unblock_help": {
+    "text": "Låter kontakten skicka meddelanden till dig igen."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "Avblockera kontakt?"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "Kontakten kan skicka meddelanden till dig igen. Grupper som du togs bort från när du blockerade kontakten kommer inte tillbaka."
+  },
+  "group_info_title": {
+    "text": "Gruppinfo"
+  },
+  "group_info_missing": {
+    "text": "Den här gruppen är inte längre tillgänglig."
+  },
+  "group_info_change_photo": {
+    "text": "Byt gruppbild"
+  },
+  "group_info_name": {
+    "text": "Gruppnamn"
+  },
+  "group_info_edit_name": {
+    "text": "Redigera gruppnamnet"
+  },
+  "group_info_created_by_on": {
+    "text": "Skapad av {creator} {date}"
+  },
+  "group_info_created_by": {
+    "text": "Skapad av {creator}"
+  },
+  "group_info_created_on": {
+    "text": "Skapad {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "Endast administratörer kan ändra namn och bild."
+  },
+  "group_info_notifications": {
+    "text": "Aviseringar"
+  },
+  "group_info_privacy": {
+    "text": "Integritet"
+  },
+  "group_info_privacy_help": {
+    "text": "De här åsidosätter dina val i Inställningar, men bara för den här gruppen."
+  },
+  "group_info_members": {
+    "text": "Medlemmar"
+  },
+  "group_info_admin": {
+    "text": "Admin"
+  },
+  "group_info_member_options": {
+    "text": "Alternativ för {name}"
+  },
+  "group_info_promote": {
+    "text": "Gör till administratör"
+  },
+  "group_info_demote": {
+    "text": "Ta bort som administratör"
+  },
+  "group_info_remove_member": {
+    "text": "Ta bort från grupp"
+  },
+  "group_info_remove_member_title": {
+    "text": "Ta bort {name}?"
+  },
+  "group_info_remove_member_body": {
+    "text": "Personen slutar ta emot meddelanden från den här gruppen. Du kan bjuda in personen igen senare."
+  },
+  "group_info_management_restricted": {
+    "text": "Endast administratörer kan lägga till eller ta bort personer."
+  },
+  "group_info_invites": {
+    "text": "Väntande inbjudningar"
+  },
+  "group_info_invite_people": {
+    "text": "Bjud in personer"
+  },
+  "group_info_invite_empty": {
+    "text": "Alla du har parkopplat med är redan med i den här gruppen."
+  },
+  "group_info_history_warning_title": {
+    "text": "Grupphistoriken kommer att delas"
+  },
+  "group_info_history_warning_body": {
+    "text": "När någon går med i en grupp kan personen se all befintlig meddelandehistorik i gruppen."
+  },
+  "group_info_revoke_title": {
+    "text": "Återkalla inbjudan för {name}?"
+  },
+  "group_info_revoke_body": {
+    "text": "Personen kan inte gå med om du inte bjuder in personen igen."
+  },
+  "group_info_permissions": {
+    "text": "Behörigheter"
+  },
+  "group_info_permissions_help": {
+    "text": "Endast administratörer kan ändra dessa."
+  },
+  "group_info_advanced": {
+    "text": "Avancerat"
+  },
+  "group_info_group_id": {
+    "text": "Grupp-ID"
+  },
+  "group_info_danger_zone": {
+    "text": "Farozon"
+  },
+  "group_info_delete": {
+    "text": "Radera gruppen för alla"
+  },
+  "group_info_delete_title": {
+    "text": "Radera den här gruppen?"
+  },
+  "group_info_delete_body": {
+    "text": "Gruppen försvinner för alla medlemmar och dess historik raderas på alla enheter. Detta kan inte ångras."
+  },
+  "group_info_action_remove": {
+    "text": "Ta bort"
+  },
+  "group_info_action_revoke": {
+    "text": "Återkalla"
+  },
+  "group_info_action_clear": {
+    "text": "Rensa"
+  },
+  "group_info_action_block": {
+    "text": "Blockera"
+  },
+  "group_info_action_leave": {
+    "text": "Lämna"
+  },
+  "group_info_action_delete": {
+    "text": "Radera"
+  },
+  "devices_empty": {
+    "text": "Inga andra enheter har lagts till i den här profilen än."
+  },
+  "devices_this_device": {
+    "text": "Den här enheten"
+  },
+  "devices_online": {
+    "text": "Online"
+  },
+  "devices_encrypted": {
+    "text": "Krypterad enhet"
+  },
+  "devices_never_seen": {
+    "text": "Aldrig ansluten"
+  },
+  "devices_last_seen": {
+    "text": "Senast sedd {when}"
+  },
+  "devices_seen_now": {
+    "text": "nyss"
+  },
+  "devices_seen_minutes": {
+    "text": "för {count} min sedan"
+  },
+  "devices_seen_hours": {
+    "one": "för {count} timme sedan",
+    "other": "för {count} timmar sedan"
+  },
+  "devices_seen_days": {
+    "one": "för {count} dag sedan",
+    "other": "för {count} dagar sedan"
+  },
+  "devices_details_title": {
+    "text": "Enhet"
+  },
+  "devices_device_name": {
+    "text": "Enhetsnamn"
+  },
+  "devices_address_label": {
+    "text": "Adress"
+  },
+  "devices_last_seen_label": {
+    "text": "Senast sedd"
+  },
+  "devices_created_label": {
+    "text": "Skapad"
+  },
+  "devices_revoke": {
+    "text": "Återkalla"
+  },
+  "devices_revoke_title": {
+    "text": "Återkalla {name}?"
+  },
+  "devices_revoke_body": {
+    "text": "Detta kan inte ångras. Enheten förlorar åtkomsten omedelbart och dina profilnycklar roteras, så varje kvarvarande enhet måste återupprätta sina anslutningar. Allt som endast lagrats på den enheten går förlorat."
+  },
+  "devices_link_title": {
+    "text": "Lägg till enhet"
+  },
+  "devices_link_tab_standard": {
+    "text": "Standard"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "Krypterad"
+  },
+  "devices_link_instructions": {
+    "text": "På den nya enheten väljer du Lägg till i en befintlig profil och skannar eller klistrar in den här koden."
+  },
+  "devices_link_code_label": {
+    "text": "Parkopplingskod"
+  },
+  "devices_added_title": {
+    "text": "Enhet parkopplad"
+  },
+  "devices_added": {
+    "text": "En ny enhet har parkopplats med din profil."
+  },
+  "devices_encrypted_explainer": {
+    "text": "En krypterad enhet är en huvudlös kopia av din profil. Den håller sig online för att vidarebefordra åt dig men kan inte läsa dina meddelanden. Skanna eller klistra in koden som den visar."
+  },
+  "devices_encrypted_sending": {
+    "text": "Skickar hanteringsförfrågan…"
+  },
+  "devices_encrypted_failed": {
+    "text": "Förfrågan godkändes inte. Kontrollera att enheten är online och att koden är ny."
+  },
+  "devices_unmanageable_title": {
+    "text": "Den krypterade enheten kan inte hanteras"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce kunde inte hantera {device} eftersom den här profilen inte har dess aktuella hanteringsnyckel. Vill du ta bort den här krypterade enheten?"
+  },
+  "devices_unmanageable_remove": {
+    "text": "Ta bort enhet"
+  },
+  "devices_unmanageable_keep": {
+    "text": "Behåll enhet"
+  },
+  "settings_your_name": {
+    "text": "Ditt namn"
+  },
+  "settings_edit_name": {
+    "text": "Redigera namn"
+  },
+  "settings_change_photo": {
+    "text": "Byt bild"
+  },
+  "settings_disappearing": {
+    "text": "Försvinnande meddelanden"
+  },
+  "settings_disappearing_help": {
+    "text": "Nya konversationer startar med den här timern. Du kan ändra den per konversation senare."
+  },
+  "settings_default_dm_retention": {
+    "text": "Nya direktmeddelanden"
+  },
+  "settings_default_group_retention": {
+    "text": "Nya grupper"
+  },
+  "settings_privacy": {
+    "text": "Integritet"
+  },
+  "settings_read_receipts": {
+    "text": "Skicka läskvitton"
+  },
+  "settings_read_receipts_help": {
+    "text": "Låt andra se när du har läst deras meddelande."
+  },
+  "settings_typing_indicators": {
+    "text": "Skicka skrivindikatorer"
+  },
+  "settings_typing_indicators_help": {
+    "text": "Låt andra se när du skriver."
+  },
+  "settings_auto_join": {
+    "text": "Acceptera gruppinbjudningar automatiskt"
+  },
+  "settings_auto_join_known": {
+    "text": "När jag känner alla i gruppen"
+  },
+  "settings_auto_join_never": {
+    "text": "Aldrig"
+  },
+  "settings_auto_join_always": {
+    "text": "Alltid"
+  },
+  "settings_new_group_defaults": {
+    "text": "Standardinställningar för nya grupper"
+  },
+  "security_title": {
+    "text": "Säkerhet"
+  },
+  "security_status_keystore_password": {
+    "text": "Skyddat av den här enheten och ditt lösenord"
+  },
+  "security_status_keystore": {
+    "text": "Skyddat av den här enheten"
+  },
+  "security_status_password": {
+    "text": "Skyddat av ditt lösenord"
+  },
+  "security_status_none": {
+    "text": "Inte skyddat på den här enheten"
+  },
+  "security_help_mobile": {
+    "text": "Bounce är krypterat av din enhet. Ett lösenord kan läggas till som extra skydd, men då kan Bounce inte hämta meddelanden i bakgrunden."
+  },
+  "security_help_desktop": {
+    "text": "Allt som Bounce lagrar på den här enheten är krypterat. Om du anger ett lösenord måste det skrivas in varje gång Bounce startar, vilket skyddar din data när Bounce är stängt."
+  },
+  "security_set_password": {
+    "text": "Ange lösenord"
+  },
+  "security_change_password": {
+    "text": "Ändra lösenord"
+  },
+  "security_remove_password": {
+    "text": "Ta bort lösenord"
+  },
+  "security_recovery_none": {
+    "text": "Återställningskod: ingen"
+  },
+  "security_recovery_created": {
+    "text": "Återställningskod: skapad {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "En återställningskod kan skapas när ett lösenord har angetts."
+  },
+  "security_create_code": {
+    "text": "Skapa återställningskod"
+  },
+  "security_create_new_code": {
+    "text": "Skapa ny återställningskod"
+  },
+  "security_password": {
+    "text": "Lösenord"
+  },
+  "security_current_password": {
+    "text": "Nuvarande lösenord"
+  },
+  "security_new_password": {
+    "text": "Nytt lösenord"
+  },
+  "security_confirm_password": {
+    "text": "Bekräfta nytt lösenord"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce frågar efter det här lösenordet varje gång appen startar. När enheten startas om, eller om systemet startar om Bounce i bakgrunden, kommer inga meddelanden fram förrän du öppnar Bounce och anger lösenordet.\n\nOm du aktiverar ett lösenord inaktiveras bakgrundssynkronisering.\n\nOm du glömmer lösenordet och inte har någon återställningskod går det inte att öppna den data som Bounce lagrar på den här enheten."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce frågar efter det här lösenordet varje gång appen startar.\n\nOm du glömmer lösenordet och inte har någon återställningskod går det inte att öppna den data som Bounce lagrar på den här enheten."
+  },
+  "security_enter_new_password": {
+    "text": "Ange ett nytt lösenord."
+  },
+  "security_passwords_differ": {
+    "text": "De två lösenorden matchar inte."
+  },
+  "security_password_set_title": {
+    "text": "Lösenord angett"
+  },
+  "security_password_changed_title": {
+    "text": "Lösenord ändrat"
+  },
+  "security_password_set": {
+    "text": "Bounce frågar efter ditt lösenord från och med nästa start."
+  },
+  "security_password_set_restart": {
+    "text": "Bounce frågar efter ditt lösenord från och med nästa start. En omstart slutför skyddet av datan som redan finns på den här enheten, så starta om Bounce när du kan."
+  },
+  "security_password_changed": {
+    "text": "Bounce frågar efter ditt nya lösenord från och med nästa start."
+  },
+  "security_not_now": {
+    "text": "Inte nu"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce öppnas utan att fråga efter lösenord, med sin data skyddad enbart av den här enheten."
+  },
+  "security_remove_unprotected": {
+    "text": "Ingenting skyddar då den data som Bounce lagrar på den här enheten, och din återställningskod slutar fungera."
+  },
+  "security_code_dialog_title": {
+    "text": "Återställningskod"
+  },
+  "security_code_explanation": {
+    "text": "En återställningskod öppnar Bounce om du glömmer ditt lösenord eller om enheten förlorar nyckeln till Bounces data. Den visas bara en gång för att skrivas ner och förvaras på en säker plats."
+  },
+  "security_code_replaces": {
+    "text": "Koden du har nu slutar fungera."
+  },
+  "security_code_title": {
+    "text": "Din återställningskod"
+  },
+  "security_code_instructions": {
+    "text": "Skriv ner den här koden och förvara den på en säker plats. Den visas inte igen, och alla som har den tillsammans med den här enheten kan öppna dina meddelanden."
+  },
+  "security_code_done": {
+    "text": "Jag har skrivit ner den"
+  },
+  "security_code_clip_label": {
+    "text": "Återställningskod för Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "Det lösenordet stämmer inte."
+  },
+  "security_error_password_required": {
+    "text": "Ange ditt lösenord."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "Enhetens nyckellager kunde inte nås. Försök igen."
+  },
+  "security_error_keystore_missing": {
+    "text": "Den här enheten har inte längre nyckeln till Bounces data."
+  },
+  "security_error_restart_first": {
+    "text": "Bounce måste startas om innan ett lösenord kan anges igen."
+  },
+  "security_error_other": {
+    "text": "Det gick inte: {error}"
+  },
+  "settings_background_sync": {
+    "text": "Bakgrundssynkronisering"
+  },
+  "settings_polling_enable": {
+    "text": "Hämta meddelanden i bakgrunden"
+  },
+  "settings_polling_help": {
+    "text": "Synkronisera med andra enheter enligt ett schema istället för att stanna online. Sparar batteri, men fördröjer aviseringar."
+  },
+  "settings_polling_disabled_password": {
+    "text": "Inte tillgängligt medan ett lösenord är inställt. Bounce kan inte låsa upp din data enligt ett schema när den är lösenordsskyddad."
+  },
+  "settings_polling_interval": {
+    "text": "Hämtningsintervall"
+  },
+  "settings_polling_interval_15": {
+    "text": "Var 15:e minut"
+  },
+  "settings_polling_interval_30": {
+    "text": "Var 30:e minut"
+  },
+  "settings_polling_interval_60": {
+    "text": "Var 60:e minut"
+  },
+  "settings_device_only_help": {
+    "text": "Påverkar bara den här enheten. Dina andra enheter behåller sina egna inställningar."
+  },
+  "settings_appearance": {
+    "text": "Utseende"
+  },
+  "settings_theme": {
+    "text": "Tema"
+  },
+  "settings_theme_system": {
+    "text": "Följ systemet"
+  },
+  "settings_theme_light": {
+    "text": "Ljust"
+  },
+  "settings_theme_dark": {
+    "text": "Mörkt"
+  },
+  "settings_language": {
+    "text": "Språk"
+  },
+  "settings_desktop": {
+    "text": "Skrivbord"
+  },
+  "settings_system_tray": {
+    "text": "Använd systemfältet (kräver omstart)"
+  },
+  "tray_show": {
+    "text": "Visa"
+  },
+  "battery_opt_title": {
+    "text": "Tillåt körning i bakgrunden"
+  },
+  "battery_opt_body": {
+    "text": "För att ta emot meddelanden medan Bounce är i bakgrunden behöver du tillåta Bounce att köras utan batteribegränsningar."
+  },
+  "settings_about": {
+    "text": "Om"
+  },
+  "settings_version": {
+    "text": "{engineVersion}, appversion {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "Appversion {appVersion}"
+  },
+  "share_title": {
+    "text": "Dela med…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} objekt",
+    "other": "{count} objekt"
+  },
+  "share_no_threads_title": {
+    "text": "Inga chattar än"
+  },
+  "share_no_threads_body": {
+    "text": "Starta en konversation i Bounce först, så kan du dela till den från andra appar."
+  }
+}

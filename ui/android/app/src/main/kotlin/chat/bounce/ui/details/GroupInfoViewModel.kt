@@ -72,6 +72,7 @@ data class GroupInfoState(
     val canEdit: Boolean = false,
     val canManageUsers: Boolean = false,
     val retention: Long = 0,
+    val mutedUntil: Long = 0,
     val muted: Boolean = false,
     val readReceipts: GroupInfoPreference = GroupInfoPreference.Default,
     val typingIndicators: GroupInfoPreference = GroupInfoPreference.Default,
@@ -105,7 +106,7 @@ class GroupInfoViewModel(private val groupId: String) : ViewModel() {
         ChatRepository.settings,
         ChatRepository.onlineUsers,
     ) { groups, users, profile, settings, online ->
-        build(groups[groupId], users, profile?.id.orEmpty(), settings, online)
+        build(groups[groupId], users, profile, settings, online)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -188,12 +189,13 @@ class GroupInfoViewModel(private val groupId: String) : ViewModel() {
     private fun build(
         group: Group?,
         users: Map<String, User>,
-        me: String,
+        profile: User?,
         settings: Settings,
         online: Set<String>,
     ): GroupInfoState {
         if (group == null) return GroupInfoState(groupId = groupId, loading = false, exists = false)
 
+        val me = profile?.id.orEmpty()
         val admins = group.admins.toSet()
         val amAdmin = me in admins
         val amMember = group.users.any { it.id == me }
@@ -213,8 +215,12 @@ class GroupInfoViewModel(private val groupId: String) : ViewModel() {
                 // The repository's copy carries the alias and the newest photo;
                 // the group's own copy is only a fallback for someone we learned
                 // about through this group and nowhere else.
-                val known = users[member.id] ?: member
                 val isSelf = member.id == me
+                val known = if (isSelf && profile != null) {
+                    profile
+                } else {
+                    users[member.id] ?: member
+                }
                 val isAdmin = member.id in admins
                 GroupMemberRow(
                     id = member.id,
@@ -271,6 +277,7 @@ class GroupInfoViewModel(private val groupId: String) : ViewModel() {
             canEdit = canEdit,
             canManageUsers = canManageUsers,
             retention = group.retention,
+            mutedUntil = group.mutedUntil,
             muted = group.mutedUntil == Goengine.MutedForever ||
                 group.mutedUntil > System.currentTimeMillis() / 1000,
             readReceipts = preferenceOf(

@@ -1,0 +1,1657 @@
+{
+  "app_name": {
+    "text": "Bounce"
+  },
+  "locale_flag": {
+    "text": "🇮🇷"
+  },
+  "locale_name": {
+    "text": "فارسی"
+  },
+  "action_back": {
+    "text": "بازگشت"
+  },
+  "action_cancel": {
+    "text": "لغو"
+  },
+  "action_confirm": {
+    "text": "تأیید"
+  },
+  "action_save": {
+    "text": "ذخیره"
+  },
+  "action_copy": {
+    "text": "کپی"
+  },
+  "action_close": {
+    "text": "بستن"
+  },
+  "action_ok": {
+    "text": "باشه"
+  },
+  "action_done": {
+    "text": "انجام شد"
+  },
+  "action_next": {
+    "text": "بعدی"
+  },
+  "action_quit": {
+    "text": "خروج"
+  },
+  "action_dismiss": {
+    "text": "رد کردن"
+  },
+  "action_dont_show_again": {
+    "text": "دیگر نشان نده"
+  },
+  "action_continue": {
+    "text": "ادامه"
+  },
+  "action_later": {
+    "text": "بعداً"
+  },
+  "action_never": {
+    "text": "هرگز"
+  },
+  "action_allow": {
+    "text": "اجازه دادن"
+  },
+  "copied_to_clipboard": {
+    "text": "کپی شد"
+  },
+  "startup_opening": {
+    "text": "در حال باز کردن…"
+  },
+  "startup_loading": {
+    "text": "در حال بارگذاری…"
+  },
+  "time_now": {
+    "text": "اکنون"
+  },
+  "time_minutes_short": {
+    "text": "{count} دقیقه"
+  },
+  "time_hours_short": {
+    "text": "{count} ساعت"
+  },
+  "service_channel_name": {
+    "text": "در حال اجرا"
+  },
+  "service_channel_description": {
+    "text": "نشان می‌دهد Bounce متصل است و می‌تواند پیام دریافت کند."
+  },
+  "service_notification_title": {
+    "text": "Bounce در حال اجراست"
+  },
+  "service_notification_connecting": {
+    "text": "در حال اتصال به شبکه…"
+  },
+  "service_notification_online": {
+    "text": "متصل"
+  },
+  "service_notification_offline": {
+    "text": "آفلاین — در انتظار اتصال"
+  },
+  "service_notification_locked_title": {
+    "text": "Bounce قفل است"
+  },
+  "service_notification_locked": {
+    "text": "برای باز کردن قفل، Bounce را باز کنید. تا زمانی که این کار را نکنید پیامی دریافت نمی‌شود."
+  },
+  "service_stop": {
+    "text": "توقف"
+  },
+  "messages_channel_name": {
+    "text": "پیام‌ها"
+  },
+  "messages_channel_description": {
+    "text": "پیام‌های مستقیم و گروهی جدید."
+  },
+  "notification_reply": {
+    "text": "پاسخ"
+  },
+  "notification_reply_hint": {
+    "text": "پیام"
+  },
+  "notification_mark_read": {
+    "text": "علامت‌گذاری به‌عنوان خوانده‌شده"
+  },
+  "notification_you": {
+    "text": "شما"
+  },
+  "notification_attachment_photo": {
+    "one": "عکس",
+    "other": "{count} عکس"
+  },
+  "notification_attachment_file": {
+    "one": "فایل",
+    "other": "{count} فایل"
+  },
+  "notification_attachment_mixed": {
+    "text": "پیوست‌ها"
+  },
+  "notification_group_message": {
+    "text": "{author}: {body}"
+  },
+  "notification_group_added": {
+    "text": "شما به این گروه اضافه شدید."
+  },
+  "notification_group_invited": {
+    "text": "شما به این گروه دعوت شدید."
+  },
+  "menu_chat": {
+    "text": "گفت‌وگو"
+  },
+  "threads_title": {
+    "text": "گفت‌وگوها"
+  },
+  "settings_title": {
+    "text": "تنظیمات"
+  },
+  "devices_title": {
+    "text": "دستگاه‌های من"
+  },
+  "new_chat": {
+    "text": "گفت‌وگوی جدید"
+  },
+  "new_group": {
+    "text": "گروه جدید"
+  },
+  "add_contact": {
+    "text": "افزودن مخاطب"
+  },
+  "link_device": {
+    "text": "افزودن دستگاه"
+  },
+  "scan_qr_title": {
+    "text": "اسکن کد"
+  },
+  "threads_search": {
+    "text": "جستجو"
+  },
+  "threads_search_close": {
+    "text": "بستن جستجو"
+  },
+  "threads_search_hint": {
+    "text": "جستجوی گفت‌وگوها"
+  },
+  "threads_more": {
+    "text": "گزینه‌های بیشتر"
+  },
+  "threads_connecting": {
+    "text": "در حال اتصال به شبکه…"
+  },
+  "threads_offline": {
+    "text": "اتصال شبکه قطع شد، در حال اتصال مجدد…"
+  },
+  "threads_device_revoked": {
+    "text": "دسترسی این دستگاه لغو شده است. دیگر نمی‌تواند پیامی ارسال یا دریافت کند."
+  },
+  "threads_syncing": {
+    "text": "در حال وارد کردن پیام‌های شما…"
+  },
+  "threads_empty_title": {
+    "text": "هنوز گفت‌وگویی وجود ندارد"
+  },
+  "threads_empty_body": {
+    "text": "برای شروع اولین گفت‌وگو، یک مخاطب اضافه کنید. Bounce هیچ سروری ندارد، بنابراین افراد را با اسکن کد اضافه می‌کنید."
+  },
+  "threads_no_results": {
+    "text": "هیچ گفت‌وگویی با جستجوی شما مطابقت ندارد"
+  },
+  "threads_select_prompt": {
+    "text": "برای شروع یک گفت‌وگو انتخاب کنید"
+  },
+  "new_chat_no_contacts": {
+    "text": "هنوز مخاطبی وجود ندارد"
+  },
+  "recovery_banner_password": {
+    "text": "اگر رمز عبور خود را فراموش کنید، کد بازیابی به شما اجازه می‌دهد دوباره به Bounce دسترسی پیدا کنید."
+  },
+  "recovery_banner_keystore": {
+    "text": "اگر مخزن کلید این دستگاه کلید خود را از دست بدهد، کد بازیابی به شما اجازه می‌دهد دوباره به Bounce دسترسی پیدا کنید."
+  },
+  "thread_typing": {
+    "text": "در حال نوشتن…"
+  },
+  "thread_note_to_self_badge": {
+    "text": "📝"
+  },
+  "thread_muted": {
+    "text": "بی‌صدا"
+  },
+  "thread_draft_prefix": {
+    "text": "پیش‌نویس: "
+  },
+  "thread_unread_overflow": {
+    "text": "999+"
+  },
+  "thread_action_mute": {
+    "text": "بی‌صدا کردن اعلان‌ها"
+  },
+  "thread_action_unmute": {
+    "text": "لغو بی‌صدایی"
+  },
+  "thread_action_clear_history": {
+    "text": "پاک کردن تاریخچه"
+  },
+  "thread_action_hide": {
+    "text": "مخفی کردن گفت‌وگو"
+  },
+  "thread_action_leave": {
+    "text": "ترک گروه"
+  },
+  "thread_action_block_user": {
+    "text": "مسدود کردن مخاطب"
+  },
+  "thread_action_unblock_user": {
+    "text": "رفع مسدودیت مخاطب"
+  },
+  "thread_action_block_group": {
+    "text": "مسدود کردن گروه"
+  },
+  "mute_title": {
+    "text": "بی‌صدا کردن اعلان‌ها"
+  },
+  "mute_5_minutes": {
+    "text": "به مدت 5 دقیقه"
+  },
+  "mute_1_hour": {
+    "text": "به مدت 1 ساعت"
+  },
+  "mute_1_day": {
+    "text": "به مدت 1 روز"
+  },
+  "mute_1_week": {
+    "text": "به مدت 1 هفته"
+  },
+  "mute_forever": {
+    "text": "تا زمانی که دوباره روشن کنم"
+  },
+  "mute_until": {
+    "text": "بی‌صدا تا {time}"
+  },
+  "mute_unmute_now": {
+    "text": "لغو بی‌صدایی همین حالا"
+  },
+  "mute_unmuted_subtitle": {
+    "text": "پیام‌های جدید طبق معمول به شما اطلاع داده می‌شوند."
+  },
+  "mute_until_tap_to_unmute": {
+    "text": "بی‌صدا تا {time}. برای لغو بی‌صدایی لمس کنید."
+  },
+  "mute_forever_tap_to_unmute": {
+    "text": "بی‌صدا تا زمانی که دوباره روشن کنید. برای لغو بی‌صدایی لمس کنید."
+  },
+  "confirm_clear_history_title": {
+    "text": "تاریخچه پاک شود؟"
+  },
+  "confirm_clear_history_body": {
+    "text": "این کار تمام پیام‌های این گفت‌وگو را برای همیشه در همه دستگاه‌های شما حذف می‌کند."
+  },
+  "confirm_block_user_title": {
+    "text": "مخاطب مسدود شود؟"
+  },
+  "confirm_block_user_body": {
+    "text": "آن‌ها دیگر نمی‌توانند به شما پیام بدهند و شما از تمام گروه‌های مشترکتان خارج می‌شوید."
+  },
+  "confirm_block_group_title": {
+    "text": "این گروه مسدود شود؟"
+  },
+  "confirm_block_group_body": {
+    "text": "دیگر هرگز نمی‌توانید به این گروه بپیوندید و هیچ‌کس نمی‌تواند دوباره شما را به آن دعوت کند."
+  },
+  "confirm_leave_title": {
+    "text": "گروه را ترک می‌کنید؟"
+  },
+  "confirm_leave_body": {
+    "text": "دیگر پیامی از این گروه دریافت نخواهید کرد."
+  },
+  "confirm_hide_title": {
+    "text": "گفت‌وگو مخفی شود؟"
+  },
+  "confirm_hide_body": {
+    "text": "این گفت‌وگو از فهرست شما حذف می‌شود. چیزی پاک نمی‌شود و اگر دوباره به شما پیام بدهند برمی‌گردد."
+  },
+  "confirm_hide_note_to_self_body": {
+    "text": "«یادداشت برای خود» از فهرست شما حذف می‌شود. چیزی پاک نمی‌شود و هر زمان که بخواهید می‌توانید دوباره از بخش مخاطبین آن را باز کنید."
+  },
+  "password_show": {
+    "text": "نمایش رمز عبور"
+  },
+  "password_hide": {
+    "text": "مخفی کردن رمز عبور"
+  },
+  "lock_unlock_title": {
+    "text": "Bounce قفل است"
+  },
+  "lock_password": {
+    "text": "رمز عبور"
+  },
+  "lock_wrong_password": {
+    "text": "این رمز عبور درست نیست."
+  },
+  "lock_unlock": {
+    "text": "باز کردن قفل"
+  },
+  "lock_forgot_password": {
+    "text": "رمز عبور را فراموش کرده‌اید؟"
+  },
+  "lock_recover_title": {
+    "text": "بازیابی Bounce"
+  },
+  "lock_recover_forgotten": {
+    "text": "برای باز کردن دوباره Bounce، کد بازیابی خود را وارد کنید. می‌توانید رمز عبور جدیدی انتخاب کنید یا آن را خالی بگذارید تا رمزی تنظیم نشود."
+  },
+  "lock_recover_keystore": {
+    "text": "این دستگاه دیگر کلید داده‌های Bounce را در اختیار ندارد. این اتفاق زمانی می‌افتد که داده‌های برنامه به دستگاه دیگری منتقل یا بازیابی شوند. برای باز کردن دوباره Bounce، کد بازیابی خود را وارد کنید."
+  },
+  "lock_recovery_code": {
+    "text": "کد بازیابی"
+  },
+  "lock_new_password": {
+    "text": "رمز عبور جدید (اختیاری)"
+  },
+  "lock_confirm_password": {
+    "text": "تأیید رمز عبور جدید"
+  },
+  "lock_passwords_differ": {
+    "text": "دو رمز عبور یکسان نیستند."
+  },
+  "lock_recover": {
+    "text": "بازیابی"
+  },
+  "lock_no_code": {
+    "text": "کد بازیابی ندارم"
+  },
+  "lock_code_mistyped": {
+    "text": "در این کد اشتباه تایپی وجود دارد. آن را با کدی که یادداشت کرده‌اید مطابقت دهید."
+  },
+  "lock_code_wrong": {
+    "text": "این کد بازیابی متعلق به این نصب نیست. فقط آخرین کدی که برای آن ساخته شده کار می‌کند."
+  },
+  "lock_recover_failed": {
+    "text": "بازیابی Bounce انجام نشد: {error}"
+  },
+  "lock_recovered_title": {
+    "text": "Bounce بازیابی شد"
+  },
+  "lock_recovered_password": {
+    "text": "داده‌هایی که Bounce در این دستگاه نگه می‌دارد دوباره قابل باز شدن هستند. از این پس Bounce هنگام شروع، رمز عبور جدید شما را می‌خواهد."
+  },
+  "lock_recovered_no_password": {
+    "text": "داده‌هایی که Bounce در این دستگاه نگه می‌دارد دوباره قابل باز شدن هستند. هیچ رمز عبوری تنظیم نشده است."
+  },
+  "lock_recovered_settings": {
+    "text": "نحوه محافظت از این نصب در حال حاضر و اینکه آیا کد بازیابی شما هنوز کار می‌کند یا نه، در بخش امنیت در تنظیمات نشان داده می‌شود."
+  },
+  "lock_open": {
+    "text": "باز کردن Bounce"
+  },
+  "lock_dead_end_title": {
+    "text": "Bounce نمی‌تواند داده‌های خود را باز کند"
+  },
+  "lock_dead_end_no_code": {
+    "text": "بدون کد بازیابی، داده‌هایی که Bounce در این دستگاه نگه می‌دارد قابل باز شدن نیستند."
+  },
+  "lock_dead_end_never_had_code": {
+    "text": "هرگز هیچ کد بازیابی برای این نصب ساخته نشده است. بدون آن، داده‌هایی که Bounce در این دستگاه نگه می‌دارد قابل باز شدن نیستند."
+  },
+  "lock_dead_end_key_file_missing": {
+    "text": "فایلی که کلید داده‌های Bounce را نگه می‌دارد در این دستگاه وجود ندارد و بدون آن داده‌ها قابل باز شدن نیستند."
+  },
+  "lock_dead_end_key_file_damaged": {
+    "text": "فایلی که کلید داده‌های Bounce را نگه می‌دارد آسیب دیده است و بدون آن داده‌ها قابل باز شدن نیستند."
+  },
+  "lock_reset_explanation": {
+    "text": "بازنشانی، پیام‌ها، فایل‌ها، مخاطبین و هویتی را که Bounce در این دستگاه نگه می‌دارد حذف می‌کند و برنامه را به‌عنوان یک نصب جدید از نو آغاز می‌کند. سایر دستگاه‌های شما تغییری نمی‌کنند."
+  },
+  "lock_reset": {
+    "text": "بازنشانی Bounce در این دستگاه"
+  },
+  "lock_reset_confirm_title": {
+    "text": "Bounce در این دستگاه بازنشانی شود؟"
+  },
+  "lock_reset_confirm_body": {
+    "text": "هر چیزی که Bounce در این دستگاه نگه می‌دارد حذف خواهد شد و دیگر قابل بازگردانی نیست."
+  },
+  "lock_reset_confirm": {
+    "text": "بازنشانی"
+  },
+  "lock_reset_failed": {
+    "text": "بازنشانی Bounce انجام نشد: {error}"
+  },
+  "lock_failed_title": {
+    "text": "Bounce باز نشد"
+  },
+  "lock_keystore_unavailable_title": {
+    "text": "Bounce به مخزن کلید این دستگاه دسترسی ندارد"
+  },
+  "lock_keystore_unavailable": {
+    "text": "کلید داده‌های Bounce در مخزن کلید این دستگاه نگهداری می‌شود که پاسخی نداد. دوباره تلاش کنید و اگر این مشکل ادامه داشت دستگاه را راه‌اندازی مجدد کنید."
+  },
+  "lock_try_again": {
+    "text": "تلاش مجدد"
+  },
+  "qr_code_description": {
+    "text": "کد QR"
+  },
+  "qr_point_at_code": {
+    "text": "دوربین را به سمت کد روی دستگاه دیگر بگیرید."
+  },
+  "qr_camera_unavailable": {
+    "text": "این دستگاه دوربین قابل استفاده‌ای ندارد. به‌جای آن، کد را به‌صورت متن جای‌گذاری کنید."
+  },
+  "qr_permission_title": {
+    "text": "نیاز به دسترسی دوربین"
+  },
+  "qr_permission_body": {
+    "text": "Bounce از دوربین فقط برای خواندن کد جفت‌سازی استفاده می‌کند. هیچ چیزی ضبط نمی‌شود و هیچ اطلاعاتی از دستگاه خارج نمی‌شود."
+  },
+  "qr_permission_grant": {
+    "text": "اجازه دسترسی به دوربین"
+  },
+  "qr_permission_denied": {
+    "text": "دسترسی به دوربین رد شد. همچنان می‌توانید کد را به‌صورت متن جای‌گذاری کنید."
+  },
+  "qr_permission_settings": {
+    "text": "باز کردن تنظیمات"
+  },
+  "qr_paste_instead": {
+    "text": "به‌جای آن کد را جای‌گذاری کنید"
+  },
+  "qr_paste_label": {
+    "text": "کد جفت‌سازی"
+  },
+  "qr_paste_from_clipboard": {
+    "text": "جای‌گذاری"
+  },
+  "qr_paste_submit": {
+    "text": "ادامه"
+  },
+  "qr_invalid_code": {
+    "text": "به نظر نمی‌رسد این یک کد Bounce معتبر باشد."
+  },
+  "onboarding_starting": {
+    "text": "در حال راه‌اندازی شبکه…"
+  },
+  "onboarding_create_profile": {
+    "text": "ایجاد پروفایل جدید"
+  },
+  "onboarding_create_profile_subtitle": {
+    "text": "شروع تازه در این دستگاه"
+  },
+  "onboarding_link_device": {
+    "text": "افزودن به پروفایل موجود"
+  },
+  "onboarding_link_device_subtitle": {
+    "text": "اتصال به دستگاهی که قبلاً راه‌اندازی کرده‌اید"
+  },
+  "onboarding_your_name": {
+    "text": "نام شما"
+  },
+  "onboarding_device_name": {
+    "text": "نام دستگاه"
+  },
+  "onboarding_device_name_help": {
+    "text": "فقط خودتان این را می‌بینید"
+  },
+  "onboarding_device_name_prompt": {
+    "text": "نامی برای این دستگاه انتخاب کنید"
+  },
+  "onboarding_name_required": {
+    "text": "لطفاً نامی برای پروفایل خود وارد کنید."
+  },
+  "onboarding_device_name_required": {
+    "text": "لطفاً نامی برای این دستگاه وارد کنید."
+  },
+  "onboarding_add_photo": {
+    "text": "افزودن عکس"
+  },
+  "onboarding_change_photo": {
+    "text": "تغییر عکس"
+  },
+  "onboarding_create": {
+    "text": "ایجاد پروفایل"
+  },
+  "onboarding_profile_failed": {
+    "text": "پروفایل شما ایجاد نشد. دوباره تلاش کنید."
+  },
+  "onboarding_link_instructions_title": {
+    "text": "در دستگاه دیگر خود"
+  },
+  "onboarding_link_instructions": {
+    "text": "Bounce را باز کنید، به «دستگاه‌های من» بروید و «افزودن دستگاه» را انتخاب کنید. کدی را که نشان می‌دهد با این دستگاه اسکن یا جای‌گذاری کنید."
+  },
+  "onboarding_scan_code": {
+    "text": "اسکن کد"
+  },
+  "onboarding_sync_button": {
+    "text": "همگام‌سازی"
+  },
+  "onboarding_sync_waiting_network": {
+    "text": "در انتظار شبکه…"
+  },
+  "onboarding_sync_sending": {
+    "text": "در حال ارسال درخواست جفت‌سازی. این کار ممکن است یک دقیقه طول بکشد…"
+  },
+  "onboarding_sync_waiting_response": {
+    "text": "در انتظار پاسخ…"
+  },
+  "onboarding_sync_importing": {
+    "text": "در حال وارد کردن پیام‌های شما…"
+  },
+  "onboarding_sync_preparing": {
+    "text": "در حال آماده‌سازی پایگاه داده…"
+  },
+  "onboarding_sync_rejected": {
+    "text": "دستگاه دیگر درخواست را رد کرد. کدها به‌سرعت منقضی می‌شوند، بنابراین یک کد تازه نمایش دهید و بلافاصله آن را اسکن کنید."
+  },
+  "onboarding_sync_refused": {
+    "text": "دستگاه دیگر پاسخ داد، اما این دستگاه نتوانست از اطلاعات ارسالی استفاده کند. مطمئن شوید هر دو دستگاه از یک نسخه Bounce استفاده می‌کنند. اگر چنین است، پروفایل روی دستگاه دیگر با نسخه قدیمی‌تری ساخته شده و باید دوباره راه‌اندازی شود."
+  },
+  "onboarding_sync_failed": {
+    "text": "ارسال درخواست جفت‌سازی ناموفق بود. بررسی کنید هر دو دستگاه آنلاین باشند و دوباره تلاش کنید."
+  },
+  "onboarding_keep_app_open": {
+    "text": "تا پایان این فرایند، هر دو دستگاه را روشن و Bounce را باز نگه دارید"
+  },
+  "onboarding_try_again": {
+    "text": "تلاش مجدد"
+  },
+  "contacts_title": {
+    "text": "مخاطبین"
+  },
+  "contacts_search_hint": {
+    "text": "جستجوی مخاطبین"
+  },
+  "contacts_search_clear": {
+    "text": "پاک کردن جستجو"
+  },
+  "contacts_details": {
+    "text": "جزئیات {name}"
+  },
+  "contacts_note_to_self": {
+    "text": "یادداشت برای خود"
+  },
+  "contacts_note_to_self_subtitle": {
+    "text": "همگام‌سازی‌شده در دستگاه‌های خودتان"
+  },
+  "contacts_show_blocked": {
+    "text": "نمایش مسدودشده‌ها"
+  },
+  "contacts_blocked_section": {
+    "text": "مسدودشده‌ها"
+  },
+  "contacts_blocked_badge": {
+    "text": "مسدودشده"
+  },
+  "contacts_empty_title": {
+    "text": "هنوز مخاطبی وجود ندارد"
+  },
+  "contacts_empty_body": {
+    "text": "با اسکن کد روی دستگاه دیگران یا با اجازه دادن به آن‌ها برای اسکن کد خودتان، مخاطب اضافه کنید."
+  },
+  "contacts_no_results": {
+    "text": "هیچ مخاطبی با جستجوی شما مطابقت ندارد"
+  },
+  "add_contact_tab_my_code": {
+    "text": "کد من"
+  },
+  "add_contact_tab_scan": {
+    "text": "اسکن"
+  },
+  "add_contact_share_instructions": {
+    "text": "از طرف مقابل بخواهید این کد را با Bounce اسکن کند، یا متن زیر را برایش بفرستید."
+  },
+  "add_contact_code_label": {
+    "text": "کد جفت‌سازی شما"
+  },
+  "add_contact_both_online": {
+    "text": "هر دو نفر باید هم‌زمان آنلاین و در برنامه Bounce باشید. این کد به‌سرعت منقضی می‌شود، پس اگر ناموفق بود کد تازه‌ای بسازید."
+  },
+  "add_contact_scan_instructions": {
+    "text": "کد نمایش‌داده‌شده در دستگاه دوستتان را اسکن کنید یا آن را در زیر جای‌گذاری کنید."
+  },
+  "add_contact_sending": {
+    "text": "در حال ارسال درخواست…"
+  },
+  "add_contact_waiting_response": {
+    "text": "در انتظار پاسخ…"
+  },
+  "add_contact_added_title": {
+    "text": "مخاطب جدید اضافه شد"
+  },
+  "add_contact_added": {
+    "text": "{name} اضافه شد."
+  },
+  "add_contact_rejected": {
+    "text": "درخواست رد شد. کدها به‌سرعت منقضی می‌شوند، بنابراین با یک کد تازه دوباره تلاش کنید."
+  },
+  "add_contact_failed": {
+    "text": "افزودن مخاطب انجام نشد: {error}"
+  },
+  "new_group_photo": {
+    "text": "عکس گروه"
+  },
+  "new_group_name": {
+    "text": "نام گروه"
+  },
+  "new_group_name_required": {
+    "text": "لطفاً نامی برای گروه وارد کنید."
+  },
+  "new_group_members": {
+    "text": "اعضا"
+  },
+  "new_group_selected": {
+    "text": "{count} انتخاب‌شده"
+  },
+  "new_group_no_contacts": {
+    "text": "ابتدا یک مخاطب اضافه کنید. فقط می‌توانید افرادی را دعوت کنید که از قبل می‌شناسید."
+  },
+  "new_group_add_members": {
+    "text": "افزودن اعضا"
+  },
+  "new_group_members_to_add": {
+    "text": "اعضای انتخاب‌شده برای افزودن"
+  },
+  "new_group_all_contacts": {
+    "text": "همه مخاطبین"
+  },
+  "new_group_advanced": {
+    "text": "پیشرفته"
+  },
+  "new_group_create": {
+    "text": "ایجاد"
+  },
+  "new_group_failed": {
+    "text": "گروه ایجاد نشد."
+  },
+  "new_group_restrict_user_management": {
+    "text": "فقط مدیران می‌توانند افراد را اضافه یا حذف کنند"
+  },
+  "new_group_restrict_group_edits": {
+    "text": "فقط مدیران می‌توانند نام و عکس را تغییر دهند"
+  },
+  "new_group_restrict_posting": {
+    "text": "فقط مدیران می‌توانند پیام ارسال کنند"
+  },
+  "group_invite_title": {
+    "text": "دعوت به گروه"
+  },
+  "group_invite_by": {
+    "text": "{name} شما را به این گروه دعوت کرد."
+  },
+  "group_invite_generic": {
+    "text": "شما به این گروه دعوت شده‌اید."
+  },
+  "group_invite_join": {
+    "text": "پیوستن"
+  },
+  "group_invite_reject": {
+    "text": "رد کردن"
+  },
+  "group_invite_current_members": {
+    "text": "اعضای فعلی"
+  },
+  "group_invite_pending_invites": {
+    "text": "دعوت‌نامه‌های در انتظار"
+  },
+  "group_invite_reject_title": {
+    "text": "این دعوت رد شود؟"
+  },
+  "group_invite_reject_body": {
+    "text": "به این گروه نخواهید پیوست. همچنین می‌توانید آن را برای همیشه مسدود کنید تا هیچ‌کس نتواند دوباره شما را دعوت کند."
+  },
+  "group_invite_block_permanently": {
+    "text": "مسدود کردن همیشگی گروه"
+  },
+  "group_removed_title": {
+    "text": "حذف از گروه"
+  },
+  "group_removed_body": {
+    "text": "{actor} شما را از {group} حذف کرد."
+  },
+  "group_invite_removed_body": {
+    "text": "{actor} دعوت‌نامه شما به {group} را لغو کرد."
+  },
+  "group_deleted_title": {
+    "text": "گروه حذف شد"
+  },
+  "group_deleted_body": {
+    "text": "{actor} گروه «{group}» را حذف کرد."
+  },
+  "conv_back": {
+    "text": "بازگشت"
+  },
+  "conv_more_options": {
+    "text": "گزینه‌های بیشتر"
+  },
+  "conv_online": {
+    "text": "متصل"
+  },
+  "conv_offline": {
+    "text": "آفلاین"
+  },
+  "conv_member_count": {
+    "one": "{count} عضو",
+    "other": "{count} عضو"
+  },
+  "conv_mute": {
+    "text": "بی‌صدا کردن اعلان‌ها"
+  },
+  "conv_unmute": {
+    "text": "لغو بی‌صدایی اعلان‌ها"
+  },
+  "conv_view_info": {
+    "text": "مشاهده اطلاعات"
+  },
+  "conv_disappearing_messages": {
+    "text": "پیام‌های محوشونده"
+  },
+  "conv_clear_history": {
+    "text": "پاک کردن تاریخچه"
+  },
+  "conv_clear": {
+    "text": "پاک کردن"
+  },
+  "conv_today": {
+    "text": "امروز"
+  },
+  "conv_yesterday": {
+    "text": "دیروز"
+  },
+  "conv_jump_to_bottom": {
+    "text": "رفتن به آخرین پیام"
+  },
+  "conv_empty_title": {
+    "text": "هنوز پیامی وجود ندارد"
+  },
+  "conv_empty_subtitle": {
+    "text": " "
+  },
+  "conv_typing_one": {
+    "text": "{name} در حال نوشتن است…"
+  },
+  "conv_typing_two": {
+    "text": "{first} و {second} در حال نوشتن هستند…"
+  },
+  "conv_typing_many": {
+    "text": "چند نفر در حال نوشتن هستند…"
+  },
+  "conv_status_on_device": {
+    "text": "هنوز ارسال نشده"
+  },
+  "conv_status_synced": {
+    "text": "ارسال‌شده به سایر دستگاه‌های شما"
+  },
+  "conv_status_delivered": {
+    "text": "تحویل داده شد"
+  },
+  "conv_status_read": {
+    "text": "خوانده شد"
+  },
+  "conv_status_undeliverable": {
+    "text": "تحویل داده نشد"
+  },
+  "conv_disappearing": {
+    "text": "پیام محوشونده"
+  },
+  "conv_copy_text": {
+    "text": "کپی متن"
+  },
+  "conv_save_attachment": {
+    "text": "ذخیره پیوست"
+  },
+  "conv_save_attachments": {
+    "text": "ذخیره پیوست‌ها"
+  },
+  "conv_save_succeeded": {
+    "text": "ذخیره شد"
+  },
+  "conv_save_failed": {
+    "text": "فایل ذخیره نشد"
+  },
+  "conv_play_video": {
+    "text": "پخش ویدیو"
+  },
+  "conv_receiving": {
+    "text": "در حال دریافت…"
+  },
+  "conv_download": {
+    "text": "دانلود"
+  },
+  "conv_cancel_download": {
+    "text": "لغو دانلود"
+  },
+  "conv_download_place_unusable": {
+    "text": "Bounce نمی‌تواند در آن محل دانلود کند. پوشه‌ای روی این دستگاه انتخاب کنید."
+  },
+  "conv_photo": {
+    "text": "عکس"
+  },
+  "conv_photo_count": {
+    "text": "عکس {index} از {total}"
+  },
+  "conv_message_hint": {
+    "text": "پیام"
+  },
+  "conv_send": {
+    "text": "ارسال"
+  },
+  "conv_attach": {
+    "text": "افزودن پیوست"
+  },
+  "conv_attach_photos": {
+    "text": "عکس‌ها"
+  },
+  "conv_attach_file": {
+    "text": "فایل"
+  },
+  "conv_remove_attachment": {
+    "text": "حذف {name}"
+  },
+  "conv_share_too_large_one": {
+    "text": "حجم «{name}» بیش از {limitMb} MB است و برای اشتراک‌گذاری در Bounce بیش از حد بزرگ است. به‌جای آن، با دکمه + آن را در اینجا پیوست کنید."
+  },
+  "conv_share_too_large_many": {
+    "text": "حجم {count} فایل بیش از {limitMb} MB است و برای اشتراک‌گذاری در Bounce بیش از حد بزرگ هستند. به‌جای آن، با دکمه + آن‌ها را در اینجا پیوست کنید."
+  },
+  "conv_attachment_unreadable_one": {
+    "text": "«{name}» باز نشد، بنابراین پیوست نشد."
+  },
+  "conv_attachment_unreadable_many": {
+    "text": "{count} فایل باز نشدند، بنابراین پیوست نشدند."
+  },
+  "conv_image_too_large": {
+    "text": "این تصویر بیش از حد بزرگ است."
+  },
+  "conv_invalid_image": {
+    "text": "این فایل یک تصویر معتبر نیست."
+  },
+  "conv_character_count": {
+    "text": "{current}/{max}"
+  },
+  "conv_composer_restricted": {
+    "text": "فقط مدیران می‌توانند در این گروه پیام ارسال کنند"
+  },
+  "conv_composer_blocked": {
+    "text": "این مخاطب را مسدود کرده‌اید. برای ارسال پیام، مسدودیت او را بردارید."
+  },
+  "conv_composer_removed": {
+    "text": "شما دیگر عضو این گروه نیستید"
+  },
+  "conv_composer_invite_pending": {
+    "text": "برای ارسال پیام به این گروه بپیوندید"
+  },
+  "conv_sys_you": {
+    "text": "شما"
+  },
+  "conv_sys_you_object": {
+    "text": "شما"
+  },
+  "conv_sys_someone": {
+    "text": "فردی"
+  },
+  "conv_sys_retention_off": {
+    "text": "پیام‌های محوشونده توسط {actor} خاموش شد"
+  },
+  "conv_sys_retention_set": {
+    "text": "پیام‌های محوشونده توسط {actor} روی {duration} تنظیم شد"
+  },
+  "conv_sys_history_cleared": {
+    "text": "تاریخچه توسط {actor} پاک شد"
+  },
+  "conv_sys_group_created": {
+    "text": "گروه توسط {actor} ایجاد شد"
+  },
+  "conv_sys_group_renamed": {
+    "text": "نام گروه توسط {actor} به «{name}» تغییر یافت"
+  },
+  "conv_sys_user_invited": {
+    "text": "از {target} توسط {actor} دعوت شد"
+  },
+  "conv_sys_user_removed": {
+    "text": "حذف {target} توسط {actor}"
+  },
+  "conv_sys_user_left": {
+    "text": "خروج {actor} از گروه"
+  },
+  "conv_sys_invite_revoked": {
+    "text": "دعوت‌نامه {target} توسط {actor} لغو شد"
+  },
+  "conv_sys_invite_accepted": {
+    "text": "پیوستن {actor} به گروه"
+  },
+  "conv_sys_invite_rejected": {
+    "text": "دعوت‌نامه توسط {actor} رد شد"
+  },
+  "conv_sys_admin_promoted": {
+    "text": "دسترسی مدیریت توسط {actor} به {target} داده شد"
+  },
+  "conv_sys_admin_demoted": {
+    "text": "دسترسی مدیریت {target} توسط {actor} برداشته شد"
+  },
+  "conv_sys_user_management_restricted": {
+    "text": "افزودن و حذف اعضا توسط {actor} به مدیران محدود شد"
+  },
+  "conv_sys_user_management_unrestricted": {
+    "text": "افزودن و حذف اعضا توسط {actor} برای همه مجاز شد"
+  },
+  "conv_sys_group_edits_restricted": {
+    "text": "تغییر نام و عکس گروه توسط {actor} به مدیران محدود شد"
+  },
+  "conv_sys_group_edits_unrestricted": {
+    "text": "تغییر نام و عکس گروه توسط {actor} برای همه مجاز شد"
+  },
+  "conv_sys_posting_restricted": {
+    "text": "ارسال پیام توسط {actor} به مدیران محدود شد"
+  },
+  "conv_sys_posting_unrestricted": {
+    "text": "ارسال پیام توسط {actor} برای همه مجاز شد"
+  },
+  "conv_sys_user_blocked_group": {
+    "text": "این گروه توسط {actor} مسدود شد"
+  },
+  "conv_sys_group_image_changed": {
+    "text": "عکس گروه توسط {actor} تغییر یافت"
+  },
+  "conv_sys_user_renamed": {
+    "text": "{oldName} اکنون با نام {newName} شناخته می‌شود"
+  },
+  "conv_sys_user_renamed_self": {
+    "text": "شما اکنون با نام {newName} شناخته می‌شوید"
+  },
+  "conv_sys_user_image_changed": {
+    "text": "{actor} عکس خود را تغییر داد"
+  },
+  "conv_sys_user_image_changed_self": {
+    "text": "شما عکس خود را تغییر دادید"
+  },
+  "conv_sys_user_aliased": {
+    "text": "{name} اکنون با نام {alias} نمایش داده می‌شود"
+  },
+  "conv_sys_unknown": {
+    "text": "گفت‌وگو به‌روزرسانی شد"
+  },
+  "readmore_read_more": {
+    "text": "ادامه مطلب"
+  },
+  "readmore_read_more_description": {
+    "text": "ادامه مطلب. متن کامل پیام را نشان می‌دهد."
+  },
+  "readmore_show_full_message": {
+    "text": "نمایش پیام کامل"
+  },
+  "readmore_dialog_title": {
+    "text": "پیام کامل"
+  },
+  "readmore_unknown_sender": {
+    "text": "ناشناس"
+  },
+  "video_pane_title": {
+    "text": "پخش‌کننده ویدیو، {name}"
+  },
+  "video_save": {
+    "text": "ذخیره ویدیو"
+  },
+  "video_close": {
+    "text": "بستن ویدیو"
+  },
+  "video_toggle_controls": {
+    "text": "نمایش یا مخفی کردن کنترل‌های پخش"
+  },
+  "video_untitled": {
+    "text": "ویدیو"
+  },
+  "video_playback_failed": {
+    "text": "پخش این ویدیو ممکن نیست"
+  },
+  "video_playback_failed_detail": {
+    "text": "این دستگاه رمزگشایی برای فرمتی که این ویدیو با آن ضبط شده ندارد. فایل به‌درستی دانلود شده و ممکن است در دستگاه دیگری پخش شود."
+  },
+  "user_card_message": {
+    "text": "ارسال پیام"
+  },
+  "user_card_details": {
+    "text": "مشاهده جزئیات"
+  },
+  "retention_off": {
+    "text": "خاموش"
+  },
+  "retention_1_hour": {
+    "text": "1 ساعت"
+  },
+  "retention_1_day": {
+    "text": "1 روز"
+  },
+  "retention_1_week": {
+    "text": "1 هفته"
+  },
+  "retention_4_weeks": {
+    "text": "4 هفته"
+  },
+  "retention_seconds": {
+    "one": "{count} ثانیه",
+    "other": "{count} ثانیه"
+  },
+  "retention_minutes": {
+    "one": "{count} دقیقه",
+    "other": "{count} دقیقه"
+  },
+  "retention_hours": {
+    "one": "{count} ساعت",
+    "other": "{count} ساعت"
+  },
+  "retention_days": {
+    "one": "{count} روز",
+    "other": "{count} روز"
+  },
+  "retention_weeks": {
+    "one": "{count} هفته",
+    "other": "{count} هفته"
+  },
+  "retention_duration_off": {
+    "text": "خاموش"
+  },
+  "override_default": {
+    "text": "استفاده از پیش‌فرض ({value})"
+  },
+  "override_on": {
+    "text": "روشن"
+  },
+  "override_off": {
+    "text": "خاموش"
+  },
+  "contact_profile_title": {
+    "text": "مخاطب"
+  },
+  "contact_not_found": {
+    "text": "این مخاطب در این دستگاه وجود ندارد."
+  },
+  "contact_header_self_named": {
+    "text": "این نامی است که خودشان انتخاب کرده‌اند و می‌توانند آن را تغییر دهند."
+  },
+  "contact_header_alias_for": {
+    "text": "نام مستعار شما برای {name}."
+  },
+  "contact_unnamed": {
+    "text": "این مخاطب"
+  },
+  "contact_online": {
+    "text": "متصل"
+  },
+  "contact_offline": {
+    "text": "آفلاین"
+  },
+  "contact_blocked_banner": {
+    "text": "شما این مخاطب را مسدود کرده‌اید."
+  },
+  "contact_message": {
+    "text": "ارسال پیام"
+  },
+  "contact_alias_label": {
+    "text": "نام مستعار"
+  },
+  "contact_alias_help": {
+    "text": "فقط در دستگاه‌های خودتان. هرگز به آن‌ها اطلاع داده نمی‌شود و با پاک کردن آن، نام خودشان دوباره نمایش داده می‌شود."
+  },
+  "contact_alias_save": {
+    "text": "ذخیره نام مستعار"
+  },
+  "contact_notes": {
+    "text": "یادداشت‌ها"
+  },
+  "contact_notes_label": {
+    "text": "یادداشت‌های خصوصی"
+  },
+  "contact_notes_help": {
+    "text": "فقط در دستگاه‌های خودتان نگهداری می‌شود. این مخاطب هرگز نمی‌تواند آن را ببیند."
+  },
+  "contact_retention_label": {
+    "text": "محو شدن پیام‌ها پس از"
+  },
+  "contact_retention_help": {
+    "text": "این زمان‌سنج هر دو طرف گفت‌وگو را شامل می‌شود و هنگام تغییر آن به طرف مقابل اطلاع داده می‌شود."
+  },
+  "contact_notifications": {
+    "text": "اعلان‌ها"
+  },
+  "contact_read_receipts_help": {
+    "text": "فقط برای این گفت‌وگو اعمال می‌شود."
+  },
+  "contact_typing_indicators_help": {
+    "text": "فقط برای این گفت‌وگو اعمال می‌شود."
+  },
+  "contact_groups_in_common": {
+    "text": "گروه‌های مشترک"
+  },
+  "contact_groups_none": {
+    "text": "در هیچ گروه مشترکی با این مخاطب عضو نیستید."
+  },
+  "contact_advanced": {
+    "text": "پیشرفته"
+  },
+  "contact_user_id": {
+    "text": "شناسه کاربری"
+  },
+  "contact_introduced_on": {
+    "text": "اضافه‌شده در {date}"
+  },
+  "contact_danger_zone": {
+    "text": "بخش خطر"
+  },
+  "contact_hide_help": {
+    "text": "گفت‌وگو را از فهرست شما حذف می‌کند. هیچ چیزی پاک نمی‌شود."
+  },
+  "contact_show_chat": {
+    "text": "نمایش گفت‌وگو در فهرست"
+  },
+  "contact_show_help": {
+    "text": "این گفت‌وگو مخفی است. نمایش دوباره آن پیامی ارسال نمی‌کند."
+  },
+  "contact_clear_history_help": {
+    "text": "تمام پیام‌های این گفت‌وگو را هم در دستگاه‌های آن‌ها و هم در دستگاه‌های شما حذف می‌کند."
+  },
+  "contact_block_help": {
+    "text": "مانع رسیدن پیام‌های آن‌ها به شما می‌شود و شما را از گروه‌های مشترکتان خارج می‌کند."
+  },
+  "contact_unblock_help": {
+    "text": "به آن‌ها اجازه می‌دهد دوباره به شما پیام بدهند."
+  },
+  "contact_confirm_unblock_title": {
+    "text": "مسدودیت مخاطب برداشته شود؟"
+  },
+  "contact_confirm_unblock_body": {
+    "text": "آن‌ها دوباره می‌توانند به شما پیام بدهند. گروه‌هایی که هنگام مسدود کردن از آن‌ها خارج شدید بازنمی‌گردند."
+  },
+  "group_info_title": {
+    "text": "اطلاعات گروه"
+  },
+  "group_info_missing": {
+    "text": "این گروه دیگر در دسترس نیست."
+  },
+  "group_info_change_photo": {
+    "text": "تغییر عکس گروه"
+  },
+  "group_info_name": {
+    "text": "نام گروه"
+  },
+  "group_info_edit_name": {
+    "text": "ویرایش نام گروه"
+  },
+  "group_info_created_by_on": {
+    "text": "ایجادشده توسط {creator} در {date}"
+  },
+  "group_info_created_by": {
+    "text": "ایجادشده توسط {creator}"
+  },
+  "group_info_created_on": {
+    "text": "ایجادشده در {date}"
+  },
+  "group_info_edits_restricted": {
+    "text": "فقط مدیران می‌توانند نام و عکس را تغییر دهند."
+  },
+  "group_info_notifications": {
+    "text": "اعلان‌ها"
+  },
+  "group_info_privacy": {
+    "text": "حریم خصوصی"
+  },
+  "group_info_privacy_help": {
+    "text": "این تنظیمات فقط برای این گروه، جایگزین انتخاب شما در بخش تنظیمات می‌شوند."
+  },
+  "group_info_members": {
+    "text": "اعضا"
+  },
+  "group_info_admin": {
+    "text": "مدیر"
+  },
+  "group_info_member_options": {
+    "text": "گزینه‌ها برای {name}"
+  },
+  "group_info_promote": {
+    "text": "ارتقا به مدیر"
+  },
+  "group_info_demote": {
+    "text": "حذف دسترسی مدیریت"
+  },
+  "group_info_remove_member": {
+    "text": "حذف از گروه"
+  },
+  "group_info_remove_member_title": {
+    "text": "{name} حذف شود؟"
+  },
+  "group_info_remove_member_body": {
+    "text": "دیگر پیامی از این گروه دریافت نمی‌کنند. بعداً می‌توانید دوباره آن‌ها را دعوت کنید."
+  },
+  "group_info_management_restricted": {
+    "text": "فقط مدیران می‌توانند افراد را اضافه یا حذف کنند."
+  },
+  "group_info_invites": {
+    "text": "دعوت‌نامه‌های در انتظار"
+  },
+  "group_info_invite_people": {
+    "text": "دعوت افراد"
+  },
+  "group_info_invite_empty": {
+    "text": "همه افرادی که با آن‌ها جفت‌سازی کرده‌اید در حال حاضر در این گروه هستند."
+  },
+  "group_info_history_warning_title": {
+    "text": "تاریخچه گروه به اشتراک گذاشته می‌شود"
+  },
+  "group_info_history_warning_body": {
+    "text": "وقتی فردی به گروه می‌پیوندد، می‌تواند تمام تاریخچه پیام‌های موجود در آن را ببیند."
+  },
+  "group_info_revoke_title": {
+    "text": "دعوت‌نامه {name} لغو شود؟"
+  },
+  "group_info_revoke_body": {
+    "text": "تا زمانی که دوباره آن‌ها را دعوت نکنید نمی‌توانند به گروه بپیوندند."
+  },
+  "group_info_permissions": {
+    "text": "مجوزها"
+  },
+  "group_info_permissions_help": {
+    "text": "فقط مدیران می‌توانند این موارد را تغییر دهند."
+  },
+  "group_info_advanced": {
+    "text": "پیشرفته"
+  },
+  "group_info_group_id": {
+    "text": "شناسه گروه"
+  },
+  "group_info_danger_zone": {
+    "text": "بخش خطر"
+  },
+  "group_info_delete": {
+    "text": "حذف گروه برای همه"
+  },
+  "group_info_delete_title": {
+    "text": "این گروه حذف شود؟"
+  },
+  "group_info_delete_body": {
+    "text": "این گروه برای همه اعضا ناپدید می‌شود و تاریخچه آن در همه دستگاه‌ها حذف خواهد شد. این کار قابل بازگشت نیست."
+  },
+  "group_info_action_remove": {
+    "text": "حذف"
+  },
+  "group_info_action_revoke": {
+    "text": "لغو"
+  },
+  "group_info_action_clear": {
+    "text": "پاک کردن"
+  },
+  "group_info_action_block": {
+    "text": "مسدود کردن"
+  },
+  "group_info_action_leave": {
+    "text": "ترک گروه"
+  },
+  "group_info_action_delete": {
+    "text": "حذف"
+  },
+  "devices_empty": {
+    "text": "هنوز دستگاه دیگری به این پروفایل اضافه نشده است."
+  },
+  "devices_this_device": {
+    "text": "این دستگاه"
+  },
+  "devices_online": {
+    "text": "آنلاین"
+  },
+  "devices_encrypted": {
+    "text": "دستگاه رمزنگاری‌شده"
+  },
+  "devices_never_seen": {
+    "text": "هرگز متصل نشده"
+  },
+  "devices_last_seen": {
+    "text": "آخرین بازدید {when}"
+  },
+  "devices_seen_now": {
+    "text": "همین الان"
+  },
+  "devices_seen_minutes": {
+    "text": "{count} دقیقه پیش"
+  },
+  "devices_seen_hours": {
+    "one": "{count} ساعت پیش",
+    "other": "{count} ساعت پیش"
+  },
+  "devices_seen_days": {
+    "one": "{count} روز پیش",
+    "other": "{count} روز پیش"
+  },
+  "devices_details_title": {
+    "text": "دستگاه"
+  },
+  "devices_device_name": {
+    "text": "نام دستگاه"
+  },
+  "devices_address_label": {
+    "text": "نشانی"
+  },
+  "devices_last_seen_label": {
+    "text": "آخرین بازدید"
+  },
+  "devices_created_label": {
+    "text": "تاریخ ایجاد"
+  },
+  "devices_revoke": {
+    "text": "لغو دسترسی"
+  },
+  "devices_revoke_title": {
+    "text": "دسترسی {name} لغو شود؟"
+  },
+  "devices_revoke_body": {
+    "text": "این کار قابل بازگشت نیست. این دستگاه فوراً دسترسی خود را از دست می‌دهد و کلیدهای پروفایل شما چرخش داده می‌شوند، بنابراین هر دستگاه باقی‌مانده باید اتصالات خود را بازسازی کند. هر چیزی که فقط روی آن دستگاه ذخیره شده باشد از بین می‌رود."
+  },
+  "devices_link_title": {
+    "text": "افزودن دستگاه"
+  },
+  "devices_link_tab_standard": {
+    "text": "استاندارد"
+  },
+  "devices_link_tab_encrypted": {
+    "text": "رمزنگاری‌شده"
+  },
+  "devices_link_instructions": {
+    "text": "در دستگاه جدید، «افزودن به پروفایل موجود» را انتخاب کرده و این کد را اسکن یا جای‌گذاری کنید."
+  },
+  "devices_link_code_label": {
+    "text": "کد جفت‌سازی"
+  },
+  "devices_added_title": {
+    "text": "دستگاه جفت شد"
+  },
+  "devices_added": {
+    "text": "یک دستگاه جدید به پروفایل شما جفت شد."
+  },
+  "devices_encrypted_explainer": {
+    "text": "دستگاه رمزنگاری‌شده یک نسخه بدون رابط کاربری از پروفایل شماست. آنلاین می‌ماند تا داده‌ها را برای شما بازپخش کند، اما نمی‌تواند پیام‌هایتان را بخواند. کدی را که نمایش می‌دهد اسکن یا جای‌گذاری کنید."
+  },
+  "devices_encrypted_sending": {
+    "text": "در حال ارسال درخواست مدیریت…"
+  },
+  "devices_encrypted_failed": {
+    "text": "درخواست پذیرفته نشد. مطمئن شوید دستگاه آنلاین است و کد تازه باشد."
+  },
+  "devices_unmanageable_title": {
+    "text": "دستگاه رمزنگاری‌شده قابل مدیریت نیست"
+  },
+  "devices_unmanageable_body": {
+    "text": "Bounce نتوانست {device} را مدیریت کند زیرا این پروفایل کلید مدیریت فعلی آن را در اختیار ندارد. این دستگاه رمزنگاری‌شده حذف شود؟"
+  },
+  "devices_unmanageable_remove": {
+    "text": "حذف دستگاه"
+  },
+  "devices_unmanageable_keep": {
+    "text": "نگه داشتن دستگاه"
+  },
+  "settings_your_name": {
+    "text": "نام شما"
+  },
+  "settings_edit_name": {
+    "text": "ویرایش نام"
+  },
+  "settings_change_photo": {
+    "text": "تغییر عکس"
+  },
+  "settings_disappearing": {
+    "text": "پیام‌های محوشونده"
+  },
+  "settings_disappearing_help": {
+    "text": "گفت‌وگوهای جدید با این زمان‌سنج شروع می‌شوند. بعداً می‌توانید آن را برای هر گفت‌وگو جداگانه تغییر دهید."
+  },
+  "settings_default_dm_retention": {
+    "text": "پیام‌های مستقیم جدید"
+  },
+  "settings_default_group_retention": {
+    "text": "گروه‌های جدید"
+  },
+  "settings_privacy": {
+    "text": "حریم خصوصی"
+  },
+  "settings_read_receipts": {
+    "text": "ارسال رسید خوانده شدن"
+  },
+  "settings_read_receipts_help": {
+    "text": "به افراد اجازه دهید ببینند چه زمانی پیامشان را خوانده‌اید."
+  },
+  "settings_typing_indicators": {
+    "text": "ارسال نشانگر در حال نوشتن"
+  },
+  "settings_typing_indicators_help": {
+    "text": "به افراد اجازه دهید ببینند چه زمانی در حال نوشتن هستید."
+  },
+  "settings_auto_join": {
+    "text": "پذیرش خودکار دعوت به گروه‌ها"
+  },
+  "settings_auto_join_known": {
+    "text": "وقتی همه اعضای گروه را می‌شناسم"
+  },
+  "settings_auto_join_never": {
+    "text": "هرگز"
+  },
+  "settings_auto_join_always": {
+    "text": "همیشه"
+  },
+  "settings_new_group_defaults": {
+    "text": "پیش‌فرض‌های گروه جدید"
+  },
+  "security_title": {
+    "text": "امنیت"
+  },
+  "security_status_keystore_password": {
+    "text": "محافظت‌شده توسط این دستگاه و رمز عبور شما"
+  },
+  "security_status_keystore": {
+    "text": "محافظت‌شده توسط این دستگاه"
+  },
+  "security_status_password": {
+    "text": "محافظت‌شده توسط رمز عبور شما"
+  },
+  "security_status_none": {
+    "text": "در این دستگاه محافظت نشده است"
+  },
+  "security_help_mobile": {
+    "text": "Bounce توسط دستگاه شما رمزنگاری شده است. می‌توانید علاوه بر آن یک رمز عبور نیز تنظیم کنید، اما این کار مانع بررسی دوره‌ای Bounce در پس‌زمینه می‌شود."
+  },
+  "security_help_desktop": {
+    "text": "هر چیزی که Bounce در این دستگاه ذخیره می‌کند رمزنگاری شده است. تنظیم رمز عبور باعث می‌شود هر بار هنگام شروع Bounce آن را وارد کنید و از داده‌هایتان هنگام بسته بودن برنامه محافظت شود."
+  },
+  "security_set_password": {
+    "text": "تنظیم رمز عبور"
+  },
+  "security_change_password": {
+    "text": "تغییر رمز عبور"
+  },
+  "security_remove_password": {
+    "text": "حذف رمز عبور"
+  },
+  "security_recovery_none": {
+    "text": "کد بازیابی: ندارد"
+  },
+  "security_recovery_created": {
+    "text": "کد بازیابی: ایجادشده در {date}"
+  },
+  "security_recovery_unavailable": {
+    "text": "پس از تنظیم رمز عبور می‌توان کد بازیابی ساخت."
+  },
+  "security_create_code": {
+    "text": "ایجاد کد بازیابی"
+  },
+  "security_create_new_code": {
+    "text": "ایجاد کد بازیابی جدید"
+  },
+  "security_password": {
+    "text": "رمز عبور"
+  },
+  "security_current_password": {
+    "text": "رمز عبور فعلی"
+  },
+  "security_new_password": {
+    "text": "رمز عبور جدید"
+  },
+  "security_confirm_password": {
+    "text": "تأیید رمز عبور جدید"
+  },
+  "security_password_consequences_mobile": {
+    "text": "Bounce هر بار هنگام شروع این رمز عبور را می‌خواهد. پس از راه‌اندازی مجدد دستگاه یا زمانی که سیستم Bounce را در پس‌زمینه دوباره اجرا کند، تا زمانی که Bounce را باز نکنید و رمز را وارد نکنید پیامی دریافت نمی‌شود.\n\nفعال کردن رمز عبور، همگام‌سازی در پس‌زمینه را غیرفعال می‌کند.\n\nاگر رمز عبور را فراموش کنید و کد بازیابی نداشته باشید، داده‌هایی که Bounce در این دستگاه نگه می‌دارد قابل باز شدن نیستند."
+  },
+  "security_password_consequences_desktop": {
+    "text": "Bounce هر بار هنگام شروع این رمز عبور را می‌خواهد.\n\nاگر رمز عبور را فراموش کنید و کد بازیابی نداشته باشید، داده‌هایی که Bounce در این دستگاه نگه می‌دارد قابل باز شدن نیستند."
+  },
+  "security_enter_new_password": {
+    "text": "یک رمز عبور جدید وارد کنید."
+  },
+  "security_passwords_differ": {
+    "text": "دو رمز عبور یکسان نیستند."
+  },
+  "security_password_set_title": {
+    "text": "رمز عبور تنظیم شد"
+  },
+  "security_password_changed_title": {
+    "text": "رمز عبور تغییر یافت"
+  },
+  "security_password_set": {
+    "text": "از شروع بعدی به بعد، Bounce رمز عبور شما را خواهد خواست."
+  },
+  "security_password_set_restart": {
+    "text": "از شروع بعدی به بعد، Bounce رمز عبور شما را خواهد خواست. راه‌اندازی مجدد، محافظت از داده‌های موجود در این دستگاه را تکمیل می‌کند؛ بنابراین هر زمان که توانستید Bounce را دوباره راه‌اندازی کنید."
+  },
+  "security_password_changed": {
+    "text": "از شروع بعدی به بعد، Bounce رمز عبور جدید شما را خواهد خواست."
+  },
+  "security_not_now": {
+    "text": "الان نه"
+  },
+  "security_remove_keeps_keystore": {
+    "text": "Bounce بدون درخواست رمز عبور باز می‌شود و داده‌های آن فقط توسط این دستگاه محافظت می‌شوند."
+  },
+  "security_remove_unprotected": {
+    "text": "دیگر هیچ چیزی از داده‌هایی که Bounce در این دستگاه نگه می‌دارد محافظت نخواهد کرد و کد بازیابی شما از کار می‌افتد."
+  },
+  "security_code_dialog_title": {
+    "text": "کد بازیابی"
+  },
+  "security_code_explanation": {
+    "text": "اگر رمز عبور خود را فراموش کنید یا این دستگاه کلید داده‌های Bounce را از دست بدهد، کد بازیابی امکان باز کردن Bounce را می‌دهد. این کد فقط یک بار نمایش داده می‌شود تا آن را یادداشت کرده و در جای امنی نگه دارید."
+  },
+  "security_code_replaces": {
+    "text": "کدی که اکنون دارید از کار خواهد افتاد."
+  },
+  "security_code_title": {
+    "text": "کد بازیابی شما"
+  },
+  "security_code_instructions": {
+    "text": "این کد را یادداشت کنید و در جای امنی نگه دارید. دیگر نمایش داده نمی‌شود و هر کسی که این کد و این دستگاه را در اختیار داشته باشد می‌تواند پیام‌های شما را باز کند."
+  },
+  "security_code_done": {
+    "text": "آن را یادداشت کردم"
+  },
+  "security_code_clip_label": {
+    "text": "کد بازیابی Bounce"
+  },
+  "security_error_wrong_password": {
+    "text": "این رمز عبور درست نیست."
+  },
+  "security_error_password_required": {
+    "text": "رمز عبور خود را وارد کنید."
+  },
+  "security_error_keystore_unavailable": {
+    "text": "دسترسی به مخزن کلید این دستگاه ممکن نشد. دوباره تلاش کنید."
+  },
+  "security_error_keystore_missing": {
+    "text": "این دستگاه دیگر کلید داده‌های Bounce را در اختیار ندارد."
+  },
+  "security_error_restart_first": {
+    "text": "پیش از تنظیم دوباره رمز عبور، Bounce باید راه‌اندازی مجدد شود."
+  },
+  "security_error_other": {
+    "text": "انجام نشد: {error}"
+  },
+  "settings_background_sync": {
+    "text": "همگام‌سازی در پس‌زمینه"
+  },
+  "settings_polling_enable": {
+    "text": "بررسی دوره‌ای در پس‌زمینه"
+  },
+  "settings_polling_help": {
+    "text": "به‌جای آنلاین ماندن دائمی، طبق زمان‌بندی با سایر دستگاه‌ها همگام‌سازی شود. در مصرف باتری صرفه‌جویی می‌کند، اما اعلان‌ها را با تأخیر می‌رساند."
+  },
+  "settings_polling_disabled_password": {
+    "text": "در زمان تنظیم بودن رمز عبور در دسترس نیست. Bounce نمی‌تواند هنگام محافظت با رمز عبور، داده‌های شما را طبق زمان‌بندی بازگشایی کند."
+  },
+  "settings_polling_interval": {
+    "text": "بازه بررسی دوره‌ای"
+  },
+  "settings_polling_interval_15": {
+    "text": "هر 15 دقیقه"
+  },
+  "settings_polling_interval_30": {
+    "text": "هر 30 دقیقه"
+  },
+  "settings_polling_interval_60": {
+    "text": "هر 60 دقیقه"
+  },
+  "settings_device_only_help": {
+    "text": "فقط بر این دستگاه تأثیر می‌گذارد. سایر دستگاه‌های شما تنظیمات خود را حفظ می‌کنند."
+  },
+  "settings_appearance": {
+    "text": "ظاهر"
+  },
+  "settings_theme": {
+    "text": "پوسته"
+  },
+  "settings_theme_system": {
+    "text": "پیروی از سیستم"
+  },
+  "settings_theme_light": {
+    "text": "روشن"
+  },
+  "settings_theme_dark": {
+    "text": "تاریک"
+  },
+  "settings_language": {
+    "text": "زبان"
+  },
+  "settings_desktop": {
+    "text": "دسکتاپ"
+  },
+  "settings_system_tray": {
+    "text": "استفاده از سینی سیستم (نیازمند راه‌اندازی مجدد)"
+  },
+  "tray_show": {
+    "text": "نمایش"
+  },
+  "battery_opt_title": {
+    "text": "اجازه اجرا در پس‌زمینه"
+  },
+  "battery_opt_body": {
+    "text": "برای دریافت پیام‌ها هنگامی که Bounce در پس‌زمینه است، به Bounce اجازه دهید بدون محدودیت باتری اجرا شود."
+  },
+  "settings_about": {
+    "text": "درباره"
+  },
+  "settings_version": {
+    "text": "{engineVersion}، نسخه برنامه {appVersion}"
+  },
+  "settings_version_app_only": {
+    "text": "نسخه برنامه {appVersion}"
+  },
+  "share_title": {
+    "text": "اشتراک‌گذاری با…"
+  },
+  "share_subtitle_items": {
+    "one": "{count} مورد",
+    "other": "{count} مورد"
+  },
+  "share_no_threads_title": {
+    "text": "هنوز گفت‌وگویی وجود ندارد"
+  },
+  "share_no_threads_body": {
+    "text": "ابتدا گفت‌وگویی در Bounce شروع کنید، سپس می‌توانید از سایر برنامه‌ها در آن اشتراک‌گذاری کنید."
+  }
+}
