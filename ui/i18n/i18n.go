@@ -48,12 +48,46 @@ func LocaleByTag(tag string) (LocaleInfo, bool) {
 }
 
 // Entry is one entry from a locale JSON file.
+//
+// Plain strings set Text. Plural strings omit Text and populate the CLDR
+// cardinal plural forms required by their locale (Zero, One, Two, Few, Many,
+// Other — Other is always required as the catch-all fallback).
 type Entry struct {
 	Comment string   `json:"comment,omitempty"`
 	Args    []string `json:"args,omitempty"`
 	Text    string   `json:"text,omitempty"`
+	Zero    string   `json:"zero,omitempty"`
 	One     string   `json:"one,omitempty"`
+	Two     string   `json:"two,omitempty"`
+	Few     string   `json:"few,omitempty"`
+	Many    string   `json:"many,omitempty"`
 	Other   string   `json:"other,omitempty"`
+}
+
+func (e Entry) pluralForm(cat PluralCategory) string {
+	switch cat {
+	case PluralZero:
+		if e.Zero != "" {
+			return e.Zero
+		}
+	case PluralOne:
+		if e.One != "" {
+			return e.One
+		}
+	case PluralTwo:
+		if e.Two != "" {
+			return e.Two
+		}
+	case PluralFew:
+		if e.Few != "" {
+			return e.Few
+		}
+	case PluralMany:
+		if e.Many != "" {
+			return e.Many
+		}
+	}
+	return e.Other
 }
 
 // Catalog resolves localized strings for a locale, falling back to English for
@@ -157,11 +191,17 @@ func (c *Catalog) text(key string, pairs ...string) string {
 }
 
 func (c *Catalog) plural(key string, count int, pairs ...string) string {
-	e := c.lookup(key)
-	tmpl := e.Other
-	if count == 1 && e.One != "" {
-		tmpl = e.One
+	e, ok := c.entries[key]
+	if !ok {
+		if c.fallback != nil {
+			// Evaluate using the fallback catalog's own plural rules (e.g. an
+			// untranslated key in Russian falls back to English using English rules).
+			return c.fallback.plural(key, count, pairs...)
+		}
+		return substitute(key, pairs...)
 	}
+	cat := PluralCategoryFor(c.locale, count)
+	tmpl := e.pluralForm(cat)
 	return substitute(tmpl, pairs...)
 }
 

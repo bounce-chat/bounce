@@ -27,8 +27,54 @@ type rawEntry struct {
 	Comment string   `json:"comment,omitempty"`
 	Args    []string `json:"args,omitempty"`
 	Text    string   `json:"text,omitempty"`
+	Zero    string   `json:"zero,omitempty"`
 	One     string   `json:"one,omitempty"`
+	Two     string   `json:"two,omitempty"`
+	Few     string   `json:"few,omitempty"`
+	Many    string   `json:"many,omitempty"`
 	Other   string   `json:"other,omitempty"`
+}
+
+type pluralItem struct {
+	Quantity string
+	Text     string
+}
+
+func (r rawEntry) pluralItems() []pluralItem {
+	candidates := []pluralItem{
+		{"zero", r.Zero},
+		{"one", r.One},
+		{"two", r.Two},
+		{"few", r.Few},
+		{"many", r.Many},
+		{"other", r.Other},
+	}
+	var out []pluralItem
+	for _, c := range candidates {
+		if c.Text != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (r rawEntry) pluralValue(qty string) string {
+	switch qty {
+	case "zero":
+		return r.Zero
+	case "one":
+		return r.One
+	case "two":
+		return r.Two
+	case "few":
+		return r.Few
+	case "many":
+		return r.Many
+	case "other":
+		return r.Other
+	default:
+		return ""
+	}
 }
 
 type orderedEntry struct {
@@ -125,7 +171,7 @@ func run() error {
 		if loc.Tag == "en" {
 			available = locales
 		}
-		androidXML, err := generateAndroidXML(loc.Tag, loc.Entries, available)
+		androidXML, err := generateAndroidXML(loc.Tag, loc.Entries, baseMap, available)
 		if err != nil {
 			return err
 		}
@@ -239,7 +285,34 @@ func parseArgs(file, key string, raw []string) ([]argSpec, error) {
 }
 
 func (e orderedEntry) isPlural() bool {
-	return e.Entry.One != "" || e.Entry.Other != ""
+	return len(e.Entry.pluralItems()) > 0
+}
+
+// requiredPluralCategories returns the CLDR cardinal plural forms that every
+// plural entry in the given locale must define. "other" is always included as
+// the catch-all fallback required by CLDR and Android <plurals>.
+func requiredPluralCategories(tag string) []string {
+	lang, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(tag, "_", "-")), "-")
+	switch lang {
+	case "ja", "ko", "zh", "vi", "th", "id", "ms", "my", "km", "lo", "bo", "dz", "jv", "su", "yo":
+		return []string{"other"}
+	case "ru", "uk", "be", "pl":
+		return []string{"one", "few", "many", "other"}
+	case "cs", "sk", "bs", "hr", "sr", "ro", "mo", "lt":
+		return []string{"one", "few", "other"}
+	case "sl":
+		return []string{"one", "two", "few", "other"}
+	case "ar", "cy":
+		return []string{"zero", "one", "two", "few", "many", "other"}
+	case "he", "iw":
+		return []string{"one", "two", "other"}
+	case "lv":
+		return []string{"zero", "one", "other"}
+	case "ga", "mt":
+		return []string{"one", "two", "few", "many", "other"}
+	default:
+		return []string{"one", "other"}
+	}
 }
 
 func validateBase(entries []orderedEntry) error {
@@ -252,13 +325,19 @@ func validateBase(entries []orderedEntry) error {
 			if e.Entry.Text != "" {
 				return fmt.Errorf("en.json[%s]: plural entry must not also set text", e.Key)
 			}
-			if e.Entry.One == "" || e.Entry.Other == "" {
-				return fmt.Errorf("en.json[%s]: plural entry must define both one and other", e.Key)
+			for _, req := range requiredPluralCategories("en") {
+				if e.Entry.pluralValue(req) == "" {
+					return fmt.Errorf("en.json[%s]: plural entry missing required %q form", e.Key, req)
+				}
 			}
 			if len(e.Args) == 0 || e.Args[0].Type != "int" {
 				return fmt.Errorf("en.json[%s]: plural entry must have an int first arg", e.Key)
 			}
-			if err := checkPlaceholders("en.json", e.Key, []string{e.Entry.One, e.Entry.Other}, e.Args, false); err != nil {
+			var texts []string
+			for _, item := range e.Entry.pluralItems() {
+				texts = append(texts, item.Text)
+			}
+			if err := checkPlaceholders("en.json", e.Key, texts, e.Args, false); err != nil {
 				return err
 			}
 		} else {
@@ -275,6 +354,7 @@ func validateBase(entries []orderedEntry) error {
 
 func validateTranslation(tag string, entries []orderedEntry, base map[string]orderedEntry) error {
 	file := "locales/" + tag + ".json"
+	reqPlurals := requiredPluralCategories(tag)
 	for _, e := range entries {
 		b, ok := base[e.Key]
 		if !ok {
@@ -285,8 +365,21 @@ func validateTranslation(tag string, entries []orderedEntry, base map[string]ord
 		}
 		var texts []string
 		if b.isPlural() {
-			texts = []string{e.Entry.One, e.Entry.Other}
+			if e.Entry.Text != "" {
+				return fmt.Errorf("%s[%s]: plural entry must not also set text", file, e.Key)
+			}
+			for _, req := range reqPlurals {
+				if e.Entry.pluralValue(req) == "" {
+					return fmt.Errorf("%s[%s]: plural entry missing required %q form for locale %q", file, e.Key, req, tag)
+				}
+			}
+			for _, item := range e.Entry.pluralItems() {
+				texts = append(texts, item.Text)
+			}
 		} else {
+			if e.Entry.Text == "" {
+				return fmt.Errorf("%s[%s]: entry must define text", file, e.Key)
+			}
 			texts = []string{e.Entry.Text}
 		}
 		if err := checkPlaceholders(file, e.Key, texts, b.Args, false); err != nil {
@@ -388,7 +481,7 @@ func generateGo(entries []orderedEntry, locales []localeMeta) ([]byte, error) {
 	return formatted, nil
 }
 
-func generateAndroidXML(tag string, entries []orderedEntry, available []localeMeta) ([]byte, error) {
+func generateAndroidXML(tag string, entries []orderedEntry, base map[string]orderedEntry, available []localeMeta) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
 	fmt.Fprintf(&buf, "<!-- Generated from ui/i18n/locales/%s.json by `go generate ./ui/i18n`. DO NOT EDIT. -->\n", tag)
@@ -410,17 +503,22 @@ func generateAndroidXML(tag string, entries []orderedEntry, available []localeMe
 	}
 
 	for _, e := range entries {
+		args := e.Args
+		if b, ok := base[e.Key]; ok {
+			args = b.Args
+		}
 		if e.Entry.Comment != "" {
 			safeComment := strings.ReplaceAll(e.Entry.Comment, "--", "—")
 			fmt.Fprintf(&buf, "    <!-- %s -->\n", safeComment)
 		}
 		if e.isPlural() {
 			fmt.Fprintf(&buf, "    <plurals name=%q>\n", e.Key)
-			fmt.Fprintf(&buf, "        <item quantity=\"one\">%s</item>\n", androidFormat(e.Entry.One, e.Args))
-			fmt.Fprintf(&buf, "        <item quantity=\"other\">%s</item>\n", androidFormat(e.Entry.Other, e.Args))
+			for _, item := range e.Entry.pluralItems() {
+				fmt.Fprintf(&buf, "        <item quantity=%q>%s</item>\n", item.Quantity, androidFormat(item.Text, args))
+			}
 			buf.WriteString("    </plurals>\n")
 		} else {
-			fmt.Fprintf(&buf, "    <string name=%q>%s</string>\n", e.Key, androidFormat(e.Entry.Text, e.Args))
+			fmt.Fprintf(&buf, "    <string name=%q>%s</string>\n", e.Key, androidFormat(e.Entry.Text, args))
 		}
 	}
 
