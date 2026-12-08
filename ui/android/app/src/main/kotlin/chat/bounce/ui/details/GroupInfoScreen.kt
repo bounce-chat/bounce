@@ -69,8 +69,8 @@ import chat.bounce.R
 import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.AvatarPickerButton
 import chat.bounce.ui.components.LabelledRetentionPicker
+import chat.bounce.ui.components.MuteNotificationRow
 import chat.bounce.ui.components.rememberAvatarPicker
-import chat.bounce.ui.threads.MuteDuration
 
 /**
  * Everything about one group: who is in it, what it remembers, and who is
@@ -182,9 +182,9 @@ fun GroupInfoScreen(
             item {
                 HorizontalDivider()
                 SectionTitle(stringResource(R.string.group_info_notifications))
-                MuteRow(
-                    muted = state.muted,
-                    onMute = { duration -> viewModel.setMutedUntil(duration.mutedUntil()) },
+                MuteNotificationRow(
+                    mutedUntil = state.mutedUntil,
+                    onMute = viewModel::setMutedUntil,
                     onUnmute = { viewModel.setMutedUntil(0L) },
                 )
                 Spacer(Modifier.height(8.dp))
@@ -854,54 +854,6 @@ private fun HelpText(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
     )
-}
-
-@Composable
-private fun MuteRow(muted: Boolean, onMute: (MuteDuration) -> Unit, onUnmute: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = true }
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.group_info_mute),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f).padding(end = 16.dp),
-            )
-            Text(
-                text = stringResource(
-                    if (muted) R.string.thread_muted else R.string.group_info_not_muted
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (muted) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.thread_action_unmute)) },
-                    onClick = {
-                        expanded = false
-                        onUnmute()
-                    },
-                )
-            }
-            MuteDuration.entries.forEach { duration ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(duration.label)) },
-                    onClick = {
-                        expanded = false
-                        onMute(duration)
-                    },
-                )
-            }
-        }
-    }
 }
 
 /**

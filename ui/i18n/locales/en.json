@@ -220,7 +220,7 @@
   },
   "link_device": {
     "comment": "Action and title for linking another device to this profile.",
-    "text": "Link a device"
+    "text": "Add a device"
   },
   "scan_qr_title": {
     "comment": "Default title of the QR code scanner screen.",
@@ -252,7 +252,7 @@
   },
   "threads_device_revoked": {
     "comment": "Status banner shown when this device has been revoked from the profile.",
-    "text": "This device has been revoked. It can no longer send or receive messages, but your history is still here."
+    "text": "This device has been revoked. It can no longer send or receive messages."
   },
   "threads_syncing": {
     "comment": "Status banner shown while initial sync is still importing messages.",
@@ -371,6 +371,19 @@
     "comment": "Button to immediately end an active mute.",
     "text": "Unmute now"
   },
+  "mute_unmuted_subtitle": {
+    "comment": "Subtitle on the Notifications mute row when notifications are active.",
+    "text": "New messages notify you as usual."
+  },
+  "mute_until_tap_to_unmute": {
+    "comment": "Subtitle on the Notifications mute row when muted until a specific time.",
+    "args": ["time:string"],
+    "text": "Muted until {time}. Tap to unmute."
+  },
+  "mute_forever_tap_to_unmute": {
+    "comment": "Subtitle on the Notifications mute row when muted indefinitely.",
+    "text": "Muted until you turn it back on. Tap to unmute."
+  },
   "confirm_clear_history_title": {
     "comment": "Confirmation title for clearing a conversation's history.",
     "text": "Clear history?"
@@ -382,11 +395,6 @@
   "confirm_block_user_title": {
     "comment": "Confirmation title when blocking a contact.",
     "text": "Block contact?"
-  },
-  "confirm_block_user_named_title": {
-    "comment": "Confirmation title when blocking a named contact.",
-    "args": ["name:string"],
-    "text": "Block {name}?"
   },
   "confirm_block_user_body": {
     "comment": "Confirmation body when blocking a contact.",
@@ -640,7 +648,7 @@
   },
   "onboarding_create_profile_subtitle": {
     "comment": "Subtitle for creating a new profile.",
-    "text": "Start fresh on this device."
+    "text": "Start fresh on this device"
   },
   "onboarding_link_device": {
     "comment": "Onboarding choice to link to an existing profile.",
@@ -648,7 +656,7 @@
   },
   "onboarding_link_device_subtitle": {
     "comment": "Subtitle for linking to an existing profile.",
-    "text": "Use a device you are already set up on."
+    "text": "Connect to a device you already set up"
   },
   "onboarding_your_name": {
     "comment": "Label for the user's display name during profile setup.",
@@ -660,7 +668,7 @@
   },
   "onboarding_device_name_help": {
     "comment": "Help text under the device name input.",
-    "text": "Only you and your own devices see this."
+    "text": "Only you see this"
   },
   "onboarding_device_name_prompt": {
     "comment": "Heading when naming a new device before pairing.",
@@ -696,7 +704,7 @@
   },
   "onboarding_link_instructions": {
     "comment": "Instructions telling the user where to find the pairing code on their existing device.",
-    "text": "Open Bounce, open My devices, and choose Link a device. Scan or paste the code it shows with this device."
+    "text": "Open Bounce, open My devices, and choose Add a device. Scan or paste the code it shows with this device."
   },
   "onboarding_scan_code": {
     "comment": "Button to open the code scanner/paste step during pairing.",
@@ -740,7 +748,7 @@
   },
   "onboarding_keep_app_open": {
     "comment": "Footer reminder during initial sync.",
-    "text": "Keep both devices awake and Bounce open until this finishes."
+    "text": "Keep both devices awake with Bounce open until this finishes"
   },
   "onboarding_try_again": {
     "comment": "Button to retry after a failed pairing attempt.",
@@ -789,7 +797,7 @@
   },
   "contacts_empty_body": {
     "comment": "Explanation shown when the user has no contacts yet.",
-    "text": "Bounce has no user search, because there is no server to search. You add someone by scanning the code on their device, or by letting them scan yours."
+    "text": "Add a contact by scanning the code on their device, or by letting them scan yours."
   },
   "contacts_no_results": {
     "comment": "Shown when a contacts search matches nothing.",
@@ -868,7 +876,7 @@
   },
   "new_group_no_contacts": {
     "comment": "Shown on New Group when the user has no contacts to invite.",
-    "text": "Add a contact first. You can only invite people you have already paired with."
+    "text": "Add a contact first. You can only invite people you already know."
   },
   "new_group_add_members": {
     "comment": "Button to open the member picker dialog on New Group.",
@@ -1016,14 +1024,6 @@
     "comment": "Destructive confirmation button for clearing chat history.",
     "text": "Clear"
   },
-  "conv_block": {
-    "comment": "Overflow menu item to block a contact or group.",
-    "text": "Block"
-  },
-  "conv_unblock": {
-    "comment": "Overflow menu item to unblock a contact.",
-    "text": "Unblock"
-  },
   "conv_today": {
     "comment": "Date separator label for today.",
     "text": "Today"
@@ -1042,7 +1042,7 @@
   },
   "conv_empty_subtitle": {
     "comment": "Empty state explanation inside a conversation.",
-    "text": "Messages are end-to-end encrypted and routed over Tor."
+    "text": " "
   },
   "conv_typing_one": {
     "comment": "Typing indicator when one person is typing.",
@@ -1547,14 +1547,6 @@
     "comment": "Section heading for per-contact notifications.",
     "text": "Notifications"
   },
-  "contact_muted_subtitle": {
-    "comment": "Subtitle on Contact Profile when notifications are muted.",
-    "text": "Messages from this contact arrive quietly."
-  },
-  "contact_unmuted_subtitle": {
-    "comment": "Subtitle on Contact Profile when notifications are active.",
-    "text": "New messages notify you as usual."
-  },
   "contact_read_receipts_help": {
     "comment": "Help text under the per-DM read receipts override.",
     "text": "Applies to this conversation only."
@@ -1663,14 +1655,6 @@
     "comment": "Section heading for group notification settings.",
     "text": "Notifications"
   },
-  "group_info_mute": {
-    "comment": "Row label for muting group notifications.",
-    "text": "Mute notifications"
-  },
-  "group_info_not_muted": {
-    "comment": "Subtitle when group notifications are not muted.",
-    "text": "Not muted"
-  },
   "group_info_privacy": {
     "comment": "Section heading for per-group privacy overrides.",
     "text": "Privacy"
@@ -1764,7 +1748,7 @@
   },
   "group_info_danger_zone": {
     "comment": "Section heading for destructive actions on Group Info.",
-    "text": "Leave or delete"
+    "text": "Danger zone"
   },
   "group_info_delete": {
     "comment": "Action to delete the group for every member.",
@@ -1804,7 +1788,7 @@
   },
   "devices_empty": {
     "comment": "Note shown when only the current device is linked to the profile.",
-    "text": "No other devices are linked to this profile yet."
+    "text": "No other devices have been added to this profile yet."
   },
   "devices_this_device": {
     "comment": "Status subtitle or tag for the local device.",
@@ -1882,8 +1866,8 @@
     "text": "This cannot be undone. The device loses access immediately and your profile keys are rolled, so every remaining device has to rebuild its connections. Anything stored only on that device is gone."
   },
   "devices_link_title": {
-    "comment": "Title of the Link a Device screen or panel.",
-    "text": "Link a device"
+    "comment": "Title of the Add a Device screen or panel.",
+    "text": "Add a device"
   },
   "devices_link_tab_standard": {
     "comment": "Tab title for linking a regular Bounce device.",
@@ -1894,7 +1878,7 @@
     "text": "Encrypted"
   },
   "devices_link_instructions": {
-    "comment": "Instructions on the Standard tab of Link a Device.",
+    "comment": "Instructions on the Standard tab of Add a Device.",
     "text": "On the new device, choose Add to an existing profile and scan or paste this code."
   },
   "devices_link_code_label": {
@@ -2028,7 +2012,7 @@
   },
   "security_help_mobile": {
     "comment": "Explanation of local encryption and passwords on mobile platforms.",
-    "text": "Everything Bounce stores on this device is encrypted with a key kept in the device's keystore, which other apps and a copy of the app's data cannot use. A password adds less here than on a computer: it protects the data only while Bounce is locked, which is from when the device or Bounce restarts until you type it."
+    "text": "Bounce has been encrypted by your device.  A password can be added in addition, but doing so prevents Bounce from polling in the background."
   },
   "security_help_desktop": {
     "comment": "Explanation of local encryption and passwords on desktop platforms.",
@@ -2085,7 +2069,7 @@
   },
   "security_password_consequences_mobile": {
     "comment": "Warning shown before setting a password on mobile.",
-    "text": "Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it. Bounce also has to stay running to receive messages, because it cannot be woken on a schedule with nobody there to unlock it.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened."
+    "text": "Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it.\n\nEnabling a password disables background sync.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened."
   },
   "security_password_consequences_desktop": {
     "comment": "Warning shown before setting a password on desktop.",
@@ -2113,7 +2097,7 @@
   },
   "security_password_set_restart": {
     "comment": "Dialog body after setting a first password on an unprotected install.",
-    "text": "Bounce asks for your password from the next start on. That start also finishes protecting the data already on this device, so restart Bounce when you can."
+    "text": "Bounce asks for your password from the next start on. Restarting finishes protecting the data already on this device, so restart Bounce when you can."
   },
   "security_password_changed": {
     "comment": "Dialog body after changing an existing password.",
@@ -2194,11 +2178,11 @@
   },
   "settings_polling_help": {
     "comment": "Help text explaining scheduled background polling.",
-    "text": "Check for messages on a schedule instead of staying connected continuously. Saves battery and removes the persistent notification; messages arrive when Bounce checks or while the app is open."
+    "text": "Sync with other devices on a schedule instead of staying online. Saves battery, but will delay notifications."
   },
   "settings_polling_disabled_password": {
     "comment": "Explanation shown when polling is unavailable because a password is set.",
-    "text": "Unavailable while a password is set. Bounce cannot unlock your data on a schedule with nobody there to type your password."
+    "text": "Unavailable while a password is set. Bounce cannot unlock your data on a schedule when it is password protected."
   },
   "settings_polling_interval": {
     "comment": "Dropdown label for the background polling interval.",

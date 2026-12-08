@@ -635,7 +635,7 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	}
 	dm.blockUserButton = widget.NewButton(i18n.ThreadActionBlockUser(), func() {
 		confirmBlockUser := dialog.NewConfirm(
-			i18n.ConfirmBlockUserNamedTitle(dm.user.getDisplayName()),
+			i18n.ConfirmBlockUserTitle(),
 			i18n.ConfirmBlockUserBody(),
 			func(confirmed bool) {
 				returnToThread = confirmed

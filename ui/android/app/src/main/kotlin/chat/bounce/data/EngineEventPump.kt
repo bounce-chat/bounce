@@ -223,10 +223,13 @@ class EngineEventPump(
             "UserImageUpdated" -> handleUserImageUpdated(decode(payload))
 
             // --- messages -------------------------------------------------------
-            "DisplayDirectMessage" ->
-                repo.addItem(decode<DirectMessage>(payload).toConversationItem(repo.currentUserId))
+            "DisplayDirectMessage" -> decode<DirectMessage>(payload).let {
+                repo.addItem(it.toConversationItem(repo.currentUserId))
+                reopenDMIfClosed(it.thread)
+            }
             "DisplaySentDirectMessage" -> decode<DirectMessage>(payload).let {
                 repo.completePendingSend(it.toConversationItem(repo.currentUserId), it.actionId)
+                reopenDMIfClosed(it.thread)
             }
 
             "DisplayGroupMessage" ->
@@ -251,7 +254,12 @@ class EngineEventPump(
             // engine announces each message to the UI only once per catch-up.
             // Salvaging the rest costs one extra parse attempt on a path that
             // only runs when something is already wrong.
-            "CatchUpMessages" -> repo.applyBulkUpdate(decodeBulkUpdate(payload))
+            "CatchUpMessages" -> decodeBulkUpdate(payload).let { update ->
+                repo.applyBulkUpdate(update)
+                update.directMessages.forEach { (userId, messages) ->
+                    if (!messages.isNullOrEmpty()) reopenDMIfClosed(userId)
+                }
+            }
 
             "SetDraft" -> decode<Draft>(payload).let { repo.setDraft(it.thread, it.text) }
 
@@ -268,6 +276,7 @@ class EngineEventPump(
                         seen = it.seen,
                     )
                 )
+                reopenDMIfClosed(it.thread)
             }
 
             "DMChatHistoryCleared" -> decode<UpdateDMClearHistory>(payload).let {
@@ -282,6 +291,7 @@ class EngineEventPump(
                         seen = it.seen,
                     )
                 )
+                reopenDMIfClosed(it.thread)
             }
 
             // --- group membership and lifecycle ----------------------------------
@@ -531,6 +541,20 @@ class EngineEventPump(
                 )
             }
         )
+    }
+
+    private fun reopenDMIfClosed(userId: String) {
+        if (userId.isEmpty()) return
+        val open = if (userId == repo.currentUserId) {
+            repo.profile.value?.state?.open == true
+        } else {
+            repo.userById(userId)?.state?.open == true
+        }
+        if (open) return
+        pumpScope?.launch {
+            runCatching { client.setOpenDM(userId, true) }
+                .onFailure { Log.w(TAG, "failed to reopen DM $userId", it) }
+        }
     }
 
     private inline fun <reified T> decode(payload: String): T = json.decodeFromString<T>(payload)

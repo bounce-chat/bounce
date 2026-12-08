@@ -101,6 +101,7 @@ import chat.bounce.ui.conversation.systemEventText
 import chat.bounce.ui.components.Avatar
 import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.EmptyState
+import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.scaledDp
 import chat.bounce.ui.theme.BounceTheme
 
@@ -733,7 +734,7 @@ private fun ThreadActionsSheet(
     }
 
     if (muteDialog) {
-        MuteDialog(
+        MuteDurationDialog(
             onDismiss = { muteDialog = false },
             onPick = { duration ->
                 viewModel.mute(row, duration)
@@ -774,31 +775,6 @@ private fun ActionRow(text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 16.dp),
-    )
-}
-
-@Composable
-private fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mute_title)) },
-        text = {
-            Column {
-                MuteDuration.entries.forEach { duration ->
-                    Text(
-                        text = stringResource(duration.label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(duration) }
-                            .padding(vertical = 14.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
     )
 }
 

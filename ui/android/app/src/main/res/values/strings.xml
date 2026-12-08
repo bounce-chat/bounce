@@ -122,7 +122,7 @@
     <!-- Title and label for adding a contact. -->
     <string name="add_contact">Add contact</string>
     <!-- Action and title for linking another device to this profile. -->
-    <string name="link_device">Link a device</string>
+    <string name="link_device">Add a device</string>
     <!-- Default title of the QR code scanner screen. -->
     <string name="scan_qr_title">Scan a code</string>
     <!-- Content description and label for the thread search action. -->
@@ -138,7 +138,7 @@
     <!-- Status banner shown when the Tor connection drops. -->
     <string name="threads_offline">Network connection lost, reconnecting…</string>
     <!-- Status banner shown when this device has been revoked from the profile. -->
-    <string name="threads_device_revoked">This device has been revoked. It can no longer send or receive messages, but your history is still here.</string>
+    <string name="threads_device_revoked">This device has been revoked. It can no longer send or receive messages.</string>
     <!-- Status banner shown while initial sync is still importing messages. -->
     <string name="threads_syncing">Importing your messages…</string>
     <!-- Headline when the user has no conversations yet. -->
@@ -197,14 +197,18 @@
     <string name="mute_until">Muted until %1$s</string>
     <!-- Button to immediately end an active mute. -->
     <string name="mute_unmute_now">Unmute now</string>
+    <!-- Subtitle on the Notifications mute row when notifications are active. -->
+    <string name="mute_unmuted_subtitle">New messages notify you as usual.</string>
+    <!-- Subtitle on the Notifications mute row when muted until a specific time. -->
+    <string name="mute_until_tap_to_unmute">Muted until %1$s. Tap to unmute.</string>
+    <!-- Subtitle on the Notifications mute row when muted indefinitely. -->
+    <string name="mute_forever_tap_to_unmute">Muted until you turn it back on. Tap to unmute.</string>
     <!-- Confirmation title for clearing a conversation's history. -->
     <string name="confirm_clear_history_title">Clear history?</string>
     <!-- Confirmation message for clearing a conversation's history. -->
     <string name="confirm_clear_history_body">This permanently deletes every message in this conversation on all of your devices.</string>
     <!-- Confirmation title when blocking a contact. -->
     <string name="confirm_block_user_title">Block contact?</string>
-    <!-- Confirmation title when blocking a named contact. -->
-    <string name="confirm_block_user_named_title">Block %1$s?</string>
     <!-- Confirmation body when blocking a contact. -->
     <string name="confirm_block_user_body">They will not be able to message you, and you will be removed from any groups you have in common.</string>
     <!-- Confirmation title when permanently blocking a group. -->
@@ -330,17 +334,17 @@
     <!-- Onboarding choice to start a brand-new profile. -->
     <string name="onboarding_create_profile">Create a new profile</string>
     <!-- Subtitle for creating a new profile. -->
-    <string name="onboarding_create_profile_subtitle">Start fresh on this device.</string>
+    <string name="onboarding_create_profile_subtitle">Start fresh on this device</string>
     <!-- Onboarding choice to link to an existing profile. -->
     <string name="onboarding_link_device">Add to an existing profile</string>
     <!-- Subtitle for linking to an existing profile. -->
-    <string name="onboarding_link_device_subtitle">Use a device you are already set up on.</string>
+    <string name="onboarding_link_device_subtitle">Connect to a device you already set up</string>
     <!-- Label for the user's display name during profile setup. -->
     <string name="onboarding_your_name">Your name</string>
     <!-- Label for this device's name during onboarding. -->
     <string name="onboarding_device_name">Device name</string>
     <!-- Help text under the device name input. -->
-    <string name="onboarding_device_name_help">Only you and your own devices see this.</string>
+    <string name="onboarding_device_name_help">Only you see this</string>
     <!-- Heading when naming a new device before pairing. -->
     <string name="onboarding_device_name_prompt">Give this device a name</string>
     <!-- Validation error when profile name is empty. -->
@@ -358,7 +362,7 @@
     <!-- Heading for instructions on the existing device during pairing. -->
     <string name="onboarding_link_instructions_title">On your other device</string>
     <!-- Instructions telling the user where to find the pairing code on their existing device. -->
-    <string name="onboarding_link_instructions">Open Bounce, open My devices, and choose Link a device. Scan or paste the code it shows with this device.</string>
+    <string name="onboarding_link_instructions">Open Bounce, open My devices, and choose Add a device. Scan or paste the code it shows with this device.</string>
     <!-- Button to open the code scanner/paste step during pairing. -->
     <string name="onboarding_scan_code">Scan the code</string>
     <!-- Button to submit a pasted sync code. -->
@@ -380,7 +384,7 @@
     <!-- Error shown when the pairing request could not be sent. -->
     <string name="onboarding_sync_failed">The pairing request could not be sent. Check that both devices are online and try again.</string>
     <!-- Footer reminder during initial sync. -->
-    <string name="onboarding_keep_app_open">Keep both devices awake and Bounce open until this finishes.</string>
+    <string name="onboarding_keep_app_open">Keep both devices awake with Bounce open until this finishes</string>
     <!-- Button to retry after a failed pairing attempt. -->
     <string name="onboarding_try_again">Try again</string>
     <!-- Title of the Contacts address book screen. -->
@@ -404,7 +408,7 @@
     <!-- Headline when the user has no contacts yet. -->
     <string name="contacts_empty_title">No contacts yet</string>
     <!-- Explanation shown when the user has no contacts yet. -->
-    <string name="contacts_empty_body">Bounce has no user search, because there is no server to search. You add someone by scanning the code on their device, or by letting them scan yours.</string>
+    <string name="contacts_empty_body">Add a contact by scanning the code on their device, or by letting them scan yours.</string>
     <!-- Shown when a contacts search matches nothing. -->
     <string name="contacts_no_results">No contacts match your search</string>
     <!-- Tab title on Add Contact for sharing your own code. -->
@@ -442,7 +446,7 @@
     <!-- Count of selected members on the New Group screen. -->
     <string name="new_group_selected">%1$d selected</string>
     <!-- Shown on New Group when the user has no contacts to invite. -->
-    <string name="new_group_no_contacts">Add a contact first. You can only invite people you have already paired with.</string>
+    <string name="new_group_no_contacts">Add a contact first. You can only invite people you already know.</string>
     <!-- Button to open the member picker dialog on New Group. -->
     <string name="new_group_add_members">Add members</string>
     <!-- Heading above selected members in the member picker dialog. -->
@@ -516,10 +520,6 @@
     <string name="conv_clear_history">Clear history</string>
     <!-- Destructive confirmation button for clearing chat history. -->
     <string name="conv_clear">Clear</string>
-    <!-- Overflow menu item to block a contact or group. -->
-    <string name="conv_block">Block</string>
-    <!-- Overflow menu item to unblock a contact. -->
-    <string name="conv_unblock">Unblock</string>
     <!-- Date separator label for today. -->
     <string name="conv_today">Today</string>
     <!-- Date separator label for yesterday. -->
@@ -529,7 +529,7 @@
     <!-- Empty state headline inside a conversation with no messages. -->
     <string name="conv_empty_title">No messages yet</string>
     <!-- Empty state explanation inside a conversation. -->
-    <string name="conv_empty_subtitle">Messages are end-to-end encrypted and routed over Tor.</string>
+    <string name="conv_empty_subtitle">" "</string>
     <!-- Typing indicator when one person is typing. -->
     <string name="conv_typing_one">%1$s is typing…</string>
     <!-- Typing indicator when two people are typing. -->
@@ -773,10 +773,6 @@
     <string name="contact_retention_help">The timer covers both sides of this conversation, and they are told when it changes.</string>
     <!-- Section heading for per-contact notifications. -->
     <string name="contact_notifications">Notifications</string>
-    <!-- Subtitle on Contact Profile when notifications are muted. -->
-    <string name="contact_muted_subtitle">Messages from this contact arrive quietly.</string>
-    <!-- Subtitle on Contact Profile when notifications are active. -->
-    <string name="contact_unmuted_subtitle">New messages notify you as usual.</string>
     <!-- Help text under the per-DM read receipts override. -->
     <string name="contact_read_receipts_help">Applies to this conversation only.</string>
     <!-- Help text under the per-DM typing indicators override. -->
@@ -829,10 +825,6 @@
     <string name="group_info_edits_restricted">Only admins can change the name and photo.</string>
     <!-- Section heading for group notification settings. -->
     <string name="group_info_notifications">Notifications</string>
-    <!-- Row label for muting group notifications. -->
-    <string name="group_info_mute">Mute notifications</string>
-    <!-- Subtitle when group notifications are not muted. -->
-    <string name="group_info_not_muted">Not muted</string>
     <!-- Section heading for per-group privacy overrides. -->
     <string name="group_info_privacy">Privacy</string>
     <!-- Help text for per-group privacy overrides. -->
@@ -878,7 +870,7 @@
     <!-- Label for the raw cryptographic Group ID. -->
     <string name="group_info_group_id">Group ID</string>
     <!-- Section heading for destructive actions on Group Info. -->
-    <string name="group_info_danger_zone">Leave or delete</string>
+    <string name="group_info_danger_zone">Danger zone</string>
     <!-- Action to delete the group for every member. -->
     <string name="group_info_delete">Delete the group for everyone</string>
     <!-- Confirmation title when deleting a group for everyone. -->
@@ -898,7 +890,7 @@
     <!-- Destructive confirm button to delete a group. -->
     <string name="group_info_action_delete">Delete</string>
     <!-- Note shown when only the current device is linked to the profile. -->
-    <string name="devices_empty">No other devices are linked to this profile yet.</string>
+    <string name="devices_empty">No other devices have been added to this profile yet.</string>
     <!-- Status subtitle or tag for the local device. -->
     <string name="devices_this_device">This device</string>
     <!-- Status subtitle for an online linked device. -->
@@ -939,13 +931,13 @@
     <string name="devices_revoke_title">Revoke %1$s?</string>
     <!-- Confirmation body explaining the effects of revoking a device. -->
     <string name="devices_revoke_body">This cannot be undone. The device loses access immediately and your profile keys are rolled, so every remaining device has to rebuild its connections. Anything stored only on that device is gone.</string>
-    <!-- Title of the Link a Device screen or panel. -->
-    <string name="devices_link_title">Link a device</string>
+    <!-- Title of the Add a Device screen or panel. -->
+    <string name="devices_link_title">Add a device</string>
     <!-- Tab title for linking a regular Bounce device. -->
     <string name="devices_link_tab_standard">Standard</string>
     <!-- Tab title for linking a headless encrypted relay device. -->
     <string name="devices_link_tab_encrypted">Encrypted</string>
-    <!-- Instructions on the Standard tab of Link a Device. -->
+    <!-- Instructions on the Standard tab of Add a Device. -->
     <string name="devices_link_instructions">On the new device, choose Add to an existing profile and scan or paste this code.</string>
     <!-- Label for the device pairing code field. -->
     <string name="devices_link_code_label">Pairing code</string>
@@ -1012,7 +1004,7 @@
     <!-- Status line when neither keystore nor password protects the local install. -->
     <string name="security_status_none">Not protected on this device</string>
     <!-- Explanation of local encryption and passwords on mobile platforms. -->
-    <string name="security_help_mobile">Everything Bounce stores on this device is encrypted with a key kept in the device\'s keystore, which other apps and a copy of the app\'s data cannot use. A password adds less here than on a computer: it protects the data only while Bounce is locked, which is from when the device or Bounce restarts until you type it.</string>
+    <string name="security_help_mobile">Bounce has been encrypted by your device.  A password can be added in addition, but doing so prevents Bounce from polling in the background.</string>
     <!-- Explanation of local encryption and passwords on desktop platforms. -->
     <string name="security_help_desktop">Everything Bounce stores on this device is encrypted. Setting a password requires typing it each time Bounce starts, protecting your data when Bounce is closed.</string>
     <!-- Button to set a local password when none is set. -->
@@ -1040,7 +1032,7 @@
     <!-- Label for confirming the new password. -->
     <string name="security_confirm_password">Confirm new password</string>
     <!-- Warning shown before setting a password on mobile. -->
-    <string name="security_password_consequences_mobile">Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it. Bounce also has to stay running to receive messages, because it cannot be woken on a schedule with nobody there to unlock it.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened.</string>
+    <string name="security_password_consequences_mobile">Bounce asks for this password every time it starts. After the device restarts, or the system restarts Bounce in the background, no messages arrive until you open Bounce and type it.\n\nEnabling a password disables background sync.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened.</string>
     <!-- Warning shown before setting a password on desktop. -->
     <string name="security_password_consequences_desktop">Bounce asks for this password every time it starts.\n\nIf you forget the password and have no recovery code, the data Bounce keeps on this device cannot be opened.</string>
     <!-- Validation error when the new password field is left blank. -->
@@ -1054,7 +1046,7 @@
     <!-- Dialog body after setting a password on a keystore-protected install. -->
     <string name="security_password_set">Bounce asks for your password from the next start on.</string>
     <!-- Dialog body after setting a first password on an unprotected install. -->
-    <string name="security_password_set_restart">Bounce asks for your password from the next start on. That start also finishes protecting the data already on this device, so restart Bounce when you can.</string>
+    <string name="security_password_set_restart">Bounce asks for your password from the next start on. Restarting finishes protecting the data already on this device, so restart Bounce when you can.</string>
     <!-- Dialog body after changing an existing password. -->
     <string name="security_password_changed">Bounce asks for your new password from the next start on.</string>
     <!-- Dismiss button when offered immediate recovery code creation. -->
@@ -1094,9 +1086,9 @@
     <!-- Toggle to switch mobile from continuous connection to scheduled polling. -->
     <string name="settings_polling_enable">Poll in the background</string>
     <!-- Help text explaining scheduled background polling. -->
-    <string name="settings_polling_help">Check for messages on a schedule instead of staying connected continuously. Saves battery and removes the persistent notification; messages arrive when Bounce checks or while the app is open.</string>
+    <string name="settings_polling_help">Sync with other devices on a schedule instead of staying online. Saves battery, but will delay notifications.</string>
     <!-- Explanation shown when polling is unavailable because a password is set. -->
-    <string name="settings_polling_disabled_password">Unavailable while a password is set. Bounce cannot unlock your data on a schedule with nobody there to type your password.</string>
+    <string name="settings_polling_disabled_password">Unavailable while a password is set. Bounce cannot unlock your data on a schedule when it is password protected.</string>
     <!-- Dropdown label for the background polling interval. -->
     <string name="settings_polling_interval">Poll interval</string>
     <!-- 15-minute polling interval option. -->

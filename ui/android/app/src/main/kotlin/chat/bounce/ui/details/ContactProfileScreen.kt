@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -63,10 +65,14 @@ import java.util.Date
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import chat.bounce.R
+import chat.bounce.data.Avatars
+import chat.bounce.engine.EngineHolder
+import chat.bounce.engine.ImageAttachment
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.ImageViewerDialog
 import chat.bounce.ui.components.LabelledRetentionPicker
+import chat.bounce.ui.components.MuteNotificationRow
 import chat.bounce.ui.theme.LocalBounceColors
-import chat.bounce.ui.threads.MuteDuration
 
 /**
  * Everything this device knows about one contact, and every per-conversation
@@ -89,11 +95,12 @@ fun ContactProfileScreen(
     onOpenGroup: (String) -> Unit,
     onMessage: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val factory = remember(userId) { ContactProfileViewModel.factory(userId) }
     val viewModel: ContactProfileViewModel = viewModel(key = userId, factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    var muting by remember { mutableStateOf(false) }
+    var viewingAvatarId by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf<ConfirmAction?>(null) }
 
     Scaffold(
@@ -137,20 +144,29 @@ fun ContactProfileScreen(
                 viewModel = viewModel,
                 onOpenGroup = onOpenGroup,
                 onMessage = onMessage,
-                onMute = { muting = true },
+                onViewAvatar = { viewingAvatarId = it },
                 onConfirm = { confirming = it },
                 modifier = Modifier.padding(padding),
             )
         }
     }
 
-    if (muting) {
-        MuteDialog(
-            onDismiss = { muting = false },
-            onPick = { duration ->
-                muting = false
-                viewModel.setMutedUntil(duration.mutedUntil())
+    viewingAvatarId?.let { fileId ->
+        ImageViewerDialog(
+            images = listOf(ImageAttachment(id = fileId, name = "")),
+            initialIndex = 0,
+            onSave = { attachment, destination ->
+                viewModel.exportImage(context.applicationContext, attachment.id, destination) { saved ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (saved) R.string.conv_save_succeeded else R.string.conv_save_failed,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             },
+            onDismiss = { viewingAvatarId = null },
         )
     }
 
@@ -177,7 +193,7 @@ private fun ProfileBody(
     viewModel: ContactProfileViewModel,
     onOpenGroup: (String) -> Unit,
     onMessage: (String) -> Unit,
-    onMute: () -> Unit,
+    onViewAvatar: (String) -> Unit,
     onConfirm: (ConfirmAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -188,6 +204,7 @@ private fun ProfileBody(
     ) {
         Header(
             state = state,
+            onViewAvatar = onViewAvatar,
             onMessage = {
                 viewModel.openChat()
                 onMessage(state.id)
@@ -231,15 +248,10 @@ private fun ProfileBody(
 
         HorizontalDivider()
         SectionTitle(stringResource(R.string.contact_notifications))
-        ActionRow(
-            title = stringResource(
-                if (state.muted) R.string.thread_action_unmute else R.string.thread_action_mute
-            ),
-            subtitle = stringResource(
-                if (state.muted) R.string.contact_muted_subtitle
-                else R.string.contact_unmuted_subtitle
-            ),
-            onClick = { if (state.muted) viewModel.setMutedUntil(0L) else onMute() },
+        MuteNotificationRow(
+            mutedUntil = state.mutedUntil,
+            onMute = viewModel::setMutedUntil,
+            onUnmute = { viewModel.setMutedUntil(0L) },
         )
         Spacer(Modifier.height(8.dp))
 
@@ -326,12 +338,20 @@ private fun ProfileBody(
 @Composable
 private fun Header(
     state: ContactProfileUiState,
+    onViewAvatar: (String) -> Unit,
     onMessage: () -> Unit,
     onEditAlias: (String) -> Unit,
     onSaveAlias: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     val colors = LocalBounceColors.current
+    val avatarSize = 96.dp
+    val avatarSizePx = with(LocalDensity.current) { avatarSize.roundToPx() }
+
+    // Only real on-disk photos are tappable; generated initials avatars have nothing to zoom or save.
+    val photoId by produceState<String?>(null, state.imageIds, avatarSizePx) {
+        value = EngineHolder.client?.let { Avatars.avatarFileId(it, state.imageIds, avatarSizePx) }
+    }
 
     // The heading is whichever name the rest of the app uses for this person, so
     // the line under it has to say where that name came from - otherwise an alias
@@ -347,12 +367,14 @@ private fun Header(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val photo = photoId
         Avatar(
             fileIds = state.imageIds,
             fallbackId = state.id,
             fallbackName = state.displayName,
-            size = 96.dp,
+            size = avatarSize,
             online = state.online,
+            onClick = photo?.let { id -> { onViewAvatar(id) } },
         )
 
         Spacer(Modifier.height(16.dp))
@@ -666,31 +688,6 @@ private fun ConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mute_title)) },
-        text = {
-            Column {
-                MuteDuration.entries.forEach { duration ->
-                    Text(
-                        text = stringResource(duration.label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(duration) }
-                            .padding(vertical = 14.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )

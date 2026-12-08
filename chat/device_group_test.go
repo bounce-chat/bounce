@@ -794,6 +794,18 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 	assert.Error(t, fresh.setProfile(" padded", []byte{}, "test"))
 	assert.NoError(t, fresh.setProfile("Fresh", []byte{}, "test"))
 
+	// Creating a profile with an avatar must succeed even though no profile row exists yet when the blob is prepared
+	freshWithAvatar := newBounce()
+	t.Cleanup(freshWithAvatar.Shutdown)
+	avatarData := []byte("fake-png-avatar-bytes")
+	assert.NoError(t, freshWithAvatar.setProfile("AvatarUser", avatarData, "phone"))
+	u, ok := freshWithAvatar.currentUser()
+	assert.True(t, ok)
+	assert.Equal(t, 1, len(u.images()))
+	gotAvatar, err := freshWithAvatar.GetFileData(u.images()[0])
+	assert.NoError(t, err)
+	assert.Equal(t, avatarData, gotAvatar)
+
 	// The invite path refuses to create the user, and nothing is written
 	cu.Images = "not-an-id"
 	assert.False(t, me.createNewUserIfNeeded(cu, groupID))

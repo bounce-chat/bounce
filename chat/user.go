@@ -334,16 +334,6 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		return errInvalidDeviceName
 	}
 
-	// The icon is prepared first so the profile can name it, and published once the profile exists to be attached to
-	var icon *file
-	if len(image) > 0 {
-		var err error
-		icon, err = b.prepareEmbeddedFile(image, scopeGlobal, fileTypeUserImage)
-		if err != nil {
-			return errors.New("error preparing profile image: " + err.Error())
-		}
-	}
-
 	var count int64
 	b.database.Model(&user{}).Where("profile = ?", true).Count(&count)
 	if count > 0 {
@@ -360,6 +350,17 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	d.UserID = newID
 	d.ID = d.generateID()
 	b.signDevice(&d)
+
+	// The icon is prepared after newID is derived so it carries the profile's author ID without querying
+	// currentUserID before the user row exists, and published once the profile row is saved.
+	var icon *file
+	if len(image) > 0 {
+		var err error
+		icon, err = b.prepareEmbeddedFileForAuthor(newID, image, scopeGlobal, fileTypeUserImage)
+		if err != nil {
+			return errors.New("error preparing profile image: " + err.Error())
+		}
+	}
 
 	deviceKEMPublicKey, deviceKEMPrivateKey, err := generateKEMKey()
 	if err != nil {

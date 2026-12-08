@@ -932,10 +932,11 @@ object ChatRepository {
             // not a rendering glitch.
             if (user.id == myId) continue
 
+            // Respect the engine's OpenDM flag: hiding a chat sets open = false
+            // while keeping its history, so a hidden DM must leave the inbox
+            // even when messages are still loaded in memory.
+            if (!user.state.open) continue
             val items = input.items[user.id].orEmpty()
-            // A contact only becomes a thread once the DM is opened or something
-            // has been said; otherwise the list would show the whole address book.
-            if (!user.state.open && items.isEmpty()) continue
             out += ThreadSummary(
                 id = user.id,
                 name = user.displayName,
@@ -960,35 +961,33 @@ object ChatRepository {
         // built from the users map, because InitialState.Users is queried with
         // `profile = false` and so never contains you. Without this the messages
         // exist in the repository with nowhere to appear.
-        if (me != null) {
+        if (me != null && me.state.open) {
             val items = input.items[me.id].orEmpty()
-            if (items.isNotEmpty() || me.state.open) {
-                out += ThreadSummary(
-                    id = me.id,
-                    name = me.displayName,
-                    isGroup = false,
-                    avatarFileId = me.images.lastOrNull(),
-                    lastActivity = items.lastOrNull()?.timestamp ?: me.state.lastActivity,
-                    lastMessagePreview = previewOf(items),
-                    lastSystemEvent = lastSystemEventOf(items),
-                    // Always zero: every message here is your own, and
-                    // unreadCount only counts incoming ones. Called anyway so
-                    // the definition of unread stays in one place.
-                    unreadCount = unreadCount(items),
-                    // Every message here is ours, so this tops out at
-                    // SyncedToMyDevices - which is exactly the useful signal for
-                    // a note to self: whether the other devices have it yet.
-                    outgoingStatus = outgoingStatusOf(items, myId),
-                    mutedUntil = me.state.mutedUntil,
-                    isPendingInvite = false,
-                    hasDraft = draftText[me.id]?.isNotBlank() == true,
-                    lastOpened = opened[me.id] ?: 0L,
-                    // Presence is meaningless for yourself; the row shows a
-                    // note-to-self badge instead of an online dot.
-                    online = false,
-                    isSelf = true,
-                )
-            }
+            out += ThreadSummary(
+                id = me.id,
+                name = me.displayName,
+                isGroup = false,
+                avatarFileId = me.images.lastOrNull(),
+                lastActivity = items.lastOrNull()?.timestamp ?: me.state.lastActivity,
+                lastMessagePreview = previewOf(items),
+                lastSystemEvent = lastSystemEventOf(items),
+                // Always zero: every message here is your own, and
+                // unreadCount only counts incoming ones. Called anyway so
+                // the definition of unread stays in one place.
+                unreadCount = unreadCount(items),
+                // Every message here is ours, so this tops out at
+                // SyncedToMyDevices - which is exactly the useful signal for
+                // a note to self: whether the other devices have it yet.
+                outgoingStatus = outgoingStatusOf(items, myId),
+                mutedUntil = me.state.mutedUntil,
+                isPendingInvite = false,
+                hasDraft = draftText[me.id]?.isNotBlank() == true,
+                lastOpened = opened[me.id] ?: 0L,
+                // Presence is meaningless for yourself; the row shows a
+                // note-to-self badge instead of an online dot.
+                online = false,
+                isSelf = true,
+            )
         }
 
         out.sortByDescending { it.sortKey }

@@ -391,6 +391,20 @@ func MuteUntil(time string) string              { return Default().MuteUntil(tim
 func (c *Catalog) MuteUnmuteNow() string { return c.text("mute_unmute_now") }
 func MuteUnmuteNow() string              { return Default().MuteUnmuteNow() }
 
+// MuteUnmutedSubtitle: Subtitle on the Notifications mute row when notifications are active.
+func (c *Catalog) MuteUnmutedSubtitle() string { return c.text("mute_unmuted_subtitle") }
+func MuteUnmutedSubtitle() string              { return Default().MuteUnmutedSubtitle() }
+
+// MuteUntilTapToUnmute: Subtitle on the Notifications mute row when muted until a specific time.
+func (c *Catalog) MuteUntilTapToUnmute(time string) string {
+	return c.text("mute_until_tap_to_unmute", "{time}", time)
+}
+func MuteUntilTapToUnmute(time string) string { return Default().MuteUntilTapToUnmute(time) }
+
+// MuteForeverTapToUnmute: Subtitle on the Notifications mute row when muted indefinitely.
+func (c *Catalog) MuteForeverTapToUnmute() string { return c.text("mute_forever_tap_to_unmute") }
+func MuteForeverTapToUnmute() string              { return Default().MuteForeverTapToUnmute() }
+
 // ConfirmClearHistoryTitle: Confirmation title for clearing a conversation's history.
 func (c *Catalog) ConfirmClearHistoryTitle() string { return c.text("confirm_clear_history_title") }
 func ConfirmClearHistoryTitle() string              { return Default().ConfirmClearHistoryTitle() }
@@ -402,14 +416,6 @@ func ConfirmClearHistoryBody() string              { return Default().ConfirmCle
 // ConfirmBlockUserTitle: Confirmation title when blocking a contact.
 func (c *Catalog) ConfirmBlockUserTitle() string { return c.text("confirm_block_user_title") }
 func ConfirmBlockUserTitle() string              { return Default().ConfirmBlockUserTitle() }
-
-// ConfirmBlockUserNamedTitle: Confirmation title when blocking a named contact.
-func (c *Catalog) ConfirmBlockUserNamedTitle(name string) string {
-	return c.text("confirm_block_user_named_title", "{name}", name)
-}
-func ConfirmBlockUserNamedTitle(name string) string {
-	return Default().ConfirmBlockUserNamedTitle(name)
-}
 
 // ConfirmBlockUserBody: Confirmation body when blocking a contact.
 func (c *Catalog) ConfirmBlockUserBody() string { return c.text("confirm_block_user_body") }
@@ -1077,14 +1083,6 @@ func ConvClearHistory() string              { return Default().ConvClearHistory(
 func (c *Catalog) ConvClear() string { return c.text("conv_clear") }
 func ConvClear() string              { return Default().ConvClear() }
 
-// ConvBlock: Overflow menu item to block a contact or group.
-func (c *Catalog) ConvBlock() string { return c.text("conv_block") }
-func ConvBlock() string              { return Default().ConvBlock() }
-
-// ConvUnblock: Overflow menu item to unblock a contact.
-func (c *Catalog) ConvUnblock() string { return c.text("conv_unblock") }
-func ConvUnblock() string              { return Default().ConvUnblock() }
-
 // ConvToday: Date separator label for today.
 func (c *Catalog) ConvToday() string { return c.text("conv_today") }
 func ConvToday() string              { return Default().ConvToday() }
@@ -1685,14 +1683,6 @@ func ContactRetentionHelp() string              { return Default().ContactRetent
 func (c *Catalog) ContactNotifications() string { return c.text("contact_notifications") }
 func ContactNotifications() string              { return Default().ContactNotifications() }
 
-// ContactMutedSubtitle: Subtitle on Contact Profile when notifications are muted.
-func (c *Catalog) ContactMutedSubtitle() string { return c.text("contact_muted_subtitle") }
-func ContactMutedSubtitle() string              { return Default().ContactMutedSubtitle() }
-
-// ContactUnmutedSubtitle: Subtitle on Contact Profile when notifications are active.
-func (c *Catalog) ContactUnmutedSubtitle() string { return c.text("contact_unmuted_subtitle") }
-func ContactUnmutedSubtitle() string              { return Default().ContactUnmutedSubtitle() }
-
 // ContactReadReceiptsHelp: Help text under the per-DM read receipts override.
 func (c *Catalog) ContactReadReceiptsHelp() string { return c.text("contact_read_receipts_help") }
 func ContactReadReceiptsHelp() string              { return Default().ContactReadReceiptsHelp() }
@@ -1808,14 +1798,6 @@ func GroupInfoEditsRestricted() string              { return Default().GroupInfo
 // GroupInfoNotifications: Section heading for group notification settings.
 func (c *Catalog) GroupInfoNotifications() string { return c.text("group_info_notifications") }
 func GroupInfoNotifications() string              { return Default().GroupInfoNotifications() }
-
-// GroupInfoMute: Row label for muting group notifications.
-func (c *Catalog) GroupInfoMute() string { return c.text("group_info_mute") }
-func GroupInfoMute() string              { return Default().GroupInfoMute() }
-
-// GroupInfoNotMuted: Subtitle when group notifications are not muted.
-func (c *Catalog) GroupInfoNotMuted() string { return c.text("group_info_not_muted") }
-func GroupInfoNotMuted() string              { return Default().GroupInfoNotMuted() }
 
 // GroupInfoPrivacy: Section heading for per-group privacy overrides.
 func (c *Catalog) GroupInfoPrivacy() string { return c.text("group_info_privacy") }
@@ -2041,7 +2023,7 @@ func DevicesRevokeTitle(name string) string { return Default().DevicesRevokeTitl
 func (c *Catalog) DevicesRevokeBody() string { return c.text("devices_revoke_body") }
 func DevicesRevokeBody() string              { return Default().DevicesRevokeBody() }
 
-// DevicesLinkTitle: Title of the Link a Device screen or panel.
+// DevicesLinkTitle: Title of the Add a Device screen or panel.
 func (c *Catalog) DevicesLinkTitle() string { return c.text("devices_link_title") }
 func DevicesLinkTitle() string              { return Default().DevicesLinkTitle() }
 
@@ -2053,7 +2035,7 @@ func DevicesLinkTabStandard() string              { return Default().DevicesLink
 func (c *Catalog) DevicesLinkTabEncrypted() string { return c.text("devices_link_tab_encrypted") }
 func DevicesLinkTabEncrypted() string              { return Default().DevicesLinkTabEncrypted() }
 
-// DevicesLinkInstructions: Instructions on the Standard tab of Link a Device.
+// DevicesLinkInstructions: Instructions on the Standard tab of Add a Device.
 func (c *Catalog) DevicesLinkInstructions() string { return c.text("devices_link_instructions") }
 func DevicesLinkInstructions() string              { return Default().DevicesLinkInstructions() }
 

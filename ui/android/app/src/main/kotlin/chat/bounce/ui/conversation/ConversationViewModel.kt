@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import chat.bounce.BounceApplication
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.PendingShare
@@ -437,10 +438,12 @@ class ConversationViewModel(
      * navigation on a bound call would stall the tap for as long as it takes.
      */
     fun openDirectMessageWith(userId: String, onOpened: (String) -> Unit) {
-        viewModelScope.launch {
+        BounceApplication.scope.launch {
             val client = engine() ?: return@launch
-            client.setOpenDM(userId, true)
-            client.userConnectionDesired(userId)
+            runCatching {
+                client.setOpenDM(userId, true)
+                client.userConnectionDesired(userId)
+            }.onFailure { Log.w(TAG, "open DM $userId failed", it) }
         }
         onOpened(userId)
     }
@@ -603,9 +606,14 @@ class ConversationViewModel(
     }
 
     fun hideChat() {
-        viewModelScope.launch {
+        // Launched on the application scope because ConversationScreen pops
+        // immediately after invoking hideChat(), cancelling viewModelScope.
+        BounceApplication.scope.launch {
             val client = engine() ?: return@launch
-            if (!isGroup) client.setOpenDM(threadId, false)
+            if (!isGroup) {
+                runCatching { client.setOpenDM(threadId, false) }
+                    .onFailure { Log.w(TAG, "hide chat $threadId failed", it) }
+            }
         }
     }
 
@@ -622,19 +630,6 @@ class ConversationViewModel(
             val client = engine() ?: return@launch
             if (isGroup) client.clearGroupChatHistory(threadId)
             else client.clearDMChatHistory(threadId)
-        }
-    }
-
-    fun setBlocked(blocked: Boolean) {
-        viewModelScope.launch {
-            val client = engine() ?: return@launch
-            when {
-                // Blocking a group is permanent - the engine has no unblock.
-                isGroup && blocked -> client.blockGroup(threadId)
-                isGroup -> Unit
-                blocked -> client.blockUser(threadId)
-                else -> client.unblockUser(threadId)
-            }
         }
     }
 

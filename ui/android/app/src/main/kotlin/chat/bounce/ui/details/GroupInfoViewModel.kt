@@ -72,6 +72,7 @@ data class GroupInfoState(
     val canEdit: Boolean = false,
     val canManageUsers: Boolean = false,
     val retention: Long = 0,
+    val mutedUntil: Long = 0,
     val muted: Boolean = false,
     val readReceipts: GroupInfoPreference = GroupInfoPreference.Default,
     val typingIndicators: GroupInfoPreference = GroupInfoPreference.Default,
@@ -276,6 +277,7 @@ class GroupInfoViewModel(private val groupId: String) : ViewModel() {
             canEdit = canEdit,
             canManageUsers = canManageUsers,
             retention = group.retention,
+            mutedUntil = group.mutedUntil,
             muted = group.mutedUntil == Goengine.MutedForever ||
                 group.mutedUntil > System.currentTimeMillis() / 1000,
             readReceipts = preferenceOf(
