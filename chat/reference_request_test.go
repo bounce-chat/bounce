@@ -8,7 +8,9 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
@@ -21,8 +23,15 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	}
 	smallBudget(t, 5*len(dms[0].getPayload()))
 
+	// Open an isolated GORM handle on the same sql.DB so registering a test callback never races with
+	// background peer goroutines querying me.database.
+	sqlDB, err := me.database.DB()
+	assert.NoError(t, err)
+	observedDB, err := gorm.Open(sqlite.Dialector{Conn: sqlDB}, &gorm.Config{Logger: logger.Discard})
+	assert.NoError(t, err)
+
 	var loaded atomic.Int64
-	assert.NoError(t, me.database.Callback().Query().After("gorm:query").Register(
+	assert.NoError(t, observedDB.Callback().Query().After("gorm:query").Register(
 		"count_reference_request_direct_messages",
 		func(db *gorm.DB) {
 			if _, ok := db.Statement.Dest.(*directMessage); ok {
@@ -31,7 +40,15 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		},
 	))
 
-	cu := me.generateCatchUpFor(alice.network.Address(), referenceRequest{References: references})
+	observer := &Bounce{
+		database:          observedDB,
+		referenceDatabase: me.referenceDatabase,
+		network:           me.network,
+		referenceState:    newReferenceState(),
+		consensusStore:    me.consensusStore,
+		devicePool:        me.devicePool,
+	}
+	cu := observer.generateCatchUpFor(alice.network.Address(), referenceRequest{References: references})
 	assert.Equal(t, 5, len(cu.Frames))
 	assert.True(t, cu.Incomplete)
 	assert.Equal(t, int64(6), loaded.Load(), "only the fitting frames and the first frame for the next part are loaded")

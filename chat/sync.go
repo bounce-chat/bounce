@@ -128,11 +128,14 @@ func (b *Bounce) noteMailboxRequestSent(peer string, digest [32]byte) uint64 {
 		_, _ = rand.Read(buf[:])
 		gen = binary.BigEndian.Uint64(buf[:])
 	}
+	wasFirst := !ps.hasSentDigest
 	ps.sentDigest = digest
 	ps.hasSentDigest = true
 	ps.mailboxGen = gen
 	ps.inboundDone = false
-	ps.outboundDone = false
+	if !wasFirst {
+		ps.outboundDone = false
+	}
 	return ps.mailboxGen
 }
 

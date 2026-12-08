@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -342,6 +344,23 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 type countingVerifyNetwork struct {
 	*testnet
 	verifyCalls atomic.Int64
+	quiesced    atomic.Bool
+}
+
+func (c *countingVerifyNetwork) Accept() (net.Conn, error, bool) {
+	conn, err, fatal := c.testnet.Accept()
+	if err == nil && c.quiesced.Load() {
+		conn.Close()
+		return nil, errors.New("network quiesced for test"), false
+	}
+	return conn, err, fatal
+}
+
+func (c *countingVerifyNetwork) Dial(address string) (net.Conn, error) {
+	if c.quiesced.Load() {
+		return nil, errors.New("network quiesced for test")
+	}
+	return c.testnet.Dial(address)
 }
 
 func (c *countingVerifyNetwork) VerifySignature(address string, message []byte, signature []byte) bool {
@@ -354,7 +373,16 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	me := newBounceOnNetwork(net)
 	me.setProfile("Me", []byte{}, "test")
 
-	_, alice, _, groupID := createUsersAndGroupsFor(t, me)
+	_, alice, bob, groupID := createUsersAndGroupsFor(t, me)
+	// Quiesce the network and disconnect live peers so background peer traffic cannot invoke
+	// net.VerifySignature concurrently while we assert exact verification counts below.
+	net.quiesced.Store(true)
+	offlineTestnet(me.network.Address())
+	offlineTestnet(alice.network.Address())
+	offlineTestnet(bob.network.Address())
+	sever(t, me, alice)
+	sever(t, me, bob)
+	me.runningHandlers.Wait()
 	now := time.Now().Unix()
 
 	// Build a large valid 150-device sockpuppet user record (1 original + 149 introduced = 448 ed25519 signatures).

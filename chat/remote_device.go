@@ -74,6 +74,7 @@ type remoteDevice struct {
 	handlerSlots    chan struct{}
 	catchUpMutex    sync.Mutex
 	catchUpInFlight bool
+	uploadRescan    bool
 }
 
 func (rd *remoteDevice) beginCatchUp() bool {
@@ -89,7 +90,32 @@ func (rd *remoteDevice) beginCatchUp() bool {
 func (rd *remoteDevice) finishCatchUp() {
 	rd.catchUpMutex.Lock()
 	rd.catchUpInFlight = false
+	rd.uploadRescan = false
 	rd.catchUpMutex.Unlock()
+}
+
+func (rd *remoteDevice) beginEncryptedUpload() bool {
+	rd.catchUpMutex.Lock()
+	defer rd.catchUpMutex.Unlock()
+	if rd.catchUpInFlight {
+		rd.uploadRescan = true
+		return false
+	}
+	rd.catchUpInFlight = true
+	rd.uploadRescan = false
+	return true
+}
+
+func (rd *remoteDevice) finishEncryptedUpload(allowRescan bool) bool {
+	rd.catchUpMutex.Lock()
+	defer rd.catchUpMutex.Unlock()
+	if allowRescan && rd.uploadRescan {
+		rd.uploadRescan = false
+		return true
+	}
+	rd.uploadRescan = false
+	rd.catchUpInFlight = false
+	return false
 }
 
 func newRemoteDevice() *remoteDevice {
