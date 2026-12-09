@@ -166,6 +166,11 @@ type GroupNotice struct {
 	WasInvite bool
 }
 
+type timelineLoc struct {
+	key ThreadKey
+	idx int
+}
+
 // Store holds the UI's canonical in-memory state. All mutations run on a single owner thread (or under caller lock).
 type Store struct {
 	Initialized          bool
@@ -184,6 +189,8 @@ type Store struct {
 	Groups              map[chat.ID]*chat.Group
 	Devices             map[chat.ID]*chat.Device
 	Timelines           map[ThreadKey][]TimelineItem
+	timelineIndex       map[chat.ID]timelineLoc
+	multiTimelineIndex  map[chat.ID]map[ThreadKey]int
 	Drafts              map[chat.ID]string
 	Typing              map[chat.ID]map[chat.ID]bool
 	FileProgress        map[chat.ID]float64
@@ -198,6 +205,8 @@ func newStore() *Store {
 		Groups:              make(map[chat.ID]*chat.Group),
 		Devices:             make(map[chat.ID]*chat.Device),
 		Timelines:           make(map[ThreadKey][]TimelineItem),
+		timelineIndex:       make(map[chat.ID]timelineLoc),
+		multiTimelineIndex:  make(map[chat.ID]map[ThreadKey]int),
 		Drafts:              make(map[chat.ID]string),
 		Typing:              make(map[chat.ID]map[chat.ID]bool),
 		FileProgress:        make(map[chat.ID]float64),
@@ -361,6 +370,8 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 		s.Devices[d.ID] = &d
 	}
 	s.Timelines = make(map[ThreadKey][]TimelineItem)
+	s.timelineIndex = make(map[chat.ID]timelineLoc)
+	s.multiTimelineIndex = make(map[chat.ID]map[ThreadKey]int)
 	s.Drafts = make(map[chat.ID]string, len(st.Drafts))
 	for _, d := range st.Drafts {
 		if d.Text != "" {
@@ -377,7 +388,7 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 
 func (s *Store) ApplyDMHistory(userID chat.ID, history chat.InitialState) {
 	key := ThreadKey{Kind: ThreadDM, ID: userID}
-	delete(s.Timelines, key)
+	s.deleteThreadTimeline(key)
 	for _, fp := range history.FileProgress {
 		s.FileProgress[fp.ID] = fp.Progress
 	}
@@ -604,41 +615,142 @@ func groupMsgToTimelineItem(m chat.GroupMessage) TimelineItem {
 	}
 }
 
+func (s *Store) setTimelineIndex(id chat.ID, key ThreadKey, idx int) {
+	if id == chat.NilID {
+		return
+	}
+	if multi, isMulti := s.multiTimelineIndex[id]; isMulti {
+		multi[key] = idx
+		return
+	}
+	if existing, ok := s.timelineIndex[id]; ok && existing.key != key {
+		delete(s.timelineIndex, id)
+		s.multiTimelineIndex[id] = map[ThreadKey]int{
+			existing.key: existing.idx,
+			key:          idx,
+		}
+		return
+	}
+	s.timelineIndex[id] = timelineLoc{key: key, idx: idx}
+}
+
+func (s *Store) removeTimelineIndex(id chat.ID, key ThreadKey) {
+	if id == chat.NilID {
+		return
+	}
+	if multi, isMulti := s.multiTimelineIndex[id]; isMulti {
+		delete(multi, key)
+		if len(multi) == 0 {
+			delete(s.multiTimelineIndex, id)
+		} else if len(multi) == 1 {
+			for k, idx := range multi {
+				s.timelineIndex[id] = timelineLoc{key: k, idx: idx}
+			}
+			delete(s.multiTimelineIndex, id)
+		}
+		return
+	}
+	if existing, ok := s.timelineIndex[id]; ok && existing.key == key {
+		delete(s.timelineIndex, id)
+	}
+}
+
+func (s *Store) findInThread(key ThreadKey, id chat.ID) (int, bool) {
+	if id == chat.NilID {
+		return -1, false
+	}
+	if multi, isMulti := s.multiTimelineIndex[id]; isMulti {
+		idx, ok := multi[key]
+		return idx, ok
+	}
+	if loc, ok := s.timelineIndex[id]; ok && loc.key == key {
+		return loc.idx, true
+	}
+	return -1, false
+}
+
+func (s *Store) findTimelineItem(id chat.ID) (ThreadKey, int, bool) {
+	if id == chat.NilID {
+		return ThreadKey{}, -1, false
+	}
+	if loc, ok := s.timelineIndex[id]; ok {
+		return loc.key, loc.idx, true
+	}
+	return ThreadKey{}, -1, false
+}
+
+func (s *Store) reindexThread(key ThreadKey) {
+	list := s.Timelines[key]
+	for i := range list {
+		s.setTimelineIndex(list[i].ID, key, i)
+	}
+}
+
+func (s *Store) deleteThreadTimeline(key ThreadKey) {
+	for _, it := range s.Timelines[key] {
+		s.removeTimelineIndex(it.ID, key)
+	}
+	delete(s.Timelines, key)
+}
+
+func timelineItemLess(a, b TimelineItem) bool {
+	if a.Timestamp != b.Timestamp {
+		return a.Timestamp < b.Timestamp
+	}
+	if a.SavedAt != b.SavedAt {
+		return a.SavedAt < b.SavedAt
+	}
+	return a.ID.String() < b.ID.String()
+}
+
 func (s *Store) upsertTimelineItem(key ThreadKey, item TimelineItem) {
 	list := s.Timelines[key]
 	// Replace matching optimistic pending item by ActionID if present.
 	if item.ActionID != chat.NilID {
-		for i := range list {
-			if list[i].Pending && list[i].ActionID == item.ActionID {
-				list[i] = item
+		if idx, ok := s.findInThread(key, item.ActionID); ok && list[idx].Pending && list[idx].ActionID == item.ActionID {
+			s.removeTimelineIndex(list[idx].ID, key)
+			list[idx] = item
+			if (idx > 0 && timelineItemLess(list[idx], list[idx-1])) ||
+				(idx+1 < len(list) && timelineItemLess(list[idx+1], list[idx])) {
 				sortTimeline(list)
 				s.Timelines[key] = list
-				return
+				s.reindexThread(key)
+			} else {
+				s.Timelines[key] = list
+				s.setTimelineIndex(item.ID, key, idx)
 			}
+			return
 		}
 	}
-	for i := range list {
-		if list[i].ID == item.ID && item.ID != chat.NilID {
-			list[i] = item
-			sortTimeline(list)
-			s.Timelines[key] = list
+	if item.ID != chat.NilID {
+		if idx, ok := s.findInThread(key, item.ID); ok {
+			list[idx] = item
+			if (idx > 0 && timelineItemLess(list[idx], list[idx-1])) ||
+				(idx+1 < len(list) && timelineItemLess(list[idx+1], list[idx])) {
+				sortTimeline(list)
+				s.Timelines[key] = list
+				s.reindexThread(key)
+			} else {
+				s.Timelines[key] = list
+			}
 			return
 		}
 	}
 	list = append(list, item)
-	sortTimeline(list)
+	lastIdx := len(list) - 1
+	if lastIdx > 0 && timelineItemLess(list[lastIdx], list[lastIdx-1]) {
+		sortTimeline(list)
+		s.Timelines[key] = list
+		s.reindexThread(key)
+		return
+	}
 	s.Timelines[key] = list
+	s.setTimelineIndex(item.ID, key, lastIdx)
 }
 
 func sortTimeline(items []TimelineItem) {
 	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Timestamp != items[j].Timestamp {
-			return items[i].Timestamp < items[j].Timestamp
-		}
-		if items[i].SavedAt != items[j].SavedAt {
-			return items[i].SavedAt < items[j].SavedAt
-		}
-		return items[i].ID.String() < items[j].ID.String()
+		return timelineItemLess(items[i], items[j])
 	})
 }
 
@@ -656,15 +768,18 @@ func (s *Store) AddPendingMessage(key ThreadKey, actionID chat.ID, text string, 
 }
 
 func (s *Store) RemovePendingMessage(actionID chat.ID) (ThreadKey, bool) {
-	for key, list := range s.Timelines {
-		for i := range list {
-			if list[i].Pending && list[i].ActionID == actionID {
-				s.Timelines[key] = append(list[:i], list[i+1:]...)
-				return key, true
-			}
-		}
+	key, idx, ok := s.findTimelineItem(actionID)
+	if !ok {
+		return ThreadKey{}, false
 	}
-	return ThreadKey{}, false
+	list := s.Timelines[key]
+	if !list[idx].Pending || list[idx].ActionID != actionID {
+		return ThreadKey{}, false
+	}
+	s.removeTimelineIndex(actionID, key)
+	s.Timelines[key] = append(list[:idx], list[idx+1:]...)
+	s.reindexThread(key)
+	return key, true
 }
 
 func (s *Store) checkReopenDM(userID chat.ID, eff *EventEffect) {
@@ -694,9 +809,12 @@ func (s *Store) clearBefore(key ThreadKey, clearTime int64) {
 	for _, it := range list {
 		if it.Kind == TimelineSystem || it.Timestamp > clearTime {
 			kept = append(kept, it)
+		} else {
+			s.removeTimelineIndex(it.ID, key)
 		}
 	}
 	s.Timelines[key] = kept
+	s.reindexThread(key)
 }
 
 func (s *Store) addUserAndSharedGroups(eff *EventEffect, userID chat.ID) {
@@ -1012,7 +1130,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			name = g.Name
 		}
 		delete(s.Groups, e.Group)
-		delete(s.Timelines, ThreadKey{Kind: ThreadGroup, ID: e.Group})
+		s.deleteThreadTimeline(ThreadKey{Kind: ThreadGroup, ID: e.Group})
 		delete(s.Drafts, e.Group)
 		delete(s.Typing, e.Group)
 		eff.CloseGroup = e.Group
@@ -1034,7 +1152,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			name = g.Name
 		}
 		delete(s.Groups, e.Group)
-		delete(s.Timelines, ThreadKey{Kind: ThreadGroup, ID: e.Group})
+		s.deleteThreadTimeline(ThreadKey{Kind: ThreadGroup, ID: e.Group})
 		delete(s.Drafts, e.Group)
 		delete(s.Typing, e.Group)
 		eff.CloseGroup = e.Group
@@ -1052,7 +1170,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 
 	case chat.RollbackGroup:
 		delete(s.Groups, e.ID)
-		delete(s.Timelines, ThreadKey{Kind: ThreadGroup, ID: e.ID})
+		s.deleteThreadTimeline(ThreadKey{Kind: ThreadGroup, ID: e.ID})
 		delete(s.Drafts, e.ID)
 		delete(s.Typing, e.ID)
 		eff.CloseGroup = e.ID
@@ -1244,46 +1362,59 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		eff.addConv(key)
 
 	case chat.DeleteItem:
-		for key, list := range s.Timelines {
-			for i := range list {
-				if list[i].ID == e.ID {
-					s.Timelines[key] = append(list[:i], list[i+1:]...)
-					eff.RefreshThreads = true
-					eff.addConv(key)
-					break
-				}
+		if multi, isMulti := s.multiTimelineIndex[e.ID]; isMulti {
+			keys := make([]ThreadKey, 0, len(multi))
+			for key := range multi {
+				keys = append(keys, key)
 			}
+			for _, key := range keys {
+				idx, ok := s.findInThread(key, e.ID)
+				if !ok {
+					continue
+				}
+				list := s.Timelines[key]
+				s.removeTimelineIndex(e.ID, key)
+				s.Timelines[key] = append(list[:idx], list[idx+1:]...)
+				s.reindexThread(key)
+				eff.RefreshThreads = true
+				eff.addConv(key)
+			}
+		} else if key, idx, ok := s.findTimelineItem(e.ID); ok {
+			list := s.Timelines[key]
+			s.removeTimelineIndex(e.ID, key)
+			s.Timelines[key] = append(list[:idx], list[idx+1:]...)
+			s.reindexThread(key)
+			eff.RefreshThreads = true
+			eff.addConv(key)
 		}
 
 	case chat.MessageDelivered:
-		for key, list := range s.Timelines {
-			for i := range list {
-				if list[i].ID == e.MessageID {
-					found := false
-					for _, uid := range list[i].DeliveredTo {
-						if uid == e.UserID {
-							found = true
-							break
-						}
-					}
-					if !found {
-						list[i].DeliveredTo = append(list[i].DeliveredTo, e.UserID)
-					}
-					eff.RefreshThreads = true
-					eff.addConv(key)
+		if key, idx, ok := s.findTimelineItem(e.MessageID); ok {
+			list := s.Timelines[key]
+			found := false
+			for _, uid := range list[idx].DeliveredTo {
+				if uid == e.UserID {
+					found = true
 					break
+				}
+			}
+			if !found {
+				list[idx].DeliveredTo = append(list[idx].DeliveredTo, e.UserID)
+				eff.addConv(key)
+				if idx == len(list)-1 {
+					eff.RefreshThreads = true
 				}
 			}
 		}
 
 	case chat.MarkMessageUndeliverable:
-		for key, list := range s.Timelines {
-			for i := range list {
-				if list[i].ID == e.ID {
-					list[i].Undeliverable = true
+		if key, idx, ok := s.findTimelineItem(e.ID); ok {
+			list := s.Timelines[key]
+			if !list[idx].Undeliverable {
+				list[idx].Undeliverable = true
+				eff.addConv(key)
+				if idx == len(list)-1 {
 					eff.RefreshThreads = true
-					eff.addConv(key)
-					break
 				}
 			}
 		}
@@ -1323,7 +1454,9 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 				s.touchDM(uid, m.WrittenAt)
 			}
 			if len(msgs) > 0 {
-				s.checkReopenDM(uid, &eff)
+				if !e.InitialSync {
+					s.checkReopenDM(uid, &eff)
+				}
 				eff.addConv(key)
 			}
 		}
@@ -1390,24 +1523,20 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 }
 
 func (s *Store) applyReadReceipt(rr chat.ReadReceipt, eff *EventEffect) {
-	for key, list := range s.Timelines {
-		for i := range list {
-			if list[i].ID == rr.Target {
-				found := false
-				for _, existing := range list[i].ReadReceipts {
-					if existing.Actor == rr.Actor {
-						found = true
-						break
-					}
-				}
-				if !found {
-					list[i].ReadReceipts = append(list[i].ReadReceipts, rr)
-				}
-				eff.RefreshThreads = true
-				eff.addConv(key)
-				return
-			}
+	key, idx, ok := s.findTimelineItem(rr.Target)
+	if !ok {
+		return
+	}
+	list := s.Timelines[key]
+	for _, existing := range list[idx].ReadReceipts {
+		if existing.Actor == rr.Actor {
+			return
 		}
+	}
+	list[idx].ReadReceipts = append(list[idx].ReadReceipts, rr)
+	eff.addConv(key)
+	if idx == len(list)-1 {
+		eff.RefreshThreads = true
 	}
 }
 
@@ -1451,13 +1580,13 @@ func (s *Store) threadWithFile(fileID chat.ID) (ThreadKey, bool) {
 }
 
 func (s *Store) MarkItemReadLocal(id chat.ID) (ThreadKey, bool) {
-	for key, list := range s.Timelines {
-		for i := range list {
-			if list[i].ID == id {
-				list[i].Seen = true
-				return key, true
-			}
+	if key, idx, ok := s.findTimelineItem(id); ok {
+		list := s.Timelines[key]
+		if list[idx].Seen {
+			return key, false
 		}
+		list[idx].Seen = true
+		return key, true
 	}
 	return ThreadKey{}, false
 }
@@ -1501,26 +1630,28 @@ func (s *Store) unreadCount(key ThreadKey) int {
 }
 
 func (s *Store) previewFor(key ThreadKey, isInvite bool, invitedBy chat.ID) (preview string, delivery DeliveryState, lastTS int64) {
+	list := s.Timelines[key]
+	if len(list) > 0 {
+		lastTS = list[len(list)-1].Timestamp
+	}
 	if names := s.TypingNames(key.ID); len(names) > 0 {
-		return i18n.ThreadTyping(), DeliveryNone, 0
+		return i18n.ThreadTyping(), DeliveryNone, lastTS
 	}
 	if draft := strings.TrimSpace(s.Drafts[key.ID]); draft != "" {
-		return i18n.ThreadDraftPrefix() + " " + firstLine(draft), DeliveryNone, 0
+		return i18n.ThreadDraftPrefix() + " " + firstLine(draft), DeliveryNone, lastTS
 	}
 	if isInvite {
 		if invitedBy != chat.NilID {
 			if name := s.DisplayName(invitedBy); name != "" {
-				return i18n.GroupInviteBy(name), DeliveryNone, 0
+				return i18n.GroupInviteBy(name), DeliveryNone, lastTS
 			}
 		}
-		return i18n.GroupInviteGeneric(), DeliveryNone, 0
+		return i18n.GroupInviteGeneric(), DeliveryNone, lastTS
 	}
-	list := s.Timelines[key]
 	if len(list) == 0 {
 		return "", DeliveryNone, 0
 	}
 	last := list[len(list)-1]
-	lastTS = last.Timestamp
 	if last.Kind == TimelineSystem {
 		return formatSystemUpdate(last.System, s.SelfID(), s.DisplayName), DeliveryNone, lastTS
 	}
@@ -1565,9 +1696,9 @@ func (s *Store) ThreadList(search string, now time.Time) []ThreadSummary {
 			continue
 		}
 		preview, delivery, lastTS := s.previewFor(key, false, chat.NilID)
-		ts := u.State.LastActivity
-		if lastTS > ts {
-			ts = lastTS
+		ts := lastTS
+		if ts == 0 {
+			ts = u.State.LastActivity
 		}
 		sortTS := ts
 		if strings.TrimSpace(s.Drafts[u.ID]) != "" && u.State.LastOpened > sortTS {
@@ -1600,9 +1731,9 @@ func (s *Store) ThreadList(search string, now time.Time) []ThreadSummary {
 		}
 		isInv := s.IsGroupInvite(g)
 		preview, delivery, lastTS := s.previewFor(key, isInv, g.InvitedBy)
-		ts := g.LastActivity
-		if lastTS > ts {
-			ts = lastTS
+		ts := lastTS
+		if ts == 0 {
+			ts = g.LastActivity
 		}
 		if isInv && g.InvitedAt > ts {
 			ts = g.InvitedAt

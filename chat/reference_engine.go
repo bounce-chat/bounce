@@ -282,6 +282,14 @@ func (b *Bounce) scheduleReferenceRetry() {
 				return
 			}
 			referenceRequestMutex.Lock()
+			// Never race an in-progress applyCatchUp (between catchUpMutex.Unlock() and
+			// loadCatchUp() / requestOutstandingReferencesFrom()): if any catch-up is
+			// actively being processed, wait for the next tick instead of blocking on
+			// catchUpMutex while holding referenceRequestMutex.
+			if len(b.referenceState.activeCatchUpPeers) > 0 {
+				referenceRequestMutex.Unlock()
+				continue
+			}
 			b.makeReferenceRequests()
 			var pending int64
 			err := b.referenceDatabase.Model(&frameReference{}).
@@ -305,14 +313,14 @@ func (b *Bounce) scheduleReferenceRetry() {
 }
 
 // Inform any devices that offered us a frame that we just handled that we no longer need that frame, and remove those references from the database.
-// Returns any other peers whose offered references were completely drained by this catch up.
-func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
+// Returns any other peers whose offered references were completely drained by this catch up, and how many reference rows were removed.
+func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64) {
 	log.WithFields(log.Fields{
 		"peer": peer,
 		"len":  len(cu),
 	}).Debug("reference engine learning about a catch up")
 	if len(cu) == 0 {
-		return []string{}
+		return []string{}, 0
 	}
 
 	idsByType := map[uint16][]ID{}
@@ -327,6 +335,7 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
 	}
 
 	acks := map[string][]frameReference{}
+	var drained int64
 	err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
 		for frameType, ids := range idsByType {
 			for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
@@ -345,9 +354,11 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
 				}
 
 				// Batch delete all reference frames in the database for these frames
-				if err := tx.Where("frame_id IN ? AND type = ?", batch, frameType).Delete(&frameReference{}).Error; err != nil {
-					return err
+				res := tx.Where("frame_id IN ? AND type = ?", batch, frameType).Delete(&frameReference{})
+				if res.Error != nil {
+					return res.Error
 				}
+				drained += res.RowsAffected
 			}
 		}
 		return nil
@@ -365,7 +376,7 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
 			completedPeers = append(completedPeers, otherPeer)
 		}
 	}
-	return completedPeers
+	return completedPeers, drained
 }
 
 // requestOutstandingReferencesFrom is called when an incomplete catchup is finished, and is used to request the
@@ -432,19 +443,21 @@ func (b *Bounce) outstandingReferencesFrom(peer string) int64 {
 
 // refuseReference records that a peer served us a frame we would not take, so that we never ask them for it again.
 // It is not acked: a client that learns to take the frame later can still be offered it by the peer.
-func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) {
-	err := b.referenceDatabase.
+// Returns how many previously non-refused reference rows were transitioned to refused.
+func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) int64 {
+	res := b.referenceDatabase.
 		Table("frame_references").
-		Where("frame_id = ? AND type = ? AND peer = ?", frameID, frameType, peer).
+		Where("frame_id = ? AND type = ? AND peer = ? AND state != ?", frameID, frameType, peer, referenceStateRefused).
 		Updates(map[string]interface{}{
 			"state":       referenceStateRefused,
 			"last_action": time.Now().UnixMilli(),
-		}).Error
-	if err != nil {
+		})
+	if res.Error != nil {
 		log.WithFields(log.Fields{
-			"error": err.Error(),
+			"error": res.Error.Error(),
 		}).Fatal("error marking a frame reference refused")
 	}
+	return res.RowsAffected
 }
 
 // retryRefusedKnownReferences re-queues previously refused references from known peers so frames
@@ -515,6 +528,9 @@ func (b *Bounce) makeReferenceRequests() {
 	// Prepare reference requests for each device that is in the list of references to request
 	referenceRequests := map[string][]frameReference{}
 	for _, reference := range references {
+		if b.referenceState.activeCatchUpPeers[reference.Peer] > 0 {
+			continue
+		}
 		referenceRequests[reference.Peer] = append(referenceRequests[reference.Peer], reference)
 	}
 	for peer, frs := range referenceRequests {

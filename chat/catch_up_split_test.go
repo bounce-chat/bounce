@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"encoding/binary"
 	"fmt"
+	"net"
 	"testing"
 	"time"
 
@@ -392,6 +394,7 @@ func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
 }
 
 func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *testing.T) {
+	smallOffers(t, 8)
 	alice, bob := connectUsers(t)
 	disconnectFrom(t, alice, bob)
 	disconnectFrom(t, bob, alice)
@@ -400,14 +403,10 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	for i := 0; i < 12; i++ {
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("offer total %02d", i), nil, NilID))
 	}
-	oldMax := maximumReferencesPerOffer
-	maximumReferencesPerOffer = 5
-	t.Cleanup(func() { maximumReferencesPerOffer = oldMax })
 
 	offer := alice.getReferenceOfferFor(bob.network.Address())
-	maximumReferencesPerOffer = oldMax
 	assert.True(t, offer.Incomplete)
-	assert.Equal(t, 5, len(offer.References))
+	assert.Equal(t, 8, len(offer.References))
 	assert.True(t, offer.TotalRemaining >= 12, "TotalRemaining should reflect the full unsliced count")
 
 	// 2. Verify monotonic InitialSyncProgress across 2 split offers and 3 split catch-up stages (4 + 4 + 4 = 12 frames)
@@ -598,4 +597,223 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	assert.Equal(t, int64(len(dms)), count, "dropped stage referenceRequest should retry automatically and deliver remaining stages")
+}
+
+func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T) {
+	alice, bob := connectUsers(t)
+	disconnectFrom(t, alice, bob)
+
+	for i := 0; i < 12; i++ {
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("raced sync %02d", i), nil, NilID))
+	}
+	var sent []directMessage
+	assert.NoError(t, alice.database.Where("text LIKE ?", "raced sync%").Order("saved_at ASC, id ASC").Find(&sent).Error)
+	assert.Equal(t, 12, len(sent))
+
+	source := alice.network.Address()
+	t.Cleanup(func() {
+		setWaitingForInitialSyncFrom("")
+		initialSyncAnnounced.Store(false)
+		bob.setIncompleteOfferFrom(source, false)
+	})
+
+	makeOfferRefs := func(dms []directMessage) []frameReference {
+		refs := make([]frameReference, len(dms))
+		for i, dm := range dms {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return refs
+	}
+	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
+		frames := make([]frame, len(dms))
+		for i := range dms {
+			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+		}
+		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
+		assert.NoError(t, err)
+		return raw
+	}
+
+	// Offer part 1 arrives BEFORE setWaitingForInitialSyncFrom(source), simulating the
+	// concurrent handler race between SyncDeviceRequestAccepted and ReferenceOffer.
+	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:             NewID(),
+		References:     makeOfferRefs(sent[:8]),
+		TotalRemaining: 12,
+		Incomplete:     true,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer1Bytes, false)
+
+	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom (which resets initialSyncTotal to 0).
+	setWaitingForInitialSyncFrom(source)
+	initialSyncAnnounced.Store(false)
+
+	rec := recorderFor(bob)
+	rec.reset()
+
+	// Stage 1 (4/12): must NOT jump to 1.0, must stay ~4/12.
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	// Stage 2 (8/12): must advance monotonically past stage 1, still < 1.0.
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+
+	// Wait briefly for events to settle and verify monotonic progress with no premature 1.0.
+	deadline := time.Now().Add(2 * time.Second)
+	var progresses []float64
+	for time.Now().Before(deadline) {
+		progresses = nil
+		for _, ev := range rec.snapshot() {
+			if p, ok := ev.(InitialSyncProgress); ok {
+				progresses = append(progresses, p.Progress)
+			}
+		}
+		if len(progresses) >= 8 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, len(progresses) >= 2, "expected InitialSyncProgress events across stages")
+	for i := 1; i < len(progresses); i++ {
+		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	}
+	assert.True(t, progresses[len(progresses)-1] < 0.8, "progress after 8/12 should be ~0.67, got %f", progresses[len(progresses)-1])
+
+	// Final offer arrives carrying only frames Bob already has -> InitialSyncComplete still fires.
+	finalOfferBytes, err := msgpack.Marshal(&referenceOffer{
+		ID:             NewID(),
+		References:     makeOfferRefs(sent[:4]),
+		TotalRemaining: 4,
+		Incomplete:     false,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, finalOfferBytes, false)
+	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
+	assert.Equal(t, "", waitingForInitialSyncFrom())
+}
+
+func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+
+	stale := time.Now().Add(-2 * time.Minute)
+	sock := &socket{
+		underlying: server,
+		alive:      true,
+		lastRead:   stale,
+		closer:     make(chan struct{}),
+	}
+	rd := newRemoteDevice()
+	rd.addSocket(sock)
+
+	done := make(chan error, 1)
+	var gotType uint16
+	var gotPayload []byte
+	go func() {
+		var err error
+		gotType, gotPayload, err = readFrameWithLimit(readTrackingConn{Conn: server, sock: sock}, 1024*1024)
+		done <- err
+	}()
+
+	payload := make([]byte, 1024)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	header := make([]byte, headerSize)
+	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
+	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+
+	// Send only the header and the first half of the payload (frame still in flight).
+	_, err := client.Write(header)
+	assert.NoError(t, err)
+	_, err = client.Write(payload[:512])
+	assert.NoError(t, err)
+
+	// Mid-frame bytes must have advanced lastRead so pruneSockets does not kill the live transfer.
+	rd.pruneSockets()
+	assert.Equal(t, 1, rd.connectedSockets(), "active mid-frame read must not be pruned as idle")
+	sock.Lock()
+	assert.True(t, sock.lastRead.After(stale), "lastRead should advance as bytes arrive")
+	sock.Unlock()
+
+	// Complete the frame and verify it arrives intact.
+	_, err = client.Write(payload[512:])
+	assert.NoError(t, err)
+	assert.NoError(t, <-done)
+	assert.Equal(t, uint16(typeCatchUp), gotType)
+	assert.Equal(t, payload, gotPayload)
+}
+
+func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	dms := messagesFrom(me, alice.currentUserID(), 4)
+	peer := me.network.Address()
+
+	referenceRequestMutex.Lock()
+	for _, dm := range dms {
+		assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+			FrameID:    dm.ID,
+			Type:       typeDirectMessage,
+			Peer:       peer,
+			KnownPeer:  true,
+			State:      referenceStateRequested,
+			Attempts:   0,
+			LastAction: 1,
+		}).Error)
+	}
+	// Simulate applyCatchUp actively processing a slow batch from peer (>30s old).
+	alice.referenceState.activeCatchUpPeers[peer] = 1
+	alice.makeReferenceRequests()
+	referenceRequestMutex.Unlock()
+
+	dmIDs := make([]ID, len(dms))
+	for i, dm := range dms {
+		dmIDs[i] = dm.ID
+	}
+	var rows []frameReference
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id IN ?", peer, dmIDs).Find(&rows).Error)
+	assert.Equal(t, len(dms), len(rows))
+	for _, row := range rows {
+		assert.Equal(t, 0, row.Attempts, "must not re-request expired rows while peer's catch-up is actively applying")
+	}
+
+	// Once applyCatchUp finishes, any genuinely expired rows are retried normally.
+	referenceRequestMutex.Lock()
+	delete(alice.referenceState.activeCatchUpPeers, peer)
+	alice.makeReferenceRequests()
+	referenceRequestMutex.Unlock()
+
+	rows = nil
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id IN ?", peer, dmIDs).Find(&rows).Error)
+	for _, row := range rows {
+		assert.Equal(t, 1, row.Attempts, "expired rows should retry once catch-up is no longer active")
+	}
+
+	// emitInitialSyncProgress must never move backwards.
+	resetInitialSyncProgress()
+	t.Cleanup(resetInitialSyncProgress)
+	rec := recorderFor(alice)
+	rec.reset()
+	alice.emitInitialSyncProgress(8, 10)
+	alice.emitInitialSyncProgress(5, 10)
+	alice.emitInitialSyncProgress(9, 10)
+	deadline := time.Now().Add(2 * time.Second)
+	var progresses []float64
+	for time.Now().Before(deadline) {
+		progresses = nil
+		for _, ev := range rec.snapshot() {
+			if p, ok := ev.(InitialSyncProgress); ok {
+				progresses = append(progresses, p.Progress)
+			}
+		}
+		if len(progresses) >= 3 || (len(progresses) > 0 && progresses[len(progresses)-1] >= 0.9) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, len(progresses) >= 1)
+	for i := 1; i < len(progresses); i++ {
+		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	}
+	assert.Equal(t, 0.9, progresses[len(progresses)-1])
 }

@@ -125,3 +125,30 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string)
 		}).Fatal("error creating delivery record")
 	}
 }
+
+func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) {
+	if len(refs) == 0 {
+		return
+	}
+
+	records := make([]deliveryRecord, 0, len(refs))
+	for _, fr := range refs {
+		if fr.FrameID == NilID {
+			log.Warn("tracking delivery of broadcastable with nil ID")
+		}
+		records = append(records, deliveryRecord{
+			Destination: destination,
+			FrameID:     fr.FrameID,
+			FrameType:   fr.Type,
+		})
+	}
+
+	err := b.database.Transaction(func(tx *gorm.DB) error {
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(records, catchUpMetadataBatchSize).Error
+	})
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error creating delivery records")
+	}
+}

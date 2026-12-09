@@ -448,3 +448,118 @@ func TestStoreLiveUpdateRouting(t *testing.T) {
 	assert.True(t, eff.RefreshGroupsChanged)
 	assert.True(t, eff.affectsGroup(groupID))
 }
+
+func TestStoreTimelineIndexAndDirtyFlags(t *testing.T) {
+	s := newStore()
+	selfID := chat.NewID()
+	aliceID := chat.NewID()
+	groupID := chat.NewID()
+	msg1ID := chat.NewID()
+	msg2ID := chat.NewID()
+	msgEarlyID := chat.NewID()
+	nameUpdID := chat.NewID()
+
+	s.ApplyEvent(chat.InitialState{
+		Profile: &chat.User{ID: selfID, Name: "Me"},
+		Users: []chat.User{
+			{ID: selfID, Name: "Me", State: chat.DMState{Open: true}},
+			{ID: aliceID, Name: "Alice", State: chat.DMState{Open: true}},
+		},
+		Groups: []chat.Group{
+			{
+				ID:         groupID,
+				Name:       "Team",
+				AcceptedAt: 100,
+				Users:      []chat.User{{ID: selfID, Name: "Me"}, {ID: aliceID, Name: "Alice"}},
+			},
+		},
+		DirectMessages: []chat.DirectMessage{
+			{ID: msg1ID, Thread: aliceID, Author: selfID, WrittenAt: 200, Text: "first"},
+			{ID: msg2ID, Thread: aliceID, Author: selfID, WrittenAt: 300, Text: "second"},
+		},
+	})
+
+	// Out-of-order insert keeps timeline sorted and index accurate.
+	s.ApplyEvent(chat.DisplayDirectMessage{
+		DirectMessage: chat.DirectMessage{ID: msgEarlyID, Thread: aliceID, Author: aliceID, WrittenAt: 150, Text: "earliest"},
+	})
+	dmKey := ThreadKey{Kind: ThreadDM, ID: aliceID}
+	assert.Equal(t, 3, len(s.Timelines[dmKey]))
+	assert.Equal(t, msgEarlyID, s.Timelines[dmKey][0].ID)
+	assert.Equal(t, msg1ID, s.Timelines[dmKey][1].ID)
+	assert.Equal(t, msg2ID, s.Timelines[dmKey][2].ID)
+
+	// Non-latest MessageDelivered marks conversation dirty but NOT RefreshThreads.
+	eff := s.ApplyEvent(chat.MessageDelivered{MessageID: msg1ID, UserID: aliceID})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.False(t, eff.RefreshThreads)
+
+	// Duplicate MessageDelivered is a complete no-op (no dirty flags).
+	eff = s.ApplyEvent(chat.MessageDelivered{MessageID: msg1ID, UserID: aliceID})
+	assert.False(t, eff.affectsDM(aliceID))
+	assert.False(t, eff.RefreshThreads)
+
+	// Latest-message MessageDelivered marks BOTH conversation and RefreshThreads dirty.
+	eff = s.ApplyEvent(chat.MessageDelivered{MessageID: msg2ID, UserID: aliceID})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.RefreshThreads)
+
+	// Non-latest ReadReceipt does not dirty threads; latest does; duplicate is a no-op.
+	eff = s.ApplyEvent(chat.ReceivedReadReceipt{ReadReceipt: chat.ReadReceipt{Target: msg1ID, Actor: aliceID}})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.False(t, eff.RefreshThreads)
+	eff = s.ApplyEvent(chat.ReceivedReadReceipt{ReadReceipt: chat.ReadReceipt{Target: msg1ID, Actor: aliceID}})
+	assert.False(t, eff.affectsDM(aliceID))
+	assert.False(t, eff.RefreshThreads)
+	eff = s.ApplyEvent(chat.ReceivedReadReceipt{ReadReceipt: chat.ReadReceipt{Target: msg2ID, Actor: aliceID}})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.RefreshThreads)
+
+	// Pending message replacement and removal stay indexed properly.
+	actID := chat.NewID()
+	s.AddPendingMessage(dmKey, actID, "optimistic", 350)
+	realID := chat.NewID()
+	s.ApplyEvent(chat.DisplaySentDirectMessage{
+		DirectMessage: chat.DirectMessage{ID: realID, Thread: aliceID, Author: selfID, WrittenAt: 350, Text: "optimistic", ActionID: actID},
+	})
+	eff = s.ApplyEvent(chat.MessageDelivered{MessageID: realID, UserID: selfID})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.RefreshThreads)
+
+	// Multi-thread UpdateUser item deleted from both DM and Group via DeleteItem.
+	s.ApplyEvent(chat.UpdateUserUpdateName{
+		ID: nameUpdID, User: aliceID, OldName: "Alice", Name: "Alicia", Timestamp: 400,
+	})
+	eff = s.ApplyEvent(chat.DeleteItem{ID: nameUpdID})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.affectsGroup(groupID))
+	assert.True(t, eff.RefreshThreads)
+
+	// Single-thread DeleteItem reindexes remaining items so subsequent MessageDelivered still hits O(1).
+	eff = s.ApplyEvent(chat.DeleteItem{ID: msgEarlyID})
+	assert.True(t, eff.affectsDM(aliceID))
+	eff = s.ApplyEvent(chat.MessageDelivered{MessageID: msg2ID, UserID: selfID})
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.False(t, eff.RefreshThreads)
+
+	// Thread row timestamp comes from the newest timeline item rather than a bumped LastActivity,
+	// and CatchUpMessages during InitialSync must not reopen closed DMs.
+	bobID := chat.NewID()
+	s.Users[bobID] = &chat.User{ID: bobID, Name: "Bob", State: chat.DMState{Open: false, LastActivity: 9999}}
+	s.Users[aliceID].State.LastActivity = 9999
+	rows := s.ThreadList("", time.Unix(10000, 0))
+	for _, r := range rows {
+		if r.Key == dmKey {
+			assert.Equal(t, int64(350), r.Timestamp)
+		}
+	}
+	eff = s.ApplyEvent(chat.CatchUpMessages{
+		InitialSync: true,
+		Update: chat.BulkUpdate{
+			DirectMessages: map[chat.ID][]chat.DirectMessage{
+				bobID: {{ID: chat.NewID(), Thread: bobID, Author: bobID, WrittenAt: 100, Text: "old"}},
+			},
+		},
+	})
+	assert.Equal(t, 0, len(eff.ReopenDM))
+}

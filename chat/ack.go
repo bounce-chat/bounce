@@ -48,6 +48,7 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 	}
 
 	ackedRegularFrame := false
+	candidates := make([]frameReference, 0, len(a.References))
 	for _, fr := range a.References {
 		// Reference offer acks only complete offers we actually have in flight for this peer
 		if fr.Type == typeReferenceOffer {
@@ -66,23 +67,63 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 			continue
 		}
 
-		// Make sure we have the frame before creating a delivery record
-		if !b.ackedFrameExists(fr.FrameID, fr.Type) {
-			log.WithFields(log.Fields{
-				"id":   fr.FrameID,
-				"type": fr.Type,
-				"peer": peer,
-			}).Debug("ignoring ack for a frame we do not have")
-			continue
-		}
+		candidates = append(candidates, fr)
+	}
 
-		// All other delivery records are stored in the main database
-		b.markFrameDelivered(fr.FrameID, fr.Type, peer)
-		ackedRegularFrame = true
+	if len(candidates) > 0 {
+		existing := b.existingAckedFrames(candidates)
+		if len(existing) > 0 {
+			b.markFramesDelivered(existing, peer)
+			ackedRegularFrame = true
 
-		// Handle side effects for some types
-		if !b.encrypted {
-			b.handleAckSideEffects(fr, peer)
+			if !b.encrypted {
+				owner, ownerKnown := b.peerOwner(peer)
+				warnedUnknown := false
+				triggeredReferences := false
+				for _, fr := range existing {
+					switch fr.Type {
+					case typeDirectMessage:
+						if ownerKnown {
+							b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+						} else if !warnedUnknown {
+							warnedUnknown = true
+							log.WithFields(log.Fields{
+								"peer": peer,
+							}).Warn("direct message acked by unknown peer")
+						}
+						dmDeliveryNotificationMutex.Lock()
+						notifier, ok := dmDeliveryNotifications[fr.FrameID]
+						if ok {
+							delete(dmDeliveryNotifications, fr.FrameID)
+							notifier <- true
+						}
+						dmDeliveryNotificationMutex.Unlock()
+					case typeGroupMessage:
+						if ownerKnown {
+							b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+						} else if !warnedUnknown {
+							warnedUnknown = true
+							log.WithFields(log.Fields{
+								"peer": peer,
+							}).Warn("group message acked by unknown peer")
+						}
+						gmDeliveryNotificationMutex.Lock()
+						notifier, ok := gmDeliveryNotifications[fr.FrameID]
+						if ok {
+							delete(gmDeliveryNotifications, fr.FrameID)
+							notifier <- true
+						}
+						gmDeliveryNotificationMutex.Unlock()
+					case typeAddUser:
+						if !triggeredReferences {
+							triggeredReferences = true
+							go b.sendReferences(peer)
+						}
+					default:
+						b.handleAckSideEffects(fr, peer)
+					}
+				}
+			}
 		}
 	}
 
@@ -99,40 +140,87 @@ var ackedOnlyTypeTable = map[uint16]string{
 	typeEncryptedClearBefore: "encrypted_clear_befores",
 }
 
-// ackedFrameExists reports whether we hold a frame with this ID and type.   On an encrypted device frames live
-// in encrypted_frames keyed by the ID of the stored copy, apart from encrypted chunk offers which have their own table.
-func (b *Bounce) ackedFrameExists(id ID, frameType uint16) bool {
-	if id == NilID {
-		return false
+// existingAckedFrames filters refs to those that exist in our database, deduplicated by (Type, FrameID).
+// On an encrypted device frames live in encrypted_frames keyed by the ID of the stored copy, apart from
+// encrypted chunk offers which have their own table.
+func (b *Bounce) existingAckedFrames(refs []frameReference) []frameReference {
+	type refKey struct {
+		frameType uint16
+		id        ID
 	}
 
-	var count int64
-	var err error
-	if b.encrypted {
-		if frameType == typeEncryptedChunkOffer {
-			err = b.database.Model(&encryptedChunkOffer{}).Where("id = ?", id).Count(&count).Error
+	idsByTable := map[string][]ID{}
+	tableForType := map[uint16]string{}
+	seen := make(map[refKey]struct{}, len(refs))
+	ordered := make([]frameReference, 0, len(refs))
+
+	for _, fr := range refs {
+		if fr.FrameID == NilID {
+			continue
+		}
+		key := refKey{frameType: fr.Type, id: fr.FrameID}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+
+		table, ok := tableForType[fr.Type]
+		if !ok {
+			if b.encrypted {
+				if fr.Type == typeEncryptedChunkOffer {
+					table = "encrypted_chunk_offers"
+				} else {
+					table = "encrypted_frames"
+				}
+				ok = true
+			} else {
+				table, ok = typeTable[fr.Type]
+				if !ok {
+					table, ok = ackedOnlyTypeTable[fr.Type]
+				}
+			}
+			if !ok {
+				continue
+			}
+			tableForType[fr.Type] = table
+		}
+
+		idsByTable[table] = append(idsByTable[table], fr.FrameID)
+		ordered = append(ordered, fr)
+	}
+
+	foundByTable := make(map[string]map[ID]struct{}, len(idsByTable))
+	for table, ids := range idsByTable {
+		foundSet := make(map[ID]struct{}, len(ids))
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var found []ID
+			if err := b.database.Table(table).Where("id IN ?", ids[start:end]).Pluck("id", &found).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+					"table": table,
+				}).Fatal("database error checking if acked frames exist")
+			}
+			for _, id := range found {
+				foundSet[id] = struct{}{}
+			}
+		}
+		foundByTable[table] = foundSet
+	}
+
+	existing := make([]frameReference, 0, len(ordered))
+	for _, fr := range ordered {
+		table := tableForType[fr.Type]
+		if _, ok := foundByTable[table][fr.FrameID]; ok {
+			existing = append(existing, fr)
 		} else {
-			err = b.database.Model(&encryptedFrame{}).Where("id = ?", id).Count(&count).Error
+			log.WithFields(log.Fields{
+				"id":   fr.FrameID,
+				"type": fr.Type,
+			}).Debug("ignoring ack for a frame we do not have")
 		}
-	} else {
-		table, ok := typeTable[frameType]
-		if !ok {
-			table, ok = ackedOnlyTypeTable[frameType]
-		}
-		if !ok {
-			return false
-		}
-		err = b.database.Table(table).Where("id = ?", id).Count(&count).Error
 	}
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-			"id":    id,
-			"type":  frameType,
-		}).Fatal("database error checking if an acked frame exists")
-	}
-
-	return count > 0
+	return existing
 }
 
 func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {

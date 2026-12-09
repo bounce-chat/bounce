@@ -819,9 +819,12 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     // Typing indicator line
     g_bounce.conv_typing_label = gtk_label_new("");
     gtk_label_set_xalign(GTK_LABEL(g_bounce.conv_typing_label), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(g_bounce.conv_typing_label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(g_bounce.conv_typing_label), 40);
     gtk_widget_add_css_class(g_bounce.conv_typing_label, "dim-label");
     gtk_widget_add_css_class(g_bounce.conv_typing_label, "caption");
     gtk_widget_set_margin_start(g_bounce.conv_typing_label, 14);
+    gtk_widget_set_margin_end(g_bounce.conv_typing_label, 14);
     gtk_widget_set_margin_bottom(g_bounce.conv_typing_label, 4);
     gtk_widget_set_visible(g_bounce.conv_typing_label, FALSE);
     gtk_box_append(GTK_BOX(root), g_bounce.conv_typing_label);
@@ -1296,7 +1299,10 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         GtkWidget *sys = gtk_label_new(r->text_raw ? r->text_raw : "");
         gtk_widget_add_css_class(sys, "bounce-sys-row");
         gtk_label_set_wrap(GTK_LABEL(sys), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(sys), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_max_width_chars(GTK_LABEL(sys), 60);
         gtk_label_set_justify(GTK_LABEL(sys), GTK_JUSTIFY_CENTER);
+        gtk_label_set_xalign(GTK_LABEL(sys), 0.5f);
         gtk_widget_set_halign(sys, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(slot), sys);
         return;

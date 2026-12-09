@@ -117,12 +117,59 @@ var initialSyncAnnounced atomic.Bool
 var initialSyncProgressMutex sync.Mutex
 var initialSyncTotal int
 var initialSyncCompleted int
+var initialSyncMaxProgress float64
+var initialSyncMaxCompleted int
 
 func resetInitialSyncProgress() {
 	initialSyncProgressMutex.Lock()
 	initialSyncTotal = 0
 	initialSyncCompleted = 0
+	initialSyncMaxProgress = 0
+	initialSyncMaxCompleted = 0
 	initialSyncProgressMutex.Unlock()
+}
+
+func (b *Bounce) emitInitialSyncProgress(done, total int) {
+	if total <= 0 {
+		return
+	}
+	if done > total {
+		done = total
+	}
+	progress := float64(done) / float64(total)
+	if progress > 1 {
+		progress = 1
+	}
+	initialSyncProgressMutex.Lock()
+	if progress < initialSyncMaxProgress {
+		progress = initialSyncMaxProgress
+	} else {
+		initialSyncMaxProgress = progress
+	}
+	if done < initialSyncMaxCompleted {
+		done = initialSyncMaxCompleted
+	} else {
+		initialSyncMaxCompleted = done
+	}
+	if done > total {
+		done = total
+	}
+	initialSyncProgressMutex.Unlock()
+	b.emit(InitialSyncProgress{
+		Progress:  progress,
+		Completed: done,
+		Total:     total,
+	})
+}
+
+func (b *Bounce) endActiveCatchUp(peer string) {
+	referenceRequestMutex.Lock()
+	if b.referenceState.activeCatchUpPeers[peer] <= 1 {
+		delete(b.referenceState.activeCatchUpPeers, peer)
+	} else {
+		b.referenceState.activeCatchUpPeers[peer]--
+	}
+	referenceRequestMutex.Unlock()
 }
 
 func noteInitialSyncOffered(remaining int) {
@@ -245,15 +292,28 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 
 	// Handle each frame in the catch up using its handler
 	handlers := b.getHandlers(b.encrypted)
-	catchUpMutex.Lock()
 	frameCount := len(orderedFrames)
 	isInitialSync := waitingForInitialSyncFrom() == peer
+	knownRemaining := frameCount
+	referenceRequestMutex.Lock()
+	b.referenceState.activeCatchUpPeers[peer]++
+	if isInitialSync {
+		// Derive the remaining-work floor from the reference engine + beyond-offer count so
+		// progress stays monotonic even if the peer's referenceOffer raced ahead of
+		// setWaitingForInitialSyncFrom(peer).
+		outstanding := int(b.outstandingReferencesFrom(peer))
+		if totalRemaining := outstanding + b.offerBeyondCount(peer); totalRemaining > knownRemaining {
+			knownRemaining = totalRemaining
+		}
+	}
+	referenceRequestMutex.Unlock()
+	catchUpMutex.Lock()
 	var syncChunkStart, syncTotal int
 	if isInitialSync {
 		initialSyncProgressMutex.Lock()
 		syncChunkStart = initialSyncCompleted
-		if syncChunkStart+frameCount > initialSyncTotal {
-			initialSyncTotal = syncChunkStart + frameCount
+		if syncChunkStart+knownRemaining > initialSyncTotal {
+			initialSyncTotal = syncChunkStart + knownRemaining
 		}
 		syncTotal = initialSyncTotal
 		initialSyncProgressMutex.Unlock()
@@ -264,15 +324,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	} else if frameCount > 1000 {
 		progressMod = frameCount / 1000
 	}
+	deliveredRefs := make([]frameReference, 0, frameCount)
+	var progressedRefs int64
 	for i, item := range orderedFrames {
 		if isInitialSync && syncTotal > 0 {
 			done := syncChunkStart + i + 1
 			if done%progressMod == 0 {
-				progress := float64(done) / float64(syncTotal)
-				if progress > 1 {
-					progress = 1
-				}
-				b.emit(InitialSyncProgress{Progress: progress})
+				b.emitInitialSyncProgress(done, syncTotal)
 			}
 		}
 		fr := item.fr
@@ -285,7 +343,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"frame_type": fr.Type,
 				"peer":       peer,
 			}).Warn("ignoring frame in catch up with a type that is not allowed in catch ups")
-			b.refuseReference(peer, refusedID, refusedType)
+			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
 
@@ -295,7 +353,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"peer": peer,
 				"type": fr.Type,
 			}).Warn("peer sent a catch up frame type that doesn't have a handler")
-			b.refuseReference(peer, refusedID, refusedType)
+			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
 		br, firstTimeSeeing := handler(peer, fr.Payload, true)
@@ -304,17 +362,18 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"id":   fr.ID,
 				"type": fr.Type,
 			}).Debug("handler for frame in catch up did not return broadcastable")
-			b.refuseReference(peer, refusedID, refusedType)
+			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
 			continue
 		}
-		b.markDeliveredTo(br, peer)
+		ref := frameReference{FrameID: br.getID(), Type: br.getType()}
+		deliveredRefs = append(deliveredRefs, ref)
 		frameScope := br.getScope(b.currentUserID())
 		refGroupID := NilID
 		if fr.Type == typeGroupCreation || fr.Type == typeUpdateGroup || fr.Type == typeConfirmation || frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
 			refGroupID = br.getDestination(b.currentUserID())
 		}
 		handledRefs = append(handledRefs, handledCatchUpRef{
-			ref:      frameReference{FrameID: br.getID(), Type: br.getType()},
+			ref:      ref,
 			hostCopy: item.hostCopy,
 			groupID:  refGroupID,
 		})
@@ -333,6 +392,9 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		} else {
 			destinations := b.getBroadcastScope(br, true)
 			for _, dst := range destinations {
+				if dst == peer {
+					continue
+				}
 				devicesToReference[dst] = true
 			}
 		}
@@ -391,18 +453,14 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 	}
 
+	b.markFramesDelivered(deliveredRefs, peer)
+
 	if isInitialSync {
 		done := syncChunkStart + frameCount
 		initialSyncProgressMutex.Lock()
 		initialSyncCompleted = done
 		initialSyncProgressMutex.Unlock()
-		if syncTotal > 0 {
-			progress := float64(done) / float64(syncTotal)
-			if progress > 1 {
-				progress = 1
-			}
-			b.emit(InitialSyncProgress{Progress: progress})
-		}
+		b.emitInitialSyncProgress(done, syncTotal)
 		if !cu.Incomplete && !b.incompleteOfferFrom(peer) {
 			b.emit(InitialSyncPreparing{})
 		}
@@ -513,9 +571,9 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	for _, h := range handledRefs {
 		if h.groupID != NilID && rejectedGroups[h.groupID] {
 			if fromHost {
-				b.refuseReference(peer, h.hostCopy, typeEncryptedFrame)
+				progressedRefs += b.refuseReference(peer, h.hostCopy, typeEncryptedFrame)
 			} else {
-				b.refuseReference(peer, h.ref.FrameID, h.ref.Type)
+				progressedRefs += b.refuseReference(peer, h.ref.FrameID, h.ref.Type)
 			}
 			continue
 		}
@@ -525,9 +583,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			b.recordHostDelivery(peer, h.hostCopy)
 		}
 	}
-	completedPeers := b.loadCatchUp(peer, a.References)
+	completedPeers, drained := b.loadCatchUp(peer, a.References)
+	progressedRefs += drained
 	if fromHost {
-		completedPeers = append(completedPeers, b.loadCatchUp(peer, hostAck.References)...)
+		hostCompleted, hostDrained := b.loadCatchUp(peer, hostAck.References)
+		completedPeers = append(completedPeers, hostCompleted...)
+		progressedRefs += hostDrained
 	}
 	referenceRequestMutex.Unlock()
 	for _, otherPeer := range completedPeers {
@@ -741,6 +802,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			log.WithFields(log.Fields{
 				"error": errUnknownReadReceiptTargetType.Error(),
 			}).Error("error parsing read receipt")
+			b.endActiveCatchUp(peer)
 			return
 		}
 		_, author, _, err := b.getReadReceiptDestinationAuthorAndScope(rr.Target, targetTypeString, rr.Actor)
@@ -786,7 +848,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	offerIncomplete := b.incompleteOfferFrom(peer)
 	var remainingFromPeer int64
 	if cu.Incomplete {
-		b.requestOutstandingReferencesFrom(peer)
+		// Only request the next stage if this catch-up actually drained or refused at least one
+		// outstanding reference; a duplicate catch-up for already-handled frames must not trigger
+		// another duplicate request for the next stage.
+		if progressedRefs > 0 {
+			b.requestOutstandingReferencesFrom(peer)
+		}
+		b.endActiveCatchUp(peer)
 	} else {
 		if offerIncomplete && b.outstandingReferencesFrom(peer) == 0 {
 			b.setIncompleteOfferFrom(peer, false)
@@ -795,6 +863,11 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		// Any newer offers from this peer that arrived while this catch-up was in flight waited for
 		// it to finish so catch-ups from the same peer do not race or reorder.
 		referenceRequestMutex.Lock()
+		if b.referenceState.activeCatchUpPeers[peer] <= 1 {
+			delete(b.referenceState.activeCatchUpPeers, peer)
+		} else {
+			b.referenceState.activeCatchUpPeers[peer]--
+		}
 		b.makeReferenceRequests()
 		remainingFromPeer = b.outstandingReferencesFrom(peer)
 		referenceRequestMutex.Unlock()

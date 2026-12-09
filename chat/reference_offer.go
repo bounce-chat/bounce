@@ -44,22 +44,26 @@ type referenceState struct {
 	referenceOfferStates      map[string]*referenceOfferState
 	incompleteOffersMutex     sync.Mutex
 	incompleteOffers          map[string]bool
+	offerBeyondCounts         map[string]int
 	pendingOfferAcksMutex     sync.Mutex
 	pendingOfferAcks          map[pendingOfferKey]*pendingOfferAck
 	syncProgressMutex         sync.Mutex
 	syncProgress              map[string]*peerSyncState
 	syncCompleted             bool
 	syncDone                  chan struct{}
-	referenceRetryScheduled   bool // guarded by referenceRequestMutex
+	referenceRetryScheduled   bool           // guarded by referenceRequestMutex
+	activeCatchUpPeers        map[string]int // guarded by referenceRequestMutex
 }
 
 func newReferenceState() *referenceState {
 	return &referenceState{
 		referenceOfferStates: map[string]*referenceOfferState{},
 		incompleteOffers:     map[string]bool{},
+		offerBeyondCounts:    map[string]int{},
 		pendingOfferAcks:     map[pendingOfferKey]*pendingOfferAck{},
 		syncProgress:         map[string]*peerSyncState{},
 		syncDone:             make(chan struct{}),
+		activeCatchUpPeers:   map[string]int{},
 	}
 }
 
@@ -155,7 +159,24 @@ func (b *Bounce) setIncompleteOfferFrom(peer string, incomplete bool) {
 		b.referenceState.incompleteOffers[peer] = true
 	} else {
 		delete(b.referenceState.incompleteOffers, peer)
+		delete(b.referenceState.offerBeyondCounts, peer)
 	}
+}
+
+func (b *Bounce) setOfferBeyondCount(peer string, beyond int) {
+	b.referenceState.incompleteOffersMutex.Lock()
+	defer b.referenceState.incompleteOffersMutex.Unlock()
+	if beyond > 0 {
+		b.referenceState.offerBeyondCounts[peer] = beyond
+	} else {
+		delete(b.referenceState.offerBeyondCounts, peer)
+	}
+}
+
+func (b *Bounce) offerBeyondCount(peer string) int {
+	b.referenceState.incompleteOffersMutex.Lock()
+	defer b.referenceState.incompleteOffersMutex.Unlock()
+	return b.referenceState.offerBeyondCounts[peer]
 }
 
 type referenceOfferState struct {
@@ -1637,11 +1658,13 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		dropped = b.loadReferenceOffer(peer, references)
 	}
 
+	beyondOffer := ro.TotalRemaining - len(ro.References)
+	if beyondOffer < 0 {
+		beyondOffer = 0
+	}
+	b.setOfferBeyondCount(peer, beyondOffer)
+
 	if waitingForInitialSyncFrom() == peer {
-		beyondOffer := ro.TotalRemaining - len(ro.References)
-		if beyondOffer < 0 {
-			beyondOffer = 0
-		}
 		remainingTotal := len(references) + beyondOffer
 		if remainingTotal > 0 {
 			noteInitialSyncOffered(remainingTotal)
@@ -1671,14 +1694,19 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	if ro.Incomplete && len(ro.References) > 0 && len(references) == 0 {
 		b.setIncompleteOfferFrom(peer, false)
 		go b.sendDirect(peer, requestReferenceOffer{})
-	} else if !b.encrypted && !ro.Incomplete && len(references) == 0 && dropped == 0 {
+	} else if !b.encrypted && !ro.Incomplete && dropped == 0 {
 		referenceRequestMutex.Lock()
 		remaining := b.outstandingReferencesFrom(peer)
 		referenceRequestMutex.Unlock()
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
+			if waitingForInitialSyncFrom() == peer {
+				setWaitingForInitialSyncFrom("")
+				initialSyncAnnounced.Store(false)
+				b.emit(InitialSyncComplete{})
+			}
 		}
-		if encryptedPeer {
+		if encryptedPeer && len(references) == 0 {
 			go b.sendReferences(peer)
 		}
 	}
@@ -1729,10 +1757,10 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 	}
 	for _, ref := range alreadyHave {
 		if allowed[ref.Type][ref.FrameID] || b.frameIsDeliveredTo(ref.FrameID, ref.Type, peer) {
-			b.markFrameDelivered(ref.FrameID, ref.Type, peer)
 			acks = append(acks, ref)
 		}
 	}
+	b.markFramesDelivered(acks, peer)
 
 	return requests, acks
 }

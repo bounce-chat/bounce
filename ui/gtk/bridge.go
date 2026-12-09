@@ -32,6 +32,10 @@ var (
 	uiQueue          []func()
 	uiDrainScheduled bool
 
+	eventQueueMutex     sync.Mutex
+	eventQueue          []chat.Event
+	eventQueueScheduled bool
+
 	actionMutex       sync.Mutex
 	actionCallbacks   = map[chat.ID]func(chat.ActionResult){}
 	addUserCallbacks  = map[chat.ID]func(string){}
@@ -388,18 +392,114 @@ func registerRecoveryCode(onCode func(string), onRes func(chat.ActionResult)) ch
 
 func (c *controller) consumeEvents(events <-chan chat.Event) {
 	for ev := range events {
-		evCopy := ev
-		runOnUI(func() {
-			c.handleEngineEvent(evCopy)
-		})
+		eventQueueMutex.Lock()
+		eventQueue = append(eventQueue, ev)
+		needSchedule := !eventQueueScheduled
+		eventQueueScheduled = true
+		eventQueueMutex.Unlock()
+		if needSchedule {
+			runOnUI(c.drainEventQueue)
+		}
+	}
+}
+
+func (c *controller) drainEventQueue() {
+	const maxEventsPerTick = 2048
+	eventQueueMutex.Lock()
+	if len(eventQueue) == 0 {
+		eventQueueScheduled = false
+		eventQueueMutex.Unlock()
+		return
+	}
+	var batch []chat.Event
+	var more bool
+	if len(eventQueue) > maxEventsPerTick {
+		batch = append([]chat.Event(nil), eventQueue[:maxEventsPerTick]...)
+		remaining := len(eventQueue) - maxEventsPerTick
+		copy(eventQueue, eventQueue[maxEventsPerTick:])
+		clear(eventQueue[remaining:])
+		eventQueue = eventQueue[:remaining]
+		more = true
+	} else {
+		batch = eventQueue
+		eventQueue = nil
+		eventQueueScheduled = false
+	}
+	eventQueueMutex.Unlock()
+
+	c.handleEngineEvents(batch)
+
+	if more {
+		runOnUI(c.drainEventQueue)
 	}
 }
 
 func (c *controller) handleEngineEvent(ev chat.Event) {
+	c.handleEngineEvents([]chat.Event{ev})
+}
+
+func (c *controller) handleEngineEvents(batch []chat.Event) {
+	var merged EventEffect
+	var fileDone bool
+	var refreshedUsers []chat.ID
+
+	for _, ev := range batch {
+		if quit := c.applyEngineEvent(ev, &merged, &fileDone, &refreshedUsers); quit {
+			return
+		}
+	}
+
+	if c.store.Profile == nil {
+		return
+	}
+
+	if merged.RefreshBanners {
+		c.renderShellChrome()
+		c.renderBanners()
+	}
+	if merged.RefreshThreads {
+		c.renderThreads(false)
+	}
+	if c.hasActiveThread && merged.affectsConv(c.activeThread) {
+		c.renderActiveConversation(false)
+		c.markVisibleActiveItemsRead()
+	}
+	if merged.RefreshContacts && c.currentSubview == "contacts" {
+		c.renderContacts()
+	}
+	if c.currentSubview == "contact_profile" {
+		if fileDone || merged.RefreshGroupsChanged || merged.RefreshSettings || merged.affectsDM(c.subviewTargetID) {
+			c.renderContactProfile(c.subviewTargetID)
+		}
+	}
+	if c.currentSubview == "group_info" {
+		if fileDone || merged.RefreshSettings || merged.affectsGroup(c.subviewTargetID) {
+			c.renderGroupInfo(c.subviewTargetID)
+		}
+	}
+	if merged.RefreshDevices {
+		if c.currentSubview == "devices" {
+			c.renderDevices()
+		}
+		c.updateOpenEditDeviceModal()
+	}
+	if merged.RefreshSettings && c.currentSubview == "settings" {
+		c.renderSettings()
+	}
+	if fileDone {
+		c.updateOpenMemberQuickCard(chat.NilID, true)
+	} else {
+		for _, uid := range refreshedUsers {
+			c.updateOpenMemberQuickCard(uid, false)
+		}
+	}
+}
+
+func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDone *bool, refreshedUsers *[]chat.ID) bool {
 	switch e := ev.(type) {
 	case chat.Quit:
 		C.bounce_gtk_quit()
-		return
+		return true
 
 	case chat.ActionResult:
 		actionMutex.Lock()
@@ -412,7 +512,7 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		if cb != nil {
 			cb(e)
 		}
-		return
+		return false
 
 	case chat.AddUserString:
 		actionMutex.Lock()
@@ -422,7 +522,7 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		if cb != nil {
 			cb(e.Value)
 		}
-		return
+		return false
 
 	case chat.SyncString:
 		actionMutex.Lock()
@@ -432,7 +532,7 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		if cb != nil {
 			cb(e.Value)
 		}
-		return
+		return false
 
 	case chat.RecoveryCodeCreated:
 		actionMutex.Lock()
@@ -442,31 +542,31 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		if cb != nil {
 			cb(e.Code)
 		}
-		return
+		return false
 
 	case chat.PostNotification:
 		c.handlePostNotification(e)
-		return
+		return false
 
 	case chat.ClearNotification:
 		cid := C.CString(e.ID)
 		C.bounce_gtk_clear_notification(cid)
 		C.free(unsafe.Pointer(cid))
-		return
+		return false
 
 	case chat.AddUserRequestRejected:
 		c.addUserBusy = false
 		c.addUserIsError = true
 		c.addUserStatus = i18n.AddContactRejected()
 		c.updateAddContactScanUI()
-		return
+		return false
 
 	case chat.NewSyncDeviceAdded:
 		c.showToast(i18n.DevicesAdded(), false)
 		if c.currentSubview == "link_device" {
 			c.openDestination("devices")
 		}
-		return
+		return false
 
 	case chat.EncryptedDeviceAdded:
 		c.encBusy = false
@@ -474,14 +574,14 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		c.encStatus = i18n.DevicesAdded()
 		c.updateLinkEncUI()
 		c.showToast(i18n.DevicesAdded(), false)
-		return
+		return false
 
 	case chat.EncryptedDeviceRejected:
 		c.encBusy = false
 		c.encIsError = true
 		c.encStatus = i18n.DevicesEncryptedFailed()
 		c.updateLinkEncUI()
-		return
+		return false
 
 	case chat.SyncDeviceRequestAccepted:
 		c.onboardingAccepted = true
@@ -497,13 +597,13 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		if !e.References {
 			c.finishOnboardingSync()
 		}
-		return
+		return false
 
 	case chat.SyncDeviceRequestRejected:
 		if c.onboardingView == "link_progress" {
 			c.renderOnboardingLinkProgress(i18n.OnboardingSyncRejected(), 0, false, false, true)
 		}
-		return
+		return false
 
 	case chat.SyncDeviceProfileRefused:
 		if c.onboardingView == "link_progress" {
@@ -513,7 +613,7 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 			}
 			c.renderOnboardingLinkProgress(msg, 0, false, false, true)
 		}
-		return
+		return false
 	}
 
 	eff := c.store.ApplyEvent(ev)
@@ -526,7 +626,7 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		} else {
 			c.enterMainShell()
 		}
-		return
+		return false
 	}
 
 	// Onboarding sync progress events
@@ -634,19 +734,9 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 		C.free(unsafe.Pointer(cid))
 	}
 
-	if c.store.Profile == nil {
-		return
-	}
-
-	if eff.RefreshBanners {
-		c.renderShellChrome()
-		c.renderBanners()
-	}
-	if eff.RefreshThreads {
-		c.renderThreads(false)
-	}
 	if fc, isFileDone := ev.(chat.FileCompleted); isFileDone {
 		c.bumpFileSeq(fc.ID)
+		*fileDone = true
 	}
 	switch ev.(type) {
 	case chat.DisplaySentDirectMessage, chat.DisplaySentGroupMessage:
@@ -654,36 +744,23 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 			c.forceScrollBottom = true
 		}
 	}
-	_, isFileDone := ev.(chat.FileCompleted)
-	if c.hasActiveThread && eff.affectsConv(c.activeThread) {
-		c.renderActiveConversation(false)
-		c.markVisibleActiveItemsRead()
+
+	// Merge render-dirty flags so bursts of events render once per tick.
+	merged.RefreshBanners = merged.RefreshBanners || eff.RefreshBanners
+	merged.RefreshThreads = merged.RefreshThreads || eff.RefreshThreads
+	merged.RefreshAllConvs = merged.RefreshAllConvs || eff.RefreshAllConvs
+	for _, key := range eff.RefreshConversations {
+		merged.addConv(key)
 	}
-	if eff.RefreshContacts && c.currentSubview == "contacts" {
-		c.renderContacts()
+	merged.RefreshContacts = merged.RefreshContacts || eff.RefreshContacts
+	merged.RefreshGroupsChanged = merged.RefreshGroupsChanged || eff.RefreshGroupsChanged
+	merged.RefreshDevices = merged.RefreshDevices || eff.RefreshDevices
+	merged.RefreshSettings = merged.RefreshSettings || eff.RefreshSettings
+	if eff.RefreshUserID != chat.NilID {
+		*refreshedUsers = append(*refreshedUsers, eff.RefreshUserID)
 	}
-	if c.currentSubview == "contact_profile" {
-		if isFileDone || eff.RefreshGroupsChanged || eff.RefreshSettings || eff.affectsDM(c.subviewTargetID) {
-			c.renderContactProfile(c.subviewTargetID)
-		}
-	}
-	if c.currentSubview == "group_info" {
-		if isFileDone || eff.RefreshSettings || eff.affectsGroup(c.subviewTargetID) {
-			c.renderGroupInfo(c.subviewTargetID)
-		}
-	}
-	if eff.RefreshDevices {
-		if c.currentSubview == "devices" {
-			c.renderDevices()
-		}
-		c.updateOpenEditDeviceModal()
-	}
-	if eff.RefreshSettings && c.currentSubview == "settings" {
-		c.renderSettings()
-	}
-	if isFileDone || eff.RefreshUserID != chat.NilID {
-		c.updateOpenMemberQuickCard(eff.RefreshUserID, isFileDone)
-	}
+
+	return false
 }
 
 func (c *controller) enterMainShell() {
