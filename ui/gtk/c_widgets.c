@@ -343,25 +343,100 @@ int bounce_avatar_smoke_sample_center(GtkWidget *avatar, uint8_t *out_r, uint8_t
     return 0;
 }
 
+typedef struct _BounceClamp {
+    GtkWidget parent_instance;
+    GtkWidget *child;
+    int max_width;
+} BounceClamp;
+
+typedef struct _BounceClampClass {
+    GtkWidgetClass parent_class;
+} BounceClampClass;
+
+G_DEFINE_TYPE(BounceClamp, bounce_clamp, GTK_TYPE_WIDGET)
+
+static GtkSizeRequestMode bounce_clamp_get_request_mode(GtkWidget *widget) {
+    (void)widget;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static void bounce_clamp_measure(GtkWidget *widget, GtkOrientation orientation, int for_size,
+                                 int *minimum, int *natural,
+                                 int *minimum_baseline, int *natural_baseline) {
+    BounceClamp *self = (BounceClamp *)widget;
+    if (!self->child || !gtk_widget_should_layout(self->child)) {
+        *minimum = 0;
+        *natural = 0;
+        return;
+    }
+    int mw = self->max_width > 0 ? self->max_width : 600;
+    int cmin = 0, cnat = 0;
+    gtk_widget_measure(self->child, GTK_ORIENTATION_HORIZONTAL, -1, &cmin, &cnat, NULL, NULL);
+    if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+        *minimum = cmin;
+        *natural = (cmin > mw) ? cmin : mw;
+    } else {
+        int alloc_w = (for_size > 0 && for_size < mw) ? for_size : mw;
+        if (for_size < 0) alloc_w = (cmin > mw) ? cmin : mw;
+        if (alloc_w < cmin) alloc_w = cmin;
+        gtk_widget_measure(self->child, GTK_ORIENTATION_VERTICAL, alloc_w,
+                           minimum, natural, minimum_baseline, natural_baseline);
+    }
+}
+
+static void bounce_clamp_size_allocate(GtkWidget *widget, int width, int height, int baseline) {
+    BounceClamp *self = (BounceClamp *)widget;
+    if (!self->child || !gtk_widget_should_layout(self->child)) return;
+    int mw = self->max_width > 0 ? self->max_width : 600;
+    int cmin = 0, cnat = 0;
+    gtk_widget_measure(self->child, GTK_ORIENTATION_HORIZONTAL, -1, &cmin, &cnat, NULL, NULL);
+    int cw = (width > mw) ? mw : width;
+    if (cw < cmin) cw = cmin;
+    if (cw > width) cw = width;
+    int x = (width - cw) / 2;
+    if (x < 0) x = 0;
+    GskTransform *tr = (x > 0) ? gsk_transform_translate(NULL, &GRAPHENE_POINT_INIT((float)x, 0.0f)) : NULL;
+    gtk_widget_allocate(self->child, cw, height, baseline, tr);
+}
+
+static void bounce_clamp_dispose(GObject *obj) {
+    BounceClamp *self = (BounceClamp *)obj;
+    g_clear_pointer(&self->child, gtk_widget_unparent);
+    G_OBJECT_CLASS(bounce_clamp_parent_class)->dispose(obj);
+}
+
+static void bounce_clamp_class_init(BounceClampClass *klass) {
+    GObjectClass *oc = G_OBJECT_CLASS(klass);
+    GtkWidgetClass *wc = GTK_WIDGET_CLASS(klass);
+    oc->dispose = bounce_clamp_dispose;
+    wc->get_request_mode = bounce_clamp_get_request_mode;
+    wc->measure = bounce_clamp_measure;
+    wc->size_allocate = bounce_clamp_size_allocate;
+}
+
+static void bounce_clamp_init(BounceClamp *self) {
+    self->max_width = 600;
+}
+
 GtkWidget *bounce_clamped_scroll(GtkWidget *child, int max_width) {
     GtkWidget *scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_widget_set_hexpand(scroll, TRUE);
 
-    GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_halign(outer, GTK_ALIGN_CENTER);
-    gtk_widget_set_hexpand(outer, TRUE);
+    BounceClamp *clamp = g_object_new(bounce_clamp_get_type(), NULL);
+    clamp->max_width = (max_width > 0 ? max_width : 600) + 40;
+    gtk_widget_set_hexpand(GTK_WIDGET(clamp), TRUE);
 
-    gtk_widget_set_size_request(child, max_width > 0 ? (max_width < 520 ? max_width : 520) : 480, -1);
     gtk_widget_set_hexpand(child, TRUE);
     gtk_widget_set_margin_start(child, 20);
     gtk_widget_set_margin_end(child, 20);
     gtk_widget_set_margin_top(child, 16);
     gtk_widget_set_margin_bottom(child, 24);
+    clamp->child = child;
+    gtk_widget_set_parent(child, GTK_WIDGET(clamp));
 
-    gtk_box_append(GTK_BOX(outer), child);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), outer);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), GTK_WIDGET(clamp));
     return scroll;
 }
 
@@ -385,6 +460,130 @@ GtkWidget *bounce_listbox_new(void) {
     return lb;
 }
 
+#define BOUNCE_USER_LIST_SCROLL_THRESHOLD 7
+
+typedef struct {
+    GtkWidget *lb;
+    char *folded_query;
+} UserListFilterCtx;
+
+static void user_list_filter_ctx_free(gpointer p) {
+    UserListFilterCtx *c = (UserListFilterCtx *)p;
+    if (!c) return;
+    if (c->lb) {
+        gtk_list_box_set_filter_func(GTK_LIST_BOX(c->lb), NULL, NULL, NULL);
+        g_object_remove_weak_pointer(G_OBJECT(c->lb), (gpointer *)&c->lb);
+        c->lb = NULL;
+    }
+    g_free(c->folded_query);
+    g_free(c);
+}
+
+static gboolean user_list_filter_func(GtkListBoxRow *row, gpointer data) {
+    UserListFilterCtx *c = (UserListFilterCtx *)data;
+    if (!c || !c->folded_query || !c->folded_query[0]) return TRUE;
+    const char *folded = g_object_get_data(G_OBJECT(row), "filter-folded");
+    if (!folded) {
+        const char *raw = g_object_get_data(G_OBJECT(row), "filter-text");
+        if (!raw) {
+            GtkWidget *tl = g_object_get_data(G_OBJECT(row), "title-label");
+            if (tl && GTK_IS_LABEL(tl)) {
+                raw = gtk_label_get_text(GTK_LABEL(tl));
+            }
+        }
+        char *computed = g_utf8_casefold(raw ? raw : "", -1);
+        g_object_set_data_full(G_OBJECT(row), "filter-folded", computed, g_free);
+        folded = computed;
+    }
+    return (folded && strstr(folded, c->folded_query) != NULL);
+}
+
+static void on_user_list_search_changed(GtkEditable *editable, gpointer data) {
+    UserListFilterCtx *c = (UserListFilterCtx *)data;
+    if (!c || !c->lb) return;
+    const char *txt = gtk_editable_get_text(editable);
+    g_free(c->folded_query);
+    if (txt && txt[0]) {
+        g_autofree char *trimmed = g_strstrip(g_strdup(txt));
+        c->folded_query = trimmed[0] ? g_utf8_casefold(trimmed, -1) : NULL;
+    } else {
+        c->folded_query = NULL;
+    }
+    gtk_list_box_invalidate_filter(GTK_LIST_BOX(c->lb));
+}
+
+GtkWidget *bounce_user_list_wrap(GtkWidget *lb, int count, int max_height,
+                                 const char *search_placeholder,
+                                 GtkWidget *subview_root, const char *search_key,
+                                 GtkWidget **out_search) {
+    if (out_search) *out_search = NULL;
+    if (count <= BOUNCE_USER_LIST_SCROLL_THRESHOLD) {
+        if (max_height <= 0) {
+            GtkWidget *sw = gtk_scrolled_window_new();
+            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+            gtk_widget_set_vexpand(sw, TRUE);
+            gtk_widget_set_valign(lb, GTK_ALIGN_START);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), lb);
+            return sw;
+        }
+        return lb;
+    }
+
+    GtkWidget *wrap = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    if (max_height <= 0) {
+        gtk_widget_set_vexpand(wrap, TRUE);
+    }
+
+    GtkWidget *search = gtk_search_entry_new();
+    g_autofree char *fallback_hint = NULL;
+    const char *hint = search_placeholder;
+    if (!hint || !hint[0]) {
+        fallback_hint = bounce_tr("threads_search");
+        hint = fallback_hint;
+    }
+    g_object_set(search, "placeholder-text", hint, NULL);
+    bounce_a11y_set_label(search, hint);
+    g_object_set_data(G_OBJECT(search), "orig-text", (gpointer)"");
+    if (subview_root && search_key) {
+        bounce_subview_register_editable(subview_root, search_key, search, 0);
+    }
+    if (out_search) *out_search = search;
+
+    UserListFilterCtx *ctx = g_new0(UserListFilterCtx, 1);
+    ctx->lb = lb;
+    g_object_add_weak_pointer(G_OBJECT(lb), (gpointer *)&ctx->lb);
+    g_object_set_data_full(G_OBJECT(wrap), "user-filter-ctx", ctx, user_list_filter_ctx_free);
+    gtk_list_box_set_filter_func(GTK_LIST_BOX(lb), user_list_filter_func, ctx, NULL);
+    g_signal_connect(search, "changed", G_CALLBACK(on_user_list_search_changed), ctx);
+
+    g_autofree char *no_res = bounce_tr("contacts_no_results");
+    GtkWidget *ph = gtk_label_new(no_res);
+    gtk_widget_add_css_class(ph, "dim-label");
+    gtk_widget_set_margin_top(ph, 20);
+    gtk_widget_set_margin_bottom(ph, 20);
+    gtk_widget_set_margin_start(ph, 12);
+    gtk_widget_set_margin_end(ph, 12);
+    gtk_label_set_wrap(GTK_LABEL(ph), TRUE);
+    gtk_label_set_justify(GTK_LABEL(ph), GTK_JUSTIFY_CENTER);
+    gtk_list_box_set_placeholder(GTK_LIST_BOX(lb), ph);
+
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_add_css_class(sw, "bounce-user-scroll-box");
+    gtk_widget_set_overflow(sw, GTK_OVERFLOW_HIDDEN);
+    if (max_height > 0) {
+        gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), max_height);
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), max_height);
+    } else {
+        gtk_widget_set_vexpand(sw, TRUE);
+    }
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), lb);
+
+    gtk_box_append(GTK_BOX(wrap), search);
+    gtk_box_append(GTK_BOX(wrap), sw);
+    return wrap;
+}
+
 GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWidget *trailing,
                                  gboolean activatable) {
     GtkWidget *row = gtk_list_box_row_new();
@@ -405,6 +604,7 @@ GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWid
     GtkWidget *title_lbl = gtk_label_new(title ? title : "");
     gtk_label_set_xalign(GTK_LABEL(title_lbl), 0.0f);
     gtk_label_set_wrap(GTK_LABEL(title_lbl), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(title_lbl), PANGO_WRAP_WORD_CHAR);
     gtk_widget_add_css_class(title_lbl, "bounce-row-title");
     gtk_box_append(GTK_BOX(vbox), title_lbl);
 
@@ -413,6 +613,7 @@ GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWid
         sub_lbl = gtk_label_new(subtitle);
         gtk_label_set_xalign(GTK_LABEL(sub_lbl), 0.0f);
         gtk_label_set_wrap(GTK_LABEL(sub_lbl), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(sub_lbl), PANGO_WRAP_WORD_CHAR);
         gtk_widget_add_css_class(sub_lbl, "dim-label");
         gtk_widget_add_css_class(sub_lbl, "caption");
         gtk_box_append(GTK_BOX(vbox), sub_lbl);
@@ -430,6 +631,19 @@ GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWid
 
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), hbox);
     return row;
+}
+
+void bounce_row_ellipsize_title(GtkWidget *row) {
+    if (!row) return;
+    GtkWidget *tl = g_object_get_data(G_OBJECT(row), "title-label");
+    if (!tl || !GTK_IS_LABEL(tl)) return;
+    gtk_label_set_wrap(GTK_LABEL(tl), FALSE);
+    gtk_label_set_ellipsize(GTK_LABEL(tl), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(tl, TRUE);
+    const char *txt = gtk_label_get_text(GTK_LABEL(tl));
+    if (txt && txt[0]) {
+        gtk_widget_set_tooltip_text(tl, txt);
+    }
 }
 
 GtkWidget *bounce_switch_row_new(const char *title, const char *subtitle, gboolean active,

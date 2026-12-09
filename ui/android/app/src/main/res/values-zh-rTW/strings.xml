@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">深色</string>
     <string name="settings_language">語言</string>
     <string name="settings_desktop">桌面版</string>
-    <string name="settings_system_tray">使用系統匣（需重新啟動）</string>
+    <string name="settings_system_tray">使用系統匣</string>
     <string name="tray_show">顯示</string>
     <string name="battery_opt_title">允許背景執行</string>
     <string name="battery_opt_body">為了讓 Bounce 在背景執行時也能接收訊息，請允許 Bounce 不受電池最佳化限制。</string>

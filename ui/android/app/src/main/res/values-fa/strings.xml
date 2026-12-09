@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">تاریک</string>
     <string name="settings_language">زبان</string>
     <string name="settings_desktop">دسکتاپ</string>
-    <string name="settings_system_tray">استفاده از سینی سیستم (نیازمند راه‌اندازی مجدد)</string>
+    <string name="settings_system_tray">استفاده از سینی سیستم</string>
     <string name="tray_show">نمایش</string>
     <string name="battery_opt_title">اجازه اجرا در پس‌زمینه</string>
     <string name="battery_opt_body">برای دریافت پیام‌ها هنگامی که Bounce در پس‌زمینه است، به Bounce اجازه دهید بدون محدودیت باتری اجرا شود.</string>

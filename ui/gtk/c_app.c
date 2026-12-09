@@ -18,6 +18,8 @@ static const char *BOUNCE_CSS =
     ".boxed-list { border: 1px solid @borders; border-radius: 10px; background-color: @theme_base_color; }\n"
     ".boxed-list > row { border-bottom: 1px solid alpha(@borders, 0.55); }\n"
     ".boxed-list > row:last-child { border-bottom: none; }\n"
+    ".bounce-user-scroll-box { border: 1px solid @borders; border-radius: 10px; background-color: @theme_base_color; }\n"
+    ".bounce-user-scroll-box .boxed-list { border: none; border-radius: 0; background-color: transparent; }\n"
     ".bounce-row-title { font-weight: 500; }\n"
     ".bounce-subview-header { padding: 8px 12px; border-bottom: 1px solid @borders; background-color: @theme_bg_color; }\n"
     ".bounce-sidebar { border-right: 1px solid @borders; background-color: @theme_bg_color; }\n"
@@ -518,6 +520,55 @@ int bounce_gtk_smoke_test(uint64_t reader_handle, int64_t file_size) {
         g_bounce.window = NULL;
         g_object_unref(css);
         return 3;
+    }
+
+    // 3b. Verify bounce_user_list_wrap threshold (<=7 plain, >7 search + scroll box + live filter)
+    GtkWidget *lb7 = bounce_listbox_new();
+    for (int i = 0; i < 7; i++) {
+        g_autofree char *nm = g_strdup_printf("User %d", i + 1);
+        gtk_list_box_append(GTK_LIST_BOX(lb7), bounce_action_row_new(nm, NULL, NULL, FALSE));
+    }
+    GtkWidget *s7 = NULL;
+    GtkWidget *w7 = bounce_user_list_wrap(lb7, 7, 294, "Search", NULL, NULL, &s7);
+    gtk_box_append(GTK_BOX(box), w7);
+    if (w7 != lb7 || s7 != NULL) {
+        gtk_window_destroy(GTK_WINDOW(win));
+        g_bounce.window = NULL;
+        g_object_unref(css);
+        return 7;
+    }
+
+    GtkWidget *lb8 = bounce_listbox_new();
+    GtkWidget *row1 = NULL, *row8 = NULL;
+    for (int i = 0; i < 8; i++) {
+        g_autofree char *nm = g_strdup_printf("User %d", i + 1);
+        GtkWidget *r = bounce_action_row_new(nm, NULL, NULL, FALSE);
+        if (i == 0) row1 = r;
+        if (i == 7) row8 = r;
+        gtk_list_box_append(GTK_LIST_BOX(lb8), r);
+    }
+    GtkWidget *s8 = NULL;
+    GtkWidget *w8 = bounce_user_list_wrap(lb8, 8, 294, "Search", NULL, NULL, &s8);
+    gtk_box_append(GTK_BOX(box), w8);
+    if (w8 == lb8 || !s8 || !GTK_IS_SEARCH_ENTRY(s8)) {
+        gtk_window_destroy(GTK_WINDOW(win));
+        g_bounce.window = NULL;
+        g_object_unref(css);
+        return 8;
+    }
+    gtk_editable_set_text(GTK_EDITABLE(s8), "user 8");
+    if (gtk_widget_get_child_visible(row1) || !gtk_widget_get_child_visible(row8)) {
+        gtk_window_destroy(GTK_WINDOW(win));
+        g_bounce.window = NULL;
+        g_object_unref(css);
+        return 9;
+    }
+    gtk_editable_set_text(GTK_EDITABLE(s8), "");
+    if (!gtk_widget_get_child_visible(row1) || !gtk_widget_get_child_visible(row8)) {
+        gtk_window_destroy(GTK_WINDOW(win));
+        g_bounce.window = NULL;
+        g_object_unref(css);
+        return 10;
     }
 
     // 4. Verify BounceBlobStream GInputStream + GSeekable read/seek/close

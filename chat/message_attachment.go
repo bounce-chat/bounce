@@ -22,7 +22,7 @@ var errInvalidMessageAttachments = errors.New("invalid message attachments")
 type fileAttachment struct {
 	ID        ID `gorm:"primary_key;" msgpack:"-"`
 	FileID    ID
-	MessageID ID `msgpack:"-"`
+	MessageID ID `gorm:"index" msgpack:"-"`
 	Name      string
 	Size      int64
 }
@@ -42,7 +42,7 @@ func (fa *fileAttachment) AfterDelete(tx *gorm.DB) error {
 type imageAttachment struct {
 	ID        ID `gorm:"primary_key;" msgpack:"-"`
 	FileID    ID
-	MessageID ID `msgpack:"-"`
+	MessageID ID `gorm:"index" msgpack:"-"`
 	Name      string
 	Size      int64
 	Width     int

@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">深色</string>
     <string name="settings_language">语言</string>
     <string name="settings_desktop">桌面端</string>
-    <string name="settings_system_tray">使用系统托盘（需要重启）</string>
+    <string name="settings_system_tray">使用系统托盘</string>
     <string name="tray_show">显示</string>
     <string name="battery_opt_title">允许后台运行</string>
     <string name="battery_opt_body">为了在 Bounce 处于后台时接收消息，请允许 Bounce 在不受电池限制的情况下运行。</string>

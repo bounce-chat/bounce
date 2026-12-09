@@ -1174,7 +1174,7 @@
     <!-- Section heading for desktop-specific behavior settings. -->
     <string name="settings_desktop">Desktop</string>
     <!-- Desktop toggle to keep Bounce running in the system tray when closed. -->
-    <string name="settings_system_tray">Use system tray (requires restart)</string>
+    <string name="settings_system_tray">Use system tray</string>
     <!-- Desktop system tray menu item to show the main window. -->
     <string name="tray_show">Show</string>
     <!-- Legacy Android Fyne dialog title requesting exemption from battery optimization. -->

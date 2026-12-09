@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Koyu</string>
     <string name="settings_language">Dil</string>
     <string name="settings_desktop">Masaüstü</string>
-    <string name="settings_system_tray">Sistem tepsisini kullan (yeniden başlatma gerekir)</string>
+    <string name="settings_system_tray">Sistem tepsisini kullan</string>
     <string name="tray_show">Göster</string>
     <string name="battery_opt_title">Arka planda çalışmaya izin ver</string>
     <string name="battery_opt_body">Bounce arka plandayken mesaj alabilmek için pil kısıtlamaları olmadan çalışmasına izin verin.</string>

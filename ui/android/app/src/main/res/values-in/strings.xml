@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">Gelap</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Gunakan baki sistem (perlu mulai ulang)</string>
+    <string name="settings_system_tray">Gunakan baki sistem</string>
     <string name="tray_show">Tampilkan</string>
     <string name="battery_opt_title">Izinkan berjalan di latar belakang</string>
     <string name="battery_opt_body">Untuk menerima pesan saat Bounce berada di latar belakang, izinkan Bounce berjalan tanpa pembatasan baterai.</string>

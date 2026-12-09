@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">डार्क</string>
     <string name="settings_language">भाषा</string>
     <string name="settings_desktop">डेस्कटॉप</string>
-    <string name="settings_system_tray">सिस्टम ट्रे का उपयोग करें (रीस्टार्ट आवश्यक)</string>
+    <string name="settings_system_tray">सिस्टम ट्रे का उपयोग करें</string>
     <string name="tray_show">दिखाएँ</string>
     <string name="battery_opt_title">बैकग्राउंड में चलने की अनुमति दें</string>
     <string name="battery_opt_body">Bounce के बैकग्राउंड में रहते हुए मैसेज प्राप्त करने के लिए, Bounce को बैटरी प्रतिबंधों के बिना चलने की अनुमति दें।</string>

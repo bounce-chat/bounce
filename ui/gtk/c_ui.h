@@ -192,8 +192,13 @@ GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g
 GtkWidget *bounce_clamped_scroll(GtkWidget *child, int max_width);
 GtkWidget *bounce_section_new(const char *heading);
 GtkWidget *bounce_listbox_new(void);
+GtkWidget *bounce_user_list_wrap(GtkWidget *lb, int count, int max_height,
+                                 const char *search_placeholder,
+                                 GtkWidget *subview_root, const char *search_key,
+                                 GtkWidget **out_search);
 GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWidget *trailing,
                                  gboolean activatable);
+void bounce_row_ellipsize_title(GtkWidget *row);
 GtkWidget *bounce_switch_row_new(const char *title, const char *subtitle, gboolean active,
                                  GtkWidget **out_switch);
 GtkWidget *bounce_combo_row_new(const char *title, const char *subtitle,

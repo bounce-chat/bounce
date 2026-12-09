@@ -2234,7 +2234,7 @@
   },
   "settings_system_tray": {
     "comment": "Desktop toggle to keep Bounce running in the system tray when closed.",
-    "text": "Use system tray (requires restart)"
+    "text": "Use system tray"
   },
   "tray_show": {
     "comment": "Desktop system tray menu item to show the main window.",

@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Σκοτεινό</string>
     <string name="settings_language">Γλώσσα</string>
     <string name="settings_desktop">Υπολογιστής</string>
-    <string name="settings_system_tray">Χρήση περιοχής ειδοποιήσεων (απαιτεί επανεκκίνηση)</string>
+    <string name="settings_system_tray">Χρήση περιοχής ειδοποιήσεων</string>
     <string name="tray_show">Εμφάνιση</string>
     <string name="battery_opt_title">Να επιτρέπεται η εκτέλεση στο παρασκήνιο</string>
     <string name="battery_opt_body">Για να λαμβάνετε μηνύματα όσο το Bounce βρίσκεται στο παρασκήνιο, επιτρέψτε στο Bounce να εκτελείται χωρίς περιορισμούς μπαταρίας.</string>

@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Escuro</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Usar bandeja do sistema (requer reinicialização)</string>
+    <string name="settings_system_tray">Usar bandeja do sistema</string>
     <string name="tray_show">Mostrar</string>
     <string name="battery_opt_title">Permitir execução em segundo plano</string>
     <string name="battery_opt_body">Para receber mensagens enquanto o Bounce estiver em segundo plano, permita que o Bounce funcione sem restrições de bateria.</string>

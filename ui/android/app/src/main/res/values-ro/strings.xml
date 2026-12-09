@@ -578,7 +578,7 @@
     <string name="settings_theme_dark">Întunecat</string>
     <string name="settings_language">Limbă</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Folosește bara de sistem (necesită repornire)</string>
+    <string name="settings_system_tray">Folosește bara de sistem</string>
     <string name="tray_show">Afișează</string>
     <string name="battery_opt_title">Permite rularea în fundal</string>
     <string name="battery_opt_body">Pentru a primi mesaje când Bounce rulează în fundal, permite aplicației Bounce să funcționeze fără restricții de baterie.</string>

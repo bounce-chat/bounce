@@ -578,7 +578,7 @@
     <string name="settings_theme_dark">כהה</string>
     <string name="settings_language">שפה</string>
     <string name="settings_desktop">שולחן עבודה</string>
-    <string name="settings_system_tray">שימוש במגש המערכת (דורש הפעלה מחדש)</string>
+    <string name="settings_system_tray">שימוש במגש המערכת</string>
     <string name="tray_show">הצגה</string>
     <string name="battery_opt_title">אפשר פעולה ברקע</string>
     <string name="battery_opt_body">כדי לקבל הודעות כש-Bounce פועלת ברקע, אפשרו ל-Bounce לפעול ללא הגבלות סוללה.</string>

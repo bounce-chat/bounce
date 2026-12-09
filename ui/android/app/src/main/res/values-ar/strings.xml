@@ -608,7 +608,7 @@
     <string name="settings_theme_dark">داكن</string>
     <string name="settings_language">اللغة</string>
     <string name="settings_desktop">سطح المكتب</string>
-    <string name="settings_system_tray">استخدام شريط النظام (يتطلب إعادة التشغيل)</string>
+    <string name="settings_system_tray">استخدام شريط النظام</string>
     <string name="tray_show">إظهار</string>
     <string name="battery_opt_title">السماح بالعمل في الخلفية</string>
     <string name="battery_opt_body">لاستقبال الرسائل أثناء وجود Bounce في الخلفية، اسمح لـ Bounce بالعمل دون قيود البطارية.</string>

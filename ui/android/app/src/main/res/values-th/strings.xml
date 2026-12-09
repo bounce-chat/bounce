@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">มืด</string>
     <string name="settings_language">ภาษา</string>
     <string name="settings_desktop">เดสก์ท็อป</string>
-    <string name="settings_system_tray">ใช้ถาดระบบ (ต้องรีสตาร์ท)</string>
+    <string name="settings_system_tray">ใช้ถาดระบบ</string>
     <string name="tray_show">แสดง</string>
     <string name="battery_opt_title">อนุญาตการทำงานในพื้นหลัง</string>
     <string name="battery_opt_body">หากต้องการรับข้อความขณะที่ Bounce ทำงานในพื้นหลัง โปรดอนุญาตให้ Bounce ทำงานโดยไม่จำกัดการใช้แบตเตอรี่</string>

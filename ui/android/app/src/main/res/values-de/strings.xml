@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_language">Sprache</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Infobereich verwenden (Neustart erforderlich)</string>
+    <string name="settings_system_tray">Infobereich verwenden</string>
     <string name="tray_show">Anzeigen</string>
     <string name="battery_opt_title">Hintergrundausführung erlauben</string>
     <string name="battery_opt_body">Um Nachrichten zu empfangen, während Bounce im Hintergrund läuft, erlaube Bounce die Ausführung ohne Akkueinschränkungen.</string>

@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Mörkt</string>
     <string name="settings_language">Språk</string>
     <string name="settings_desktop">Skrivbord</string>
-    <string name="settings_system_tray">Använd systemfältet (kräver omstart)</string>
+    <string name="settings_system_tray">Använd systemfältet</string>
     <string name="tray_show">Visa</string>
     <string name="battery_opt_title">Tillåt körning i bakgrunden</string>
     <string name="battery_opt_body">För att ta emot meddelanden medan Bounce är i bakgrunden behöver du tillåta Bounce att köras utan batteribegränsningar.</string>

@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">다크</string>
     <string name="settings_language">언어</string>
     <string name="settings_desktop">데스크톱</string>
-    <string name="settings_system_tray">시스템 트레이 사용(재시작 필요)</string>
+    <string name="settings_system_tray">시스템 트레이 사용</string>
     <string name="tray_show">표시</string>
     <string name="battery_opt_title">백그라운드 실행 허용</string>
     <string name="battery_opt_body">Bounce가 백그라운드에 있을 때도 메시지를 받으려면 배터리 제한 없이 실행되도록 허용하세요.</string>

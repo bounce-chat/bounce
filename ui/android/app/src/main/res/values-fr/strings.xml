@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Sombre</string>
     <string name="settings_language">Langue</string>
     <string name="settings_desktop">Ordinateur</string>
-    <string name="settings_system_tray">Utiliser la zone de notification (redémarrage requis)</string>
+    <string name="settings_system_tray">Utiliser la zone de notification</string>
     <string name="tray_show">Afficher</string>
     <string name="battery_opt_title">Autoriser l\'exécution en arrière-plan</string>
     <string name="battery_opt_body">Pour recevoir des messages lorsque Bounce est en arrière-plan, autorisez Bounce à fonctionner sans restrictions de batterie.</string>

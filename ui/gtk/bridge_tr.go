@@ -423,6 +423,8 @@ func translateKey(key string) string {
 		return i18n.ThreadMuted()
 	case "thread_unread_overflow":
 		return i18n.ThreadUnreadOverflow()
+	case "threads_search":
+		return i18n.ThreadsSearch()
 	case "user_card_details":
 		return i18n.UserCardDetails()
 	case "user_card_message":

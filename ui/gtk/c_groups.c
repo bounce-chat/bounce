@@ -14,34 +14,78 @@ static void on_grp_subview_back(GtkButton *b, gpointer data) {
 typedef struct {
     GtkWidget *name_entry;
     GtkWidget *count_lbl;
+    GtkWidget *selected_wrap;
+    GtkWidget *selected_lb;
     GtkWidget *ret_dd;
     GtkWidget *sw_users;
     GtkWidget *sw_edits;
     GtkWidget *sw_post;
     char *avatar_path;
-    GPtrArray *checks; // GtkCheckButton*
-    GPtrArray *uids;   // char*
+    GPtrArray *uids;          // char*
+    GPtrArray *names;         // char*
+    GPtrArray *avail_rows;    // GtkWidget*
+    GHashTable *selected_ids; // char* (borrowed from uids) -> GtkWidget* (row in selected_lb)
 } NewGroupCtx;
 
 static void ng_ctx_free(gpointer p) {
     NewGroupCtx *c = (NewGroupCtx *)p;
     if (!c) return;
     g_free(c->avatar_path);
-    if (c->checks) g_ptr_array_free(c->checks, TRUE);
+    if (c->selected_ids) g_hash_table_destroy(c->selected_ids);
+    if (c->avail_rows) g_ptr_array_free(c->avail_rows, TRUE);
+    if (c->names) g_ptr_array_free(c->names, TRUE);
     if (c->uids) g_ptr_array_free(c->uids, TRUE);
     g_free(c);
 }
 
-static void on_ng_check_toggled(GtkCheckButton *cb, gpointer data) {
-    (void)cb;
-    NewGroupCtx *c = (NewGroupCtx *)data;
-    int sel = 0;
-    for (guint i = 0; i < c->checks->len; i++) {
-        if (gtk_check_button_get_active(GTK_CHECK_BUTTON(g_ptr_array_index(c->checks, i)))) sel++;
-    }
+static void ng_update_selected_ui(NewGroupCtx *c) {
+    if (!c) return;
+    int sel = (int)g_hash_table_size(c->selected_ids);
     char *txt = goBounceFormatNewGroupSelected(sel);
     gtk_label_set_text(GTK_LABEL(c->count_lbl), txt);
     free(txt);
+    if (c->selected_wrap) {
+        gtk_widget_set_visible(c->selected_wrap, sel > 0);
+    }
+}
+
+static void on_ng_remove_member(GtkButton *b, gpointer data) {
+    NewGroupCtx *c = (NewGroupCtx *)data;
+    guint idx = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(b), "ng-idx"));
+    if (!c || idx >= c->uids->len) return;
+    const char *uid = (const char *)g_ptr_array_index(c->uids, idx);
+    GtkWidget *sel_row = (GtkWidget *)g_hash_table_lookup(c->selected_ids, uid);
+    if (!sel_row) return;
+    g_hash_table_remove(c->selected_ids, uid);
+    gtk_list_box_remove(GTK_LIST_BOX(c->selected_lb), sel_row);
+    GtkWidget *avail_row = GTK_WIDGET(g_ptr_array_index(c->avail_rows, idx));
+    if (avail_row) gtk_widget_set_visible(avail_row, TRUE);
+    ng_update_selected_ui(c);
+}
+
+static void on_ng_add_member(GtkButton *b, gpointer data) {
+    NewGroupCtx *c = (NewGroupCtx *)data;
+    guint idx = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(b), "ng-idx"));
+    if (!c || idx >= c->uids->len) return;
+    char *uid = (char *)g_ptr_array_index(c->uids, idx);
+    if (g_hash_table_contains(c->selected_ids, uid)) return;
+    const char *name = (const char *)g_ptr_array_index(c->names, idx);
+    GtkWidget *avail_row = GTK_WIDGET(g_ptr_array_index(c->avail_rows, idx));
+    if (avail_row) gtk_widget_set_visible(avail_row, FALSE);
+
+    GtkWidget *rm_btn = gtk_button_new_from_icon_name("list-remove-symbolic");
+    gtk_widget_add_css_class(rm_btn, "flat");
+    g_autofree char *rm_lbl = bounce_tr("group_info_remove_member");
+    bounce_a11y_set_label(rm_btn, rm_lbl);
+    gtk_widget_set_tooltip_text(rm_btn, rm_lbl);
+    g_object_set_data(G_OBJECT(rm_btn), "ng-idx", GUINT_TO_POINTER(idx));
+    g_signal_connect(rm_btn, "clicked", G_CALLBACK(on_ng_remove_member), c);
+
+    GtkWidget *sel_row = bounce_action_row_new(name, NULL, rm_btn, FALSE);
+    bounce_row_ellipsize_title(sel_row);
+    gtk_list_box_append(GTK_LIST_BOX(c->selected_lb), sel_row);
+    g_hash_table_insert(c->selected_ids, uid, sel_row);
+    ng_update_selected_ui(c);
 }
 
 static void on_ng_avatar_picked(GObject *src, GAsyncResult *res, gpointer data) {
@@ -81,10 +125,11 @@ static void on_ng_create(GtkButton *b, gpointer data) {
     NewGroupCtx *c = (NewGroupCtx *)data;
     const char *name = gtk_editable_get_text(GTK_EDITABLE(c->name_entry));
     GString *ids = g_string_new("");
-    for (guint i = 0; i < c->checks->len; i++) {
-        if (gtk_check_button_get_active(GTK_CHECK_BUTTON(g_ptr_array_index(c->checks, i)))) {
+    for (guint i = 0; i < c->uids->len; i++) {
+        const char *uid = (const char *)g_ptr_array_index(c->uids, i);
+        if (g_hash_table_contains(c->selected_ids, uid)) {
             if (ids->len > 0) g_string_append_c(ids, ',');
-            g_string_append(ids, (const char *)g_ptr_array_index(c->uids, i));
+            g_string_append(ids, uid);
         }
     }
     int ret_idx = (int)gtk_drop_down_get_selected(GTK_DROP_DOWN(c->ret_dd));
@@ -105,8 +150,10 @@ void bounce_new_group_show(const BounceContactRowData *contacts, int count,
     g_autofree char *create_lbl = bounce_tr("new_group_create");
 
     NewGroupCtx *ctx = g_new0(NewGroupCtx, 1);
-    ctx->checks = g_ptr_array_new();
     ctx->uids = g_ptr_array_new_with_free_func(g_free);
+    ctx->names = g_ptr_array_new_with_free_func(g_free);
+    ctx->avail_rows = g_ptr_array_new();
+    ctx->selected_ids = g_hash_table_new(g_str_hash, g_str_equal);
     g_object_set_data_full(G_OBJECT(root), "ng-ctx", ctx, ng_ctx_free);
 
     GtkWidget *cbtn = gtk_button_new_with_label(create_lbl);
@@ -147,16 +194,47 @@ void bounce_new_group_show(const BounceContactRowData *contacts, int count,
         gtk_widget_add_css_class(ncl, "dim-label");
         gtk_box_append(GTK_BOX(msec), ncl);
     } else {
+        // Selected members list above the search box (grows up to 7 rows, then scrolls)
+        ctx->selected_lb = bounce_listbox_new();
+        GtkWidget *sel_sw = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sel_sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sel_sw), TRUE);
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sel_sw), 294);
+        gtk_widget_add_css_class(sel_sw, "bounce-user-scroll-box");
+        gtk_widget_set_overflow(sel_sw, GTK_OVERFLOW_HIDDEN);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sel_sw), ctx->selected_lb);
+        gtk_widget_set_visible(sel_sw, FALSE);
+        ctx->selected_wrap = sel_sw;
+        gtk_box_append(GTK_BOX(msec), sel_sw);
+
         GtkWidget *lb = bounce_listbox_new();
+        g_autofree char *add_lbl = bounce_tr("group_info_invite_people");
         for (int i = 0; i < count; i++) {
-            GtkWidget *cb = gtk_check_button_new();
-            g_ptr_array_add(ctx->checks, cb);
             g_ptr_array_add(ctx->uids, g_strdup(contacts[i].id));
-            g_signal_connect(cb, "toggled", G_CALLBACK(on_ng_check_toggled), ctx);
-            gtk_list_box_append(GTK_LIST_BOX(lb),
-                                bounce_action_row_new(contacts[i].display_name, NULL, cb, FALSE));
+            g_ptr_array_add(ctx->names, g_strdup(contacts[i].display_name ? contacts[i].display_name : ""));
+
+            GtkWidget *add_btn = gtk_button_new_from_icon_name("list-add-symbolic");
+            gtk_widget_add_css_class(add_btn, "flat");
+            bounce_a11y_set_label(add_btn, add_lbl);
+            gtk_widget_set_tooltip_text(add_btn, add_lbl);
+            g_object_set_data(G_OBJECT(add_btn), "ng-idx", GUINT_TO_POINTER((guint)i));
+            g_signal_connect(add_btn, "clicked", G_CALLBACK(on_ng_add_member), ctx);
+
+            GtkWidget *row = bounce_action_row_new(contacts[i].display_name, NULL, add_btn, FALSE);
+            bounce_row_ellipsize_title(row);
+            if (contacts[i].self_name && contacts[i].self_name[0] &&
+                g_strcmp0(contacts[i].self_name, contacts[i].display_name) != 0) {
+                g_object_set_data_full(G_OBJECT(row), "filter-text",
+                                       g_strdup_printf("%s\n%s",
+                                                       contacts[i].display_name ? contacts[i].display_name : "",
+                                                       contacts[i].self_name),
+                                       g_free);
+            }
+            g_ptr_array_add(ctx->avail_rows, row);
+            gtk_list_box_append(GTK_LIST_BOX(lb), row);
         }
-        gtk_box_append(GTK_BOX(msec), lb);
+        g_autofree char *sh = bounce_tr("contacts_search_hint");
+        gtk_box_append(GTK_BOX(msec), bounce_user_list_wrap(lb, count, 294, sh, NULL, NULL, NULL));
     }
     gtk_box_append(GTK_BOX(col), msec);
 
@@ -378,6 +456,10 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         gtk_box_append(GTK_BOX(col), nrow);
     } else {
         GtkWidget *nl = gtk_label_new(name ? name : "");
+        gtk_label_set_xalign(GTK_LABEL(nl), 0.5f);
+        gtk_label_set_ellipsize(GTK_LABEL(nl), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand(nl, TRUE);
+        if (name && name[0]) gtk_widget_set_tooltip_text(nl, name);
         gtk_widget_add_css_class(nl, "bounce-locked-title");
         gtk_box_append(GTK_BOX(col), nl);
         g_autofree char *er = bounce_tr("group_info_edits_restricted");
@@ -473,7 +555,9 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
             : g_strdup(m->display_name ? m->display_name : "");
         GtkWidget *ml = gtk_label_new(disp);
         gtk_label_set_xalign(GTK_LABEL(ml), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(ml), PANGO_ELLIPSIZE_END);
         gtk_widget_set_hexpand(ml, TRUE);
+        if (disp && disp[0]) gtk_widget_set_tooltip_text(ml, disp);
         gtk_box_append(GTK_BOX(hb), ml);
 
         if (m->is_admin) {
@@ -530,10 +614,12 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         }
 
         bounce_a11y_link_label_desc(row, ml, NULL);
+        g_object_set_data_full(G_OBJECT(row), "filter-text", g_strdup(disp ? disp : ""), g_free);
         gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), hb);
         gtk_list_box_append(GTK_LIST_BOX(mlb), row);
     }
-    gtk_box_append(GTK_BOX(msec), mlb);
+    g_autofree char *msh = bounce_tr("threads_search");
+    gtk_box_append(GTK_BOX(msec), bounce_user_list_wrap(mlb, member_count, 357, msh, root, "gi-members-search", NULL));
     gtk_box_append(GTK_BOX(col), msec);
 
     // Pending Invites
@@ -549,9 +635,12 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
                 g_object_set_data_full(G_OBJECT(rbtn), "invite-uid", g_strdup(invite_ids[i]), g_free);
                 g_signal_connect(rbtn, "clicked", G_CALLBACK(on_gi_revoke_invite), ctx);
             }
-            gtk_list_box_append(GTK_LIST_BOX(ilb), bounce_action_row_new(invite_names[i], NULL, rbtn, FALSE));
+            GtkWidget *irow = bounce_action_row_new(invite_names[i], NULL, rbtn, FALSE);
+            bounce_row_ellipsize_title(irow);
+            gtk_list_box_append(GTK_LIST_BOX(ilb), irow);
         }
-        gtk_box_append(GTK_BOX(isec), ilb);
+        g_autofree char *ish = bounce_tr("threads_search");
+        gtk_box_append(GTK_BOX(isec), bounce_user_list_wrap(ilb, invite_count, 322, ish, root, "gi-invites-search", NULL));
         gtk_box_append(GTK_BOX(col), isec);
     }
 
@@ -665,6 +754,7 @@ void bounce_group_show_invite_picker(const char *group_id, const BounceContactRo
     gtk_widget_set_margin_start(vbox, 14); gtk_widget_set_margin_end(vbox, 14);
     gtk_widget_set_margin_top(vbox, 14); gtk_widget_set_margin_bottom(vbox, 14);
 
+    GtkWidget *search = NULL;
     if (count == 0) {
         g_autofree char *empty = bounce_tr("group_info_invite_empty");
         GtkWidget *el = gtk_label_new(empty);
@@ -672,19 +762,29 @@ void bounce_group_show_invite_picker(const char *group_id, const BounceContactRo
         gtk_widget_set_vexpand(el, TRUE);
         gtk_box_append(GTK_BOX(vbox), el);
     } else {
-        GtkWidget *scroll = gtk_scrolled_window_new();
-        gtk_widget_set_vexpand(scroll, TRUE);
         GtkWidget *lb = bounce_listbox_new();
         g_signal_connect(lb, "row-activated", G_CALLBACK(on_invite_pick_row), win);
         for (int i = 0; i < count; i++) {
             GtkWidget *row = bounce_action_row_new(candidates[i].display_name, NULL, NULL, TRUE);
+            bounce_row_ellipsize_title(row);
             g_object_set_data_full(G_OBJECT(row), "inv-uid", g_strdup(candidates[i].id), g_free);
+            if (candidates[i].self_name && candidates[i].self_name[0] &&
+                g_strcmp0(candidates[i].self_name, candidates[i].display_name) != 0) {
+                g_object_set_data_full(G_OBJECT(row), "filter-text",
+                                       g_strdup_printf("%s\n%s",
+                                                       candidates[i].display_name ? candidates[i].display_name : "",
+                                                       candidates[i].self_name),
+                                       g_free);
+            }
             gtk_list_box_append(GTK_LIST_BOX(lb), row);
         }
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), lb);
-        gtk_box_append(GTK_BOX(vbox), scroll);
+        g_autofree char *sh = bounce_tr("contacts_search_hint");
+        gtk_box_append(GTK_BOX(vbox), bounce_user_list_wrap(lb, count, 0, sh, NULL, NULL, &search));
     }
 
     bounce_modal_set_child(win, vbox);
     bounce_modal_present(win);
+    if (search) {
+        gtk_widget_grab_focus(search);
+    }
 }

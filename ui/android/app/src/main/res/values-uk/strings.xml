@@ -588,7 +588,7 @@
     <string name="settings_theme_dark">Темна</string>
     <string name="settings_language">Мова</string>
     <string name="settings_desktop">Комп\'ютер</string>
-    <string name="settings_system_tray">Використовувати системний трей (потрібен перезапуск)</string>
+    <string name="settings_system_tray">Використовувати системний трей</string>
     <string name="tray_show">Показати</string>
     <string name="battery_opt_title">Дозволити роботу у фоні</string>
     <string name="battery_opt_body">Щоб отримувати повідомлення, коли Bounce працює у фоні, дозвольте йому працювати без обмежень заряду батареї.</string>

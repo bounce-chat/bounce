@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Mørkt</string>
     <string name="settings_language">Sprog</string>
     <string name="settings_desktop">Skrivebord</string>
-    <string name="settings_system_tray">Brug systembakke (kræver genstart)</string>
+    <string name="settings_system_tray">Brug systembakke</string>
     <string name="tray_show">Vis</string>
     <string name="battery_opt_title">Tillad kørsel i baggrunden</string>
     <string name="battery_opt_body">For at modtage beskeder, mens Bounce kører i baggrunden, skal du tillade Bounce at køre uden batteribegrænsninger.</string>

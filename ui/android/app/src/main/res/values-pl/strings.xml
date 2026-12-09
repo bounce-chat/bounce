@@ -588,7 +588,7 @@
     <string name="settings_theme_dark">Ciemny</string>
     <string name="settings_language">Język</string>
     <string name="settings_desktop">Komputer</string>
-    <string name="settings_system_tray">Używaj zasobnika systemowego (wymaga ponownego uruchomienia)</string>
+    <string name="settings_system_tray">Używaj zasobnika systemowego</string>
     <string name="tray_show">Pokaż</string>
     <string name="battery_opt_title">Zezwól na działanie w tle</string>
     <string name="battery_opt_body">Aby odbierać wiadomości, gdy Bounce działa w tle, zezwól aplikacji na pracę bez ograniczeń baterii.</string>

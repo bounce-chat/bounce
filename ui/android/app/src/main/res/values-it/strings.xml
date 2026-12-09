@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Scuro</string>
     <string name="settings_language">Lingua</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Usa l\'area di notifica (richiede il riavvio)</string>
+    <string name="settings_system_tray">Usa l\'area di notifica</string>
     <string name="tray_show">Mostra</string>
     <string name="battery_opt_title">Consenti esecuzione in background</string>
     <string name="battery_opt_body">Per ricevere messaggi mentre Bounce è in background, consenti a Bounce di funzionare senza restrizioni della batteria.</string>

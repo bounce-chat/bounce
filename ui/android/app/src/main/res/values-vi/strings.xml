@@ -558,7 +558,7 @@
     <string name="settings_theme_dark">Tối</string>
     <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_desktop">Máy tính</string>
-    <string name="settings_system_tray">Dùng khay hệ thống (cần khởi động lại)</string>
+    <string name="settings_system_tray">Dùng khay hệ thống</string>
     <string name="tray_show">Hiển thị</string>
     <string name="battery_opt_title">Cho phép chạy trong nền</string>
     <string name="battery_opt_body">Để nhận tin nhắn khi Bounce đang chạy trong nền, hãy cho phép Bounce hoạt động không bị giới hạn pin.</string>

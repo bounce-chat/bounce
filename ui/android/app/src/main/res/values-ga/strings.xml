@@ -598,7 +598,7 @@
     <string name="settings_theme_dark">Dorcha</string>
     <string name="settings_language">Teanga</string>
     <string name="settings_desktop">Deasc</string>
-    <string name="settings_system_tray">Úsáid tráidire an chórais (atosú ag teastáil)</string>
+    <string name="settings_system_tray">Úsáid tráidire an chórais</string>
     <string name="tray_show">Taispeáin</string>
     <string name="battery_opt_title">Ceadaigh rith sa chúlra</string>
     <string name="battery_opt_body">Chun teachtaireachtaí a fháil nuair a bhíonn Bounce sa chúlra, ceadaigh do Bounce rith gan srianta cadhnra.</string>

@@ -608,6 +608,7 @@ static void conv_populate_header(BounceThreadKind kind,
     if (!is_note_to_self && subtitle && subtitle[0]) {
         GtkWidget *sl = gtk_label_new(subtitle);
         gtk_label_set_xalign(GTK_LABEL(sl), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(sl), PANGO_ELLIPSIZE_END);
         gtk_widget_add_css_class(sl, "dim-label");
         gtk_widget_add_css_class(sl, "caption");
         gtk_box_append(GTK_BOX(tb), sl);
@@ -1698,13 +1699,17 @@ void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
     gtk_box_append(GTK_BOX(col), av);
 
     GtkWidget *gn = gtk_label_new(group_name ? group_name : "");
+    gtk_label_set_xalign(GTK_LABEL(gn), 0.5f);
+    gtk_label_set_ellipsize(GTK_LABEL(gn), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(gn, TRUE);
+    if (group_name && group_name[0]) gtk_widget_set_tooltip_text(gn, group_name);
     gtk_widget_add_css_class(gn, "bounce-locked-title");
-    gtk_label_set_justify(GTK_LABEL(gn), GTK_JUSTIFY_CENTER);
     gtk_box_append(GTK_BOX(col), gn);
 
     GtkWidget *ib = gtk_label_new(invited_by_text ? invited_by_text : "");
     gtk_widget_add_css_class(ib, "dim-label");
     gtk_label_set_wrap(GTK_LABEL(ib), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(ib), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_justify(GTK_LABEL(ib), GTK_JUSTIFY_CENTER);
     gtk_box_append(GTK_BOX(col), ib);
 
@@ -1728,6 +1733,7 @@ void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
     if (member_count > 0) {
         g_autofree char *mh = bounce_tr("group_invite_current_members");
         g_autofree char *adm = bounce_tr("group_info_admin");
+        g_autofree char *msh = bounce_tr("threads_search");
         GtkWidget *sec = bounce_section_new(mh);
         GtkWidget *lb = bounce_listbox_new();
         for (int i = 0; i < member_count; i++) {
@@ -1736,20 +1742,25 @@ void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
                 badge = gtk_label_new(adm);
                 gtk_widget_add_css_class(badge, "bounce-badge-muted");
             }
-            gtk_list_box_append(GTK_LIST_BOX(lb), bounce_action_row_new(member_names[i], NULL, badge, FALSE));
+            GtkWidget *mrow = bounce_action_row_new(member_names[i], NULL, badge, FALSE);
+            bounce_row_ellipsize_title(mrow);
+            gtk_list_box_append(GTK_LIST_BOX(lb), mrow);
         }
-        gtk_box_append(GTK_BOX(sec), lb);
+        gtk_box_append(GTK_BOX(sec), bounce_user_list_wrap(lb, member_count, 294, msh, NULL, NULL, NULL));
         gtk_box_append(GTK_BOX(col), sec);
     }
 
     if (invite_count > 0) {
         g_autofree char *ih = bounce_tr("group_invite_pending_invites");
+        g_autofree char *ish = bounce_tr("threads_search");
         GtkWidget *sec = bounce_section_new(ih);
         GtkWidget *lb = bounce_listbox_new();
         for (int i = 0; i < invite_count; i++) {
-            gtk_list_box_append(GTK_LIST_BOX(lb), bounce_action_row_new(invite_names[i], NULL, NULL, FALSE));
+            GtkWidget *irow = bounce_action_row_new(invite_names[i], NULL, NULL, FALSE);
+            bounce_row_ellipsize_title(irow);
+            gtk_list_box_append(GTK_LIST_BOX(lb), irow);
         }
-        gtk_box_append(GTK_BOX(sec), lb);
+        gtk_box_append(GTK_BOX(sec), bounce_user_list_wrap(lb, invite_count, 294, ish, NULL, NULL, NULL));
         gtk_box_append(GTK_BOX(col), sec);
     }
 
@@ -2151,6 +2162,7 @@ void bounce_member_card_update(const char *user_id, const char *display_name,
     bounce_modal_set_title(c->win, display_name ? display_name : "");
     if (c->name_lbl && GTK_IS_LABEL(c->name_lbl)) {
         gtk_label_set_text(GTK_LABEL(c->name_lbl), display_name ? display_name : "");
+        gtk_widget_set_tooltip_text(c->name_lbl, (display_name && display_name[0]) ? display_name : NULL);
     }
     member_card_populate_avatar(c, display_name, initial, r, g, b, avatar_bytes, avatar_len, has_photo);
 }
@@ -2170,7 +2182,7 @@ void bounce_show_member_quick_card(const char *user_id, const char *display_name
     gtk_widget_set_margin_end(vbox, 20);
     gtk_widget_set_margin_top(vbox, 20);
     gtk_widget_set_margin_bottom(vbox, 20);
-    gtk_widget_set_halign(vbox, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(vbox, GTK_ALIGN_FILL);
 
     c->avatar_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_halign(c->avatar_slot, GTK_ALIGN_CENTER);
@@ -2178,6 +2190,11 @@ void bounce_show_member_quick_card(const char *user_id, const char *display_name
     gtk_box_append(GTK_BOX(vbox), c->avatar_slot);
 
     c->name_lbl = gtk_label_new(display_name ? display_name : "");
+    gtk_label_set_xalign(GTK_LABEL(c->name_lbl), 0.5f);
+    gtk_label_set_ellipsize(GTK_LABEL(c->name_lbl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(c->name_lbl), 28);
+    gtk_widget_set_hexpand(c->name_lbl, TRUE);
+    if (display_name && display_name[0]) gtk_widget_set_tooltip_text(c->name_lbl, display_name);
     gtk_widget_add_css_class(c->name_lbl, "title-4");
     gtk_box_append(GTK_BOX(vbox), c->name_lbl);
 

@@ -445,6 +445,68 @@ func (b *Bounce) keepDatabasePruned() {
 	}
 }
 
+// messageAttachments loads image and file attachments grouped by message ID without GORM's Preload IN-clause,
+// which hits SQLite's SQLITE_MAX_VARIABLE_NUMBER (32,766) once a table or thread exceeds that many messages.
+// Passing nil loads all attachments in two single queries; passing a slice queries in 500-ID batches.
+func (b *Bounce) messageAttachments(messageIDs []ID) (map[ID][]ImageAttachment, map[ID][]FileAttachment) {
+	var imageRows []imageAttachment
+	var fileRows []fileAttachment
+
+	if messageIDs == nil {
+		if err := b.database.Find(&imageRows).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error looking up image attachments")
+		}
+		if err := b.database.Find(&fileRows).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error looking up file attachments")
+		}
+	} else if len(messageIDs) > 0 {
+		const batchSize = 500
+		for start := 0; start < len(messageIDs); start += batchSize {
+			batch := messageIDs[start:min(start+batchSize, len(messageIDs))]
+			var imgBatch []imageAttachment
+			if err := b.database.Where("message_id IN ?", batch).Find(&imgBatch).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up image attachments")
+			}
+			imageRows = append(imageRows, imgBatch...)
+
+			var fileBatch []fileAttachment
+			if err := b.database.Where("message_id IN ?", batch).Find(&fileBatch).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up file attachments")
+			}
+			fileRows = append(fileRows, fileBatch...)
+		}
+	}
+
+	imagesByMsg := make(map[ID][]ImageAttachment, len(imageRows))
+	for _, ia := range imageRows {
+		imagesByMsg[ia.MessageID] = append(imagesByMsg[ia.MessageID], ImageAttachment{
+			ID:       ia.FileID,
+			Name:     ia.Name,
+			Size:     ia.Size,
+			Width:    ia.Width,
+			Height:   ia.Height,
+			BlurHash: ia.BlurHash,
+		})
+	}
+	filesByMsg := make(map[ID][]FileAttachment, len(fileRows))
+	for _, fa := range fileRows {
+		filesByMsg[fa.MessageID] = append(filesByMsg[fa.MessageID], FileAttachment{
+			ID:   fa.FileID,
+			Name: fa.Name,
+			Size: fa.Size,
+		})
+	}
+	return imagesByMsg, filesByMsg
+}
+
 func (b *Bounce) getInitialState() InitialState {
 	// Prune the database
 	b.pruneDirectMessages()
@@ -659,9 +721,15 @@ func (b *Bounce) getInitialState() InitialState {
 		})
 	}
 
+	// Load all message attachments once without GORM's unbounded Preload IN-clause
+	imagesByMsg, filesByMsg := b.messageAttachments(nil)
+
 	// Load all direct messages
 	dms := []directMessage{}
-	err = b.database.Preload(clause.Associations).Order("saved_at asc").Find(&dms).Error
+	err = b.database.
+		Select("id", "author", "xor", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
+		Order("saved_at asc").
+		Find(&dms).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -694,24 +762,13 @@ func (b *Bounce) getInitialState() InitialState {
 				})
 			}
 		}
-		uiImageAttachments := []ImageAttachment{}
-		for _, ia := range dm.ImageAttachments {
-			uiImageAttachments = append(uiImageAttachments, ImageAttachment{
-				ID:       ia.FileID,
-				Name:     ia.Name,
-				Size:     ia.Size,
-				Width:    ia.Width,
-				Height:   ia.Height,
-				BlurHash: ia.BlurHash,
-			})
+		uiImageAttachments, ok := imagesByMsg[dm.ID]
+		if !ok {
+			uiImageAttachments = []ImageAttachment{}
 		}
-		uiFileAttachments := []FileAttachment{}
-		for _, fa := range dm.FileAttachments {
-			uiFileAttachments = append(uiFileAttachments, FileAttachment{
-				ID:   fa.FileID,
-				Name: fa.Name,
-				Size: fa.Size,
-			})
+		uiFileAttachments, ok := filesByMsg[dm.ID]
+		if !ok {
+			uiFileAttachments = []FileAttachment{}
 		}
 		exportedDMs = append(
 			exportedDMs,
@@ -779,7 +836,10 @@ func (b *Bounce) getInitialState() InitialState {
 
 	// Load all group messages
 	gms := []groupMessage{}
-	err = b.database.Preload(clause.Associations).Order("saved_at asc").Find(&gms).Error
+	err = b.database.
+		Select("id", "author", "destination", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
+		Order("saved_at asc").
+		Find(&gms).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -812,24 +872,13 @@ func (b *Bounce) getInitialState() InitialState {
 				})
 			}
 		}
-		uiImageAttachments := []ImageAttachment{}
-		for _, ia := range gm.ImageAttachments {
-			uiImageAttachments = append(uiImageAttachments, ImageAttachment{
-				ID:       ia.FileID,
-				Name:     ia.Name,
-				Size:     ia.Size,
-				Width:    ia.Width,
-				Height:   ia.Height,
-				BlurHash: ia.BlurHash,
-			})
+		uiImageAttachments, ok := imagesByMsg[gm.ID]
+		if !ok {
+			uiImageAttachments = []ImageAttachment{}
 		}
-		uiFileAttachments := []FileAttachment{}
-		for _, fa := range gm.FileAttachments {
-			uiFileAttachments = append(uiFileAttachments, FileAttachment{
-				ID:   fa.FileID,
-				Name: fa.Name,
-				Size: fa.Size,
-			})
+		uiFileAttachments, ok := filesByMsg[gm.ID]
+		if !ok {
+			uiFileAttachments = []FileAttachment{}
 		}
 		exportedGMs = append(
 			exportedGMs,
@@ -1367,7 +1416,11 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 
 	// Load all direct messages
 	dms := []directMessage{}
-	err = b.database.Preload(clause.Associations).Order("saved_at asc").Where("xor = ?", xor(b.currentUserID(), userID)).Find(&dms).Error
+	err = b.database.
+		Select("id", "author", "xor", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
+		Order("saved_at asc").
+		Where("xor = ?", xor(b.currentUserID(), userID)).
+		Find(&dms).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1388,6 +1441,7 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 		dmIDs = append(dmIDs, dm.ID)
 	}
 	dmDRmap := b.deliveredUsers(typeDirectMessage, dmIDs)
+	imagesByMsg, filesByMsg := b.messageAttachments(dmIDs)
 
 	fileProgress := []FileProgress{}
 	exportedDMs := []DirectMessage{}
@@ -1406,24 +1460,13 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 			}
 		}
 
-		uiImageAttachments := []ImageAttachment{}
-		for _, ia := range dm.ImageAttachments {
-			uiImageAttachments = append(uiImageAttachments, ImageAttachment{
-				ID:       ia.FileID,
-				Name:     ia.Name,
-				Size:     ia.Size,
-				Width:    ia.Width,
-				Height:   ia.Height,
-				BlurHash: ia.BlurHash,
-			})
+		uiImageAttachments, ok := imagesByMsg[dm.ID]
+		if !ok {
+			uiImageAttachments = []ImageAttachment{}
 		}
-		uiFileAttachments := []FileAttachment{}
-		for _, fa := range dm.FileAttachments {
-			uiFileAttachments = append(uiFileAttachments, FileAttachment{
-				ID:   fa.FileID,
-				Name: fa.Name,
-				Size: fa.Size,
-			})
+		uiFileAttachments, ok := filesByMsg[dm.ID]
+		if !ok {
+			uiFileAttachments = []FileAttachment{}
 		}
 
 		var pendingFiles []file

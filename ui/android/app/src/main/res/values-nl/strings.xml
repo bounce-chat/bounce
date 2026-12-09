@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Donker</string>
     <string name="settings_language">Taal</string>
     <string name="settings_desktop">Bureaublad</string>
-    <string name="settings_system_tray">Systeemvak gebruiken (herstart vereist)</string>
+    <string name="settings_system_tray">Systeemvak gebruiken</string>
     <string name="tray_show">Tonen</string>
     <string name="battery_opt_title">Achtergrondgebruik toestaan</string>
     <string name="battery_opt_body">Om berichten te ontvangen terwijl Bounce op de achtergrond draait, moet je Bounce toestaan zonder batterijbeperkingen te werken.</string>

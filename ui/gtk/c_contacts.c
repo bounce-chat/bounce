@@ -145,6 +145,8 @@ void bounce_contacts_show(const char *search_query, gboolean device_revoked,
         gtk_widget_set_valign(tb, GTK_ALIGN_CENTER);
         GtkWidget *tl = gtk_label_new(c->display_name ? c->display_name : "");
         gtk_label_set_xalign(GTK_LABEL(tl), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(tl), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand(tl, TRUE);
         gtk_widget_add_css_class(tl, "bounce-row-title");
         gtk_box_append(GTK_BOX(tb), tl);
 
@@ -152,6 +154,8 @@ void bounce_contacts_show(const char *search_query, gboolean device_revoked,
         if (c->self_name && c->self_name[0] && strcmp(c->self_name, c->display_name) != 0) {
             sl = gtk_label_new(c->self_name);
             gtk_label_set_xalign(GTK_LABEL(sl), 0.0f);
+            gtk_label_set_ellipsize(GTK_LABEL(sl), PANGO_ELLIPSIZE_END);
+            gtk_widget_set_hexpand(sl, TRUE);
             gtk_widget_add_css_class(sl, "dim-label");
             gtk_widget_add_css_class(sl, "caption");
             gtk_box_append(GTK_BOX(tb), sl);
@@ -199,6 +203,7 @@ void bounce_contacts_show(const char *search_query, gboolean device_revoked,
                                               c->avatar_bytes, c->avatar_len, FALSE, FALSE, c->display_name);
             GtkWidget *tl = gtk_label_new(c->display_name ? c->display_name : "");
             gtk_label_set_xalign(GTK_LABEL(tl), 0.0f);
+            gtk_label_set_ellipsize(GTK_LABEL(tl), PANGO_ELLIPSIZE_END);
             gtk_widget_set_hexpand(tl, TRUE);
             GtkWidget *bdg = gtk_label_new(bbadge);
             gtk_widget_add_css_class(bdg, "bounce-badge-danger");
@@ -560,11 +565,19 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     }
 
     GtkWidget *dn = gtk_label_new(display_name ? display_name : "");
+    gtk_label_set_xalign(GTK_LABEL(dn), 0.5f);
+    gtk_label_set_ellipsize(GTK_LABEL(dn), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(dn, TRUE);
+    if (display_name && display_name[0]) gtk_widget_set_tooltip_text(dn, display_name);
     gtk_widget_add_css_class(dn, "bounce-locked-title");
     gtk_box_append(GTK_BOX(col), dn);
 
     if (provenance && provenance[0]) {
         GtkWidget *pr = gtk_label_new(provenance);
+        gtk_label_set_xalign(GTK_LABEL(pr), 0.5f);
+        gtk_label_set_ellipsize(GTK_LABEL(pr), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand(pr, TRUE);
+        gtk_widget_set_tooltip_text(pr, provenance);
         gtk_widget_add_css_class(pr, "dim-label");
         gtk_box_append(GTK_BOX(col), pr);
     }
@@ -695,6 +708,7 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
         g_signal_connect(glb, "row-activated", G_CALLBACK(on_cp_common_group), NULL);
         for (int i = 0; i < common_count; i++) {
             GtkWidget *row = bounce_action_row_new(common_group_names[i], NULL, NULL, TRUE);
+            bounce_row_ellipsize_title(row);
             g_object_set_data_full(G_OBJECT(row), "group-id", g_strdup(common_group_ids[i]), g_free);
             gtk_list_box_append(GTK_LIST_BOX(glb), row);
         }

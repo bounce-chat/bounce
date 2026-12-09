@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Sötét</string>
     <string name="settings_language">Nyelv</string>
     <string name="settings_desktop">Asztali</string>
-    <string name="settings_system_tray">Rendszertálca használata (újraindítás szükséges)</string>
+    <string name="settings_system_tray">Rendszertálca használata</string>
     <string name="tray_show">Megjelenítés</string>
     <string name="battery_opt_title">Háttérben futás engedélyezése</string>
     <string name="battery_opt_body">Ahhoz, hogy a háttérben is kapj üzeneteket, engedélyezd a Bounce számára az akkumulátorkorlátozás nélküli futást.</string>

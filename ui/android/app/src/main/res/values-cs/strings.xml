@@ -578,7 +578,7 @@
     <string name="settings_theme_dark">Tmavý</string>
     <string name="settings_language">Jazyk</string>
     <string name="settings_desktop">Počítač</string>
-    <string name="settings_system_tray">Používat oznamovací oblast (vyžaduje restart)</string>
+    <string name="settings_system_tray">Používat oznamovací oblast</string>
     <string name="tray_show">Zobrazit</string>
     <string name="battery_opt_title">Povolit běh na pozadí</string>
     <string name="battery_opt_body">Abyste mohli přijímat zprávy, když Bounce běží na pozadí, povolte aplikaci Bounce běh bez omezení baterie.</string>

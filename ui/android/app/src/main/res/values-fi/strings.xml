@@ -568,7 +568,7 @@
     <string name="settings_theme_dark">Tumma</string>
     <string name="settings_language">Kieli</string>
     <string name="settings_desktop">Työpöytä</string>
-    <string name="settings_system_tray">Käytä ilmoitusaluetta (vaatii uudelleenkäynnistyksen)</string>
+    <string name="settings_system_tray">Käytä ilmoitusaluetta</string>
     <string name="tray_show">Näytä</string>
     <string name="battery_opt_title">Salli taustakäyttö</string>
     <string name="battery_opt_body">Jotta voit vastaanottaa viestejä Bouncen ollessa taustalla, salli Bouncen toimia ilman akun rajoituksia.</string>
