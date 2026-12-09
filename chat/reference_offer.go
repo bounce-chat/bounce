@@ -50,6 +50,7 @@ type referenceState struct {
 	syncProgress              map[string]*peerSyncState
 	syncCompleted             bool
 	syncDone                  chan struct{}
+	referenceRetryScheduled   bool // guarded by referenceRequestMutex
 }
 
 func newReferenceState() *referenceState {

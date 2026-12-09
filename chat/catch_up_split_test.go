@@ -517,3 +517,85 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	}
 	assert.Equal(t, 1.0, progresses[len(progresses)-1])
 }
+
+func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
+	quickReferenceRetries(t)
+	me, alice, _, _ := createUsersAndGroups(t)
+
+	// Let any fixture-startup one-shot retry goroutines finish so recovery depends solely on
+	// requestOutstandingReferencesFrom arming the retry loop.
+	time.Sleep(300 * time.Millisecond)
+
+	dms := messagesFrom(me, alice.currentUserID(), 8)
+	for _, dm := range dms {
+		assert.NoError(t, me.database.Create(dm).Error)
+	}
+	oneFrame := len(dms[0].getPayload())
+	smallBudget(t, 3*oneFrame)
+
+	// Hold me -> alice's catch-up slot so the immediate referenceRequest from
+	// requestOutstandingReferencesFrom is dropped.
+	rd := me.getRemoteDevice(alice.network.Address())
+	slotDeadline := time.Now().Add(5 * time.Second)
+	held := false
+	for time.Now().Before(slotDeadline) {
+		if rd.beginCatchUp() {
+			held = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, held, "timed out waiting to acquire catch-up slot")
+	defer func() {
+		if held {
+			rd.finishCatchUp()
+		}
+	}()
+
+	// Seed Alice's reference table directly (without loadReferenceOffer) as if an earlier offer
+	// had already been requested and stage 1 is now arriving.
+	referenceRequestMutex.Lock()
+	for _, dm := range dms {
+		assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+			FrameID:    dm.ID,
+			Type:       typeDirectMessage,
+			Peer:       me.network.Address(),
+			KnownPeer:  true,
+			State:      referenceStateRequested,
+			LastAction: 1,
+		}).Error)
+	}
+	referenceRequestMutex.Unlock()
+
+	stage1 := catchUp{Incomplete: true}
+	for _, dm := range dms[:3] {
+		stage1.Frames = append(stage1.Frames, frame{ID: dm.ID, Type: typeDirectMessage, Payload: dm.getPayload()})
+	}
+	payload, err := msgpack.Marshal(stage1)
+	assert.NoError(t, err)
+	alice.handleCatchUp(me.network.Address(), payload, false)
+
+	// Wait for the immediate stage-2 referenceRequest to reach me and be dropped while the slot is held.
+	time.Sleep(80 * time.Millisecond)
+	dmIDs := make([]ID, len(dms))
+	for i, dm := range dms {
+		dmIDs[i] = dm.ID
+	}
+	var count int64
+	assert.NoError(t, alice.database.Model(&directMessage{}).Where("id IN ?", dmIDs).Count(&count).Error)
+	assert.Equal(t, int64(3), count, "stage 2 should have been dropped while catch-up slot was busy")
+
+	// Release the stalled slot; Alice's retry timer must re-request and deliver stages 2 and 3.
+	rd.finishCatchUp()
+	held = false
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		assert.NoError(t, alice.database.Model(&directMessage{}).Where("id IN ?", dmIDs).Count(&count).Error)
+		if count == int64(len(dms)) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.Equal(t, int64(len(dms)), count, "dropped stage referenceRequest should retry automatically and deliver remaining stages")
+}
