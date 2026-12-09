@@ -208,6 +208,53 @@ static gboolean on_conv_scroll_key(GtkEventControllerKey *ctrl, guint keyval,
     return FALSE;
 }
 
+static void conv_update_jump_btn_visibility(void) {
+    if (!g_bounce.conv_jump_btn || !g_bounce.conv_scroll) return;
+    guint n = g_bounce.conv_timeline_model ? g_list_model_get_n_items(g_bounce.conv_timeline_model) : 0;
+    if (g_bounce.conv_at_bottom || n == 0) {
+        gtk_widget_set_visible(g_bounce.conv_jump_btn, FALSE);
+        return;
+    }
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
+    if (!adj) {
+        gtk_widget_set_visible(g_bounce.conv_jump_btn, FALSE);
+        return;
+    }
+    double val = gtk_adjustment_get_value(adj);
+    double upper = gtk_adjustment_get_upper(adj);
+    double page = gtk_adjustment_get_page_size(adj);
+    double dist_from_bottom = upper - (val + page);
+    gtk_widget_set_visible(g_bounce.conv_jump_btn, page > 0.0 && dist_from_bottom > page);
+}
+
+static gboolean on_jump_btn_scroll(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer data) {
+    (void)dx; (void)data;
+    if (!g_bounce.conv_scroll || dy == 0.0) return FALSE;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
+    if (!adj) return FALSE;
+    double delta = dy;
+    if (gtk_event_controller_scroll_get_unit(ctrl) == GDK_SCROLL_UNIT_WHEEL) {
+        double step = gtk_adjustment_get_step_increment(adj);
+        if (step < 20.0) {
+            double page = gtk_adjustment_get_page_size(adj);
+            step = page > 0.0 ? page * 0.12 : 50.0;
+        }
+        delta = dy * step;
+    }
+    if (delta < 0.0) {
+        g_bounce.conv_user_scrolled = TRUE;
+    }
+    double lower = gtk_adjustment_get_lower(adj);
+    double upper = gtk_adjustment_get_upper(adj);
+    double page = gtk_adjustment_get_page_size(adj);
+    double max_val = upper > page ? upper - page : lower;
+    double next = gtk_adjustment_get_value(adj) + delta;
+    if (next < lower) next = lower;
+    if (next > max_val) next = max_val;
+    gtk_adjustment_set_value(adj, next);
+    return TRUE;
+}
+
 static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
     (void)data;
     if (g_bounce.conv_in_pin) return;
@@ -235,18 +282,17 @@ static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
         if (at_bottom) {
             g_bounce.conv_user_scrolled = FALSE;
         }
-        if (g_bounce.conv_jump_btn) {
-            guint n = g_bounce.conv_timeline_model ? g_list_model_get_n_items(g_bounce.conv_timeline_model) : 0;
-            gtk_widget_set_visible(g_bounce.conv_jump_btn, !at_bottom && n > 0);
-        }
         goBounceSetScrolledDown(at_bottom ? 1 : 0);
     }
+    conv_update_jump_btn_visibility();
 }
 
 static void on_conv_vadj_bounds_changed(GObject *obj, GParamSpec *pspec, gpointer data) {
     (void)obj; (void)pspec; (void)data;
     if (g_bounce.conv_at_bottom && !g_bounce.conv_user_scrolled) {
         scroll_conv_pin_vadj_bottom();
+    } else {
+        conv_update_jump_btn_visibility();
     }
 }
 
@@ -760,6 +806,11 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     bounce_a11y_set_label(g_bounce.conv_jump_btn, jlb);
     gtk_widget_set_tooltip_text(g_bounce.conv_jump_btn, jlb);
     g_signal_connect(g_bounce.conv_jump_btn, "clicked", G_CALLBACK(on_jump_to_bottom), NULL);
+    GtkEventController *jsctrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    g_signal_connect(jsctrl, "scroll-begin", G_CALLBACK(on_conv_scroll_begin), NULL);
+    g_signal_connect(jsctrl, "scroll-end", G_CALLBACK(on_conv_scroll_end), NULL);
+    g_signal_connect(jsctrl, "scroll", G_CALLBACK(on_jump_btn_scroll), NULL);
+    gtk_widget_add_controller(g_bounce.conv_jump_btn, jsctrl);
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), g_bounce.conv_jump_btn);
 
     gtk_box_append(GTK_BOX(root), overlay);
@@ -1522,7 +1573,7 @@ void bounce_conv_timeline_commit(gboolean scroll_bottom, int unread_below) {
         }
     }
     if (g_bounce.conv_jump_btn) {
-        gtk_widget_set_visible(g_bounce.conv_jump_btn, !g_bounce.conv_at_bottom && n > 0);
+        conv_update_jump_btn_visibility();
         if (g_bounce.conv_jump_badge) {
             if (unread_below > 0) {
                 g_autofree char *lbl = unread_below > 999
