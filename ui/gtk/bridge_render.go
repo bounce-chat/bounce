@@ -561,7 +561,9 @@ func (c *controller) renderActiveConversation(rebuildHeader bool) {
 		syncTimelineModel(old, newStamps)
 	}
 
-	C.bounce_conv_timeline_commit(boolToC(rebuildHeader), C.int(c.store.unreadCount(key)))
+	scrollBottom := rebuildHeader || c.forceScrollBottom
+	c.forceScrollBottom = false
+	C.bounce_conv_timeline_commit(boolToC(scrollBottom), C.int(c.store.unreadCount(key)))
 	c.renderPendingAttachments()
 }
 
@@ -727,25 +729,42 @@ func syncTimelineModel(old, cur []timelineRowStamp) {
 		return
 	}
 
-	// Same length: rebind only contiguous runs of modified indices (e.g. read receipt, progress).
+	// Same length: rebind modified visible slots in place without emitting
+	// items_changed(pos, 1, 1), which avoids GtkListView destroying/recreating
+	// the row and flashing the scroll position on delivery/read/progress updates.
 	if oldLen == curLen {
-		i := prefix
-		for i < curLen {
-			if old[i] == cur[i] {
-				i++
-				continue
+		for i := prefix; i < curLen; i++ {
+			if old[i] != cur[i] {
+				C.bounce_conv_timeline_rebind(C.guint(i))
 			}
-			start := i
-			for i < curLen && old[i] != cur[i] {
-				i++
-			}
-			n := C.guint(i - start)
-			C.bounce_conv_timeline_splice(C.guint(start), n, n)
 		}
 		return
 	}
 
-	// Different length: find common suffix so tail appends emit splice(oldLen, 0, added).
+	// Pure tail append: if every preexisting item kept its ID at the same index
+	// (e.g. sending or receiving a new message, where only the previous tail's
+	// mergedNext flag changed), rebind modified existing rows in place and emit
+	// a pure tail append (removed == 0) so existing rows are never torn down.
+	if curLen > oldLen {
+		allKept := true
+		for i := prefix; i < oldLen; i++ {
+			if old[i].id != cur[i].id {
+				allKept = false
+				break
+			}
+		}
+		if allKept {
+			for i := prefix; i < oldLen; i++ {
+				if old[i] != cur[i] {
+					C.bounce_conv_timeline_rebind(C.guint(i))
+				}
+			}
+			C.bounce_conv_timeline_splice(C.guint(oldLen), 0, C.guint(curLen-oldLen))
+			return
+		}
+	}
+
+	// General splice (deletions or mid-list insertions).
 	suffix := 0
 	for suffix < oldLen-prefix && suffix < curLen-prefix &&
 		old[oldLen-1-suffix] == cur[curLen-1-suffix] {

@@ -80,6 +80,10 @@ static void on_timeline_factory_bind(GtkSignalListItemFactory *factory, GtkListI
     bounce_clear_box(slot);
     guint pos = gtk_list_item_get_position(item);
     if (pos != GTK_INVALID_LIST_POSITION) {
+        if (g_bounce.conv_bound_slots) {
+            g_hash_table_insert(g_bounce.conv_bound_slots, GUINT_TO_POINTER(pos), slot);
+            g_object_set_data(G_OBJECT(slot), "bound-pos", GUINT_TO_POINTER(pos + 1));
+        }
         goBounceBindTimelineRow(pos, slot);
     }
 }
@@ -87,7 +91,16 @@ static void on_timeline_factory_bind(GtkSignalListItemFactory *factory, GtkListI
 static void on_timeline_factory_unbind(GtkSignalListItemFactory *factory, GtkListItem *item, gpointer data) {
     (void)factory; (void)data;
     GtkWidget *slot = gtk_list_item_get_child(item);
-    if (slot) bounce_clear_box(slot);
+    if (!slot) return;
+    guint stored = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(slot), "bound-pos"));
+    if (stored > 0 && g_bounce.conv_bound_slots) {
+        guint pos = stored - 1;
+        if (g_hash_table_lookup(g_bounce.conv_bound_slots, GUINT_TO_POINTER(pos)) == slot) {
+            g_hash_table_remove(g_bounce.conv_bound_slots, GUINT_TO_POINTER(pos));
+        }
+        g_object_set_data(G_OBJECT(slot), "bound-pos", NULL);
+    }
+    bounce_clear_box(slot);
 }
 
 static void on_conv_back_clicked(GtkButton *btn, gpointer data) {
@@ -120,33 +133,108 @@ static gboolean on_link_activated(GtkLabel *label, const char *uri, gpointer dat
     return TRUE;
 }
 
-static void scroll_conv_bottom_now(void) {
+static void scroll_conv_pin_vadj_bottom(void) {
+    if (!g_bounce.conv_scroll || g_bounce.conv_in_pin) return;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
+    if (!adj) return;
+    double upper = gtk_adjustment_get_upper(adj);
+    double page = gtk_adjustment_get_page_size(adj);
+    double target = upper > page ? upper - page : 0.0;
+    if (target > gtk_adjustment_get_value(adj) + 0.5 || target < gtk_adjustment_get_value(adj) - 0.5) {
+        g_bounce.conv_in_pin = TRUE;
+        gtk_adjustment_set_value(adj, target);
+        g_bounce.conv_in_pin = FALSE;
+    }
+}
+
+static void scroll_conv_cancel_kinetic(void) {
+    if (!g_bounce.conv_scroll) return;
+    if (gtk_scrolled_window_get_kinetic_scrolling(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll))) {
+        gtk_scrolled_window_set_kinetic_scrolling(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll), FALSE);
+        gtk_scrolled_window_set_kinetic_scrolling(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll), TRUE);
+    }
+}
+
+static void scroll_conv_jump_to_last(void) {
     if (!g_bounce.conv_list_view || !g_bounce.conv_timeline_model) return;
     guint n = g_list_model_get_n_items(g_bounce.conv_timeline_model);
     if (n == 0) return;
-    g_bounce.conv_programmatic_scroll = TRUE;
+    scroll_conv_cancel_kinetic();
+    g_bounce.conv_in_pin = TRUE;
     gtk_list_view_scroll_to(GTK_LIST_VIEW(g_bounce.conv_list_view), n - 1, GTK_LIST_SCROLL_NONE, NULL);
-    if (g_bounce.conv_scroll) {
-        GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
-        if (adj) {
-            double upper = gtk_adjustment_get_upper(adj);
-            double page = gtk_adjustment_get_page_size(adj);
-            double target = upper > page ? upper - page : 0.0;
-            gtk_adjustment_set_value(adj, target);
-        }
+    g_bounce.conv_in_pin = FALSE;
+}
+
+static void on_conv_scroll_begin(GtkEventControllerScroll *ctrl, gpointer data) {
+    (void)ctrl; (void)data;
+    g_bounce.conv_user_scrolled = TRUE;
+}
+
+static void on_conv_scroll_end(GtkEventControllerScroll *ctrl, gpointer data) {
+    (void)ctrl; (void)data;
+    if (g_bounce.conv_at_bottom) {
+        g_bounce.conv_user_scrolled = FALSE;
     }
-    g_bounce.conv_programmatic_scroll = FALSE;
+}
+
+static gboolean on_conv_user_scroll(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer data) {
+    (void)ctrl; (void)dx; (void)data;
+    if (dy < 0.0) {
+        g_bounce.conv_user_scrolled = TRUE;
+    } else if (dy > 0.0 && g_bounce.conv_at_bottom) {
+        g_bounce.conv_user_scrolled = FALSE;
+    }
+    return FALSE;
+}
+
+static void on_conv_scrollbar_pressed(GtkGestureClick *g, int n_press, double x, double y, gpointer data) {
+    (void)g; (void)n_press; (void)x; (void)y; (void)data;
+    g_bounce.conv_user_scrolled = TRUE;
+}
+
+static void on_conv_scrollbar_released(GtkGestureClick *g, int n_press, double x, double y, gpointer data) {
+    (void)g; (void)n_press; (void)x; (void)y; (void)data;
+    if (g_bounce.conv_at_bottom) {
+        g_bounce.conv_user_scrolled = FALSE;
+    }
+}
+
+static gboolean on_conv_scroll_key(GtkEventControllerKey *ctrl, guint keyval,
+                                   guint keycode, GdkModifierType state, gpointer data) {
+    (void)ctrl; (void)keycode; (void)state; (void)data;
+    if (keyval == GDK_KEY_Page_Up || keyval == GDK_KEY_Up || keyval == GDK_KEY_Home) {
+        g_bounce.conv_user_scrolled = TRUE;
+    }
+    return FALSE;
 }
 
 static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
     (void)data;
-    if (g_bounce.conv_programmatic_scroll) return;
+    if (g_bounce.conv_in_pin) return;
+
     double val = gtk_adjustment_get_value(adj);
     double upper = gtk_adjustment_get_upper(adj);
     double page = gtk_adjustment_get_page_size(adj);
+
+    // Sticky-bottom rule: only an explicit user scroll action (wheel/touchpad/scrollbar/key)
+    // can unpin from the bottom. Any adjustment emitted by GtkListView layout/splicing/sizing
+    // while pinned stays glued to upper - page.
+    if (g_bounce.conv_at_bottom && !g_bounce.conv_user_scrolled) {
+        double target = upper > page ? upper - page : 0.0;
+        if (val < target - 0.5) {
+            g_bounce.conv_in_pin = TRUE;
+            gtk_adjustment_set_value(adj, target);
+            g_bounce.conv_in_pin = FALSE;
+        }
+        return;
+    }
+
     gboolean at_bottom = (upper <= page + 4.0) || (val + page >= upper - 36.0);
     if (at_bottom != g_bounce.conv_at_bottom) {
         g_bounce.conv_at_bottom = at_bottom;
+        if (at_bottom) {
+            g_bounce.conv_user_scrolled = FALSE;
+        }
         if (g_bounce.conv_jump_btn) {
             guint n = g_bounce.conv_timeline_model ? g_list_model_get_n_items(g_bounce.conv_timeline_model) : 0;
             gtk_widget_set_visible(g_bounce.conv_jump_btn, !at_bottom && n > 0);
@@ -155,28 +243,32 @@ static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
     }
 }
 
-static void on_conv_vadj_upper_changed(GObject *obj, GParamSpec *pspec, gpointer data) {
-    (void)pspec; (void)data;
-    if (!g_bounce.conv_at_bottom || g_bounce.conv_programmatic_scroll) return;
-    GtkAdjustment *adj = GTK_ADJUSTMENT(obj);
-    double upper = gtk_adjustment_get_upper(adj);
-    double page = gtk_adjustment_get_page_size(adj);
-    double target = upper > page ? upper - page : 0.0;
-    if (target > gtk_adjustment_get_value(adj) + 0.5) {
-        g_bounce.conv_programmatic_scroll = TRUE;
-        gtk_adjustment_set_value(adj, target);
-        g_bounce.conv_programmatic_scroll = FALSE;
+static void on_conv_vadj_bounds_changed(GObject *obj, GParamSpec *pspec, gpointer data) {
+    (void)obj; (void)pspec; (void)data;
+    if (g_bounce.conv_at_bottom && !g_bounce.conv_user_scrolled) {
+        scroll_conv_pin_vadj_bottom();
+    }
+}
+
+void bounce_conv_scroll_to_bottom(void) {
+    if (!g_bounce.conv_scroll) return;
+    gboolean was_at_bottom = g_bounce.conv_at_bottom;
+    g_bounce.conv_at_bottom = TRUE;
+    g_bounce.conv_user_scrolled = FALSE;
+    if (g_bounce.conv_jump_btn) {
+        gtk_widget_set_visible(g_bounce.conv_jump_btn, FALSE);
+    }
+    if (!was_at_bottom) {
+        goBounceSetScrolledDown(1);
+        scroll_conv_jump_to_last();
+    } else {
+        scroll_conv_pin_vadj_bottom();
     }
 }
 
 static void on_jump_to_bottom(GtkButton *btn, gpointer data) {
     (void)btn; (void)data;
-    g_bounce.conv_at_bottom = TRUE;
-    if (g_bounce.conv_jump_btn) {
-        gtk_widget_set_visible(g_bounce.conv_jump_btn, FALSE);
-    }
-    goBounceSetScrolledDown(1);
-    scroll_conv_bottom_now();
+    bounce_conv_scroll_to_bottom();
 }
 
 static gboolean draft_debounce_cb(gpointer data) {
@@ -263,6 +355,10 @@ static void trigger_send_message(void) {
     int sent = goBounceSendMessage(text);
     if (sent) {
         gtk_text_buffer_set_text(buf, "", 0);
+        if (g_bounce.draft_timer_id) {
+            g_source_remove(g_bounce.draft_timer_id);
+            g_bounce.draft_timer_id = 0;
+        }
     }
 }
 
@@ -380,15 +476,12 @@ static gboolean on_conv_drop_files(GtkDropTarget *target, const GValue *value,
 }
 
 static void conv_reset_scaffold_refs(void) {
-    if (g_bounce.conv_scroll_idle_id) {
-        g_source_remove(g_bounce.conv_scroll_idle_id);
-        g_bounce.conv_scroll_idle_id = 0;
-    }
     if (g_bounce.draft_timer_id) {
         g_source_remove(g_bounce.draft_timer_id);
         g_bounce.draft_timer_id = 0;
     }
     g_clear_object(&g_bounce.conv_timeline_model);
+    g_clear_pointer(&g_bounce.conv_bound_slots, g_hash_table_destroy);
     g_bounce.conv_root = NULL;
     g_bounce.conv_header_slot = NULL;
     g_bounce.conv_back_btn = NULL;
@@ -399,13 +492,15 @@ static void conv_reset_scaffold_refs(void) {
     g_bounce.conv_list_view = NULL;
     g_bounce.conv_typing_label = NULL;
     g_bounce.conv_jump_btn = NULL;
+    g_bounce.conv_jump_badge = NULL;
     g_bounce.conv_composer_view = NULL;
     g_bounce.conv_composer_scroll = NULL;
     g_bounce.conv_composer_stack = NULL;
     g_bounce.conv_disabled_label = NULL;
     g_bounce.conv_attach_strip = NULL;
     g_bounce.conv_char_count = NULL;
-    g_bounce.conv_programmatic_scroll = FALSE;
+    g_bounce.conv_user_scrolled = FALSE;
+    g_bounce.conv_in_pin = FALSE;
 }
 
 void bounce_conv_clear_active(const char *select_prompt) {
@@ -539,17 +634,14 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
                              const char *avatar_initial, uint8_t r, uint8_t g, uint8_t b,
                              const uint8_t *avatar_bytes, int avatar_len,
                              const char *draft_text, const char *disabled_reason) {
-    if (g_bounce.conv_scroll_idle_id) {
-        g_source_remove(g_bounce.conv_scroll_idle_id);
-        g_bounce.conv_scroll_idle_id = 0;
-    }
-    g_clear_object(&g_bounce.conv_timeline_model);
+    conv_reset_scaffold_refs();
     g_bounce.active_kind = kind;
     g_free(g_bounce.active_thread_id);
     g_bounce.active_thread_id = g_strdup(thread_id);
     g_bounce.detail_active = TRUE;
     g_bounce.conv_at_bottom = TRUE;
-    g_bounce.conv_programmatic_scroll = FALSE;
+    g_bounce.conv_user_scrolled = FALSE;
+    g_bounce.conv_in_pin = FALSE;
 
     bounce_clear_box(g_bounce.detail_box);
 
@@ -595,9 +687,32 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
     g_signal_connect(vadj, "value-changed", G_CALLBACK(on_conv_vadj_changed), NULL);
-    g_signal_connect(vadj, "notify::upper", G_CALLBACK(on_conv_vadj_upper_changed), NULL);
+    g_signal_connect(vadj, "notify::upper", G_CALLBACK(on_conv_vadj_bounds_changed), NULL);
+    g_signal_connect(vadj, "notify::page-size", G_CALLBACK(on_conv_vadj_bounds_changed), NULL);
+
+    GtkEventController *sctrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    gtk_event_controller_set_propagation_phase(sctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(sctrl, "scroll-begin", G_CALLBACK(on_conv_scroll_begin), NULL);
+    g_signal_connect(sctrl, "scroll-end", G_CALLBACK(on_conv_scroll_end), NULL);
+    g_signal_connect(sctrl, "scroll", G_CALLBACK(on_conv_user_scroll), NULL);
+    gtk_widget_add_controller(g_bounce.conv_scroll, sctrl);
+
+    GtkWidget *vsb = gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll));
+    if (vsb) {
+        GtkGesture *sb_click = gtk_gesture_click_new();
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(sb_click), GTK_PHASE_CAPTURE);
+        g_signal_connect(sb_click, "pressed", G_CALLBACK(on_conv_scrollbar_pressed), NULL);
+        g_signal_connect(sb_click, "released", G_CALLBACK(on_conv_scrollbar_released), NULL);
+        gtk_widget_add_controller(vsb, GTK_EVENT_CONTROLLER(sb_click));
+    }
+
+    GtkEventController *skctrl = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(skctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(skctrl, "key-pressed", G_CALLBACK(on_conv_scroll_key), NULL);
+    gtk_widget_add_controller(g_bounce.conv_scroll, skctrl);
 
     g_bounce.conv_timeline_model = G_LIST_MODEL(g_object_new(BOUNCE_TYPE_TIMELINE_MODEL, NULL));
+    g_bounce.conv_bound_slots = g_hash_table_new(g_direct_hash, g_direct_equal);
     GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(g_object_ref(g_bounce.conv_timeline_model)));
     GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
     g_signal_connect(factory, "setup", G_CALLBACK(on_timeline_factory_setup), NULL);
@@ -625,9 +740,18 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     gtk_overlay_set_child(GTK_OVERLAY(overlay), g_bounce.conv_timeline_stack);
 
     g_autofree char *jlb = bounce_tr("conv_jump_to_bottom");
-    g_bounce.conv_jump_btn = gtk_button_new_from_icon_name("go-bottom-symbolic");
+    g_bounce.conv_jump_btn = gtk_button_new();
+    gtk_widget_add_css_class(g_bounce.conv_jump_btn, "flat");
     gtk_widget_add_css_class(g_bounce.conv_jump_btn, "bounce-jump-btn");
-    gtk_widget_add_css_class(g_bounce.conv_jump_btn, "suggested-action");
+    GtkWidget *jump_ov = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(jump_ov), bounce_jump_icon_new(46));
+    g_bounce.conv_jump_badge = gtk_label_new("");
+    gtk_widget_add_css_class(g_bounce.conv_jump_badge, "bounce-badge");
+    gtk_widget_set_halign(g_bounce.conv_jump_badge, GTK_ALIGN_END);
+    gtk_widget_set_valign(g_bounce.conv_jump_badge, GTK_ALIGN_START);
+    gtk_widget_set_visible(g_bounce.conv_jump_badge, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(jump_ov), g_bounce.conv_jump_badge);
+    gtk_button_set_child(GTK_BUTTON(g_bounce.conv_jump_btn), jump_ov);
     gtk_widget_set_halign(g_bounce.conv_jump_btn, GTK_ALIGN_END);
     gtk_widget_set_valign(g_bounce.conv_jump_btn, GTK_ALIGN_END);
     gtk_widget_set_margin_end(g_bounce.conv_jump_btn, 18);
@@ -780,6 +904,14 @@ void bounce_conv_timeline_splice(guint pos, guint removed, guint added) {
     if (removed > 0 || added > 0) {
         g_list_model_items_changed(g_bounce.conv_timeline_model, pos, removed, added);
     }
+}
+
+void bounce_conv_timeline_rebind(guint pos) {
+    if (!g_bounce.conv_bound_slots) return;
+    GtkWidget *slot = g_hash_table_lookup(g_bounce.conv_bound_slots, GUINT_TO_POINTER(pos));
+    if (!slot) return;
+    bounce_clear_box(slot);
+    goBounceBindTimelineRow(pos, slot);
 }
 
 guint bounce_conv_timeline_get_n_items(void) {
@@ -937,6 +1069,167 @@ static void on_file_cancel_clicked(GtkButton *btn, gpointer data) {
     if (fid) goBounceCancelDownload((char *)fid);
 }
 
+// --- Aspect-preserving / extreme-center-crop image widget for chat bubbles ---
+
+#define BOUNCE_TYPE_IMAGE_VIEW (bounce_image_view_get_type())
+G_DECLARE_FINAL_TYPE(BounceImageView, bounce_image_view, BOUNCE, IMAGE_VIEW, GtkWidget)
+
+struct _BounceImageView {
+    GtkWidget parent_instance;
+    GdkTexture *texture;
+    int target_w;
+    int target_h;
+    int min_w;
+    gboolean center_crop;
+};
+
+G_DEFINE_FINAL_TYPE(BounceImageView, bounce_image_view, GTK_TYPE_WIDGET)
+
+static GtkSizeRequestMode bounce_image_view_get_request_mode(GtkWidget *widget) {
+    (void)widget;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static void bounce_image_view_measure(GtkWidget *widget, GtkOrientation orientation, int for_size,
+                                      int *minimum, int *natural,
+                                      int *minimum_baseline, int *natural_baseline) {
+    BounceImageView *self = BOUNCE_IMAGE_VIEW(widget);
+    if (minimum_baseline) *minimum_baseline = -1;
+    if (natural_baseline) *natural_baseline = -1;
+
+    if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+        *minimum = self->min_w;
+        *natural = self->target_w;
+    } else {
+        int w = self->target_w;
+        if (for_size > 0 && for_size < w) {
+            w = for_size;
+        }
+        int h = self->target_h;
+        if (self->target_w > 0 && w != self->target_w) {
+            h = (int)((double)w * (double)self->target_h / (double)self->target_w + 0.5);
+            if (h < 1) h = 1;
+        }
+        *minimum = h;
+        *natural = h;
+    }
+}
+
+static void bounce_image_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
+    BounceImageView *self = BOUNCE_IMAGE_VIEW(widget);
+    int iw = gtk_widget_get_width(widget);
+    int ih = gtk_widget_get_height(widget);
+    if (!self->texture || iw <= 0 || ih <= 0) return;
+
+    double width = (double)iw;
+    double height = (double)ih;
+
+    GskRoundedRect rr;
+    graphene_rect_t bounds = GRAPHENE_RECT_INIT(0.0f, 0.0f, (float)width, (float)height);
+    gsk_rounded_rect_init_from_rect(&rr, &bounds, 8.0f);
+    gtk_snapshot_push_rounded_clip(snapshot, &rr);
+
+    if (self->center_crop) {
+        double tw = (double)gdk_texture_get_width(self->texture);
+        double th = (double)gdk_texture_get_height(self->texture);
+        if (tw > 0.0 && th > 0.0) {
+            double sx = width / tw;
+            double sy = height / th;
+            double scale = sx > sy ? sx : sy;
+            double dw = tw * scale;
+            double dh = th * scale;
+            double dx = (width - dw) / 2.0;
+            double dy = (height - dh) / 2.0;
+            graphene_rect_t dst = GRAPHENE_RECT_INIT((float)dx, (float)dy, (float)dw, (float)dh);
+            gtk_snapshot_append_scaled_texture(snapshot, self->texture, GSK_SCALING_FILTER_TRILINEAR, &dst);
+        }
+    } else {
+        gtk_snapshot_append_scaled_texture(snapshot, self->texture, GSK_SCALING_FILTER_TRILINEAR, &bounds);
+    }
+
+    gtk_snapshot_pop(snapshot);
+}
+
+static void bounce_image_view_dispose(GObject *obj) {
+    BounceImageView *self = BOUNCE_IMAGE_VIEW(obj);
+    g_clear_object(&self->texture);
+    G_OBJECT_CLASS(bounce_image_view_parent_class)->dispose(obj);
+}
+
+static void bounce_image_view_class_init(BounceImageViewClass *klass) {
+    GObjectClass *oc = G_OBJECT_CLASS(klass);
+    GtkWidgetClass *wc = GTK_WIDGET_CLASS(klass);
+    oc->dispose = bounce_image_view_dispose;
+    wc->get_request_mode = bounce_image_view_get_request_mode;
+    wc->measure = bounce_image_view_measure;
+    wc->snapshot = bounce_image_view_snapshot;
+}
+
+static void bounce_image_view_init(BounceImageView *self) {
+    self->texture = NULL;
+    self->target_w = 1;
+    self->target_h = 1;
+    self->min_w = 1;
+    self->center_crop = FALSE;
+}
+
+static GtkWidget *bounce_image_view_new(GdkTexture *tex, int target_w, int target_h,
+                                        gboolean is_grid, gboolean center_crop) {
+    BounceImageView *self = g_object_new(BOUNCE_TYPE_IMAGE_VIEW, NULL);
+    self->texture = tex ? g_object_ref(tex) : NULL;
+    self->target_w = target_w > 0 ? target_w : 1;
+    self->target_h = target_h > 0 ? target_h : 1;
+    int shrink_floor = is_grid ? 80 : 160;
+    self->min_w = self->target_w < shrink_floor ? self->target_w : shrink_floor;
+    self->center_crop = center_crop;
+    return GTK_WIDGET(self);
+}
+
+static void bounce_compute_image_display_size(int src_w, int src_h, gboolean is_grid,
+                                              int *out_w, int *out_h, gboolean *out_crop) {
+    const int max_w = is_grid ? 186 : 378;
+    const int max_h = is_grid ? 252 : 420;
+    const int extreme_sq = is_grid ? 186 : 300;
+    const int min_dim = 48;
+
+    if (src_w <= 0 || src_h <= 0) {
+        *out_w = extreme_sq;
+        *out_h = extreme_sq;
+        *out_crop = FALSE;
+        return;
+    }
+
+    double ratio = (double)src_w / (double)src_h;
+    if (ratio > 3.0 || ratio < (1.0 / 3.0)) {
+        *out_w = extreme_sq;
+        *out_h = extreme_sq;
+        *out_crop = TRUE;
+        return;
+    }
+
+    double w = (double)src_w;
+    double h = (double)src_h;
+    if (w > max_w || h > max_h) {
+        double sx = (double)max_w / w;
+        double sy = (double)max_h / h;
+        double s = sx < sy ? sx : sy;
+        w *= s;
+        h *= s;
+    }
+    if (w < min_dim && h < min_dim) {
+        double s = (double)min_dim / (w > h ? w : h);
+        w *= s;
+        h *= s;
+    }
+    int iw = (int)(w + 0.5);
+    int ih = (int)(h + 0.5);
+    if (iw < 1) iw = 1;
+    if (ih < 1) ih = 1;
+    *out_w = iw;
+    *out_h = ih;
+    *out_crop = FALSE;
+}
+
 void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRowData *r) {
     if (!slot || !r) return;
 
@@ -960,6 +1253,8 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_margin_top(row, r->merged_with_prev ? 1 : 6);
     gtk_widget_set_margin_bottom(row, r->merged_with_next ? 1 : 6);
+    gtk_widget_set_margin_start(row, r->is_outgoing ? 60 : 0);
+    gtk_widget_set_margin_end(row, r->is_outgoing ? 0 : 60);
     gtk_widget_set_halign(row, r->is_outgoing ? GTK_ALIGN_END : GTK_ALIGN_START);
 
     // Group sender avatar on left for incoming group messages, aligned to the
@@ -996,12 +1291,18 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
     }
     if (r->pending) gtk_widget_add_css_class(bubble, "bounce-bubble-pending");
 
+    // Separate image attachments (for 1-col or 2-col grid) vs files/videos
+    int img_count = 0;
+    for (int i = 0; i < r->attachment_count; i++) {
+        if (r->attachments[i].is_image) img_count++;
+    }
+
     if (!r->is_outgoing && !r->merged_with_prev && g_bounce.active_kind == BOUNCE_THREAD_GROUP &&
         r->author_name && r->author_name[0]) {
         GtkWidget *an = gtk_label_new(r->author_name);
         gtk_label_set_xalign(GTK_LABEL(an), 0.0f);
         gtk_label_set_ellipsize(GTK_LABEL(an), PANGO_ELLIPSIZE_END);
-        gtk_label_set_max_width_chars(GTK_LABEL(an), 40);
+        gtk_label_set_max_width_chars(GTK_LABEL(an), img_count > 0 ? 30 : 40);
         gtk_widget_add_css_class(an, "caption");
         PangoAttrList *attrs = pango_attr_list_new();
         pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
@@ -1014,11 +1315,6 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         gtk_box_append(GTK_BOX(bubble), an);
     }
 
-    // Separate image attachments (for 1-col or 2-col grid) vs files/videos
-    int img_count = 0;
-    for (int i = 0; i < r->attachment_count; i++) {
-        if (r->attachments[i].is_image) img_count++;
-    }
     if (img_count > 0) {
         GtkWidget *grid = gtk_grid_new();
         gtk_grid_set_row_spacing(GTK_GRID(grid), 4);
@@ -1027,26 +1323,33 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         for (int i = 0; i < r->attachment_count; i++) {
             const BounceAttachmentData *a = &r->attachments[i];
             if (!a->is_image) continue;
-            GtkWidget *pic = gtk_picture_new();
-            int pw = img_count == 1 ? 260 : 140;
-            int ph = img_count == 1 ? 200 : 120;
-            if (img_count == 1 && a->width > 0 && a->height > 0) {
-                double ratio = (double)a->height / (double)a->width;
-                ph = (int)(pw * ratio);
-                if (ph < 90) ph = 90;
-                if (ph > 300) ph = 300;
-            }
-            gtk_widget_set_size_request(pic, pw, ph);
-            gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_COVER);
+            g_autoptr(GdkTexture) tex = NULL;
+            int src_w = a->width;
+            int src_h = a->height;
             if (a->thumb_bytes && a->thumb_len > 0) {
-                g_autoptr(GdkTexture) tex = bounce_texture_from_bytes(a->thumb_bytes, a->thumb_len);
-                if (tex) gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+                tex = bounce_texture_from_bytes(a->thumb_bytes, a->thumb_len);
+                if (tex) {
+                    int tw = gdk_texture_get_width(tex);
+                    int th = gdk_texture_get_height(tex);
+                    if (tw > 0 && th > 0) {
+                        src_w = tw;
+                        src_h = th;
+                    }
+                }
             } else if (a->blurhash_rgba && a->bh_w > 0 && a->bh_h > 0) {
-                g_autoptr(GdkTexture) tex = bounce_texture_from_rgba(a->blurhash_rgba, a->bh_w, a->bh_h);
-                if (tex) gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+                tex = bounce_texture_from_rgba(a->blurhash_rgba, a->bh_w, a->bh_h);
             }
+            int pw = 0, ph = 0;
+            gboolean center_crop = FALSE;
+            bounce_compute_image_display_size(src_w, src_h, img_count > 1, &pw, &ph, &center_crop);
+
+            GtkWidget *pic = bounce_image_view_new(tex, pw, ph, img_count > 1, center_crop);
+
             GtkWidget *ibtn = gtk_button_new();
             gtk_widget_add_css_class(ibtn, "flat");
+            gtk_widget_add_css_class(ibtn, "bounce-img-btn");
+            gtk_widget_set_halign(ibtn, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(ibtn, GTK_ALIGN_CENTER);
             gtk_button_set_child(GTK_BUTTON(ibtn), pic);
             g_autofree char *pl = bounce_tr("conv_photo");
             bounce_a11y_set_label(ibtn, a->name && a->name[0] ? a->name : pl);
@@ -1134,7 +1437,7 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         gtk_label_set_xalign(GTK_LABEL(txt), 0.0f);
         gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
         gtk_label_set_wrap_mode(GTK_LABEL(txt), PANGO_WRAP_WORD_CHAR);
-        gtk_label_set_max_width_chars(GTK_LABEL(txt), 58);
+        gtk_label_set_max_width_chars(GTK_LABEL(txt), img_count > 0 ? 44 : 58);
         gtk_label_set_selectable(GTK_LABEL(txt), TRUE);
         g_signal_connect(txt, "activate-link", G_CALLBACK(on_link_activated), NULL);
         gtk_box_append(GTK_BOX(bubble), txt);
@@ -1200,38 +1503,36 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
     gtk_box_append(GTK_BOX(slot), row);
 }
 
-static gboolean scroll_conv_bottom_idle(gpointer data) {
-    (void)data;
-    g_bounce.conv_scroll_idle_id = 0;
-    if (g_bounce.conv_at_bottom) {
-        scroll_conv_bottom_now();
-    }
-    return G_SOURCE_REMOVE;
-}
-
 void bounce_conv_timeline_commit(gboolean scroll_bottom, int unread_below) {
     if (!g_bounce.conv_timeline_stack || !g_bounce.conv_timeline_model) return;
     guint n = g_list_model_get_n_items(g_bounce.conv_timeline_model);
     gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.conv_timeline_stack),
                                      n > 0 ? "list" : "empty");
 
+    gboolean was_at_bottom = g_bounce.conv_at_bottom;
     if (scroll_bottom) {
         g_bounce.conv_at_bottom = TRUE;
+        g_bounce.conv_user_scrolled = FALSE;
     }
-    if ((scroll_bottom || g_bounce.conv_at_bottom) && n > 0) {
-        scroll_conv_bottom_now();
-        if (g_bounce.conv_scroll_idle_id) {
-            g_source_remove(g_bounce.conv_scroll_idle_id);
+    if (n > 0 && g_bounce.conv_at_bottom && !g_bounce.conv_user_scrolled) {
+        if (!was_at_bottom || (scroll_bottom && gtk_adjustment_get_upper(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(g_bounce.conv_scroll))) < 1.0)) {
+            scroll_conv_jump_to_last();
+        } else {
+            scroll_conv_pin_vadj_bottom();
         }
-        g_bounce.conv_scroll_idle_id = g_idle_add(scroll_conv_bottom_idle, NULL);
     }
     if (g_bounce.conv_jump_btn) {
         gtk_widget_set_visible(g_bounce.conv_jump_btn, !g_bounce.conv_at_bottom && n > 0);
-        if (unread_below > 0) {
-            g_autofree char *lbl = g_strdup_printf("\xE2\x86\x93 %d", unread_below);
-            gtk_button_set_label(GTK_BUTTON(g_bounce.conv_jump_btn), lbl);
-        } else {
-            gtk_button_set_icon_name(GTK_BUTTON(g_bounce.conv_jump_btn), "go-bottom-symbolic");
+        if (g_bounce.conv_jump_badge) {
+            if (unread_below > 0) {
+                g_autofree char *lbl = unread_below > 999
+                    ? bounce_tr("thread_unread_overflow")
+                    : g_strdup_printf("%d", unread_below);
+                gtk_label_set_text(GTK_LABEL(g_bounce.conv_jump_badge), lbl);
+                gtk_widget_set_visible(g_bounce.conv_jump_badge, TRUE);
+            } else {
+                gtk_widget_set_visible(g_bounce.conv_jump_badge, FALSE);
+            }
         }
     }
 }
@@ -1853,4 +2154,91 @@ gboolean bounce_smoke_conv_has_scaffold(void) {
 char *bounce_smoke_member_card_name(void) {
     if (!g_active_member_card || !g_active_member_card->name_lbl) return NULL;
     return g_strdup(gtk_label_get_text(GTK_LABEL(g_active_member_card->name_lbl)));
+}
+
+int bounce_smoke_check_image_sizing(void) {
+    int w = 0, h = 0;
+    gboolean crop = FALSE;
+
+    // 16:9 landscape -> capped at 378w, exact aspect ratio, no crop
+    bounce_compute_image_display_size(1920, 1080, FALSE, &w, &h, &crop);
+    if (w != 378 || h != 213 || crop) return 70;
+
+    // 9:16 portrait -> capped at 420h, exact aspect ratio, no crop
+    bounce_compute_image_display_size(1080, 1920, FALSE, &w, &h, &crop);
+    if (w != 236 || h != 420 || crop) return 71;
+
+    // 3:1 boundary -> exact aspect ratio, no crop
+    bounce_compute_image_display_size(900, 300, FALSE, &w, &h, &crop);
+    if (w != 378 || h != 126 || crop) return 72;
+
+    // Extreme wide (> 3:1) -> center-cropped square
+    bounce_compute_image_display_size(1200, 200, FALSE, &w, &h, &crop);
+    if (w != 300 || h != 300 || !crop) return 73;
+
+    // Extreme tall (< 1:3) -> center-cropped square
+    bounce_compute_image_display_size(200, 1200, FALSE, &w, &h, &crop);
+    if (w != 300 || h != 300 || !crop) return 74;
+
+    // Small image -> preserves native size without upscaling
+    bounce_compute_image_display_size(150, 100, FALSE, &w, &h, &crop);
+    if (w != 150 || h != 100 || crop) return 75;
+
+    // Multi-image grid tiles
+    bounce_compute_image_display_size(1920, 1080, TRUE, &w, &h, &crop);
+    if (w != 186 || h != 105 || crop) return 76;
+    bounce_compute_image_display_size(1200, 200, TRUE, &w, &h, &crop);
+    if (w != 186 || h != 186 || !crop) return 77;
+
+    // Verify BounceImageView supports shrinking horizontally while reporting exact height-for-width
+    uint8_t px[4] = { 200, 80, 40, 255 };
+    g_autoptr(GdkTexture) sample_tex = bounce_texture_from_rgba(px, 1, 1);
+    GtkWidget *pic = bounce_image_view_new(sample_tex, 378, 213, FALSE, FALSE);
+    g_object_ref_sink(pic);
+    int min_w = 0, nat_w = 0, min_h = 0, nat_h = 0, narrow_min_h = 0, narrow_nat_h = 0;
+    gtk_widget_measure(pic, GTK_ORIENTATION_HORIZONTAL, -1, &min_w, &nat_w, NULL, NULL);
+    gtk_widget_measure(pic, GTK_ORIENTATION_VERTICAL, 378, &min_h, &nat_h, NULL, NULL);
+    gtk_widget_measure(pic, GTK_ORIENTATION_VERTICAL, 200, &narrow_min_h, &narrow_nat_h, NULL, NULL);
+    g_object_unref(pic);
+    if (min_w != 160 || nat_w != 378 || min_h != 213 || nat_h != 213) return 78;
+    if (narrow_min_h != 113 || narrow_nat_h != 113) return 82;
+
+    // Verify opposite-side margins on outgoing vs incoming message rows
+    GtkWidget *slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    g_object_ref_sink(slot);
+    BounceTimelineRowData out_r = {0};
+    out_r.id = "m1"; out_r.is_outgoing = TRUE; out_r.text_markup = "hi";
+    bounce_conv_populate_timeline_slot(slot, &out_r);
+    GtkWidget *out_row = gtk_widget_get_first_child(slot);
+    if (!out_row || gtk_widget_get_margin_start(out_row) != 60 || gtk_widget_get_margin_end(out_row) != 0) {
+        g_object_unref(slot);
+        return 79;
+    }
+    bounce_clear_box(slot);
+    BounceTimelineRowData in_r = {0};
+    in_r.id = "m2"; in_r.is_outgoing = FALSE; in_r.text_markup = "hi";
+    bounce_conv_populate_timeline_slot(slot, &in_r);
+    GtkWidget *in_row = gtk_widget_get_first_child(slot);
+    if (!in_row || gtk_widget_get_margin_start(in_row) != 0 || gtk_widget_get_margin_end(in_row) != 60) {
+        g_object_unref(slot);
+        return 80;
+    }
+
+    // Verify image bubble row reports non-collapsed minimum height at both wide (600px) and narrow (320px) widths
+    bounce_clear_box(slot);
+    BounceAttachmentData att = {0};
+    att.id = "f1"; att.name = "photo.png"; att.is_image = TRUE; att.width = 1920; att.height = 1080;
+    BounceTimelineRowData img_r = {0};
+    img_r.id = "m3"; img_r.is_outgoing = TRUE; img_r.attachments = &att; img_r.attachment_count = 1;
+    bounce_conv_populate_timeline_slot(slot, &img_r);
+    int smin_w = 0, snat_w = 0, smin_h = 0, snat_h = 0, nmin_h = 0, nnat_h = 0;
+    gtk_widget_measure(slot, GTK_ORIENTATION_HORIZONTAL, -1, &smin_w, &snat_w, NULL, NULL);
+    gtk_widget_measure(slot, GTK_ORIENTATION_VERTICAL, 600, &smin_h, &snat_h, NULL, NULL);
+    gtk_widget_measure(slot, GTK_ORIENTATION_VERTICAL, 320, &nmin_h, &nnat_h, NULL, NULL);
+    if (smin_w > 280 || snat_w < 430 || snat_w > 500 || smin_h < 213 || nmin_h < 120) {
+        g_object_unref(slot);
+        return 81;
+    }
+    g_object_unref(slot);
+    return 0;
 }

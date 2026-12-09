@@ -91,6 +91,7 @@ type controller struct {
 	activeThread        ThreadKey
 	hasActiveThread     bool
 	activeShowingInvite bool
+	forceScrollBottom   bool
 	scrolledDown        bool
 	foreground          bool
 	timelineKey         ThreadKey
@@ -647,6 +648,12 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 	if fc, isFileDone := ev.(chat.FileCompleted); isFileDone {
 		c.bumpFileSeq(fc.ID)
 	}
+	switch ev.(type) {
+	case chat.DisplaySentDirectMessage, chat.DisplaySentGroupMessage:
+		if c.hasActiveThread && eff.affectsConv(c.activeThread) {
+			c.forceScrollBottom = true
+		}
+	}
 	_, isFileDone := ev.(chat.FileCompleted)
 	if c.hasActiveThread && eff.affectsConv(c.activeThread) {
 		c.renderActiveConversation(false)
@@ -1060,6 +1067,14 @@ func loadStatusIconBytes(name string, dark bool) []byte {
 		variant = "white"
 	}
 	data, err := assets.FS.ReadFile("icons/chat_bubble/" + variant + "/png/" + name + ".png")
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func loadJumpToBottomBytes() []byte {
+	data, err := assets.FS.ReadFile("icons/thread/jump_to_bottom.png")
 	if err != nil {
 		return nil
 	}

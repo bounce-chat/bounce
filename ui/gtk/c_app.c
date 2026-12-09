@@ -38,12 +38,13 @@ static const char *BOUNCE_CSS =
     "list.bounce-thread-list > row.bounce-thread-row:selected label { color: inherit; }\n"
     ".bounce-date-pill { background-color: alpha(@theme_fg_color, 0.09); border-radius: 999px; padding: 3px 12px; font-size: 0.82em; margin: 8px 0; }\n"
     ".bounce-sys-row { padding: 4px 12px; font-size: 0.85em; opacity: 0.78; }\n"
-    "listview.bounce-timeline-list { background-color: transparent; padding: 10px 8px; }\n"
+    "listview.bounce-timeline-list { background-color: transparent; padding: 10px 8px 0 8px; }\n"
     "listview.bounce-timeline-list > row { background-color: transparent; padding: 0; margin: 0; border: none; outline: none; }\n"
     "listview.bounce-timeline-list > row:hover,\n"
     "listview.bounce-timeline-list > row:selected,\n"
     "listview.bounce-timeline-list > row:focus { background-color: transparent; }\n"
     ".bounce-avatar-btn { padding: 0; min-width: 0; min-height: 0; border-radius: 999px; }\n"
+    ".bounce-img-btn { padding: 0; min-width: 0; min-height: 0; border-radius: 8px; }\n"
     ".bounce-bubble-in { background-color: @theme_base_color; border: 1px solid alpha(@borders, 0.75); border-radius: 16px; padding: 8px 12px; }\n"
     ".bounce-bubble-out { background-color: alpha(@theme_selected_bg_color, 0.18); border: 1px solid alpha(@theme_selected_bg_color, 0.35); border-radius: 16px; padding: 8px 12px; }\n"
     ".bounce-bubble-out.bounce-merge-top { border-bottom-right-radius: 4px; }\n"
@@ -66,7 +67,8 @@ static const char *BOUNCE_CSS =
     ".bounce-disabled-bar { padding: 12px 16px; border-top: 1px solid @borders; background-color: alpha(@theme_fg_color, 0.06); }\n"
     ".bounce-chip { background-color: alpha(@theme_fg_color, 0.09); border-radius: 8px; padding: 4px 8px; }\n"
     ".bounce-file-card { background-color: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@borders, 0.7); border-radius: 10px; padding: 8px 10px; }\n"
-    ".bounce-jump-btn { border-radius: 999px; padding: 6px 12px; box-shadow: 0 2px 8px alpha(black, 0.25); }\n"
+    ".bounce-jump-btn { border-radius: 999px; padding: 0; min-width: 0; min-height: 0; background-color: transparent; box-shadow: none; }\n"
+    ".bounce-jump-btn:hover { opacity: 0.9; background-color: transparent; }\n"
     ".bounce-camera-preview { border: 1px solid @borders; border-radius: 10px; background-color: black; }\n"
     ".bounce-recovery-code { font-family: monospace; font-size: 1.15em; font-weight: 700; padding: 14px; border: 1px solid @borders; border-radius: 10px; background-color: @theme_base_color; }\n"
     ".bounce-error-text { color: @error_color; }\n"
@@ -586,15 +588,12 @@ void bounce_gtk_smoke_teardown_shell(void) {
         g_source_remove(g_bounce.timestamp_timer_id);
         g_bounce.timestamp_timer_id = 0;
     }
-    if (g_bounce.conv_scroll_idle_id) {
-        g_source_remove(g_bounce.conv_scroll_idle_id);
-        g_bounce.conv_scroll_idle_id = 0;
-    }
     if (g_bounce.modal_stack) {
         g_ptr_array_free(g_bounce.modal_stack, TRUE);
         g_bounce.modal_stack = NULL;
     }
     g_clear_object(&g_bounce.conv_timeline_model);
+    g_clear_pointer(&g_bounce.conv_bound_slots, g_hash_table_destroy);
     if (g_bounce.window) {
         gtk_window_destroy(GTK_WINDOW(g_bounce.window));
     }
@@ -629,7 +628,7 @@ int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
     bounce_shell_check_narrow(960);
     if (gtk_widget_get_parent(g_bounce.banner_box) != g_bounce.wide_banner_slot) return 24;
 
-    // 3. Verify all 6 chat_bubble status asset icons load valid paintables
+    // 3. Verify all 6 chat_bubble status asset icons + jump_to_bottom asset icon load valid paintables
     const char *icon_names[6] = { "pending", "synced", "delivered", "read", "error", "disappears" };
     for (int i = 0; i < 6; i++) {
         GtkWidget *ic = bounce_status_icon_new(icon_names[i], 14, icon_names[i]);
@@ -637,6 +636,13 @@ int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
         GdkPaintable *p = gtk_image_get_paintable(GTK_IMAGE(ic));
         g_object_unref(ic);
         if (!p) return 30 + i;
+    }
+    {
+        GtkWidget *jic = bounce_jump_icon_new(46);
+        g_object_ref_sink(jic);
+        GdkPaintable *jp = gtk_image_get_paintable(GTK_IMAGE(jic));
+        g_object_unref(jic);
+        if (!jp) return 36;
     }
 
     // 4. Verify composer starts at 1 line, grows up to 5 lines, and caps thereafter
@@ -687,5 +693,9 @@ int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
     if (gtk_menu_button_get_direction(GTK_MENU_BUTTON(g_bounce.menu_btn)) != GTK_ARROW_UP) return 65;
     const char *icon = gtk_menu_button_get_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn));
     if (!icon || strcmp(icon, "open-menu-symbolic") != 0) return 66;
+
+    // 7. Verify image bubble aspect-ratio sizing, extreme-ratio square cropping, and opposite-side margins
+    int img_rc = bounce_smoke_check_image_sizing();
+    if (img_rc != 0) return img_rc;
     return 0;
 }

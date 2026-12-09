@@ -141,6 +141,24 @@ GtkWidget *bounce_status_icon_new(const char *name, int size, const char *a11y_l
     return img;
 }
 
+static GdkTexture *g_jump_icon_tex = NULL;
+
+GtkWidget *bounce_jump_icon_new(int size) {
+    if (!g_jump_icon_tex) {
+        int len = 0;
+        void *raw = goBounceAssetJumpToBottom(&len);
+        if (raw && len > 0) {
+            g_jump_icon_tex = bounce_texture_from_bytes((const uint8_t *)raw, len);
+            free(raw);
+        }
+    }
+    GtkWidget *img = g_jump_icon_tex
+        ? gtk_image_new_from_paintable(GDK_PAINTABLE(g_jump_icon_tex))
+        : gtk_image_new_from_icon_name("go-bottom-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(img), size);
+    return img;
+}
+
 GtkWidget *bounce_delivery_icon_new(BounceDeliveryState state, int size, const char *label) {
     const char *name = NULL;
     switch (state) {

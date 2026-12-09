@@ -112,8 +112,10 @@ typedef struct BounceApp {
     GtkWidget *conv_scroll;
     GtkWidget *conv_list_view;
     GListModel *conv_timeline_model;
+    GHashTable *conv_bound_slots;
     GtkWidget *conv_typing_label;
     GtkWidget *conv_jump_btn;
+    GtkWidget *conv_jump_badge;
     GtkWidget *conv_composer_view;
     GtkWidget *conv_composer_scroll;
     GtkWidget *conv_composer_stack; // "input" vs "disabled"
@@ -121,8 +123,8 @@ typedef struct BounceApp {
     GtkWidget *conv_attach_strip;
     GtkWidget *conv_char_count;
     gboolean conv_at_bottom;
-    gboolean conv_programmatic_scroll;
-    guint conv_scroll_idle_id;
+    gboolean conv_user_scrolled;
+    gboolean conv_in_pin;
     guint draft_timer_id;
     gint64 last_typing_sent;
 
@@ -182,6 +184,7 @@ GdkTexture *bounce_texture_from_bytes(const uint8_t *data, int len);
 GdkTexture *bounce_texture_from_rgba(const uint8_t *rgba, int width, int height);
 GtkWidget *bounce_logo_widget(int width, int height);
 GtkWidget *bounce_status_icon_new(const char *name, int size, const char *a11y_label);
+GtkWidget *bounce_jump_icon_new(int size);
 GtkWidget *bounce_delivery_icon_new(BounceDeliveryState state, int size, const char *label);
 GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g, uint8_t b,
                              const uint8_t *img_bytes, int img_len,
@@ -378,8 +381,10 @@ void bounce_conv_update_header(BounceThreadKind kind,
 void bounce_conv_timeline_set_empty(const char *empty_title, const char *empty_subtitle);
 void bounce_conv_timeline_reset(guint count);
 void bounce_conv_timeline_splice(guint pos, guint removed, guint added);
+void bounce_conv_timeline_rebind(guint pos);
 void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRowData *row);
 void bounce_conv_timeline_commit(gboolean scroll_bottom, int unread_below);
+void bounce_conv_scroll_to_bottom(void);
 guint bounce_conv_timeline_get_n_items(void);
 void bounce_conv_set_typing(const char *typing_text);
 void bounce_conv_set_pending_attachments(const char **names, const char **sizes, int count);
@@ -526,5 +531,6 @@ gboolean bounce_smoke_conv_has_scaffold(void);
 void bounce_smoke_subview_set_editable(const char *key, const char *text);
 char *bounce_smoke_subview_get_editable(const char *key);
 char *bounce_smoke_member_card_name(void);
+int bounce_smoke_check_image_sizing(void);
 
 #endif // BOUNCE_GTK_UI_H

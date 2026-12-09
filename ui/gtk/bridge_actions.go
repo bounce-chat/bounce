@@ -180,6 +180,17 @@ func goBounceAssetStatusIcon(nameC *C.char, dark C.int, outLen *C.int) unsafe.Po
 	return C.CBytes(data)
 }
 
+//export goBounceAssetJumpToBottom
+func goBounceAssetJumpToBottom(outLen *C.int) unsafe.Pointer {
+	data := loadJumpToBottomBytes()
+	if len(data) == 0 {
+		*outLen = 0
+		return nil
+	}
+	*outLen = C.int(len(data))
+	return C.CBytes(data)
+}
+
 //export goBounceGetFileBytes
 func goBounceGetFileBytes(fileID *C.char, outLen *C.int) unsafe.Pointer {
 	*outLen = 0
@@ -857,6 +868,8 @@ func goBounceSendMessage(textC *C.char) C.int {
 	app.store.ScrollToTopLatch = key.ID
 	app.renderPendingAttachments()
 	app.engine.UpdateDraft(key.ID, "")
+	app.forceScrollBottom = true
+	C.bounce_conv_scroll_to_bottom()
 
 	actionID := chat.NewID()
 	sentDone := make(chan struct{})
@@ -866,8 +879,19 @@ func goBounceSendMessage(textC *C.char) C.int {
 		case <-sentDone:
 		case <-time.After(300 * time.Millisecond):
 			runOnUI(func() {
+				select {
+				case <-sentDone:
+					return
+				default:
+				}
+				for _, it := range app.store.Timelines[key] {
+					if it.ActionID == actionID {
+						return
+					}
+				}
 				app.store.AddPendingMessage(key, actionID, text, time.Now().Unix())
 				if app.hasActiveThread && app.activeThread == key {
+					app.forceScrollBottom = true
 					app.renderActiveConversation(false)
 				}
 			})
