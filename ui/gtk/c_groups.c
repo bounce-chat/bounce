@@ -643,7 +643,7 @@ static void on_invite_pick_row(GtkListBox *lb, GtkListBoxRow *row, gpointer data
     if (gid && uid) {
         char *gcopy = g_strdup(gid);
         char *ucopy = g_strdup(uid);
-        gtk_window_destroy(GTK_WINDOW(win));
+        bounce_modal_close(win);
         goBounceInviteUserToGroup(gcopy, ucopy);
         g_free(gcopy);
         g_free(ucopy);
@@ -652,7 +652,7 @@ static void on_invite_pick_row(GtkListBox *lb, GtkListBoxRow *row, gpointer data
 
 void bounce_group_show_invite_picker(const char *group_id, const BounceContactRowData *candidates, int count) {
     g_autofree char *title = bounce_tr("group_info_invite_people");
-    GtkWidget *win = bounce_modal_window_new(title, 380, 440, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 380, 440, FALSE);
     g_object_set_data_full(G_OBJECT(win), "inv-gid", g_strdup(group_id), g_free);
 
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
@@ -679,6 +679,6 @@ void bounce_group_show_invite_picker(const char *group_id, const BounceContactRo
         gtk_box_append(GTK_BOX(vbox), scroll);
     }
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }

@@ -138,6 +138,17 @@ func goBounceAssetLogo(dark C.int, outLen *C.int) unsafe.Pointer {
 	return C.CBytes(data)
 }
 
+//export goBounceAssetStatusIcon
+func goBounceAssetStatusIcon(nameC *C.char, dark C.int, outLen *C.int) unsafe.Pointer {
+	data := loadStatusIconBytes(C.GoString(nameC), dark != 0)
+	if len(data) == 0 {
+		*outLen = 0
+		return nil
+	}
+	*outLen = C.int(len(data))
+	return C.CBytes(data)
+}
+
 //export goBounceGetFileBytes
 func goBounceGetFileBytes(fileID *C.char, outLen *C.int) unsafe.Pointer {
 	*outLen = 0
@@ -490,48 +501,6 @@ func goBounceNotificationMarkRead(idC *C.char) {
 		app.store.MarkThreadReadLocal(key)
 		app.renderThreads(false)
 	}
-}
-
-//export goBounceOpenNewChatPicker
-func goBounceOpenNewChatPicker() {
-	if app == nil || app.store.Profile == nil {
-		return
-	}
-	var a cArena
-	defer a.free()
-	_, active, _ := app.store.ContactsList("")
-	ids := make([]string, len(active))
-	names := make([]string, len(active))
-	inits := make([]string, len(active))
-	rgbs := make([]byte, len(active)*3)
-	var avPtrs **C.uint8_t
-	var avLens *C.int
-	if len(active) > 0 {
-		rawPtrs := a.calloc(len(active), unsafe.Sizeof((*C.uint8_t)(nil)))
-		rawLens := a.calloc(len(active), unsafe.Sizeof(C.int(0)))
-		ptrSlice := unsafe.Slice((**C.uint8_t)(rawPtrs), len(active))
-		lenSlice := unsafe.Slice((*C.int)(rawLens), len(active))
-		for i, u := range active {
-			disp := app.store.DisplayName(u.ID)
-			ids[i] = u.ID.String()
-			names[i] = disp
-			inits[i] = avatarInitial(disp)
-			r, g, b := avatarColorRGB(u.ID)
-			rgbs[i*3] = r
-			rgbs[i*3+1] = g
-			rgbs[i*3+2] = b
-			ptrSlice[i], lenSlice[i] = a.bytes(app.latestAvatarBytes(u.Images))
-		}
-		avPtrs = (**C.uint8_t)(rawPtrs)
-		avLens = (*C.int)(rawLens)
-	}
-	rgbPtr, _ := a.bytes(rgbs)
-	C.bounce_shell_show_new_chat_picker(
-		a.str(i18n.NewChat()), a.str(i18n.AddContact()), a.str(i18n.NewGroup()), a.str(i18n.NewChatNoContacts()),
-		boolToC(app.store.DeviceRevoked),
-		a.strArray(ids), a.strArray(names), a.strArray(inits), rgbPtr,
-		avPtrs, avLens, C.int(len(active)),
-	)
 }
 
 //export goBounceOpenSecurityRecovery

@@ -299,9 +299,7 @@ func (c *controller) renderShellChrome() {
 	var a cArena
 	defer a.free()
 	C.bounce_shell_update_chrome(
-		a.str(i18n.ThreadsTitle()),
 		a.str(i18n.ThreadsSearchHint()),
-		a.str(i18n.NewChat()),
 		a.str(i18n.ThreadsMore()),
 		a.str(i18n.AddContact()),
 		a.str(i18n.ContactsTitle()),

@@ -10,11 +10,6 @@ static void on_search_changed(GtkSearchEntry *entry, gpointer data) {
     goBounceThreadSearchChanged((char *)q);
 }
 
-static void on_new_chat_clicked(GtkButton *btn, gpointer data) {
-    (void)btn; (void)data;
-    goBounceOpenNewChatPicker();
-}
-
 static void on_nav_action(GSimpleAction *action, GVariant *param, gpointer data) {
     (void)param;
     const char *dest = (const char *)data;
@@ -48,38 +43,6 @@ void bounce_shell_init_widgets(void) {
     g_bounce.sidebar_banner_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_append(GTK_BOX(g_bounce.sidebar_box), g_bounce.sidebar_banner_slot);
 
-    // Sidebar header bar
-    g_bounce.sidebar_header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_widget_add_css_class(g_bounce.sidebar_header, "bounce-subview-header");
-
-    GtkWidget *title_lbl = gtk_label_new("");
-    gtk_label_set_xalign(GTK_LABEL(title_lbl), 0.0f);
-    gtk_widget_set_hexpand(title_lbl, TRUE);
-    gtk_widget_add_css_class(title_lbl, "title-4");
-    g_object_set_data(G_OBJECT(g_bounce.sidebar_header), "title-label", title_lbl);
-    gtk_box_append(GTK_BOX(g_bounce.sidebar_header), title_lbl);
-
-    g_bounce.new_chat_btn = gtk_button_new_from_icon_name("list-add-symbolic");
-    gtk_widget_add_css_class(g_bounce.new_chat_btn, "flat");
-    g_signal_connect(g_bounce.new_chat_btn, "clicked", G_CALLBACK(on_new_chat_clicked), NULL);
-    gtk_box_append(GTK_BOX(g_bounce.sidebar_header), g_bounce.new_chat_btn);
-
-    g_bounce.menu_btn = gtk_menu_button_new();
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn), "open-menu-symbolic");
-    gtk_widget_add_css_class(g_bounce.menu_btn, "flat");
-    gtk_box_append(GTK_BOX(g_bounce.sidebar_header), g_bounce.menu_btn);
-
-    gtk_box_append(GTK_BOX(g_bounce.sidebar_box), g_bounce.sidebar_header);
-
-    // Search entry
-    g_bounce.search_entry = gtk_search_entry_new();
-    gtk_widget_set_margin_start(g_bounce.search_entry, 8);
-    gtk_widget_set_margin_end(g_bounce.search_entry, 8);
-    gtk_widget_set_margin_top(g_bounce.search_entry, 8);
-    gtk_widget_set_margin_bottom(g_bounce.search_entry, 6);
-    g_signal_connect(g_bounce.search_entry, "search-changed", G_CALLBACK(on_search_changed), NULL);
-    gtk_box_append(GTK_BOX(g_bounce.sidebar_box), g_bounce.search_entry);
-
     // Thread list scroll + empty state
     GtkWidget *list_stack = gtk_stack_new();
     gtk_widget_set_vexpand(list_stack, TRUE);
@@ -89,6 +52,7 @@ void bounce_shell_init_widgets(void) {
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(g_bounce.thread_scroll),
                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     g_bounce.thread_list_box = gtk_list_box_new();
+    gtk_widget_add_css_class(g_bounce.thread_list_box, "bounce-thread-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(g_bounce.thread_list_box), GTK_SELECTION_SINGLE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(g_bounce.thread_scroll), g_bounce.thread_list_box);
     gtk_stack_add_named(GTK_STACK(list_stack), g_bounce.thread_scroll, "list");
@@ -111,6 +75,25 @@ void bounce_shell_init_widgets(void) {
     gtk_stack_add_named(GTK_STACK(list_stack), g_bounce.thread_empty_box, "empty");
 
     gtk_box_append(GTK_BOX(g_bounce.sidebar_box), list_stack);
+
+    // Combined bottom bar: search box on the left, menu/settings button on the right
+    g_bounce.sidebar_footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_add_css_class(g_bounce.sidebar_footer, "bounce-sidebar-footer");
+
+    g_bounce.search_entry = gtk_search_entry_new();
+    gtk_widget_set_hexpand(g_bounce.search_entry, TRUE);
+    gtk_widget_set_valign(g_bounce.search_entry, GTK_ALIGN_CENTER);
+    g_signal_connect(g_bounce.search_entry, "search-changed", G_CALLBACK(on_search_changed), NULL);
+    gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.search_entry);
+
+    g_bounce.menu_btn = gtk_menu_button_new();
+    gtk_menu_button_set_direction(GTK_MENU_BUTTON(g_bounce.menu_btn), GTK_ARROW_UP);
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn), "open-menu-symbolic");
+    gtk_widget_add_css_class(g_bounce.menu_btn, "flat");
+    gtk_widget_set_valign(g_bounce.menu_btn, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.menu_btn);
+
+    gtk_box_append(GTK_BOX(g_bounce.sidebar_box), g_bounce.sidebar_footer);
 
     // Detail pane
     g_bounce.detail_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -213,17 +196,11 @@ void bounce_shell_check_narrow(int width) {
     }
 }
 
-void bounce_shell_update_chrome(const char *title, const char *search_hint,
-                                const char *new_chat_label, const char *more_label,
+void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
                                 const char *m_add_contact, const char *m_contacts,
                                 const char *m_new_group, const char *m_devices,
                                 const char *m_settings, gboolean device_revoked) {
     g_bounce.device_revoked = device_revoked;
-    GtkWidget *tlbl = g_object_get_data(G_OBJECT(g_bounce.sidebar_header), "title-label");
-    if (tlbl) gtk_label_set_text(GTK_LABEL(tlbl), title ? title : "");
-
-    gtk_widget_set_tooltip_text(g_bounce.new_chat_btn, new_chat_label);
-    bounce_a11y_set_label(g_bounce.new_chat_btn, new_chat_label);
 
     gtk_widget_set_tooltip_text(g_bounce.menu_btn, more_label);
     bounce_a11y_set_label(g_bounce.menu_btn, more_label);
@@ -450,16 +427,8 @@ void bounce_shell_threads_add(const BounceThreadRowData *r) {
         gtk_widget_add_css_class(badge, "bounce-badge");
         gtk_box_append(GTK_BOX(bot), badge);
     } else if (r->delivery != BOUNCE_DELIVERY_NONE) {
-        const char *glyph = "\xE2\x9C\x93"; // check
-        if (r->delivery == BOUNCE_DELIVERY_ON_DEVICE) glyph = "\xE2\x97\x8B";
-        else if (r->delivery == BOUNCE_DELIVERY_DELIVERED) glyph = "\xE2\x9C\x93\xE2\x9C\x93";
-        else if (r->delivery == BOUNCE_DELIVERY_READ) glyph = "\xE2\x9C\x93\xE2\x9C\x93";
-        else if (r->delivery == BOUNCE_DELIVERY_UNDELIVERABLE) glyph = "!";
-        GtkWidget *dl = gtk_label_new(glyph);
-        gtk_widget_add_css_class(dl, "bounce-meta");
-        if (r->delivery == BOUNCE_DELIVERY_UNDELIVERABLE) gtk_widget_add_css_class(dl, "bounce-error-text");
-        if (r->delivery_label) bounce_a11y_set_label(dl, r->delivery_label);
-        gtk_box_append(GTK_BOX(bot), dl);
+        GtkWidget *dl = bounce_delivery_icon_new(r->delivery, 14, r->delivery_label);
+        if (dl) gtk_box_append(GTK_BOX(bot), dl);
     }
     gtk_box_append(GTK_BOX(mid), bot);
     gtk_box_append(GTK_BOX(hbox), mid);
@@ -524,94 +493,4 @@ void bounce_shell_show_subview(const char *name, const char *target_id, GtkWidge
     bounce_clear_box(g_bounce.subview_slot);
     gtk_box_append(GTK_BOX(g_bounce.subview_slot), content);
     gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.shell_stack), "subview");
-}
-
-// New Chat quick picker modal
-static void on_picker_add_contact(GtkButton *btn, gpointer data) {
-    (void)btn;
-    gtk_window_destroy(GTK_WINDOW(data));
-    goBounceOpenDestination((char *)"add_contact");
-}
-
-static void on_picker_new_group(GtkButton *btn, gpointer data) {
-    (void)btn;
-    gtk_window_destroy(GTK_WINDOW(data));
-    goBounceOpenDestination((char *)"new_group");
-}
-
-static void on_picker_contact_row(GtkListBox *lb, GtkListBoxRow *row, gpointer data) {
-    (void)lb;
-    const char *uid = g_object_get_data(G_OBJECT(row), "user-id");
-    if (uid) {
-        char *id_copy = g_strdup(uid);
-        gtk_window_destroy(GTK_WINDOW(data));
-        goBounceOpenThread((int)BOUNCE_THREAD_DM, id_copy);
-        g_free(id_copy);
-    }
-}
-
-void bounce_shell_show_new_chat_picker(const char *title, const char *add_contact_label,
-                                       const char *new_group_label, const char *no_contacts_label,
-                                       gboolean revoked,
-                                       const char **ids, const char **names,
-                                       const char **initials, const uint8_t *rgbs,
-                                       const uint8_t **avatar_bytes, const int *avatar_lens,
-                                       int count) {
-    GtkWidget *win = bounce_modal_window_new(title, 380, 480, FALSE);
-    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_widget_set_margin_start(vbox, 14);
-    gtk_widget_set_margin_end(vbox, 14);
-    gtk_widget_set_margin_top(vbox, 14);
-    gtk_widget_set_margin_bottom(vbox, 14);
-
-    GtkWidget *act_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *ac_btn = gtk_button_new_with_label(add_contact_label);
-    gtk_widget_set_hexpand(ac_btn, TRUE);
-    gtk_widget_set_sensitive(ac_btn, !revoked);
-    g_signal_connect(ac_btn, "clicked", G_CALLBACK(on_picker_add_contact), win);
-    gtk_box_append(GTK_BOX(act_box), ac_btn);
-
-    GtkWidget *ng_btn = gtk_button_new_with_label(new_group_label);
-    gtk_widget_set_hexpand(ng_btn, TRUE);
-    g_signal_connect(ng_btn, "clicked", G_CALLBACK(on_picker_new_group), win);
-    gtk_box_append(GTK_BOX(act_box), ng_btn);
-    gtk_box_append(GTK_BOX(vbox), act_box);
-
-    if (count == 0) {
-        GtkWidget *empty = gtk_label_new(no_contacts_label);
-        gtk_widget_add_css_class(empty, "dim-label");
-        gtk_widget_set_vexpand(empty, TRUE);
-        gtk_widget_set_valign(empty, GTK_ALIGN_CENTER);
-        gtk_box_append(GTK_BOX(vbox), empty);
-    } else {
-        GtkWidget *scroll = gtk_scrolled_window_new();
-        gtk_widget_set_vexpand(scroll, TRUE);
-        GtkWidget *lb = bounce_listbox_new();
-        g_signal_connect(lb, "row-activated", G_CALLBACK(on_picker_contact_row), win);
-        for (int i = 0; i < count; i++) {
-            GtkWidget *row = gtk_list_box_row_new();
-            GtkWidget *hb = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-            gtk_widget_set_margin_start(hb, 10);
-            gtk_widget_set_margin_end(hb, 10);
-            gtk_widget_set_margin_top(hb, 8);
-            gtk_widget_set_margin_bottom(hb, 8);
-            const uint8_t *av_b = avatar_bytes ? avatar_bytes[i] : NULL;
-            int av_l = avatar_lens ? avatar_lens[i] : 0;
-            GtkWidget *av = bounce_avatar_new(32, initials[i], rgbs[i*3], rgbs[i*3+1], rgbs[i*3+2],
-                                              av_b, av_l, FALSE, FALSE, names[i]);
-            GtkWidget *lbl = gtk_label_new(names[i]);
-            gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
-            gtk_box_append(GTK_BOX(hb), av);
-            gtk_box_append(GTK_BOX(hb), lbl);
-            bounce_a11y_link_label_desc(row, lbl, NULL);
-            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), hb);
-            g_object_set_data_full(G_OBJECT(row), "user-id", g_strdup(ids[i]), g_free);
-            gtk_list_box_append(GTK_LIST_BOX(lb), row);
-        }
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), lb);
-        gtk_box_append(GTK_BOX(vbox), scroll);
-    }
-
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
 }

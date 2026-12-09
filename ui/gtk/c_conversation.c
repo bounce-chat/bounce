@@ -207,14 +207,35 @@ static void update_char_counter(GtkTextBuffer *buf) {
     } else {
         gtk_widget_set_visible(g_bounce.conv_char_count, FALSE);
     }
-    if (g_bounce.conv_send_btn) {
-        gtk_widget_set_sensitive(g_bounce.conv_send_btn, chars <= 15000);
+}
+
+static void composer_sync_scroll_policy(void) {
+    if (!g_bounce.conv_composer_scroll || !g_bounce.conv_composer_view) return;
+    int max_h = gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(g_bounce.conv_composer_scroll));
+    if (max_h <= 0) return;
+    int tv_w = gtk_widget_get_width(g_bounce.conv_composer_view);
+    int tv_min = 0, tv_nat = 0;
+    gtk_widget_measure(g_bounce.conv_composer_view, GTK_ORIENTATION_VERTICAL,
+                       tv_w > 0 ? tv_w : 300, &tv_min, &tv_nat, NULL, NULL);
+    GtkPolicyType hpol = GTK_POLICY_NEVER, vpol = GTK_POLICY_EXTERNAL;
+    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(g_bounce.conv_composer_scroll), &hpol, &vpol);
+    GtkPolicyType want = (tv_nat > max_h) ? GTK_POLICY_AUTOMATIC : GTK_POLICY_EXTERNAL;
+    if (vpol != want) {
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(g_bounce.conv_composer_scroll), GTK_POLICY_NEVER, want);
     }
+}
+
+static gboolean composer_sync_policy_idle(gpointer data) {
+    (void)data;
+    composer_sync_scroll_policy();
+    return G_SOURCE_REMOVE;
 }
 
 static void on_composer_buffer_changed(GtkTextBuffer *buf, gpointer data) {
     (void)data;
     update_char_counter(buf);
+    composer_sync_scroll_policy();
+    g_idle_add(composer_sync_policy_idle, NULL);
     if (g_bounce.draft_timer_id) {
         g_source_remove(g_bounce.draft_timer_id);
     }
@@ -245,9 +266,29 @@ static void trigger_send_message(void) {
     }
 }
 
-static void on_send_clicked(GtkButton *btn, gpointer data) {
-    (void)btn; (void)data;
-    trigger_send_message();
+static void composer_apply_line_bounds(GtkWidget *scroll, GtkWidget *tv) {
+    if (!scroll || !tv) return;
+    int lh = 20;
+    PangoContext *pctx = gtk_widget_get_pango_context(tv);
+    if (pctx) {
+        PangoFontMetrics *metrics = pango_context_get_metrics(pctx, NULL, NULL);
+        if (metrics) {
+            int h = pango_font_metrics_get_height(metrics) / PANGO_SCALE;
+            if (h <= 0) {
+                h = (pango_font_metrics_get_ascent(metrics) + pango_font_metrics_get_descent(metrics)) / PANGO_SCALE;
+            }
+            pango_font_metrics_unref(metrics);
+            if (h >= 12) lh = h;
+        }
+    }
+    int vpad = gtk_text_view_get_top_margin(GTK_TEXT_VIEW(tv)) + gtk_text_view_get_bottom_margin(GTK_TEXT_VIEW(tv));
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll), lh + vpad);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), lh * 5 + vpad);
+    composer_sync_scroll_policy();
+}
+
+static void on_composer_realize(GtkWidget *tv, gpointer data) {
+    composer_apply_line_bounds(GTK_WIDGET(data), tv);
 }
 
 static gboolean on_composer_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
@@ -261,7 +302,7 @@ static gboolean on_composer_key_pressed(GtkEventControllerKey *ctrl, guint keyva
 }
 
 static void on_attach_files_picked(GObject *src, GAsyncResult *res, gpointer data) {
-    gboolean is_photos = GPOINTER_TO_INT(data) != 0;
+    (void)data;
     g_autoptr(GError) err = NULL;
     g_autoptr(GListModel) files = gtk_file_dialog_open_multiple_finish(GTK_FILE_DIALOG(src), res, &err);
     if (err || !files) return;
@@ -270,26 +311,16 @@ static void on_attach_files_picked(GObject *src, GAsyncResult *res, gpointer dat
         g_autoptr(GFile) f = g_list_model_get_item(files, i);
         g_autofree char *p = g_file_get_path(f);
         if (p) {
-            goBounceAddPendingAttachment(p, is_photos ? 1 : 0);
+            goBounceAddPendingAttachment(p, 0);
         }
     }
 }
 
-static void on_attach_action(GSimpleAction *action, GVariant *param, gpointer data) {
-    (void)action; (void)param;
-    gboolean is_photos = GPOINTER_TO_INT(data) != 0;
+static void on_attach_clicked(GtkButton *btn, gpointer data) {
+    (void)btn; (void)data;
     GtkFileDialog *dlg = gtk_file_dialog_new();
-    if (is_photos) {
-        GtkFileFilter *flt = gtk_file_filter_new();
-        gtk_file_filter_add_pixbuf_formats(flt);
-        GListStore *filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
-        g_list_store_append(filters, flt);
-        gtk_file_dialog_set_filters(dlg, G_LIST_MODEL(filters));
-        g_object_unref(flt);
-        g_object_unref(filters);
-    }
     gtk_file_dialog_open_multiple(dlg, GTK_WINDOW(g_bounce.window), NULL,
-                                  on_attach_files_picked, GINT_TO_POINTER(is_photos ? 1 : 0));
+                                  on_attach_files_picked, NULL);
     g_object_unref(dlg);
 }
 
@@ -368,11 +399,11 @@ void bounce_conv_clear_active(const char *select_prompt) {
     g_bounce.conv_typing_label = NULL;
     g_bounce.conv_jump_btn = NULL;
     g_bounce.conv_composer_view = NULL;
+    g_bounce.conv_composer_scroll = NULL;
     g_bounce.conv_composer_stack = NULL;
     g_bounce.conv_disabled_label = NULL;
     g_bounce.conv_attach_strip = NULL;
     g_bounce.conv_char_count = NULL;
-    g_bounce.conv_send_btn = NULL;
     g_bounce.conv_programmatic_scroll = FALSE;
 
     bounce_clear_box(g_bounce.detail_box);
@@ -622,45 +653,28 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
 
     GtkWidget *comp_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
 
-    // Attach menu button
-    GSimpleActionGroup *agrp = g_simple_action_group_new();
-    GSimpleAction *ap = g_simple_action_new("photos", NULL);
-    g_signal_connect(ap, "activate", G_CALLBACK(on_attach_action), GINT_TO_POINTER(1));
-    g_action_map_add_action(G_ACTION_MAP(agrp), G_ACTION(ap));
-    g_object_unref(ap);
-    GSimpleAction *af = g_simple_action_new("file", NULL);
-    g_signal_connect(af, "activate", G_CALLBACK(on_attach_action), GINT_TO_POINTER(0));
-    g_action_map_add_action(G_ACTION_MAP(agrp), G_ACTION(af));
-    g_object_unref(af);
-    gtk_widget_insert_action_group(comp_outer, "attach", G_ACTION_GROUP(agrp));
-    g_object_unref(agrp);
-
-    g_autoptr(GMenu) amenu = g_menu_new();
-    g_autofree char *ap_lbl = bounce_tr("conv_attach_photos");
-    g_autofree char *af_lbl = bounce_tr("conv_attach_file");
-    g_menu_append(amenu, ap_lbl, "attach.photos");
-    g_menu_append(amenu, af_lbl, "attach.file");
-
-    GtkWidget *attach_btn = gtk_menu_button_new();
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(attach_btn), "mail-attachment-symbolic");
-    gtk_widget_add_css_class(attach_btn, "flat");
-    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(attach_btn), G_MENU_MODEL(amenu));
-    g_autofree char *att_lbl = bounce_tr("conv_attach");
-    bounce_a11y_set_label(attach_btn, att_lbl);
-    gtk_widget_set_tooltip_text(attach_btn, att_lbl);
-    gtk_widget_set_valign(attach_btn, GTK_ALIGN_END);
-    gtk_box_append(GTK_BOX(comp_row), attach_btn);
-
+    // Growing message entry: starts at 1 line (GTK_POLICY_EXTERNAL avoids the ~44px
+    // vertical scrollbar minimum height), grows up to 5 lines, then switches to
+    // GTK_POLICY_AUTOMATIC so the scrollbar appears cleanly. Enter sends; Shift+Enter newline.
     GtkWidget *tv_scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(tv_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(tv_scroll), 120);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(tv_scroll), GTK_POLICY_NEVER, GTK_POLICY_EXTERNAL);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(tv_scroll), TRUE);
     gtk_widget_set_hexpand(tv_scroll, TRUE);
+    gtk_widget_set_vexpand(tv_scroll, FALSE);
+    gtk_widget_set_valign(tv_scroll, GTK_ALIGN_CENTER);
     gtk_widget_add_css_class(tv_scroll, "bounce-composer-text");
+    g_bounce.conv_composer_scroll = tv_scroll;
 
     g_bounce.conv_composer_view = gtk_text_view_new();
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(g_bounce.conv_composer_view), GTK_WRAP_WORD_CHAR);
     gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(g_bounce.conv_composer_view), FALSE);
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(g_bounce.conv_composer_view), 6);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(g_bounce.conv_composer_view), 6);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(g_bounce.conv_composer_view), 8);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(g_bounce.conv_composer_view), 8);
+    composer_apply_line_bounds(tv_scroll, g_bounce.conv_composer_view);
+    g_signal_connect(g_bounce.conv_composer_view, "realize", G_CALLBACK(on_composer_realize), tv_scroll);
+
     g_autofree char *hint = bounce_tr("conv_message_hint");
     bounce_a11y_set_label(g_bounce.conv_composer_view, hint);
     GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(g_bounce.conv_composer_view));
@@ -676,12 +690,15 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(tv_scroll), g_bounce.conv_composer_view);
     gtk_box_append(GTK_BOX(comp_row), tv_scroll);
 
-    g_autofree char *send_lbl = bounce_tr("conv_send");
-    g_bounce.conv_send_btn = gtk_button_new_with_label(send_lbl);
-    gtk_widget_add_css_class(g_bounce.conv_send_btn, "suggested-action");
-    gtk_widget_set_valign(g_bounce.conv_send_btn, GTK_ALIGN_END);
-    g_signal_connect(g_bounce.conv_send_btn, "clicked", G_CALLBACK(on_send_clicked), NULL);
-    gtk_box_append(GTK_BOX(comp_row), g_bounce.conv_send_btn);
+    // Attach button (+ icon on the right side of the entry; opens file dialog directly)
+    GtkWidget *attach_btn = gtk_button_new_from_icon_name("list-add-symbolic");
+    gtk_widget_add_css_class(attach_btn, "flat");
+    g_autofree char *att_lbl = bounce_tr("conv_attach");
+    bounce_a11y_set_label(attach_btn, att_lbl);
+    gtk_widget_set_tooltip_text(attach_btn, att_lbl);
+    gtk_widget_set_valign(attach_btn, GTK_ALIGN_END);
+    g_signal_connect(attach_btn, "clicked", G_CALLBACK(on_attach_clicked), NULL);
+    gtk_box_append(GTK_BOX(comp_row), attach_btn);
 
     gtk_box_append(GTK_BOX(comp_outer), comp_row);
 
@@ -974,8 +991,17 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         r->author_name && r->author_name[0]) {
         GtkWidget *an = gtk_label_new(r->author_name);
         gtk_label_set_xalign(GTK_LABEL(an), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(an), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(an), 40);
         gtk_widget_add_css_class(an, "caption");
-        gtk_widget_add_css_class(an, "heading");
+        PangoAttrList *attrs = pango_attr_list_new();
+        pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+        pango_attr_list_insert(attrs, pango_attr_foreground_new(
+            (guint16)r->author_r * 257,
+            (guint16)r->author_g * 257,
+            (guint16)r->author_b * 257));
+        gtk_label_set_attributes(GTK_LABEL(an), attrs);
+        pango_attr_list_unref(attrs);
         gtk_box_append(GTK_BOX(bubble), an);
     }
 
@@ -1122,13 +1148,9 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         gtk_widget_set_halign(meta, GTK_ALIGN_END);
 
         if (r->expires) {
-            GtkWidget *dic = gtk_image_new_from_icon_name("alarm-symbolic");
-            gtk_image_set_pixel_size(GTK_IMAGE(dic), 12);
-            gtk_widget_add_css_class(dic, "bounce-meta");
             g_autofree char *dl = bounce_tr("conv_disappearing");
-            bounce_a11y_set_label(dic, dl);
-            gtk_widget_set_tooltip_text(dic, dl);
-            gtk_box_append(GTK_BOX(meta), dic);
+            GtkWidget *dic = bounce_status_icon_new("disappears", 13, dl);
+            if (dic) gtk_box_append(GTK_BOX(meta), dic);
         }
         if (r->time_str && r->time_str[0]) {
             GtkWidget *tl = gtk_label_new(r->time_str);
@@ -1139,19 +1161,8 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
             gtk_box_append(GTK_BOX(meta), tl);
         }
         if (r->is_outgoing && r->delivery != BOUNCE_DELIVERY_NONE) {
-            const char *glyph = "\xE2\x9C\x93";
-            if (r->delivery == BOUNCE_DELIVERY_ON_DEVICE) glyph = "\xE2\x97\x8B";
-            else if (r->delivery == BOUNCE_DELIVERY_DELIVERED) glyph = "\xE2\x9C\x93\xE2\x9C\x93";
-            else if (r->delivery == BOUNCE_DELIVERY_READ) glyph = "\xE2\x9C\x93\xE2\x9C\x93";
-            else if (r->delivery == BOUNCE_DELIVERY_UNDELIVERABLE) glyph = "!";
-            GtkWidget *dl = gtk_label_new(glyph);
-            gtk_widget_add_css_class(dl, "bounce-meta");
-            if (r->delivery == BOUNCE_DELIVERY_UNDELIVERABLE) gtk_widget_add_css_class(dl, "bounce-error-text");
-            if (r->delivery_label) {
-                bounce_a11y_set_label(dl, r->delivery_label);
-                gtk_widget_set_tooltip_text(dl, r->delivery_label);
-            }
-            gtk_box_append(GTK_BOX(meta), dl);
+            GtkWidget *dl = bounce_delivery_icon_new(r->delivery, 14, r->delivery_label);
+            if (dl) gtk_box_append(GTK_BOX(meta), dl);
         }
         gtk_box_append(GTK_BOX(bubble), meta);
     }
@@ -1242,14 +1253,14 @@ static void on_reject_dialog_confirm(GtkButton *btn, gpointer data) {
     RejectInviteCtx *c = (RejectInviteCtx *)data;
     gboolean block = gtk_check_button_get_active(GTK_CHECK_BUTTON(c->block_check));
     char *gid = g_strdup(c->group_id);
-    gtk_window_destroy(GTK_WINDOW(c->dialog));
+    bounce_modal_close(c->dialog);
     goBounceRejectGroupInvite(gid, block ? 1 : 0);
     g_free(gid);
 }
 
 static void on_reject_dialog_cancel(GtkButton *btn, gpointer data) {
     (void)btn;
-    gtk_window_destroy(GTK_WINDOW(data));
+    bounce_modal_close(GTK_WIDGET(data));
 }
 
 static void on_invite_reject_clicked(GtkButton *btn, gpointer data) {
@@ -1261,7 +1272,7 @@ static void on_invite_reject_clicked(GtkButton *btn, gpointer data) {
     g_autofree char *rej = bounce_tr("group_invite_reject");
     g_autofree char *can = bounce_tr("action_cancel");
 
-    GtkWidget *win = bounce_modal_window_new(title, 400, 220, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 400, 220, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(vbox, 18);
     gtk_widget_set_margin_end(vbox, 18);
@@ -1294,8 +1305,8 @@ static void on_invite_reject_clicked(GtkButton *btn, gpointer data) {
     gtk_box_append(GTK_BOX(btns), rbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
@@ -1397,13 +1408,13 @@ static void on_expanded_copy(GtkButton *btn, gpointer data) {
 
 static void on_modal_close_btn(GtkButton *btn, gpointer data) {
     (void)btn;
-    gtk_window_destroy(GTK_WINDOW(data));
+    bounce_modal_close(GTK_WIDGET(data));
 }
 
 void bounce_show_expanded_message(const char *sender, const char *full_time,
                                   const char *raw_text, const char *markup) {
     g_autofree char *title = bounce_tr("readmore_dialog_title");
-    GtkWidget *win = bounce_modal_window_new(title, 560, 520, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 560, 520, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_set_margin_start(vbox, 16);
     gtk_widget_set_margin_end(vbox, 16);
@@ -1449,8 +1460,8 @@ void bounce_show_expanded_message(const char *sender, const char *full_time,
     gtk_box_append(GTK_BOX(btns), cl_btn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 // --- Image Viewer Overlay ---
@@ -1566,7 +1577,7 @@ static gboolean on_iv_key(GtkEventControllerKey *ctrl, guint keyval, guint kc, G
 void bounce_show_image_viewer(const char *title, const char **file_ids, const char **names,
                               int count, int start_index) {
     if (count <= 0) return;
-    GtkWidget *win = bounce_modal_window_new(title ? title : "", 820, 640, FALSE);
+    GtkWidget *win = bounce_modal_new(title ? title : "", 820, 640, FALSE);
     ImageViewerState *st = g_new0(ImageViewerState, 1);
     st->win = win;
     st->count = count;
@@ -1628,8 +1639,8 @@ void bounce_show_image_viewer(const char *title, const char **file_ids, const ch
     gtk_widget_add_controller(win, kc);
 
     iv_load_current(st);
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 // --- Video Player Overlay (Encrypted Blob Streaming via BounceBlobStream) ---
@@ -1646,7 +1657,7 @@ void bounce_show_video_player(const char *file_id, const char *filename,
                               uint64_t reader_handle, int64_t file_size) {
     g_autofree char *untitled = bounce_tr("video_untitled");
     const char *fname = (filename && filename[0]) ? filename : untitled;
-    GtkWidget *win = bounce_modal_window_new(fname, 820, 580, FALSE);
+    GtkWidget *win = bounce_modal_new(fname, 820, 580, FALSE);
 
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -1693,8 +1704,8 @@ void bounce_show_video_player(const char *file_id, const char *filename,
     g_object_unref(mf);
 
     gtk_box_append(GTK_BOX(vbox), video);
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 // --- Group Member Quick Card ---
@@ -1703,7 +1714,7 @@ static void on_card_message(GtkButton *b, gpointer data) {
     (void)b;
     GtkWidget *win = GTK_WIDGET(data);
     char *uid = g_strdup(g_object_get_data(G_OBJECT(win), "card-uid"));
-    gtk_window_destroy(GTK_WINDOW(win));
+    bounce_modal_close(win);
     goBounceOpenThread((int)BOUNCE_THREAD_DM, uid);
     g_free(uid);
 }
@@ -1712,7 +1723,7 @@ static void on_card_details(GtkButton *b, gpointer data) {
     (void)b;
     GtkWidget *win = GTK_WIDGET(data);
     char *uid = g_strdup(g_object_get_data(G_OBJECT(win), "card-uid"));
-    gtk_window_destroy(GTK_WINDOW(win));
+    bounce_modal_close(win);
     goBounceOpenContactProfile(uid);
     g_free(uid);
 }
@@ -1726,7 +1737,7 @@ static void on_card_avatar_photo(GtkButton *b, gpointer data) {
 void bounce_show_member_quick_card(const char *user_id, const char *display_name,
                                    const char *initial, uint8_t r, uint8_t g, uint8_t b,
                                    const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo) {
-    GtkWidget *win = bounce_modal_window_new(display_name ? display_name : "", 320, 260, FALSE);
+    GtkWidget *win = bounce_modal_new(display_name ? display_name : "", 320, 260, FALSE);
     char *uid = g_strdup(user_id ? user_id : "");
     g_object_set_data_full(G_OBJECT(win), "card-uid", uid, g_free);
 
@@ -1765,6 +1776,6 @@ void bounce_show_member_quick_card(const char *user_id, const char *display_name
     gtk_box_append(GTK_BOX(btns), dbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }

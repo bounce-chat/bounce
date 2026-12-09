@@ -189,25 +189,35 @@ func looksLikeImagePath(p string) bool {
 	}
 }
 
-// avatarColorRGB derives a deterministic pleasant avatar background color from a chat.ID.
+// avatarColorRGB derives the deterministic per-ID HSV color matching Fyne's
+// idToColor (ui/fyneui/default_image.go) and Android's uuidColor so avatars
+// and group sender names share the exact same color across every client.
 func avatarColorRGB(id chat.ID) (uint8, uint8, uint8) {
-	palette := [][3]uint8{
-		{0x2b, 0x7a, 0xb9},
-		{0x2e, 0x8b, 0x57},
-		{0x9b, 0x59, 0xb6},
-		{0xc0, 0x39, 0x2b},
-		{0xd3, 0x54, 0x00},
-		{0x16, 0xa0, 0x85},
-		{0x34, 0x49, 0x5e},
-		{0x7f, 0x60, 0x00},
-		{0x27, 0x67, 0x49},
-		{0x8e, 0x44, 0xad},
-		{0x1f, 0x61, 0x8d},
-		{0xb0, 0x3a, 0x2e},
+	h := float64(binary.BigEndian.Uint16(id[0:2]) % 360)
+	s := float64(id[3]%10+65) / 100.0
+	const v = 0.8
+
+	c := v * s
+	x := c * (1 - math.Abs(math.Mod(h/60.0, 2)-1))
+	m := v - c
+
+	var rPrime, gPrime, bPrime float64
+	switch {
+	case h < 60:
+		rPrime, gPrime = c, x
+	case h < 120:
+		rPrime, gPrime = x, c
+	case h < 180:
+		gPrime, bPrime = c, x
+	case h < 240:
+		gPrime, bPrime = x, c
+	case h < 300:
+		rPrime, bPrime = x, c
+	default:
+		rPrime, bPrime = c, x
 	}
-	idx := binary.BigEndian.Uint64(id[:8]) % uint64(len(palette))
-	c := palette[idx]
-	return c[0], c[1], c[2]
+
+	return uint8((rPrime + m) * 255), uint8((gPrime + m) * 255), uint8((bPrime + m) * 255)
 }
 
 func avatarInitial(name string) string {

@@ -21,6 +21,7 @@ static const char *BOUNCE_CSS =
     ".bounce-row-title { font-weight: 500; }\n"
     ".bounce-subview-header { padding: 8px 12px; border-bottom: 1px solid @borders; background-color: @theme_bg_color; }\n"
     ".bounce-sidebar { border-right: 1px solid @borders; background-color: @theme_bg_color; }\n"
+    ".bounce-sidebar-footer { padding: 8px 10px; border-top: 1px solid @borders; background-color: @theme_bg_color; }\n"
     ".bounce-banner { padding: 8px 12px; border-bottom: 1px solid @borders; }\n"
     ".bounce-banner-info { background-color: alpha(@theme_selected_bg_color, 0.14); color: @theme_fg_color; }\n"
     ".bounce-banner-warning { background-color: alpha(@warning_color, 0.20); color: @theme_fg_color; }\n"
@@ -29,7 +30,12 @@ static const char *BOUNCE_CSS =
     ".bounce-badge { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; border-radius: 999px; padding: 1px 7px; font-size: 0.8em; font-weight: 700; }\n"
     ".bounce-badge-muted { background-color: alpha(@theme_fg_color, 0.14); color: @theme_fg_color; border-radius: 999px; padding: 1px 7px; font-size: 0.78em; }\n"
     ".bounce-badge-danger { background-color: alpha(@error_color, 0.20); color: @error_color; border-radius: 999px; padding: 1px 7px; font-size: 0.78em; font-weight: 600; }\n"
-    ".bounce-thread-row { padding: 8px 10px; border-radius: 8px; margin: 2px 6px; }\n"
+    "list.bounce-thread-list { background-color: transparent; padding: 4px 0; }\n"
+    "list.bounce-thread-list > row.bounce-thread-row { padding: 8px 10px; border-radius: 8px; margin: 2px 6px; color: @theme_fg_color; }\n"
+    "list.bounce-thread-list > row.bounce-thread-row:hover { background-color: alpha(@theme_fg_color, 0.05); }\n"
+    "list.bounce-thread-list > row.bounce-thread-row:selected { background-color: alpha(@theme_fg_color, 0.09); color: @theme_fg_color; }\n"
+    "list.bounce-thread-list > row.bounce-thread-row:selected:hover { background-color: alpha(@theme_fg_color, 0.12); color: @theme_fg_color; }\n"
+    "list.bounce-thread-list > row.bounce-thread-row:selected label { color: inherit; }\n"
     ".bounce-date-pill { background-color: alpha(@theme_fg_color, 0.09); border-radius: 999px; padding: 3px 12px; font-size: 0.82em; margin: 8px 0; }\n"
     ".bounce-sys-row { padding: 4px 12px; font-size: 0.85em; opacity: 0.78; }\n"
     "listview.bounce-timeline-list { background-color: transparent; padding: 10px 8px; }\n"
@@ -55,7 +61,8 @@ static const char *BOUNCE_CSS =
     ".bounce-bubble-pending { opacity: 0.72; }\n"
     ".bounce-meta { font-size: 0.76em; opacity: 0.72; }\n"
     ".bounce-composer { padding: 8px 12px; border-top: 1px solid @borders; background-color: @theme_bg_color; }\n"
-    ".bounce-composer-text { border: 1px solid @borders; border-radius: 10px; padding: 6px 8px; background-color: @theme_base_color; }\n"
+    ".bounce-composer-text { border: 1px solid @borders; border-radius: 10px; padding: 0; min-height: 0; background-color: @theme_base_color; }\n"
+    ".bounce-composer-text textview { background-color: transparent; padding: 0; min-height: 0; }\n"
     ".bounce-disabled-bar { padding: 12px 16px; border-top: 1px solid @borders; background-color: alpha(@theme_fg_color, 0.06); }\n"
     ".bounce-chip { background-color: alpha(@theme_fg_color, 0.09); border-radius: 8px; padding: 4px 8px; }\n"
     ".bounce-file-card { background-color: alpha(@theme_fg_color, 0.06); border: 1px solid alpha(@borders, 0.7); border-radius: 10px; padding: 8px 10px; }\n"
@@ -65,7 +72,10 @@ static const char *BOUNCE_CSS =
     ".bounce-error-text { color: @error_color; }\n"
     ".bounce-danger-btn { color: @error_color; }\n"
     ".bounce-dim-row { opacity: 0.65; }\n"
-    ".bounce-locked-title { font-size: 1.4em; font-weight: 700; }\n";
+    ".bounce-locked-title { font-size: 1.4em; font-weight: 700; }\n"
+    ".bounce-modal-backdrop { background-color: alpha(black, 0.45); }\n"
+    ".bounce-modal-card { background-color: @theme_bg_color; color: @theme_fg_color; border: 1px solid @borders; border-radius: 12px; box-shadow: 0 8px 28px alpha(black, 0.35); }\n"
+    ".bounce-modal-header { padding: 10px 14px; border-bottom: 1px solid @borders; }\n";
 
 static gboolean drain_idle_cb(gpointer data) {
     (void)data;
@@ -133,8 +143,13 @@ static void action_mark_read(GSimpleAction *action, GVariant *param, gpointer da
     }
 }
 
+static gboolean modal_is_open(void) {
+    return g_bounce.modal_stack != NULL && g_bounce.modal_stack->len > 0;
+}
+
 static void action_focus_search(GSimpleAction *action, GVariant *param, gpointer data) {
     (void)action; (void)param; (void)data;
+    if (modal_is_open()) return;
     if (g_bounce.search_entry && gtk_widget_get_visible(g_bounce.main_container)) {
         bounce_shell_show_split();
         gtk_widget_grab_focus(g_bounce.search_entry);
@@ -143,12 +158,8 @@ static void action_focus_search(GSimpleAction *action, GVariant *param, gpointer
 
 static void action_open_settings(GSimpleAction *action, GVariant *param, gpointer data) {
     (void)action; (void)param; (void)data;
+    if (modal_is_open()) return;
     goBounceOpenDestination((char *)"settings");
-}
-
-static void action_new_chat(GSimpleAction *action, GVariant *param, gpointer data) {
-    (void)action; (void)param; (void)data;
-    goBounceOpenNewChatPicker();
 }
 
 static void action_quit(GSimpleAction *action, GVariant *param, gpointer data) {
@@ -160,6 +171,9 @@ static gboolean on_window_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
                                       guint keycode, GdkModifierType state, gpointer data) {
     (void)ctrl; (void)keycode; (void)state; (void)data;
     if (keyval == GDK_KEY_Escape) {
+        if (bounce_modal_handle_escape()) {
+            return TRUE;
+        }
         if (g_bounce.current_subview != NULL) {
             goBounceCloseSubview();
             return TRUE;
@@ -219,18 +233,15 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
         { "mark-read", action_mark_read, "s", NULL, NULL, {0} },
         { "focus-search", action_focus_search, NULL, NULL, NULL, {0} },
         { "open-settings", action_open_settings, NULL, NULL, NULL, {0} },
-        { "new-chat", action_new_chat, NULL, NULL, NULL, {0} },
         { "quit", action_quit, NULL, NULL, NULL, {0} },
     };
     g_action_map_add_action_entries(G_ACTION_MAP(app), app_actions, G_N_ELEMENTS(app_actions), NULL);
 
     const char *acc_search[] = { "<Primary>k", NULL };
     const char *acc_settings[] = { "<Primary>comma", NULL };
-    const char *acc_new[] = { "<Primary>n", NULL };
     const char *acc_quit[] = { "<Primary>q", NULL };
     gtk_application_set_accels_for_action(app, "app.focus-search", acc_search);
     gtk_application_set_accels_for_action(app, "app.open-settings", acc_settings);
-    gtk_application_set_accels_for_action(app, "app.new-chat", acc_new);
     gtk_application_set_accels_for_action(app, "app.quit", acc_quit);
 
     // Main window
@@ -268,6 +279,14 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
 
     gtk_overlay_set_child(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.root_stack);
 
+    // In-window modal overlay layer (above root_stack, below toasts)
+    g_bounce.modal_layer = gtk_overlay_new();
+    gtk_widget_set_hexpand(g_bounce.modal_layer, TRUE);
+    gtk_widget_set_vexpand(g_bounce.modal_layer, TRUE);
+    gtk_widget_set_visible(g_bounce.modal_layer, FALSE);
+    g_bounce.modal_stack = g_ptr_array_new();
+    gtk_overlay_add_overlay(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.modal_layer);
+
     g_bounce.toast_revealer = gtk_revealer_new();
     gtk_revealer_set_transition_type(GTK_REVEALER(g_bounce.toast_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_UP);
     gtk_widget_set_halign(g_bounce.toast_revealer, GTK_ALIGN_CENTER);
@@ -302,6 +321,10 @@ static void on_app_shutdown(GApplication *app, gpointer user_data) {
     if (g_bounce.draft_timer_id) {
         g_source_remove(g_bounce.draft_timer_id);
         g_bounce.draft_timer_id = 0;
+    }
+    if (g_bounce.modal_stack) {
+        g_ptr_array_free(g_bounce.modal_stack, TRUE);
+        g_bounce.modal_stack = NULL;
     }
     goBounceGTKShutdown();
 }
@@ -528,6 +551,7 @@ int bounce_gtk_smoke_test(uint64_t reader_handle, int64_t file_size) {
 int bounce_gtk_smoke_init_shell(void) {
     if (!gtk_init_check()) return 1;
     g_bounce.window = gtk_window_new();
+    g_bounce.toast_overlay = gtk_overlay_new();
     g_bounce.root_stack = gtk_stack_new();
     g_bounce.locked_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     g_bounce.onboarding_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -536,7 +560,12 @@ int bounce_gtk_smoke_init_shell(void) {
     gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.onboarding_container, "onboarding");
     gtk_stack_add_named(GTK_STACK(g_bounce.root_stack), g_bounce.main_container, "main");
     bounce_shell_init_widgets();
-    gtk_window_set_child(GTK_WINDOW(g_bounce.window), g_bounce.root_stack);
+    gtk_overlay_set_child(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.root_stack);
+    g_bounce.modal_layer = gtk_overlay_new();
+    gtk_widget_set_visible(g_bounce.modal_layer, FALSE);
+    g_bounce.modal_stack = g_ptr_array_new();
+    gtk_overlay_add_overlay(GTK_OVERLAY(g_bounce.toast_overlay), g_bounce.modal_layer);
+    gtk_window_set_child(GTK_WINDOW(g_bounce.window), g_bounce.toast_overlay);
     return 0;
 }
 
@@ -545,6 +574,10 @@ void bounce_gtk_smoke_teardown_shell(void) {
     if (g_bounce.conv_scroll_idle_id) {
         g_source_remove(g_bounce.conv_scroll_idle_id);
         g_bounce.conv_scroll_idle_id = 0;
+    }
+    if (g_bounce.modal_stack) {
+        g_ptr_array_free(g_bounce.modal_stack, TRUE);
+        g_bounce.modal_stack = NULL;
     }
     g_clear_object(&g_bounce.conv_timeline_model);
     if (g_bounce.window) {
@@ -580,5 +613,64 @@ int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
 
     bounce_shell_check_narrow(960);
     if (gtk_widget_get_parent(g_bounce.banner_box) != g_bounce.wide_banner_slot) return 24;
+
+    // 3. Verify all 6 chat_bubble status asset icons load valid paintables
+    const char *icon_names[6] = { "pending", "synced", "delivered", "read", "error", "disappears" };
+    for (int i = 0; i < 6; i++) {
+        GtkWidget *ic = bounce_status_icon_new(icon_names[i], 14, icon_names[i]);
+        g_object_ref_sink(ic);
+        GdkPaintable *p = gtk_image_get_paintable(GTK_IMAGE(ic));
+        g_object_unref(ic);
+        if (!p) return 30 + i;
+    }
+
+    // 4. Verify composer starts at 1 line, grows up to 5 lines, and caps thereafter
+    if (g_bounce.conv_composer_scroll && g_bounce.conv_composer_view) {
+        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(g_bounce.conv_composer_view));
+        int min_1 = 0, min_h = 0, nat_1 = 0, nat_3 = 0, nat_10 = 0;
+        int max_cap = gtk_scrolled_window_get_max_content_height(GTK_SCROLLED_WINDOW(g_bounce.conv_composer_scroll));
+        gtk_text_buffer_set_text(buf, "", 0);
+        while (g_main_context_iteration(NULL, FALSE)) {}
+        gtk_widget_measure(g_bounce.conv_composer_scroll, GTK_ORIENTATION_VERTICAL, 400, &min_1, &nat_1, NULL, NULL);
+        gtk_text_buffer_set_text(buf, "line1\nline2\nline3", -1);
+        while (g_main_context_iteration(NULL, FALSE)) {}
+        gtk_widget_measure(g_bounce.conv_composer_scroll, GTK_ORIENTATION_VERTICAL, 400, &min_h, &nat_3, NULL, NULL);
+        gtk_text_buffer_set_text(buf, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10", -1);
+        while (g_main_context_iteration(NULL, FALSE)) {}
+        gtk_widget_measure(g_bounce.conv_composer_scroll, GTK_ORIENTATION_VERTICAL, 400, &min_h, &nat_10, NULL, NULL);
+        gtk_text_buffer_set_text(buf, "", 0);
+        if (min_1 < 24 || nat_1 > 38) return 39;
+        if (nat_3 <= nat_1) return 40;
+        if (nat_10 <= nat_3) return 41;
+        if (nat_10 > max_cap + 6) return 42;
+    }
+
+    // 5. Verify in-window stacked modals keep everything inside the single main window
+    GtkWidget *m1 = bounce_modal_new("First", 360, 240, FALSE);
+    bounce_modal_set_child(m1, gtk_label_new("One"));
+    bounce_modal_present(m1);
+    if (!gtk_widget_get_visible(g_bounce.modal_layer)) return 50;
+    if (gtk_widget_get_sensitive(g_bounce.root_stack)) return 51;
+
+    bounce_show_info_dialog("Second", "Nested in-window alert", "OK");
+    if (!g_bounce.modal_stack || g_bounce.modal_stack->len != 2) return 52;
+    if (gtk_widget_get_sensitive(m1)) return 53;
+
+    // Escape closes top modal first, restoring sensitivity on m1, then closes m1
+    if (!bounce_modal_handle_escape()) return 54;
+    if (g_bounce.modal_stack->len != 1 || !gtk_widget_get_sensitive(m1)) return 55;
+    if (!bounce_modal_handle_escape()) return 56;
+    if (g_bounce.modal_stack->len != 0 || gtk_widget_get_visible(g_bounce.modal_layer)) return 57;
+    if (!gtk_widget_get_sensitive(g_bounce.root_stack)) return 58;
+
+    // 6. Verify sidebar footer sits below the thread list with search on left and menu on right
+    if (!g_bounce.sidebar_footer) return 60;
+    if (gtk_widget_get_last_child(g_bounce.sidebar_box) != g_bounce.sidebar_footer) return 61;
+    if (gtk_widget_get_first_child(g_bounce.sidebar_footer) != g_bounce.search_entry) return 62;
+    if (gtk_widget_get_next_sibling(g_bounce.search_entry) != g_bounce.menu_btn) return 63;
+    if (gtk_widget_get_next_sibling(g_bounce.menu_btn) != NULL) return 64;
+    if (gtk_menu_button_get_direction(GTK_MENU_BUTTON(g_bounce.menu_btn)) != GTK_ARROW_UP) return 65;
+    const char *icon = gtk_menu_button_get_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn));
+    if (!icon || strcmp(icon, "open-menu-symbolic") != 0) return 66;
     return 0;
 }

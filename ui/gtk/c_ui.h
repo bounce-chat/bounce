@@ -85,9 +85,8 @@ typedef struct BounceApp {
     GtkWidget *banner_sync_bar;
     GtkWidget *banner_recovery;
 
-    // Shell header & navigation buttons
-    GtkWidget *sidebar_header;
-    GtkWidget *new_chat_btn;
+    // Shell sidebar controls
+    GtkWidget *sidebar_footer;
     GtkWidget *menu_btn;
     GtkWidget *search_entry;
     GtkWidget *thread_list_box;
@@ -116,19 +115,20 @@ typedef struct BounceApp {
     GtkWidget *conv_typing_label;
     GtkWidget *conv_jump_btn;
     GtkWidget *conv_composer_view;
+    GtkWidget *conv_composer_scroll;
     GtkWidget *conv_composer_stack; // "input" vs "disabled"
     GtkWidget *conv_disabled_label;
     GtkWidget *conv_attach_strip;
     GtkWidget *conv_char_count;
-    GtkWidget *conv_send_btn;
     gboolean conv_at_bottom;
     gboolean conv_programmatic_scroll;
     guint conv_scroll_idle_id;
     guint draft_timer_id;
     gint64 last_typing_sent;
 
-    // Modals / overlays
-    GtkWidget *active_modal;
+    // Modals / overlays (all hosted inside the single main window)
+    GtkWidget *modal_layer;
+    GPtrArray *modal_stack;
     GtkWidget *unmanageable_dialog;
     char *unmanageable_device_id;
 
@@ -180,6 +180,8 @@ void bounce_a11y_announce(GtkWidget *w, const char *text, gboolean high_priority
 GdkTexture *bounce_texture_from_bytes(const uint8_t *data, int len);
 GdkTexture *bounce_texture_from_rgba(const uint8_t *rgba, int width, int height);
 GtkWidget *bounce_logo_widget(int width, int height);
+GtkWidget *bounce_status_icon_new(const char *name, int size, const char *a11y_label);
+GtkWidget *bounce_delivery_icon_new(BounceDeliveryState state, int size, const char *label);
 GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g, uint8_t b,
                              const uint8_t *img_bytes, int img_len,
                              gboolean online_dot, gboolean note_to_self, const char *a11y_label);
@@ -199,7 +201,11 @@ GtkWidget *bounce_banner_new(BounceBannerSeverity sev, const char *text,
 GtkWidget *bounce_subview_header(const char *title, const char *back_label,
                                  GCallback back_cb, gpointer back_data,
                                  GtkWidget *trailing);
-GtkWidget *bounce_modal_window_new(const char *title, int width, int height, gboolean non_dismissible);
+GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean non_dismissible);
+void bounce_modal_set_child(GtkWidget *modal, GtkWidget *child);
+void bounce_modal_present(GtkWidget *modal);
+void bounce_modal_close(GtkWidget *modal);
+gboolean bounce_modal_handle_escape(void);
 void bounce_show_confirm_dialog(const char *title, const char *body,
                                 const char *confirm_label, const char *cancel_label,
                                 gboolean destructive,
@@ -290,8 +296,7 @@ typedef struct {
 } BounceThreadRowData;
 
 void bounce_shell_init_widgets(void);
-void bounce_shell_update_chrome(const char *title, const char *search_hint,
-                                const char *new_chat_label, const char *more_label,
+void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
                                 const char *m_add_contact, const char *m_contacts,
                                 const char *m_new_group, const char *m_devices,
                                 const char *m_settings, gboolean device_revoked);
@@ -307,13 +312,6 @@ void bounce_shell_threads_commit(gboolean scroll_to_top);
 void bounce_shell_show_split(void);
 void bounce_shell_show_subview(const char *name, const char *target_id, GtkWidget *content);
 void bounce_shell_check_narrow(int width);
-void bounce_shell_show_new_chat_picker(const char *title, const char *add_contact_label,
-                                       const char *new_group_label, const char *no_contacts_label,
-                                       gboolean revoked,
-                                       const char **ids, const char **names,
-                                       const char **initials, const uint8_t *rgbs,
-                                       const uint8_t **avatar_bytes, const int *avatar_lens,
-                                       int count);
 
 // Conversation, Group Invite & Overlays (c_conversation.c)
 typedef struct {

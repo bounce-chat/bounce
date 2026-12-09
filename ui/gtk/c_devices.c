@@ -55,7 +55,7 @@ static void on_edit_dev_save(GtkWidget *w, gpointer data) {
     const char *name = gtk_editable_get_text(GTK_EDITABLE(c->entry));
     char *id = g_strdup(c->id);
     char *nm = g_strdup(name);
-    gtk_window_destroy(GTK_WINDOW(c->win));
+    bounce_modal_close(c->win);
     goBounceRenameDevice(id, nm);
     g_free(id);
     g_free(nm);
@@ -75,7 +75,7 @@ static void on_edit_dev_revoke(GtkButton *b, gpointer data) {
     g_autofree char *body = bounce_tr("devices_revoke_body");
     g_autofree char *rev = bounce_tr("devices_revoke");
     g_autofree char *can = bounce_tr("action_cancel");
-    gtk_window_destroy(GTK_WINDOW(c->win));
+    bounce_modal_close(c->win);
     bounce_show_confirm_dialog(title, body, rev, can, TRUE, on_revoke_confirmed, id);
     free(title);
 }
@@ -86,7 +86,7 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
     if (!d) return;
 
     g_autofree char *title = bounce_tr("devices_details_title");
-    GtkWidget *win = bounce_modal_window_new(title, 420, 340, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 420, 340, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
     gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
@@ -136,8 +136,8 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
         gtk_box_append(GTK_BOX(vbox), rbtn);
     }
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 void bounce_devices_show(const BounceDeviceRowData *devices, int count) {
@@ -369,13 +369,18 @@ void bounce_link_device_update_enc_status(const char *status, gboolean busy, gbo
 
 // --- Unmanageable Encrypted Device Global Modal ---
 
+static void unmanageable_modal_cleared(gpointer data) {
+    if (g_bounce.unmanageable_dialog == GTK_WIDGET(data)) {
+        g_bounce.unmanageable_dialog = NULL;
+        g_clear_pointer(&g_bounce.unmanageable_device_id, g_free);
+    }
+}
+
 static void on_unmanageable_remove(GtkButton *b, gpointer data) {
     (void)b;
     char *did = g_strdup((const char *)data);
     if (g_bounce.unmanageable_dialog) {
-        gtk_window_destroy(GTK_WINDOW(g_bounce.unmanageable_dialog));
-        g_bounce.unmanageable_dialog = NULL;
-        g_clear_pointer(&g_bounce.unmanageable_device_id, g_free);
+        bounce_modal_close(g_bounce.unmanageable_dialog);
     }
     goBounceRevokeDevice(did);
     g_free(did);
@@ -384,16 +389,13 @@ static void on_unmanageable_remove(GtkButton *b, gpointer data) {
 static void on_unmanageable_keep(GtkButton *b, gpointer data) {
     (void)b; (void)data;
     if (g_bounce.unmanageable_dialog) {
-        gtk_window_destroy(GTK_WINDOW(g_bounce.unmanageable_dialog));
-        g_bounce.unmanageable_dialog = NULL;
-        g_clear_pointer(&g_bounce.unmanageable_device_id, g_free);
+        bounce_modal_close(g_bounce.unmanageable_dialog);
     }
 }
 
 void bounce_show_unmanageable_device_modal(const char *device_id, const char *device_name) {
     if (g_bounce.unmanageable_dialog) {
-        gtk_window_destroy(GTK_WINDOW(g_bounce.unmanageable_dialog));
-        g_bounce.unmanageable_dialog = NULL;
+        bounce_modal_close(g_bounce.unmanageable_dialog);
     }
     g_free(g_bounce.unmanageable_device_id);
     g_bounce.unmanageable_device_id = g_strdup(device_id);
@@ -403,8 +405,9 @@ void bounce_show_unmanageable_device_modal(const char *device_id, const char *de
     g_autofree char *rm = bounce_tr("devices_unmanageable_remove");
     g_autofree char *kp = bounce_tr("devices_unmanageable_keep");
 
-    GtkWidget *win = bounce_modal_window_new(title, 420, 220, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 420, 220, FALSE);
     g_bounce.unmanageable_dialog = win;
+    g_object_set_data_full(G_OBJECT(win), "unmanageable-guard", win, unmanageable_modal_cleared);
 
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
     gtk_widget_set_margin_start(vbox, 18); gtk_widget_set_margin_end(vbox, 18);
@@ -428,15 +431,13 @@ void bounce_show_unmanageable_device_modal(const char *device_id, const char *de
     gtk_box_append(GTK_BOX(btns), rbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 void bounce_dismiss_unmanageable_device_modal(const char *device_id) {
     if (g_bounce.unmanageable_dialog && g_bounce.unmanageable_device_id &&
         device_id && strcmp(g_bounce.unmanageable_device_id, device_id) == 0) {
-        gtk_window_destroy(GTK_WINDOW(g_bounce.unmanageable_dialog));
-        g_bounce.unmanageable_dialog = NULL;
-        g_clear_pointer(&g_bounce.unmanageable_device_id, g_free);
+        bounce_modal_close(g_bounce.unmanageable_dialog);
     }
 }

@@ -137,7 +137,7 @@ typedef struct {
 
 static void on_pw_dlg_cancel(GtkButton *b, gpointer data) {
     (void)b;
-    gtk_window_destroy(GTK_WINDOW(data));
+    bounce_modal_close(GTK_WIDGET(data));
 }
 
 static void on_pw_dlg_submit(GtkWidget *w, gpointer data) {
@@ -162,7 +162,7 @@ static void on_pw_dlg_submit(GtkWidget *w, gpointer data) {
     }
     char *cur_c = g_strdup(cur);
     char *np_c = g_strdup(np1);
-    gtk_window_destroy(GTK_WINDOW(c->win));
+    bounce_modal_close(c->win);
     goBounceSetPassword(cur_c, np_c);
     g_free(cur_c);
     g_free(np_c);
@@ -170,7 +170,7 @@ static void on_pw_dlg_submit(GtkWidget *w, gpointer data) {
 
 static void open_set_password_dialog(gboolean password_set) {
     g_autofree char *title = bounce_tr(password_set ? "security_change_password" : "security_set_password");
-    GtkWidget *win = bounce_modal_window_new(title, 420, 320, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 420, 320, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
     gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
@@ -230,8 +230,8 @@ static void open_set_password_dialog(gboolean password_set) {
     gtk_box_append(GTK_BOX(btns), sbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 static void on_set_pw_btn(GtkButton *b, gpointer data) {
@@ -244,7 +244,7 @@ static void on_remove_pw_submit(GtkWidget *w, gpointer data) {
     GtkWidget *win = GTK_WIDGET(data);
     GtkWidget *entry = g_object_get_data(G_OBJECT(win), "cur-entry");
     char *pw = g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry)));
-    gtk_window_destroy(GTK_WINDOW(win));
+    bounce_modal_close(win);
     goBounceSetPassword(pw, (char *)"");
     g_free(pw);
 }
@@ -254,7 +254,7 @@ static void on_remove_pw_btn(GtkButton *b, gpointer data) {
     g_autofree char *title = bounce_tr("security_remove_password");
     g_autofree char *cur = bounce_tr("security_current_password");
     g_autofree char *can = bounce_tr("action_cancel");
-    GtkWidget *win = bounce_modal_window_new(title, 400, 220, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 400, 220, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
     gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
@@ -278,8 +278,8 @@ static void on_remove_pw_btn(GtkButton *b, gpointer data) {
     gtk_box_append(GTK_BOX(btns), rbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 static void on_create_rc_submit(GtkWidget *w, gpointer data) {
@@ -287,7 +287,7 @@ static void on_create_rc_submit(GtkWidget *w, gpointer data) {
     GtkWidget *win = GTK_WIDGET(data);
     GtkWidget *entry = g_object_get_data(G_OBJECT(win), "rc-pw");
     char *pw = g_strdup(entry ? gtk_editable_get_text(GTK_EDITABLE(entry)) : "");
-    gtk_window_destroy(GTK_WINDOW(win));
+    bounce_modal_close(win);
     goBounceCreateRecoveryCode(pw);
     g_free(pw);
 }
@@ -298,7 +298,7 @@ static void open_create_recovery_dialog(gboolean password_set, gboolean has_reco
     g_autofree char *can = bounce_tr("action_cancel");
     g_autofree char *go_l = bounce_tr(has_recovery ? "security_create_new_code" : "security_create_code");
 
-    GtkWidget *win = bounce_modal_window_new(title, 420, 260, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 420, 260, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(vbox, 16); gtk_widget_set_margin_end(vbox, 16);
     gtk_widget_set_margin_top(vbox, 16); gtk_widget_set_margin_bottom(vbox, 16);
@@ -338,8 +338,8 @@ static void open_create_recovery_dialog(gboolean password_set, gboolean has_reco
     gtk_box_append(GTK_BOX(btns), gbtn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 static void on_create_rc_btn(GtkButton *b, gpointer data) {
@@ -350,7 +350,7 @@ static void on_create_rc_btn(GtkButton *b, gpointer data) {
 
 static void on_pw_set_create_code(GtkButton *b, gpointer data) {
     (void)b;
-    gtk_window_destroy(GTK_WINDOW(data));
+    bounce_modal_close(GTK_WIDGET(data));
     open_create_recovery_dialog(TRUE, FALSE);
 }
 
@@ -358,7 +358,7 @@ void bounce_security_show_password_set_dialog(gboolean changed, gboolean needs_r
     g_autofree char *title = bounce_tr(changed ? "security_password_changed_title" : "security_password_set_title");
     g_autofree char *body = bounce_tr(changed ? "security_password_changed"
                                               : (needs_restart ? "security_password_set_restart" : "security_password_set"));
-    GtkWidget *win = bounce_modal_window_new(title, 420, 220, FALSE);
+    GtkWidget *win = bounce_modal_new(title, 420, 220, FALSE);
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
     gtk_widget_set_margin_start(vbox, 18); gtk_widget_set_margin_end(vbox, 18);
     gtk_widget_set_margin_top(vbox, 18); gtk_widget_set_margin_bottom(vbox, 18);
@@ -388,8 +388,8 @@ void bounce_security_show_password_set_dialog(gboolean changed, gboolean needs_r
         gtk_box_append(GTK_BOX(btns), obtn);
     }
     gtk_box_append(GTK_BOX(vbox), btns);
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 static void on_rc_copy_btn(GtkButton *b, gpointer data) {
@@ -399,7 +399,7 @@ static void on_rc_copy_btn(GtkButton *b, gpointer data) {
 
 static void on_rc_done_btn(GtkButton *b, gpointer data) {
     (void)b;
-    gtk_window_destroy(GTK_WINDOW(data));
+    bounce_modal_close(GTK_WIDGET(data));
 }
 
 void bounce_security_show_recovery_code_dialog(const char *code) {
@@ -409,7 +409,7 @@ void bounce_security_show_recovery_code_dialog(const char *code) {
     g_autofree char *done = bounce_tr("security_code_done");
 
     // Non-dismissible until user explicitly clicks "I have written it down"
-    GtkWidget *win = bounce_modal_window_new(title, 460, 290, TRUE);
+    GtkWidget *win = bounce_modal_new(title, 460, 290, TRUE);
     char *code_copy = g_strdup(code ? code : "");
     g_object_set_data_full(G_OBJECT(win), "rc-code", code_copy, g_free);
 
@@ -440,8 +440,8 @@ void bounce_security_show_recovery_code_dialog(const char *code) {
     gtk_box_append(GTK_BOX(btns), d_btn);
     gtk_box_append(GTK_BOX(vbox), btns);
 
-    gtk_window_set_child(GTK_WINDOW(win), vbox);
-    gtk_window_present(GTK_WINDOW(win));
+    bounce_modal_set_child(win, vbox);
+    bounce_modal_present(win);
 }
 
 void bounce_security_show_action_error(const char *message) {

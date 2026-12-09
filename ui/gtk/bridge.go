@@ -202,6 +202,13 @@ func (c *controller) effectiveDarkTheme() bool {
 
 func (c *controller) applyTheme() {
 	C.bounce_gtk_set_dark_theme(boolToC(c.effectiveDarkTheme()))
+	if c.store.Profile != nil {
+		c.renderThreads(false)
+		if c.hasActiveThread {
+			c.timelineStamps = nil
+			c.renderActiveConversation(false)
+		}
+	}
 }
 
 func (c *controller) savePrefs() {
@@ -1033,6 +1040,23 @@ func loadLogoBytes(dark bool) []byte {
 		name = "logo_dark.png"
 	}
 	data, err := assets.FS.ReadFile(name)
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func loadStatusIconBytes(name string, dark bool) []byte {
+	switch name {
+	case "pending", "synced", "delivered", "read", "error", "disappears":
+	default:
+		return nil
+	}
+	variant := "black"
+	if dark {
+		variant = "white"
+	}
+	data, err := assets.FS.ReadFile("icons/chat_bubble/" + variant + "/png/" + name + ".png")
 	if err != nil {
 		return nil
 	}
