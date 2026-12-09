@@ -114,6 +114,37 @@ func goBounceActiveHeartbeat() {
 	}
 }
 
+//export goBounceMinuteTick
+func goBounceMinuteTick() {
+	if app == nil || app.store.Profile == nil {
+		return
+	}
+	app.renderThreads(false)
+	if app.currentSubview == "devices" {
+		app.renderDevices()
+	}
+	app.updateOpenEditDeviceModal()
+	now := time.Now()
+	if app.hasActiveThread && !app.activeShowingInvite {
+		if app.activeThread.Kind == ThreadGroup {
+			if g, ok := app.store.Groups[app.activeThread.ID]; ok && g.MutedUntil > 0 && !isMutedAt(g.MutedUntil, now) {
+				app.renderActiveConversation(false)
+			}
+		} else if u, ok := app.store.Users[app.activeThread.ID]; ok && u.State.MutedUntil > 0 && !isMutedAt(u.State.MutedUntil, now) {
+			app.renderActiveConversation(false)
+		}
+	}
+	if app.currentSubview == "contact_profile" {
+		if u, ok := app.store.Users[app.subviewTargetID]; ok && u.State.MutedUntil > 0 && !isMutedAt(u.State.MutedUntil, now) {
+			app.renderContactProfile(app.subviewTargetID)
+		}
+	} else if app.currentSubview == "group_info" {
+		if g, ok := app.store.Groups[app.subviewTargetID]; ok && g.MutedUntil > 0 && !isMutedAt(g.MutedUntil, now) {
+			app.renderGroupInfo(app.subviewTargetID)
+		}
+	}
+}
+
 //export goBounceWindowSizeChanged
 func goBounceWindowSizeChanged(w, h C.int) {
 	if app == nil {

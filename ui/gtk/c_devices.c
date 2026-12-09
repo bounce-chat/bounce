@@ -39,14 +39,59 @@ typedef struct {
     char *name;
     GtkWidget *entry;
     GtkWidget *win;
+    GtkWidget *last_seen_row;
+    GtkWidget *created_row;
 } EditDevCtx;
+
+static EditDevCtx *g_active_edit_dev = NULL;
 
 static void edit_dev_ctx_free(gpointer p) {
     EditDevCtx *c = (EditDevCtx *)p;
     if (!c) return;
+    if (g_active_edit_dev == c) {
+        g_active_edit_dev = NULL;
+    }
     g_free(c->id);
     g_free(c->name);
     g_free(c);
+}
+
+const char *bounce_devices_get_edit_id(void) {
+    if (!g_active_edit_dev || !g_active_edit_dev->id) return NULL;
+    return g_active_edit_dev->id;
+}
+
+void bounce_devices_update_edit_modal(gboolean exists, const char *name,
+                                      const char *last_seen, const char *created) {
+    EditDevCtx *c = g_active_edit_dev;
+    if (!c || !c->win) return;
+    if (!exists) {
+        GtkWidget *win = c->win;
+        g_active_edit_dev = NULL;
+        bounce_modal_close(win);
+        return;
+    }
+    if (c->last_seen_row && last_seen) {
+        GtkWidget *sub = g_object_get_data(G_OBJECT(c->last_seen_row), "subtitle-label");
+        if (sub && GTK_IS_LABEL(sub)) gtk_label_set_text(GTK_LABEL(sub), last_seen);
+    }
+    if (c->created_row && created) {
+        GtkWidget *sub = g_object_get_data(G_OBJECT(c->created_row), "subtitle-label");
+        if (sub && GTK_IS_LABEL(sub)) gtk_label_set_text(GTK_LABEL(sub), created);
+    }
+    if (c->entry && GTK_IS_EDITABLE(c->entry) && name) {
+        const char *cur = gtk_editable_get_text(GTK_EDITABLE(c->entry));
+        const char *orig = g_object_get_data(G_OBJECT(c->entry), "orig-text");
+        GtkWidget *fw = g_bounce.window ? gtk_window_get_focus(GTK_WINDOW(g_bounce.window)) : NULL;
+        gboolean focused = (fw != NULL && (fw == c->entry || gtk_widget_is_ancestor(fw, c->entry)));
+        gboolean dirty = (orig != NULL && g_strcmp0(cur, orig) != 0);
+        if (!focused && !dirty) {
+            gtk_editable_set_text(GTK_EDITABLE(c->entry), name);
+            g_object_set_data_full(G_OBJECT(c->entry), "orig-text", g_strdup(name), g_free);
+        }
+        g_free(c->name);
+        c->name = g_strdup(name);
+    }
 }
 
 static void on_edit_dev_save(GtkWidget *w, gpointer data) {
@@ -101,6 +146,7 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
     gtk_entry_set_max_length(GTK_ENTRY(entry), 128);
     gtk_widget_set_hexpand(entry, TRUE);
     if (d->name) gtk_editable_set_text(GTK_EDITABLE(entry), d->name);
+    g_object_set_data_full(G_OBJECT(entry), "orig-text", g_strdup(d->name ? d->name : ""), g_free);
     bounce_a11y_link_label_desc(entry, lbl, NULL);
 
     EditDevCtx *ec = g_new0(EditDevCtx, 1);
@@ -108,6 +154,7 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
     ec->name = g_strdup(d->name ? d->name : d->address);
     ec->entry = entry;
     ec->win = win;
+    g_active_edit_dev = ec;
     g_object_set_data_full(G_OBJECT(win), "edit-dev", ec, edit_dev_ctx_free);
 
     g_signal_connect(entry, "activate", G_CALLBACK(on_edit_dev_save), ec);
@@ -124,8 +171,10 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
     g_autofree char *lsl = bounce_tr("devices_last_seen_label");
     g_autofree char *crl = bounce_tr("devices_created_label");
     gtk_list_box_append(GTK_LIST_BOX(ilb), bounce_action_row_new(al, d->address, NULL, FALSE));
-    gtk_list_box_append(GTK_LIST_BOX(ilb), bounce_action_row_new(lsl, d->last_seen, NULL, FALSE));
-    gtk_list_box_append(GTK_LIST_BOX(ilb), bounce_action_row_new(crl, d->created, NULL, FALSE));
+    ec->last_seen_row = bounce_action_row_new(lsl, d->last_seen, NULL, FALSE);
+    ec->created_row = bounce_action_row_new(crl, d->created, NULL, FALSE);
+    gtk_list_box_append(GTK_LIST_BOX(ilb), ec->last_seen_row);
+    gtk_list_box_append(GTK_LIST_BOX(ilb), ec->created_row);
     gtk_box_append(GTK_BOX(vbox), ilb);
 
     if (!d->is_local) {
@@ -183,7 +232,9 @@ void bounce_devices_show(const BounceDeviceRowData *devices, int count) {
         gtk_box_append(GTK_BOX(col), lb);
     }
 
-    gtk_box_append(GTK_BOX(root), bounce_clamped_scroll(col, 600));
+    GtkWidget *scroll = bounce_clamped_scroll(col, 600);
+    bounce_subview_register_scroll(root, scroll);
+    gtk_box_append(GTK_BOX(root), scroll);
     bounce_shell_show_subview("devices", NULL, root);
 }
 

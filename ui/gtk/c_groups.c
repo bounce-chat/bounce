@@ -211,7 +211,9 @@ static void on_gi_cancel_name(GtkButton *b, gpointer data) {
 static void on_gi_save_name(GtkWidget *w, gpointer data) {
     (void)w;
     GroupInfoCtx *c = (GroupInfoCtx *)data;
-    goBounceRenameGroup(c->group_id, (char *)gtk_editable_get_text(GTK_EDITABLE(c->name_entry)));
+    const char *nm = gtk_editable_get_text(GTK_EDITABLE(c->name_entry));
+    g_object_set_data_full(G_OBJECT(c->name_entry), "orig-text", g_strdup(nm ? nm : ""), g_free);
+    goBounceRenameGroup(c->group_id, (char *)nm);
 }
 
 static void on_gi_avatar_picked(GObject *src, GAsyncResult *res, gpointer data) {
@@ -362,6 +364,7 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         gtk_widget_set_hexpand(ctx->name_entry, TRUE);
         if (name) gtk_editable_set_text(GTK_EDITABLE(ctx->name_entry), name);
         g_object_set_data_full(G_OBJECT(ctx->name_entry), "orig-text", g_strdup(name ? name : ""), g_free);
+        bounce_subview_register_editable(root, "gi-name", ctx->name_entry, 0);
         g_signal_connect(ctx->name_entry, "activate", G_CALLBACK(on_gi_save_name), ctx);
         g_autofree char *cn = bounce_tr("action_cancel");
         GtkWidget *cbtn = gtk_button_new_with_label(cn);
@@ -482,7 +485,8 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         if (m->can_promote || m->can_demote || m->can_remove) {
             GtkWidget *mbtn = gtk_menu_button_new();
             gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mbtn), "view-more-symbolic");
-            gtk_widget_add_css_class(mbtn, "flat");
+            gtk_menu_button_set_has_frame(GTK_MENU_BUTTON(mbtn), FALSE);
+            gtk_widget_set_valign(mbtn, GTK_ALIGN_CENTER);
             GtkWidget *pop = gtk_popover_new();
             GtkWidget *pv = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
 
@@ -629,7 +633,9 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
     gtk_box_append(GTK_BOX(dz), dzb);
     gtk_box_append(GTK_BOX(col), dz);
 
-    gtk_box_append(GTK_BOX(root), bounce_clamped_scroll(col, 620));
+    GtkWidget *scroll = bounce_clamped_scroll(col, 620);
+    bounce_subview_register_scroll(root, scroll);
+    gtk_box_append(GTK_BOX(root), scroll);
     bounce_shell_show_subview("group_info", group_id, root);
 }
 

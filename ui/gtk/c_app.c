@@ -95,6 +95,12 @@ static gboolean active_heartbeat_cb(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+static gboolean timestamp_tick_cb(gpointer data) {
+    (void)data;
+    goBounceMinuteTick();
+    return G_SOURCE_CONTINUE;
+}
+
 static void on_window_is_active(GObject *obj, GParamSpec *pspec, gpointer data) {
     (void)pspec;
     (void)data;
@@ -302,6 +308,7 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
     gtk_window_present(GTK_WINDOW(g_bounce.window));
 
     g_bounce.active_timer_id = g_timeout_add_seconds(30, active_heartbeat_cb, NULL);
+    g_bounce.timestamp_timer_id = g_timeout_add_seconds(60, timestamp_tick_cb, NULL);
 
     goBounceGTKReady();
 }
@@ -313,6 +320,10 @@ static void on_app_shutdown(GApplication *app, gpointer user_data) {
     if (g_bounce.active_timer_id) {
         g_source_remove(g_bounce.active_timer_id);
         g_bounce.active_timer_id = 0;
+    }
+    if (g_bounce.timestamp_timer_id) {
+        g_source_remove(g_bounce.timestamp_timer_id);
+        g_bounce.timestamp_timer_id = 0;
     }
     if (g_bounce.toast_timer_id) {
         g_source_remove(g_bounce.toast_timer_id);
@@ -571,6 +582,10 @@ int bounce_gtk_smoke_init_shell(void) {
 
 void bounce_gtk_smoke_teardown_shell(void) {
     bounce_camera_stop();
+    if (g_bounce.timestamp_timer_id) {
+        g_source_remove(g_bounce.timestamp_timer_id);
+        g_bounce.timestamp_timer_id = 0;
+    }
     if (g_bounce.conv_scroll_idle_id) {
         g_source_remove(g_bounce.conv_scroll_idle_id);
         g_bounce.conv_scroll_idle_id = 0;

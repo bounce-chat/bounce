@@ -390,3 +390,61 @@ func TestMediaAndPrefs(t *testing.T) {
 	got := loadPrefsFrom(tmp)
 	assert.Equal(t, in, got)
 }
+
+func TestStoreLiveUpdateRouting(t *testing.T) {
+	s := newStore()
+	selfID := chat.NewID()
+	aliceID := chat.NewID()
+	bobID := chat.NewID()
+	groupID := chat.NewID()
+
+	s.ApplyEvent(chat.InitialState{
+		Profile: &chat.User{ID: selfID, Name: "Me"},
+		Users: []chat.User{
+			{ID: selfID, Name: "Me", State: chat.DMState{Open: true}},
+			{ID: aliceID, Name: "Alice", State: chat.DMState{Open: true}},
+			{ID: bobID, Name: "Bob", State: chat.DMState{Open: true}},
+		},
+		Groups: []chat.Group{
+			{
+				ID:         groupID,
+				Name:       "Team",
+				AcceptedAt: 100,
+				Users:      []chat.User{{ID: selfID, Name: "Me"}, {ID: aliceID, Name: "Alice"}},
+			},
+		},
+	})
+
+	// 1. CatchUpMessages affecting multiple DMs and a Group marks EVERY affected thread.
+	eff := s.ApplyEvent(chat.CatchUpMessages{
+		Update: chat.BulkUpdate{
+			DirectMessages: map[chat.ID][]chat.DirectMessage{
+				aliceID: {{ID: chat.NewID(), Thread: aliceID, Author: aliceID, WrittenAt: 200, Text: "hi"}},
+				bobID:   {{ID: chat.NewID(), Thread: bobID, Author: bobID, WrittenAt: 201, Text: "yo"}},
+			},
+			GroupMessages: map[chat.ID][]chat.GroupMessage{
+				groupID: {{ID: chat.NewID(), Thread: groupID, Author: aliceID, WrittenAt: 202, Text: "group catchup"}},
+			},
+		},
+	})
+	assert.True(t, eff.RefreshThreads)
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.affectsDM(bobID))
+	assert.True(t, eff.affectsGroup(groupID))
+
+	// 2. Member name/state update targets both their DM and shared groups (and RefreshUserID).
+	eff = s.ApplyEvent(chat.UpdateUserUpdateName{
+		ID: chat.NewID(), User: aliceID, OldName: "Alice", Name: "Alicia", Timestamp: 300,
+	})
+	assert.Equal(t, aliceID, eff.RefreshUserID)
+	assert.True(t, eff.affectsDM(aliceID))
+	assert.True(t, eff.affectsGroup(groupID))
+	assert.False(t, eff.affectsDM(bobID))
+
+	// 3. Group state changes set RefreshGroupsChanged so Contact Profile "Groups in Common" refreshes.
+	eff = s.ApplyEvent(chat.SetGroupState{
+		Group: chat.Group{ID: groupID, Name: "Team Renamed", AcceptedAt: 100, Users: []chat.User{{ID: selfID}, {ID: aliceID}}},
+	})
+	assert.True(t, eff.RefreshGroupsChanged)
+	assert.True(t, eff.affectsGroup(groupID))
+}

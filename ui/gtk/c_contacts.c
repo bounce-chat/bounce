@@ -66,7 +66,8 @@ void bounce_contacts_show(const char *search_query, gboolean device_revoked,
     if (search_query && search_query[0]) {
         gtk_editable_set_text(GTK_EDITABLE(search), search_query);
     }
-    g_signal_connect(search, "search-changed", G_CALLBACK(on_contacts_search), NULL);
+    gulong search_sig = g_signal_connect(search, "search-changed", G_CALLBACK(on_contacts_search), NULL);
+    bounce_subview_register_editable(root, "contacts-search", search, search_sig);
     gtk_box_append(GTK_BOX(col), search);
 
     // Pinned Note to Self row (no online dot, no info button)
@@ -221,7 +222,9 @@ void bounce_contacts_show(const char *search_query, gboolean device_revoked,
         gtk_box_append(GTK_BOX(col), sec);
     }
 
-    gtk_box_append(GTK_BOX(root), bounce_clamped_scroll(col, 620));
+    GtkWidget *scroll = bounce_clamped_scroll(col, 620);
+    bounce_subview_register_scroll(root, scroll);
+    gtk_box_append(GTK_BOX(root), scroll);
     bounce_shell_show_subview("contacts", NULL, root);
 }
 
@@ -447,6 +450,7 @@ static void on_cp_save_alias(GtkWidget *w, gpointer data) {
     (void)w;
     ContactProfileCtx *c = (ContactProfileCtx *)data;
     const char *a = gtk_editable_get_text(GTK_EDITABLE(c->alias_entry));
+    g_object_set_data_full(G_OBJECT(c->alias_entry), "orig-text", g_strdup(a ? a : ""), g_free);
     goBounceAliasUser(c->user_id, (char *)a);
 }
 
@@ -458,6 +462,7 @@ static gboolean cp_notes_save_cb(gpointer data) {
     GtkTextIter s, e;
     gtk_text_buffer_get_bounds(buf, &s, &e);
     g_autofree char *txt = gtk_text_buffer_get_text(buf, &s, &e, FALSE);
+    g_object_set_data_full(G_OBJECT(c->notes_view), "orig-text", g_strdup(txt ? txt : ""), g_free);
     goBounceSetUserNotes(c->user_id, txt);
     return G_SOURCE_REMOVE;
 }
@@ -591,6 +596,7 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     gtk_widget_set_hexpand(ctx->alias_entry, TRUE);
     if (alias) gtk_editable_set_text(GTK_EDITABLE(ctx->alias_entry), alias);
     g_object_set_data_full(G_OBJECT(ctx->alias_entry), "orig-text", g_strdup(alias ? alias : ""), g_free);
+    bounce_subview_register_editable(root, "cp-alias", ctx->alias_entry, 0);
     bounce_a11y_set_label(ctx->alias_entry, al_lbl);
     g_signal_connect(ctx->alias_entry, "activate", G_CALLBACK(on_cp_save_alias), ctx);
     g_autofree char *al_can = bounce_tr("action_cancel");
@@ -622,7 +628,9 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     bounce_a11y_set_label(ctx->notes_view, n_hdr);
     GtkTextBuffer *nbuf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(ctx->notes_view));
     if (notes && notes[0]) gtk_text_buffer_set_text(nbuf, notes, -1);
-    g_signal_connect(nbuf, "changed", G_CALLBACK(on_cp_notes_changed), ctx);
+    g_object_set_data_full(G_OBJECT(ctx->notes_view), "orig-text", g_strdup(notes ? notes : ""), g_free);
+    gulong notes_sig = g_signal_connect(nbuf, "changed", G_CALLBACK(on_cp_notes_changed), ctx);
+    bounce_subview_register_editable(root, "cp-notes", ctx->notes_view, notes_sig);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(n_scroll), ctx->notes_view);
     gtk_box_append(GTK_BOX(n_sec), n_scroll);
     GtkWidget *nh = gtk_label_new(n_help);
@@ -749,6 +757,8 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     gtk_box_append(GTK_BOX(dz), dz_box);
     gtk_box_append(GTK_BOX(col), dz);
 
-    gtk_box_append(GTK_BOX(root), bounce_clamped_scroll(col, 620));
+    GtkWidget *scroll = bounce_clamped_scroll(col, 620);
+    bounce_subview_register_scroll(root, scroll);
+    gtk_box_append(GTK_BOX(root), scroll);
     bounce_shell_show_subview("contact_profile", user_id, root);
 }

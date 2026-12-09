@@ -407,6 +407,8 @@ GtkWidget *bounce_action_row_new(const char *title, const char *subtitle, GtkWid
         bounce_a11y_link_label_desc(trailing, title_lbl, sub_lbl);
     }
     bounce_a11y_link_label_desc(row, title_lbl, sub_lbl);
+    g_object_set_data(G_OBJECT(row), "title-label", title_lbl);
+    if (sub_lbl) g_object_set_data(G_OBJECT(row), "subtitle-label", sub_lbl);
 
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), hbox);
     return row;
@@ -587,6 +589,7 @@ GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean n
             gtk_box_append(GTK_BOX(hdr), xbtn);
         }
         gtk_box_append(GTK_BOX(card), hdr);
+        g_object_set_data(G_OBJECT(backdrop), "modal-title-label", tl);
         bounce_a11y_set_label(backdrop, title);
     }
 
@@ -604,6 +607,15 @@ GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean n
     gtk_widget_add_controller(backdrop, GTK_EVENT_CONTROLLER(click));
 
     return backdrop;
+}
+
+void bounce_modal_set_title(GtkWidget *modal, const char *title) {
+    if (!modal) return;
+    GtkWidget *tl = g_object_get_data(G_OBJECT(modal), "modal-title-label");
+    if (tl && GTK_IS_LABEL(tl)) {
+        gtk_label_set_text(GTK_LABEL(tl), title ? title : "");
+    }
+    bounce_a11y_set_label(modal, title ? title : "");
 }
 
 void bounce_modal_set_child(GtkWidget *modal, GtkWidget *child) {

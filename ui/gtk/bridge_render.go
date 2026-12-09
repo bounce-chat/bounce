@@ -387,6 +387,7 @@ func (c *controller) renderThreads(scrollToTop bool) {
 
 func (c *controller) clearActiveConversation() {
 	c.hasActiveThread = false
+	c.activeShowingInvite = false
 	c.activeThread = ThreadKey{}
 	c.timelineKey = ThreadKey{}
 	c.timelineStamps = nil
@@ -449,8 +450,15 @@ func (c *controller) renderActiveConversation(rebuildHeader bool) {
 			return
 		}
 		if c.store.IsGroupInvite(g) {
+			c.activeShowingInvite = true
+			c.timelineKey = ThreadKey{}
+			c.timelineStamps = nil
 			c.renderGroupInvite(g)
 			return
+		}
+		if c.activeShowingInvite {
+			c.activeShowingInvite = false
+			rebuildHeader = true
 		}
 		activeGroup = g
 		var a cArena
@@ -488,6 +496,10 @@ func (c *controller) renderActiveConversation(rebuildHeader bool) {
 		if !ok {
 			c.clearActiveConversation()
 			return
+		}
+		if c.activeShowingInvite {
+			c.activeShowingInvite = false
+			rebuildHeader = true
 		}
 		var a cArena
 		isSelf := c.store.IsNoteToSelf(key)
@@ -1251,6 +1263,74 @@ func (c *controller) renderDevices() {
 		ptr = (*C.BounceDeviceRowData)(raw)
 	}
 	C.bounce_devices_show(ptr, C.int(len(devs)))
+}
+
+func (c *controller) updateOpenEditDeviceModal() {
+	rawID := C.bounce_devices_get_edit_id()
+	if rawID == nil {
+		return
+	}
+	id, err := chat.ParseID(C.GoString(rawID))
+	if err != nil {
+		return
+	}
+	d, ok := c.store.Devices[id]
+	if !ok {
+		C.bounce_devices_update_edit_modal(C.FALSE, nil, nil, nil)
+		return
+	}
+	var a cArena
+	defer a.free()
+	now := time.Now()
+	C.bounce_devices_update_edit_modal(
+		C.TRUE,
+		a.str(d.Name),
+		a.str(formatDeviceLastSeen(d.LastSeen, now)),
+		a.str(formatDateOnly(d.CreatedAt)),
+	)
+}
+
+func (c *controller) updateOpenMemberQuickCard(changedUID chat.ID, anyFile bool) {
+	rawUID := C.bounce_member_card_get_uid()
+	if rawUID == nil {
+		return
+	}
+	uid, err := chat.ParseID(C.GoString(rawUID))
+	if err != nil {
+		return
+	}
+	if !anyFile && changedUID != chat.NilID && changedUID != uid {
+		return
+	}
+	name := c.store.DisplayName(uid)
+	var imgs []chat.ID
+	if u, ok := c.store.Users[uid]; ok {
+		imgs = u.Images
+	} else if c.store.Profile != nil && c.store.Profile.ID == uid {
+		imgs = c.store.Profile.Images
+	} else {
+		for _, g := range c.store.Groups {
+			for _, m := range g.Users {
+				if m.ID == uid {
+					imgs = m.Images
+					break
+				}
+			}
+			if len(imgs) > 0 {
+				break
+			}
+		}
+	}
+	ar, ag, ab := avatarColorRGB(uid)
+	var a cArena
+	defer a.free()
+	avBytes := c.latestAvatarBytes(imgs)
+	avPtr, avLen := a.bytes(avBytes)
+	C.bounce_member_card_update(
+		a.str(uid.String()), a.str(name), a.str(avatarInitial(name)),
+		C.uint8_t(ar), C.uint8_t(ag), C.uint8_t(ab),
+		avPtr, avLen, boolToC(len(avBytes) > 0),
+	)
 }
 
 func (c *controller) renderLinkDevice() {

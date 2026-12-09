@@ -104,21 +104,59 @@ type ThreadSummary struct {
 
 // EventEffect describes side effects a Store.ApplyEvent call requires from the UI controller.
 type EventEffect struct {
-	RefreshThreads      bool
-	RefreshConversation ThreadKey
-	RefreshContacts     bool
-	RefreshDevices      bool
-	RefreshSettings     bool
-	RefreshBanners      bool
-	ReopenDM            []chat.ID
-	CloseGroup          chat.ID
-	GroupRemovedNotice  *GroupNotice
-	GroupDeletedNotice  *GroupNotice
-	NewUserAdded        *chat.User
-	OpenedNewGroup      *chat.Group
-	UnmanageableDevice  chat.ID
-	ManageableDevice    chat.ID
-	IncomingActiveMsg   string
+	RefreshThreads       bool
+	RefreshConversations []ThreadKey
+	RefreshAllConvs      bool
+	RefreshContacts      bool
+	RefreshGroupsChanged bool
+	RefreshDevices       bool
+	RefreshSettings      bool
+	RefreshBanners       bool
+	RefreshUserID        chat.ID
+	ReopenDM             []chat.ID
+	CloseGroup           chat.ID
+	GroupRemovedNotice   *GroupNotice
+	GroupDeletedNotice   *GroupNotice
+	NewUserAdded         *chat.User
+	OpenedNewGroup       *chat.Group
+	UnmanageableDevice   chat.ID
+	ManageableDevice     chat.ID
+	IncomingActiveMsg    string
+}
+
+func (eff *EventEffect) addConv(key ThreadKey) {
+	if key.ID == chat.NilID {
+		return
+	}
+	for _, existing := range eff.RefreshConversations {
+		if existing == key {
+			return
+		}
+	}
+	eff.RefreshConversations = append(eff.RefreshConversations, key)
+}
+
+func (eff *EventEffect) affectsConv(key ThreadKey) bool {
+	if key.ID == chat.NilID {
+		return false
+	}
+	if eff.RefreshAllConvs {
+		return true
+	}
+	for _, k := range eff.RefreshConversations {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (eff *EventEffect) affectsDM(uid chat.ID) bool {
+	return eff.affectsConv(ThreadKey{Kind: ThreadDM, ID: uid})
+}
+
+func (eff *EventEffect) affectsGroup(gid chat.ID) bool {
+	return eff.affectsConv(ThreadKey{Kind: ThreadGroup, ID: gid})
 }
 
 type GroupNotice struct {
@@ -661,6 +699,36 @@ func (s *Store) clearBefore(key ThreadKey, clearTime int64) {
 	s.Timelines[key] = kept
 }
 
+func (s *Store) addUserAndSharedGroups(eff *EventEffect, userID chat.ID) {
+	eff.RefreshUserID = userID
+	eff.addConv(ThreadKey{Kind: ThreadDM, ID: userID})
+	isSelf := userID != chat.NilID && userID == s.SelfID()
+	for _, g := range s.Groups {
+		if isSelf || g.CreatedBy == userID || g.InvitedBy == userID {
+			eff.addConv(ThreadKey{Kind: ThreadGroup, ID: g.ID})
+			continue
+		}
+		matched := false
+		for _, member := range g.Users {
+			if member.ID == userID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			for _, inv := range g.Invites {
+				if inv.ID == userID {
+					matched = true
+					break
+				}
+			}
+		}
+		if matched {
+			eff.addConv(ThreadKey{Kind: ThreadGroup, ID: g.ID})
+		}
+	}
+}
+
 func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 	var eff EventEffect
 	switch e := ev.(type) {
@@ -786,19 +854,21 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		}
 		eff.RefreshContacts = true
 		eff.RefreshThreads = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: u.ID}
+		s.addUserAndSharedGroups(&eff, u.ID)
 
 	case chat.UserOnline:
 		s.OnlineUsers[e.ID] = true
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.ID}
+		eff.RefreshUserID = e.ID
+		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.ID})
 
 	case chat.UserOffline:
 		delete(s.OnlineUsers, e.ID)
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.ID}
+		eff.RefreshUserID = e.ID
+		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.ID})
 
 	case chat.UpdateUserUpdateName:
 		if u, ok := s.Users[e.User]; ok {
@@ -815,7 +885,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.User}
+		s.addUserAndSharedGroups(&eff, e.User)
 
 	case chat.UpdateUserUpdateImage:
 		s.addUserUpdateToThreads(e.User, TimelineItem{
@@ -825,7 +895,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.User}
+		s.addUserAndSharedGroups(&eff, e.User)
 
 	case chat.DisplayDirectMessage:
 		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
@@ -833,7 +903,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		s.touchDM(e.Thread, e.WrittenAt)
 		s.checkReopenDM(e.Thread, &eff)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.DisplaySentDirectMessage:
 		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
@@ -841,19 +911,19 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		s.touchDM(e.Thread, e.WrittenAt)
 		s.checkReopenDM(e.Thread, &eff)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.SetDMState:
 		if u, ok := s.Users[e.ID]; ok {
 			u.State = e.State
 		}
 		eff.RefreshThreads = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.ID}
+		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.ID})
 
 	case chat.DMHistory:
 		s.ApplyDMHistory(e.UserID, e.History)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadDM, ID: e.UserID}
+		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.UserID})
 
 	case chat.UpdateDMRetention:
 		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
@@ -868,7 +938,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		s.touchDM(e.Thread, e.Timestamp)
 		s.checkReopenDM(e.Thread, &eff)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateDMClearHistory:
 		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
@@ -881,12 +951,13 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		s.touchDM(e.Thread, e.Timestamp)
 		s.checkReopenDM(e.Thread, &eff)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.OpenNewGroupChat:
 		g := e.Group
 		s.Groups[g.ID] = &g
 		eff.RefreshThreads = true
+		eff.RefreshGroupsChanged = true
 		gCopy := g
 		eff.OpenedNewGroup = &gCopy
 
@@ -894,21 +965,22 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		g := e.Group
 		s.Groups[g.ID] = &g
 		eff.RefreshThreads = true
-		eff.RefreshConversation = ThreadKey{Kind: ThreadGroup, ID: g.ID}
+		eff.RefreshGroupsChanged = true
+		eff.addConv(ThreadKey{Kind: ThreadGroup, ID: g.ID})
 
 	case chat.DisplayGroupMessage:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
 		s.upsertTimelineItem(key, groupMsgToTimelineItem(e.GroupMessage))
 		s.touchGroup(e.Thread, e.WrittenAt)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.DisplaySentGroupMessage:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
 		s.upsertTimelineItem(key, groupMsgToTimelineItem(e.GroupMessage))
 		s.touchGroup(e.Thread, e.WrittenAt)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupInviteUser:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -919,7 +991,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupRemoveUser:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -930,7 +1002,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.RemovedFromGroup:
 		g := s.Groups[e.Group]
@@ -945,6 +1017,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		delete(s.Typing, e.Group)
 		eff.CloseGroup = e.Group
 		eff.RefreshThreads = true
+		eff.RefreshGroupsChanged = true
 		if e.Actor != s.SelfID() && !s.InitialSyncing {
 			actor := s.DisplayName(e.Actor)
 			if actor == "" {
@@ -966,6 +1039,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		delete(s.Typing, e.Group)
 		eff.CloseGroup = e.Group
 		eff.RefreshThreads = true
+		eff.RefreshGroupsChanged = true
 		if e.Actor != s.SelfID() && !s.InitialSyncing {
 			actor := s.DisplayName(e.Actor)
 			if actor == "" {
@@ -983,6 +1057,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		delete(s.Typing, e.ID)
 		eff.CloseGroup = e.ID
 		eff.RefreshThreads = true
+		eff.RefreshGroupsChanged = true
 
 	case chat.UpdateGroupName:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -996,7 +1071,8 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.RefreshGroupsChanged = true
+		eff.addConv(key)
 
 	case chat.UpdateGroupRetention:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1010,7 +1086,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupClearHistory:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1022,7 +1098,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupAdminPromoted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1033,7 +1109,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupAdminDemoted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1044,7 +1120,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupUserManagementRestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1055,7 +1131,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupUserManagementUnrestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1066,7 +1142,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupEditsRestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1077,7 +1153,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupEditsUnrestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1088,7 +1164,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupPostingRestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1099,7 +1175,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupPostingUnrestricted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1110,7 +1186,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UserBlockedGroup:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1121,7 +1197,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupUserChangedGroupImage:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1132,7 +1208,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupInviteRevoked:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1143,7 +1219,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupInviteAccepted:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1154,7 +1230,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.UpdateGroupInviteRejected:
 		key := ThreadKey{Kind: ThreadGroup, ID: e.Thread}
@@ -1165,7 +1241,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		})
 		s.touchGroup(e.Thread, e.Timestamp)
 		eff.RefreshThreads = true
-		eff.RefreshConversation = key
+		eff.addConv(key)
 
 	case chat.DeleteItem:
 		for key, list := range s.Timelines {
@@ -1173,7 +1249,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 				if list[i].ID == e.ID {
 					s.Timelines[key] = append(list[:i], list[i+1:]...)
 					eff.RefreshThreads = true
-					eff.RefreshConversation = key
+					eff.addConv(key)
 					break
 				}
 			}
@@ -1194,7 +1270,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 						list[i].DeliveredTo = append(list[i].DeliveredTo, e.UserID)
 					}
 					eff.RefreshThreads = true
-					eff.RefreshConversation = key
+					eff.addConv(key)
 					break
 				}
 			}
@@ -1206,7 +1282,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 				if list[i].ID == e.ID {
 					list[i].Undeliverable = true
 					eff.RefreshThreads = true
-					eff.RefreshConversation = key
+					eff.addConv(key)
 					break
 				}
 			}
@@ -1215,7 +1291,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 	case chat.MessageSeen:
 		if key, ok := s.MarkItemReadLocal(e.ID); ok {
 			eff.RefreshThreads = true
-			eff.RefreshConversation = key
+			eff.addConv(key)
 		}
 
 	case chat.ReceivedReadReceipt:
@@ -1227,7 +1303,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		}
 		s.Typing[e.ThreadID][e.UserID] = true
 		eff.RefreshThreads = true
-		eff.RefreshConversation = s.threadKeyForID(e.ThreadID)
+		eff.addConv(s.threadKeyForID(e.ThreadID))
 
 	case chat.HideTypingIndicator:
 		if m := s.Typing[e.ThreadID]; m != nil {
@@ -1237,7 +1313,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			}
 		}
 		eff.RefreshThreads = true
-		eff.RefreshConversation = s.threadKeyForID(e.ThreadID)
+		eff.addConv(s.threadKeyForID(e.ThreadID))
 
 	case chat.CatchUpMessages:
 		for uid, msgs := range e.Update.DirectMessages {
@@ -1248,6 +1324,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			}
 			if len(msgs) > 0 {
 				s.checkReopenDM(uid, &eff)
+				eff.addConv(key)
 			}
 		}
 		for gid, msgs := range e.Update.GroupMessages {
@@ -1256,6 +1333,9 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 				s.upsertTimelineItem(key, groupMsgToTimelineItem(m))
 				s.touchGroup(gid, m.WrittenAt)
 			}
+			if len(msgs) > 0 {
+				eff.addConv(key)
+			}
 		}
 		for _, receipts := range e.Update.ReadReceipts {
 			for _, rr := range receipts {
@@ -1263,7 +1343,9 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			}
 		}
 		for _, id := range e.Update.Seen {
-			s.MarkItemReadLocal(id)
+			if key, ok := s.MarkItemReadLocal(id); ok {
+				eff.addConv(key)
+			}
 		}
 		eff.RefreshThreads = true
 
@@ -1287,14 +1369,12 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 	case chat.FileDownloadProgress:
 		s.FileProgress[e.ID] = e.Progress
 		if key, ok := s.threadWithFile(e.ID); ok {
-			eff.RefreshConversation = key
+			eff.addConv(key)
 		}
 
 	case chat.FileCompleted:
 		s.FileProgress[e.ID] = 1
-		if key, ok := s.threadWithFile(e.ID); ok {
-			eff.RefreshConversation = key
-		}
+		eff.RefreshAllConvs = true
 		if s.Profile != nil {
 			for _, id := range s.Profile.Images {
 				if id == e.ID {
@@ -1324,7 +1404,7 @@ func (s *Store) applyReadReceipt(rr chat.ReadReceipt, eff *EventEffect) {
 					list[i].ReadReceipts = append(list[i].ReadReceipts, rr)
 				}
 				eff.RefreshThreads = true
-				eff.RefreshConversation = key
+				eff.addConv(key)
 				return
 			}
 		}

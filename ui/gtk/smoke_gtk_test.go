@@ -227,4 +227,49 @@ func TestGTKRenderAllScreensCgoSafe(t *testing.T) {
 	var avJPG bytes.Buffer
 	assert.NoError(t, jpeg.Encode(&avJPG, avImg, &jpeg.Options{Quality: 95}))
 	assert.Equal(t, 0, smokeAvatarAndBanners(avJPG.Bytes(), 220, 40, 140))
+
+	// Verify pending Group Invite transitions cleanly into live Group Conversation on SetGroupState
+	invGroupID := chat.NewID()
+	invKey := ThreadKey{Kind: ThreadGroup, ID: invGroupID}
+	c.store.Groups[invGroupID] = &chat.Group{
+		ID:        invGroupID,
+		Name:      "Pending Invite",
+		InvitedAt: 1700000000,
+		Users:     []chat.User{{ID: aliceID, Name: "Alice"}},
+	}
+	c.openThread(invKey)
+	assert.True(t, c.activeShowingInvite)
+	assert.False(t, smokeConvHasScaffold())
+
+	c.handleEngineEvent(chat.SetGroupState{
+		Group: chat.Group{
+			ID:         invGroupID,
+			Name:       "Pending Invite",
+			InvitedAt:  1700000000,
+			AcceptedAt: 1700000100,
+			Users:      []chat.User{{ID: selfID, Name: "Me"}, {ID: aliceID, Name: "Alice"}},
+		},
+	})
+	assert.False(t, c.activeShowingInvite)
+	assert.True(t, smokeConvHasScaffold())
+
+	// Verify live subview refresh preserves unsaved inline edits (alias & notes)
+	c.renderContactProfile(aliceID)
+	smokeSubviewSetEditable("cp-alias", "Unsaved Nickname")
+	smokeSubviewSetEditable("cp-notes", "Unsaved private note draft")
+	c.handleEngineEvent(chat.UserOnline{ID: aliceID})
+	assert.Equal(t, "Unsaved Nickname", smokeSubviewGetEditable("cp-alias"))
+	assert.Equal(t, "Unsaved private note draft", smokeSubviewGetEditable("cp-notes"))
+
+	// Verify open Member Quick Card live-updates when user alias/name changes
+	smokeShowMemberCard(aliceID, "Ali")
+	assert.Equal(t, "Ali", smokeMemberCardName())
+	c.handleEngineEvent(chat.SetUserState{
+		User: chat.User{ID: aliceID, Name: "Alice", Alias: "", State: chat.DMState{Open: true}},
+	})
+	assert.Equal(t, "Alice", smokeMemberCardName())
+	c.handleEngineEvent(chat.UpdateUserUpdateName{
+		ID: chat.NewID(), User: aliceID, OldName: "Alice", Name: "Alice New", Timestamp: 1700000200,
+	})
+	assert.Equal(t, "Alice New", smokeMemberCardName())
 }

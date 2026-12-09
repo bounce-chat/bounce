@@ -84,17 +84,18 @@ type controller struct {
 	onboardingSyncDone   bool
 
 	// Main shell state
-	threadSearch    string
-	contactsSearch  string
-	currentSubview  string
-	subviewTargetID chat.ID
-	activeThread    ThreadKey
-	hasActiveThread bool
-	scrolledDown    bool
-	foreground      bool
-	timelineKey     ThreadKey
-	timelineStamps  []timelineRowStamp
-	fileEventSeq    map[chat.ID]uint64
+	threadSearch        string
+	contactsSearch      string
+	currentSubview      string
+	subviewTargetID     chat.ID
+	activeThread        ThreadKey
+	hasActiveThread     bool
+	activeShowingInvite bool
+	scrolledDown        bool
+	foreground          bool
+	timelineKey         ThreadKey
+	timelineStamps      []timelineRowStamp
+	fileEventSeq        map[chat.ID]uint64
 
 	pendingAtts []pendingAttachment
 
@@ -646,33 +647,35 @@ func (c *controller) handleEngineEvent(ev chat.Event) {
 	if fc, isFileDone := ev.(chat.FileCompleted); isFileDone {
 		c.bumpFileSeq(fc.ID)
 	}
-	if eff.RefreshConversation.ID != chat.NilID && c.hasActiveThread && eff.RefreshConversation == c.activeThread {
+	_, isFileDone := ev.(chat.FileCompleted)
+	if c.hasActiveThread && eff.affectsConv(c.activeThread) {
 		c.renderActiveConversation(false)
 		c.markVisibleActiveItemsRead()
-	} else if _, isFileDone := ev.(chat.FileCompleted); isFileDone && c.hasActiveThread {
-		// Refresh active conversation (including header & group sender avatars) when any file completes.
-		c.renderActiveConversation(false)
 	}
 	if eff.RefreshContacts && c.currentSubview == "contacts" {
 		c.renderContacts()
 	}
 	if c.currentSubview == "contact_profile" {
-		_, isFileDone := ev.(chat.FileCompleted)
-		if isFileDone || (eff.RefreshConversation.Kind == ThreadDM && c.subviewTargetID == eff.RefreshConversation.ID) {
+		if isFileDone || eff.RefreshGroupsChanged || eff.RefreshSettings || eff.affectsDM(c.subviewTargetID) {
 			c.renderContactProfile(c.subviewTargetID)
 		}
 	}
 	if c.currentSubview == "group_info" {
-		_, isFileDone := ev.(chat.FileCompleted)
-		if isFileDone || (eff.RefreshConversation.Kind == ThreadGroup && c.subviewTargetID == eff.RefreshConversation.ID) {
+		if isFileDone || eff.RefreshSettings || eff.affectsGroup(c.subviewTargetID) {
 			c.renderGroupInfo(c.subviewTargetID)
 		}
 	}
-	if eff.RefreshDevices && c.currentSubview == "devices" {
-		c.renderDevices()
+	if eff.RefreshDevices {
+		if c.currentSubview == "devices" {
+			c.renderDevices()
+		}
+		c.updateOpenEditDeviceModal()
 	}
 	if eff.RefreshSettings && c.currentSubview == "settings" {
 		c.renderSettings()
+	}
+	if isFileDone || eff.RefreshUserID != chat.NilID {
+		c.updateOpenMemberQuickCard(eff.RefreshUserID, isFileDone)
 	}
 }
 
@@ -1093,4 +1096,45 @@ func smokeBindTimelineRow(pos int) {
 		app.bindTimelineRow(pos, slot)
 	}
 	C.g_object_unref(C.gpointer(slot))
+}
+
+func smokeConvHasScaffold() bool {
+	return C.bounce_smoke_conv_has_scaffold() != C.FALSE
+}
+
+func smokeSubviewSetEditable(key, text string) {
+	var a cArena
+	defer a.free()
+	C.bounce_smoke_subview_set_editable(a.str(key), a.str(text))
+}
+
+func smokeSubviewGetEditable(key string) string {
+	var a cArena
+	defer a.free()
+	raw := C.bounce_smoke_subview_get_editable(a.str(key))
+	if raw == nil {
+		return ""
+	}
+	defer C.g_free(C.gpointer(raw))
+	return C.GoString(raw)
+}
+
+func smokeMemberCardName() string {
+	raw := C.bounce_smoke_member_card_name()
+	if raw == nil {
+		return ""
+	}
+	defer C.g_free(C.gpointer(raw))
+	return C.GoString(raw)
+}
+
+func smokeShowMemberCard(uid chat.ID, name string) {
+	var a cArena
+	defer a.free()
+	r, g, b := avatarColorRGB(uid)
+	C.bounce_show_member_quick_card(
+		a.str(uid.String()), a.str(name), a.str(avatarInitial(name)),
+		C.uint8_t(r), C.uint8_t(g), C.uint8_t(b),
+		nil, 0, C.FALSE,
+	)
 }

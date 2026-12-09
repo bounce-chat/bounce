@@ -379,15 +379,16 @@ static gboolean on_conv_drop_files(GtkDropTarget *target, const GValue *value,
     return TRUE;
 }
 
-void bounce_conv_clear_active(const char *select_prompt) {
+static void conv_reset_scaffold_refs(void) {
     if (g_bounce.conv_scroll_idle_id) {
         g_source_remove(g_bounce.conv_scroll_idle_id);
         g_bounce.conv_scroll_idle_id = 0;
     }
+    if (g_bounce.draft_timer_id) {
+        g_source_remove(g_bounce.draft_timer_id);
+        g_bounce.draft_timer_id = 0;
+    }
     g_clear_object(&g_bounce.conv_timeline_model);
-    g_bounce.active_kind = 0;
-    g_clear_pointer(&g_bounce.active_thread_id, g_free);
-    g_bounce.detail_active = FALSE;
     g_bounce.conv_root = NULL;
     g_bounce.conv_header_slot = NULL;
     g_bounce.conv_back_btn = NULL;
@@ -405,6 +406,13 @@ void bounce_conv_clear_active(const char *select_prompt) {
     g_bounce.conv_attach_strip = NULL;
     g_bounce.conv_char_count = NULL;
     g_bounce.conv_programmatic_scroll = FALSE;
+}
+
+void bounce_conv_clear_active(const char *select_prompt) {
+    conv_reset_scaffold_refs();
+    g_bounce.active_kind = 0;
+    g_clear_pointer(&g_bounce.active_thread_id, g_free);
+    g_bounce.detail_active = FALSE;
 
     bounce_clear_box(g_bounce.detail_box);
     GtkWidget *lbl = gtk_label_new(select_prompt ? select_prompt : "");
@@ -488,16 +496,17 @@ static void conv_populate_header(BounceThreadKind kind,
         g_menu_append(omenu, m_clr, "conv.clear");
         g_menu_append(omenu, m_hid, "conv.hide");
     } else {
-        g_autofree char *m_mut = bounce_tr(muted ? "conv_unmute" : "conv_mute");
         g_autofree char *m_inf = bounce_tr("conv_view_info");
+        g_autofree char *m_mut = bounce_tr(muted ? "conv_unmute" : "conv_mute");
         g_autofree char *m_clr = bounce_tr("conv_clear_history");
-        g_menu_append(omenu, m_mut, muted ? "conv.unmute" : "conv.mute");
         g_menu_append(omenu, m_inf, "conv.view_info");
+        g_menu_append(omenu, m_mut, muted ? "conv.unmute" : "conv.mute");
         g_menu_append(omenu, m_clr, "conv.clear");
     }
     GtkWidget *more_btn = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(more_btn), "view-more-symbolic");
-    gtk_widget_add_css_class(more_btn, "flat");
+    gtk_menu_button_set_has_frame(GTK_MENU_BUTTON(more_btn), FALSE);
+    gtk_widget_set_valign(more_btn, GTK_ALIGN_CENTER);
     gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(more_btn), G_MENU_MODEL(omenu));
     g_autofree char *ml = bounce_tr("conv_more_options");
     bounce_a11y_set_label(more_btn, ml);
@@ -1315,6 +1324,7 @@ void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
                                    const uint8_t *avatar_bytes, int avatar_len,
                                    const char **member_names, const gboolean *member_admins, int member_count,
                                    const char **invite_names, int invite_count) {
+    conv_reset_scaffold_refs();
     g_bounce.active_kind = BOUNCE_THREAD_GROUP;
     g_free(g_bounce.active_thread_id);
     g_bounce.active_thread_id = g_strdup(group_id);
@@ -1710,10 +1720,31 @@ void bounce_show_video_player(const char *file_id, const char *filename,
 
 // --- Group Member Quick Card ---
 
+typedef struct {
+    GtkWidget *win;
+    char *uid;
+    GtkWidget *avatar_slot;
+    GtkWidget *name_lbl;
+} MemberCardCtx;
+
+static MemberCardCtx *g_active_member_card = NULL;
+
+static void member_card_ctx_free(gpointer p) {
+    MemberCardCtx *c = (MemberCardCtx *)p;
+    if (!c) return;
+    if (g_active_member_card == c) {
+        g_active_member_card = NULL;
+    }
+    g_free(c->uid);
+    g_free(c);
+}
+
 static void on_card_message(GtkButton *b, gpointer data) {
     (void)b;
     GtkWidget *win = GTK_WIDGET(data);
-    char *uid = g_strdup(g_object_get_data(G_OBJECT(win), "card-uid"));
+    MemberCardCtx *c = g_object_get_data(G_OBJECT(win), "card-ctx");
+    if (!c || !c->uid) return;
+    char *uid = g_strdup(c->uid);
     bounce_modal_close(win);
     goBounceOpenThread((int)BOUNCE_THREAD_DM, uid);
     g_free(uid);
@@ -1722,7 +1753,9 @@ static void on_card_message(GtkButton *b, gpointer data) {
 static void on_card_details(GtkButton *b, gpointer data) {
     (void)b;
     GtkWidget *win = GTK_WIDGET(data);
-    char *uid = g_strdup(g_object_get_data(G_OBJECT(win), "card-uid"));
+    MemberCardCtx *c = g_object_get_data(G_OBJECT(win), "card-ctx");
+    if (!c || !c->uid) return;
+    char *uid = g_strdup(c->uid);
     bounce_modal_close(win);
     goBounceOpenContactProfile(uid);
     g_free(uid);
@@ -1734,12 +1767,51 @@ static void on_card_avatar_photo(GtkButton *b, gpointer data) {
     if (uid) goBounceOpenUserAvatarViewer((char *)uid);
 }
 
+static void member_card_populate_avatar(MemberCardCtx *c, const char *display_name,
+                                        const char *initial, uint8_t r, uint8_t g, uint8_t b,
+                                        const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo) {
+    if (!c || !c->avatar_slot) return;
+    bounce_clear_box(c->avatar_slot);
+    GtkWidget *av = bounce_avatar_new(72, initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, display_name);
+    if (has_photo) {
+        GtkWidget *abtn = gtk_button_new();
+        gtk_widget_add_css_class(abtn, "flat");
+        gtk_widget_set_halign(abtn, GTK_ALIGN_CENTER);
+        gtk_button_set_child(GTK_BUTTON(abtn), av);
+        g_signal_connect(abtn, "clicked", G_CALLBACK(on_card_avatar_photo), c->uid);
+        gtk_box_append(GTK_BOX(c->avatar_slot), abtn);
+    } else {
+        gtk_widget_set_halign(av, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(c->avatar_slot), av);
+    }
+}
+
+const char *bounce_member_card_get_uid(void) {
+    if (!g_active_member_card || !g_active_member_card->uid) return NULL;
+    return g_active_member_card->uid;
+}
+
+void bounce_member_card_update(const char *user_id, const char *display_name,
+                               const char *initial, uint8_t r, uint8_t g, uint8_t b,
+                               const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo) {
+    MemberCardCtx *c = g_active_member_card;
+    if (!c || !c->win || !c->uid || !user_id || strcmp(c->uid, user_id) != 0) return;
+    bounce_modal_set_title(c->win, display_name ? display_name : "");
+    if (c->name_lbl && GTK_IS_LABEL(c->name_lbl)) {
+        gtk_label_set_text(GTK_LABEL(c->name_lbl), display_name ? display_name : "");
+    }
+    member_card_populate_avatar(c, display_name, initial, r, g, b, avatar_bytes, avatar_len, has_photo);
+}
+
 void bounce_show_member_quick_card(const char *user_id, const char *display_name,
                                    const char *initial, uint8_t r, uint8_t g, uint8_t b,
                                    const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo) {
     GtkWidget *win = bounce_modal_new(display_name ? display_name : "", 320, 260, FALSE);
-    char *uid = g_strdup(user_id ? user_id : "");
-    g_object_set_data_full(G_OBJECT(win), "card-uid", uid, g_free);
+    MemberCardCtx *c = g_new0(MemberCardCtx, 1);
+    c->win = win;
+    c->uid = g_strdup(user_id ? user_id : "");
+    g_active_member_card = c;
+    g_object_set_data_full(G_OBJECT(win), "card-ctx", c, member_card_ctx_free);
 
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(vbox, 20);
@@ -1748,20 +1820,14 @@ void bounce_show_member_quick_card(const char *user_id, const char *display_name
     gtk_widget_set_margin_bottom(vbox, 20);
     gtk_widget_set_halign(vbox, GTK_ALIGN_CENTER);
 
-    GtkWidget *av = bounce_avatar_new(72, initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, display_name);
-    if (has_photo) {
-        GtkWidget *abtn = gtk_button_new();
-        gtk_widget_add_css_class(abtn, "flat");
-        gtk_button_set_child(GTK_BUTTON(abtn), av);
-        g_signal_connect(abtn, "clicked", G_CALLBACK(on_card_avatar_photo), uid);
-        gtk_box_append(GTK_BOX(vbox), abtn);
-    } else {
-        gtk_box_append(GTK_BOX(vbox), av);
-    }
+    c->avatar_slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_halign(c->avatar_slot, GTK_ALIGN_CENTER);
+    member_card_populate_avatar(c, display_name, initial, r, g, b, avatar_bytes, avatar_len, has_photo);
+    gtk_box_append(GTK_BOX(vbox), c->avatar_slot);
 
-    GtkWidget *nl = gtk_label_new(display_name ? display_name : "");
-    gtk_widget_add_css_class(nl, "title-4");
-    gtk_box_append(GTK_BOX(vbox), nl);
+    c->name_lbl = gtk_label_new(display_name ? display_name : "");
+    gtk_widget_add_css_class(c->name_lbl, "title-4");
+    gtk_box_append(GTK_BOX(vbox), c->name_lbl);
 
     GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_widget_set_halign(btns, GTK_ALIGN_CENTER);
@@ -1778,4 +1844,13 @@ void bounce_show_member_quick_card(const char *user_id, const char *display_name
 
     bounce_modal_set_child(win, vbox);
     bounce_modal_present(win);
+}
+
+gboolean bounce_smoke_conv_has_scaffold(void) {
+    return g_bounce.conv_root != NULL && g_bounce.conv_timeline_model != NULL;
+}
+
+char *bounce_smoke_member_card_name(void) {
+    if (!g_active_member_card || !g_active_member_card->name_lbl) return NULL;
+    return g_strdup(gtk_label_get_text(GTK_LABEL(g_active_member_card->name_lbl)));
 }

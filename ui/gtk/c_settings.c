@@ -19,6 +19,7 @@ static void on_profile_name_cancel(GtkButton *b, gpointer data) {
 static void on_profile_name_save(GtkWidget *w, gpointer data) {
     (void)w;
     const char *name = gtk_editable_get_text(GTK_EDITABLE(data));
+    g_object_set_data_full(G_OBJECT(data), "orig-text", g_strdup(name ? name : ""), g_free);
     goBounceUpdateProfileName((char *)name);
 }
 
@@ -490,6 +491,7 @@ void bounce_settings_show(const char *profile_name, const char *avatar_initial,
     gtk_widget_set_hexpand(ne, TRUE);
     if (profile_name) gtk_editable_set_text(GTK_EDITABLE(ne), profile_name);
     g_object_set_data_full(G_OBJECT(ne), "orig-text", g_strdup(profile_name ? profile_name : ""), g_free);
+    bounce_subview_register_editable(root, "settings-name", ne, 0);
     bounce_a11y_set_label(ne, yn);
     g_signal_connect(ne, "activate", G_CALLBACK(on_profile_name_save), ne);
     g_autofree char *cn = bounce_tr("action_cancel");
@@ -653,6 +655,8 @@ void bounce_settings_show(const char *profile_name, const char *avatar_initial,
     gtk_box_append(GTK_BOX(absec), ablb);
     gtk_box_append(GTK_BOX(col), absec);
 
-    gtk_box_append(GTK_BOX(root), bounce_clamped_scroll(col, 620));
+    GtkWidget *scroll = bounce_clamped_scroll(col, 620);
+    bounce_subview_register_scroll(root, scroll);
+    gtk_box_append(GTK_BOX(root), scroll);
     bounce_shell_show_subview("settings", NULL, root);
 }

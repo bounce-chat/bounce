@@ -483,8 +483,157 @@ void bounce_shell_show_split(void) {
     }
 }
 
+typedef struct {
+    char *key;
+    GtkWidget *widget;
+    gulong changed_handler_id;
+} SubviewEditableEntry;
+
+static void subview_editable_free(gpointer p) {
+    SubviewEditableEntry *e = (SubviewEditableEntry *)p;
+    if (!e) return;
+    g_free(e->key);
+    g_free(e);
+}
+
+void bounce_subview_register_scroll(GtkWidget *root, GtkWidget *scroll) {
+    if (!root || !scroll) return;
+    g_object_set_data(G_OBJECT(root), "subview-scroll", scroll);
+}
+
+void bounce_subview_register_editable(GtkWidget *root, const char *key, GtkWidget *widget, gulong changed_handler_id) {
+    if (!root || !key || !widget) return;
+    GPtrArray *arr = g_object_get_data(G_OBJECT(root), "subview-editables");
+    if (!arr) {
+        arr = g_ptr_array_new_with_free_func(subview_editable_free);
+        g_object_set_data_full(G_OBJECT(root), "subview-editables", arr, (GDestroyNotify)g_ptr_array_unref);
+    }
+    SubviewEditableEntry *e = g_new0(SubviewEditableEntry, 1);
+    e->key = g_strdup(key);
+    e->widget = widget;
+    e->changed_handler_id = changed_handler_id;
+    g_ptr_array_add(arr, e);
+}
+
+typedef struct {
+    char *key;
+    char *text;
+    gboolean had_focus;
+    gboolean was_dirty;
+    gboolean is_textview;
+    int cursor_pos;
+    int sel_start;
+    int sel_end;
+    gboolean has_sel;
+} CapturedEditableState;
+
+static void captured_editable_free(gpointer p) {
+    CapturedEditableState *s = (CapturedEditableState *)p;
+    if (!s) return;
+    g_free(s->key);
+    g_free(s->text);
+    g_free(s);
+}
+
+static gboolean widget_or_descendant_has_focus(GtkWidget *w) {
+    if (!w || !g_bounce.window) return FALSE;
+    GtkWidget *fw = gtk_window_get_focus(GTK_WINDOW(g_bounce.window));
+    return fw != NULL && (fw == w || gtk_widget_is_ancestor(fw, w));
+}
+
+typedef struct {
+    GtkWidget *scroll;
+    double value;
+} RestoreScrollCtx;
+
+static gboolean restore_scroll_idle_cb(gpointer data) {
+    RestoreScrollCtx *ctx = (RestoreScrollCtx *)data;
+    if (ctx->scroll) {
+        g_object_remove_weak_pointer(G_OBJECT(ctx->scroll), (gpointer *)&ctx->scroll);
+        GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(ctx->scroll));
+        if (vadj) {
+            double max_v = gtk_adjustment_get_upper(vadj) - gtk_adjustment_get_page_size(vadj);
+            if (max_v < 0) max_v = 0;
+            gtk_adjustment_set_value(vadj, ctx->value > max_v ? max_v : ctx->value);
+        }
+    }
+    g_free(ctx);
+    return G_SOURCE_REMOVE;
+}
+
 void bounce_shell_show_subview(const char *name, const char *target_id, GtkWidget *content) {
-    bounce_camera_stop();
+    gboolean same_subview = (g_bounce.current_subview != NULL &&
+                             name != NULL &&
+                             strcmp(g_bounce.current_subview, name) == 0 &&
+                             g_strcmp0(g_bounce.subview_target_id, target_id) == 0);
+
+    double saved_scroll_v = 0.0;
+    gboolean have_saved_scroll = FALSE;
+    GPtrArray *captured = NULL;
+
+    if (same_subview) {
+        GtkWidget *old_root = gtk_widget_get_first_child(g_bounce.subview_slot);
+        if (old_root) {
+            GtkWidget *old_scroll = g_object_get_data(G_OBJECT(old_root), "subview-scroll");
+            if (old_scroll && GTK_IS_SCROLLED_WINDOW(old_scroll)) {
+                GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(old_scroll));
+                if (vadj) {
+                    saved_scroll_v = gtk_adjustment_get_value(vadj);
+                    have_saved_scroll = (saved_scroll_v > 0.0);
+                }
+            }
+            GPtrArray *old_eds = g_object_get_data(G_OBJECT(old_root), "subview-editables");
+            if (old_eds && old_eds->len > 0) {
+                captured = g_ptr_array_new_with_free_func(captured_editable_free);
+                for (guint i = 0; i < old_eds->len; i++) {
+                    SubviewEditableEntry *e = g_ptr_array_index(old_eds, i);
+                    if (!e || !e->widget) continue;
+                    gboolean focused = widget_or_descendant_has_focus(e->widget);
+                    const char *orig = g_object_get_data(G_OBJECT(e->widget), "orig-text");
+                    if (GTK_IS_EDITABLE(e->widget)) {
+                        const char *cur = gtk_editable_get_text(GTK_EDITABLE(e->widget));
+                        gboolean dirty = (orig != NULL && g_strcmp0(cur, orig) != 0);
+                        if (focused || dirty) {
+                            CapturedEditableState *st = g_new0(CapturedEditableState, 1);
+                            st->key = g_strdup(e->key);
+                            st->text = g_strdup(cur ? cur : "");
+                            st->had_focus = focused;
+                            st->was_dirty = dirty;
+                            st->is_textview = FALSE;
+                            st->cursor_pos = gtk_editable_get_position(GTK_EDITABLE(e->widget));
+                            st->has_sel = gtk_editable_get_selection_bounds(GTK_EDITABLE(e->widget),
+                                                                            &st->sel_start, &st->sel_end);
+                            g_ptr_array_add(captured, st);
+                        }
+                    } else if (GTK_IS_TEXT_VIEW(e->widget)) {
+                        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(e->widget));
+                        GtkTextIter s_it, e_it;
+                        gtk_text_buffer_get_bounds(buf, &s_it, &e_it);
+                        g_autofree char *cur = gtk_text_buffer_get_text(buf, &s_it, &e_it, FALSE);
+                        gboolean dirty = (orig != NULL && g_strcmp0(cur, orig) != 0);
+                        if (focused || dirty) {
+                            CapturedEditableState *st = g_new0(CapturedEditableState, 1);
+                            st->key = g_strdup(e->key);
+                            st->text = g_strdup(cur ? cur : "");
+                            st->had_focus = focused;
+                            st->was_dirty = dirty;
+                            st->is_textview = TRUE;
+                            GtkTextIter ins_it, bnd_it;
+                            gtk_text_buffer_get_iter_at_mark(buf, &ins_it, gtk_text_buffer_get_insert(buf));
+                            gtk_text_buffer_get_iter_at_mark(buf, &bnd_it, gtk_text_buffer_get_selection_bound(buf));
+                            st->sel_start = gtk_text_iter_get_offset(&ins_it);
+                            st->sel_end = gtk_text_iter_get_offset(&bnd_it);
+                            g_ptr_array_add(captured, st);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!same_subview) {
+        bounce_camera_stop();
+    }
     g_free(g_bounce.current_subview);
     g_bounce.current_subview = g_strdup(name);
     g_free(g_bounce.subview_target_id);
@@ -493,4 +642,105 @@ void bounce_shell_show_subview(const char *name, const char *target_id, GtkWidge
     bounce_clear_box(g_bounce.subview_slot);
     gtk_box_append(GTK_BOX(g_bounce.subview_slot), content);
     gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.shell_stack), "subview");
+
+    if (captured && captured->len > 0) {
+        GPtrArray *new_eds = g_object_get_data(G_OBJECT(content), "subview-editables");
+        if (new_eds) {
+            for (guint i = 0; i < captured->len; i++) {
+                CapturedEditableState *st = g_ptr_array_index(captured, i);
+                for (guint j = 0; j < new_eds->len; j++) {
+                    SubviewEditableEntry *e = g_ptr_array_index(new_eds, j);
+                    if (!e || !e->widget || strcmp(e->key, st->key) != 0) continue;
+                    if (!st->is_textview && GTK_IS_EDITABLE(e->widget)) {
+                        if (e->changed_handler_id) {
+                            g_signal_handler_block(e->widget, e->changed_handler_id);
+                        }
+                        gtk_editable_set_text(GTK_EDITABLE(e->widget), st->text);
+                        if (e->changed_handler_id) {
+                            g_signal_handler_unblock(e->widget, e->changed_handler_id);
+                        }
+                        if (st->had_focus) {
+                            gtk_widget_grab_focus(e->widget);
+                        }
+                        if (st->has_sel) {
+                            gtk_editable_select_region(GTK_EDITABLE(e->widget), st->sel_start, st->sel_end);
+                        } else {
+                            gtk_editable_set_position(GTK_EDITABLE(e->widget), st->cursor_pos);
+                        }
+                    } else if (st->is_textview && GTK_IS_TEXT_VIEW(e->widget)) {
+                        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(e->widget));
+                        if (!st->was_dirty && e->changed_handler_id) {
+                            g_signal_handler_block(buf, e->changed_handler_id);
+                        }
+                        gtk_text_buffer_set_text(buf, st->text, -1);
+                        if (!st->was_dirty && e->changed_handler_id) {
+                            g_signal_handler_unblock(buf, e->changed_handler_id);
+                        }
+                        GtkTextIter ins_it, bnd_it;
+                        gtk_text_buffer_get_iter_at_offset(buf, &ins_it, st->sel_start);
+                        gtk_text_buffer_get_iter_at_offset(buf, &bnd_it, st->sel_end);
+                        gtk_text_buffer_select_range(buf, &ins_it, &bnd_it);
+                        if (st->had_focus) {
+                            gtk_widget_grab_focus(e->widget);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    if (captured) {
+        g_ptr_array_unref(captured);
+    }
+
+    if (have_saved_scroll) {
+        GtkWidget *new_scroll = g_object_get_data(G_OBJECT(content), "subview-scroll");
+        if (new_scroll && GTK_IS_SCROLLED_WINDOW(new_scroll)) {
+            RestoreScrollCtx *sctx = g_new0(RestoreScrollCtx, 1);
+            sctx->scroll = new_scroll;
+            sctx->value = saved_scroll_v;
+            g_object_add_weak_pointer(G_OBJECT(new_scroll), (gpointer *)&sctx->scroll);
+            g_idle_add(restore_scroll_idle_cb, sctx);
+        }
+    }
+}
+
+void bounce_smoke_subview_set_editable(const char *key, const char *text) {
+    if (!g_bounce.subview_slot || !key) return;
+    GtkWidget *root = gtk_widget_get_first_child(g_bounce.subview_slot);
+    if (!root) return;
+    GPtrArray *eds = g_object_get_data(G_OBJECT(root), "subview-editables");
+    if (!eds) return;
+    for (guint i = 0; i < eds->len; i++) {
+        SubviewEditableEntry *e = g_ptr_array_index(eds, i);
+        if (!e || !e->widget || strcmp(e->key, key) != 0) continue;
+        if (GTK_IS_EDITABLE(e->widget)) {
+            gtk_editable_set_text(GTK_EDITABLE(e->widget), text ? text : "");
+        } else if (GTK_IS_TEXT_VIEW(e->widget)) {
+            GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(e->widget));
+            gtk_text_buffer_set_text(buf, text ? text : "", -1);
+        }
+        return;
+    }
+}
+
+char *bounce_smoke_subview_get_editable(const char *key) {
+    if (!g_bounce.subview_slot || !key) return NULL;
+    GtkWidget *root = gtk_widget_get_first_child(g_bounce.subview_slot);
+    if (!root) return NULL;
+    GPtrArray *eds = g_object_get_data(G_OBJECT(root), "subview-editables");
+    if (!eds) return NULL;
+    for (guint i = 0; i < eds->len; i++) {
+        SubviewEditableEntry *e = g_ptr_array_index(eds, i);
+        if (!e || !e->widget || strcmp(e->key, key) != 0) continue;
+        if (GTK_IS_EDITABLE(e->widget)) {
+            return g_strdup(gtk_editable_get_text(GTK_EDITABLE(e->widget)));
+        } else if (GTK_IS_TEXT_VIEW(e->widget)) {
+            GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(e->widget));
+            GtkTextIter s, end;
+            gtk_text_buffer_get_bounds(buf, &s, &end);
+            return gtk_text_buffer_get_text(buf, &s, &end, FALSE);
+        }
+    }
+    return NULL;
 }

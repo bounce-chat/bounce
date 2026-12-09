@@ -132,8 +132,9 @@ typedef struct BounceApp {
     GtkWidget *unmanageable_dialog;
     char *unmanageable_device_id;
 
-    // Active-device heartbeat timer (30s while foregrounded)
+    // Active-device heartbeat timer (30s while foregrounded) & relative timestamp tick (60s)
     guint active_timer_id;
+    guint timestamp_timer_id;
     gboolean window_active;
     gboolean close_to_tray;
     gboolean tray_available;
@@ -202,10 +203,13 @@ GtkWidget *bounce_subview_header(const char *title, const char *back_label,
                                  GCallback back_cb, gpointer back_data,
                                  GtkWidget *trailing);
 GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean non_dismissible);
+void bounce_modal_set_title(GtkWidget *modal, const char *title);
 void bounce_modal_set_child(GtkWidget *modal, GtkWidget *child);
 void bounce_modal_present(GtkWidget *modal);
 void bounce_modal_close(GtkWidget *modal);
 gboolean bounce_modal_handle_escape(void);
+void bounce_subview_register_scroll(GtkWidget *root, GtkWidget *scroll);
+void bounce_subview_register_editable(GtkWidget *root, const char *key, GtkWidget *widget, gulong changed_handler_id);
 void bounce_show_confirm_dialog(const char *title, const char *body,
                                 const char *confirm_label, const char *cancel_label,
                                 gboolean destructive,
@@ -393,6 +397,10 @@ void bounce_show_video_player(const char *file_id, const char *filename,
 void bounce_show_member_quick_card(const char *user_id, const char *display_name,
                                    const char *initial, uint8_t r, uint8_t g, uint8_t b,
                                    const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo);
+const char *bounce_member_card_get_uid(void);
+void bounce_member_card_update(const char *user_id, const char *display_name,
+                               const char *initial, uint8_t r, uint8_t g, uint8_t b,
+                               const uint8_t *avatar_bytes, int avatar_len, gboolean has_photo);
 void bounce_show_expanded_message(const char *sender, const char *full_time,
                                   const char *raw_text, const char *markup);
 
@@ -476,6 +484,9 @@ typedef struct {
 } BounceDeviceRowData;
 
 void bounce_devices_show(const BounceDeviceRowData *devices, int count);
+const char *bounce_devices_get_edit_id(void);
+void bounce_devices_update_edit_modal(gboolean exists, const char *name,
+                                      const char *last_seen, const char *created);
 void bounce_link_device_show(const char *sync_code, const uint8_t *qr_png, int qr_len,
                              const char *enc_status, gboolean enc_busy, gboolean enc_error);
 void bounce_link_device_update_code(const char *sync_code, const uint8_t *qr_png, int qr_len);
@@ -511,5 +522,9 @@ void bounce_gtk_smoke_teardown_shell(void);
 int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
                                         uint8_t expect_r, uint8_t expect_g, uint8_t expect_b);
 int bounce_avatar_smoke_sample_center(GtkWidget *avatar, uint8_t *out_r, uint8_t *out_g, uint8_t *out_b, uint8_t *out_a);
+gboolean bounce_smoke_conv_has_scaffold(void);
+void bounce_smoke_subview_set_editable(const char *key, const char *text);
+char *bounce_smoke_subview_get_editable(const char *key);
+char *bounce_smoke_member_card_name(void);
 
 #endif // BOUNCE_GTK_UI_H
