@@ -634,6 +634,7 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     g_autofree char *n_help = bounce_tr("contact_notes_help");
     GtkWidget *n_sec = bounce_section_new(n_hdr);
     GtkWidget *n_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(n_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_size_request(n_scroll, -1, 90);
     gtk_widget_add_css_class(n_scroll, "bounce-composer-text");
     ctx->notes_view = gtk_text_view_new();

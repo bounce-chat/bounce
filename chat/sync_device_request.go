@@ -33,6 +33,7 @@ func waitingForInitialSyncFrom() string {
 
 func setWaitingForInitialSyncFrom(peer string) {
 	initialSyncSource.Store(peer)
+	resetInitialSyncProgress()
 }
 
 // A sync device request is our request to join an existing profile.  We do this by sending the secret that was present in an offer,

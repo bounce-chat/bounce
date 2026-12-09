@@ -84,10 +84,7 @@ func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
 	metadata := []catchUpFrameMetadata{}
 	for _, rf := range referencedFrames {
 		deliverable := getValidRequestedIDs(offeredIDs[rf.frameType], requestedIDs[rf.frameType])
-		loaded := loadCatchUpFrameMetadata(
-			b.database.Table(rf.table).Select("id, saved_at"),
-			deliverable,
-		)
+		loaded := loadCatchUpFrameMetadata(b.database, rf.table, deliverable)
 		for i := range loaded {
 			loaded[i].Type = rf.frameType
 		}

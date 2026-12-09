@@ -12,7 +12,7 @@ import (
 
 var catchUpMutex sync.Mutex
 
-var catchUpPayloadBudget = maxPayloadSize / 4
+var catchUpPayloadBudget = 2 * 1024 * 1024
 
 // A frame contains the ID, type, and marshalled payload of any other frame
 type frame struct {
@@ -97,12 +97,12 @@ func (m sortableCatchUpFrameMetadata) Less(i, j int) bool {
 	return m[i].SavedAt < m[j].SavedAt
 }
 
-func loadCatchUpFrameMetadata(query *gorm.DB, ids []ID) []catchUpFrameMetadata {
-	metadata := []catchUpFrameMetadata{}
+func loadCatchUpFrameMetadata(db *gorm.DB, table string, ids []ID) []catchUpFrameMetadata {
+	metadata := make([]catchUpFrameMetadata, 0, len(ids))
 	for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
 		end := min(start+catchUpMetadataBatchSize, len(ids))
 		batch := []catchUpFrameMetadata{}
-		if err := query.Where("id IN ?", ids[start:end]).Scan(&batch).Error; err != nil {
+		if err := db.Table(table).Select("id, saved_at").Where("id IN ?", ids[start:end]).Scan(&batch).Error; err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error loading requested frame metadata")
@@ -114,6 +114,25 @@ func loadCatchUpFrameMetadata(query *gorm.DB, ids []ID) []catchUpFrameMetadata {
 
 var initialSyncMutex sync.Mutex
 var initialSyncAnnounced atomic.Bool
+var initialSyncProgressMutex sync.Mutex
+var initialSyncTotal int
+var initialSyncCompleted int
+
+func resetInitialSyncProgress() {
+	initialSyncProgressMutex.Lock()
+	initialSyncTotal = 0
+	initialSyncCompleted = 0
+	initialSyncProgressMutex.Unlock()
+}
+
+func noteInitialSyncOffered(remaining int) {
+	initialSyncProgressMutex.Lock()
+	estimate := initialSyncCompleted + remaining
+	if estimate > initialSyncTotal {
+		initialSyncTotal = estimate
+	}
+	initialSyncProgressMutex.Unlock()
+}
 
 func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	if waitingForInitialSyncFrom() == peer {
@@ -228,11 +247,34 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	handlers := b.getHandlers(b.encrypted)
 	catchUpMutex.Lock()
 	frameCount := len(orderedFrames)
+	isInitialSync := waitingForInitialSyncFrom() == peer
+	var syncChunkStart, syncTotal int
+	if isInitialSync {
+		initialSyncProgressMutex.Lock()
+		syncChunkStart = initialSyncCompleted
+		if syncChunkStart+frameCount > initialSyncTotal {
+			initialSyncTotal = syncChunkStart + frameCount
+		}
+		syncTotal = initialSyncTotal
+		initialSyncProgressMutex.Unlock()
+	}
 	progressMod := 1
-	if frameCount > 1000 {
-		progressMod = int(frameCount / 1000)
+	if syncTotal > 1000 {
+		progressMod = syncTotal / 1000
+	} else if frameCount > 1000 {
+		progressMod = frameCount / 1000
 	}
 	for i, item := range orderedFrames {
+		if isInitialSync && syncTotal > 0 {
+			done := syncChunkStart + i + 1
+			if done%progressMod == 0 {
+				progress := float64(done) / float64(syncTotal)
+				if progress > 1 {
+					progress = 1
+				}
+				b.emit(InitialSyncProgress{Progress: progress})
+			}
+		}
 		fr := item.fr
 		refusedID, refusedType := fr.ID, fr.Type
 		if fromHost {
@@ -347,16 +389,23 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		case typeDraft:
 			draftsUpdated = true
 		}
-
-		if waitingForInitialSyncFrom() == peer {
-			if i%progressMod == 0 {
-				b.emit(InitialSyncProgress{Progress: float64(i) / float64(frameCount)})
-			}
-		}
 	}
 
-	if waitingForInitialSyncFrom() == peer {
-		b.emit(InitialSyncPreparing{})
+	if isInitialSync {
+		done := syncChunkStart + frameCount
+		initialSyncProgressMutex.Lock()
+		initialSyncCompleted = done
+		initialSyncProgressMutex.Unlock()
+		if syncTotal > 0 {
+			progress := float64(done) / float64(syncTotal)
+			if progress > 1 {
+				progress = 1
+			}
+			b.emit(InitialSyncProgress{Progress: progress})
+		}
+		if !cu.Incomplete && !b.incompleteOfferFrom(peer) {
+			b.emit(InitialSyncPreparing{})
+		}
 	}
 
 	for deviceID, _ := range devicesToUpdate {

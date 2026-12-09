@@ -7,6 +7,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"gorm.io/gorm"
 )
 
 // A catch up is bounded in size.  When a peer asks for more than fits, it gets the earliest frames and a flag saying
@@ -352,4 +353,167 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 	for _, dm := range sent {
 		assert.Equal(t, 1, seen[dm.ID])
 	}
+}
+
+func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	total := catchUpMetadataBatchSize*2 + 25
+	rows := make([]directMessage, total)
+	ids := make([]ID, total)
+	now := time.Now().Unix()
+	addr := alice.network.Address()
+	uid := alice.currentUserID()
+	for i := 0; i < total; i++ {
+		dm := directMessage{
+			SignedFrame: SignedFrame{Signer: addr, OriginalPayload: []byte{1}, Signature: []byte{1}},
+			Nonce:       newNonce(),
+			SavedAt:     now + int64(i),
+			WrittenAt:   now + int64(i),
+			Author:      uid,
+			Xor:         xor(uid, uid),
+			Text:        fmt.Sprintf("msg %d", i),
+		}
+		dm.ID = dm.generateID()
+		rows[i] = dm
+		ids[i] = dm.ID
+	}
+	assert.NoError(t, alice.database.Session(&gorm.Session{SkipHooks: true}).CreateInBatches(rows, 500).Error)
+
+	loaded := loadCatchUpFrameMetadata(alice.database, "direct_messages", ids)
+	assert.Equal(t, total, len(loaded))
+	got := make(map[ID]bool, len(loaded))
+	for _, m := range loaded {
+		got[m.ID] = true
+	}
+	for _, id := range ids {
+		assert.True(t, got[id], "missing frame metadata ID from multi-batch load")
+	}
+}
+
+func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *testing.T) {
+	alice, bob := connectUsers(t)
+	disconnectFrom(t, alice, bob)
+	disconnectFrom(t, bob, alice)
+
+	// 1. Verify getReferenceOfferFor reports TotalRemaining before slicing to maximumReferencesPerOffer
+	for i := 0; i < 12; i++ {
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("offer total %02d", i), nil, NilID))
+	}
+	oldMax := maximumReferencesPerOffer
+	maximumReferencesPerOffer = 5
+	t.Cleanup(func() { maximumReferencesPerOffer = oldMax })
+
+	offer := alice.getReferenceOfferFor(bob.network.Address())
+	maximumReferencesPerOffer = oldMax
+	assert.True(t, offer.Incomplete)
+	assert.Equal(t, 5, len(offer.References))
+	assert.True(t, offer.TotalRemaining >= 12, "TotalRemaining should reflect the full unsliced count")
+
+	// 2. Verify monotonic InitialSyncProgress across 2 split offers and 3 split catch-up stages (4 + 4 + 4 = 12 frames)
+	var sent []directMessage
+	assert.NoError(t, alice.database.Where("text LIKE ?", "offer total%").Order("saved_at asc").Find(&sent).Error)
+	assert.Equal(t, 12, len(sent))
+
+	source := alice.network.Address()
+	setWaitingForInitialSyncFrom(source)
+	initialSyncAnnounced.Store(false)
+	t.Cleanup(func() { setWaitingForInitialSyncFrom(""); initialSyncAnnounced.Store(false) })
+
+	rec := recorderFor(bob)
+	rec.reset()
+
+	makeOfferRefs := func(dms []directMessage) []frameReference {
+		refs := make([]frameReference, len(dms))
+		for i, dm := range dms {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return refs
+	}
+	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
+		frames := make([]frame, len(dms))
+		for i := range dms {
+			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+		}
+		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
+		assert.NoError(t, err)
+		return raw
+	}
+
+	readStats := func() (starts, prepares, completes int, progresses []float64) {
+		for _, ev := range rec.snapshot() {
+			switch e := ev.(type) {
+			case InitialSyncStarting:
+				starts++
+			case InitialSyncProgress:
+				progresses = append(progresses, e.Progress)
+			case InitialSyncPreparing:
+				prepares++
+			case InitialSyncComplete:
+				completes++
+			}
+		}
+		return
+	}
+	waitProgressCount := func(minCount int) {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			_, _, _, p := readStats()
+			if len(p) >= minCount {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %d InitialSyncProgress events", minCount)
+	}
+
+	// Offer part 1: 8 frames in this offer out of 12 total remaining
+	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:             NewID(),
+		References:     makeOfferRefs(sent[:8]),
+		TotalRemaining: 12,
+		Incomplete:     true,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer1Bytes, false)
+
+	// Stage 1 (4/12) and Stage 2 (8/12) of offer part 1
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	waitProgressCount(1)
+	time.Sleep(25 * time.Millisecond)
+	_, prepares, _, progresses := readStats()
+	assert.True(t, progresses[len(progresses)-1] < 0.5, "stage 1 should be ~4/12, got %f", progresses[len(progresses)-1])
+	assert.Equal(t, 0, prepares)
+
+	afterStage1 := len(progresses)
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+	waitProgressCount(afterStage1 + 1)
+	time.Sleep(25 * time.Millisecond)
+	_, prepares, _, progresses = readStats()
+	assert.True(t, progresses[len(progresses)-1] > 0.5 && progresses[len(progresses)-1] < 1.0,
+		"stage 2 should be ~8/12, got %f", progresses[len(progresses)-1])
+	assert.Equal(t, 0, prepares)
+
+	// Offer part 2: final 4 frames remaining
+	offer2Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:             NewID(),
+		References:     makeOfferRefs(sent[8:12]),
+		TotalRemaining: 4,
+		Incomplete:     false,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer2Bytes, false)
+
+	// Stage 3 (12/12): final catch-up of final offer
+	bob.handleCatchUp(source, makeCatchUp(sent[8:12], false), false)
+	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
+
+	starts, prepares, completes, progresses := readStats()
+	assert.Equal(t, 1, starts)
+	assert.Equal(t, 1, prepares)
+	assert.Equal(t, 1, completes)
+	for i := 1; i < len(progresses); i++ {
+		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	}
+	assert.Equal(t, 1.0, progresses[len(progresses)-1])
 }

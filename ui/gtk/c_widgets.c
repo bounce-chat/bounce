@@ -777,6 +777,7 @@ GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean n
     gtk_widget_set_overflow(card, GTK_OVERFLOW_HIDDEN);
 
     gboolean fill_window = (width >= 700);
+    int req_w = width > 0 ? width : 380;
     if (fill_window) {
         gtk_widget_set_halign(card, GTK_ALIGN_FILL);
         gtk_widget_set_valign(card, GTK_ALIGN_FILL);
@@ -787,17 +788,13 @@ GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean n
         gtk_widget_set_margin_top(card, 24);
         gtk_widget_set_margin_bottom(card, 24);
     } else {
-        gtk_widget_set_halign(card, GTK_ALIGN_CENTER);
-        gtk_widget_set_valign(card, GTK_ALIGN_CENTER);
         gtk_widget_set_hexpand(card, TRUE);
-        gtk_widget_set_vexpand(card, TRUE);
         gtk_widget_set_margin_start(card, 20);
         gtk_widget_set_margin_end(card, 20);
         gtk_widget_set_margin_top(card, 20);
         gtk_widget_set_margin_bottom(card, 20);
-        int req_w = width > 0 ? width : 380;
         int req_h = height >= 400 ? height : -1;
-        gtk_widget_set_size_request(card, req_w, req_h);
+        gtk_widget_set_size_request(card, -1, req_h);
     }
 
     if (!fill_window && title && title[0]) {
@@ -829,7 +826,18 @@ GtkWidget *bounce_modal_new(const char *title, int width, int height, gboolean n
     gtk_widget_set_hexpand(body_slot, TRUE);
     gtk_widget_set_vexpand(body_slot, TRUE);
     gtk_box_append(GTK_BOX(card), body_slot);
-    gtk_box_append(GTK_BOX(backdrop), card);
+    if (fill_window) {
+        gtk_box_append(GTK_BOX(backdrop), card);
+    } else {
+        BounceClamp *clamp = g_object_new(bounce_clamp_get_type(), NULL);
+        clamp->max_width = req_w + 40;
+        gtk_widget_set_hexpand(GTK_WIDGET(clamp), TRUE);
+        gtk_widget_set_vexpand(GTK_WIDGET(clamp), TRUE);
+        gtk_widget_set_valign(GTK_WIDGET(clamp), GTK_ALIGN_CENTER);
+        clamp->child = card;
+        gtk_widget_set_parent(card, GTK_WIDGET(clamp));
+        gtk_box_append(GTK_BOX(backdrop), GTK_WIDGET(clamp));
+    }
 
     g_object_set_data(G_OBJECT(backdrop), "modal-card", card);
     g_object_set_data(G_OBJECT(backdrop), "modal-body-slot", body_slot);

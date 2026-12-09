@@ -200,33 +200,53 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 		DoUpdates: clause.Assignments(map[string]interface{}{"last_action": now, "known_peer": peerKnown}),
 	}
 	dropped := 0
-	for _, fr := range ro {
-		fr.State = referenceStateOffered
-		fr.Peer = peer
-		fr.KnownPeer = peerKnown
-		fr.LastAction = now
-
-		if room < int64(len(ro)) {
-			// Near the allowance, so tell a refresh from a new reference and count only the new ones
-			refreshed := b.referenceDatabase.Model(&frameReference{}).
-				Where("frame_id = ? AND type = ? AND peer = ?", fr.FrameID, fr.Type, peer).
-				Updates(map[string]interface{}{"last_action": now, "known_peer": peerKnown})
-			if refreshed.Error != nil {
-				log.WithFields(log.Fields{
-					"error": refreshed.Error.Error(),
-				}).Fatal("error refreshing reference from offer")
-			}
-			if refreshed.RowsAffected > 0 {
-				continue
-			}
-			if room <= 0 {
-				dropped++
-				continue
-			}
-			room--
+	if room >= int64(len(ro)) {
+		rows := make([]frameReference, len(ro))
+		for i, fr := range ro {
+			fr.State = referenceStateOffered
+			fr.Peer = peer
+			fr.KnownPeer = peerKnown
+			fr.LastAction = now
+			rows[i] = fr
 		}
+		err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+			return tx.Clauses(refresh).CreateInBatches(rows, catchUpMetadataBatchSize).Error
+		})
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error loading new reference offer into database")
+		}
+	} else {
+		err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+			for _, fr := range ro {
+				fr.State = referenceStateOffered
+				fr.Peer = peer
+				fr.KnownPeer = peerKnown
+				fr.LastAction = now
 
-		err := b.referenceDatabase.Clauses(refresh).Create(&fr).Error
+				// Near the allowance, so tell a refresh from a new reference and count only the new ones
+				refreshed := tx.Model(&frameReference{}).
+					Where("frame_id = ? AND type = ? AND peer = ?", fr.FrameID, fr.Type, peer).
+					Updates(map[string]interface{}{"last_action": now, "known_peer": peerKnown})
+				if refreshed.Error != nil {
+					return refreshed.Error
+				}
+				if refreshed.RowsAffected > 0 {
+					continue
+				}
+				if room <= 0 {
+					dropped++
+					continue
+				}
+				room--
+
+				if err := tx.Clauses(refresh).Create(&fr).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

@@ -1799,6 +1799,8 @@ void bounce_show_expanded_message(const char *sender, const char *full_time,
     gtk_widget_add_css_class(sl, "heading");
     gtk_widget_set_hexpand(sl, TRUE);
     gtk_label_set_xalign(GTK_LABEL(sl), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(sl), PANGO_ELLIPSIZE_END);
+    if (sender && sender[0]) gtk_widget_set_tooltip_text(sl, sender);
     GtkWidget *tl = gtk_label_new(full_time ? full_time : "");
     gtk_widget_add_css_class(tl, "dim-label");
     gtk_box_append(GTK_BOX(hdr), sl);
@@ -1806,11 +1808,15 @@ void bounce_show_expanded_message(const char *sender, const char *full_time,
     gtk_box_append(GTK_BOX(vbox), hdr);
 
     GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(scroll, TRUE);
+    gtk_widget_set_hexpand(scroll, TRUE);
     GtkWidget *body = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(body), markup ? markup : "");
     gtk_label_set_wrap(GTK_LABEL(body), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(body), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(body), 64);
+    gtk_widget_set_hexpand(body, TRUE);
     gtk_label_set_xalign(GTK_LABEL(body), 0.0f);
     gtk_label_set_yalign(GTK_LABEL(body), 0.0f);
     gtk_label_set_selectable(GTK_LABEL(body), TRUE);

@@ -169,6 +169,7 @@ type referenceOfferState struct {
 type referenceOffer struct {
 	ID                ID
 	References        []frameReference
+	TotalRemaining    int    // total undelivered frames before slicing to maximumReferencesPerOffer
 	Incomplete        bool   // more frames than fit in one offer; ask again once these are handled
 	MailboxGeneration uint64 // echoed from the peer's latest mailboxRequest on an encrypted host
 }
@@ -415,15 +416,17 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 
 	// The registry order puts what everything else depends on first, so the first part of a large history is the
 	// one worth having first
+	totalRemaining := len(references)
 	incomplete := false
 	if len(references) > maximumReferencesPerOffer {
 		references = references[:maximumReferencesPerOffer]
 		incomplete = true
 	}
 	return &referenceOffer{
-		ID:         NewID(),
-		References: references,
-		Incomplete: incomplete,
+		ID:             NewID(),
+		References:     references,
+		TotalRemaining: totalRemaining,
+		Incomplete:     incomplete,
 	}
 }
 
@@ -1633,6 +1636,20 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		dropped = b.loadReferenceOffer(peer, references)
 	}
 
+	if waitingForInitialSyncFrom() == peer {
+		beyondOffer := ro.TotalRemaining - len(ro.References)
+		if beyondOffer < 0 {
+			beyondOffer = 0
+		}
+		remainingTotal := len(references) + beyondOffer
+		if remainingTotal > 0 {
+			noteInitialSyncOffered(remainingTotal)
+			if initialSyncAnnounced.CompareAndSwap(false, true) {
+				b.emit(InitialSyncStarting{})
+			}
+		}
+	}
+
 	// Ack the offer unless we had to drop part of a known peer's offer for lack of room, in which case
 	// leaving it unacked lets the sender's retry loop re-offer once capacity frees up.  Unknown peers
 	// are always acked so they cannot probe table fullness.
@@ -1722,31 +1739,38 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 func (b *Bounce) determineFramesAlreadyReceived(offeredIDs []ID, frameType uint16) ([]frameReference, []frameReference) {
 	dontHave := []frameReference{}
 	alreadyHave := []frameReference{}
+	if len(offeredIDs) == 0 {
+		return dontHave, alreadyHave
+	}
 
 	table, ok := typeTable[frameType]
 	if !ok {
 		log.WithFields(log.Fields{
 			"type": frameType,
 		}).Warn("attempted to get frame that doesn't have database table")
+		return dontHave, alreadyHave
+	}
+
+	existing := make(map[ID]bool, len(offeredIDs))
+	for start := 0; start < len(offeredIDs); start += catchUpMetadataBatchSize {
+		end := min(start+catchUpMetadataBatchSize, len(offeredIDs))
+		var found []ID
+		if err := b.database.Table(table).Where("id IN ?", offeredIDs[start:end]).Pluck("id", &found).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error getting frame to request or ack")
+		}
+		for _, id := range found {
+			existing[id] = true
+		}
 	}
 
 	for _, id := range offeredIDs {
 		ref := frameReference{FrameID: id, Type: frameType}
-
-		var count int64
-		err := b.database.Table(table).Where("id = ?", id).Count(&count).Error
-		if err == nil && count == 0 {
-			err = gorm.ErrRecordNotFound
-		}
-
-		if err == nil {
+		if existing[id] {
 			alreadyHave = append(alreadyHave, ref)
-		} else if errors.Is(err, gorm.ErrRecordNotFound) {
-			dontHave = append(dontHave, ref)
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting frame to request or ack")
+			dontHave = append(dontHave, ref)
 		}
 	}
 

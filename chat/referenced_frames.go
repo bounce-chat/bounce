@@ -91,7 +91,7 @@ var referencedFrames = []*referencedFrame{
 		frameType:  typeDirectMessage,
 		table:      "direct_messages",
 		dialWorthy: true,
-		load:       loadFrames[directMessage](true),
+		load:       loadFrames[directMessage](false),
 		offer:      (*Bounce).getDirectMessagesToOffer,
 	},
 	{
@@ -112,7 +112,7 @@ var referencedFrames = []*referencedFrame{
 		frameType:  typeGroupMessage,
 		table:      "group_messages",
 		dialWorthy: true,
-		load:       loadFrames[groupMessage](true),
+		load:       loadFrames[groupMessage](false),
 		offer:      (*Bounce).getGroupMessagesToOffer,
 	},
 	{

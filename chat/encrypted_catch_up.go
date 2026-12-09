@@ -336,10 +336,7 @@ func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *refer
 		if len(ids) == 0 {
 			continue
 		}
-		loaded := loadCatchUpFrameMetadata(
-			b.database.Table(rf.table).Select("id, saved_at"),
-			ids,
-		)
+		loaded := loadCatchUpFrameMetadata(b.database, rf.table, ids)
 		for i := range loaded {
 			loaded[i].Type = rf.frameType
 		}
