@@ -41,6 +41,14 @@ static void on_search_focus_leave(GtkEventControllerFocus *ctrl, gpointer data) 
     }
 }
 
+static void on_search_entry_pressed(GtkGestureClick *gesture, int n_press,
+                                    double x, double y, gpointer data) {
+    (void)gesture; (void)n_press; (void)x; (void)y; (void)data;
+    if (g_bounce.search_entry && gtk_widget_get_visible(g_bounce.search_entry)) {
+        gtk_widget_grab_focus(g_bounce.search_entry);
+    }
+}
+
 static void on_search_stopped(GtkSearchEntry *entry, gpointer data) {
     (void)data;
     const char *q = gtk_editable_get_text(GTK_EDITABLE(entry));
@@ -137,6 +145,11 @@ void bounce_shell_init_widgets(void) {
     GtkEventController *search_focus = gtk_event_controller_focus_new();
     g_signal_connect(search_focus, "leave", G_CALLBACK(on_search_focus_leave), NULL);
     gtk_widget_add_controller(g_bounce.search_entry, search_focus);
+    GtkGesture *search_click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(search_click), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(search_click), GTK_PHASE_CAPTURE);
+    g_signal_connect(search_click, "pressed", G_CALLBACK(on_search_entry_pressed), NULL);
+    gtk_widget_add_controller(g_bounce.search_entry, GTK_EVENT_CONTROLLER(search_click));
     gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.search_entry);
 
     g_bounce.search_btn = gtk_button_new_from_icon_name("system-search-symbolic");

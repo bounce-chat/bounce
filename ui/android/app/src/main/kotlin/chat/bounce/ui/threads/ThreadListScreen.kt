@@ -742,19 +742,12 @@ private fun ThreadActionsSheet(
 
             if (row.isGroup) {
                 ActionRow(stringResource(R.string.thread_action_leave)) { confirm = Confirmation.Remove }
-                ActionRow(stringResource(R.string.thread_action_block_group)) { confirm = Confirmation.Block }
             } else {
                 ActionRow(stringResource(R.string.thread_action_hide)) { confirm = Confirmation.Remove }
-                if (!row.isSelf) {
-                    if (row.blocked) {
-                        ActionRow(stringResource(R.string.thread_action_unblock_user)) {
-                            viewModel.unblock(row)
-                            onDismiss()
-                        }
-                    } else {
-                        ActionRow(stringResource(R.string.thread_action_block_user)) {
-                            confirm = Confirmation.Block
-                        }
+                if (!row.isSelf && row.blocked) {
+                    ActionRow(stringResource(R.string.thread_action_unblock_user)) {
+                        viewModel.unblock(row)
+                        onDismiss()
                     }
                 }
             }
@@ -783,7 +776,6 @@ private fun ThreadActionsSheet(
             onConfirm = {
                 when (pending) {
                     Confirmation.ClearHistory -> viewModel.clearHistory(row)
-                    Confirmation.Block -> viewModel.block(row)
                     Confirmation.Remove -> viewModel.removeThread(row)
                 }
                 confirm = null
@@ -794,7 +786,7 @@ private fun ThreadActionsSheet(
 }
 
 /** Every destructive action warns first; only the copy differs. */
-private enum class Confirmation { ClearHistory, Block, Remove }
+private enum class Confirmation { ClearHistory, Remove }
 
 @Composable
 private fun ActionRow(text: String, onClick: () -> Unit) {
@@ -819,12 +811,6 @@ private fun ConfirmDialog(
     val (title, body) = when (confirmation) {
         Confirmation.ClearHistory ->
             R.string.confirm_clear_history_title to R.string.confirm_clear_history_body
-
-        Confirmation.Block -> if (isGroup) {
-            R.string.confirm_block_group_title to R.string.confirm_block_group_body
-        } else {
-            R.string.confirm_block_user_title to R.string.confirm_block_user_body
-        }
 
         Confirmation.Remove -> when {
             isGroup -> R.string.confirm_leave_title to R.string.confirm_leave_body

@@ -200,11 +200,6 @@ class ThreadListViewModel : ViewModel() {
         if (row.isGroup) it.setGroupMutedUntil(row.id, until) else it.setDMMutedUntil(row.id, until)
     }
 
-    /** Blocking a group is permanent: it can never invite you again. */
-    fun block(row: ThreadRow) = onEngine {
-        if (row.isGroup) it.blockGroup(row.id) else it.blockUser(row.id)
-    }
-
     fun unblock(row: ThreadRow) = onEngine { it.unblockUser(row.id) }
 
     fun clearHistory(row: ThreadRow) = onEngine {

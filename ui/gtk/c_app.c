@@ -188,6 +188,82 @@ static void action_quit(GSimpleAction *action, GVariant *param, gpointer data) {
     bounce_gtk_quit();
 }
 
+static gboolean widget_is_or_inside(GtkWidget *w, GtkWidget *ancestor) {
+    if (!w || !ancestor) return FALSE;
+    return w == ancestor || gtk_widget_is_ancestor(w, ancestor);
+}
+
+static GtkWidget *find_text_input_ancestor(GtkWidget *w) {
+    if (!w) return NULL;
+    GtkWidget *a = NULL;
+    if (GTK_IS_SEARCH_ENTRY(w)) return w;
+    if ((a = gtk_widget_get_ancestor(w, GTK_TYPE_SEARCH_ENTRY)) != NULL) return a;
+    if (GTK_IS_PASSWORD_ENTRY(w)) return w;
+    if ((a = gtk_widget_get_ancestor(w, GTK_TYPE_PASSWORD_ENTRY)) != NULL) return a;
+    if (GTK_IS_ENTRY(w)) return w;
+    if ((a = gtk_widget_get_ancestor(w, GTK_TYPE_ENTRY)) != NULL) return a;
+    if (GTK_IS_TEXT_VIEW(w)) return w;
+    if ((a = gtk_widget_get_ancestor(w, GTK_TYPE_TEXT_VIEW)) != NULL) return a;
+    if (GTK_IS_EDITABLE(w)) return w;
+    return NULL;
+}
+
+static gboolean picked_is_interactive(GtkWidget *picked) {
+    if (!picked) return FALSE;
+    if (GTK_IS_BUTTON(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_BUTTON) != NULL) return TRUE;
+    if (GTK_IS_MENU_BUTTON(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_MENU_BUTTON) != NULL) return TRUE;
+    if (GTK_IS_SWITCH(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_SWITCH) != NULL) return TRUE;
+    if (GTK_IS_DROP_DOWN(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_DROP_DOWN) != NULL) return TRUE;
+    if (GTK_IS_CHECK_BUTTON(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_CHECK_BUTTON) != NULL) return TRUE;
+    if (GTK_IS_POPOVER(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_POPOVER) != NULL) return TRUE;
+    if (GTK_IS_SCROLLBAR(picked) || gtk_widget_get_ancestor(picked, GTK_TYPE_SCROLLBAR) != NULL) return TRUE;
+    if (GTK_IS_EDITABLE(picked) || find_text_input_ancestor(picked) != NULL) return TRUE;
+    if (GTK_IS_LABEL(picked) && gtk_label_get_selectable(GTK_LABEL(picked))) return TRUE;
+    return FALSE;
+}
+
+static void on_window_bg_pressed(GtkGestureClick *gesture, int n_press,
+                                 double x, double y, gpointer data) {
+    (void)gesture; (void)n_press; (void)data;
+    if (!g_bounce.window || modal_is_open()) return;
+
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(g_bounce.window));
+    GtkWidget *picked = gtk_widget_pick(g_bounce.window, x, y, GTK_PICK_DEFAULT);
+
+    // 1. Clicking dead space outside the sidebar search box blurs it (collapsing it if empty),
+    //    and also collapses it if it was left visible and empty while unfocused.
+    if (g_bounce.search_entry && gtk_widget_get_visible(g_bounce.search_entry)) {
+        gboolean search_focused = focus && widget_is_or_inside(focus, g_bounce.search_entry);
+        const char *q = gtk_editable_get_text(GTK_EDITABLE(g_bounce.search_entry));
+        gboolean search_empty = (!q || !q[0]);
+        if (search_focused || search_empty) {
+            if (!widget_is_or_inside(picked, g_bounce.search_entry) &&
+                !widget_is_or_inside(picked, g_bounce.search_btn) &&
+                !picked_is_interactive(picked)) {
+                if (search_focused) {
+                    gtk_window_set_focus(GTK_WINDOW(g_bounce.window), NULL);
+                } else {
+                    bounce_shell_set_search_open(FALSE);
+                }
+                return;
+            }
+        }
+    }
+
+    if (!focus) return;
+
+    // 2. On settings/detail subviews, clicking dead space blurs text inputs while leaving
+    //    the conversation composer's native desktop focus behavior untouched.
+    if (g_bounce.current_subview && g_bounce.subview_slot && widget_is_or_inside(focus, g_bounce.subview_slot)) {
+        GtkWidget *input = find_text_input_ancestor(focus);
+        if (!input) return;
+        if (widget_is_or_inside(picked, input) || picked_is_interactive(picked)) {
+            return;
+        }
+        gtk_window_set_focus(GTK_WINDOW(g_bounce.window), NULL);
+    }
+}
+
 static gboolean on_window_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
                                       guint keycode, GdkModifierType state, gpointer data) {
     (void)ctrl; (void)keycode; (void)state; (void)data;
@@ -280,6 +356,11 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
     GtkEventController *key_ctrl = gtk_event_controller_key_new();
     g_signal_connect(key_ctrl, "key-pressed", G_CALLBACK(on_window_key_pressed), NULL);
     gtk_widget_add_controller(g_bounce.window, key_ctrl);
+
+    GtkGesture *bg_click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(bg_click), GDK_BUTTON_PRIMARY);
+    g_signal_connect(bg_click, "pressed", G_CALLBACK(on_window_bg_pressed), NULL);
+    gtk_widget_add_controller(g_bounce.window, GTK_EVENT_CONTROLLER(bg_click));
 
     // Toast overlay wrapping root stack
     g_bounce.toast_overlay = gtk_overlay_new();
