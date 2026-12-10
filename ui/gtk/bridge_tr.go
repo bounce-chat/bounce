@@ -197,6 +197,8 @@ func translateKey(key string) string {
 		return i18n.GroupInfoDemote()
 	case "group_info_edits_restricted":
 		return i18n.GroupInfoEditsRestricted()
+	case "group_info_group_id":
+		return i18n.GroupInfoGroupId()
 	case "group_info_history_warning_body":
 		return i18n.GroupInfoHistoryWarningBody()
 	case "group_info_history_warning_title":

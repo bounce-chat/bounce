@@ -490,15 +490,11 @@ void bounce_settings_show(const char *profile_name, const char *avatar_initial,
     bounce_subview_register_editable(root, "settings-name", ne, 0);
     bounce_a11y_set_label(ne, yn);
     g_signal_connect(ne, "activate", G_CALLBACK(on_profile_name_save), ne);
-    g_autofree char *cn = bounce_tr("action_cancel");
-    GtkWidget *cbtn = gtk_button_new_with_label(cn);
-    g_signal_connect(cbtn, "clicked", G_CALLBACK(on_profile_name_cancel), ne);
     g_autofree char *sv = bounce_tr("action_save");
-    GtkWidget *sbtn = gtk_button_new_with_label(sv);
-    g_signal_connect(sbtn, "clicked", G_CALLBACK(on_profile_name_save), ne);
+    g_autofree char *cn = bounce_tr("action_cancel");
     gtk_box_append(GTK_BOX(nrow), ne);
-    gtk_box_append(GTK_BOX(nrow), cbtn);
-    gtk_box_append(GTK_BOX(nrow), sbtn);
+    bounce_append_save_cancel_buttons(nrow, sv, G_CALLBACK(on_profile_name_save), ne,
+                                      cn, G_CALLBACK(on_profile_name_cancel), ne);
     gtk_box_append(GTK_BOX(prof_box), nrow);
     gtk_box_append(GTK_BOX(col), prof_box);
     gtk_box_append(GTK_BOX(col), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));

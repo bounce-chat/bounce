@@ -471,15 +471,11 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         g_object_set_data_full(G_OBJECT(ctx->name_entry), "orig-text", g_strdup(name ? name : ""), g_free);
         bounce_subview_register_editable(root, "gi-name", ctx->name_entry, 0);
         g_signal_connect(ctx->name_entry, "activate", G_CALLBACK(on_gi_save_name), ctx);
-        g_autofree char *cn = bounce_tr("action_cancel");
-        GtkWidget *cbtn = gtk_button_new_with_label(cn);
-        g_signal_connect(cbtn, "clicked", G_CALLBACK(on_gi_cancel_name), ctx->name_entry);
         g_autofree char *sv = bounce_tr("action_save");
-        GtkWidget *sbtn = gtk_button_new_with_label(sv);
-        g_signal_connect(sbtn, "clicked", G_CALLBACK(on_gi_save_name), ctx);
+        g_autofree char *cn = bounce_tr("action_cancel");
         gtk_box_append(GTK_BOX(nrow), ctx->name_entry);
-        gtk_box_append(GTK_BOX(nrow), cbtn);
-        gtk_box_append(GTK_BOX(nrow), sbtn);
+        bounce_append_save_cancel_buttons(nrow, sv, G_CALLBACK(on_gi_save_name), ctx,
+                                          cn, G_CALLBACK(on_gi_cancel_name), ctx->name_entry);
         gtk_box_append(GTK_BOX(col), nrow);
     } else {
         gtk_box_append(GTK_BOX(col), av);
@@ -699,13 +695,20 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
     GtkWidget *exp = gtk_expander_new(adv);
     GtkWidget *grow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_margin_top(grow, 8);
+    g_autofree char *gid_l = bounce_tr("group_info_group_id");
+    g_autofree char *gid_prefix = g_strdup_printf("%s:", gid_l);
+    GtkWidget *gp = gtk_label_new(gid_prefix);
+    gtk_widget_add_css_class(gp, "dim-label");
     GtkWidget *gl = gtk_label_new(group_id);
+    gtk_label_set_xalign(GTK_LABEL(gl), 0.0f);
     gtk_label_set_selectable(GTK_LABEL(gl), TRUE);
     gtk_label_set_ellipsize(GTK_LABEL(gl), PANGO_ELLIPSIZE_MIDDLE);
     gtk_widget_set_hexpand(gl, TRUE);
+    bounce_a11y_link_label_desc(gl, gp, NULL);
     g_autofree char *cp = bounce_tr("action_copy");
     GtkWidget *cpb = gtk_button_new_with_label(cp);
     g_signal_connect(cpb, "clicked", G_CALLBACK(on_gi_copy_gid), ctx->group_id);
+    gtk_box_append(GTK_BOX(grow), gp);
     gtk_box_append(GTK_BOX(grow), gl);
     gtk_box_append(GTK_BOX(grow), cpb);
     gtk_expander_set_child(GTK_EXPANDER(exp), grow);

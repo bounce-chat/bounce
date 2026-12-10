@@ -614,13 +614,9 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     bounce_a11y_set_label(ctx->alias_entry, al_lbl);
     g_signal_connect(ctx->alias_entry, "activate", G_CALLBACK(on_cp_save_alias), ctx);
     g_autofree char *al_can = bounce_tr("action_cancel");
-    GtkWidget *ac_btn = gtk_button_new_with_label(al_can);
-    g_signal_connect(ac_btn, "clicked", G_CALLBACK(on_cp_cancel_alias), ctx->alias_entry);
-    GtkWidget *as_btn = gtk_button_new_with_label(al_save);
-    g_signal_connect(as_btn, "clicked", G_CALLBACK(on_cp_save_alias), ctx);
     gtk_box_append(GTK_BOX(al_row), ctx->alias_entry);
-    gtk_box_append(GTK_BOX(al_row), ac_btn);
-    gtk_box_append(GTK_BOX(al_row), as_btn);
+    bounce_append_save_cancel_buttons(al_row, al_save, G_CALLBACK(on_cp_save_alias), ctx,
+                                      al_can, G_CALLBACK(on_cp_cancel_alias), ctx->alias_entry);
     gtk_box_append(GTK_BOX(al_sec), al_row);
     GtkWidget *ah = gtk_label_new(al_help);
     gtk_label_set_xalign(GTK_LABEL(ah), 0.0f);
@@ -725,14 +721,19 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     gtk_widget_set_margin_top(adv_box, 8);
     GtkWidget *uid_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     g_autofree char *uid_l = bounce_tr("contact_user_id");
+    g_autofree char *uid_prefix = g_strdup_printf("%s:", uid_l);
+    GtkWidget *up = gtk_label_new(uid_prefix);
+    gtk_widget_add_css_class(up, "dim-label");
     GtkWidget *ul = gtk_label_new(user_id);
+    gtk_label_set_xalign(GTK_LABEL(ul), 0.0f);
     gtk_label_set_selectable(GTK_LABEL(ul), TRUE);
     gtk_label_set_ellipsize(GTK_LABEL(ul), PANGO_ELLIPSIZE_MIDDLE);
     gtk_widget_set_hexpand(ul, TRUE);
-    bounce_a11y_set_label(ul, uid_l);
+    bounce_a11y_link_label_desc(ul, up, NULL);
     g_autofree char *cp_l = bounce_tr("action_copy");
     GtkWidget *cp_b = gtk_button_new_with_label(cp_l);
     g_signal_connect(cp_b, "clicked", G_CALLBACK(on_cp_copy_uid), ctx->user_id);
+    gtk_box_append(GTK_BOX(uid_row), up);
     gtk_box_append(GTK_BOX(uid_row), ul);
     gtk_box_append(GTK_BOX(uid_row), cp_b);
     gtk_box_append(GTK_BOX(adv_box), uid_row);

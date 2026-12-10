@@ -94,6 +94,13 @@ void bounce_devices_update_edit_modal(gboolean exists, const char *name,
     }
 }
 
+static void on_edit_dev_cancel(GtkButton *b, gpointer data) {
+    (void)b;
+    GtkWidget *entry = GTK_WIDGET(data);
+    const char *orig = g_object_get_data(G_OBJECT(entry), "orig-text");
+    gtk_editable_set_text(GTK_EDITABLE(entry), orig ? orig : "");
+}
+
 static void on_edit_dev_save(GtkWidget *w, gpointer data) {
     (void)w;
     EditDevCtx *c = (EditDevCtx *)data;
@@ -159,11 +166,10 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
 
     g_signal_connect(entry, "activate", G_CALLBACK(on_edit_dev_save), ec);
     g_autofree char *sv = bounce_tr("action_save");
-    GtkWidget *sbtn = gtk_button_new_with_label(sv);
-    gtk_widget_add_css_class(sbtn, "suggested-action");
-    g_signal_connect(sbtn, "clicked", G_CALLBACK(on_edit_dev_save), ec);
+    g_autofree char *cn = bounce_tr("action_cancel");
     gtk_box_append(GTK_BOX(nrow), entry);
-    gtk_box_append(GTK_BOX(nrow), sbtn);
+    bounce_append_save_cancel_buttons(nrow, sv, G_CALLBACK(on_edit_dev_save), ec,
+                                      cn, G_CALLBACK(on_edit_dev_cancel), entry);
     gtk_box_append(GTK_BOX(vbox), nrow);
 
     GtkWidget *ilb = bounce_listbox_new();

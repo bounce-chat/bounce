@@ -395,6 +395,28 @@ GtkWidget *bounce_editable_avatar_button_new(GtkWidget *avatar, const char *tool
     return btn;
 }
 
+void bounce_append_save_cancel_buttons(GtkWidget *row,
+                                       const char *save_label, GCallback on_save, gpointer save_data,
+                                       const char *cancel_label, GCallback on_cancel, gpointer cancel_data) {
+    GtkWidget *sbtn = gtk_button_new_from_icon_name("object-select-symbolic");
+    if (save_label && save_label[0]) {
+        gtk_widget_set_tooltip_text(sbtn, save_label);
+        bounce_a11y_set_label(sbtn, save_label);
+    }
+    if (on_save) g_signal_connect(sbtn, "clicked", on_save, save_data);
+    gtk_box_append(GTK_BOX(row), sbtn);
+
+    if (on_cancel) {
+        GtkWidget *cbtn = gtk_button_new_from_icon_name("window-close-symbolic");
+        if (cancel_label && cancel_label[0]) {
+            gtk_widget_set_tooltip_text(cbtn, cancel_label);
+            bounce_a11y_set_label(cbtn, cancel_label);
+        }
+        g_signal_connect(cbtn, "clicked", on_cancel, cancel_data);
+        gtk_box_append(GTK_BOX(row), cbtn);
+    }
+}
+
 // Test helper: replays avatar_draw_func through a Cairo recording surface (matching GTK4's
 // GskCairoNode deferred replay) and reads back the center pixel's RGB/A values.
 int bounce_avatar_smoke_sample_center(GtkWidget *avatar, uint8_t *out_r, uint8_t *out_g, uint8_t *out_b, uint8_t *out_a) {

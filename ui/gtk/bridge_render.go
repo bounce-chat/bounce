@@ -1084,7 +1084,7 @@ func (c *controller) renderContactProfile(userID chat.ID) {
 	now := time.Now()
 
 	disp := c.store.DisplayName(u.ID)
-	prov := i18n.ContactHeaderSelfNamed()
+	prov := ""
 	if strings.TrimSpace(u.Alias) != "" {
 		prov = i18n.ContactHeaderAliasFor(u.Name)
 	}

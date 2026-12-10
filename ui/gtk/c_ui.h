@@ -196,6 +196,9 @@ void bounce_avatar_set_initial(GtkWidget *avatar, const char *initial);
 void bounce_avatar_set_image(GtkWidget *avatar, const uint8_t *img_bytes, int img_len);
 GtkWidget *bounce_editable_avatar_button_new(GtkWidget *avatar, const char *tooltip,
                                              GCallback clicked_cb, gpointer user_data);
+void bounce_append_save_cancel_buttons(GtkWidget *row,
+                                       const char *save_label, GCallback on_save, gpointer save_data,
+                                       const char *cancel_label, GCallback on_cancel, gpointer cancel_data);
 GtkWidget *bounce_clamped_scroll(GtkWidget *child, int max_width);
 GtkWidget *bounce_section_new(const char *heading);
 GtkWidget *bounce_listbox_new(void);
