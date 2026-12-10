@@ -151,7 +151,14 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	sdra.Profile.ProfileSettings = sdra.Settings
 	sdra.Profile.OpenDM = true
 	sdra.Profile.IntroductionMethod = userIntroductionProfile
-	sdra.Profile.IntroductionTime = time.Now().Unix()
+	introTime := time.Now().Unix()
+	for _, dev := range sdra.Profile.Devices {
+		if dev.Signature == nil && dev.Timestamp > 0 {
+			introTime = dev.Timestamp
+			break
+		}
+	}
+	sdra.Profile.IntroductionTime = introTime
 	syncRequestCancelMutex.Lock()
 	if syncRequestsCancelled != cancelled {
 		syncRequestCancelMutex.Unlock()

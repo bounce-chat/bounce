@@ -96,11 +96,11 @@ func TestStoreThreadSortingNoteToSelfAndNamespaceIsolation(t *testing.T) {
 	s.ApplyInitialState(chat.InitialState{
 		Profile: &chat.User{ID: selfID, Name: "Me"},
 		Users: []chat.User{
-			{ID: selfID, Name: "Me", State: chat.DMState{Open: true, LastActivity: 100, LastOpened: 500}},
-			{ID: sharedID, Name: "Alice", State: chat.DMState{Open: true, LastActivity: 200}},
+			{ID: selfID, Name: "Me", IntroductionTime: 100, State: chat.DMState{Open: true, LastActivity: 100, LastOpened: 500}},
+			{ID: sharedID, Name: "Alice", IntroductionTime: 200, State: chat.DMState{Open: true, LastActivity: 200}},
 		},
 		Groups: []chat.Group{
-			{ID: sharedID, Name: "Team", AcceptedAt: 1, LastActivity: 300},
+			{ID: sharedID, Name: "Team", AcceptedAt: 300, LastActivity: 300},
 		},
 		Drafts: []chat.Draft{
 			{Thread: selfID, Text: "unfinished note"},
@@ -543,14 +543,24 @@ func TestStoreTimelineIndexAndDirtyFlags(t *testing.T) {
 	assert.False(t, eff.RefreshThreads)
 
 	// Thread row timestamp comes from the newest timeline item rather than a bumped LastActivity,
+	// empty DMs prefer IntroductionTime over LastActivity, empty groups prefer AcceptedAt/InvitedAt/CreatedAt,
 	// and CatchUpMessages during InitialSync must not reopen closed DMs.
 	bobID := chat.NewID()
+	carolID := chat.NewID()
+	emptyGroupID := chat.NewID()
 	s.Users[bobID] = &chat.User{ID: bobID, Name: "Bob", State: chat.DMState{Open: false, LastActivity: 9999}}
+	s.Users[carolID] = &chat.User{ID: carolID, Name: "Carol", IntroductionTime: 123, State: chat.DMState{Open: true, LastActivity: 9999}}
+	s.Groups[emptyGroupID] = &chat.Group{ID: emptyGroupID, Name: "EmptyGroup", CreatedAt: 200, AcceptedAt: 250, LastActivity: 9999}
 	s.Users[aliceID].State.LastActivity = 9999
 	rows := s.ThreadList("", time.Unix(10000, 0))
 	for _, r := range rows {
-		if r.Key == dmKey {
+		switch r.Key {
+		case dmKey:
 			assert.Equal(t, int64(350), r.Timestamp)
+		case ThreadKey{Kind: ThreadDM, ID: carolID}:
+			assert.Equal(t, int64(123), r.Timestamp)
+		case ThreadKey{Kind: ThreadGroup, ID: emptyGroupID}:
+			assert.Equal(t, int64(250), r.Timestamp)
 		}
 	}
 	eff = s.ApplyEvent(chat.CatchUpMessages{

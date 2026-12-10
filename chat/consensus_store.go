@@ -963,16 +963,23 @@ func (b *Bounce) setGroupStateInDatabase(initialGroup group, allUsers []user, gs
 }
 
 func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup, followUp *consensusWriteFollowUp) error {
+	introTime := gs.acceptedAt
+	if introTime <= 0 {
+		introTime = gs.invitedAt
+	}
+	if introTime <= 0 {
+		introTime = initialGroup.CreatedAt
+	}
 	newUsers := make(map[ID]bool)
 	for _, u := range allUsers {
 		if followUp != nil {
-			created, ok := b.saveCarriedUser(u, initialGroup.ID)
+			created, ok := b.saveCarriedUser(u, initialGroup.ID, introTime)
 			newUsers[u.ID] = created
 			if ok {
 				followUp.carriedUsers = append(followUp.carriedUsers, u)
 			}
 		} else {
-			newUsers[u.ID] = b.createNewUserIfNeeded(u, initialGroup.ID)
+			newUsers[u.ID] = b.createNewUserIfNeeded(u, initialGroup.ID, introTime)
 		}
 	}
 	var g group
@@ -1312,7 +1319,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	return nil
 }
 
-func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
+func (b *Bounce) saveCarriedUser(u user, groupID ID, introducedAt int64) (bool, bool) {
 	if u.ID == b.currentUserID() {
 		return false, false
 	}
@@ -1334,7 +1341,10 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 
 	b.saveCarriedDevices(u.Devices)
 	u.IntroductionMethod = userIntroductionGroup
-	u.IntroductionTime = time.Now().Unix()
+	if introducedAt <= 0 {
+		introducedAt = time.Now().Unix()
+	}
+	u.IntroductionTime = introducedAt
 	u.IntroductionMetadata = groupID
 	u.EncryptedDevices = ""
 	u.PublicKEMKey = nil
@@ -1354,8 +1364,8 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 	return res.RowsAffected == 1, true
 }
 
-func (b *Bounce) createNewUserIfNeeded(u user, groupID ID) bool {
-	created, ok := b.saveCarriedUser(u, groupID)
+func (b *Bounce) createNewUserIfNeeded(u user, groupID ID, introducedAt int64) bool {
+	created, ok := b.saveCarriedUser(u, groupID, introducedAt)
 	if !ok {
 		return false
 	}

@@ -1704,7 +1704,11 @@ func (s *Store) ThreadList(search string, now time.Time) []ThreadSummary {
 		preview, delivery, lastTS := s.previewFor(key, false, chat.NilID)
 		ts := lastTS
 		if ts == 0 {
-			ts = u.State.LastActivity
+			if u.IntroductionTime > 0 {
+				ts = u.IntroductionTime
+			} else {
+				ts = u.State.LastActivity
+			}
 		}
 		sortTS := ts
 		if strings.TrimSpace(s.Drafts[u.ID]) != "" && u.State.LastOpened > sortTS {
@@ -1739,7 +1743,10 @@ func (s *Store) ThreadList(search string, now time.Time) []ThreadSummary {
 		preview, delivery, lastTS := s.previewFor(key, isInv, g.InvitedBy)
 		ts := lastTS
 		if ts == 0 {
-			ts = g.LastActivity
+			ts = max(g.AcceptedAt, max(g.InvitedAt, g.CreatedAt))
+			if ts == 0 {
+				ts = g.LastActivity
+			}
 		}
 		if isInv && g.InvitedAt > ts {
 			ts = g.InvitedAt

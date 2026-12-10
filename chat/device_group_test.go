@@ -216,7 +216,7 @@ func TestADeviceCannotBeReboundToAnotherUser(t *testing.T) {
 	forged.ID = forged.generateID()
 	impostor := user{ID: forged.UserID, Name: "Impostor", Devices: []device{forged}}
 
-	assert.False(t, me.createNewUserIfNeeded(impostor, groupID), "a copied device cannot approve a new user binding")
+	assert.False(t, me.createNewUserIfNeeded(impostor, groupID, 0), "a copied device cannot approve a new user binding")
 	var storedImpostor user
 	assert.Error(t, me.database.Where("id = ?", impostor.ID).First(&storedImpostor).Error)
 	stored, exists := me.getDeviceFromAddress(forged.Address)
@@ -399,7 +399,7 @@ func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	var record user
 	assert.NoError(t, me.database.Preload("Devices.Signature").First(&record, "id = ?", bobID).Error)
 	record.Devices = append(record.Devices, descendant, omitted, listed)
-	me.createNewUserIfNeeded(record, groupID)
+	me.createNewUserIfNeeded(record, groupID, 0)
 
 	_, exists := me.getDeviceFromAddress(listed.Address)
 	assert.True(t, exists, "a carried record can teach a device retained by the revoke")
@@ -808,7 +808,7 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 
 	// The invite path refuses to create the user, and nothing is written
 	cu.Images = "not-an-id"
-	assert.False(t, me.createNewUserIfNeeded(cu, groupID))
+	assert.False(t, me.createNewUserIfNeeded(cu, groupID, 0))
 	var count int64
 	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", cu.ID).Count(&count).Error)
 	assert.Equal(t, int64(0), count)
@@ -1164,7 +1164,7 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	var aliceRecord user
 	assert.NoError(t, me.database.Preload("Devices.Signature").First(&aliceRecord, "id = ?", alice.currentUserID()).Error)
 	aliceRecord.DeviceRevocations = [][]byte{aliceRenameFrame, bobRevokeFrame}
-	me.createNewUserIfNeeded(aliceRecord, groupID)
+	me.createNewUserIfNeeded(aliceRecord, groupID, 0)
 
 	aliceDevAfter, found := me.getDeviceFromAddress(alice.network.Address())
 	assert.True(t, found)
