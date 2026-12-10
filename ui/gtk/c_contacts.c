@@ -552,10 +552,11 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     GtkWidget *col = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
 
     // Header block
-    GtkWidget *av = bounce_avatar_new(80, initial, r, g, b, avatar_bytes, avatar_len, online, FALSE, display_name);
+    GtkWidget *av = bounce_avatar_new(180, initial, r, g, b, avatar_bytes, avatar_len, online, FALSE, display_name);
     if (has_photo) {
         GtkWidget *ab = gtk_button_new();
         gtk_widget_add_css_class(ab, "flat");
+        gtk_widget_add_css_class(ab, "bounce-avatar-btn");
         gtk_widget_set_halign(ab, GTK_ALIGN_CENTER);
         gtk_button_set_child(GTK_BUTTON(ab), av);
         g_signal_connect(ab, "clicked", G_CALLBACK(on_cp_avatar_click), ctx);

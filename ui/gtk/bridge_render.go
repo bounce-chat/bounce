@@ -1143,7 +1143,8 @@ func (c *controller) renderNewGroup() {
 	if retIdx >= 5 {
 		retIdx = 0
 	}
-	C.bounce_new_group_show(ptr, C.int(len(active)), C.int(retIdx),
+	ar, ag, ab := avatarColorRGB(chat.NilID)
+	C.bounce_new_group_show(ptr, C.int(len(active)), C.uint8_t(ar), C.uint8_t(ag), C.uint8_t(ab), C.int(retIdx),
 		boolToC(c.store.Settings.NewGroupRestrictUserManagement),
 		boolToC(c.store.Settings.NewGroupRestrictGroupEdits),
 		boolToC(c.store.Settings.NewGroupRestrictPosting))

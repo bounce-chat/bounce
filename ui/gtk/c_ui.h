@@ -192,6 +192,10 @@ GtkWidget *bounce_delivery_icon_new(BounceDeliveryState state, int size, const c
 GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g, uint8_t b,
                              const uint8_t *img_bytes, int img_len,
                              gboolean online_dot, gboolean note_to_self, const char *a11y_label);
+void bounce_avatar_set_initial(GtkWidget *avatar, const char *initial);
+void bounce_avatar_set_image(GtkWidget *avatar, const uint8_t *img_bytes, int img_len);
+GtkWidget *bounce_editable_avatar_button_new(GtkWidget *avatar, const char *tooltip,
+                                             GCallback clicked_cb, gpointer user_data);
 GtkWidget *bounce_clamped_scroll(GtkWidget *child, int max_width);
 GtkWidget *bounce_section_new(const char *heading);
 GtkWidget *bounce_listbox_new(void);
@@ -470,6 +474,7 @@ typedef struct {
 } BounceGroupMemberData;
 
 void bounce_new_group_show(const BounceContactRowData *contacts, int count,
+                           uint8_t avatar_r, uint8_t avatar_g, uint8_t avatar_b,
                            int default_retention_idx,
                            gboolean restrict_users, gboolean restrict_edits, gboolean restrict_posting);
 void bounce_group_info_show(const char *group_id, const char *name, const char *member_count_str,

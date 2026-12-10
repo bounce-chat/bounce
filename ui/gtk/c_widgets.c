@@ -267,8 +267,11 @@ static void avatar_draw_func(GtkDrawingArea *area, cairo_t *cr, int width, int h
     if (d->online_dot && !d->note_to_self) {
         double dr = radius * 0.28;
         if (dr < 4.5) dr = 4.5;
-        double dot_x = width - dr - 1.5;
-        double dot_y = height - dr - 1.5;
+        if (dr > 12.0) dr = 12.0;
+        double dot_x = cx + radius * 0.7071;
+        double dot_y = cy + radius * 0.7071;
+        if (dot_x + dr + 1.5 > width) dot_x = width - dr - 1.5;
+        if (dot_y + dr + 1.5 > height) dot_y = height - dr - 1.5;
         // White ring
         cairo_arc(cr, dot_x, dot_y, dr + 1.5, 0, 2.0 * G_PI);
         cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
@@ -278,6 +281,29 @@ static void avatar_draw_func(GtkDrawingArea *area, cairo_t *cr, int width, int h
         cairo_set_source_rgb(cr, 0.18, 0.76, 0.49);
         cairo_fill(cr);
     }
+}
+
+static cairo_surface_t *avatar_surface_from_bytes(const uint8_t *img_bytes, int img_len) {
+    if (!img_bytes || img_len <= 0) return NULL;
+    g_autoptr(GdkTexture) tex = bounce_texture_from_bytes(img_bytes, img_len);
+    if (!tex) return NULL;
+    int tw = gdk_texture_get_width(tex);
+    int th = gdk_texture_get_height(tex);
+    int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, tw);
+    if (tw <= 0 || th <= 0 || stride <= 0 || (gsize)th > G_MAXSIZE / (gsize)stride) {
+        return NULL;
+    }
+    guchar *buf = g_malloc((gsize)stride * (gsize)th);
+    gdk_texture_download(tex, buf, (gsize)stride);
+    cairo_surface_t *surf = cairo_image_surface_create_for_data(
+        buf, CAIRO_FORMAT_ARGB32, tw, th, stride);
+    if (cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS &&
+        cairo_surface_set_user_data(surf, &g_avatar_buf_key, buf, g_free) == CAIRO_STATUS_SUCCESS) {
+        return surf;
+    }
+    cairo_surface_destroy(surf);
+    g_free(buf);
+    return NULL;
 }
 
 GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g, uint8_t b,
@@ -297,26 +323,8 @@ GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g
     d->b = b;
     d->online_dot = online_dot;
     d->note_to_self = note_to_self;
-    if (!note_to_self && img_bytes && img_len > 0) {
-        g_autoptr(GdkTexture) tex = bounce_texture_from_bytes(img_bytes, img_len);
-        if (tex) {
-            int tw = gdk_texture_get_width(tex);
-            int th = gdk_texture_get_height(tex);
-            int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, tw);
-            if (tw > 0 && th > 0 && stride > 0 && (gsize)th <= G_MAXSIZE / (gsize)stride) {
-                guchar *buf = g_malloc((gsize)stride * (gsize)th);
-                gdk_texture_download(tex, buf, (gsize)stride);
-                cairo_surface_t *surf = cairo_image_surface_create_for_data(
-                    buf, CAIRO_FORMAT_ARGB32, tw, th, stride);
-                if (cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS &&
-                    cairo_surface_set_user_data(surf, &g_avatar_buf_key, buf, g_free) == CAIRO_STATUS_SUCCESS) {
-                    d->surface = surf;
-                } else {
-                    cairo_surface_destroy(surf);
-                    g_free(buf);
-                }
-            }
-        }
+    if (!note_to_self) {
+        d->surface = avatar_surface_from_bytes(img_bytes, img_len);
     }
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(da), avatar_draw_func, d, avatar_data_free);
     g_object_set_data(G_OBJECT(da), "bounce-avatar-data", d);
@@ -324,6 +332,67 @@ GtkWidget *bounce_avatar_new(int size, const char *initial, uint8_t r, uint8_t g
         bounce_a11y_set_label(da, a11y_label);
     }
     return da;
+}
+
+void bounce_avatar_set_initial(GtkWidget *avatar, const char *initial) {
+    if (!avatar) return;
+    BounceAvatarData *d = g_object_get_data(G_OBJECT(avatar), "bounce-avatar-data");
+    if (!d) return;
+    g_free(d->initial);
+    d->initial = g_strdup(initial ? initial : "");
+    gtk_widget_queue_draw(avatar);
+}
+
+void bounce_avatar_set_image(GtkWidget *avatar, const uint8_t *img_bytes, int img_len) {
+    if (!avatar) return;
+    BounceAvatarData *d = g_object_get_data(G_OBJECT(avatar), "bounce-avatar-data");
+    if (!d) return;
+    if (d->surface) {
+        cairo_surface_destroy(d->surface);
+        d->surface = NULL;
+    }
+    if (!d->note_to_self) {
+        d->surface = avatar_surface_from_bytes(img_bytes, img_len);
+    }
+    gtk_widget_queue_draw(avatar);
+}
+
+GtkWidget *bounce_editable_avatar_button_new(GtkWidget *avatar, const char *tooltip,
+                                             GCallback clicked_cb, gpointer user_data) {
+    GtkWidget *ov = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(ov), avatar);
+
+    GtkWidget *badge = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(badge, "bounce-avatar-edit-badge");
+    gtk_widget_set_halign(badge, GTK_ALIGN_END);
+    gtk_widget_set_valign(badge, GTK_ALIGN_END);
+    gtk_widget_set_margin_end(badge, 8);
+    gtk_widget_set_margin_bottom(badge, 8);
+    gtk_widget_set_can_target(badge, FALSE);
+
+    GtkWidget *ic = gtk_image_new_from_icon_name("document-edit-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(ic), 18);
+    gtk_widget_set_hexpand(ic, TRUE);
+    gtk_widget_set_vexpand(ic, TRUE);
+    gtk_widget_set_halign(ic, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(ic, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(badge), ic);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), badge);
+
+    GtkWidget *btn = gtk_button_new();
+    gtk_widget_add_css_class(btn, "flat");
+    gtk_widget_add_css_class(btn, "bounce-avatar-btn");
+    gtk_widget_set_halign(btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_cursor_from_name(btn, "pointer");
+    gtk_button_set_child(GTK_BUTTON(btn), ov);
+    if (tooltip && tooltip[0]) {
+        gtk_widget_set_tooltip_text(btn, tooltip);
+        bounce_a11y_set_label(btn, tooltip);
+    }
+    if (clicked_cb) {
+        g_signal_connect(btn, "clicked", clicked_cb, user_data);
+    }
+    return btn;
 }
 
 // Test helper: replays avatar_draw_func through a Cairo recording surface (matching GTK4's

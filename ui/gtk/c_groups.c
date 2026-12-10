@@ -12,6 +12,7 @@ static void on_grp_subview_back(GtkButton *b, gpointer data) {
 // --- New Group Screen ---
 
 typedef struct {
+    GtkWidget *avatar;
     GtkWidget *name_entry;
     GtkWidget *count_lbl;
     GtkWidget *selected_wrap;
@@ -88,6 +89,27 @@ static void on_ng_add_member(GtkButton *b, gpointer data) {
     ng_update_selected_ui(c);
 }
 
+static void on_ng_name_changed(GtkEditable *editable, gpointer data) {
+    NewGroupCtx *c = (NewGroupCtx *)data;
+    if (!c || !c->avatar) return;
+    const char *text = gtk_editable_get_text(editable);
+    char initial[8] = {0};
+    if (text && g_utf8_validate(text, -1, NULL)) {
+        const char *p = text;
+        while (*p) {
+            gunichar ch = g_utf8_get_char(p);
+            if (!g_unichar_isspace(ch)) {
+                gunichar up = g_unichar_toupper(ch);
+                int n = g_unichar_to_utf8(up, initial);
+                initial[n] = '\0';
+                break;
+            }
+            p = g_utf8_next_char(p);
+        }
+    }
+    bounce_avatar_set_initial(c->avatar, initial);
+}
+
 static void on_ng_avatar_picked(GObject *src, GAsyncResult *res, gpointer data) {
     NewGroupCtx *c = (NewGroupCtx *)data;
     g_autoptr(GError) err = NULL;
@@ -104,6 +126,13 @@ static void on_ng_avatar_picked(GObject *src, GAsyncResult *res, gpointer data) 
     free(verr);
     g_free(c->avatar_path);
     c->avatar_path = g_strdup(path);
+    if (c->avatar) {
+        g_autofree gchar *raw = NULL;
+        gsize len = 0;
+        if (g_file_get_contents(path, &raw, &len, NULL) && len > 0 && len <= G_MAXINT) {
+            bounce_avatar_set_image(c->avatar, (const uint8_t *)raw, (int)len);
+        }
+    }
 }
 
 static void on_ng_pick_avatar(GtkButton *b, gpointer data) {
@@ -142,6 +171,7 @@ static void on_ng_create(GtkButton *b, gpointer data) {
 }
 
 void bounce_new_group_show(const BounceContactRowData *contacts, int count,
+                           uint8_t avatar_r, uint8_t avatar_g, uint8_t avatar_b,
                            int default_retention_idx,
                            gboolean restrict_users, gboolean restrict_edits, gboolean restrict_posting) {
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -164,10 +194,9 @@ void bounce_new_group_show(const BounceContactRowData *contacts, int count,
     GtkWidget *col = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
 
     g_autofree char *ap_lbl = bounce_tr("onboarding_add_photo");
-    GtkWidget *ap_btn = gtk_button_new_with_label(ap_lbl);
-    gtk_widget_set_halign(ap_btn, GTK_ALIGN_CENTER);
-    g_signal_connect(ap_btn, "clicked", G_CALLBACK(on_ng_pick_avatar), ctx);
-    gtk_box_append(GTK_BOX(col), ap_btn);
+    ctx->avatar = bounce_avatar_new(180, "", avatar_r, avatar_g, avatar_b, NULL, 0, FALSE, FALSE, title);
+    GtkWidget *av_btn = bounce_editable_avatar_button_new(ctx->avatar, ap_lbl, G_CALLBACK(on_ng_pick_avatar), ctx);
+    gtk_box_append(GTK_BOX(col), av_btn);
 
     g_autofree char *gn_lbl = bounce_tr("group_info_name");
     GtkWidget *gnl = gtk_label_new(gn_lbl);
@@ -175,6 +204,7 @@ void bounce_new_group_show(const BounceContactRowData *contacts, int count,
     ctx->name_entry = gtk_entry_new();
     gtk_entry_set_max_length(GTK_ENTRY(ctx->name_entry), 128);
     bounce_a11y_link_label_desc(ctx->name_entry, gnl, NULL);
+    g_signal_connect(ctx->name_entry, "changed", G_CALLBACK(on_ng_name_changed), ctx);
     gtk_box_append(GTK_BOX(col), gnl);
     gtk_box_append(GTK_BOX(col), ctx->name_entry);
 
@@ -426,15 +456,12 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
 
     GtkWidget *col = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
 
-    GtkWidget *av = bounce_avatar_new(80, initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, name);
-    gtk_box_append(GTK_BOX(col), av);
+    GtkWidget *av = bounce_avatar_new(180, initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, name);
 
     if (can_edit) {
         g_autofree char *cp = bounce_tr("group_info_change_photo");
-        GtkWidget *cp_btn = gtk_button_new_with_label(cp);
-        gtk_widget_set_halign(cp_btn, GTK_ALIGN_CENTER);
-        g_signal_connect(cp_btn, "clicked", G_CALLBACK(on_gi_change_photo), ctx);
-        gtk_box_append(GTK_BOX(col), cp_btn);
+        GtkWidget *av_btn = bounce_editable_avatar_button_new(av, cp, G_CALLBACK(on_gi_change_photo), ctx);
+        gtk_box_append(GTK_BOX(col), av_btn);
 
         GtkWidget *nrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         ctx->name_entry = gtk_entry_new();
@@ -455,6 +482,7 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
         gtk_box_append(GTK_BOX(nrow), sbtn);
         gtk_box_append(GTK_BOX(col), nrow);
     } else {
+        gtk_box_append(GTK_BOX(col), av);
         GtkWidget *nl = gtk_label_new(name ? name : "");
         gtk_label_set_xalign(GTK_LABEL(nl), 0.5f);
         gtk_label_set_ellipsize(GTK_LABEL(nl), PANGO_ELLIPSIZE_END);

@@ -475,14 +475,10 @@ void bounce_settings_show(const char *profile_name, const char *avatar_initial,
 
     // 1. Profile edit section (top of screen, no section heading)
     GtkWidget *prof_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    GtkWidget *av = bounce_avatar_new(76, avatar_initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, profile_name);
-    gtk_box_append(GTK_BOX(prof_box), av);
-
     g_autofree char *cp_lbl = bounce_tr("settings_change_photo");
-    GtkWidget *cp_btn = gtk_button_new_with_label(cp_lbl);
-    gtk_widget_set_halign(cp_btn, GTK_ALIGN_CENTER);
-    g_signal_connect(cp_btn, "clicked", G_CALLBACK(on_profile_change_photo), NULL);
-    gtk_box_append(GTK_BOX(prof_box), cp_btn);
+    GtkWidget *av = bounce_avatar_new(180, avatar_initial, r, g, b, avatar_bytes, avatar_len, FALSE, FALSE, profile_name);
+    GtkWidget *av_btn = bounce_editable_avatar_button_new(av, cp_lbl, G_CALLBACK(on_profile_change_photo), NULL);
+    gtk_box_append(GTK_BOX(prof_box), av_btn);
 
     GtkWidget *nrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     g_autofree char *yn = bounce_tr("settings_your_name");
