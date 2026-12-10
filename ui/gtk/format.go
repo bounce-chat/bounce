@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -432,7 +433,61 @@ func truncateMessageText(text string) (preview string, truncated bool) {
 	return text, false
 }
 
-var httpURLPattern = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
+var urlCandidatePattern = regexp.MustCompile(
+	`(?i)(?:https?://[^\s<>"'` + "`" + `]+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})(?::\d{1,5})?(?:[/?#][^\s<>"'` + "`" + `]*)?)`,
+)
+
+// knownTLDs lists active country-code TLDs, common generic TLDs, and .onion
+// allowed for bare-domain auto-linking (without an explicit http(s):// scheme).
+// File-extension-like gTLDs such as .zip and .mov are intentionally omitted so
+// plain filenames stay unlinked unless given an explicit scheme.
+var knownTLDs = func() map[string]struct{} {
+	list := []string{
+		// Common generic & tech TLDs + .onion
+		"com", "org", "net", "edu", "gov", "mil", "int", "info", "biz", "name", "pro",
+		"museum", "coop", "aero", "jobs", "mobi", "travel", "tel", "asia", "cat", "post",
+		"app", "dev", "chat", "xyz", "top", "site", "online", "store", "shop", "blog",
+		"news", "tech", "cloud", "page", "link", "live", "world", "today", "life", "media",
+		"studio", "design", "art", "music", "video", "games", "game", "fun", "club", "social",
+		"network", "systems", "software", "tools", "codes", "code", "digital", "space", "zone",
+		"guide", "help", "wiki", "docs", "lol", "wtf", "fyi", "run", "pub", "one", "email",
+		"support", "team", "work", "agency", "company", "center", "group", "foundation",
+		"charity", "community", "forum", "directory", "download", "stream", "watch", "show",
+		"press", "report", "review", "science", "health", "care", "finance", "money", "bank",
+		"pay", "market", "deals", "sale", "plus", "vip", "win", "bet", "bio", "eco", "earth",
+		"green", "blue", "red", "black", "pink", "gold", "city", "town", "house", "home",
+		"land", "farm", "food", "cafe", "bar", "pizza", "beer", "wine", "coffee", "dog",
+		"pet", "vet", "law", "legal", "tax", "nyc", "london", "berlin", "tokyo", "paris",
+		"sydney", "melbourne", "vegas", "miami", "boston", "kiwi", "scot", "wales", "cymru",
+		"quebec", "gal", "eus", "bzh", "ovh", "moe", "gay", "box", "bot", "ing", "meme",
+		"nexus", "phd", "prof", "rsvp", "foo", "dad", "esq", "day", "new", "how", "soy",
+		"boo", "xxx", "onion",
+		// ISO 3166-1 alpha-2 country-code TLDs (+ eu, uk, su)
+		"ac", "ad", "ae", "af", "ag", "ai", "al", "am", "ao", "aq", "ar", "as", "at", "au",
+		"aw", "ax", "az", "ba", "bb", "bd", "be", "bf", "bg", "bh", "bi", "bj", "bm", "bn",
+		"bo", "br", "bs", "bt", "bw", "by", "bz", "ca", "cc", "cd", "cf", "cg", "ch", "ci",
+		"ck", "cl", "cm", "cn", "co", "cr", "cu", "cv", "cw", "cx", "cy", "cz", "de", "dj",
+		"dk", "dm", "do", "dz", "ec", "ee", "eg", "er", "es", "et", "eu", "fi", "fj", "fk",
+		"fm", "fo", "fr", "ga", "gb", "gd", "ge", "gf", "gg", "gh", "gi", "gl", "gm", "gn",
+		"gp", "gq", "gr", "gs", "gt", "gu", "gw", "gy", "hk", "hm", "hn", "hr", "ht", "hu",
+		"id", "ie", "il", "im", "in", "io", "iq", "ir", "is", "it", "je", "jm", "jo", "jp",
+		"ke", "kg", "kh", "ki", "km", "kn", "kp", "kr", "kw", "ky", "kz", "la", "lb", "lc",
+		"li", "lk", "lr", "ls", "lt", "lu", "lv", "ly", "ma", "mc", "md", "me", "mg", "mh",
+		"mk", "ml", "mm", "mn", "mo", "mp", "mq", "mr", "ms", "mt", "mu", "mv", "mw", "mx",
+		"my", "mz", "na", "nc", "ne", "nf", "ng", "ni", "nl", "no", "np", "nr", "nu", "nz",
+		"om", "pa", "pe", "pf", "pg", "ph", "pk", "pl", "pm", "pn", "pr", "ps", "pt", "pw",
+		"py", "qa", "re", "ro", "rs", "ru", "rw", "sa", "sb", "sc", "sd", "se", "sg", "sh",
+		"si", "sk", "sl", "sm", "sn", "so", "sr", "ss", "st", "su", "sv", "sx", "sy", "sz",
+		"tc", "td", "tf", "tg", "th", "tj", "tk", "tl", "tm", "tn", "to", "tr", "tt", "tv",
+		"tw", "tz", "ua", "ug", "uk", "us", "uy", "uz", "va", "vc", "ve", "vg", "vi", "vn",
+		"vu", "wf", "ws", "ye", "yt", "za", "zm", "zw",
+	}
+	m := make(map[string]struct{}, len(list))
+	for _, tld := range list {
+		m[tld] = struct{}{}
+	}
+	return m
+}()
 
 // isAllowedExternalURL enforces strict http/https URL allow-listing (SA2-49).
 func isAllowedExternalURL(raw string) bool {
@@ -444,9 +499,98 @@ func isAllowedExternalURL(raw string) bool {
 	return (scheme == "http" || scheme == "https") && u.Host != ""
 }
 
-// formatMessageMarkup escapes message text for Pango markup and turns only http/https URLs into links.
+func hasHTTPPrefix(s string) bool {
+	if len(s) >= 7 && strings.EqualFold(s[:7], "http://") {
+		return true
+	}
+	return len(s) >= 8 && strings.EqualFold(s[:8], "https://")
+}
+
+func isAllowedBeforeURL(text string, start int, hasScheme bool) bool {
+	if start == 0 {
+		return true
+	}
+	prev, _ := utf8.DecodeLastRuneInString(text[:start])
+	if hasScheme {
+		// Reject scheme-prefixed URLs embedded immediately after scheme/word chars
+		// (e.g., foohttps://..., ftp://http://..., user@http://...).
+		if (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') ||
+			(prev >= '0' && prev <= '9') || prev == '+' || prev == '.' ||
+			prev == ':' || prev == '/' || prev == '@' {
+			return false
+		}
+		return true
+	}
+	if unicode.IsSpace(prev) {
+		return true
+	}
+	switch prev {
+	case '(', '[', '{', '<', '"', '\'', '*', '~', '—', '–', '（', '「', '『', '【':
+		return true
+	}
+	return false
+}
+
+// trimTrailingURLPunctuation strips trailing sentence punctuation while keeping
+// balanced parentheses/brackets intact (e.g. Wikipedia URLs ending in ")").
+func trimTrailingURLPunctuation(raw string) string {
+	for len(raw) > 0 {
+		last := raw[len(raw)-1]
+		switch last {
+		case '.', ',', ';', ':', '!', '?', '*', '~':
+			raw = raw[:len(raw)-1]
+		case ')':
+			if strings.Count(raw, "(") < strings.Count(raw, ")") {
+				raw = raw[:len(raw)-1]
+			} else {
+				return raw
+			}
+		case ']':
+			if strings.Count(raw, "[") < strings.Count(raw, "]") {
+				raw = raw[:len(raw)-1]
+			} else {
+				return raw
+			}
+		case '}':
+			if strings.Count(raw, "{") < strings.Count(raw, "}") {
+				raw = raw[:len(raw)-1]
+			} else {
+				return raw
+			}
+		default:
+			return raw
+		}
+	}
+	return raw
+}
+
+func isValidBareDomainTarget(u *url.URL) bool {
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	if portStr := u.Port(); portStr != "" {
+		p, err := strconv.Atoi(portStr)
+		if err != nil || p < 1 || p > 65535 {
+			return false
+		}
+	}
+	dot := strings.LastIndexByte(host, '.')
+	if dot <= 0 || dot == len(host)-1 {
+		return false
+	}
+	tld := strings.ToLower(host[dot+1:])
+	if strings.HasPrefix(tld, "xn--") {
+		return len(tld) > 4
+	}
+	_, ok := knownTLDs[tld]
+	return ok
+}
+
+// formatMessageMarkup escapes message text for Pango markup and turns valid
+// http/https URLs and known-TLD bare domains into clickable https/http links.
 func formatMessageMarkup(text string) string {
-	matches := httpURLPattern.FindAllStringIndex(text, -1)
+	matches := urlCandidatePattern.FindAllStringIndex(text, -1)
 	if len(matches) == 0 {
 		return html.EscapeString(text)
 	}
@@ -454,26 +598,45 @@ func formatMessageMarkup(text string) string {
 	last := 0
 	for _, m := range matches {
 		start, end := m[0], m[1]
+		if start < last {
+			continue
+		}
+		raw := text[start:end]
+		hasScheme := hasHTTPPrefix(raw)
+		if !isAllowedBeforeURL(text, start, hasScheme) {
+			continue
+		}
+		trimmed := trimTrailingURLPunctuation(raw)
+		if trimmed == "" {
+			continue
+		}
+		trimmedEnd := start + len(trimmed)
+		// Reject bare-domain prefixes inside email addresses (e.g. bob.co@company.com).
+		if !hasScheme && trimmedEnd < len(text) && text[trimmedEnd] == '@' {
+			continue
+		}
+
+		href := trimmed
+		if !hasScheme {
+			href = "https://" + trimmed
+		}
+		u, err := url.Parse(href)
+		if err != nil || !isAllowedExternalURL(href) {
+			continue
+		}
+		if !hasScheme && !isValidBareDomainTarget(u) {
+			continue
+		}
+
 		if start > last {
 			b.WriteString(html.EscapeString(text[last:start]))
 		}
-		raw := text[start:end]
-		trimmed := strings.TrimRight(raw, ".,;:!?)")
-		suffix := raw[len(trimmed):]
-		if isAllowedExternalURL(trimmed) {
-			escaped := html.EscapeString(trimmed)
-			b.WriteString(`<a href="`)
-			b.WriteString(escaped)
-			b.WriteString(`">`)
-			b.WriteString(escaped)
-			b.WriteString(`</a>`)
-		} else {
-			b.WriteString(html.EscapeString(trimmed))
-		}
-		if suffix != "" {
-			b.WriteString(html.EscapeString(suffix))
-		}
-		last = end
+		b.WriteString(`<a href="`)
+		b.WriteString(html.EscapeString(href))
+		b.WriteString(`">`)
+		b.WriteString(html.EscapeString(trimmed))
+		b.WriteString(`</a>`)
+		last = trimmedEnd
 	}
 	if last < len(text) {
 		b.WriteString(html.EscapeString(text[last:]))

@@ -289,6 +289,54 @@ func TestSecurityGuards(t *testing.T) {
 	assert.True(t, strings.Contains(markup, `&lt;script&gt;`))
 	assert.False(t, strings.Contains(markup, `<a href="javascript:`))
 
+	// Bare domains, balanced parentheses (Wikipedia), query/fragment, uppercase, hyphens, and false-positive guards.
+	assert.Equal(t,
+		`See <a href="https://example.com">example.com</a>.`,
+		formatMessageMarkup("See example.com."))
+	assert.Equal(t,
+		`<a href="https://Example.com/Path?a=1&amp;b=2#top">Example.com/Path?a=1&amp;b=2#top</a>`,
+		formatMessageMarkup("Example.com/Path?a=1&b=2#top"))
+	assert.Equal(t,
+		`<a href="https://my-site.co.uk:8443/test">my-site.co.uk:8443/test</a> and <a href="https://w3.org">w3.org</a>`,
+		formatMessageMarkup("my-site.co.uk:8443/test and w3.org"))
+	assert.Equal(t,
+		`<a href="https://en.wikipedia.org/wiki/Go_(programming_language)">https://en.wikipedia.org/wiki/Go_(programming_language)</a>`,
+		formatMessageMarkup("https://en.wikipedia.org/wiki/Go_(programming_language)"))
+	assert.Equal(t,
+		`(see <a href="https://en.wikipedia.org/wiki/Go_(programming_language)">https://en.wikipedia.org/wiki/Go_(programming_language)</a>).`,
+		formatMessageMarkup("(see https://en.wikipedia.org/wiki/Go_(programming_language))."))
+	assert.Equal(t,
+		`(see <a href="https://en.wikipedia.org/wiki/Go_(programming_language)">en.wikipedia.org/wiki/Go_(programming_language)</a>)!`,
+		formatMessageMarkup("(see en.wikipedia.org/wiki/Go_(programming_language))!"))
+	assert.Equal(t,
+		`<a href="https://example.onion/chat">example.onion/chat</a>`,
+		formatMessageMarkup("example.onion/chat"))
+	assert.Equal(t,
+		`<a href="http://127.0.0.1:8080/a//b">http://127.0.0.1:8080/a//b</a> <a href="http://localhost:3000">http://localhost:3000</a>`,
+		formatMessageMarkup("http://127.0.0.1:8080/a//b http://localhost:3000"))
+
+	// Non-URLs and disallowed schemes must remain plain text.
+	for _, plain := range []string{
+		"alice@example.com",
+		"bob.co@company.com",
+		"file:///etc/passwd",
+		"javascript://alert(1)",
+		"smb://server/share",
+		"ftp://example.com/file",
+		"ssh://git.example.com/repo",
+		"error:404",
+		"done.now",
+		"main.go",
+		"archive.zip",
+		"clip.mov",
+		"foo_bar.com",
+		"foo.bar.baz",
+		"example.com:99999",
+	} {
+		got := formatMessageMarkup(plain)
+		assert.False(t, strings.Contains(got, "<a href="), "expected %q not to linkify, got %q", plain, got)
+	}
+
 	// SA2-03: Filename traversal & control char sanitization.
 	assert.Equal(t, "passwd", sanitizeFilename("../../etc/passwd"))
 	assert.Equal(t, "evil.exe", sanitizeFilename(`C:\Users\..\..\evil.exe`))
