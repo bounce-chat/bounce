@@ -457,11 +457,13 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameRefe
 		return []frameReference{}
 	}
 
-	// All DMs we have sent to or received from this user in the past week
+	// All DMs we have sent to or received from this user in the past week, excluding frames whose
+	// signing device is unknown or revoked (receivers drop them unconditionally without acking).
 	var dms []directMessage
 	if userID == b.currentUserID() {
 		err := b.database.
 			Select("direct_messages.*").
+			Joins("JOIN devices AS signer_device ON signer_device.address = direct_messages.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
 			Where("delivery_records.id IS NULL").
 			Find(&dms).Error
@@ -474,6 +476,7 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameRefe
 	} else {
 		err := b.database.
 			Select("direct_messages.*").
+			Joins("JOIN devices AS signer_device ON signer_device.address = direct_messages.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
 			Where(
 				"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
@@ -511,6 +514,7 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID) []frameRefer
 	var gms []groupMessage
 	err := b.database.
 		Select("group_messages.*").
+		Joins("JOIN devices AS signer_device ON signer_device.address = group_messages.signer AND signer_device.revoked_at = 0").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == group_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeGroupMessage).
 		Where(
 			"delivery_records.id IS NULL AND group_messages.written_at >= ? AND group_messages.destination IN (?)",
@@ -548,6 +552,7 @@ func (b *Bounce) getUpdateDMsToOffer(address string, userID ID) []frameReference
 		// Select all update DMs from any DM
 		err := b.database.
 			Select("update_dms.*").
+			Joins("JOIN devices AS signer_device ON signer_device.address = update_dms.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_dms.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDM).
 			Where("delivery_records.id IS NULL").
 			Find(&unsentUpdateDMs).Error
@@ -560,6 +565,7 @@ func (b *Bounce) getUpdateDMsToOffer(address string, userID ID) []frameReference
 		// Select updateDMs related to this user
 		err := b.database.
 			Select("update_dms.*").
+			Joins("JOIN devices AS signer_device ON signer_device.address = update_dms.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_dms.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDM).
 			Where("update_dms.target = ? AND delivery_records.id IS NULL", xor(userID, b.currentUserID())).
 			Find(&unsentUpdateDMs).Error
@@ -961,6 +967,7 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReferen
 	if userID == b.currentUserID() {
 		err := b.database.
 			Distinct("update_users.id").
+			Joins("JOIN devices AS signer_device ON signer_device.address = update_users.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateUser).
 			Where("delivery_records.id IS NULL").
 			Find(&unsentUpdateUsers).Error
@@ -972,6 +979,7 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReferen
 	} else {
 		err := b.database.
 			Distinct("update_users.id").
+			Joins("JOIN devices AS signer_device ON signer_device.address = update_users.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateUser).
 			Where(
 				"update_users.type NOT IN (?) AND (update_users.target = ? OR update_users.target = ? OR update_users.target IN (?)) AND delivery_records.id IS NULL",
@@ -1093,6 +1101,7 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 	if userID == b.currentUserID() {
 		err := b.database.
 			Distinct("read_receipts.id").
+			Joins("JOIN devices AS signer_device ON signer_device.address = read_receipts.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == read_receipts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeReadReceipt).
 			Where("read_receipts.destination != ? AND delivery_records.id IS NULL", NilID).
 			Find(&unsentReadReceipts).Error
@@ -1108,6 +1117,7 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 		//	either way, scope is not sync
 		err := b.database.
 			Distinct("read_receipts.id").
+			Joins("JOIN devices AS signer_device ON signer_device.address = read_receipts.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == read_receipts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeReadReceipt).
 			Where(
 				"((read_receipts.target_type == ? AND read_receipts.destination = ?) OR (read_receipts.target_type = ? AND read_receipts.destination IN (?))) AND read_receipts.scope != ? AND delivery_records.id IS NULL",
@@ -1151,6 +1161,7 @@ func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID) []frameRefe
 	var unsentUpdateSettings []updateSettings
 	err := b.database.
 		Select("update_settings.*").
+		Joins("JOIN devices AS signer_device ON signer_device.address = update_settings.signer AND signer_device.revoked_at = 0").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_settings.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateSettings).
 		Where("delivery_records.id IS NULL").
 		Find(&unsentUpdateSettings).Error
@@ -1179,6 +1190,7 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 		// If this is a sync device, send all unsent files
 		err := b.database.
 			Select("files.*").
+			Joins("JOIN devices AS signer_device ON signer_device.address = files.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == files.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeFile).
 			Where("delivery_records.id IS NULL").
 			Find(&unsentFiles).Error
@@ -1197,6 +1209,7 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 		// 	scope is global and the author is someone who shares a group with this device's user
 		err := b.database.
 			Distinct("files.id").
+			Joins("JOIN devices AS signer_device ON signer_device.address = files.signer AND signer_device.revoked_at = 0").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == files.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeFile).
 			Where(
 				`
@@ -1278,6 +1291,7 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 	}
 
 	var unsentChunkOffers []chunkOffer
+	const activeChunkOfferSignerJoin = "JOIN devices AS signer_device ON signer_device.address = chunk_offers.signer AND signer_device.revoked_at = 0"
 
 	if userID == b.currentUserID() {
 		var deliveredIDs []ID
@@ -1286,9 +1300,9 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 			Pluck("frame_id", &deliveredIDs)
 
 		// An empty NOT IN list renders as NOT IN (NULL), which matches nothing, so only add it when there is something to exclude
-		query := b.database.Model(&chunkOffer{}).Distinct("id")
+		query := b.database.Model(&chunkOffer{}).Distinct("chunk_offers.id").Joins(activeChunkOfferSignerJoin)
 		if len(deliveredIDs) > 0 {
-			query = query.Where("id NOT IN (?)", deliveredIDs)
+			query = query.Where("chunk_offers.id NOT IN (?)", deliveredIDs)
 		}
 		query.Find(&unsentChunkOffers)
 	} else {
@@ -1330,16 +1344,18 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 			// Get all of the chunk offers for my profile images
 			var globalProfileScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("location IN (?) AND scope = ? AND destination = ?", myDevices, scopeGlobal, b.currentUserID()).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.location IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination = ?", myDevices, scopeGlobal, b.currentUserID()).
 				Find(&globalProfileScoped)
 			unsentChunkOffers = append(unsentChunkOffers, globalProfileScoped...)
 
 			// Get all the user scoped chunk offers for our xor
 			var userScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination = ?", scopeUser, xor(userID, b.currentUserID())).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.scope = ? AND chunk_offers.destination = ?", scopeUser, xor(userID, b.currentUserID())).
 				Find(&userScoped)
 			unsentChunkOffers = append(unsentChunkOffers, userScoped...)
 
@@ -1347,38 +1363,43 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 			// chunks for any group they have metadata access to; an invitee may see the icon but not the attachments
 			var groupScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination IN ?", scopeGroup, groupIDs).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.scope = ? AND chunk_offers.destination IN ?", scopeGroup, groupIDs).
 				Find(&groupScoped)
 			unsentChunkOffers = append(unsentChunkOffers, groupScoped...)
 			var groupWithInvitesScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination IN ?", scopeGroupWithInvites, allAccessibleGroupIDs).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.scope = ? AND chunk_offers.destination IN ?", scopeGroupWithInvites, allAccessibleGroupIDs).
 				Find(&groupWithInvitesScoped)
 			unsentChunkOffers = append(unsentChunkOffers, groupWithInvitesScoped...)
 
 			// Get any overlap scoped offers
 			var globalScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND (author IN ? OR author = ?)", scopeGlobal, peerIDs, b.currentUserID()).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.scope = ? AND (chunk_offers.author IN ? OR chunk_offers.author = ?)", scopeGlobal, peerIDs, b.currentUserID()).
 				Find(&globalScoped)
 			unsentChunkOffers = append(unsentChunkOffers, globalScoped...)
 		} else {
 			// Get all of the chunk offers for my profile images
 			var globalProfileScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND location IN (?) AND scope = ? AND destination = ?", deliveredIDs, myDevices, scopeGlobal, b.currentUserID()).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.id NOT IN (?) AND chunk_offers.location IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination = ?", deliveredIDs, myDevices, scopeGlobal, b.currentUserID()).
 				Find(&globalProfileScoped)
 			unsentChunkOffers = append(unsentChunkOffers, globalProfileScoped...)
 
 			// Get all the user scoped chunk offers for our xor
 			var userScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination = ?", deliveredIDs, scopeUser, xor(userID, b.currentUserID())).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.id NOT IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination = ?", deliveredIDs, scopeUser, xor(userID, b.currentUserID())).
 				Find(&userScoped)
 			unsentChunkOffers = append(unsentChunkOffers, userScoped...)
 
@@ -1386,22 +1407,25 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 			// chunks for any group they have metadata access to; an invitee may see the icon but not the attachments
 			var groupScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination IN ?", deliveredIDs, scopeGroup, groupIDs).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.id NOT IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination IN ?", deliveredIDs, scopeGroup, groupIDs).
 				Find(&groupScoped)
 			unsentChunkOffers = append(unsentChunkOffers, groupScoped...)
 			var groupWithInvitesScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination IN ?", deliveredIDs, scopeGroupWithInvites, allAccessibleGroupIDs).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.id NOT IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination IN ?", deliveredIDs, scopeGroupWithInvites, allAccessibleGroupIDs).
 				Find(&groupWithInvitesScoped)
 			unsentChunkOffers = append(unsentChunkOffers, groupWithInvitesScoped...)
 
 			// Get any overlap scoped offers
 			var globalScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND (author IN ? OR author = ?)", deliveredIDs, scopeGlobal, peerIDs, b.currentUserID()).
+				Distinct("chunk_offers.id").
+				Joins(activeChunkOfferSignerJoin).
+				Where("chunk_offers.id NOT IN (?) AND chunk_offers.scope = ? AND (chunk_offers.author IN ? OR chunk_offers.author = ?)", deliveredIDs, scopeGlobal, peerIDs, b.currentUserID()).
 				Find(&globalScoped)
 			unsentChunkOffers = append(unsentChunkOffers, globalScoped...)
 		}
@@ -1433,6 +1457,7 @@ func (b *Bounce) getDraftsToOffer(address string, userID ID) []frameReference {
 	var unsentDrafts []draft
 	err := b.database.
 		Select("drafts.*").
+		Joins("JOIN devices AS signer_device ON signer_device.address = drafts.signer AND signer_device.revoked_at = 0").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == drafts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDraft).
 		Where("delivery_records.id IS NULL").
 		Find(&unsentDrafts).Error
