@@ -9,6 +9,7 @@ package gtk
 import "C"
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -276,13 +277,26 @@ func (c *controller) renderOnboardingLinkStep2(errMsg string) {
 	)
 }
 
-func (c *controller) renderOnboardingLinkProgress(status string, frac float64, determinate, cancellable, failed bool) {
+func formatSyncProgressText(frac float64, completed, total int) string {
+	if frac < 0 {
+		frac = 0
+	} else if frac > 1 {
+		frac = 1
+	}
+	if total > 0 {
+		return fmt.Sprintf("%.1f%% (%d/%d)", frac*100, completed, total)
+	}
+	return fmt.Sprintf("%.1f%%", frac*100)
+}
+
+func (c *controller) renderOnboardingLinkProgress(status, progressText string, frac float64, determinate, cancellable, failed bool) {
 	c.onboardingView = "link_progress"
 	var a cArena
 	defer a.free()
 	C.bounce_onboarding_show_link_progress(
 		a.str(i18n.OnboardingLinkDevice()),
 		a.str(status),
+		a.str(progressText),
 		a.str(i18n.OnboardingKeepAppOpen()),
 		C.double(frac),
 		boolToC(determinate),
@@ -324,10 +338,15 @@ func (c *controller) renderBanners() {
 		recText = i18n.RecoveryBannerPassword()
 	}
 
+	syncDetail := ""
+	if c.store.InitialSyncing && (c.store.InitialSyncTotal > 0 || c.store.InitialSyncProgress > 0) {
+		syncDetail = formatSyncProgressText(c.store.InitialSyncProgress, c.store.InitialSyncCompleted, c.store.InitialSyncTotal)
+	}
+
 	C.bounce_shell_update_banners(
 		boolToC(c.store.DeviceRevoked), a.str(i18n.ThreadsDeviceRevoked()),
 		boolToC(showNet), a.str(netText),
-		boolToC(c.store.InitialSyncing), a.str(i18n.ThreadsSyncing()), C.double(c.store.InitialSyncProgress),
+		boolToC(c.store.InitialSyncing), a.str(i18n.ThreadsSyncing()), a.str(syncDetail), C.double(c.store.InitialSyncProgress),
 		boolToC(showRec), a.str(recText), a.str(i18n.SecurityCreateCode()), a.str(i18n.ActionDismiss()),
 	)
 }

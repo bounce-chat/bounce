@@ -396,6 +396,7 @@ static void on_sync_retry(GtkButton *btn, gpointer data) {
 }
 
 void bounce_onboarding_show_link_progress(const char *title, const char *status_text,
+                                          const char *progress_text,
                                           const char *keep_open_text, double fraction,
                                           gboolean determinate, gboolean cancellable,
                                           const char *cancel_label, gboolean failed,
@@ -419,18 +420,31 @@ void bounce_onboarding_show_link_progress(const char *title, const char *status_
     gtk_label_set_justify(GTK_LABEL(tlbl), GTK_JUSTIFY_CENTER);
     gtk_box_append(GTK_BOX(col), tlbl);
 
-    GtkWidget *slbl = gtk_label_new(status_text ? status_text : "");
-    gtk_label_set_wrap(GTK_LABEL(slbl), TRUE);
-    gtk_label_set_justify(GTK_LABEL(slbl), GTK_JUSTIFY_CENTER);
-    if (failed) gtk_widget_add_css_class(slbl, "bounce-error-text");
-    gtk_box_append(GTK_BOX(col), slbl);
+    if (progress_text && progress_text[0] && !failed) {
+        GtkWidget *srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        GtkWidget *slbl = gtk_label_new(status_text ? status_text : "");
+        gtk_label_set_xalign(GTK_LABEL(slbl), 0.0f);
+        gtk_widget_set_hexpand(slbl, TRUE);
+        GtkWidget *plbl = gtk_label_new(progress_text);
+        gtk_widget_add_css_class(plbl, "dim-label");
+        gtk_label_set_xalign(GTK_LABEL(plbl), 1.0f);
+        gtk_box_append(GTK_BOX(srow), slbl);
+        gtk_box_append(GTK_BOX(srow), plbl);
+        gtk_box_append(GTK_BOX(col), srow);
+    } else {
+        GtkWidget *slbl = gtk_label_new(status_text ? status_text : "");
+        gtk_label_set_wrap(GTK_LABEL(slbl), TRUE);
+        gtk_label_set_justify(GTK_LABEL(slbl), GTK_JUSTIFY_CENTER);
+        if (failed) gtk_widget_add_css_class(slbl, "bounce-error-text");
+        gtk_box_append(GTK_BOX(col), slbl);
+    }
     bounce_a11y_announce(g_bounce.window, status_text, failed);
 
     if (!failed) {
         if (determinate) {
             GtkWidget *bar = gtk_progress_bar_new();
             gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), fraction < 0 ? 0 : (fraction > 1 ? 1 : fraction));
-            gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(bar), TRUE);
+            gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(bar), !(progress_text && progress_text[0]));
             gtk_box_append(GTK_BOX(col), bar);
         } else {
             GtkWidget *sp = gtk_spinner_new();

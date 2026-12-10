@@ -85,6 +85,8 @@ data class ThreadListState(
     val syncing: Boolean = false,
     /** Set only during the determinate phase of an initial sync. */
     val syncProgress: Float? = null,
+    val syncCompleted: Int = 0,
+    val syncTotal: Int = 0,
     /** Distinguishes "no chats at all" from "the search matched nothing". */
     val hasAnyThreads: Boolean = false,
 )
@@ -155,6 +157,8 @@ class ThreadListViewModel : ViewModel() {
             revoked = net.revoked,
             syncing = sync.isRunning,
             syncProgress = (sync as? InitialSyncState.Progress)?.fraction?.toFloat(),
+            syncCompleted = (sync as? InitialSyncState.Progress)?.completed ?: 0,
+            syncTotal = (sync as? InitialSyncState.Progress)?.total ?: 0,
             hasAnyThreads = input.threads.isNotEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadListState())

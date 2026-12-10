@@ -237,7 +237,7 @@ void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
 
 void bounce_shell_update_banners(gboolean revoked, const char *revoked_text,
                                  gboolean show_network, const char *network_text,
-                                 gboolean syncing, const char *sync_text, double sync_prog,
+                                 gboolean syncing, const char *sync_text, const char *sync_detail, double sync_prog,
                                  gboolean show_recovery, const char *recovery_text,
                                  const char *recovery_btn, const char *dismiss_label) {
     (void)dismiss_label;
@@ -255,11 +255,20 @@ void bounce_shell_update_banners(gboolean revoked, const char *revoked_text,
         GtkWidget *sb = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
         gtk_widget_add_css_class(sb, "bounce-banner");
         gtk_widget_add_css_class(sb, "bounce-banner-info");
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         GtkWidget *lbl = gtk_label_new(sync_text);
         gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+        gtk_widget_set_hexpand(lbl, TRUE);
+        gtk_box_append(GTK_BOX(row), lbl);
+        if (sync_detail && sync_detail[0]) {
+            GtkWidget *dlbl = gtk_label_new(sync_detail);
+            gtk_widget_add_css_class(dlbl, "dim-label");
+            gtk_label_set_xalign(GTK_LABEL(dlbl), 1.0f);
+            gtk_box_append(GTK_BOX(row), dlbl);
+        }
         GtkWidget *bar = gtk_progress_bar_new();
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), sync_prog < 0 ? 0 : (sync_prog > 1 ? 1 : sync_prog));
-        gtk_box_append(GTK_BOX(sb), lbl);
+        gtk_box_append(GTK_BOX(sb), row);
         gtk_box_append(GTK_BOX(sb), bar);
         gtk_box_append(GTK_BOX(g_bounce.banner_box), sb);
     }

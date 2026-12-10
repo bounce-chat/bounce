@@ -124,9 +124,10 @@ class EngineEventPump(
 
             // --- initial sync -------------------------------------------------
             "InitialSyncStarting" -> repo.setInitialSync(InitialSyncState.Starting)
-            "InitialSyncProgress" -> repo.setInitialSync(
-                InitialSyncState.Progress(decode<InitialSyncProgressPayload>(payload).progress),
-            )
+            "InitialSyncProgress" -> {
+                val p = decode<InitialSyncProgressPayload>(payload)
+                repo.setInitialSync(InitialSyncState.Progress(p.progress, p.completed, p.total))
+            }
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
                 // Users, groups, settings, drafts and messages have already
@@ -712,6 +713,8 @@ private data class FileProgressPayload(
 @Serializable
 private data class InitialSyncProgressPayload(
     @SerialName("Progress") val progress: Double = 0.0,
+    @SerialName("Completed") val completed: Int = 0,
+    @SerialName("Total") val total: Int = 0,
 )
 
 @Serializable

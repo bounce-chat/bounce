@@ -179,6 +179,8 @@ type Store struct {
 	HasBeenOnline        bool
 	InitialSyncing       bool
 	InitialSyncProgress  float64
+	InitialSyncCompleted int
+	InitialSyncTotal     int
 	InitialSyncPreparing bool
 	SecurityStatus       chat.SecurityStatus
 	Profile              *chat.User
@@ -881,12 +883,16 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 	case chat.InitialSyncStarting:
 		s.InitialSyncing = true
 		s.InitialSyncProgress = 0
+		s.InitialSyncCompleted = 0
+		s.InitialSyncTotal = 0
 		s.InitialSyncPreparing = false
 		eff.RefreshBanners = true
 
 	case chat.InitialSyncProgress:
 		s.InitialSyncing = true
 		s.InitialSyncProgress = e.Progress
+		s.InitialSyncCompleted = e.Completed
+		s.InitialSyncTotal = e.Total
 		eff.RefreshBanners = true
 
 	case chat.InitialSyncPreparing:

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"net"
@@ -798,22 +799,113 @@ func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 	alice.emitInitialSyncProgress(5, 10)
 	alice.emitInitialSyncProgress(9, 10)
 	deadline := time.Now().Add(2 * time.Second)
-	var progresses []float64
+	var events []InitialSyncProgress
 	for time.Now().Before(deadline) {
-		progresses = nil
+		events = nil
 		for _, ev := range rec.snapshot() {
 			if p, ok := ev.(InitialSyncProgress); ok {
-				progresses = append(progresses, p.Progress)
+				events = append(events, p)
 			}
 		}
-		if len(progresses) >= 3 || (len(progresses) > 0 && progresses[len(progresses)-1] >= 0.9) {
+		if len(events) >= 3 || (len(events) > 0 && events[len(events)-1].Progress >= 0.9) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.True(t, len(progresses) >= 1)
-	for i := 1; i < len(progresses); i++ {
-		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	assert.True(t, len(events) >= 1)
+	for i := 1; i < len(events); i++ {
+		assert.True(t, events[i].Progress >= events[i-1].Progress, "progress regressed from %f to %f", events[i-1].Progress, events[i].Progress)
+		assert.True(t, events[i].Completed >= events[i-1].Completed, "completed regressed from %d to %d", events[i-1].Completed, events[i].Completed)
 	}
-	assert.Equal(t, 0.9, progresses[len(progresses)-1])
+	last := events[len(events)-1]
+	assert.Equal(t, 0.9, last.Progress)
+	assert.Equal(t, 9, last.Completed)
+	assert.Equal(t, 10, last.Total)
+}
+
+func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	dms := messagesFrom(me, alice.currentUserID(), 3)
+	peer := me.network.Address()
+
+	// Pre-store dms[0] and dms[1] on Alice, and leave dms[2] as a pending reference from peer.
+	// dms[0] and dms[1] have no rows in referenceDatabase (already drained by an earlier catch-up).
+	assert.NoError(t, alice.database.Create(&dms[0]).Error)
+	assert.NoError(t, alice.database.Create(&dms[1]).Error)
+	referenceRequestMutex.Lock()
+	assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+		FrameID:    dms[2].ID,
+		Type:       typeDirectMessage,
+		Peer:       peer,
+		KnownPeer:  true,
+		State:      referenceStateOffered,
+		Attempts:   0,
+		LastAction: 1,
+	}).Error)
+	referenceRequestMutex.Unlock()
+
+	// Replay a duplicate incomplete catch-up containing only the already-applied dms[0] and dms[1].
+	cu := catchUp{
+		Incomplete: true,
+		Frames: []frame{
+			{ID: dms[0].ID, Type: typeDirectMessage, Payload: dms[0].getPayload()},
+			{ID: dms[1].ID, Type: typeDirectMessage, Payload: dms[1].getPayload()},
+		},
+	}
+	alice.applyCatchUp(peer, cu, nil)
+
+	// Because the duplicate drained 0 references, it must NOT trigger a new referenceRequest for dms[2].
+	var ref frameReference
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id = ?", peer, dms[2].ID).First(&ref).Error)
+	assert.Equal(t, referenceStateOffered, ref.State, "duplicate incomplete catch-up must not re-trigger requestOutstandingReferencesFrom")
+
+	// Also verify that streaming a catch-up frame on the wire marks peer as active in activeCatchUpPeers
+	// for the entire duration of readFrameWithLimit so retries never fire mid-download.
+	server, client := net.Pipe()
+	t.Cleanup(func() {
+		_ = server.Close()
+		_ = client.Close()
+	})
+	sock := &socket{underlying: server, lastRead: time.Now()}
+	tracked := &readTrackingConn{Conn: server, sock: sock, bounce: alice, peer: peer}
+
+	payload := bytes.Repeat([]byte("c"), 1024)
+	header := make([]byte, headerSize)
+	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
+	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := readFrameWithLimit(tracked, 64*1024)
+		done <- err
+	}()
+
+	_, err := client.Write(header)
+	assert.NoError(t, err)
+	_, err = client.Write(payload[:256])
+	assert.NoError(t, err)
+
+	// Wait briefly for the reader goroutine to finish reading the header + first chunk.
+	deadline := time.Now().Add(2 * time.Second)
+	activeMidRead := false
+	for time.Now().Before(deadline) {
+		referenceRequestMutex.Lock()
+		activeMidRead = alice.referenceState.activeCatchUpPeers[peer] > 0
+		referenceRequestMutex.Unlock()
+		if activeMidRead {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	assert.True(t, activeMidRead, "peer must be marked active in activeCatchUpPeers while a catch-up frame is streaming")
+
+	// Finish the frame and verify the active count clears back to 0.
+	_, err = client.Write(payload[256:])
+	assert.NoError(t, err)
+	assert.NoError(t, <-done)
+
+	referenceRequestMutex.Lock()
+	activeAfterRead := alice.referenceState.activeCatchUpPeers[peer]
+	referenceRequestMutex.Unlock()
+	assert.Equal(t, 0, activeAfterRead, "activeCatchUpPeers must clear after catch-up frame read completes")
 }

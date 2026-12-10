@@ -441,7 +441,7 @@ func (c *controller) submitOnboardingSyncFromInput(code string) {
 	if c.store.NetworkOnline {
 		c.submitOnboardingSyncRequest()
 	} else {
-		c.renderOnboardingLinkProgress(i18n.OnboardingSyncWaitingNetwork(), 0, false, true, false)
+		c.renderOnboardingLinkProgress(i18n.OnboardingSyncWaitingNetwork(), "", 0, false, true, false)
 	}
 }
 

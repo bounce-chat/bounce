@@ -33,7 +33,11 @@ import kotlinx.coroutines.flow.update
 sealed interface InitialSyncState {
     data object Idle : InitialSyncState
     data object Starting : InitialSyncState
-    data class Progress(val fraction: Double) : InitialSyncState
+    data class Progress(
+        val fraction: Double,
+        val completed: Int = 0,
+        val total: Int = 0,
+    ) : InitialSyncState
     data object Preparing : InitialSyncState
     data object Complete : InitialSyncState
 

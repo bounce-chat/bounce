@@ -319,7 +319,7 @@ func (b *Bounce) peerNetwork(peer string) string {
 }
 
 func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
-	if b.peerIsBlocked(conn.RemoteAddr().String()) {
+	if b.shutdownStarted.Load() || b.peerIsBlocked(conn.RemoteAddr().String()) {
 		conn.Close()
 		return
 	}

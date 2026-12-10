@@ -103,6 +103,7 @@ import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.EmptyState
 import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.scaledDp
+import java.util.Locale
 import chat.bounce.ui.theme.BounceTheme
 import kotlinx.coroutines.delay
 
@@ -211,7 +212,7 @@ fun ThreadListScreen(
                 }
             }
 
-            if (state.syncing) SyncProgress(state.syncProgress)
+            if (state.syncing) SyncProgress(state.syncProgress, state.syncCompleted, state.syncTotal)
 
             when {
                 state.rows.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
@@ -661,17 +662,36 @@ private fun Banner(icon: ImageVector, text: String) {
 
 /** @param progress null during the two indeterminate phases (starting, preparing). */
 @Composable
-private fun SyncProgress(progress: Float?) {
+private fun SyncProgress(progress: Float?, completed: Int, total: Int) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.threads_syncing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.threads_syncing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (progress != null) {
+                val pct = (progress.coerceIn(0f, 1f) * 100f)
+                val counter = if (total > 0) {
+                    String.format(Locale.getDefault(), "%.1f%% (%d/%d)", pct, completed, total)
+                } else {
+                    String.format(Locale.getDefault(), "%.1f%%", pct)
+                }
+                Text(
+                    text = counter,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         if (progress == null) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

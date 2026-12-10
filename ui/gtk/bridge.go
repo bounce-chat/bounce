@@ -592,7 +592,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 		u := e.User
 		c.store.Profile = &u
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), 0, false, false, false)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), "", 0, false, false, false)
 		}
 		if !e.References {
 			c.finishOnboardingSync()
@@ -601,7 +601,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 
 	case chat.SyncDeviceRequestRejected:
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncRejected(), 0, false, false, true)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncRejected(), "", 0, false, false, true)
 		}
 		return false
 
@@ -611,7 +611,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 			if e.Reason != "" {
 				msg = msg + "\n" + e.Reason
 			}
-			c.renderOnboardingLinkProgress(msg, 0, false, false, true)
+			c.renderOnboardingLinkProgress(msg, "", 0, false, false, true)
 		}
 		return false
 	}
@@ -649,15 +649,19 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 		}
 	case chat.InitialSyncStarting:
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), 0, true, false, false)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), "", 0, true, false, false)
 		}
 	case chat.InitialSyncProgress:
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), e.Progress, true, false, false)
+			c.renderOnboardingLinkProgress(
+				i18n.OnboardingSyncImporting(),
+				formatSyncProgressText(e.Progress, e.Completed, e.Total),
+				e.Progress, true, false, false,
+			)
 		}
 	case chat.InitialSyncPreparing:
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncPreparing(), 1, false, false, false)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncPreparing(), "", 1, false, false, false)
 		}
 	case chat.InitialSyncComplete:
 		if c.onboardingView == "link_progress" {
@@ -794,17 +798,17 @@ func (c *controller) submitOnboardingSyncRequest() {
 	if c.engine == nil || c.onboardingSyncCode == "" {
 		return
 	}
-	c.renderOnboardingLinkProgress(i18n.OnboardingSyncSending(), 0, false, true, false)
+	c.renderOnboardingLinkProgress(i18n.OnboardingSyncSending(), "", 0, false, true, false)
 	aid := registerAction(func(res chat.ActionResult) {
 		if !res.OK {
 			if res.ErrorCode == chat.ErrorSyncRequestCancelled {
 				return
 			}
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncFailed(), 0, false, false, true)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncFailed(), "", 0, false, false, true)
 			return
 		}
 		if c.onboardingView == "link_progress" && !c.onboardingAccepted {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncWaitingResponse(), 0, false, true, false)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncWaitingResponse(), "", 0, false, true, false)
 		}
 	})
 	c.engine.RequestToSync(c.onboardingSyncCode, aid)

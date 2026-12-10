@@ -326,13 +326,8 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	}
 	deliveredRefs := make([]frameReference, 0, frameCount)
 	var progressedRefs int64
-	for i, item := range orderedFrames {
-		if isInitialSync && syncTotal > 0 {
-			done := syncChunkStart + i + 1
-			if done%progressMod == 0 {
-				b.emitInitialSyncProgress(done, syncTotal)
-			}
-		}
+	progressedInLoop := 0
+	for _, item := range orderedFrames {
 		fr := item.fr
 		refusedID, refusedType := fr.ID, fr.Type
 		if fromHost {
@@ -343,7 +338,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"frame_type": fr.Type,
 				"peer":       peer,
 			}).Warn("ignoring frame in catch up with a type that is not allowed in catch ups")
-			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
+			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+				progressedRefs += r
+				progressedInLoop += int(r)
+				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+				}
+			}
 			continue
 		}
 
@@ -353,7 +354,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"peer": peer,
 				"type": fr.Type,
 			}).Warn("peer sent a catch up frame type that doesn't have a handler")
-			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
+			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+				progressedRefs += r
+				progressedInLoop += int(r)
+				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+				}
+			}
 			continue
 		}
 		br, firstTimeSeeing := handler(peer, fr.Payload, true)
@@ -362,8 +369,20 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				"id":   fr.ID,
 				"type": fr.Type,
 			}).Debug("handler for frame in catch up did not return broadcastable")
-			progressedRefs += b.refuseReference(peer, refusedID, refusedType)
+			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+				progressedRefs += r
+				progressedInLoop += int(r)
+				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+				}
+			}
 			continue
+		}
+		if firstTimeSeeing {
+			progressedInLoop++
+			if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+				b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+			}
 		}
 		ref := frameReference{FrameID: br.getID(), Type: br.getType()}
 		deliveredRefs = append(deliveredRefs, ref)
@@ -455,13 +474,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 
 	b.markFramesDelivered(deliveredRefs, peer)
 
+	preparingEmitted := false
 	if isInitialSync {
-		done := syncChunkStart + frameCount
-		initialSyncProgressMutex.Lock()
-		initialSyncCompleted = done
-		initialSyncProgressMutex.Unlock()
-		b.emitInitialSyncProgress(done, syncTotal)
+		if progressedInLoop > 0 {
+			b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+		}
 		if !cu.Incomplete && !b.incompleteOfferFrom(peer) {
+			preparingEmitted = true
 			b.emit(InitialSyncPreparing{})
 		}
 	}
@@ -591,6 +610,23 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		progressedRefs += hostDrained
 	}
 	referenceRequestMutex.Unlock()
+	if isInitialSync {
+		batchDone := int(progressedRefs)
+		if batchDone == 0 {
+			batchDone = progressedInLoop
+		}
+		if batchDone > 0 {
+			done := syncChunkStart + batchDone
+			initialSyncProgressMutex.Lock()
+			if done > initialSyncCompleted {
+				initialSyncCompleted = done
+			}
+			initialSyncProgressMutex.Unlock()
+			if !preparingEmitted {
+				b.emitInitialSyncProgress(done, syncTotal)
+			}
+		}
+	}
 	for _, otherPeer := range completedPeers {
 		b.noteSyncInboundComplete(otherPeer)
 	}

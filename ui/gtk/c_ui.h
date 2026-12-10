@@ -280,6 +280,7 @@ void bounce_onboarding_show_link_step2(const char *title, const char *back_label
                                        const char *paste_label, const char *paste_btn,
                                        const char *submit_label, const char *error_msg);
 void bounce_onboarding_show_link_progress(const char *title, const char *status_text,
+                                          const char *progress_text,
                                           const char *keep_open_text, double fraction,
                                           gboolean determinate, gboolean cancellable,
                                           const char *cancel_label, gboolean failed,
@@ -314,7 +315,7 @@ void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
                                 const char *m_settings, gboolean device_revoked);
 void bounce_shell_update_banners(gboolean revoked, const char *revoked_text,
                                  gboolean show_network, const char *network_text,
-                                 gboolean syncing, const char *sync_text, double sync_prog,
+                                 gboolean syncing, const char *sync_text, const char *sync_detail, double sync_prog,
                                  gboolean show_recovery, const char *recovery_text,
                                  const char *recovery_btn, const char *dismiss_label);
 void bounce_shell_threads_begin(const char *empty_title, const char *empty_body,

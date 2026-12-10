@@ -102,11 +102,11 @@ type Bounce struct {
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait
 // for. Tasks started after shutdown has begun are dropped rather than spawned.
-func (b *Bounce) background(fn func()) {
+func (b *Bounce) background(fn func()) bool {
 	b.backgroundMutex.Lock()
 	if b.backgroundStopped {
 		b.backgroundMutex.Unlock()
-		return
+		return false
 	}
 	b.backgroundTasks.Add(1)
 	b.backgroundMutex.Unlock()
@@ -115,6 +115,7 @@ func (b *Bounce) background(fn func()) {
 		defer b.backgroundTasks.Done()
 		fn()
 	}()
+	return true
 }
 
 // stopBackgroundTasks closes done, which every background loop selects on. Safe to

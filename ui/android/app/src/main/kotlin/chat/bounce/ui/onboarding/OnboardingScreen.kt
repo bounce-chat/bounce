@@ -72,6 +72,7 @@ import chat.bounce.ui.components.rememberAvatarPicker
 import chat.bounce.ui.i18n.LanguagePicker
 import chat.bounce.ui.qr.QrScannerScreen
 import chat.bounce.ui.theme.isDarkTheme
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -665,17 +666,41 @@ private fun SyncProgressBody(
             else -> stringResource(R.string.onboarding_sync_sending)
         }
 
-        Text(
-            text = status,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
+        val progressState = sync as? InitialSyncState.Progress
+        if (progressState != null) {
+            val pct = (progressState.fraction.coerceIn(0.0, 1.0) * 100.0)
+            val counter = if (progressState.total > 0) {
+                String.format(Locale.getDefault(), "%.1f%% (%d/%d)", pct, progressState.completed, progressState.total)
+            } else {
+                String.format(Locale.getDefault(), "%.1f%%", pct)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = counter,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(20.dp))
 
-        val fraction = (sync as? InitialSyncState.Progress)?.fraction
-        if (fraction != null) {
+        if (progressState != null) {
             LinearProgressIndicator(
-                progress = { fraction.toFloat().coerceIn(0f, 1f) },
+                progress = { progressState.fraction.toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
