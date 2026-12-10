@@ -1488,7 +1488,7 @@
     "text": "Wszystko, co Bounce przechowuje na tym urządzeniu, jest zaszyfrowane. Ustawienie hasła wymaga jego wpisywania przy każdym uruchomieniu Bounce, co chroni Twoje dane, gdy aplikacja jest zamknięta."
   },
   "security_help_unprotected": {
-    "text": "To urządzenie nie ma dostępnego magazynu kluczy do ochrony danych Bounce. Ustaw hasło, aby je chronić — będziesz proszony o jego wpisanie przy każdym uruchomieniu Bounce."
+    "text": "To urządzenie nie ma dostępnego magazynu kluczy do ochrony danych Bounce. Ustaw hasło, aby je chronić, będziesz proszony o jego wpisanie przy każdym uruchomieniu Bounce."
   },
   "security_set_password": {
     "text": "Ustaw hasło"

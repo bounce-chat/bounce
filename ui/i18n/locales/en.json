@@ -2028,7 +2028,7 @@
   },
   "security_help_unprotected": {
     "comment": "Explanation shown when neither an OS keystore nor a password protects the local install.",
-    "text": "This device has no keystore available to protect Bounce's data. Set a password to protect it — you will be asked to type it each time Bounce starts."
+    "text": "This device has no keystore available to protect Bounce's data. Set a password to protect it, you will be asked to type it each time Bounce starts."
   },
   "security_set_password": {
     "comment": "Button to set a local password when none is set.",

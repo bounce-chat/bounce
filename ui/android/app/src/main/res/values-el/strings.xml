@@ -517,7 +517,7 @@
     <string name="security_status_none">Δεν προστατεύεται σε αυτή τη συσκευή</string>
     <string name="security_help_mobile">Το Bounce έχει κρυπτογραφηθεί από τη συσκευή σας. Μπορείτε να προσθέσετε επιπλέον έναν κωδικό πρόσβασης, αλλά αυτό εμποδίζει το Bounce από το να ελέγχει για μηνύματα στο παρασκήνιο.</string>
     <string name="security_help_desktop">Όλα όσα αποθηκεύει το Bounce σε αυτή τη συσκευή είναι κρυπτογραφημένα. Ο ορισμός κωδικού πρόσβασης απαιτεί την πληκτρολόγησή του κάθε φορά που ξεκινά το Bounce, προστατεύοντας τα δεδομένα σας όταν το Bounce είναι κλειστό.</string>
-    <string name="security_help_unprotected">Αυτή η συσκευή δεν διαθέτει αποθήκη κλειδιών για την προστασία των δεδομένων του Bounce. Ορίστε έναν κωδικό πρόσβασης για να τα προστατεύσετε — θα σας ζητείται κάθε φορά που ξεκινά το Bounce.</string>
+    <string name="security_help_unprotected">Αυτή η συσκευή δεν διαθέτει αποθήκη κλειδιών για την προστασία των δεδομένων του Bounce. Ορίστε έναν κωδικό πρόσβασης για να τα προστατεύσετε, θα σας ζητείται κάθε φορά που ξεκινά το Bounce.</string>
     <string name="security_set_password">Ορισμός κωδικού πρόσβασης</string>
     <string name="security_change_password">Αλλαγή κωδικού πρόσβασης</string>
     <string name="security_remove_password">Αφαίρεση κωδικού πρόσβασης</string>

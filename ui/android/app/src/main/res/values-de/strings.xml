@@ -517,7 +517,7 @@
     <string name="security_status_none">Auf diesem Gerät nicht geschützt</string>
     <string name="security_help_mobile">Bounce wurde durch dein Gerät verschlüsselt. Zusätzlich kann ein Passwort festgelegt werden, allerdings verhindert das den Hintergrundabruf durch Bounce.</string>
     <string name="security_help_desktop">Alles, was Bounce auf diesem Gerät speichert, ist verschlüsselt. Wenn du ein Passwort festlegst, muss es bei jedem Start von Bounce eingegeben werden – so sind deine Daten geschützt, wenn Bounce geschlossen ist.</string>
-    <string name="security_help_unprotected">Auf diesem Gerät ist kein Schlüsselbund verfügbar, um die Daten von Bounce zu schützen. Lege ein Passwort fest, um sie zu schützen — du musst es bei jedem Start von Bounce eingeben.</string>
+    <string name="security_help_unprotected">Auf diesem Gerät ist kein Schlüsselbund verfügbar, um die Daten von Bounce zu schützen. Lege ein Passwort fest, um sie zu schützen, du musst es bei jedem Start von Bounce eingeben.</string>
     <string name="security_set_password">Passwort festlegen</string>
     <string name="security_change_password">Passwort ändern</string>
     <string name="security_remove_password">Passwort entfernen</string>

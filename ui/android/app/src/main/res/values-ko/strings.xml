@@ -507,7 +507,7 @@
     <string name="security_status_none">이 기기에서 보호되지 않음</string>
     <string name="security_help_mobile">Bounce는 이 기기에서 암호화되어 있습니다. 추가로 비밀번호를 설정할 수 있지만, 이 경우 Bounce가 백그라운드에서 주기적으로 동기화할 수 없습니다.</string>
     <string name="security_help_desktop">Bounce가 이 기기에 저장하는 모든 데이터는 암호화됩니다. 비밀번호를 설정하면 Bounce를 시작할 때마다 비밀번호를 입력해야 하며, Bounce가 닫혀 있는 동안 데이터를 보호할 수 있습니다.</string>
-    <string name="security_help_unprotected">이 기기에는 Bounce 데이터를 보호할 키 저장소가 없습니다. 데이터를 보호하려면 비밀번호를 설정하세요 — Bounce를 시작할 때마다 입력해야 합니다.</string>
+    <string name="security_help_unprotected">이 기기에는 Bounce 데이터를 보호할 키 저장소가 없습니다. 데이터를 보호하려면 비밀번호를 설정하세요, Bounce를 시작할 때마다 입력해야 합니다.</string>
     <string name="security_set_password">비밀번호 설정</string>
     <string name="security_change_password">비밀번호 변경</string>
     <string name="security_remove_password">비밀번호 제거</string>

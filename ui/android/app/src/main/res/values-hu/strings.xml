@@ -517,7 +517,7 @@
     <string name="security_status_none">Nincs védve ezen az eszközön</string>
     <string name="security_help_mobile">A Bounce-ot az eszközöd titkosította. Emellett jelszó is hozzáadható, de ez megakadályozza, hogy a Bounce a háttérben lekérdezéseket végezzen.</string>
     <string name="security_help_desktop">Minden, amit a Bounce ezen az eszközön tárol, titkosított. Jelszó beállítása esetén minden indításkor meg kell adnod azt, így az adataid akkor is védve maradnak, amikor a Bounce be van zárva.</string>
-    <string name="security_help_unprotected">Ezen az eszközön nem áll rendelkezésre kulcstár a Bounce adatainak védelméhez. Állíts be egy jelszót a védelmükhöz — a Bounce minden indításakor meg kell majd adnod.</string>
+    <string name="security_help_unprotected">Ezen az eszközön nem áll rendelkezésre kulcstár a Bounce adatainak védelméhez. Állíts be egy jelszót a védelmükhöz, a Bounce minden indításakor meg kell majd adnod.</string>
     <string name="security_set_password">Jelszó beállítása</string>
     <string name="security_change_password">Jelszó módosítása</string>
     <string name="security_remove_password">Jelszó eltávolítása</string>

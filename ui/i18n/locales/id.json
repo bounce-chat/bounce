@@ -1458,7 +1458,7 @@
     "text": "Semua yang disimpan Bounce di perangkat ini dienkripsi. Mengatur sandi mengharuskan Anda mengetiknya setiap kali Bounce dimulai, melindungi data Anda saat Bounce ditutup."
   },
   "security_help_unprotected": {
-    "text": "Perangkat ini tidak memiliki penyimpanan kunci untuk melindungi data Bounce. Atur kata sandi untuk melindunginya — Anda akan diminta memasukkannya setiap kali Bounce dibuka."
+    "text": "Perangkat ini tidak memiliki penyimpanan kunci untuk melindungi data Bounce. Atur kata sandi untuk melindunginya, Anda akan diminta memasukkannya setiap kali Bounce dibuka."
   },
   "security_set_password": {
     "text": "Atur sandi"

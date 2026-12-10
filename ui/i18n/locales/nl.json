@@ -1468,7 +1468,7 @@
     "text": "Alles wat Bounce op dit apparaat opslaat is versleuteld. Als je een wachtwoord instelt, moet je dat elke keer invoeren wanneer Bounce start, zodat je gegevens beschermd blijven wanneer Bounce is gesloten."
   },
   "security_help_unprotected": {
-    "text": "Dit apparaat heeft geen sleutelbos beschikbaar om de gegevens van Bounce te beschermen. Stel een wachtwoord in om ze te beschermen — je moet dit telkens invoeren wanneer Bounce start."
+    "text": "Dit apparaat heeft geen sleutelbos beschikbaar om de gegevens van Bounce te beschermen. Stel een wachtwoord in om ze te beschermen, je moet dit telkens invoeren wanneer Bounce start."
   },
   "security_set_password": {
     "text": "Wachtwoord instellen"

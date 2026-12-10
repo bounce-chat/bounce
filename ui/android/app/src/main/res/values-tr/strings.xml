@@ -517,7 +517,7 @@
     <string name="security_status_none">Bu cihazda korunmuyor</string>
     <string name="security_help_mobile">Bounce cihazınız tarafından şifrelenmiştir. Buna ek olarak bir parola belirleyebilirsiniz, ancak bu durum Bounce\'un arka planda kontrol yapmasını engeller.</string>
     <string name="security_help_desktop">Bounce\'un bu cihazda sakladığı her şey şifrelenir. Parola belirlediğinizde Bounce her açıldığında parolanızı girmeniz gerekir; böylece Bounce kapalıyken verileriniz korunur.</string>
-    <string name="security_help_unprotected">Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin — Bounce her başladığında bu parolayı girmeniz istenecektir.</string>
+    <string name="security_help_unprotected">Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin, Bounce her başladığında bu parolayı girmeniz istenecektir.</string>
     <string name="security_set_password">Parola belirle</string>
     <string name="security_change_password">Parolayı değiştir</string>
     <string name="security_remove_password">Parolayı kaldır</string>

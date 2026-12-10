@@ -527,7 +527,7 @@
     <string name="security_status_none">Na tomto zařízení není chráněno</string>
     <string name="security_help_mobile">Bounce je zašifrovaný vaším zařízením. Navíc můžete nastavit heslo, ale to zabrání Bounce v pravidelné kontrole na pozadí.</string>
     <string name="security_help_desktop">Vše, co Bounce na tomto zařízení ukládá, je zašifrované. Nastavení hesla bude vyžadovat jeho zadání při každém spuštění Bounce, čímž chrání vaše data, když je aplikace zavřená.</string>
-    <string name="security_help_unprotected">Toto zařízení nemá k dispozici úložiště klíčů k ochraně dat aplikace Bounce. Nastavte heslo pro jejich ochranu — při každém spuštění aplikace Bounce jej budete muset zadat.</string>
+    <string name="security_help_unprotected">Toto zařízení nemá k dispozici úložiště klíčů k ochraně dat aplikace Bounce. Nastavte heslo pro jejich ochranu, při každém spuštění aplikace Bounce jej budete muset zadat.</string>
     <string name="security_set_password">Nastavit heslo</string>
     <string name="security_change_password">Změnit heslo</string>
     <string name="security_remove_password">Odebrat heslo</string>

@@ -1468,7 +1468,7 @@
     "text": "Bounce'un bu cihazda sakladığı her şey şifrelenir. Parola belirlediğinizde Bounce her açıldığında parolanızı girmeniz gerekir; böylece Bounce kapalıyken verileriniz korunur."
   },
   "security_help_unprotected": {
-    "text": "Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin — Bounce her başladığında bu parolayı girmeniz istenecektir."
+    "text": "Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin, Bounce her başladığında bu parolayı girmeniz istenecektir."
   },
   "security_set_password": {
     "text": "Parola belirle"

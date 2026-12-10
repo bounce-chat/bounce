@@ -507,7 +507,7 @@
     <string name="security_status_none">未在此裝置上受保護</string>
     <string name="security_help_mobile">Bounce 已由你的裝置加密。你也可以額外設定密碼，但這麼做會讓 Bounce 無法在背景輪詢。</string>
     <string name="security_help_desktop">Bounce 儲存在此裝置上的所有資料皆已加密。設定密碼後，每次啟動 Bounce 時都必須輸入密碼，在 Bounce 關閉時保護你的資料。</string>
-    <string name="security_help_unprotected">此裝置沒有可用的金鑰存放區來保護 Bounce 的資料。請設定密碼以進行保護——每次啟動 Bounce 時都需要輸入該密碼。</string>
+    <string name="security_help_unprotected">此裝置沒有可用的金鑰存放區來保護 Bounce 的資料。請設定密碼以進行保護，每次啟動 Bounce 時都需要輸入該密碼。</string>
     <string name="security_set_password">設定密碼</string>
     <string name="security_change_password">變更密碼</string>
     <string name="security_remove_password">移除密碼</string>

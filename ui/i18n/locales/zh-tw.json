@@ -1458,7 +1458,7 @@
     "text": "Bounce 儲存在此裝置上的所有資料皆已加密。設定密碼後，每次啟動 Bounce 時都必須輸入密碼，在 Bounce 關閉時保護你的資料。"
   },
   "security_help_unprotected": {
-    "text": "此裝置沒有可用的金鑰存放區來保護 Bounce 的資料。請設定密碼以進行保護——每次啟動 Bounce 時都需要輸入該密碼。"
+    "text": "此裝置沒有可用的金鑰存放區來保護 Bounce 的資料。請設定密碼以進行保護，每次啟動 Bounce 時都需要輸入該密碼。"
   },
   "security_set_password": {
     "text": "設定密碼"

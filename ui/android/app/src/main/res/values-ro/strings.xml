@@ -527,7 +527,7 @@
     <string name="security_status_none">Neprotejat pe acest dispozitiv</string>
     <string name="security_help_mobile">Bounce a fost criptat de dispozitivul tău. Poți adăuga și o parolă, dar acest lucru împiedică Bounce să verifice periodic în fundal.</string>
     <string name="security_help_desktop">Tot ce stochează Bounce pe acest dispozitiv este criptat. Setarea unei parole necesită introducerea ei de fiecare dată când pornește Bounce, protejându-ți datele când aplicația este închisă.</string>
-    <string name="security_help_unprotected">Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja — va trebui să o introduci de fiecare dată când pornești Bounce.</string>
+    <string name="security_help_unprotected">Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja, va trebui să o introduci de fiecare dată când pornești Bounce.</string>
     <string name="security_set_password">Setează o parolă</string>
     <string name="security_change_password">Schimbă parola</string>
     <string name="security_remove_password">Elimină parola</string>

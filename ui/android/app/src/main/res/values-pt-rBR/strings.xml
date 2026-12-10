@@ -517,7 +517,7 @@
     <string name="security_status_none">Sem proteção neste dispositivo</string>
     <string name="security_help_mobile">O Bounce foi criptografado pelo seu dispositivo. Você também pode adicionar uma senha, mas isso impede que o Bounce verifique mensagens em segundo plano.</string>
     <string name="security_help_desktop">Tudo o que o Bounce armazena neste dispositivo é criptografado. Definir uma senha exige digitá-la sempre que o Bounce iniciar, protegendo seus dados quando o Bounce estiver fechado.</string>
-    <string name="security_help_unprotected">Este dispositivo não tem um chaveiro disponível para proteger os dados do Bounce. Defina uma senha para protegê-los — ela será solicitada sempre que o Bounce iniciar.</string>
+    <string name="security_help_unprotected">Este dispositivo não tem um chaveiro disponível para proteger os dados do Bounce. Defina uma senha para protegê-los, ela será solicitada sempre que o Bounce iniciar.</string>
     <string name="security_set_password">Definir senha</string>
     <string name="security_change_password">Alterar senha</string>
     <string name="security_remove_password">Remover senha</string>

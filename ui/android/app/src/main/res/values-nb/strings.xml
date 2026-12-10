@@ -517,7 +517,7 @@
     <string name="security_status_none">Ikke beskyttet på denne enheten</string>
     <string name="security_help_mobile">Bounce er kryptert av enheten din. Du kan legge til et passord i tillegg, men da kan ikke Bounce synkronisere i bakgrunnen.</string>
     <string name="security_help_desktop">Alt Bounce lagrer på denne enheten er kryptert. Hvis du setter et passord, må du skrive det inn hver gang Bounce starter, noe som beskytter dataene dine når Bounce er lukket.</string>
-    <string name="security_help_unprotected">Denne enheten har ingen nøkkelring tilgjengelig for å beskytte dataene til Bounce. Angi et passord for å beskytte dem — du blir bedt om å skrive det inn hver gang Bounce starter.</string>
+    <string name="security_help_unprotected">Denne enheten har ingen nøkkelring tilgjengelig for å beskytte dataene til Bounce. Angi et passord for å beskytte dem, du blir bedt om å skrive det inn hver gang Bounce starter.</string>
     <string name="security_set_password">Sett passord</string>
     <string name="security_change_password">Endre passord</string>
     <string name="security_remove_password">Fjern passord</string>

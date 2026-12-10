@@ -547,7 +547,7 @@
     <string name="security_status_none">Gan chosaint ar an ngléas seo</string>
     <string name="security_help_mobile">Tá Bounce criptithe ag do ghléas. Is féidir pasfhocal a chur leis sa bhreis, ach cuireann sé sin cosc ar Bounce seiceáil sa chúlra.</string>
     <string name="security_help_desktop">Tá gach rud a stórálann Bounce ar an ngléas seo criptithe. Má shocraítear pasfhocal, caithfear é a chlóscríobh gach uair a thosaíonn Bounce, rud a chosnaíonn do chuid sonraí nuair a bhíonn Bounce dúnta.</string>
-    <string name="security_help_unprotected">Níl aon stór eochracha ar fáil ar an ngléas seo chun sonraí Bounce a chosaint. Socraigh pasfhocal chun iad a chosaint — iarrfar ort é a chlóscríobh gach uair a thosaíonn Bounce.</string>
+    <string name="security_help_unprotected">Níl aon stór eochracha ar fáil ar an ngléas seo chun sonraí Bounce a chosaint. Socraigh pasfhocal chun iad a chosaint, iarrfar ort é a chlóscríobh gach uair a thosaíonn Bounce.</string>
     <string name="security_set_password">Socraigh pasfhocal</string>
     <string name="security_change_password">Athraigh an pasfhocal</string>
     <string name="security_remove_password">Bain an pasfhocal</string>

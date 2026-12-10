@@ -1478,7 +1478,7 @@
     "text": "Tot ce stochează Bounce pe acest dispozitiv este criptat. Setarea unei parole necesită introducerea ei de fiecare dată când pornește Bounce, protejându-ți datele când aplicația este închisă."
   },
   "security_help_unprotected": {
-    "text": "Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja — va trebui să o introduci de fiecare dată când pornești Bounce."
+    "text": "Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja, va trebui să o introduci de fiecare dată când pornești Bounce."
   },
   "security_set_password": {
     "text": "Setează o parolă"

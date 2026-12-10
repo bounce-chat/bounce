@@ -1468,7 +1468,7 @@
     "text": "Minden, amit a Bounce ezen az eszközön tárol, titkosított. Jelszó beállítása esetén minden indításkor meg kell adnod azt, így az adataid akkor is védve maradnak, amikor a Bounce be van zárva."
   },
   "security_help_unprotected": {
-    "text": "Ezen az eszközön nem áll rendelkezésre kulcstár a Bounce adatainak védelméhez. Állíts be egy jelszót a védelmükhöz — a Bounce minden indításakor meg kell majd adnod."
+    "text": "Ezen az eszközön nem áll rendelkezésre kulcstár a Bounce adatainak védelméhez. Állíts be egy jelszót a védelmükhöz, a Bounce minden indításakor meg kell majd adnod."
   },
   "security_set_password": {
     "text": "Jelszó beállítása"

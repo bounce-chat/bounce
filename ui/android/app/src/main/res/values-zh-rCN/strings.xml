@@ -507,7 +507,7 @@
     <string name="security_status_none">未在此设备上受保护</string>
     <string name="security_help_mobile">Bounce 已由你的设备加密。你还可以额外设置密码，但这样做会阻止 Bounce 在后台轮询。</string>
     <string name="security_help_desktop">Bounce 保存在此设备上的所有数据都已加密。设置密码后，每次启动 Bounce 都需要输入密码，从而在 Bounce 关闭时保护你的数据。</string>
-    <string name="security_help_unprotected">此设备没有可用的密钥库来保护 Bounce 的数据。请设置密码进行保护——每次启动 Bounce 时都需要输入该密码。</string>
+    <string name="security_help_unprotected">此设备没有可用的密钥库来保护 Bounce 的数据。请设置密码进行保护，每次启动 Bounce 时都需要输入该密码。</string>
     <string name="security_set_password">设置密码</string>
     <string name="security_change_password">更改密码</string>
     <string name="security_remove_password">移除密码</string>

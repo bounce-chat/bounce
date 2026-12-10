@@ -517,7 +517,7 @@
     <string name="security_status_none">Ikke beskyttet på denne enhed</string>
     <string name="security_help_mobile">Bounce er blevet krypteret af din enhed. Der kan tilføjes en adgangskode derudover, men det forhindrer Bounce i at hente beskeder i baggrunden.</string>
     <string name="security_help_desktop">Alt, hvad Bounce gemmer på denne enhed, er krypteret. Hvis du angiver en adgangskode, skal du indtaste den, hver gang Bounce starter, hvilket beskytter dine data, når Bounce er lukket.</string>
-    <string name="security_help_unprotected">Denne enhed har ingen nøglering tilgængelig til at beskytte Bounces data. Indstil en adgangskode for at beskytte dem — du bliver bedt om at indtaste den, hver gang Bounce starter.</string>
+    <string name="security_help_unprotected">Denne enhed har ingen nøglering tilgængelig til at beskytte Bounces data. Indstil en adgangskode for at beskytte dem, du bliver bedt om at indtaste den, hver gang Bounce starter.</string>
     <string name="security_set_password">Angiv adgangskode</string>
     <string name="security_change_password">Skift adgangskode</string>
     <string name="security_remove_password">Fjern adgangskode</string>
