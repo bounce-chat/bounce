@@ -1349,18 +1349,21 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
     }
     if (r->pending) gtk_widget_add_css_class(bubble, "bounce-bubble-pending");
 
-    // Separate image attachments (for 1-col or 2-col grid) vs files/videos
+    // Separate image attachments (for 1-col or 2-col grid) vs videos/files
     int img_count = 0;
+    int video_thumb_count = 0;
     for (int i = 0; i < r->attachment_count; i++) {
         if (r->attachments[i].is_image) img_count++;
+        else if (r->attachments[i].is_video && r->attachments[i].downloaded) video_thumb_count++;
     }
+    gboolean has_media = (img_count > 0 || video_thumb_count > 0);
 
     if (!r->is_outgoing && !r->merged_with_prev && g_bounce.active_kind == BOUNCE_THREAD_GROUP &&
         r->author_name && r->author_name[0]) {
         GtkWidget *an = gtk_label_new(r->author_name);
         gtk_label_set_xalign(GTK_LABEL(an), 0.0f);
         gtk_label_set_ellipsize(GTK_LABEL(an), PANGO_ELLIPSIZE_END);
-        gtk_label_set_max_width_chars(GTK_LABEL(an), img_count > 0 ? 30 : 40);
+        gtk_label_set_max_width_chars(GTK_LABEL(an), has_media ? 30 : 40);
         gtk_widget_add_css_class(an, "caption");
         PangoAttrList *attrs = pango_attr_list_new();
         pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
@@ -1426,6 +1429,73 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
     for (int i = 0; i < r->attachment_count; i++) {
         const BounceAttachmentData *a = &r->attachments[i];
         if (a->is_image) continue;
+
+        if (a->is_video && a->downloaded) {
+            g_autoptr(GdkTexture) tex = NULL;
+            int src_w = a->width;
+            int src_h = a->height;
+            if (a->thumb_bytes && a->thumb_len > 0) {
+                tex = bounce_texture_from_bytes(a->thumb_bytes, a->thumb_len);
+                if (tex) {
+                    int tw = gdk_texture_get_width(tex);
+                    int th = gdk_texture_get_height(tex);
+                    if (tw > 0 && th > 0) {
+                        src_w = tw;
+                        src_h = th;
+                    }
+                }
+            }
+
+            GtkWidget *ov = gtk_overlay_new();
+            if (tex) {
+                int pw = 0, ph = 0;
+                gboolean center_crop = FALSE;
+                bounce_compute_image_display_size(src_w, src_h, FALSE, &pw, &ph, &center_crop);
+                GtkWidget *pic = bounce_image_view_new(tex, pw, ph, FALSE, center_crop);
+                gtk_overlay_set_child(GTK_OVERLAY(ov), pic);
+            } else {
+                GtkWidget *ph_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+                gtk_widget_add_css_class(ph_box, "bounce-video-placeholder");
+                gtk_widget_set_size_request(ph_box, 260, 156);
+                gtk_overlay_set_child(GTK_OVERLAY(ov), ph_box);
+            }
+
+            GtkWidget *play_badge = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+            gtk_widget_add_css_class(play_badge, "bounce-video-play-badge");
+            gtk_widget_set_halign(play_badge, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(play_badge, GTK_ALIGN_CENTER);
+            gtk_widget_set_can_target(play_badge, FALSE);
+            GtkWidget *play_ic = gtk_image_new_from_icon_name("media-playback-start-symbolic");
+            gtk_image_set_pixel_size(GTK_IMAGE(play_ic), 28);
+            gtk_widget_set_hexpand(play_ic, TRUE);
+            gtk_widget_set_vexpand(play_ic, TRUE);
+            gtk_widget_set_halign(play_ic, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(play_ic, GTK_ALIGN_CENTER);
+            gtk_widget_set_margin_start(play_ic, 3);
+            gtk_box_append(GTK_BOX(play_badge), play_ic);
+            gtk_overlay_add_overlay(GTK_OVERLAY(ov), play_badge);
+
+            GtkWidget *vbtn = gtk_button_new();
+            gtk_widget_add_css_class(vbtn, "flat");
+            gtk_widget_add_css_class(vbtn, "bounce-img-btn");
+            gtk_widget_add_css_class(vbtn, "bounce-video-btn");
+            gtk_widget_set_halign(vbtn, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(vbtn, GTK_ALIGN_CENTER);
+            gtk_widget_set_cursor_from_name(vbtn, "pointer");
+            gtk_button_set_child(GTK_BUTTON(vbtn), ov);
+
+            g_autofree char *pl = bounce_tr("conv_play_video");
+            bounce_a11y_set_label(vbtn, (a->name && a->name[0]) ? a->name : pl);
+            if (a->name && a->name[0]) {
+                gtk_widget_set_tooltip_text(vbtn, a->name);
+            }
+            char *fid_copy = g_strdup(a->id ? a->id : "");
+            g_object_set_data_full(G_OBJECT(vbtn), "file-id", fid_copy, g_free);
+            g_signal_connect(vbtn, "clicked", G_CALLBACK(on_video_play_clicked), fid_copy);
+            gtk_box_append(GTK_BOX(bubble), vbtn);
+            continue;
+        }
+
         GtkWidget *card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         gtk_widget_add_css_class(card, "bounce-file-card");
 
@@ -1455,13 +1525,6 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         g_object_set_data_full(G_OBJECT(card), "file-id", fid_copy, g_free);
 
         if (a->downloaded) {
-            if (a->is_video) {
-                g_autofree char *pl = bounce_tr("conv_play_video");
-                GtkWidget *pbtn = gtk_button_new_with_label(pl);
-                gtk_widget_add_css_class(pbtn, "suggested-action");
-                g_signal_connect(pbtn, "clicked", G_CALLBACK(on_video_play_clicked), fid_copy);
-                gtk_box_append(GTK_BOX(card), pbtn);
-            }
             g_autofree char *sl = bounce_tr("action_save");
             GtkWidget *sbtn = gtk_button_new_with_label(sl);
             g_object_set_data_full(G_OBJECT(sbtn), "file-name", g_strdup(a->name ? a->name : "file"), g_free);
@@ -1495,7 +1558,7 @@ void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRow
         gtk_label_set_xalign(GTK_LABEL(txt), 0.0f);
         gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
         gtk_label_set_wrap_mode(GTK_LABEL(txt), PANGO_WRAP_WORD_CHAR);
-        gtk_label_set_max_width_chars(GTK_LABEL(txt), img_count > 0 ? 44 : 58);
+        gtk_label_set_max_width_chars(GTK_LABEL(txt), has_media ? 44 : 58);
         gtk_label_set_selectable(GTK_LABEL(txt), TRUE);
         g_signal_connect(txt, "activate-link", G_CALLBACK(on_link_activated), NULL);
         gtk_box_append(GTK_BOX(bubble), txt);
@@ -2030,12 +2093,257 @@ void bounce_show_image_viewer(const char *title, const char **file_ids, const ch
 
 // --- Video Player Overlay (Encrypted Blob Streaming via BounceBlobStream) ---
 
+typedef struct {
+    GtkWidget *win;
+    GtkWidget *card;
+    GtkWidget *top_bar;
+    GtkWidget *fs_revealer;
+    GtkWidget *video;
+    GtkWidget *err_bar;
+    GtkMediaStream *mf;
+    gboolean fullscreen;
+    gboolean prev_win_fullscreen;
+    guint hide_timer;
+    double last_mx;
+    double last_my;
+} VideoPlayerState;
+
+static void video_player_cancel_hide_timer(VideoPlayerState *st) {
+    if (st && st->hide_timer != 0) {
+        g_source_remove(st->hide_timer);
+        st->hide_timer = 0;
+    }
+}
+
+static gboolean video_player_hide_fs_bar_cb(gpointer data) {
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    st->hide_timer = 0;
+    if (st->fullscreen && st->fs_revealer && GTK_IS_REVEALER(st->fs_revealer) &&
+        st->mf && gtk_media_stream_get_playing(st->mf)) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(st->fs_revealer), FALSE);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void video_player_reveal_fs_bar(VideoPlayerState *st) {
+    if (!st || !st->fullscreen || !st->fs_revealer || !GTK_IS_REVEALER(st->fs_revealer)) return;
+    gtk_revealer_set_reveal_child(GTK_REVEALER(st->fs_revealer), TRUE);
+    video_player_cancel_hide_timer(st);
+    if (st->mf && gtk_media_stream_get_playing(st->mf)) {
+        st->hide_timer = g_timeout_add(2500, video_player_hide_fs_bar_cb, st);
+    }
+}
+
+static void video_player_set_fullscreen(VideoPlayerState *st, gboolean fs) {
+    if (!st || st->fullscreen == fs) return;
+    st->fullscreen = fs;
+    if (fs) {
+        st->prev_win_fullscreen = g_bounce.window ? gtk_window_is_fullscreen(GTK_WINDOW(g_bounce.window)) : FALSE;
+        gtk_widget_add_css_class(st->win, "bounce-video-fs-backdrop");
+        if (st->card) {
+            gtk_widget_add_css_class(st->card, "bounce-video-fs-card");
+            gtk_widget_set_margin_start(st->card, 0);
+            gtk_widget_set_margin_end(st->card, 0);
+            gtk_widget_set_margin_top(st->card, 0);
+            gtk_widget_set_margin_bottom(st->card, 0);
+        }
+        if (st->top_bar) gtk_widget_set_visible(st->top_bar, FALSE);
+        if (st->fs_revealer) {
+            gtk_widget_set_visible(st->fs_revealer, TRUE);
+            video_player_reveal_fs_bar(st);
+        }
+        if (g_bounce.window) {
+            gtk_window_fullscreen(GTK_WINDOW(g_bounce.window));
+        }
+    } else {
+        video_player_cancel_hide_timer(st);
+        gtk_widget_remove_css_class(st->win, "bounce-video-fs-backdrop");
+        if (st->card) {
+            gtk_widget_remove_css_class(st->card, "bounce-video-fs-card");
+            gtk_widget_set_margin_start(st->card, 24);
+            gtk_widget_set_margin_end(st->card, 24);
+            gtk_widget_set_margin_top(st->card, 24);
+            gtk_widget_set_margin_bottom(st->card, 24);
+        }
+        if (st->fs_revealer) {
+            gtk_revealer_set_reveal_child(GTK_REVEALER(st->fs_revealer), FALSE);
+            gtk_widget_set_visible(st->fs_revealer, FALSE);
+        }
+        if (st->top_bar) gtk_widget_set_visible(st->top_bar, TRUE);
+        if (g_bounce.window && !st->prev_win_fullscreen) {
+            gtk_window_unfullscreen(GTK_WINDOW(g_bounce.window));
+        }
+    }
+}
+
+static void video_player_toggle_play(VideoPlayerState *st) {
+    if (!st || !st->mf) return;
+    if (gtk_media_stream_get_playing(st->mf)) {
+        gtk_media_stream_pause(st->mf);
+    } else {
+        if (gtk_media_stream_get_ended(st->mf)) {
+            gtk_media_stream_seek(st->mf, 0);
+        }
+        gtk_media_stream_play(st->mf);
+    }
+}
+
 static void on_video_media_error(GObject *media, GParamSpec *pspec, gpointer data) {
     (void)pspec;
+    VideoPlayerState *st = (VideoPlayerState *)data;
     const GError *err = gtk_media_stream_get_error(GTK_MEDIA_STREAM(media));
-    if (err && GTK_IS_WIDGET(data)) {
-        gtk_widget_set_visible(GTK_WIDGET(data), TRUE);
+    if (err && st && st->err_bar && GTK_IS_WIDGET(st->err_bar)) {
+        gtk_widget_set_visible(st->err_bar, TRUE);
     }
+}
+
+static void on_video_media_playing(GObject *media, GParamSpec *pspec, gpointer data) {
+    (void)media;
+    (void)pspec;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (!st || !st->fullscreen) return;
+    video_player_reveal_fs_bar(st);
+}
+
+static void on_video_toggle_fullscreen(GtkButton *b, gpointer data) {
+    (void)b;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (st) video_player_set_fullscreen(st, !st->fullscreen);
+}
+
+static void on_video_window_fullscreen_notify(GObject *obj, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (!st || !st->fullscreen) return;
+    if (!gtk_window_is_fullscreen(GTK_WINDOW(obj))) {
+        video_player_set_fullscreen(st, FALSE);
+    }
+}
+
+static void on_video_surface_pressed(GtkGestureClick *gesture, int n_press,
+                                     double x, double y, gpointer data) {
+    (void)n_press;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (!st || !st->video || !st->mf) return;
+    GtkWidget *picked = gtk_widget_pick(st->video, x, y, GTK_PICK_DEFAULT);
+    if (picked) {
+        if (GTK_IS_MEDIA_CONTROLS(picked) ||
+            gtk_widget_get_ancestor(picked, GTK_TYPE_MEDIA_CONTROLS) != NULL ||
+            GTK_IS_BUTTON(picked) ||
+            gtk_widget_get_ancestor(picked, GTK_TYPE_BUTTON) != NULL ||
+            GTK_IS_SCALE(picked) ||
+            gtk_widget_get_ancestor(picked, GTK_TYPE_SCALE) != NULL ||
+            GTK_IS_POPOVER(picked) ||
+            gtk_widget_get_ancestor(picked, GTK_TYPE_POPOVER) != NULL) {
+            return;
+        }
+    }
+    video_player_toggle_play(st);
+    gtk_widget_grab_focus(st->win);
+    if (st->fullscreen) {
+        video_player_reveal_fs_bar(st);
+    }
+    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+}
+
+static void on_video_motion(GtkEventControllerMotion *ctrl, double x, double y, gpointer data) {
+    (void)ctrl;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (!st || !st->fullscreen) return;
+    if (x == st->last_mx && y == st->last_my) return;
+    st->last_mx = x;
+    st->last_my = y;
+    video_player_reveal_fs_bar(st);
+}
+
+static gboolean on_video_modal_escape(GtkWidget *modal) {
+    VideoPlayerState *st = g_object_get_data(G_OBJECT(modal), "vid-state");
+    if (st && st->fullscreen) {
+        video_player_set_fullscreen(st, FALSE);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static gboolean on_video_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
+                                     guint keycode, GdkModifierType state, gpointer data) {
+    (void)ctrl; (void)keycode; (void)state;
+    VideoPlayerState *st = (VideoPlayerState *)data;
+    if (!st) return FALSE;
+    if (keyval == GDK_KEY_Escape) {
+        if (st->fullscreen) {
+            video_player_set_fullscreen(st, FALSE);
+            return TRUE;
+        }
+        return FALSE;
+    }
+    if (keyval == GDK_KEY_f || keyval == GDK_KEY_F || keyval == GDK_KEY_F11) {
+        video_player_set_fullscreen(st, !st->fullscreen);
+        return TRUE;
+    }
+    if (keyval == GDK_KEY_space) {
+        GtkWidget *focus = g_bounce.window ? gtk_window_get_focus(GTK_WINDOW(g_bounce.window)) : NULL;
+        if (!focus || !GTK_IS_BUTTON(focus)) {
+            video_player_toggle_play(st);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static void video_player_state_free(gpointer p) {
+    VideoPlayerState *st = (VideoPlayerState *)p;
+    if (!st) return;
+    video_player_cancel_hide_timer(st);
+    if (g_bounce.window && GTK_IS_WINDOW(g_bounce.window)) {
+        g_signal_handlers_disconnect_by_data(g_bounce.window, st);
+        if (st->fullscreen && !st->prev_win_fullscreen) {
+            gtk_window_unfullscreen(GTK_WINDOW(g_bounce.window));
+        }
+    }
+    if (st->mf) {
+        g_signal_handlers_disconnect_by_data(st->mf, st);
+        gtk_media_stream_pause(st->mf);
+        gtk_media_file_clear(GTK_MEDIA_FILE(st->mf));
+        g_clear_object(&st->mf);
+    }
+    g_free(st);
+}
+
+static GtkWidget *video_player_build_bar(VideoPlayerState *st, const char *fname,
+                                         char *fid_copy, gboolean is_fs_bar) {
+    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_add_css_class(bar, is_fs_bar ? "bounce-video-fs-bar" : "bounce-subview-header");
+
+    GtkWidget *flbl = gtk_label_new(fname);
+    gtk_label_set_xalign(GTK_LABEL(flbl), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(flbl), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_widget_set_hexpand(flbl, TRUE);
+
+    g_autofree char *sv = bounce_tr("video_save");
+    g_autofree char *fs_lbl = bounce_tr(is_fs_bar ? "video_exit_fullscreen" : "video_fullscreen");
+    g_autofree char *cl = bounce_tr("video_close");
+
+    GtkWidget *save_btn = gtk_button_new_with_label(sv);
+    if (is_fs_bar) gtk_widget_add_css_class(save_btn, "flat");
+    g_object_set_data_full(G_OBJECT(save_btn), "file-name", g_strdup(fname), g_free);
+    g_signal_connect(save_btn, "clicked", G_CALLBACK(on_file_download_clicked), fid_copy);
+
+    GtkWidget *fs_btn = gtk_button_new_from_icon_name(is_fs_bar ? "view-restore-symbolic" : "view-fullscreen-symbolic");
+    if (is_fs_bar) gtk_widget_add_css_class(fs_btn, "flat");
+    gtk_widget_set_tooltip_text(fs_btn, fs_lbl);
+    bounce_a11y_set_label(fs_btn, fs_lbl);
+    g_signal_connect(fs_btn, "clicked", G_CALLBACK(on_video_toggle_fullscreen), st);
+
+    GtkWidget *close_btn = gtk_button_new_with_label(cl);
+    if (is_fs_bar) gtk_widget_add_css_class(close_btn, "flat");
+    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_modal_close_btn), st->win);
+
+    gtk_box_append(GTK_BOX(bar), flbl);
+    gtk_box_append(GTK_BOX(bar), save_btn);
+    gtk_box_append(GTK_BOX(bar), fs_btn);
+    gtk_box_append(GTK_BOX(bar), close_btn);
+    return bar;
 }
 
 void bounce_show_video_player(const char *file_id, const char *filename,
@@ -2044,51 +2352,79 @@ void bounce_show_video_player(const char *file_id, const char *filename,
     const char *fname = (filename && filename[0]) ? filename : untitled;
     GtkWidget *win = bounce_modal_new(fname, 820, 580, FALSE);
 
-    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_widget_add_css_class(bar, "bounce-subview-header");
+    VideoPlayerState *st = g_new0(VideoPlayerState, 1);
+    st->win = win;
+    st->card = g_object_get_data(G_OBJECT(win), "modal-card");
+    st->last_mx = -1.0;
+    st->last_my = -1.0;
 
-    GtkWidget *flbl = gtk_label_new(fname);
-    gtk_label_set_xalign(GTK_LABEL(flbl), 0.0f);
-    gtk_label_set_ellipsize(GTK_LABEL(flbl), PANGO_ELLIPSIZE_MIDDLE);
-    gtk_widget_set_hexpand(flbl, TRUE);
-
-    g_autofree char *sv = bounce_tr("video_save");
-    g_autofree char *cl = bounce_tr("video_close");
     char *fid_copy = g_strdup(file_id ? file_id : "");
     g_object_set_data_full(G_OBJECT(win), "vid-fid", fid_copy, g_free);
+    g_object_set_data_full(G_OBJECT(win), "vid-state", st, video_player_state_free);
+    g_object_set_data(G_OBJECT(win), "modal-escape-cb", (gpointer)on_video_modal_escape);
 
-    GtkWidget *save_btn = gtk_button_new_with_label(sv);
-    g_object_set_data_full(G_OBJECT(save_btn), "file-name", g_strdup(fname), g_free);
-    g_signal_connect(save_btn, "clicked", G_CALLBACK(on_file_download_clicked), fid_copy);
-    GtkWidget *close_btn = gtk_button_new_with_label(cl);
-    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_modal_close_btn), win);
-
-    gtk_box_append(GTK_BOX(bar), flbl);
-    gtk_box_append(GTK_BOX(bar), save_btn);
-    gtk_box_append(GTK_BOX(bar), close_btn);
-    gtk_box_append(GTK_BOX(vbox), bar);
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    st->top_bar = video_player_build_bar(st, fname, fid_copy, FALSE);
+    gtk_box_append(GTK_BOX(vbox), st->top_bar);
 
     g_autofree char *fail_t = bounce_tr("video_playback_failed");
     g_autofree char *fail_d = bounce_tr("video_playback_failed_detail");
     g_autofree char *fail_full = g_strdup_printf("%s — %s", fail_t, fail_d);
-    GtkWidget *err_bar = bounce_banner_new(BOUNCE_BANNER_ERROR, fail_full, NULL, NULL, NULL, FALSE, NULL, NULL);
-    gtk_widget_set_visible(err_bar, FALSE);
-    gtk_box_append(GTK_BOX(vbox), err_bar);
+    st->err_bar = bounce_banner_new(BOUNCE_BANNER_ERROR, fail_full, NULL, NULL, NULL, FALSE, NULL, NULL);
+    gtk_widget_set_visible(st->err_bar, FALSE);
+    gtk_box_append(GTK_BOX(vbox), st->err_bar);
 
     GtkMediaStream *mf = gtk_media_file_new();
     GInputStream *stream = bounce_blob_stream_new(reader_handle, file_size);
     gtk_media_file_set_input_stream(GTK_MEDIA_FILE(mf), stream);
     g_object_unref(stream);
-    g_signal_connect(mf, "notify::error", G_CALLBACK(on_video_media_error), err_bar);
+    st->mf = mf; // transfer owned ref to st
+    g_signal_connect(mf, "notify::error", G_CALLBACK(on_video_media_error), st);
+    g_signal_connect(mf, "notify::playing", G_CALLBACK(on_video_media_playing), st);
 
     GtkWidget *video = gtk_video_new_for_media_stream(mf);
     gtk_video_set_autoplay(GTK_VIDEO(video), TRUE);
     gtk_widget_set_vexpand(video, TRUE);
     gtk_widget_set_hexpand(video, TRUE);
-    g_object_unref(mf);
+    st->video = video;
 
-    gtk_box_append(GTK_BOX(vbox), video);
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
+    g_signal_connect(click, "pressed", G_CALLBACK(on_video_surface_pressed), st);
+    gtk_widget_add_controller(video, GTK_EVENT_CONTROLLER(click));
+
+    GtkWidget *vid_overlay = gtk_overlay_new();
+    gtk_widget_set_vexpand(vid_overlay, TRUE);
+    gtk_widget_set_hexpand(vid_overlay, TRUE);
+    gtk_overlay_set_child(GTK_OVERLAY(vid_overlay), video);
+
+    GtkWidget *fs_rev = gtk_revealer_new();
+    gtk_revealer_set_transition_type(GTK_REVEALER(fs_rev), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_revealer_set_transition_duration(GTK_REVEALER(fs_rev), 160);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(fs_rev), FALSE);
+    gtk_widget_set_valign(fs_rev, GTK_ALIGN_START);
+    gtk_widget_set_halign(fs_rev, GTK_ALIGN_FILL);
+    gtk_widget_set_visible(fs_rev, FALSE);
+    gtk_revealer_set_child(GTK_REVEALER(fs_rev), video_player_build_bar(st, fname, fid_copy, TRUE));
+    st->fs_revealer = fs_rev;
+    gtk_overlay_add_overlay(GTK_OVERLAY(vid_overlay), fs_rev);
+
+    GtkEventController *motion = gtk_event_controller_motion_new();
+    g_signal_connect(motion, "motion", G_CALLBACK(on_video_motion), st);
+    gtk_widget_add_controller(vid_overlay, motion);
+
+    GtkEventController *kc = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(kc, GTK_PHASE_CAPTURE);
+    g_signal_connect(kc, "key-pressed", G_CALLBACK(on_video_key_pressed), st);
+    gtk_widget_add_controller(win, kc);
+
+    if (g_bounce.window && GTK_IS_WINDOW(g_bounce.window)) {
+        g_signal_connect(g_bounce.window, "notify::fullscreened",
+                         G_CALLBACK(on_video_window_fullscreen_notify), st);
+    }
+
+    gtk_box_append(GTK_BOX(vbox), vid_overlay);
     bounce_modal_set_child(win, vbox);
     bounce_modal_present(win);
 }

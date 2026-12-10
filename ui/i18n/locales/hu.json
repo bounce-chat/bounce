@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Videó bezárása"
   },
+  "video_fullscreen": {
+    "text": "Teljes képernyő"
+  },
+  "video_exit_fullscreen": {
+    "text": "Kilépés a teljes képernyőből"
+  },
   "video_toggle_controls": {
     "text": "lejátszási vezérlők megjelenítése vagy elrejtése"
   },

@@ -1004,6 +1004,12 @@
   "video_close": {
     "text": "Закрыть видео"
   },
+  "video_fullscreen": {
+    "text": "На весь экран"
+  },
+  "video_exit_fullscreen": {
+    "text": "Выйти из полноэкранного режима"
+  },
   "video_toggle_controls": {
     "text": "показать или скрыть элементы управления воспроизведением"
   },

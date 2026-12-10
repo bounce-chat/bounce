@@ -1007,6 +1007,12 @@
   "video_close": {
     "text": "Dún an físeán"
   },
+  "video_fullscreen": {
+    "text": "Lánscáileán"
+  },
+  "video_exit_fullscreen": {
+    "text": "Fág an lánscáileán"
+  },
   "video_toggle_controls": {
     "text": "taispeáin nó folaigh na rialtáin athsheinnte"
   },

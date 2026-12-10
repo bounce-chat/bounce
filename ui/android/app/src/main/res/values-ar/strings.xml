@@ -354,6 +354,8 @@
     <string name="video_pane_title">مشغّل الفيديو، %1$s</string>
     <string name="video_save">حفظ الفيديو</string>
     <string name="video_close">إغلاق الفيديو</string>
+    <string name="video_fullscreen">ملء الشاشة</string>
+    <string name="video_exit_fullscreen">إنهاء وضع ملء الشاشة</string>
     <string name="video_toggle_controls">إظهار عناصر التحكم في التشغيل أو إخفاؤها</string>
     <string name="video_untitled">فيديو</string>
     <string name="video_playback_failed">لا يمكن تشغيل هذا الفيديو</string>

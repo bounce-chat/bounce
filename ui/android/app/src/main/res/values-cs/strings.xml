@@ -345,6 +345,8 @@
     <string name="video_pane_title">Přehrávač videa, %1$s</string>
     <string name="video_save">Uložit video</string>
     <string name="video_close">Zavřít video</string>
+    <string name="video_fullscreen">Celá obrazovka</string>
+    <string name="video_exit_fullscreen">Ukončit celou obrazovku</string>
     <string name="video_toggle_controls">zobrazit nebo skrýt ovládací prvky přehrávání</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Toto video nelze přehrát</string>

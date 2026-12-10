@@ -885,11 +885,21 @@ func (c *controller) bindTimelineRow(pos int, slot *C.GtkWidget) {
 			att.id = a.str(f.ID.String())
 			att.name = a.str(f.Name)
 			att.size_str = a.str(formatFileSize(f.Size))
-			att.is_video = boolToC(isVideoFilename(f.Name))
+			isVid := isVideoFilename(f.Name)
+			att.is_video = boolToC(isVid)
+			downloaded := false
 			if c.engine != nil {
 				att.embedded = boolToC(c.engine.FileEmbedded(f.ID))
-				att.downloaded = boolToC(c.engine.FileDownloaded(f.ID))
+				downloaded = c.engine.FileDownloaded(f.ID)
+				att.downloaded = boolToC(downloaded)
 				att.wanted = boolToC(c.engine.FileWanted(f.ID))
+			}
+			if isVid && downloaded {
+				if tb, tw, th := c.getVideoThumbOrStart(f.ID, f.Size); len(tb) > 0 {
+					att.thumb_bytes, att.thumb_len = a.bytes(tb)
+					att.width = C.int(tw)
+					att.height = C.int(th)
+				}
 			}
 			prog := f.Progress
 			if p, ok := c.store.FileProgress[f.ID]; ok {

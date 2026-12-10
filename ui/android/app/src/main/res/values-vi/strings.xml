@@ -339,6 +339,8 @@
     <string name="video_pane_title">Trình phát video, %1$s</string>
     <string name="video_save">Lưu video</string>
     <string name="video_close">Đóng video</string>
+    <string name="video_fullscreen">Toàn màn hình</string>
+    <string name="video_exit_fullscreen">Thoát toàn màn hình</string>
     <string name="video_toggle_controls">hiện hoặc ẩn các nút điều khiển phát</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Không thể phát video này</string>

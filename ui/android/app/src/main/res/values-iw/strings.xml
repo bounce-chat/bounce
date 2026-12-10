@@ -345,6 +345,8 @@
     <string name="video_pane_title">נגן וידאו, %1$s</string>
     <string name="video_save">שמירת סרטון</string>
     <string name="video_close">סגירת סרטון</string>
+    <string name="video_fullscreen">מסך מלא</string>
+    <string name="video_exit_fullscreen">יציאה ממסך מלא</string>
     <string name="video_toggle_controls">הצגה או הסתרה של פקדי ההפעלה</string>
     <string name="video_untitled">סרטון</string>
     <string name="video_playback_failed">לא ניתן להפעיל סרטון זה</string>

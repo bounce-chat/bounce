@@ -342,6 +342,8 @@
     <string name="video_pane_title">Αναπαραγωγή βίντεο, %1$s</string>
     <string name="video_save">Αποθήκευση βίντεο</string>
     <string name="video_close">Κλείσιμο βίντεο</string>
+    <string name="video_fullscreen">Πλήρης οθόνη</string>
+    <string name="video_exit_fullscreen">Έξοδος από πλήρη οθόνη</string>
     <string name="video_toggle_controls">εμφάνιση ή απόκρυψη στοιχείων ελέγχου αναπαραγωγής</string>
     <string name="video_untitled">Βίντεο</string>
     <string name="video_playback_failed">Δεν είναι δυνατή η αναπαραγωγή αυτού του βίντεο</string>

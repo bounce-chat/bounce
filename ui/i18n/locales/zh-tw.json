@@ -995,6 +995,12 @@
   "video_close": {
     "text": "關閉影片"
   },
+  "video_fullscreen": {
+    "text": "全螢幕"
+  },
+  "video_exit_fullscreen": {
+    "text": "退出全螢幕"
+  },
   "video_toggle_controls": {
     "text": "顯示或隱藏播放控制項"
   },

@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videólejátszó, %1$s</string>
     <string name="video_save">Videó mentése</string>
     <string name="video_close">Videó bezárása</string>
+    <string name="video_fullscreen">Teljes képernyő</string>
+    <string name="video_exit_fullscreen">Kilépés a teljes képernyőből</string>
     <string name="video_toggle_controls">lejátszási vezérlők megjelenítése vagy elrejtése</string>
     <string name="video_untitled">Videó</string>
     <string name="video_playback_failed">Ez a videó nem játszható le</string>

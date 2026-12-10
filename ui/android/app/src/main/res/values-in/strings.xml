@@ -339,6 +339,8 @@
     <string name="video_pane_title">Pemutar video, %1$s</string>
     <string name="video_save">Simpan video</string>
     <string name="video_close">Tutup video</string>
+    <string name="video_fullscreen">Layar penuh</string>
+    <string name="video_exit_fullscreen">Keluar dari layar penuh</string>
     <string name="video_toggle_controls">tampilkan atau sembunyikan kontrol pemutaran</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Tidak dapat memutar video ini</string>

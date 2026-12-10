@@ -433,6 +433,10 @@ func translateKey(key string) string {
 		return i18n.UserCardMessage()
 	case "video_close":
 		return i18n.VideoClose()
+	case "video_exit_fullscreen":
+		return i18n.VideoExitFullscreen()
+	case "video_fullscreen":
+		return i18n.VideoFullscreen()
 	case "video_playback_failed":
 		return i18n.VideoPlaybackFailed()
 	case "video_playback_failed_detail":

@@ -339,6 +339,8 @@
     <string name="video_pane_title">動画プレーヤー、%1$s</string>
     <string name="video_save">動画を保存</string>
     <string name="video_close">動画を閉じる</string>
+    <string name="video_fullscreen">全画面表示</string>
+    <string name="video_exit_fullscreen">全画面表示を終了</string>
     <string name="video_toggle_controls">再生コントロールの表示を切り替え</string>
     <string name="video_untitled">動画</string>
     <string name="video_playback_failed">この動画を再生できません</string>

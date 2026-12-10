@@ -342,6 +342,8 @@
     <string name="video_pane_title">Video oynatıcı, %1$s</string>
     <string name="video_save">Videoyu kaydet</string>
     <string name="video_close">Videoyu kapat</string>
+    <string name="video_fullscreen">Tam ekran</string>
+    <string name="video_exit_fullscreen">Tam ekrandan çık</string>
     <string name="video_toggle_controls">oynatma denetimlerini göster veya gizle</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Bu video oynatılamıyor</string>

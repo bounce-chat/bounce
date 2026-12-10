@@ -241,8 +241,11 @@ void bounce_show_retention_picker(const char *user_id, int current_idx);
 void bounce_show_history_warning_dialog(const char *group_id);
 void bounce_clear_box(GtkWidget *box);
 
-// Blob input stream for encrypted video playback (c_blob_stream.c)
+// Blob input stream & video thumbnail extraction (c_blob_stream.c)
 GInputStream *bounce_blob_stream_new(uint64_t reader_handle, int64_t file_size);
+gboolean bounce_extract_video_thumb(uint64_t reader_handle, int64_t file_size,
+                                    uint8_t **out_rgba, int *out_w, int *out_h);
+void bounce_g_free(void *p);
 
 // Native GStreamer camera QR viewfinder (c_camera.c)
 GtkWidget *bounce_camera_widget_new(BounceCameraTarget target, const char *point_hint,

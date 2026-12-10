@@ -339,6 +339,8 @@
     <string name="video_pane_title">동영상 플레이어, %1$s</string>
     <string name="video_save">동영상 저장</string>
     <string name="video_close">동영상 닫기</string>
+    <string name="video_fullscreen">전체 화면</string>
+    <string name="video_exit_fullscreen">전체 화면 종료</string>
     <string name="video_toggle_controls">재생 컨트롤 표시 또는 숨기기</string>
     <string name="video_untitled">동영상</string>
     <string name="video_playback_failed">이 동영상을 재생할 수 없습니다</string>

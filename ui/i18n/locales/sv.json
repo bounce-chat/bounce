@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Stäng video"
   },
+  "video_fullscreen": {
+    "text": "Helskärm"
+  },
+  "video_exit_fullscreen": {
+    "text": "Avsluta helskärm"
+  },
   "video_toggle_controls": {
     "text": "visa eller dölj uppspelningskontroller"
   },

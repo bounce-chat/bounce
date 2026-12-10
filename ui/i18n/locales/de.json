@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Video schließen"
   },
+  "video_fullscreen": {
+    "text": "Vollbild"
+  },
+  "video_exit_fullscreen": {
+    "text": "Vollbild beenden"
+  },
   "video_toggle_controls": {
     "text": "Wiedergabesteuerung ein- oder ausblenden"
   },

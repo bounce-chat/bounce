@@ -998,6 +998,12 @@
   "video_close": {
     "text": "بستن ویدیو"
   },
+  "video_fullscreen": {
+    "text": "تمام‌صفحه"
+  },
+  "video_exit_fullscreen": {
+    "text": "خروج از حالت تمام‌صفحه"
+  },
   "video_toggle_controls": {
     "text": "نمایش یا مخفی کردن کنترل‌های پخش"
   },

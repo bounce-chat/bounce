@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Video sluiten"
   },
+  "video_fullscreen": {
+    "text": "Volledig scherm"
+  },
+  "video_exit_fullscreen": {
+    "text": "Volledig scherm verlaten"
+  },
   "video_toggle_controls": {
     "text": "afspeelknoppen tonen of verbergen"
   },

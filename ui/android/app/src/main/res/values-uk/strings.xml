@@ -348,6 +348,8 @@
     <string name="video_pane_title">Відеоплеєр, %1$s</string>
     <string name="video_save">Зберегти відео</string>
     <string name="video_close">Закрити відео</string>
+    <string name="video_fullscreen">На весь екран</string>
+    <string name="video_exit_fullscreen">Вийти з повноекранного режиму</string>
     <string name="video_toggle_controls">показати або приховати елементи керування відтворенням</string>
     <string name="video_untitled">Відео</string>
     <string name="video_playback_failed">Не вдається відтворити це відео</string>

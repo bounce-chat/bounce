@@ -995,6 +995,12 @@
   "video_close": {
     "text": "ปิดวิดีโอ"
   },
+  "video_fullscreen": {
+    "text": "เต็มหน้าจอ"
+  },
+  "video_exit_fullscreen": {
+    "text": "ออกจากโหมดเต็มหน้าจอ"
+  },
   "video_toggle_controls": {
     "text": "แสดงหรือซ่อนปุ่มควบคุมการเล่น"
   },

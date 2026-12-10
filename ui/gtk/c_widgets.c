@@ -1021,6 +1021,11 @@ gboolean bounce_modal_handle_escape(void) {
         return FALSE;
     }
     GtkWidget *top = g_ptr_array_index(g_bounce.modal_stack, g_bounce.modal_stack->len - 1);
+    typedef gboolean (*BounceModalEscapeFn)(GtkWidget *modal);
+    BounceModalEscapeFn custom_esc = (BounceModalEscapeFn)g_object_get_data(G_OBJECT(top), "modal-escape-cb");
+    if (custom_esc && custom_esc(top)) {
+        return TRUE;
+    }
     if (!GPOINTER_TO_INT(g_object_get_data(G_OBJECT(top), "modal-non-dismissible"))) {
         bounce_modal_close(top);
     }

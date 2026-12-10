@@ -1001,6 +1001,12 @@
   "video_close": {
     "text": "סגירת סרטון"
   },
+  "video_fullscreen": {
+    "text": "מסך מלא"
+  },
+  "video_exit_fullscreen": {
+    "text": "יציאה ממסך מלא"
+  },
   "video_toggle_controls": {
     "text": "הצגה או הסתרה של פקדי ההפעלה"
   },

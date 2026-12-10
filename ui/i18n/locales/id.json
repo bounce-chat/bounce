@@ -995,6 +995,12 @@
   "video_close": {
     "text": "Tutup video"
   },
+  "video_fullscreen": {
+    "text": "Layar penuh"
+  },
+  "video_exit_fullscreen": {
+    "text": "Keluar dari layar penuh"
+  },
   "video_toggle_controls": {
     "text": "tampilkan atau sembunyikan kontrol pemutaran"
   },

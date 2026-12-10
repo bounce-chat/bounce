@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videoafspiller, %1$s</string>
     <string name="video_save">Gem video</string>
     <string name="video_close">Luk video</string>
+    <string name="video_fullscreen">Fuld skærm</string>
+    <string name="video_exit_fullscreen">Afslut fuld skærm</string>
     <string name="video_toggle_controls">vis eller skjul afspilningsknapperne</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Kan ikke afspille denne video</string>

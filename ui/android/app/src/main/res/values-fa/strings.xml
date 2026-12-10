@@ -342,6 +342,8 @@
     <string name="video_pane_title">پخش‌کننده ویدیو، %1$s</string>
     <string name="video_save">ذخیره ویدیو</string>
     <string name="video_close">بستن ویدیو</string>
+    <string name="video_fullscreen">تمام‌صفحه</string>
+    <string name="video_exit_fullscreen">خروج از حالت تمام‌صفحه</string>
     <string name="video_toggle_controls">نمایش یا مخفی کردن کنترل‌های پخش</string>
     <string name="video_untitled">ویدیو</string>
     <string name="video_playback_failed">پخش این ویدیو ممکن نیست</string>

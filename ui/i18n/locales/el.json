@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Κλείσιμο βίντεο"
   },
+  "video_fullscreen": {
+    "text": "Πλήρης οθόνη"
+  },
+  "video_exit_fullscreen": {
+    "text": "Έξοδος από πλήρη οθόνη"
+  },
   "video_toggle_controls": {
     "text": "εμφάνιση ή απόκρυψη στοιχείων ελέγχου αναπαραγωγής"
   },

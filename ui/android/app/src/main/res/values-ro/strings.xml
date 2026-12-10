@@ -345,6 +345,8 @@
     <string name="video_pane_title">Player video, %1$s</string>
     <string name="video_save">Salvează videoclipul</string>
     <string name="video_close">Închide videoclipul</string>
+    <string name="video_fullscreen">Ecran complet</string>
+    <string name="video_exit_fullscreen">Ieși din ecran complet</string>
     <string name="video_toggle_controls">afișează sau ascunde comenzile de redare</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Acest videoclip nu poate fi redat</string>

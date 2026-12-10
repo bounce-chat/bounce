@@ -339,6 +339,8 @@
     <string name="video_pane_title">影片播放器，%1$s</string>
     <string name="video_save">儲存影片</string>
     <string name="video_close">關閉影片</string>
+    <string name="video_fullscreen">全螢幕</string>
+    <string name="video_exit_fullscreen">退出全螢幕</string>
     <string name="video_toggle_controls">顯示或隱藏播放控制項</string>
     <string name="video_untitled">影片</string>
     <string name="video_playback_failed">無法播放此影片</string>

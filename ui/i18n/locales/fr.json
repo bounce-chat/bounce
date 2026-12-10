@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Fermer la vidéo"
   },
+  "video_fullscreen": {
+    "text": "Plein écran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Quitter le plein écran"
+  },
   "video_toggle_controls": {
     "text": "afficher ou masquer les commandes de lecture"
   },

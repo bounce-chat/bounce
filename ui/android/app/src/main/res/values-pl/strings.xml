@@ -348,6 +348,8 @@
     <string name="video_pane_title">Odtwarzacz wideo, %1$s</string>
     <string name="video_save">Zapisz wideo</string>
     <string name="video_close">Zamknij wideo</string>
+    <string name="video_fullscreen">Pełny ekran</string>
+    <string name="video_exit_fullscreen">Zamknij pełny ekran</string>
     <string name="video_toggle_controls">pokaż lub ukryj elementy sterujące odtwarzaniem</string>
     <string name="video_untitled">Wideo</string>
     <string name="video_playback_failed">Nie można odtworzyć tego wideo</string>

@@ -995,6 +995,12 @@
   "video_close": {
     "text": "동영상 닫기"
   },
+  "video_fullscreen": {
+    "text": "전체 화면"
+  },
+  "video_exit_fullscreen": {
+    "text": "전체 화면 종료"
+  },
   "video_toggle_controls": {
     "text": "재생 컨트롤 표시 또는 숨기기"
   },

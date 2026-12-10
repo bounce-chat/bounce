@@ -1004,6 +1004,12 @@
   "video_close": {
     "text": "Zamknij wideo"
   },
+  "video_fullscreen": {
+    "text": "Pełny ekran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Zamknij pełny ekran"
+  },
   "video_toggle_controls": {
     "text": "pokaż lub ukryj elementy sterujące odtwarzaniem"
   },

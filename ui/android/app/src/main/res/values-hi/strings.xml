@@ -342,6 +342,8 @@
     <string name="video_pane_title">वीडियो प्लेयर, %1$s</string>
     <string name="video_save">वीडियो सहेजें</string>
     <string name="video_close">वीडियो बंद करें</string>
+    <string name="video_fullscreen">पूर्ण स्क्रीन</string>
+    <string name="video_exit_fullscreen">पूर्ण स्क्रीन से बाहर निकलें</string>
     <string name="video_toggle_controls">प्लेबैक नियंत्रण दिखाएँ या छिपाएँ</string>
     <string name="video_untitled">वीडियो</string>
     <string name="video_playback_failed">यह वीडियो नहीं चलाया जा सकता</string>

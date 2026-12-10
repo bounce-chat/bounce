@@ -339,6 +339,8 @@
     <string name="video_pane_title">เครื่องเล่นวิดีโอ, %1$s</string>
     <string name="video_save">บันทึกวิดีโอ</string>
     <string name="video_close">ปิดวิดีโอ</string>
+    <string name="video_fullscreen">เต็มหน้าจอ</string>
+    <string name="video_exit_fullscreen">ออกจากโหมดเต็มหน้าจอ</string>
     <string name="video_toggle_controls">แสดงหรือซ่อนปุ่มควบคุมการเล่น</string>
     <string name="video_untitled">วิดีโอ</string>
     <string name="video_playback_failed">ไม่สามารถเล่นวิดีโอนี้ได้</string>

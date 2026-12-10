@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videospeler, %1$s</string>
     <string name="video_save">Video opslaan</string>
     <string name="video_close">Video sluiten</string>
+    <string name="video_fullscreen">Volledig scherm</string>
+    <string name="video_exit_fullscreen">Volledig scherm verlaten</string>
     <string name="video_toggle_controls">afspeelknoppen tonen of verbergen</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Kan deze video niet afspelen</string>

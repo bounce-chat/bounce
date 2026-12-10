@@ -1547,6 +1547,14 @@ func VideoSave() string              { return Default().VideoSave() }
 func (c *Catalog) VideoClose() string { return c.text("video_close") }
 func VideoClose() string              { return Default().VideoClose() }
 
+// VideoFullscreen: Button in the video player to enter fullscreen mode.
+func (c *Catalog) VideoFullscreen() string { return c.text("video_fullscreen") }
+func VideoFullscreen() string              { return Default().VideoFullscreen() }
+
+// VideoExitFullscreen: Button in the video player to exit fullscreen mode.
+func (c *Catalog) VideoExitFullscreen() string { return c.text("video_exit_fullscreen") }
+func VideoExitFullscreen() string              { return Default().VideoExitFullscreen() }
+
 // VideoToggleControls: Screen-reader action label for tapping the video surface.
 func (c *Catalog) VideoToggleControls() string { return c.text("video_toggle_controls") }
 func VideoToggleControls() string              { return Default().VideoToggleControls() }

@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Videoyu kapat"
   },
+  "video_fullscreen": {
+    "text": "Tam ekran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Tam ekrandan çık"
+  },
   "video_toggle_controls": {
     "text": "oynatma denetimlerini göster veya gizle"
   },

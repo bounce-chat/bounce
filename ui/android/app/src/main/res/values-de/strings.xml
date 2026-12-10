@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videoplayer, %1$s</string>
     <string name="video_save">Video speichern</string>
     <string name="video_close">Video schließen</string>
+    <string name="video_fullscreen">Vollbild</string>
+    <string name="video_exit_fullscreen">Vollbild beenden</string>
     <string name="video_toggle_controls">Wiedergabesteuerung ein- oder ausblenden</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Dieses Video kann nicht abgespielt werden</string>

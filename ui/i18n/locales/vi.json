@@ -995,6 +995,12 @@
   "video_close": {
     "text": "Đóng video"
   },
+  "video_fullscreen": {
+    "text": "Toàn màn hình"
+  },
+  "video_exit_fullscreen": {
+    "text": "Thoát toàn màn hình"
+  },
   "video_toggle_controls": {
     "text": "hiện hoặc ẩn các nút điều khiển phát"
   },

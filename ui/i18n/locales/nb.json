@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Lukk video"
   },
+  "video_fullscreen": {
+    "text": "Fullskjerm"
+  },
+  "video_exit_fullscreen": {
+    "text": "Avslutt fullskjerm"
+  },
   "video_toggle_controls": {
     "text": "vis eller skjul avspillingskontrollene"
   },

@@ -1001,6 +1001,12 @@
   "video_close": {
     "text": "Zavřít video"
   },
+  "video_fullscreen": {
+    "text": "Celá obrazovka"
+  },
+  "video_exit_fullscreen": {
+    "text": "Ukončit celou obrazovku"
+  },
   "video_toggle_controls": {
     "text": "zobrazit nebo skrýt ovládací prvky přehrávání"
   },

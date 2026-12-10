@@ -243,6 +243,7 @@ func (c *controller) onGTKReady() {
 }
 
 func (c *controller) onGTKShutdown() {
+	clearVideoThumbCache()
 	if c.engine != nil {
 		c.engine.Shutdown()
 		c.engine = nil
@@ -739,6 +740,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 	}
 
 	if fc, isFileDone := ev.(chat.FileCompleted); isFileDone {
+		invalidateFailedVideoThumb(fc.ID)
 		c.bumpFileSeq(fc.ID)
 		*fileDone = true
 	}
@@ -905,6 +907,80 @@ func (c *controller) getBlurHashCached(hash string) ([]byte, int, int) {
 	blurHashCache[hash] = cachedRGBA{pix: pix, w: w, h: h}
 	fileBytesMutex.Unlock()
 	return pix, w, h
+}
+
+func (c *controller) getVideoThumbOrStart(id chat.ID, fileSize int64) ([]byte, int, int) {
+	if id == chat.NilID || c.engine == nil {
+		return nil, 0, 0
+	}
+	videoThumbMutex.Lock()
+	if e, ok := videoThumbCache[id]; ok {
+		videoThumbMutex.Unlock()
+		return e.jpeg, e.w, e.h
+	}
+	if len(videoThumbCache) > 128 {
+		videoThumbCache = make(map[chat.ID]videoThumbEntry)
+	}
+	videoThumbCache[id] = videoThumbEntry{pending: true}
+	videoThumbMutex.Unlock()
+
+	eng := c.engine
+	go func() {
+		videoThumbSem <- struct{}{}
+		defer func() { <-videoThumbSem }()
+
+		r, err := eng.OpenFile(id)
+		if err != nil {
+			videoThumbMutex.Lock()
+			videoThumbCache[id] = videoThumbEntry{failed: true}
+			videoThumbMutex.Unlock()
+			return
+		}
+		sz := fileSize
+		if r.Size() > 0 {
+			sz = r.Size()
+		}
+		handle := registerVideoReader(r)
+		defer closeVideoReader(handle)
+
+		var outRGBA *C.uint8_t
+		var outW, outH C.int
+		ok := C.bounce_extract_video_thumb(C.uint64_t(handle), C.int64_t(sz), &outRGBA, &outW, &outH)
+		if ok == C.FALSE || outRGBA == nil || outW <= 0 || outH <= 0 {
+			if outRGBA != nil {
+				C.bounce_g_free(unsafe.Pointer(outRGBA))
+			}
+			videoThumbMutex.Lock()
+			videoThumbCache[id] = videoThumbEntry{failed: true}
+			videoThumbMutex.Unlock()
+			return
+		}
+		w, h := int(outW), int(outH)
+		rgba := unsafe.Slice((*byte)(unsafe.Pointer(outRGBA)), w*h*4)
+		jpg, tw, th, encErr := encodeVideoThumbJPEG(rgba, w, h, 480)
+		C.bounce_g_free(unsafe.Pointer(outRGBA))
+		if encErr != nil || len(jpg) == 0 {
+			videoThumbMutex.Lock()
+			videoThumbCache[id] = videoThumbEntry{failed: true}
+			videoThumbMutex.Unlock()
+			return
+		}
+
+		videoThumbMutex.Lock()
+		videoThumbCache[id] = videoThumbEntry{jpeg: jpg, w: tw, h: th}
+		videoThumbMutex.Unlock()
+
+		runOnUI(func() {
+			if app == nil {
+				return
+			}
+			app.bumpFileSeq(id)
+			if app.hasActiveThread {
+				app.renderActiveConversation(false)
+			}
+		})
+	}()
+	return nil, 0, 0
 }
 
 func (c *controller) bumpFileSeq(id chat.ID) {
@@ -1241,4 +1317,34 @@ func smokeShowMemberCard(uid chat.ID, name string) {
 		C.uint8_t(r), C.uint8_t(g), C.uint8_t(b),
 		nil, 0, C.FALSE,
 	)
+}
+
+func smokeExtractVideoThumb(r chat.FileReader) ([]byte, int, int, bool) {
+	handle := registerVideoReader(r)
+	defer closeVideoReader(handle)
+	var outRGBA *C.uint8_t
+	var outW, outH C.int
+	ok := C.bounce_extract_video_thumb(C.uint64_t(handle), C.int64_t(r.Size()), &outRGBA, &outW, &outH)
+	if ok == C.FALSE || outRGBA == nil || outW <= 0 || outH <= 0 {
+		if outRGBA != nil {
+			C.bounce_g_free(unsafe.Pointer(outRGBA))
+		}
+		return nil, 0, 0, false
+	}
+	w, h := int(outW), int(outH)
+	rgba := unsafe.Slice((*byte)(unsafe.Pointer(outRGBA)), w*h*4)
+	jpg, tw, th, err := encodeVideoThumbJPEG(rgba, w, h, 480)
+	C.bounce_g_free(unsafe.Pointer(outRGBA))
+	if err != nil {
+		return nil, 0, 0, false
+	}
+	return jpg, tw, th, true
+}
+
+func smokeOpenAndCloseVideoPlayer(r chat.FileReader) {
+	var a cArena
+	defer a.free()
+	handle := registerVideoReader(r)
+	C.bounce_show_video_player(a.str(chat.NewID().String()), a.str("clip.mkv"), C.uint64_t(handle), C.int64_t(r.Size()))
+	C.bounce_modal_handle_escape()
 }

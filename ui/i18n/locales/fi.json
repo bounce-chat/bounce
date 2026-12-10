@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Sulje video"
   },
+  "video_fullscreen": {
+    "text": "Koko näyttö"
+  },
+  "video_exit_fullscreen": {
+    "text": "Poistu koko näytöstä"
+  },
   "video_toggle_controls": {
     "text": "näytä tai piilota toistosäätimet"
   },

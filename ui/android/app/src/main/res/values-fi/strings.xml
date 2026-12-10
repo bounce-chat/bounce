@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videosoitin, %1$s</string>
     <string name="video_save">Tallenna video</string>
     <string name="video_close">Sulje video</string>
+    <string name="video_fullscreen">Koko näyttö</string>
+    <string name="video_exit_fullscreen">Poistu koko näytöstä</string>
     <string name="video_toggle_controls">näytä tai piilota toistosäätimet</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Videota ei voi toistaa</string>

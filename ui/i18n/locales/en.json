@@ -1383,6 +1383,14 @@
     "comment": "Button to close the video player.",
     "text": "Close video"
   },
+  "video_fullscreen": {
+    "comment": "Button in the video player to enter fullscreen mode.",
+    "text": "Fullscreen"
+  },
+  "video_exit_fullscreen": {
+    "comment": "Button in the video player to exit fullscreen mode.",
+    "text": "Exit fullscreen"
+  },
   "video_toggle_controls": {
     "comment": "Screen-reader action label for tapping the video surface.",
     "text": "show or hide the playback controls"

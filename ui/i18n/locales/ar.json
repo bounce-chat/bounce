@@ -1010,6 +1010,12 @@
   "video_close": {
     "text": "إغلاق الفيديو"
   },
+  "video_fullscreen": {
+    "text": "ملء الشاشة"
+  },
+  "video_exit_fullscreen": {
+    "text": "إنهاء وضع ملء الشاشة"
+  },
   "video_toggle_controls": {
     "text": "إظهار عناصر التحكم في التشغيل أو إخفاؤها"
   },

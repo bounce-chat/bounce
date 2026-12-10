@@ -998,6 +998,12 @@
   "video_close": {
     "text": "वीडियो बंद करें"
   },
+  "video_fullscreen": {
+    "text": "पूर्ण स्क्रीन"
+  },
+  "video_exit_fullscreen": {
+    "text": "पूर्ण स्क्रीन से बाहर निकलें"
+  },
   "video_toggle_controls": {
     "text": "प्लेबैक नियंत्रण दिखाएँ या छिपाएँ"
   },

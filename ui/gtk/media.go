@@ -8,7 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	_ "image/gif"
-	_ "image/jpeg"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"math"
@@ -42,7 +42,118 @@ var (
 	videoReaderMutex sync.Mutex
 	videoReaders     = map[uint64]*videoReaderEntry{}
 	videoReaderSeq   atomic.Uint64
+
+	videoThumbMutex sync.Mutex
+	videoThumbCache = map[chat.ID]videoThumbEntry{}
+	videoThumbSem   = make(chan struct{}, 2)
 )
+
+type videoThumbEntry struct {
+	jpeg    []byte
+	w, h    int
+	pending bool
+	failed  bool
+}
+
+func clearVideoThumbCache() {
+	videoThumbMutex.Lock()
+	videoThumbCache = map[chat.ID]videoThumbEntry{}
+	videoThumbMutex.Unlock()
+}
+
+func invalidateFailedVideoThumb(id chat.ID) {
+	videoThumbMutex.Lock()
+	if e, ok := videoThumbCache[id]; ok && e.failed {
+		delete(videoThumbCache, id)
+	}
+	videoThumbMutex.Unlock()
+}
+
+// encodeVideoThumbJPEG downscales a tightly packed RGBA frame so its longest edge
+// fits within maxDim (preserving aspect ratio) and encodes it as JPEG bytes.
+func encodeVideoThumbJPEG(rgba []byte, sw, sh, maxDim int) ([]byte, int, int, error) {
+	if sw <= 0 || sh <= 0 || len(rgba) < sw*sh*4 {
+		return nil, 0, 0, errors.New("invalid video frame buffer")
+	}
+	dw, dh := sw, sh
+	if maxDim > 0 && (sw > maxDim || sh > maxDim) {
+		if sw >= sh {
+			dw = maxDim
+			dh = int(math.Max(1, math.Round(float64(sh)*float64(maxDim)/float64(sw))))
+		} else {
+			dh = maxDim
+			dw = int(math.Max(1, math.Round(float64(sw)*float64(maxDim)/float64(sh))))
+		}
+	}
+
+	var img *image.RGBA
+	if dw == sw && dh == sh {
+		img = &image.RGBA{
+			Pix:    rgba,
+			Stride: sw * 4,
+			Rect:   image.Rect(0, 0, sw, sh),
+		}
+	} else {
+		img = image.NewRGBA(image.Rect(0, 0, dw, dh))
+		scaleX := float64(sw) / float64(dw)
+		scaleY := float64(sh) / float64(dh)
+		for y := 0; y < dh; y++ {
+			fy := (float64(y)+0.5)*scaleY - 0.5
+			if fy < 0 {
+				fy = 0
+			}
+			y0 := int(fy)
+			y1 := y0 + 1
+			if y1 >= sh {
+				y1 = sh - 1
+			}
+			wy := fy - float64(y0)
+			if wy < 0 {
+				wy = 0
+			}
+			dstRow := y * img.Stride
+			row0 := y0 * sw * 4
+			row1 := y1 * sw * 4
+			for x := 0; x < dw; x++ {
+				fx := (float64(x)+0.5)*scaleX - 0.5
+				if fx < 0 {
+					fx = 0
+				}
+				x0 := int(fx)
+				x1 := x0 + 1
+				if x1 >= sw {
+					x1 = sw - 1
+				}
+				wx := fx - float64(x0)
+				if wx < 0 {
+					wx = 0
+				}
+				p00 := row0 + x0*4
+				p10 := row0 + x1*4
+				p01 := row1 + x0*4
+				p11 := row1 + x1*4
+				for ch := 0; ch < 3; ch++ {
+					top := float64(rgba[p00+ch])*(1-wx) + float64(rgba[p10+ch])*wx
+					bot := float64(rgba[p01+ch])*(1-wx) + float64(rgba[p11+ch])*wx
+					val := top*(1-wy) + bot*wy + 0.5
+					if val < 0 {
+						val = 0
+					} else if val > 255 {
+						val = 255
+					}
+					img.Pix[dstRow+x*4+ch] = uint8(val)
+				}
+				img.Pix[dstRow+x*4+3] = 0xff
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
+		return nil, 0, 0, err
+	}
+	return buf.Bytes(), dw, dh, nil
+}
 
 // registerVideoReader registers a chat.FileReader under an opaque uint64 handle for BounceBlobStream.
 func registerVideoReader(r chat.FileReader) uint64 {

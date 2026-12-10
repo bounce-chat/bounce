@@ -9,6 +9,8 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -272,4 +274,31 @@ func TestGTKRenderAllScreensCgoSafe(t *testing.T) {
 		ID: chat.NewID(), User: aliceID, OldName: "Alice", Name: "Alice New", Timestamp: 1700000200,
 	})
 	assert.Equal(t, "Alice New", smokeMemberCardName())
+
+	// Exercise video thumbnail extraction and video player modal open/close if gst-launch-1.0 is available
+	if gstLaunch, err := exec.LookPath("gst-launch-1.0"); err == nil {
+		clipPath := filepath.Join(t.TempDir(), "sample.mkv")
+		cmd := exec.Command(gstLaunch, "-q",
+			"videotestsrc", "num-buffers=10", "pattern=smpte",
+			"!", "video/x-raw,width=640,height=360,framerate=10/1",
+			"!", "jpegenc",
+			"!", "matroskamux",
+			"!", "filesink", "location="+clipPath)
+		if out, err := cmd.CombinedOutput(); err == nil {
+			clipBytes, readErr := os.ReadFile(clipPath)
+			assert.NoError(t, readErr)
+			jpg, tw, th, ok := smokeExtractVideoThumb(&memFileReader{r: bytes.NewReader(clipBytes)})
+			assert.True(t, ok, "expected GStreamer thumbnail extraction to succeed")
+			assert.Equal(t, 480, tw)
+			assert.Equal(t, 270, th)
+			cfg, err := jpeg.DecodeConfig(bytes.NewReader(jpg))
+			assert.NoError(t, err)
+			assert.Equal(t, 480, cfg.Width)
+			assert.Equal(t, 270, cfg.Height)
+
+			smokeOpenAndCloseVideoPlayer(&memFileReader{r: bytes.NewReader(clipBytes)})
+		} else {
+			t.Logf("skipping GStreamer sample clip generation: %v (%s)", err, string(out))
+		}
+	}
 }

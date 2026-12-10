@@ -342,6 +342,8 @@
     <string name="video_pane_title">Lettore video, %1$s</string>
     <string name="video_save">Salva video</string>
     <string name="video_close">Chiudi video</string>
+    <string name="video_fullscreen">Schermo intero</string>
+    <string name="video_exit_fullscreen">Esci da schermo intero</string>
     <string name="video_toggle_controls">mostra o nascondi i controlli di riproduzione</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Impossibile riprodurre questo video</string>
