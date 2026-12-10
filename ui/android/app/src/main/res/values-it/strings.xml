@@ -517,6 +517,7 @@
     <string name="security_status_none">Non protetto su questo dispositivo</string>
     <string name="security_help_mobile">Bounce è cifrato dal tuo dispositivo. Puoi aggiungere anche una password, ma farlo impedisce a Bounce di effettuare il controllo periodico in background.</string>
     <string name="security_help_desktop">Tutto ciò che Bounce salva su questo dispositivo è cifrato. Impostare una password richiede di digitarla a ogni avvio di Bounce, proteggendo i tuoi dati quando l\'app è chiusa.</string>
+    <string name="security_help_unprotected">Questo dispositivo non dispone di un portachiavi per proteggere i dati di Bounce. Imposta una password per proteggerli: ti verrà chiesta ogni volta che avvii Bounce.</string>
     <string name="security_set_password">Imposta password</string>
     <string name="security_change_password">Cambia password</string>
     <string name="security_remove_password">Rimuovi password</string>

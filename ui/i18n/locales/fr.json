@@ -1467,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Tout ce que Bounce stocke sur cet appareil est chiffré. Définir un mot de passe impose de le saisir à chaque démarrage de Bounce, protégeant ainsi vos données lorsque l'application est fermée."
   },
+  "security_help_unprotected": {
+    "text": "Cet appareil ne dispose pas de trousseau de clés pour protéger les données de Bounce. Définissez un mot de passe pour les protéger — il vous sera demandé à chaque démarrage de Bounce."
+  },
   "security_set_password": {
     "text": "Définir un mot de passe"
   },

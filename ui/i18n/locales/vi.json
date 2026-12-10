@@ -1457,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Mọi dữ liệu Bounce lưu trên thiết bị này đều được mã hóa. Đặt mật khẩu sẽ yêu cầu nhập mật khẩu mỗi khi Bounce khởi động, giúp bảo vệ dữ liệu của bạn khi Bounce đã đóng."
   },
+  "security_help_unprotected": {
+    "text": "Thiết bị này không có kho khóa để bảo vệ dữ liệu của Bounce. Hãy đặt mật khẩu để bảo vệ — bạn sẽ được yêu cầu nhập mật khẩu mỗi khi mở Bounce."
+  },
   "security_set_password": {
     "text": "Đặt mật khẩu"
   },

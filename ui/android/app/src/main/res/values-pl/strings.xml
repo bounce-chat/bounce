@@ -537,6 +537,7 @@
     <string name="security_status_none">Niechronione na tym urządzeniu</string>
     <string name="security_help_mobile">Dane Bounce zostały zaszyfrowane przez Twoje urządzenie. Możesz dodatkowo ustawić hasło, ale uniemożliwi to aplikacji Bounce sprawdzanie wiadomości w tle.</string>
     <string name="security_help_desktop">Wszystko, co Bounce przechowuje na tym urządzeniu, jest zaszyfrowane. Ustawienie hasła wymaga jego wpisywania przy każdym uruchomieniu Bounce, co chroni Twoje dane, gdy aplikacja jest zamknięta.</string>
+    <string name="security_help_unprotected">To urządzenie nie ma dostępnego magazynu kluczy do ochrony danych Bounce. Ustaw hasło, aby je chronić — będziesz proszony o jego wpisanie przy każdym uruchomieniu Bounce.</string>
     <string name="security_set_password">Ustaw hasło</string>
     <string name="security_change_password">Zmień hasło</string>
     <string name="security_remove_password">Usuń hasło</string>

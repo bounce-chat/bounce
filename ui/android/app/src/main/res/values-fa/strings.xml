@@ -517,6 +517,7 @@
     <string name="security_status_none">در این دستگاه محافظت نشده است</string>
     <string name="security_help_mobile">Bounce توسط دستگاه شما رمزنگاری شده است. می‌توانید علاوه بر آن یک رمز عبور نیز تنظیم کنید، اما این کار مانع بررسی دوره‌ای Bounce در پس‌زمینه می‌شود.</string>
     <string name="security_help_desktop">هر چیزی که Bounce در این دستگاه ذخیره می‌کند رمزنگاری شده است. تنظیم رمز عبور باعث می‌شود هر بار هنگام شروع Bounce آن را وارد کنید و از داده‌هایتان هنگام بسته بودن برنامه محافظت شود.</string>
+    <string name="security_help_unprotected">این دستگاه مخزن کلیدی برای محافظت از داده‌های Bounce در دسترس ندارد. برای محافظت از آن‌ها یک گذرواژه تنظیم کنید — هر بار که Bounce اجرا می‌شود از شما خواسته می‌شود آن را وارد کنید.</string>
     <string name="security_set_password">تنظیم رمز عبور</string>
     <string name="security_change_password">تغییر رمز عبور</string>
     <string name="security_remove_password">حذف رمز عبور</string>

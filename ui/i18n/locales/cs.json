@@ -1477,6 +1477,9 @@
   "security_help_desktop": {
     "text": "Vše, co Bounce na tomto zařízení ukládá, je zašifrované. Nastavení hesla bude vyžadovat jeho zadání při každém spuštění Bounce, čímž chrání vaše data, když je aplikace zavřená."
   },
+  "security_help_unprotected": {
+    "text": "Toto zařízení nemá k dispozici úložiště klíčů k ochraně dat aplikace Bounce. Nastavte heslo pro jejich ochranu — při každém spuštění aplikace Bounce jej budete muset zadat."
+  },
   "security_set_password": {
     "text": "Nastavit heslo"
   },

@@ -527,6 +527,7 @@
     <string name="security_status_none">לא מוגן במכשיר זה</string>
     <string name="security_help_mobile">Bounce מוצפנת על ידי המכשיר שלך. ניתן להוסיף גם סיסמה, אך פעולה זו תמנע מ-Bounce לבצע סנכרון תקופתי ברקע.</string>
     <string name="security_help_desktop">כל מה ש-Bounce שומרת במכשיר זה מוצפן. הגדרת סיסמה דורשת להקליד אותה בכל הפעלה של Bounce, ומגינה על הנתונים שלך כאשר Bounce סגורה.</string>
+    <string name="security_help_unprotected">למכשיר זה אין מאגר מפתחות זמין להגנה על הנתונים של Bounce. הגדר סיסמה כדי להגן עליהם — תתבקש להקליד אותה בכל פעם ש-Bounce מופעל.</string>
     <string name="security_set_password">הגדרת סיסמה</string>
     <string name="security_change_password">שינוי סיסמה</string>
     <string name="security_remove_password">הסרת סיסמה</string>

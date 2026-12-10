@@ -1467,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Todo lo que Bounce guarda en este dispositivo está cifrado. Establecer una contraseña requiere escribirla cada vez que inicia Bounce, lo que protege tus datos cuando Bounce está cerrado."
   },
+  "security_help_unprotected": {
+    "text": "Este dispositivo no tiene un almacén de claves disponible para proteger los datos de Bounce. Establece una contraseña para protegerlos; se te pedirá cada vez que inicies Bounce."
+  },
   "security_set_password": {
     "text": "Establecer contraseña"
   },

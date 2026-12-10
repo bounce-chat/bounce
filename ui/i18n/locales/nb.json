@@ -1467,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Alt Bounce lagrer på denne enheten er kryptert. Hvis du setter et passord, må du skrive det inn hver gang Bounce starter, noe som beskytter dataene dine når Bounce er lukket."
   },
+  "security_help_unprotected": {
+    "text": "Denne enheten har ingen nøkkelring tilgjengelig for å beskytte dataene til Bounce. Angi et passord for å beskytte dem — du blir bedt om å skrive det inn hver gang Bounce starter."
+  },
   "security_set_password": {
     "text": "Sett passord"
   },

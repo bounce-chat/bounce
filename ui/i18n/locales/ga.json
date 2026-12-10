@@ -1497,6 +1497,9 @@
   "security_help_desktop": {
     "text": "Tá gach rud a stórálann Bounce ar an ngléas seo criptithe. Má shocraítear pasfhocal, caithfear é a chlóscríobh gach uair a thosaíonn Bounce, rud a chosnaíonn do chuid sonraí nuair a bhíonn Bounce dúnta."
   },
+  "security_help_unprotected": {
+    "text": "Níl aon stór eochracha ar fáil ar an ngléas seo chun sonraí Bounce a chosaint. Socraigh pasfhocal chun iad a chosaint — iarrfar ort é a chlóscríobh gach uair a thosaíonn Bounce."
+  },
   "security_set_password": {
     "text": "Socraigh pasfhocal"
   },

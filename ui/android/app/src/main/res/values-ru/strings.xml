@@ -537,6 +537,7 @@
     <string name="security_status_none">Не защищено на этом устройстве</string>
     <string name="security_help_mobile">Данные Bounce зашифрованы вашим устройством. Можно дополнительно задать пароль, но тогда Bounce не сможет выполнять фоновый опрос.</string>
     <string name="security_help_desktop">Все данные, которые Bounce хранит на этом устройстве, зашифрованы. При установке пароля его нужно будет вводить при каждом запуске Bounce, что защищает ваши данные, пока приложение закрыто.</string>
+    <string name="security_help_unprotected">На этом устройстве нет хранилища ключей для защиты данных Bounce. Установите пароль, чтобы защитить их — его нужно будет вводить при каждом запуске Bounce.</string>
     <string name="security_set_password">Задать пароль</string>
     <string name="security_change_password">Изменить пароль</string>
     <string name="security_remove_password">Удалить пароль</string>

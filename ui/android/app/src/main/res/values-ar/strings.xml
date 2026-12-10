@@ -557,6 +557,7 @@
     <string name="security_status_none">غير محمي على هذا الجهاز</string>
     <string name="security_help_mobile">تم تشفير بيانات Bounce بواسطة جهازك. يمكنك إضافة كلمة مرور أيضًا، لكن ذلك يمنع Bounce من الفحص الدوري في الخلفية.</string>
     <string name="security_help_desktop">كل ما يخزّنه Bounce على هذا الجهاز مشفّر. يتطلب تعيين كلمة مرور كتابتها في كل مرة يبدأ فيها Bounce، مما يحمي بياناتك عندما يكون Bounce مغلقًا.</string>
+    <string name="security_help_unprotected">لا يتوفر على هذا الجهاز مخزن مفاتيح لحماية بيانات Bounce. عيّن كلمة مرور لحمايتها — سيُطلب منك إدخالها في كل مرة يبدأ فيها Bounce.</string>
     <string name="security_set_password">تعيين كلمة مرور</string>
     <string name="security_change_password">تغيير كلمة المرور</string>
     <string name="security_remove_password">إزالة كلمة المرور</string>

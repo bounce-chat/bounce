@@ -507,6 +507,7 @@
     <string name="security_status_none">Không được bảo vệ trên thiết bị này</string>
     <string name="security_help_mobile">Bounce đã được mã hóa bởi thiết bị của bạn. Bạn có thể đặt thêm mật khẩu, nhưng làm vậy sẽ khiến Bounce không thể kiểm tra tin nhắn định kỳ trong nền.</string>
     <string name="security_help_desktop">Mọi dữ liệu Bounce lưu trên thiết bị này đều được mã hóa. Đặt mật khẩu sẽ yêu cầu nhập mật khẩu mỗi khi Bounce khởi động, giúp bảo vệ dữ liệu của bạn khi Bounce đã đóng.</string>
+    <string name="security_help_unprotected">Thiết bị này không có kho khóa để bảo vệ dữ liệu của Bounce. Hãy đặt mật khẩu để bảo vệ — bạn sẽ được yêu cầu nhập mật khẩu mỗi khi mở Bounce.</string>
     <string name="security_set_password">Đặt mật khẩu</string>
     <string name="security_change_password">Đổi mật khẩu</string>
     <string name="security_remove_password">Gỡ bỏ mật khẩu</string>

@@ -1467,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Allt som Bounce lagrar på den här enheten är krypterat. Om du anger ett lösenord måste det skrivas in varje gång Bounce startar, vilket skyddar din data när Bounce är stängt."
   },
+  "security_help_unprotected": {
+    "text": "Den här enheten har ingen nyckelring tillgänglig för att skydda Bounces data. Ange ett lösenord för att skydda dem — du kommer att bli ombedd att skriva in det varje gång Bounce startar."
+  },
   "security_set_password": {
     "text": "Ange lösenord"
   },

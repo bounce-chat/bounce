@@ -1457,6 +1457,10 @@ func (c *controller) renderSettings() {
 		secStatus = i18n.SecurityStatusPassword()
 	}
 	canRec := sec.KeystoreUsed || sec.PasswordSet
+	secHelp := i18n.SecurityHelpDesktop()
+	if !canRec {
+		secHelp = i18n.SecurityHelpUnprotected()
+	}
 	hasRec := sec.RecoveryCodeCreatedAt != 0
 	recStatus := i18n.SecurityRecoveryUnavailable()
 	if canRec {
@@ -1491,7 +1495,7 @@ func (c *controller) renderSettings() {
 		boolToC(c.store.Settings.NewGroupRestrictUserManagement),
 		boolToC(c.store.Settings.NewGroupRestrictGroupEdits),
 		boolToC(c.store.Settings.NewGroupRestrictPosting),
-		a.str(secStatus), a.str(i18n.SecurityHelpDesktop()),
+		a.str(secStatus), a.str(secHelp),
 		boolToC(sec.PasswordSet), boolToC(canRec), a.str(recStatus), boolToC(hasRec),
 		C.int(themeIdx),
 		a.strArray(labels), a.strArray(tags), C.int(len(labels)), C.int(selLang),

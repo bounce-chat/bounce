@@ -507,6 +507,7 @@
     <string name="security_status_none">このデバイスでは保護されていません</string>
     <string name="security_help_mobile">Bounceはお使いのデバイスによって暗号化されています。追加でパスワードを設定することもできますが、設定するとバックグラウンドでの定期同期ができなくなります。</string>
     <string name="security_help_desktop">Bounceがこのデバイスに保存するデータはすべて暗号化されています。パスワードを設定すると起動のたびに入力が必要になり、Bounceを閉じている間のデータを保護できます。</string>
+    <string name="security_help_unprotected">このデバイスには Bounce のデータを保護するためのキーストアがありません。データを保護するにはパスワードを設定してください。Bounce を起動するたびに入力が求められます。</string>
     <string name="security_set_password">パスワードを設定</string>
     <string name="security_change_password">パスワードを変更</string>
     <string name="security_remove_password">パスワードを削除</string>

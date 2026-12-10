@@ -1457,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Bounce 保存在此设备上的所有数据都已加密。设置密码后，每次启动 Bounce 都需要输入密码，从而在 Bounce 关闭时保护你的数据。"
   },
+  "security_help_unprotected": {
+    "text": "此设备没有可用的密钥库来保护 Bounce 的数据。请设置密码进行保护——每次启动 Bounce 时都需要输入该密码。"
+  },
   "security_set_password": {
     "text": "设置密码"
   },

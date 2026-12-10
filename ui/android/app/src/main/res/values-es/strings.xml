@@ -517,6 +517,7 @@
     <string name="security_status_none">Sin protección en este dispositivo</string>
     <string name="security_help_mobile">Tu dispositivo cifra los datos de Bounce. También puedes añadir una contraseña, pero al hacerlo Bounce no podrá sincronizar periódicamente en segundo plano.</string>
     <string name="security_help_desktop">Todo lo que Bounce guarda en este dispositivo está cifrado. Establecer una contraseña requiere escribirla cada vez que inicia Bounce, lo que protege tus datos cuando Bounce está cerrado.</string>
+    <string name="security_help_unprotected">Este dispositivo no tiene un almacén de claves disponible para proteger los datos de Bounce. Establece una contraseña para protegerlos; se te pedirá cada vez que inicies Bounce.</string>
     <string name="security_set_password">Establecer contraseña</string>
     <string name="security_change_password">Cambiar contraseña</string>
     <string name="security_remove_password">Quitar contraseña</string>

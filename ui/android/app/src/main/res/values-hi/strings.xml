@@ -517,6 +517,7 @@
     <string name="security_status_none">इस डिवाइस पर सुरक्षित नहीं है</string>
     <string name="security_help_mobile">Bounce को आपके डिवाइस द्वारा एन्क्रिप्ट किया गया है। इसके अतिरिक्त पासवर्ड भी जोड़ा जा सकता है, लेकिन ऐसा करने से Bounce बैकग्राउंड में पोल नहीं कर पाएगा।</string>
     <string name="security_help_desktop">Bounce इस डिवाइस पर जो कुछ भी सहेजता है, वह एन्क्रिप्टेड होता है। पासवर्ड सेट करने पर हर बार Bounce शुरू होते समय उसे दर्ज करना होता है, जिससे Bounce बंद होने पर आपका डेटा सुरक्षित रहता है।</string>
+    <string name="security_help_unprotected">Bounce के डेटा की सुरक्षा के लिए इस डिवाइस पर कोई कीस्टोर उपलब्ध नहीं है। इसे सुरक्षित रखने के लिए पासवर्ड सेट करें — हर बार Bounce शुरू होने पर आपको इसे दर्ज करना होगा।</string>
     <string name="security_set_password">पासवर्ड सेट करें</string>
     <string name="security_change_password">पासवर्ड बदलें</string>
     <string name="security_remove_password">पासवर्ड हटाएँ</string>

@@ -1071,6 +1071,8 @@
     <string name="security_help_mobile">Bounce has been encrypted by your device.  A password can be added in addition, but doing so prevents Bounce from polling in the background.</string>
     <!-- Explanation of local encryption and passwords on desktop platforms. -->
     <string name="security_help_desktop">Everything Bounce stores on this device is encrypted. Setting a password requires typing it each time Bounce starts, protecting your data when Bounce is closed.</string>
+    <!-- Explanation shown when neither an OS keystore nor a password protects the local install. -->
+    <string name="security_help_unprotected">This device has no keystore available to protect Bounce\'s data. Set a password to protect it — you will be asked to type it each time Bounce starts.</string>
     <!-- Button to set a local password when none is set. -->
     <string name="security_set_password">Set password</string>
     <!-- Button to change an existing local password. -->

@@ -1457,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Bounce가 이 기기에 저장하는 모든 데이터는 암호화됩니다. 비밀번호를 설정하면 Bounce를 시작할 때마다 비밀번호를 입력해야 하며, Bounce가 닫혀 있는 동안 데이터를 보호할 수 있습니다."
   },
+  "security_help_unprotected": {
+    "text": "이 기기에는 Bounce 데이터를 보호할 키 저장소가 없습니다. 데이터를 보호하려면 비밀번호를 설정하세요 — Bounce를 시작할 때마다 입력해야 합니다."
+  },
   "security_set_password": {
     "text": "비밀번호 설정"
   },

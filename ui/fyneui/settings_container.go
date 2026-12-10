@@ -89,6 +89,7 @@ type settings struct {
 	languageSelect                        *widget.Select
 	sysTray                               *widget.Check
 	securityStatus                        *widget.Label
+	securityHelp                          *widget.Label
 	setPassword                           *widget.Button
 	removePassword                        *widget.Button
 	recoveryCodeStatus                    *widget.Label
@@ -236,11 +237,6 @@ func (ui *ui) buildSettings() {
 	disappearingHelp := newHelpLabel(i18n.SettingsDisappearingHelp())
 	deviceOnlyHelp := newHelpLabel(i18n.SettingsDeviceOnlyHelp())
 
-	securityHelp := newHelpLabel(i18n.SecurityHelpDesktop())
-	if fyne.CurrentDevice().IsMobile() {
-		securityHelp.SetText(i18n.SecurityHelpMobile())
-	}
-
 	versionText := ui.bounce.VersionString()
 
 	allSettings := container.NewVBox(
@@ -273,7 +269,7 @@ func (ui *ui) buildSettings() {
 		widget.NewSeparator(),
 		securitySettingsLabel,
 		ui.widgets.settings.securityStatus,
-		securityHelp,
+		ui.widgets.settings.securityHelp,
 		container.NewHBox(
 			ui.widgets.settings.setPassword,
 			ui.widgets.settings.removePassword,

@@ -2221,6 +2221,10 @@ func SecurityHelpMobile() string              { return Default().SecurityHelpMob
 func (c *Catalog) SecurityHelpDesktop() string { return c.text("security_help_desktop") }
 func SecurityHelpDesktop() string              { return Default().SecurityHelpDesktop() }
 
+// SecurityHelpUnprotected: Explanation shown when neither an OS keystore nor a password protects the local install.
+func (c *Catalog) SecurityHelpUnprotected() string { return c.text("security_help_unprotected") }
+func SecurityHelpUnprotected() string              { return Default().SecurityHelpUnprotected() }
+
 // SecuritySetPassword: Button to set a local password when none is set.
 func (c *Catalog) SecuritySetPassword() string { return c.text("security_set_password") }
 func SecuritySetPassword() string              { return Default().SecuritySetPassword() }

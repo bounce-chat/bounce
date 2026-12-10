@@ -517,6 +517,7 @@
     <string name="security_status_none">Non protégé sur cet appareil</string>
     <string name="security_help_mobile">Bounce est chiffré par votre appareil. Vous pouvez ajouter un mot de passe en complément, mais cela empêche Bounce de se synchroniser en arrière-plan.</string>
     <string name="security_help_desktop">Tout ce que Bounce stocke sur cet appareil est chiffré. Définir un mot de passe impose de le saisir à chaque démarrage de Bounce, protégeant ainsi vos données lorsque l\'application est fermée.</string>
+    <string name="security_help_unprotected">Cet appareil ne dispose pas de trousseau de clés pour protéger les données de Bounce. Définissez un mot de passe pour les protéger — il vous sera demandé à chaque démarrage de Bounce.</string>
     <string name="security_set_password">Définir un mot de passe</string>
     <string name="security_change_password">Modifier le mot de passe</string>
     <string name="security_remove_password">Supprimer le mot de passe</string>
