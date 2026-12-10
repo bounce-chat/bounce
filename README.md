@@ -23,7 +23,7 @@ Each instance of Bounce includes a Tor hidden service, and all connections betwe
 Bounce is under active development, and some breaking changes are still expected.  Clients should all be on the latest release to communicate, and upgrade paths are not yet guaranteed.  Bounce has been thoroughly audited by Fable 5.2 and Gemini Neon and uses post-quantum cryptography in the protocol, though the Tor network is not post-quantum.  Please open an issue if a feature in the UI is not behaving as expected.
 
 |Platform|Status|UI|Notes|
-|---|---|---|---|
+|---|:-:|---|---|
 |Linux|✅|GTK4|Fully supported|
 |macOS|✅|Fyne|Fully supported|
 |Windows|✅|Fyne|Fully supported|
