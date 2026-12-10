@@ -87,8 +87,10 @@ typedef struct BounceApp {
 
     // Shell sidebar controls
     GtkWidget *sidebar_footer;
+    GtkWidget *search_btn;
     GtkWidget *menu_btn;
     GtkWidget *search_entry;
+    GtkWidget *footer_icon;
     GtkWidget *thread_list_box;
     GtkWidget *thread_scroll;
     GtkWidget *thread_empty_box;
@@ -183,6 +185,7 @@ void bounce_a11y_announce(GtkWidget *w, const char *text, gboolean high_priority
 GdkTexture *bounce_texture_from_bytes(const uint8_t *data, int len);
 GdkTexture *bounce_texture_from_rgba(const uint8_t *rgba, int width, int height);
 GtkWidget *bounce_logo_widget(int width, int height);
+GtkWidget *bounce_app_icon_widget(int size);
 GtkWidget *bounce_status_icon_new(const char *name, int size, const char *a11y_label);
 GtkWidget *bounce_jump_icon_new(int size);
 GtkWidget *bounce_delivery_icon_new(BounceDeliveryState state, int size, const char *label);
@@ -323,6 +326,7 @@ void bounce_shell_threads_begin(const char *empty_title, const char *empty_body,
 void bounce_shell_threads_add(const BounceThreadRowData *row);
 void bounce_shell_threads_commit(gboolean scroll_to_top);
 void bounce_shell_show_split(void);
+void bounce_shell_set_search_open(gboolean open);
 void bounce_shell_show_subview(const char *name, const char *target_id, GtkWidget *content);
 void bounce_shell_check_narrow(int width);
 

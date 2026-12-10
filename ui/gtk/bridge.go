@@ -1162,6 +1162,14 @@ func loadJumpToBottomBytes() []byte {
 	return data
 }
 
+func loadAppIconBytes() []byte {
+	data, err := assets.FS.ReadFile("icon.png")
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
 func runGTKSmokeTest(readerHandle uint64, fileSize int64) int {
 	return int(C.bounce_gtk_smoke_test(C.uint64_t(readerHandle), C.int64_t(fileSize)))
 }

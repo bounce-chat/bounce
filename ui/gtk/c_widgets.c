@@ -99,6 +99,23 @@ GtkWidget *bounce_logo_widget(int width, int height) {
     return pic;
 }
 
+GtkWidget *bounce_app_icon_widget(int size) {
+    int len = 0;
+    void *raw = goBounceAssetAppIcon(&len);
+    GtkWidget *img = gtk_image_new();
+    gtk_image_set_pixel_size(GTK_IMAGE(img), size);
+    if (raw && len > 0) {
+        g_autoptr(GdkTexture) tex = bounce_texture_from_bytes((const uint8_t *)raw, len);
+        if (tex) {
+            gtk_image_set_from_paintable(GTK_IMAGE(img), GDK_PAINTABLE(tex));
+        }
+        free(raw);
+    }
+    g_autofree char *app_name = bounce_tr("app_name");
+    bounce_a11y_set_label(img, app_name);
+    return img;
+}
+
 static GdkTexture *g_status_icon_cache[2][6] = {{0}};
 
 static int status_icon_slot(const char *name) {

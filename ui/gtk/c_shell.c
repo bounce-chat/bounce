@@ -4,10 +4,50 @@
 #include "_cgo_export.h"
 #include <string.h>
 
+void bounce_shell_set_search_open(gboolean open) {
+    if (!g_bounce.search_entry || !g_bounce.footer_icon) return;
+    gtk_widget_set_visible(g_bounce.search_entry, open);
+    gtk_widget_set_visible(g_bounce.footer_icon, !open);
+}
+
 static void on_search_changed(GtkSearchEntry *entry, gpointer data) {
     (void)data;
     const char *q = gtk_editable_get_text(GTK_EDITABLE(entry));
     goBounceThreadSearchChanged((char *)q);
+}
+
+static void on_search_btn_clicked(GtkButton *btn, gpointer data) {
+    (void)btn; (void)data;
+    if (!g_bounce.search_entry) return;
+    if (gtk_widget_get_visible(g_bounce.search_entry)) {
+        const char *q = gtk_editable_get_text(GTK_EDITABLE(g_bounce.search_entry));
+        if (!q || !q[0]) {
+            bounce_shell_set_search_open(FALSE);
+            return;
+        }
+        gtk_widget_grab_focus(g_bounce.search_entry);
+        return;
+    }
+    bounce_shell_set_search_open(TRUE);
+    gtk_widget_grab_focus(g_bounce.search_entry);
+}
+
+static void on_search_focus_leave(GtkEventControllerFocus *ctrl, gpointer data) {
+    (void)ctrl; (void)data;
+    if (!g_bounce.search_entry) return;
+    const char *q = gtk_editable_get_text(GTK_EDITABLE(g_bounce.search_entry));
+    if (!q || !q[0]) {
+        bounce_shell_set_search_open(FALSE);
+    }
+}
+
+static void on_search_stopped(GtkSearchEntry *entry, gpointer data) {
+    (void)data;
+    const char *q = gtk_editable_get_text(GTK_EDITABLE(entry));
+    if (q && q[0]) {
+        gtk_editable_set_text(GTK_EDITABLE(entry), "");
+    }
+    bounce_shell_set_search_open(FALSE);
 }
 
 static void on_nav_action(GSimpleAction *action, GVariant *param, gpointer data) {
@@ -76,19 +116,41 @@ void bounce_shell_init_widgets(void) {
 
     gtk_box_append(GTK_BOX(g_bounce.sidebar_box), list_stack);
 
-    // Combined bottom bar: search box on the left, menu/settings button on the right
-    g_bounce.sidebar_footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    // Bottom bar: Bounce icon on the far left (swapped out for the expanding search entry
+    // while searching or non-empty), borderless search and menu icons on the far right.
+    g_bounce.sidebar_footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_add_css_class(g_bounce.sidebar_footer, "bounce-sidebar-footer");
+
+    g_bounce.footer_icon = bounce_app_icon_widget(24);
+    gtk_widget_set_hexpand(g_bounce.footer_icon, TRUE);
+    gtk_widget_set_halign(g_bounce.footer_icon, GTK_ALIGN_START);
+    gtk_widget_set_valign(g_bounce.footer_icon, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_start(g_bounce.footer_icon, 4);
+    gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.footer_icon);
 
     g_bounce.search_entry = gtk_search_entry_new();
     gtk_widget_set_hexpand(g_bounce.search_entry, TRUE);
     gtk_widget_set_valign(g_bounce.search_entry, GTK_ALIGN_CENTER);
+    gtk_widget_set_visible(g_bounce.search_entry, FALSE);
     g_signal_connect(g_bounce.search_entry, "search-changed", G_CALLBACK(on_search_changed), NULL);
+    g_signal_connect(g_bounce.search_entry, "stop-search", G_CALLBACK(on_search_stopped), NULL);
+    GtkEventController *search_focus = gtk_event_controller_focus_new();
+    g_signal_connect(search_focus, "leave", G_CALLBACK(on_search_focus_leave), NULL);
+    gtk_widget_add_controller(g_bounce.search_entry, search_focus);
     gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.search_entry);
+
+    g_bounce.search_btn = gtk_button_new_from_icon_name("system-search-symbolic");
+    gtk_button_set_has_frame(GTK_BUTTON(g_bounce.search_btn), FALSE);
+    gtk_widget_add_css_class(g_bounce.search_btn, "flat");
+    gtk_widget_set_focus_on_click(g_bounce.search_btn, FALSE);
+    gtk_widget_set_valign(g_bounce.search_btn, GTK_ALIGN_CENTER);
+    g_signal_connect(g_bounce.search_btn, "clicked", G_CALLBACK(on_search_btn_clicked), NULL);
+    gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.search_btn);
 
     g_bounce.menu_btn = gtk_menu_button_new();
     gtk_menu_button_set_direction(GTK_MENU_BUTTON(g_bounce.menu_btn), GTK_ARROW_UP);
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn), "open-menu-symbolic");
+    gtk_menu_button_set_has_frame(GTK_MENU_BUTTON(g_bounce.menu_btn), FALSE);
     gtk_widget_add_css_class(g_bounce.menu_btn, "flat");
     gtk_widget_set_valign(g_bounce.menu_btn, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(g_bounce.sidebar_footer), g_bounce.menu_btn);
@@ -201,6 +263,9 @@ void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
                                 const char *m_new_group, const char *m_devices,
                                 const char *m_settings, gboolean device_revoked) {
     g_bounce.device_revoked = device_revoked;
+
+    gtk_widget_set_tooltip_text(g_bounce.search_btn, search_hint);
+    bounce_a11y_set_label(g_bounce.search_btn, search_hint);
 
     gtk_widget_set_tooltip_text(g_bounce.menu_btn, more_label);
     bounce_a11y_set_label(g_bounce.menu_btn, more_label);

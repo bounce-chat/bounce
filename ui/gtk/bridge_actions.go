@@ -191,6 +191,17 @@ func goBounceAssetJumpToBottom(outLen *C.int) unsafe.Pointer {
 	return C.CBytes(data)
 }
 
+//export goBounceAssetAppIcon
+func goBounceAssetAppIcon(outLen *C.int) unsafe.Pointer {
+	data := loadAppIconBytes()
+	if len(data) == 0 {
+		*outLen = 0
+		return nil
+	}
+	*outLen = C.int(len(data))
+	return C.CBytes(data)
+}
+
 //export goBounceGetFileBytes
 func goBounceGetFileBytes(fileID *C.char, outLen *C.int) unsafe.Pointer {
 	*outLen = 0

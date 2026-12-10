@@ -162,6 +162,7 @@ static void action_focus_search(GSimpleAction *action, GVariant *param, gpointer
     if (modal_is_open()) return;
     if (g_bounce.search_entry && gtk_widget_get_visible(g_bounce.main_container)) {
         bounce_shell_show_split();
+        bounce_shell_set_search_open(TRUE);
         gtk_widget_grab_focus(g_bounce.search_entry);
     }
 }
@@ -735,15 +736,26 @@ int bounce_gtk_smoke_avatar_and_banners(const uint8_t *img_bytes, int img_len,
     if (g_bounce.modal_stack->len != 0 || gtk_widget_get_visible(g_bounce.modal_layer)) return 57;
     if (!gtk_widget_get_sensitive(g_bounce.root_stack)) return 58;
 
-    // 6. Verify sidebar footer sits below the thread list with search on left and menu on right
+    // 6. Verify sidebar footer sits below the thread list with Bounce icon on far left,
+    // search entry swapping in its place, and borderless search + menu buttons on far right.
     if (!g_bounce.sidebar_footer) return 60;
     if (gtk_widget_get_last_child(g_bounce.sidebar_box) != g_bounce.sidebar_footer) return 61;
-    if (gtk_widget_get_first_child(g_bounce.sidebar_footer) != g_bounce.search_entry) return 62;
-    if (gtk_widget_get_next_sibling(g_bounce.search_entry) != g_bounce.menu_btn) return 63;
-    if (gtk_widget_get_next_sibling(g_bounce.menu_btn) != NULL) return 64;
-    if (gtk_menu_button_get_direction(GTK_MENU_BUTTON(g_bounce.menu_btn)) != GTK_ARROW_UP) return 65;
+    if (gtk_widget_get_first_child(g_bounce.sidebar_footer) != g_bounce.footer_icon) return 62;
+    if (gtk_widget_get_next_sibling(g_bounce.footer_icon) != g_bounce.search_entry) return 63;
+    if (gtk_widget_get_next_sibling(g_bounce.search_entry) != g_bounce.search_btn) return 64;
+    if (gtk_widget_get_next_sibling(g_bounce.search_btn) != g_bounce.menu_btn) return 65;
+    if (gtk_widget_get_next_sibling(g_bounce.menu_btn) != NULL) return 66;
+    if (gtk_image_get_pixel_size(GTK_IMAGE(g_bounce.footer_icon)) != 24) return 67;
+    if (gtk_button_get_has_frame(GTK_BUTTON(g_bounce.search_btn))) return 68;
+    if (gtk_menu_button_get_has_frame(GTK_MENU_BUTTON(g_bounce.menu_btn))) return 69;
+    if (gtk_menu_button_get_direction(GTK_MENU_BUTTON(g_bounce.menu_btn)) != GTK_ARROW_UP) return 70;
     const char *icon = gtk_menu_button_get_icon_name(GTK_MENU_BUTTON(g_bounce.menu_btn));
-    if (!icon || strcmp(icon, "open-menu-symbolic") != 0) return 66;
+    if (!icon || strcmp(icon, "open-menu-symbolic") != 0) return 71;
+    if (gtk_widget_get_visible(g_bounce.search_entry) || !gtk_widget_get_visible(g_bounce.footer_icon)) return 72;
+    bounce_shell_set_search_open(TRUE);
+    if (!gtk_widget_get_visible(g_bounce.search_entry) || gtk_widget_get_visible(g_bounce.footer_icon)) return 73;
+    bounce_shell_set_search_open(FALSE);
+    if (gtk_widget_get_visible(g_bounce.search_entry) || !gtk_widget_get_visible(g_bounce.footer_icon)) return 74;
 
     // 7. Verify image bubble aspect-ratio sizing, extreme-ratio square cropping, and opposite-side margins
     int img_rc = bounce_smoke_check_image_sizing();
