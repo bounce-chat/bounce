@@ -413,7 +413,7 @@ func (b *Bounce) shouldNotifyGM(gm *groupMessage) bool {
 		return false
 	}
 
-	if waitingForInitialSyncFrom() != "" {
+	if b.waitingForInitialSyncFrom() != "" {
 		return false
 	}
 

@@ -226,9 +226,9 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 
 	// Mark that we're now waiting for a catch up for this device before emitting the event or auditing peers
 	if sdra.References {
-		setWaitingForInitialSyncFrom(peer)
+		b.setWaitingForInitialSyncFrom(peer)
 		if sdra.ReferenceCount > 0 {
-			noteInitialSyncOffered(sdra.ReferenceCount)
+			b.noteInitialSyncOffered(sdra.ReferenceCount)
 		}
 	}
 

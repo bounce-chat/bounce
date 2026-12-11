@@ -44,10 +44,6 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
@@ -150,10 +146,6 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 	network := newHeldNetwork()
 	requester := newBounceOnNetwork(network)
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	code := offer.newSyncString()
 
 	network.holdDials.Store(true)
@@ -181,10 +173,6 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	code := offer.newSyncString()
 	_, secret, err := offer.parseSyncString(code)
 	assert.NoError(t, err)
@@ -385,10 +373,6 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	syncOffer := getSyncString(t, me1)
 	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
@@ -508,10 +492,6 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	syncOffer := getSyncString(t, me1)
 	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
@@ -523,7 +503,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 		esdKnown := e2.(*Bounce).database.First(&esd, "address = ?", host.network.Address()).Error == nil
 		_, aliceKnown := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
 		_, dmKeyKnown := e2.(*Bounce).currentDMKey(alice.currentUserID())
-		if esdKnown && aliceKnown && dmKeyKnown && waitingForInitialSyncFrom() == "" {
+		if esdKnown && aliceKnown && dmKeyKnown && e2.(*Bounce).waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)

@@ -185,13 +185,14 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 	var fromPeer, total int64
 	b.referenceDatabase.Model(&frameReference{}).Where("peer = ?", peer).Count(&fromPeer)
 	b.referenceDatabase.Model(&frameReference{}).Count(&total)
+	maxPerOffer := maxReferencesPerOffer()
 	var room int64
 	if peerKnown {
-		room = min(int64(maximumReferencesPerOffer)-fromPeer, int64(maximumReferences)-total)
+		room = min(int64(maxPerOffer)-fromPeer, int64(maximumReferences)-total)
 	} else {
 		var totalUnknown int64
 		b.referenceDatabase.Model(&frameReference{}).Where("known_peer = ?", false).Count(&totalUnknown)
-		peerLimit := min(maximumReferencesPerOffer, maximumUnknownReferencesPerPeer)
+		peerLimit := min(maxPerOffer, maximumUnknownReferencesPerPeer)
 		unknownLimit := min(maximumReferences, maximumUnknownReferences)
 		room = min(int64(peerLimit)-fromPeer, int64(unknownLimit)-totalUnknown, int64(maximumReferences)-total)
 	}

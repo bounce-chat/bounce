@@ -307,6 +307,10 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 		assert.True(t, accepted)
 	}
 
+	// Keep Bob offline for the rest of the test so background reference flows from Me/Alice cannot
+	// deliver keptDevice to Bob before Bob processes the revoke and explicit handleDevice calls below.
+	bob.networkOffline()
+
 	keptKey := bnc01NewOnion()
 	keptDevice := introducedBy(aliceID, secondKey.addr(), secondKey, keptKey, revokeTime-100)
 	for _, b := range []*Bounce{me, alice} {
@@ -829,10 +833,6 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	t.Cleanup(bob.Shutdown)
 	bobSync := newBounce()
 	t.Cleanup(bobSync.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	// Pair bobSync with bob first, then take bobSync offline so it cannot receive later revokes via reference flow.
 	assert.NoError(t, bobSync.requestToSync(bob.newSyncString()))
@@ -1087,10 +1087,6 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	ev := awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
@@ -1500,10 +1496,6 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	// Pair a real second device with Alice so the introducer signs using the engine's real introduction format.
 	second := newBounce()
 	t.Cleanup(second.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	assert.NoError(t, second.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
@@ -1576,10 +1568,6 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	second := newBounce()
 	t.Cleanup(second.Shutdown)

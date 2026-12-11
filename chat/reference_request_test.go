@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,6 +23,8 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		references = append(references, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
 	}
 	smallBudget(t, 5*len(dms[0].getPayload()))
+	prevBatch := catchUpLoadBatchSize.Swap(4)
+	t.Cleanup(func() { catchUpLoadBatchSize.Store(prevBatch) })
 
 	// Open an isolated GORM handle on the same sql.DB so registering a test callback never races with
 	// background peer goroutines querying me.database.
@@ -34,8 +37,12 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	assert.NoError(t, observedDB.Callback().Query().After("gorm:query").Register(
 		"count_reference_request_direct_messages",
 		func(db *gorm.DB) {
-			if _, ok := db.Statement.Dest.(*directMessage); ok {
-				loaded.Add(1)
+			if rows, ok := db.Statement.Dest.(*[]directMessage); ok {
+				for _, r := range *rows {
+					if len(r.OriginalPayload) > 0 {
+						loaded.Add(1)
+					}
+				}
 			}
 		},
 	))
@@ -51,7 +58,7 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	cu := observer.generateCatchUpFor(alice.network.Address(), referenceRequest{References: references})
 	assert.Equal(t, 5, len(cu.Frames))
 	assert.True(t, cu.Incomplete)
-	assert.Equal(t, int64(6), loaded.Load(), "only the fitting frames and the first frame for the next part are loaded")
+	assert.Equal(t, int64(8), loaded.Load(), "loading must stop at the batch that fills the budget without loading later batches")
 }
 
 func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
@@ -144,4 +151,97 @@ func TestDisconnectReleasesQueuedCatchUp(t *testing.T) {
 	drain(rd.messages)
 	assert.True(t, rd.beginCatchUp(), "the disconnected peer's queued catch up did not release its slot")
 	rd.finishCatchUp()
+}
+
+func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
+	me, alice, bob, _ := createUsersAndGroups(t)
+	disconnectFrom(t, me, alice)
+	disconnectFrom(t, me, bob)
+
+	meSync := newBounceUser("MeSync")
+	t.Cleanup(meSync.Shutdown)
+	now := time.Now().Unix()
+	syncDev := device{
+		Nonce:         newNonce(),
+		UserID:        me.currentUserID(),
+		Address:       meSync.network.Address(),
+		Network:       me.network.Name(),
+		Timestamp:     now,
+		SelfSignature: []byte("sig"),
+	}
+	syncDev.ID = syncDev.generateID()
+	assert.NoError(t, me.database.Create(&syncDev).Error)
+
+	for i := 0; i < 6; i++ {
+		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("cu alice %d", i), nil, NilID))
+	}
+	for i := 0; i < 2; i++ {
+		assert.NoError(t, me.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("cu bob %d", i), nil, NilID))
+	}
+
+	var aliceDMs, bobDMs []directMessage
+	assert.NoError(t, me.database.Where("xor = ?", xor(me.currentUserID(), alice.currentUserID())).Order("saved_at asc").Find(&aliceDMs).Error)
+	assert.NoError(t, me.database.Where("xor = ?", xor(me.currentUserID(), bob.currentUserID())).Order("saved_at asc").Find(&bobDMs).Error)
+	assert.Equal(t, 6, len(aliceDMs))
+	assert.Equal(t, 2, len(bobDMs))
+
+	// Shrink maximumReferencesPerOffer below the request count to prove generateCatchUpFor
+	// does not truncate authorized requests via getReferenceOfferFor's per-offer cap.
+	smallOffers(t, 2)
+
+	var allRefs []frameReference
+	for _, dm := range aliceDMs {
+		allRefs = append(allRefs, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
+	}
+	for _, dm := range bobDMs {
+		allRefs = append(allRefs, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
+	}
+
+	// Mark 1 Alice DM already delivered to meSync; sync fast-path should serve the remaining 7.
+	syncAddr := meSync.network.Address()
+	me.markFrameDelivered(aliceDMs[0].ID, typeDirectMessage, syncAddr)
+	syncCU := me.generateCatchUpFor(syncAddr, referenceRequest{References: allRefs})
+	assert.Equal(t, 7, len(syncCU.Frames), "sync peer should receive all requested undelivered frames beyond offer cap")
+	for _, fr := range syncCU.Frames {
+		assert.NotEqual(t, aliceDMs[0].ID, fr.ID, "already-delivered frame must be skipped")
+	}
+
+	// Contact Alice asks for all 6 of her DMs plus Bob's 2 DMs -> receives all 6 of hers and 0 of Bob's.
+	aliceCU := me.generateCatchUpFor(alice.network.Address(), referenceRequest{References: allRefs})
+	assert.Equal(t, 6, len(aliceCU.Frames), "contact should receive all authorized frames beyond offer cap")
+	served := map[ID]bool{}
+	for _, fr := range aliceCU.Frames {
+		served[fr.ID] = true
+	}
+	for _, dm := range aliceDMs {
+		assert.True(t, served[dm.ID])
+	}
+	for _, dm := range bobDMs {
+		assert.False(t, served[dm.ID], "contact must not receive another contact's DMs")
+	}
+
+	// Revoked device can still request its own revocation frame and nothing else.
+	assert.NoError(t, me.database.Model(&device{}).Where("id = ?", syncDev.ID).Update("revoked_at", now+1).Error)
+	me.devicePool.revokedMutex.Lock()
+	me.devicePool.revokedDevices[syncAddr] = true
+	me.devicePool.revokedMutex.Unlock()
+	revoke := updateDevice{
+		SignedFrame: SignedFrame{
+			OriginalPayload: []byte("revoke-payload"),
+			Signature:       []byte("sig"),
+			Signer:          me.network.Address(),
+		},
+		Nonce:     newNonce(),
+		Author:    me.currentUserID(),
+		Target:    syncDev.ID,
+		Type:      updateDeviceTypeRevoke,
+		Timestamp: now + 1,
+	}
+	revoke.ID = revoke.generateID()
+	assert.NoError(t, me.database.Create(&revoke).Error)
+
+	revokedReqs := append([]frameReference{{FrameID: revoke.ID, Type: typeUpdateDevice}}, allRefs...)
+	revokedCU := me.generateCatchUpFor(syncAddr, referenceRequest{References: revokedReqs})
+	assert.Equal(t, 1, len(revokedCU.Frames), "revoked device must receive only its own revocation frame")
+	assert.Equal(t, revoke.ID, revokedCU.Frames[0].ID)
 }

@@ -260,7 +260,7 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer string, rr referenceRequest) *
 		}
 
 		size := len(ef.Payload)
-		if len(ecu.Frames) > 0 && total+size > catchUpPayloadBudget {
+		if len(ecu.Frames) > 0 && total+size > currentCatchUpPayloadBudget() {
 			ecu.Incomplete = true
 			break
 		}
@@ -376,7 +376,7 @@ frames:
 			}
 
 			payload := ef.getPayload()
-			if len(cu.Frames) > 0 && total+len(payload) > catchUpPayloadBudget {
+			if len(cu.Frames) > 0 && total+len(payload) > currentCatchUpPayloadBudget() {
 				// This copy was sealed and is not being sent, so no ack will ever name it
 				forgetSealedCopy(ef.ID)
 				cu.Incomplete = true

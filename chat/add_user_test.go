@@ -113,10 +113,6 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	// Pair a sync device first, then take it offline so we can test sync-delivered addUser for a blocked contact.
 	meSync := newBounce()
 	t.Cleanup(meSync.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)

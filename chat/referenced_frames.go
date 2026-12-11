@@ -1,10 +1,7 @@
 package chat
 
 import (
-	"errors"
-
 	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -178,33 +175,26 @@ type framePtr[T any] interface {
 // loadFrames builds the per-type loader stored in referencedFrame.load.
 func loadFrames[T any, PT framePtr[T]](preload bool) func(*Bounce, []ID) []broadcastable {
 	return func(b *Bounce, ids []ID) []broadcastable {
-		loaded := []broadcastable{}
-
-		for _, id := range ids {
-			var row T
-
+		if len(ids) == 0 {
+			return []broadcastable{}
+		}
+		loaded := make([]broadcastable, 0, len(ids))
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var rows []T
 			query := b.database
 			if preload {
 				query = query.Preload(clause.Associations)
 			}
-
-			if err := query.First(&row, "id = ?", id).Error; err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					log.WithFields(log.Fields{
-						"id": id,
-					}).Debug("reference request asks for a frame we no longer have")
-				} else {
-					log.WithFields(log.Fields{
-						"id":    id,
-						"error": err.Error(),
-					}).Fatal("database error querying for requested frame")
-				}
-				continue
+			if err := query.Where("id IN ?", ids[start:end]).Find(&rows).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error querying for requested frames")
 			}
-
-			loaded = append(loaded, PT(&row))
+			for i := range rows {
+				loaded = append(loaded, PT(&rows[i]))
+			}
 		}
-
 		return loaded
 	}
 }

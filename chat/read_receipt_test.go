@@ -163,10 +163,6 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		// Pair a second sync device for Me while read receipts are still enabled globally.
 		meSync := newBounce()
 		t.Cleanup(meSync.Shutdown)
-		t.Cleanup(func() {
-			setWaitingForInitialSyncFrom("")
-			initialSyncAnnounced.Store(false)
-		})
 		assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 		awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 

@@ -654,10 +654,11 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 		}
 	case chat.InitialSyncProgress:
 		if c.onboardingView == "link_progress" {
+			frac := syncProgressFraction(e.Completed, e.Total)
 			c.renderOnboardingLinkProgress(
 				i18n.OnboardingSyncImporting(),
-				formatSyncProgressText(e.Progress, e.Completed, e.Total),
-				e.Progress, true, false, false,
+				formatSyncProgressText(frac, e.Completed, e.Total),
+				frac, true, false, false,
 			)
 		}
 	case chat.InitialSyncPreparing:

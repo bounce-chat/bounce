@@ -537,7 +537,7 @@ func (b *Bounce) updateDMState(userID ID) {
 	if !anyoneEverSetRetention && userID != b.currentUserID() {
 		if bothSharedSameDefault {
 			retention = profileDefaultRetention
-		} else if waitingForInitialSyncFrom() == "" {
+		} else if b.waitingForInitialSyncFrom() == "" {
 			if counterpartyOfferedRetention {
 				myDefault := profile.ProfileSettings.DefaultDMRetention
 				if myDefault == 0 {

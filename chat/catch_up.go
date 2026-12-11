@@ -12,7 +12,15 @@ import (
 
 var catchUpMutex sync.Mutex
 
-var catchUpPayloadBudget = 2 * 1024 * 1024
+var catchUpPayloadBudget = func() *atomic.Int64 {
+	budget := &atomic.Int64{}
+	budget.Store(2 * 1024 * 1024)
+	return budget
+}()
+
+func currentCatchUpPayloadBudget() int {
+	return int(catchUpPayloadBudget.Load())
+}
 
 // A frame contains the ID, type, and marshalled payload of any other frame
 type frame struct {
@@ -51,10 +59,11 @@ func (cu *catchUp) getPayload() []byte {
 		cu.Frames = []frame{}
 		cu.Incomplete = false
 		total := 0
+		budget := currentCatchUpPayloadBudget()
 		for _, br := range cu.sendables {
 			payload := br.getPayload()
 			size := len(payload)
-			if len(cu.Frames) > 0 && total+size > catchUpPayloadBudget {
+			if len(cu.Frames) > 0 && total+size > budget {
 				cu.Incomplete = true
 				break
 			}
@@ -112,21 +121,50 @@ func loadCatchUpFrameMetadata(db *gorm.DB, table string, ids []ID) []catchUpFram
 	return metadata
 }
 
-var initialSyncMutex sync.Mutex
-var initialSyncAnnounced atomic.Bool
-var initialSyncProgressMutex sync.Mutex
-var initialSyncTotal int
-var initialSyncCompleted int
-var initialSyncMaxProgress float64
-var initialSyncMaxCompleted int
+// initialSyncState tracks an in-progress initial history sync from a single sync peer.
+// Stored on referenceState so each engine instance owns its own sync lifecycle.
+type initialSyncState struct {
+	handleMutex  sync.Mutex // serializes handleCatchUp while importing initial history
+	mutex        sync.Mutex // guards all fields below
+	source       string
+	announced    bool
+	total        int
+	completed    int
+	maxCompleted int
+}
 
-func resetInitialSyncProgress() {
-	initialSyncProgressMutex.Lock()
-	initialSyncTotal = 0
-	initialSyncCompleted = 0
-	initialSyncMaxProgress = 0
-	initialSyncMaxCompleted = 0
-	initialSyncProgressMutex.Unlock()
+func (b *Bounce) waitingForInitialSyncFrom() string {
+	if b.referenceState == nil {
+		return ""
+	}
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	source := state.source
+	state.mutex.Unlock()
+	return source
+}
+
+func (b *Bounce) setWaitingForInitialSyncFrom(peer string) {
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	state.source = peer
+	state.announced = false
+	state.total = 0
+	state.completed = 0
+	state.maxCompleted = 0
+	state.mutex.Unlock()
+}
+
+func (b *Bounce) announceInitialSync(peer string) bool {
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	if state.source != peer || state.announced {
+		state.mutex.Unlock()
+		return false
+	}
+	state.announced = true
+	state.mutex.Unlock()
+	return true
 }
 
 func (b *Bounce) emitInitialSyncProgress(done, total int) {
@@ -136,27 +174,18 @@ func (b *Bounce) emitInitialSyncProgress(done, total int) {
 	if done > total {
 		done = total
 	}
-	progress := float64(done) / float64(total)
-	if progress > 1 {
-		progress = 1
-	}
-	initialSyncProgressMutex.Lock()
-	if progress < initialSyncMaxProgress {
-		progress = initialSyncMaxProgress
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	if done < state.maxCompleted {
+		done = state.maxCompleted
 	} else {
-		initialSyncMaxProgress = progress
-	}
-	if done < initialSyncMaxCompleted {
-		done = initialSyncMaxCompleted
-	} else {
-		initialSyncMaxCompleted = done
+		state.maxCompleted = done
 	}
 	if done > total {
 		done = total
 	}
-	initialSyncProgressMutex.Unlock()
+	state.mutex.Unlock()
 	b.emit(InitialSyncProgress{
-		Progress:  progress,
 		Completed: done,
 		Total:     total,
 	})
@@ -172,23 +201,24 @@ func (b *Bounce) endActiveCatchUp(peer string) {
 	referenceRequestMutex.Unlock()
 }
 
-func noteInitialSyncOffered(remaining int) {
-	initialSyncProgressMutex.Lock()
-	estimate := initialSyncCompleted + remaining
-	if estimate > initialSyncTotal {
-		initialSyncTotal = estimate
+func (b *Bounce) noteInitialSyncOffered(remaining int) {
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	estimate := state.completed + remaining
+	if estimate > state.total {
+		state.total = estimate
 	}
-	initialSyncProgressMutex.Unlock()
+	state.mutex.Unlock()
 }
 
 func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
-	if waitingForInitialSyncFrom() == peer {
-		if initialSyncAnnounced.CompareAndSwap(false, true) {
+	if b.waitingForInitialSyncFrom() == peer {
+		if b.announceInitialSync(peer) {
 			b.emit(InitialSyncStarting{})
 		}
 
-		initialSyncMutex.Lock()
-		defer initialSyncMutex.Unlock()
+		b.referenceState.initialSync.handleMutex.Lock()
+		defer b.referenceState.initialSync.handleMutex.Unlock()
 	}
 
 	// Unmarshal the catch up
@@ -293,7 +323,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	// Handle each frame in the catch up using its handler
 	handlers := b.getHandlers(b.encrypted)
 	frameCount := len(orderedFrames)
-	isInitialSync := waitingForInitialSyncFrom() == peer
+	isInitialSync := b.waitingForInitialSyncFrom() == peer
 	knownRemaining := frameCount
 	referenceRequestMutex.Lock()
 	b.referenceState.activeCatchUpPeers[peer]++
@@ -308,13 +338,14 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	catchUpMutex.Lock()
 	var syncChunkStart, syncTotal int
 	if isInitialSync {
-		initialSyncProgressMutex.Lock()
-		syncChunkStart = initialSyncCompleted
-		if syncChunkStart+knownRemaining > initialSyncTotal {
-			initialSyncTotal = syncChunkStart + knownRemaining
+		state := &b.referenceState.initialSync
+		state.mutex.Lock()
+		syncChunkStart = state.completed
+		if syncChunkStart+knownRemaining > state.total {
+			state.total = syncChunkStart + knownRemaining
 		}
-		syncTotal = initialSyncTotal
-		initialSyncProgressMutex.Unlock()
+		syncTotal = state.total
+		state.mutex.Unlock()
 	}
 	progressMod := 1
 	if syncTotal > 1000 {
@@ -615,11 +646,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 		if batchDone > 0 {
 			done := syncChunkStart + batchDone
-			initialSyncProgressMutex.Lock()
-			if done > initialSyncCompleted {
-				initialSyncCompleted = done
+			state := &b.referenceState.initialSync
+			state.mutex.Lock()
+			if done > state.completed {
+				state.completed = done
 			}
-			initialSyncProgressMutex.Unlock()
+			state.mutex.Unlock()
 			if !preparingEmitted {
 				b.emitInitialSyncProgress(done, syncTotal)
 			}
@@ -862,7 +894,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			}
 		}
 	}
-	b.emit(CatchUpMessages{Update: bulkUpdate, InitialSync: waitingForInitialSyncFrom() == peer})
+	b.emit(CatchUpMessages{Update: bulkUpdate, InitialSync: b.waitingForInitialSyncFrom() == peer})
 
 	notifyDMs, notifyGMs := b.mergeCatchUpNotifications(peer, mostRecentUnseenDMs, mostRecentUnseenGMs, bulkUpdate.Seen, !cu.Incomplete)
 	b.emitCatchUpNotifications(notifyDMs, notifyGMs)
@@ -911,9 +943,8 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		b.noteSyncInboundComplete(peer)
 	}
 
-	if waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
+	if b.waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {
+		b.setWaitingForInitialSyncFrom("")
 		b.emit(InitialSyncComplete{})
 	}
 

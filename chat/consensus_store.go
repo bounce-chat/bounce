@@ -1006,7 +1006,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			selfCreated := initialGroup.CreatedBy == b.currentUserID() && (gs.invitedBy == NilID || gs.invitedBy == b.currentUserID())
 			if !selfCreated {
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
-				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
+				if !deferToAnotherDevice && b.waitingForInitialSyncFrom() == "" {
 					if gs.isMember(b.currentUserID()) {
 						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),

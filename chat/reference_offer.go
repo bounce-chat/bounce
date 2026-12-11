@@ -3,6 +3,7 @@ package chat
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -14,8 +15,16 @@ import (
 // A reference offer names at most this many frames.  A peer whose history is larger offers it in parts, flagging each
 // part Incomplete; the receiver asks for the next part once it has drained the current one (see handleCatchUp).  The
 // same number bounds how many of one peer's references the reference engine keeps, so it is also the memory a single
-// peer can tie up there.  A variable so tests can shrink it.
-var maximumReferencesPerOffer = 100000
+// peer can tie up there.  Stored atomically because tests shrink it while goroutines from earlier tests may still read it.
+var maximumReferencesPerOffer = func() *atomic.Int64 {
+	limit := &atomic.Int64{}
+	limit.Store(100000)
+	return limit
+}()
+
+func maxReferencesPerOffer() int {
+	return int(maximumReferencesPerOffer.Load())
+}
 
 // The reference engine holds at most this many references across every peer, however many peers there are
 var maximumReferences = 1000000
@@ -52,6 +61,7 @@ type referenceState struct {
 	syncDone                  chan struct{}
 	referenceRetryScheduled   bool           // guarded by referenceRequestMutex
 	activeCatchUpPeers        map[string]int // guarded by referenceRequestMutex
+	initialSync               initialSyncState
 }
 
 func newReferenceState() *referenceState {
@@ -464,7 +474,8 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 	// The registry order puts what everything else depends on first, so the first part of a large history is the
 	// one worth having first.  Request one extra item beyond maximumReferencesPerOffer so we know whether more
 	// frames remain without loading the entire database into memory.
-	budget := maximumReferencesPerOffer + 1
+	maxPerOffer := maxReferencesPerOffer()
+	budget := maxPerOffer + 1
 	references := []frameReference{}
 	for _, rf := range referencedFrames {
 		need := budget - len(references)
@@ -475,8 +486,8 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 	}
 
 	incomplete := false
-	if len(references) > maximumReferencesPerOffer {
-		references = references[:maximumReferencesPerOffer]
+	if len(references) > maxPerOffer {
+		references = references[:maxPerOffer]
 		incomplete = true
 	}
 	return &referenceOffer{
@@ -1622,12 +1633,13 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		return nil, false
 	}
 
-	if len(ro.References) > maximumReferencesPerOffer {
+	maxPerOffer := maxReferencesPerOffer()
+	if len(ro.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
 			"references": len(ro.References),
 		}).Warn("reference offer names more frames than we will consider at once, ignoring the rest")
-		ro.References = ro.References[:maximumReferencesPerOffer]
+		ro.References = ro.References[:maxPerOffer]
 	}
 	b.setIncompleteOfferFrom(peer, ro.Incomplete)
 
@@ -1664,9 +1676,9 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		dropped = b.loadReferenceOffer(peer, references)
 	}
 
-	if waitingForInitialSyncFrom() == peer && len(references) > 0 {
-		noteInitialSyncOffered(len(references))
-		if initialSyncAnnounced.CompareAndSwap(false, true) {
+	if b.waitingForInitialSyncFrom() == peer && len(references) > 0 {
+		b.noteInitialSyncOffered(len(references))
+		if b.announceInitialSync(peer) {
 			b.emit(InitialSyncStarting{})
 		}
 	}
@@ -1705,9 +1717,8 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		referenceRequestMutex.Unlock()
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
-			if waitingForInitialSyncFrom() == peer {
-				setWaitingForInitialSyncFrom("")
-				initialSyncAnnounced.Store(false)
+			if b.waitingForInitialSyncFrom() == peer {
+				b.setWaitingForInitialSyncFrom("")
 				b.emit(InitialSyncComplete{})
 			}
 		}

@@ -277,6 +277,16 @@ func (c *controller) renderOnboardingLinkStep2(errMsg string) {
 	)
 }
 
+func syncProgressFraction(completed, total int) float64 {
+	if total <= 0 || completed <= 0 {
+		return 0
+	}
+	if completed >= total {
+		return 1
+	}
+	return float64(completed) / float64(total)
+}
+
 func formatSyncProgressText(frac float64, completed, total int) string {
 	if frac < 0 {
 		frac = 0

@@ -21,9 +21,8 @@ import (
 // smallBudget shrinks catch ups for the duration of a test so that a handful of messages need several stages
 func smallBudget(t *testing.T, bytes int) {
 	t.Helper()
-	old := catchUpPayloadBudget
-	catchUpPayloadBudget = bytes
-	t.Cleanup(func() { catchUpPayloadBudget = old })
+	old := catchUpPayloadBudget.Swap(int64(bytes))
+	t.Cleanup(func() { catchUpPayloadBudget.Store(old) })
 }
 
 // messagesFrom builds n signed direct messages from author to counterparty, saved one second apart
@@ -134,16 +133,15 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 	_, alice, _, _ := createUsersAndGroups(t)
 	// A source that is not a live peer, so no real catch up from it can arrive mid-test and end the sync for us
 	source := newTestnet().Address()
-	setWaitingForInitialSyncFrom(source)
-	t.Cleanup(func() { setWaitingForInitialSyncFrom(""); initialSyncAnnounced.Store(false) })
+	alice.setWaitingForInitialSyncFrom(source)
 
 	incomplete, _ := msgpack.Marshal(catchUp{Incomplete: true})
 	alice.handleCatchUp(source, incomplete, false)
-	assert.Equal(t, source, waitingForInitialSyncFrom(), "still syncing while stages remain")
+	assert.Equal(t, source, alice.waitingForInitialSyncFrom(), "still syncing while stages remain")
 
 	complete, _ := msgpack.Marshal(catchUp{})
 	alice.handleCatchUp(source, complete, false)
-	assert.Equal(t, "", waitingForInitialSyncFrom())
+	assert.Equal(t, "", alice.waitingForInitialSyncFrom())
 }
 
 // sever closes every socket between two peers and waits until both sides agree
@@ -415,10 +413,8 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	assert.Equal(t, 12, len(sent))
 
 	source := alice.network.Address()
-	setWaitingForInitialSyncFrom(source)
-	noteInitialSyncOffered(12) // matches sdra.ReferenceCount set in handleSyncDeviceRequestAccepted
-	initialSyncAnnounced.Store(false)
-	t.Cleanup(func() { setWaitingForInitialSyncFrom(""); initialSyncAnnounced.Store(false) })
+	bob.setWaitingForInitialSyncFrom(source)
+	bob.noteInitialSyncOffered(12) // matches sdra.ReferenceCount set in handleSyncDeviceRequestAccepted
 
 	rec := recorderFor(bob)
 	rec.reset()
@@ -446,7 +442,9 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 			case InitialSyncStarting:
 				starts++
 			case InitialSyncProgress:
-				progresses = append(progresses, e.Progress)
+				if e.Total > 0 {
+					progresses = append(progresses, float64(e.Completed)/float64(e.Total))
+				}
 			case InitialSyncPreparing:
 				prepares++
 			case InitialSyncComplete:
@@ -611,8 +609,6 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 
 	source := alice.network.Address()
 	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
 		bob.setIncompleteOfferFrom(source, false)
 	})
 
@@ -644,9 +640,8 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	bob.handleReferenceOffer(source, offer1Bytes, false)
 
 	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom and the upfront ReferenceCount (12).
-	setWaitingForInitialSyncFrom(source)
-	noteInitialSyncOffered(12)
-	initialSyncAnnounced.Store(false)
+	bob.setWaitingForInitialSyncFrom(source)
+	bob.noteInitialSyncOffered(12)
 
 	rec := recorderFor(bob)
 	rec.reset()
@@ -662,8 +657,8 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	for time.Now().Before(deadline) {
 		progresses = nil
 		for _, ev := range rec.snapshot() {
-			if p, ok := ev.(InitialSyncProgress); ok {
-				progresses = append(progresses, p.Progress)
+			if p, ok := ev.(InitialSyncProgress); ok && p.Total > 0 {
+				progresses = append(progresses, float64(p.Completed)/float64(p.Total))
 			}
 		}
 		if len(progresses) >= 8 {
@@ -686,7 +681,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, finalOfferBytes, false)
 	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
-	assert.Equal(t, "", waitingForInitialSyncFrom())
+	assert.Equal(t, "", bob.waitingForInitialSyncFrom())
 }
 
 func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
@@ -788,8 +783,7 @@ func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 	}
 
 	// emitInitialSyncProgress must never move backwards.
-	resetInitialSyncProgress()
-	t.Cleanup(resetInitialSyncProgress)
+	alice.setWaitingForInitialSyncFrom("")
 	rec := recorderFor(alice)
 	rec.reset()
 	alice.emitInitialSyncProgress(8, 10)
@@ -804,18 +798,16 @@ func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 				events = append(events, p)
 			}
 		}
-		if len(events) >= 3 || (len(events) > 0 && events[len(events)-1].Progress >= 0.9) {
+		if len(events) >= 3 || (len(events) > 0 && events[len(events)-1].Completed >= 9) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	assert.True(t, len(events) >= 1)
 	for i := 1; i < len(events); i++ {
-		assert.True(t, events[i].Progress >= events[i-1].Progress, "progress regressed from %f to %f", events[i-1].Progress, events[i].Progress)
 		assert.True(t, events[i].Completed >= events[i-1].Completed, "completed regressed from %d to %d", events[i-1].Completed, events[i].Completed)
 	}
 	last := events[len(events)-1]
-	assert.Equal(t, 0.9, last.Progress)
 	assert.Equal(t, 9, last.Completed)
 	assert.Equal(t, 10, last.Total)
 }

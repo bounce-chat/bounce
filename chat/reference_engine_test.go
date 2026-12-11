@@ -18,9 +18,8 @@ import (
 // before creating engines so their shutdown cleanup runs before the global limit is restored.
 func smallOffers(t *testing.T, references int) {
 	t.Helper()
-	old := maximumReferencesPerOffer
-	maximumReferencesPerOffer = references
-	t.Cleanup(func() { maximumReferencesPerOffer = old })
+	old := maximumReferencesPerOffer.Swap(int64(references))
+	t.Cleanup(func() { maximumReferencesPerOffer.Store(old) })
 }
 
 func referencesTo(dms []*directMessage) []frameReference {
@@ -154,10 +153,8 @@ func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
 func TestInitialSyncWaitsForTheFinalOfferPart(t *testing.T) {
 	_, alice, _, _ := createUsersAndGroups(t)
 	source := newTestnet().Address()
-	setWaitingForInitialSyncFrom(source)
+	alice.setWaitingForInitialSyncFrom(source)
 	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
 		alice.setIncompleteOfferFrom(source, false)
 	})
 
@@ -165,12 +162,12 @@ func TestInitialSyncWaitsForTheFinalOfferPart(t *testing.T) {
 	alice.setIncompleteOfferFrom(source, true)
 	complete, _ := msgpack.Marshal(catchUp{})
 	alice.handleCatchUp(source, complete, false)
-	assert.Equal(t, source, waitingForInitialSyncFrom(), "still syncing while offer parts remain")
+	assert.Equal(t, source, alice.waitingForInitialSyncFrom(), "still syncing while offer parts remain")
 	assert.False(t, alice.incompleteOfferFrom(source), "the next part should have been asked for")
 
 	// The last part's catch up ends the sync
 	alice.handleCatchUp(source, complete, false)
-	assert.Equal(t, "", waitingForInitialSyncFrom())
+	assert.Equal(t, "", alice.waitingForInitialSyncFrom())
 }
 
 func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
@@ -346,7 +343,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	assert.NoError(t, me2.requestToSync(me.newSyncString()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me.getDeviceFromAddress(me2.network.Address()); found && waitingForInitialSyncFrom() == "" {
+		if _, found := me.getDeviceFromAddress(me2.network.Address()); found && me2.waitingForInitialSyncFrom() == "" {
 			if _, ok := me2.currentUser(); ok {
 				break
 			}

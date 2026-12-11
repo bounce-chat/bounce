@@ -84,7 +84,6 @@ type InitialSyncStarting struct{}
 func (InitialSyncStarting) EventType() string { return "InitialSyncStarting" }
 
 type InitialSyncProgress struct {
-	Progress  float64
 	Completed int
 	Total     int
 }

@@ -321,10 +321,6 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 // the prior keys in user_key_histories; the revoked device cannot unwrap it.
 func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	quickReferenceRetries(t)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	alice1 := newBounceUser("Alice")
 	alice1Down := false
@@ -354,7 +350,7 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 		a2Dev, a1KnowsA2 := alice1.getDeviceFromAddress(alice2.network.Address())
 		var esd encryptedSyncDevice
 		a2KnowsHost := alice2.database.First(&esd, "address = ?", alicesHost.network.Address()).Error == nil
-		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && waitingForInitialSyncFrom() == "" {
+		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
@@ -372,7 +368,7 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		_, a1KnowsA3 := alice1.getDeviceFromAddress(alice3.network.Address())
-		if a1KnowsA3 && waitingForInitialSyncFrom() == "" {
+		if a1KnowsA3 && alice3.waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)

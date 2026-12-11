@@ -39,12 +39,13 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 		return nil, false
 	}
 
-	if len(a.References) > maximumReferencesPerOffer {
+	maxPerOffer := maxReferencesPerOffer()
+	if len(a.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
 			"references": len(a.References),
 		}).Warn("ack names more references than allowed at once, ignoring the rest")
-		a.References = a.References[:maximumReferencesPerOffer]
+		a.References = a.References[:maxPerOffer]
 	}
 
 	ackedRegularFrame := false

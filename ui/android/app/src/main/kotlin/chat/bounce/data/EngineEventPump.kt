@@ -126,7 +126,12 @@ class EngineEventPump(
             "InitialSyncStarting" -> repo.setInitialSync(InitialSyncState.Starting)
             "InitialSyncProgress" -> {
                 val p = decode<InitialSyncProgressPayload>(payload)
-                repo.setInitialSync(InitialSyncState.Progress(p.progress, p.completed, p.total))
+                val fraction = if (p.total > 0) {
+                    (p.completed.toDouble() / p.total.toDouble()).coerceIn(0.0, 1.0)
+                } else {
+                    0.0
+                }
+                repo.setInitialSync(InitialSyncState.Progress(fraction, p.completed, p.total))
             }
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
@@ -712,7 +717,6 @@ private data class FileProgressPayload(
 
 @Serializable
 private data class InitialSyncProgressPayload(
-    @SerialName("Progress") val progress: Double = 0.0,
     @SerialName("Completed") val completed: Int = 0,
     @SerialName("Total") val total: Int = 0,
 )

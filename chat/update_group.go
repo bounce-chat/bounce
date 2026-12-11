@@ -982,7 +982,7 @@ func (b *Bounce) InviteUserToGroup(groupID, userID ID, actionID ID) {
 	})
 }
 
-func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
+func (b *Bounce) buildGroupInvite(groupID, userID ID) (*updateGroup, user, error) {
 	// Look up the user to add with all associations
 	var newUser user
 	err := b.database.
@@ -991,7 +991,7 @@ func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 		Where("id = ?", userID).First(&newUser).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errUserNotFound
+			return nil, user{}, errUserNotFound
 		} else {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -1019,6 +1019,14 @@ func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 	}
 	err = b.attachGroupKeyChain(invite, newUser)
 	if err != nil {
+		return nil, user{}, err
+	}
+	return invite, newUser, nil
+}
+
+func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
+	invite, newUser, err := b.buildGroupInvite(groupID, userID)
+	if err != nil {
 		return err
 	}
 	err = b.applyAndBroadcastUpdateGroup(invite)
@@ -1035,6 +1043,103 @@ func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 	}
 
 	return nil
+}
+
+// inviteInitialUsersToGroup saves and applies all initial invites for a newly created group in one
+// transaction before broadcasting or triggering reference flows, so no invitee can receive the group
+// creation alongside only a subset of the initial invites.
+func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
+	if len(userIDs) == 0 {
+		return
+	}
+
+	seen := make(map[ID]bool, len(userIDs))
+	invites := make([]*updateGroup, 0, len(userIDs))
+	users := make([]user, 0, len(userIDs))
+	var minTimestamp int64
+	for _, userID := range userIDs {
+		if seen[userID] {
+			continue
+		}
+		seen[userID] = true
+
+		invite, newUser, err := b.buildGroupInvite(groupID, userID)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error":    err.Error(),
+				"user_id":  userID,
+				"group_id": groupID,
+			}).Error("error inviting user to new group")
+			continue
+		}
+		if err = b.signUpdateGroup(invite); err != nil {
+			log.WithFields(log.Fields{
+				"error":    err.Error(),
+				"user_id":  userID,
+				"group_id": groupID,
+			}).Error("error inviting user to new group")
+			continue
+		}
+		if len(invites) == 0 || invite.Timestamp < minTimestamp {
+			minTimestamp = invite.Timestamp
+		}
+		invites = append(invites, invite)
+		users = append(users, newUser)
+	}
+	if len(invites) == 0 {
+		return
+	}
+
+	err := b.database.Transaction(func(tx *gorm.DB) error {
+		for _, invite := range invites {
+			if err := tx.Create(invite).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.WithFields(log.Fields{
+			"group_id": groupID,
+			"error":    err.Error(),
+		}).Fatal("database error saving initial group invites")
+	}
+
+	b.reloadGroupConsensusSince(groupID, minTimestamp)
+	b.writeGroupConsensus(groupID)
+
+	for i, invite := range invites {
+		err = b.database.First(invite, "id = ?", invite.ID).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				log.WithFields(log.Fields{
+					"update_group_id": invite.ID,
+					"error":           err.Error(),
+				}).Error("update group not found after save")
+			} else {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up update group")
+			}
+			continue
+		}
+		if !invite.Applied {
+			log.WithFields(log.Fields{
+				"error":    errUpdateNotApplied.Error(),
+				"user_id":  users[i].ID,
+				"group_id": groupID,
+			}).Error("error inviting user to new group")
+			continue
+		}
+		b.broadcast(invite)
+	}
+
+	for _, newUser := range users {
+		b.userConnectionDesired(newUser.ID)
+		for _, dev := range newUser.Devices {
+			go b.sendReferences(dev.Address)
+		}
+	}
 }
 
 func (b *Bounce) RemoveUserFromGroup(groupID, userID ID, actionID ID) {
@@ -1432,7 +1537,7 @@ func (b *Bounce) rejectInvite(groupID ID) error {
 	})
 }
 
-func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
+func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
 	// Give the update its nonce, bind the signer, and derive the ID from content
 	if ug.Nonce == noNonce {
 		ug.Nonce = newNonce()
@@ -1470,9 +1575,16 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 	sc := b.createSignedContainer(typeUpdateGroup, ug.OriginalPayload)
 	ug.Signature = sc.Signature
 	ug.Signer = sc.Signer
+	return nil
+}
+
+func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
+	if err := b.signUpdateGroup(ug); err != nil {
+		return err
+	}
 
 	// Save this update
-	err = b.database.Create(ug).Error
+	err := b.database.Create(ug).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
