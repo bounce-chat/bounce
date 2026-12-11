@@ -660,3 +660,116 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 		assert.True(t, found && !repeat, "recent sync-device offer within cap should remain claimable")
 	}
 }
+
+func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.T) {
+	quickReferenceRetries(t)
+
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	bob := newBounceUser("Bob")
+	t.Cleanup(bob.Shutdown)
+	dave := newBounceUser("Dave")
+	t.Cleanup(dave.Shutdown)
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+
+	// Keep Bob from auto-joining so invite time and accept time fall in distinct seconds.
+	bob.SetAutoJoinGroups(NeverAutoJoinGroups)
+	drainActions(t, bob)
+
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.requestToAddUser(bob.newAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(dave.newAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
+
+	waitForUser := func(b *Bounce, uid ID) user {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var u user
+			if err := b.database.First(&u, "id = ?", uid).Error; err == nil {
+				return u
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for user %s", uid)
+		return user{}
+	}
+	waitForUser(alice, bob.currentUserID())
+	waitForUser(alice, dave.currentUserID())
+	waitForUser(alice, carol.currentUserID())
+	waitForUser(bob, alice.currentUserID())
+
+	// Alice creates a group with Dave first, then invites Bob in a later second.
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Club", InitialInvites: []ID{dave.currentUserID()}, Retention: 3600}))
+	var club group
+	assert.NoError(t, alice.database.Where("name = ?", "Club").First(&club).Error)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if gs, err := alice.currentGroupState(club.ID); err == nil && (gs.isInvited(dave.currentUserID()) || gs.isMember(dave.currentUserID())) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.inviteUserToGroup(club.ID, bob.currentUserID()))
+	bobDave := waitForUser(bob, dave.currentUserID())
+
+	// Bob accepts in a later second so gs.acceptedAt > gs.invitedAt.
+	waitForTheNextSecond(t)
+	assert.NoError(t, bob.acceptInvite(club.ID))
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if bob.userIsInGroup(club.ID, bob.currentUserID()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, bob.userIsInGroup(club.ID, bob.currentUserID()))
+
+	// Carol is invited to the group after Bob has already joined.
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.inviteUserToGroup(club.ID, carol.currentUserID()))
+	bobCarol := waitForUser(bob, carol.currentUserID())
+
+	// Pair bob2 in a later second so any time.Now() fallback would visibly diverge.
+	waitForTheNextSecond(t)
+	bob2 := newBounce()
+	t.Cleanup(bob2.Shutdown)
+	assert.NoError(t, bob2.requestToSync(bob.newSyncString()))
+	awaitEventOfType(t, bob2, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var uCount int64
+		bob2.database.Model(&user{}).Where("id IN ?", []ID{bob.currentUserID(), alice.currentUserID(), dave.currentUserID(), carol.currentUserID()}).Count(&uCount)
+		if uCount == 4 && bob2.userIsInGroup(club.ID, bob.currentUserID()) && bob2.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.Equal(t, "", bob2.waitingForInitialSyncFrom(), "bob2 must finish initial sync")
+
+	bobSelf := waitForUser(bob, bob.currentUserID())
+	bob2Self := waitForUser(bob2, bob.currentUserID())
+	bobAlice := waitForUser(bob, alice.currentUserID())
+	bob2Alice := waitForUser(bob2, alice.currentUserID())
+	bob2Dave := waitForUser(bob2, dave.currentUserID())
+	bob2Carol := waitForUser(bob2, carol.currentUserID())
+
+	assert.Equal(t, bobSelf.IntroductionTime, bob2Self.IntroductionTime, "self-DM IntroductionTime must match after sync")
+	assert.Equal(t, bobAlice.IntroductionTime, bob2Alice.IntroductionTime, "addUser IntroductionTime must match after sync")
+	assert.Equal(t, bobDave.IntroductionTime, bob2Dave.IntroductionTime, "pre-existing group member IntroductionTime must match Bob's invite time after sync")
+	assert.Equal(t, bobCarol.IntroductionTime, bob2Carol.IntroductionTime, "later-invited group member IntroductionTime must match after sync")
+
+	bobGS, err := bob.currentGroupState(club.ID)
+	assert.NoError(t, err)
+	assert.Equal(t, bobGS.invitedAt, bobDave.IntroductionTime, "pre-existing group member should be introduced when Bob was invited, not when Bob accepted")
+	assert.True(t, bobCarol.IntroductionTime > bobGS.acceptedAt, "Carol invited after Bob joined should be introduced at her invite time, not Bob's join time")
+
+	var bob2Offers int64
+	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.network.Address()).Count(&bob2Offers).Error)
+	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
+}

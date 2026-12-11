@@ -298,6 +298,25 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 	allUsers := []user{initialGroup.Users[0]}
+	userInvitedAt := map[ID]int64{
+		initialGroup.Users[0].ID: initialGroup.CreatedAt,
+	}
+	myGroupAwareness := initialGroup.CreatedAt
+	if initialGroup.CreatedBy != b.currentUserID() {
+		myGroupAwareness = 0
+		for _, h := range cs.history[1:] {
+			if h.invitedAt > 0 {
+				myGroupAwareness = h.invitedAt
+				break
+			}
+		}
+		if myGroupAwareness <= 0 {
+			myGroupAwareness = finalState.invitedAt
+		}
+		if myGroupAwareness <= 0 {
+			myGroupAwareness = initialGroup.CreatedAt
+		}
+	}
 
 	// Find any members or invitees in finalState that do not yet have a users row (for example,
 	// an invite that was first marked applied while the invitee was absent from finalState and
@@ -374,6 +393,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 			if (!wasApplied && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID))) || missingUsers[newUser.ID] {
 				allUsers = append(allUsers, newUser)
+				if _, seen := userInvitedAt[newUser.ID]; !seen {
+					userInvitedAt[newUser.ID] = gs.ug.Timestamp
+				}
 			}
 		}
 
@@ -937,7 +959,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 
-	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, followUp)
+	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, myGroupAwareness, userInvitedAt, followUp)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error":    err.Error(),
@@ -959,19 +981,22 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 }
 
 func (b *Bounce) setGroupStateInDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup) error {
-	return b.writeGroupStateToDatabase(initialGroup, allUsers, gs, ugsToNotify, nil)
+	return b.writeGroupStateToDatabase(initialGroup, allUsers, gs, ugsToNotify, 0, nil, nil)
 }
 
-func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup, followUp *consensusWriteFollowUp) error {
-	introTime := gs.acceptedAt
-	if introTime <= 0 {
-		introTime = gs.invitedAt
+func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup, baseIntroTime int64, userInvitedAt map[ID]int64, followUp *consensusWriteFollowUp) error {
+	if baseIntroTime <= 0 {
+		baseIntroTime = gs.invitedAt
 	}
-	if introTime <= 0 {
-		introTime = initialGroup.CreatedAt
+	if baseIntroTime <= 0 {
+		baseIntroTime = initialGroup.CreatedAt
 	}
 	newUsers := make(map[ID]bool)
 	for _, u := range allUsers {
+		introTime := baseIntroTime
+		if invitedAt := userInvitedAt[u.ID]; invitedAt > introTime {
+			introTime = invitedAt
+		}
 		if followUp != nil {
 			created, ok := b.saveCarriedUser(u, initialGroup.ID, introTime)
 			newUsers[u.ID] = created
