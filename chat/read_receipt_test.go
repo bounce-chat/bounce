@@ -145,7 +145,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	assert.Equal(t, int64(5), totalEarly)
 
 	// Unresolved early receipts must not be offered to our own sync devices.
-	refs := me.getReadReceiptsToOffer("sync-peer-placeholder", me.currentUserID())
+	refs := me.getReadReceiptsToOffer("sync-peer-placeholder", me.currentUserID(), 0)
 	for _, ref := range refs {
 		var rr readReceipt
 		assert.NoError(t, me.database.Select("destination").Where("id = ?", ref.FrameID).First(&rr).Error)

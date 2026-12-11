@@ -196,7 +196,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	assert.True(t, meMallory.Blocked, "sync-delivered addUser must never unblock an already-blocked user")
 
 	// getAddUsersToOffer must return the addUser ID without failing under Select("add_users.id").
-	refs := meSync.getAddUsersToOffer("other-sync-device", meSync.currentUserID())
+	refs := meSync.getAddUsersToOffer("other-sync-device", meSync.currentUserID(), 0)
 	foundOrig := false
 	for _, ref := range refs {
 		if ref.Type == typeAddUser && ref.FrameID == origAU.ID {

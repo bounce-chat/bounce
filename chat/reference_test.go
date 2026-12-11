@@ -158,7 +158,7 @@ func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
 	assert.Equal(t, scopeGroup, co.Scope)
 
 	offered := func(address string, userID ID) bool {
-		for _, ref := range me.getChunkOffersToOffer(address, userID) {
+		for _, ref := range me.getChunkOffersToOffer(address, userID, 0) {
 			if ref.FrameID == co.ID {
 				return true
 			}

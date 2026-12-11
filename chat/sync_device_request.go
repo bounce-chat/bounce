@@ -161,10 +161,12 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		}
 
 		// TODO: re-send in loop until they make a reference request
+		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
-			Profile:    profile,
-			Settings:   profile.ProfileSettings,
-			References: b.hasAnyReferencesFor(peer),
+			Profile:        profile,
+			Settings:       profile.ProfileSettings,
+			References:     refCount > 0,
+			ReferenceCount: refCount,
 		})
 	} else {
 		// Enforce device cap
@@ -196,6 +198,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		profile.Devices = append(profile.Devices, newDevice)
 		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.network.Address(), peer))
 
+		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
 			Profile:           profile,
 			PrivateKEMKey:     profile.PrivateKEMKey,
@@ -204,7 +207,8 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 			PublicSigningKey:  profile.PublicSigningKey,
 			KeyHistory:        b.loadUserKeyHistory(),
 			Settings:          profile.ProfileSettings,
-			References:        b.hasAnyReferencesForUser(peer, profile.ID),
+			References:        refCount > 0,
+			ReferenceCount:    refCount,
 		})
 	}
 

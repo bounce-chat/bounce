@@ -19,6 +19,7 @@ type syncDeviceRequestAccepted struct {
 	KeyHistory        []keySet
 	Settings          *profileSettings
 	References        bool // TODO: just send the actual offer in here?
+	ReferenceCount    int  // initial-sync frame count estimate for the progress bar
 }
 
 func (sdra *syncDeviceRequestAccepted) getType() uint16 {
@@ -226,6 +227,9 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	// Mark that we're now waiting for a catch up for this device before emitting the event or auditing peers
 	if sdra.References {
 		setWaitingForInitialSyncFrom(peer)
+		if sdra.ReferenceCount > 0 {
+			noteInitialSyncOffered(sdra.ReferenceCount)
+		}
 	}
 
 	// Inform the UI of the accepted profile, its open self-DM, and its settings

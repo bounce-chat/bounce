@@ -65,7 +65,7 @@ type platformContextKey struct{}
 // The DSN a database is opened with holds its key, so only the path is ever logged
 func (b *Bounce) openDatabase(databaseKey []byte) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.db"
-	databaseFile := databasePath + "?_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
+	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
 	if testing.Testing() {
 		databaseFile += "&_synchronous=OFF"
 	}

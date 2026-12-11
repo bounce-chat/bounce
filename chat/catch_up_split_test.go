@@ -400,7 +400,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	disconnectFrom(t, alice, bob)
 	disconnectFrom(t, bob, alice)
 
-	// 1. Verify getReferenceOfferFor reports TotalRemaining before slicing to maximumReferencesPerOffer
+	// 1. Verify getReferenceOfferFor stops at maximumReferencesPerOffer and flags Incomplete
 	for i := 0; i < 12; i++ {
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("offer total %02d", i), nil, NilID))
 	}
@@ -408,7 +408,6 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	offer := alice.getReferenceOfferFor(bob.network.Address())
 	assert.True(t, offer.Incomplete)
 	assert.Equal(t, 8, len(offer.References))
-	assert.True(t, offer.TotalRemaining >= 12, "TotalRemaining should reflect the full unsliced count")
 
 	// 2. Verify monotonic InitialSyncProgress across 2 split offers and 3 split catch-up stages (4 + 4 + 4 = 12 frames)
 	var sent []directMessage
@@ -417,6 +416,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 
 	source := alice.network.Address()
 	setWaitingForInitialSyncFrom(source)
+	noteInitialSyncOffered(12) // matches sdra.ReferenceCount set in handleSyncDeviceRequestAccepted
 	initialSyncAnnounced.Store(false)
 	t.Cleanup(func() { setWaitingForInitialSyncFrom(""); initialSyncAnnounced.Store(false) })
 
@@ -467,12 +467,11 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 		t.Fatalf("timed out waiting for %d InitialSyncProgress events", minCount)
 	}
 
-	// Offer part 1: 8 frames in this offer out of 12 total remaining
+	// Offer part 1: 8 frames in this offer
 	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
-		ID:             NewID(),
-		References:     makeOfferRefs(sent[:8]),
-		TotalRemaining: 12,
-		Incomplete:     true,
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:8]),
+		Incomplete: true,
 	})
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, offer1Bytes, false)
@@ -496,10 +495,9 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 
 	// Offer part 2: final 4 frames remaining
 	offer2Bytes, err := msgpack.Marshal(&referenceOffer{
-		ID:             NewID(),
-		References:     makeOfferRefs(sent[8:12]),
-		TotalRemaining: 4,
-		Incomplete:     false,
+		ID:         NewID(),
+		References: makeOfferRefs(sent[8:12]),
+		Incomplete: false,
 	})
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, offer2Bytes, false)
@@ -638,16 +636,16 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	// Offer part 1 arrives BEFORE setWaitingForInitialSyncFrom(source), simulating the
 	// concurrent handler race between SyncDeviceRequestAccepted and ReferenceOffer.
 	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
-		ID:             NewID(),
-		References:     makeOfferRefs(sent[:8]),
-		TotalRemaining: 12,
-		Incomplete:     true,
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:8]),
+		Incomplete: true,
 	})
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, offer1Bytes, false)
 
-	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom (which resets initialSyncTotal to 0).
+	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom and the upfront ReferenceCount (12).
 	setWaitingForInitialSyncFrom(source)
+	noteInitialSyncOffered(12)
 	initialSyncAnnounced.Store(false)
 
 	rec := recorderFor(bob)
@@ -681,10 +679,9 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 
 	// Final offer arrives carrying only frames Bob already has -> InitialSyncComplete still fires.
 	finalOfferBytes, err := msgpack.Marshal(&referenceOffer{
-		ID:             NewID(),
-		References:     makeOfferRefs(sent[:4]),
-		TotalRemaining: 4,
-		Incomplete:     false,
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:4]),
+		Incomplete: false,
 	})
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, finalOfferBytes, false)

@@ -298,12 +298,10 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	referenceRequestMutex.Lock()
 	b.referenceState.activeCatchUpPeers[peer]++
 	if isInitialSync {
-		// Derive the remaining-work floor from the reference engine + beyond-offer count so
-		// progress stays monotonic even if the peer's referenceOffer raced ahead of
-		// setWaitingForInitialSyncFrom(peer).
-		outstanding := int(b.outstandingReferencesFrom(peer))
-		if totalRemaining := outstanding + b.offerBeyondCount(peer); totalRemaining > knownRemaining {
-			knownRemaining = totalRemaining
+		// Floor the remaining-work estimate by the currently tracked outstanding references
+		// so progress stays monotonic even if the upfront count was omitted or exceeded.
+		if outstanding := int(b.outstandingReferencesFrom(peer)); outstanding > knownRemaining {
+			knownRemaining = outstanding
 		}
 	}
 	referenceRequestMutex.Unlock()

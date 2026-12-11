@@ -48,7 +48,7 @@ type referencedFrame struct {
 	table      string
 	dialWorthy bool
 	load       func(b *Bounce, ids []ID) []broadcastable
-	offer      func(b *Bounce, address string, userID ID) []frameReference
+	offer      func(b *Bounce, address string, userID ID, limit int) []frameReference
 }
 
 // All frames that are part of the reference flow have additional information defined here.  The order

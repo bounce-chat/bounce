@@ -63,6 +63,32 @@ func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer string) b
 	return count > 0
 }
 
+func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) map[frameReference]bool {
+	delivered := make(map[frameReference]bool, len(refs))
+	if len(refs) == 0 {
+		return delivered
+	}
+	byType := referencedIDs(refs)
+	for frameType, ids := range byType {
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var found []ID
+			if err := b.database.
+				Model(&deliveryRecord{}).
+				Where("destination = ? AND frame_type = ? AND frame_id IN ?", destination, frameType, ids[start:end]).
+				Pluck("frame_id", &found).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up delivery records")
+			}
+			for _, id := range found {
+				delivered[frameReference{FrameID: id, Type: frameType}] = true
+			}
+		}
+	}
+	return delivered
+}
+
 func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
 	var records []deliveryRecord
 	if frameIDs == nil {
