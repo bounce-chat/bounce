@@ -566,10 +566,17 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	// Verify both the DM and the group message inside the newly discovered group were saved before Sync returned
 	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
 	assert.NoError(t, err)
+	verifyClosed := false
+	t.Cleanup(func() {
+		if !verifyClosed {
+			verifyEngine.Shutdown()
+		}
+	})
 	var savedDM directMessage
 	assert.NoError(t, verifyEngine.(*Bounce).database.First(&savedDM, "id = ?", dm.ID).Error)
 	var savedGM groupMessage
 	assert.NoError(t, verifyEngine.(*Bounce).database.First(&savedGM, "id = ?", gm.ID).Error, "Sync must wait for mailbox refresh so messages in a newly discovered group arrive too")
+	verifyClosed = true
 	verifyEngine.Shutdown()
 	offlineTestnet(me2Net.Address())
 

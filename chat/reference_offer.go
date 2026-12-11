@@ -1612,14 +1612,12 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	encryptedDeviceCacheMutex.Lock()
 	_, encryptedPeer := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
-	if !b.encrypted {
-		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
-	}
 	if len(ro.References) == 0 && !b.encrypted && encryptedPeer {
 		// An encrypted device may send an empty reference offer in order to trigger the peer
 		// to request the management key hash, so that the peer can check if the encrypted device needs
 		// to be re-keyed.  An encrypted device answers a mailbox request with an offer even when it
 		// has nothing for us, so this is not answered with another mailbox request.
+		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
 		go b.sendAck(peer, typeReferenceOffer, ro.ID)
 		b.getManagementKeyHash(peer)
 		go b.sendEncryptedClearBefores(peer)
@@ -1674,6 +1672,11 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	dropped := 0
 	if len(references) > 0 {
 		dropped = b.loadReferenceOffer(peer, references)
+	}
+	// Record offer receipt only after loadReferenceOffer has persisted any wanted references, so a
+	// concurrent noteSyncInboundComplete cannot observe the new MailboxGeneration alongside 0 rows.
+	if !b.encrypted {
+		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
 	}
 
 	if b.waitingForInitialSyncFrom() == peer && len(references) > 0 {
