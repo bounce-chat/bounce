@@ -395,8 +395,8 @@ func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
 func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *testing.T) {
 	smallOffers(t, 8)
 	alice, bob := connectUsers(t)
-	disconnectFrom(t, alice, bob)
-	disconnectFrom(t, bob, alice)
+	alice.networkOffline()
+	bob.networkOffline()
 
 	// 1. Verify getReferenceOfferFor stops at maximumReferencesPerOffer and flags Incomplete
 	for i := 0; i < 12; i++ {
@@ -598,7 +598,8 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 
 func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T) {
 	alice, bob := connectUsers(t)
-	disconnectFrom(t, alice, bob)
+	alice.networkOffline()
+	bob.networkOffline()
 
 	for i := 0; i < 12; i++ {
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("raced sync %02d", i), nil, NilID))

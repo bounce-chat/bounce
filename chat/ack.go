@@ -50,6 +50,8 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 
 	ackedRegularFrame := false
 	candidates := make([]frameReference, 0, len(a.References))
+	var encryptedOriginals []frameReference
+	var encryptedCopyIDs []ID
 	for _, fr := range a.References {
 		// Reference offer acks only complete offers we actually have in flight for this peer
 		if fr.Type == typeReferenceOffer {
@@ -61,14 +63,21 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 		// frame it was so delivery is tracked against the real frame
 		if fr.Type == typeEncryptedFrame && !b.encrypted {
 			if original, ok := sealedCopyReference(fr.FrameID, peer); ok {
-				b.markFrameDelivered(original.FrameID, original.Type, peer)
-				b.handleAckSideEffects(original, peer)
+				encryptedOriginals = append(encryptedOriginals, original)
 			}
-			b.noteEncryptedUploadAck(peer, fr.FrameID)
+			encryptedCopyIDs = append(encryptedCopyIDs, fr.FrameID)
 			continue
 		}
 
 		candidates = append(candidates, fr)
+	}
+
+	if len(encryptedOriginals) > 0 {
+		b.markFramesDelivered(encryptedOriginals, peer)
+		b.handleAckSideEffects(encryptedOriginals, peer)
+	}
+	for _, copyID := range encryptedCopyIDs {
+		b.noteEncryptedUploadAck(peer, copyID)
 	}
 
 	if len(candidates) > 0 {
@@ -78,52 +87,7 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 			ackedRegularFrame = true
 
 			if !b.encrypted {
-				owner, ownerKnown := b.peerOwner(peer)
-				warnedUnknown := false
-				triggeredReferences := false
-				for _, fr := range existing {
-					switch fr.Type {
-					case typeDirectMessage:
-						if ownerKnown {
-							b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-						} else if !warnedUnknown {
-							warnedUnknown = true
-							log.WithFields(log.Fields{
-								"peer": peer,
-							}).Warn("direct message acked by unknown peer")
-						}
-						dmDeliveryNotificationMutex.Lock()
-						notifier, ok := dmDeliveryNotifications[fr.FrameID]
-						if ok {
-							delete(dmDeliveryNotifications, fr.FrameID)
-							notifier <- true
-						}
-						dmDeliveryNotificationMutex.Unlock()
-					case typeGroupMessage:
-						if ownerKnown {
-							b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-						} else if !warnedUnknown {
-							warnedUnknown = true
-							log.WithFields(log.Fields{
-								"peer": peer,
-							}).Warn("group message acked by unknown peer")
-						}
-						gmDeliveryNotificationMutex.Lock()
-						notifier, ok := gmDeliveryNotifications[fr.FrameID]
-						if ok {
-							delete(gmDeliveryNotifications, fr.FrameID)
-							notifier <- true
-						}
-						gmDeliveryNotificationMutex.Unlock()
-					case typeAddUser:
-						if !triggeredReferences {
-							triggeredReferences = true
-							go b.sendReferences(peer)
-						}
-					default:
-						b.handleAckSideEffects(fr, peer)
-					}
-				}
+				b.handleAckSideEffects(existing, peer)
 			}
 		}
 	}
@@ -224,81 +188,95 @@ func (b *Bounce) existingAckedFrames(refs []frameReference) []frameReference {
 	return existing
 }
 
-func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
-	switch fr.Type {
-	case typeDirectMessage:
-		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-		} else {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("direct message acked by unknown peer")
-		}
-		// If we're waiting to check if this message becomes undeliverable, we can stop that now
-		dmDeliveryNotificationMutex.Lock()
-		notifier, ok := dmDeliveryNotifications[fr.FrameID]
-		if ok {
-			delete(dmDeliveryNotifications, fr.FrameID)
-			notifier <- true
-		}
-		dmDeliveryNotificationMutex.Unlock()
-	case typeGroupMessage:
-		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-		} else {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("group message acked by unknown peer")
-		}
+func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
+	if len(refs) == 0 {
+		return
+	}
 
-		// If we're waiting to check if this message becomes undeliverable, we can stop that now
-		gmDeliveryNotificationMutex.Lock()
-		notifier, ok := gmDeliveryNotifications[fr.FrameID]
-		if ok {
-			delete(gmDeliveryNotifications, fr.FrameID)
-			notifier <- true
-		}
-		gmDeliveryNotificationMutex.Unlock()
-	case typeAddUser:
-		go b.sendReferences(peer)
-	case typeUpdateGroup:
-		var ug updateGroup
-		err := b.database.First(&ug, "id = ?", fr.FrameID).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+	owner, ownerKnown := b.peerOwner(peer)
+	warnedUnknown := false
+	triggeredReferences := false
+	var deliveredEvents []Event
+	var updateGroupIDs []ID
+
+	for _, fr := range refs {
+		switch fr.Type {
+		case typeDirectMessage:
+			if ownerKnown {
+				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+			} else if !warnedUnknown {
+				warnedUnknown = true
 				log.WithFields(log.Fields{
-					"id":   fr.FrameID,
 					"peer": peer,
-				}).Warn("unknown update group acked")
-				return
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error querying for update group")
+				}).Warn("direct message acked by unknown peer")
 			}
+			// If we're waiting to check if this message becomes undeliverable, we can stop that now
+			dmDeliveryNotificationMutex.Lock()
+			notifier, ok := dmDeliveryNotifications[fr.FrameID]
+			if ok {
+				delete(dmDeliveryNotifications, fr.FrameID)
+				notifier <- true
+			}
+			dmDeliveryNotificationMutex.Unlock()
+		case typeGroupMessage:
+			if ownerKnown {
+				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+			} else if !warnedUnknown {
+				warnedUnknown = true
+				log.WithFields(log.Fields{
+					"peer": peer,
+				}).Warn("group message acked by unknown peer")
+			}
+			// If we're waiting to check if this message becomes undeliverable, we can stop that now
+			gmDeliveryNotificationMutex.Lock()
+			notifier, ok := gmDeliveryNotifications[fr.FrameID]
+			if ok {
+				delete(gmDeliveryNotifications, fr.FrameID)
+				notifier <- true
+			}
+			gmDeliveryNotificationMutex.Unlock()
+		case typeAddUser:
+			if !triggeredReferences {
+				triggeredReferences = true
+				go b.sendReferences(peer)
+			}
+		case typeUpdateGroup:
+			updateGroupIDs = append(updateGroupIDs, fr.FrameID)
 		}
+	}
 
-		if ug.CustomScope != NilID {
+	if len(deliveredEvents) > 0 {
+		b.emit(deliveredEvents...)
+	}
+
+	for start := 0; start < len(updateGroupIDs); start += catchUpMetadataBatchSize {
+		end := min(start+catchUpMetadataBatchSize, len(updateGroupIDs))
+		var customScoped []updateGroup
+		if err := b.database.Where("id IN ? AND custom_scope != ?", updateGroupIDs[start:end], NilID).Find(&customScoped).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error querying for custom-scoped update groups")
+		}
+		for i := range customScoped {
+			ug := &customScoped[i]
 			var cs customScope
-			err = b.database.First(&cs, "id = ?", ug.CustomScope).Error
+			err := b.database.First(&cs, "id = ?", ug.CustomScope).Error
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					log.WithFields(log.Fields{
 						"id":   ug.ID,
 						"peer": peer,
 					}).Debug("update group missing custom scope")
-					err = b.database.Delete(&ug).Error
-					if err != nil {
+					if err = b.database.Delete(ug).Error; err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
 						}).Fatal("database error deleting update group")
 					}
-					return
-				} else {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error querying for custom scope")
+					continue
 				}
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error querying for custom scope")
 			}
 
 			allDelivered := true
@@ -306,14 +284,13 @@ func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
 				if b.devicePool.isRevoked(addr) {
 					continue
 				}
-				if !b.isDeliveredTo(&ug, addr) {
+				if !b.isDeliveredTo(ug, addr) {
 					allDelivered = false
 				}
 			}
 
 			if allDelivered {
-				err = b.database.Delete(&ug).Error
-				if err != nil {
+				if err = b.database.Delete(ug).Error; err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
 					}).Fatal("database error deleting update group")

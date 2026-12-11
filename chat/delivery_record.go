@@ -68,7 +68,10 @@ func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) ma
 	if len(refs) == 0 {
 		return delivered
 	}
-	byType := referencedIDs(refs)
+	byType := map[uint16][]ID{}
+	for _, fr := range refs {
+		byType[fr.Type] = append(byType[fr.Type], fr.FrameID)
+	}
 	for frameType, ids := range byType {
 		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
 			end := min(start+catchUpMetadataBatchSize, len(ids))
