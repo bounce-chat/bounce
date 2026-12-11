@@ -94,13 +94,15 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		references = append(references, frameReference{FrameID: ef.ID, Type: typeEncryptedFrame})
 	}
 	smallBudget(t, 3*payloadSize)
+	prevBatch := catchUpLoadBatchSize.Swap(2)
+	t.Cleanup(func() { catchUpLoadBatchSize.Store(prevBatch) })
 
 	var loaded atomic.Int64
 	assert.NoError(t, b.database.Callback().Query().After("gorm:query").Register(
 		"count_reference_request_encrypted_frames",
 		func(db *gorm.DB) {
-			if _, ok := db.Statement.Dest.(*encryptedFrame); ok {
-				loaded.Add(1)
+			if rows, ok := db.Statement.Dest.(*[]encryptedFrame); ok {
+				loaded.Add(int64(len(*rows)))
 			}
 		},
 	))
@@ -108,7 +110,7 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	ecu := b.generateEncryptedCatchUpFor(peer, referenceRequest{References: references})
 	assert.Equal(t, 3, len(ecu.Frames))
 	assert.True(t, ecu.Incomplete)
-	assert.Equal(t, int64(4), loaded.Load(), "only the fitting frames and the first frame for the next part are loaded")
+	assert.Equal(t, int64(4), loaded.Load(), "only the batches up to the payload budget are loaded")
 	for i, er := range ecu.Frames {
 		assert.Equal(t, references[i].FrameID, er.ID, "the copies are served in the order they arrived")
 	}
