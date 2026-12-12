@@ -50,6 +50,7 @@ type Bounce struct {
 	userID               ID
 	networkIsOnline      atomic.Bool
 	networkHasBeenOnline atomic.Bool
+	networkStopped       atomic.Bool
 	shutdownStarted      atomic.Bool
 	runningHandlers      sync.WaitGroup
 	shutdownMutex        sync.Mutex
@@ -102,11 +103,11 @@ type Bounce struct {
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait
 // for. Tasks started after shutdown has begun are dropped rather than spawned.
-func (b *Bounce) background(fn func()) {
+func (b *Bounce) background(fn func()) bool {
 	b.backgroundMutex.Lock()
 	if b.backgroundStopped {
 		b.backgroundMutex.Unlock()
-		return
+		return false
 	}
 	b.backgroundTasks.Add(1)
 	b.backgroundMutex.Unlock()
@@ -115,6 +116,7 @@ func (b *Bounce) background(fn func()) {
 		defer b.backgroundTasks.Done()
 		fn()
 	}()
+	return true
 }
 
 // stopBackgroundTasks closes done, which every background loop selects on. Safe to
@@ -233,7 +235,8 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 			revokedDevices:     make(map[string]bool),
 		},
 		consensusStore: &consensusStore{
-			groups: make(map[ID]*canonicalStack),
+			groups:       make(map[ID]*canonicalStack),
+			invitesDirty: make(map[ID]bool),
 		},
 		done:         make(chan struct{}),
 		events:       newEventQueue(),
@@ -467,16 +470,18 @@ func (b *Bounce) Shutdown() {
 	}
 
 	// Shutdown the network
-	log.Info("stopping the network")
-	networkShutdown := make(chan bool, 1)
-	go func() {
-		b.network.Shutdown()
-		networkShutdown <- true
-	}()
-	select {
-	case <-networkShutdown:
-	case <-time.After(2 * time.Second):
-		log.Warn("network shutdown took longer than 2 seconds, giving up")
+	if b.networkStopped.CompareAndSwap(false, true) {
+		log.Info("stopping the network")
+		networkShutdown := make(chan bool, 1)
+		go func() {
+			b.network.Shutdown()
+			networkShutdown <- true
+		}()
+		select {
+		case <-networkShutdown:
+		case <-time.After(2 * time.Second):
+			log.Warn("network shutdown took longer than 2 seconds, giving up")
+		}
 	}
 
 	// Wait for any spawned actions (such as pairing dials unblocked by network shutdown) before closing events/DB.

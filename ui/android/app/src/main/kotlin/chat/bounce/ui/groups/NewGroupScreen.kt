@@ -1,5 +1,6 @@
 package chat.bounce.ui.groups
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,10 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.bounce.R
@@ -81,6 +88,7 @@ fun NewGroupScreen(
     var name by remember { mutableStateOf("") }
     var avatar by remember { mutableStateOf<ByteArray?>(null) }
     val selected = remember { mutableStateListOf<String>() }
+    var searchQuery by remember { mutableStateOf("") }
 
     var retention by remember { mutableStateOf<Long?>(null) }
     var restrictUserManagement by remember { mutableStateOf<Boolean?>(null) }
@@ -213,15 +221,123 @@ fun NewGroupScreen(
                     )
                 }
             } else {
-                items(invitable, key = { it.id }) { user ->
-                    ContactRow(
-                        user = user,
-                        checked = user.id in selected,
-                        onToggle = {
-                            if (user.id in selected) selected.remove(user.id)
-                            else selected.add(user.id)
-                        },
-                    )
+                val selectedSet = selected.toSet()
+                val invitableById = invitable.associateBy { it.id }
+                val selectedUsers = selected.mapNotNull { invitableById[it] }
+                val query = searchQuery.trim().lowercase()
+                val availableUsers = invitable.filter { user ->
+                    user.id !in selectedSet && (
+                        query.isEmpty() ||
+                            user.displayName.lowercase().contains(query) ||
+                            user.name.lowercase().contains(query)
+                        )
+                }
+
+                if (selectedUsers.isNotEmpty()) {
+                    item(key = "selected_members_box") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            if (selectedUsers.size > USER_LIST_SCROLL_THRESHOLD) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().height(USER_LIST_BOX_HEIGHT),
+                                ) {
+                                    items(selectedUsers, key = { "sel_${it.id}" }) { user ->
+                                        MemberPickerRow(
+                                            user = user,
+                                            isSelected = true,
+                                            onAction = { selected.remove(user.id) },
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    selectedUsers.forEach { user ->
+                                        MemberPickerRow(
+                                            user = user,
+                                            isSelected = true,
+                                            onAction = { selected.remove(user.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (invitable.size > USER_LIST_SCROLL_THRESHOLD) {
+                    item(key = "members_search") {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text(stringResource(R.string.contacts_search_hint)) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.contacts_search_clear),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    item(key = "available_members_box") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            if (availableUsers.isEmpty() && query.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(USER_LIST_BOX_HEIGHT),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.contacts_no_results),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().height(USER_LIST_BOX_HEIGHT),
+                                ) {
+                                    items(availableUsers, key = { "avail_${it.id}" }) { user ->
+                                        MemberPickerRow(
+                                            user = user,
+                                            isSelected = false,
+                                            onAction = { selected.add(user.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(availableUsers, key = { "avail_${it.id}" }) { user ->
+                        MemberPickerRow(
+                            user = user,
+                            isSelected = false,
+                            onAction = { selected.add(user.id) },
+                        )
+                    }
                 }
             }
 
@@ -298,12 +414,12 @@ private fun SectionHeader(title: String, trailing: String? = null) {
 }
 
 @Composable
-private fun ContactRow(user: User, checked: Boolean, onToggle: () -> Unit) {
+private fun MemberPickerRow(user: User, isSelected: Boolean, onAction: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .clickable(onClick = onAction)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(
@@ -315,9 +431,18 @@ private fun ContactRow(user: User, checked: Boolean, onToggle: () -> Unit) {
         Text(
             text = user.displayName,
             style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
         )
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        IconButton(onClick = onAction) {
+            Icon(
+                imageVector = if (isSelected) Icons.Filled.Remove else Icons.Filled.Add,
+                contentDescription = stringResource(
+                    if (isSelected) R.string.group_info_remove_member else R.string.group_info_invite_people,
+                ),
+            )
+        }
     }
 }
 
@@ -363,3 +488,7 @@ private suspend fun createGroupAndAwaitId(newGroup: NewGroup, image: ByteArray):
 private const val GROUP_CREATE_TIMEOUT_MS = 30_000L
 
 private const val MAX_GROUP_NAME_LENGTH = 128
+
+private const val USER_LIST_SCROLL_THRESHOLD = 7
+
+private val USER_LIST_BOX_HEIGHT = 392.dp

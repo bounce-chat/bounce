@@ -145,7 +145,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	assert.Equal(t, int64(5), totalEarly)
 
 	// Unresolved early receipts must not be offered to our own sync devices.
-	refs := me.getReadReceiptsToOffer("sync-peer-placeholder", me.currentUserID())
+	refs := me.getReadReceiptsToOffer("sync-peer-placeholder", me.currentUserID(), 0)
 	for _, ref := range refs {
 		var rr readReceipt
 		assert.NoError(t, me.database.Select("destination").Where("id = ?", ref.FrameID).First(&rr).Error)
@@ -163,10 +163,6 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		// Pair a second sync device for Me while read receipts are still enabled globally.
 		meSync := newBounce()
 		t.Cleanup(meSync.Shutdown)
-		t.Cleanup(func() {
-			setWaitingForInitialSyncFrom("")
-			initialSyncAnnounced.Store(false)
-		})
 		assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 		awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 

@@ -863,13 +863,101 @@ private fun bubbleShape(outgoing: Boolean, grouping: BubbleGrouping): RoundedCor
 internal fun senderColor(userId: String): Color = uuidColor(userId)
 
 /**
- * Bare-domain and scheme-prefixed URLs, with trailing sentence punctuation
- * pushed back out of the link so "see bounce.chat." does not linkify the stop.
+ * Scheme-prefixed http(s) URLs and known-TLD bare domains, with balanced
+ * parenthesis/bracket preservation (so Wikipedia URLs ending in ")" stay
+ * clickable) and strict http/https scheme enforcement (SA2-49).
  */
 private val urlPattern = Regex(
-    """(?:[a-z][a-z0-9+.-]*://)?(?:[\w-]+\.)+[a-z]{2,}(?::\d{1,5})?(?:/[^\s]*)?""",
+    """(?:https?://[^\s<>"'`]+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})(?::\d{1,5})?(?:[/?#][^\s<>"'`]*)?)""",
     RegexOption.IGNORE_CASE,
 )
+
+private val knownTlds: Set<String> = setOf(
+    // Common generic & tech TLDs + .onion (excluding .zip/.mov filename extensions)
+    "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz", "name", "pro",
+    "museum", "coop", "aero", "jobs", "mobi", "travel", "tel", "asia", "cat", "post",
+    "app", "dev", "chat", "xyz", "top", "site", "online", "store", "shop", "blog",
+    "news", "tech", "cloud", "page", "link", "live", "world", "today", "life", "media",
+    "studio", "design", "art", "music", "video", "games", "game", "fun", "club", "social",
+    "network", "systems", "software", "tools", "codes", "code", "digital", "space", "zone",
+    "guide", "help", "wiki", "docs", "lol", "wtf", "fyi", "run", "pub", "one", "email",
+    "support", "team", "work", "agency", "company", "center", "group", "foundation",
+    "charity", "community", "forum", "directory", "download", "stream", "watch", "show",
+    "press", "report", "review", "science", "health", "care", "finance", "money", "bank",
+    "pay", "market", "deals", "sale", "plus", "vip", "win", "bet", "bio", "eco", "earth",
+    "green", "blue", "red", "black", "pink", "gold", "city", "town", "house", "home",
+    "land", "farm", "food", "cafe", "bar", "pizza", "beer", "wine", "coffee", "dog",
+    "pet", "vet", "law", "legal", "tax", "nyc", "london", "berlin", "tokyo", "paris",
+    "sydney", "melbourne", "vegas", "miami", "boston", "kiwi", "scot", "wales", "cymru",
+    "quebec", "gal", "eus", "bzh", "ovh", "moe", "gay", "box", "bot", "ing", "meme",
+    "nexus", "phd", "prof", "rsvp", "foo", "dad", "esq", "day", "new", "how", "soy",
+    "boo", "xxx", "onion",
+    // ISO 3166-1 alpha-2 country-code TLDs (+ eu, uk, su)
+    "ac", "ad", "ae", "af", "ag", "ai", "al", "am", "ao", "aq", "ar", "as", "at", "au",
+    "aw", "ax", "az", "ba", "bb", "bd", "be", "bf", "bg", "bh", "bi", "bj", "bm", "bn",
+    "bo", "br", "bs", "bt", "bw", "by", "bz", "ca", "cc", "cd", "cf", "cg", "ch", "ci",
+    "ck", "cl", "cm", "cn", "co", "cr", "cu", "cv", "cw", "cx", "cy", "cz", "de", "dj",
+    "dk", "dm", "do", "dz", "ec", "ee", "eg", "er", "es", "et", "eu", "fi", "fj", "fk",
+    "fm", "fo", "fr", "ga", "gb", "gd", "ge", "gf", "gg", "gh", "gi", "gl", "gm", "gn",
+    "gp", "gq", "gr", "gs", "gt", "gu", "gw", "gy", "hk", "hm", "hn", "hr", "ht", "hu",
+    "id", "ie", "il", "im", "in", "io", "iq", "ir", "is", "it", "je", "jm", "jo", "jp",
+    "ke", "kg", "kh", "ki", "km", "kn", "kp", "kr", "kw", "ky", "kz", "la", "lb", "lc",
+    "li", "lk", "lr", "ls", "lt", "lu", "lv", "ly", "ma", "mc", "md", "me", "mg", "mh",
+    "mk", "ml", "mm", "mn", "mo", "mp", "mq", "mr", "ms", "mt", "mu", "mv", "mw", "mx",
+    "my", "mz", "na", "nc", "ne", "nf", "ng", "ni", "nl", "no", "np", "nr", "nu", "nz",
+    "om", "pa", "pe", "pf", "pg", "ph", "pk", "pl", "pm", "pn", "pr", "ps", "pt", "pw",
+    "py", "qa", "re", "ro", "rs", "ru", "rw", "sa", "sb", "sc", "sd", "se", "sg", "sh",
+    "si", "sk", "sl", "sm", "sn", "so", "sr", "ss", "st", "su", "sv", "sx", "sy", "sz",
+    "tc", "td", "tf", "tg", "th", "tj", "tk", "tl", "tm", "tn", "to", "tr", "tt", "tv",
+    "tw", "tz", "ua", "ug", "uk", "us", "uy", "uz", "va", "vc", "ve", "vg", "vi", "vn",
+    "vu", "wf", "ws", "ye", "yt", "za", "zm", "zw",
+)
+
+private fun hasHttpPrefix(s: String): Boolean =
+    s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true)
+
+private fun isAllowedBeforeUrl(text: String, start: Int, hasScheme: Boolean): Boolean {
+    if (start == 0) return true
+    val prev = text[start - 1]
+    if (hasScheme) {
+        return !(prev in 'a'..'z' || prev in 'A'..'Z' || prev in '0'..'9' ||
+            prev == '+' || prev == '.' || prev == ':' || prev == '/' || prev == '@')
+    }
+    if (prev.isWhitespace()) return true
+    return prev in "([{<\"'*~—–（「『【"
+}
+
+private fun trimTrailingUrlPunctuation(raw: String): String {
+    var s = raw
+    while (s.isNotEmpty()) {
+        when (s.last()) {
+            '.', ',', ';', ':', '!', '?', '*', '~' -> s = s.dropLast(1)
+            ')' -> if (s.count { it == '(' } < s.count { it == ')' }) s = s.dropLast(1) else return s
+            ']' -> if (s.count { it == '[' } < s.count { it == ']' }) s = s.dropLast(1) else return s
+            '}' -> if (s.count { it == '{' } < s.count { it == '}' }) s = s.dropLast(1) else return s
+            else -> return s
+        }
+    }
+    return s
+}
+
+private fun isValidBareDomain(candidate: String): Boolean {
+    val authorityEnd = candidate.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) candidate.length else it }
+    val authority = candidate.substring(0, authorityEnd)
+    val colon = authority.lastIndexOf(':')
+    val host: String
+    if (colon >= 0) {
+        val port = authority.substring(colon + 1).toIntOrNull() ?: return false
+        if (port !in 1..65535) return false
+        host = authority.substring(0, colon)
+    } else {
+        host = authority
+    }
+    val dot = host.lastIndexOf('.')
+    if (dot <= 0 || dot == host.length - 1) return false
+    val tld = host.substring(dot + 1).lowercase(Locale.ROOT)
+    return if (tld.startsWith("xn--")) tld.length > 4 else tld in knownTlds
+}
 
 @Composable
 internal fun rememberLinkified(text: String, contentColor: Color): AnnotatedString =
@@ -885,11 +973,20 @@ private fun linkified(text: String, contentColor: Color): AnnotatedString {
     return buildAnnotatedString {
         var cursor = 0
         for (match in matches) {
-            append(text.substring(cursor, match.range.first))
-            val display = match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
-            val url = if (display.contains("://")) display else "https://$display"
+            val start = match.range.first
+            if (start < cursor) continue
+            val raw = match.value
+            val hasScheme = hasHttpPrefix(raw)
+            if (!isAllowedBeforeUrl(text, start, hasScheme)) continue
+            val display = trimTrailingUrlPunctuation(raw)
+            if (display.isEmpty()) continue
+            val trimmedEnd = start + display.length
+            if (!hasScheme && trimmedEnd < text.length && text[trimmedEnd] == '@') continue
+            if (!hasScheme && !isValidBareDomain(display)) continue
+            val url = if (hasScheme) display else "https://$display"
+            append(text.substring(cursor, start))
             withLink(LinkAnnotation.Url(url, linkStyle)) { append(display) }
-            cursor = match.range.first + display.length
+            cursor = trimmedEnd
         }
         append(text.substring(cursor))
     }

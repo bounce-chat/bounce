@@ -1,10 +1,7 @@
 package chat
 
 import (
-	"errors"
-
 	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -48,11 +45,13 @@ type referencedFrame struct {
 	table      string
 	dialWorthy bool
 	load       func(b *Bounce, ids []ID) []broadcastable
-	offer      func(b *Bounce, address string, userID ID) []frameReference
+	offer      func(b *Bounce, address string, userID ID, limit int) []frameReference
 }
 
 // All frames that are part of the reference flow have additional information defined here.  The order
-// of the frames here is used to tie break identical timestamps when sorting these frames in a catchup.
+// of the frames here is used both to fill split reference offers (identity, settings, and group consensus
+// before bulk content so group-introduced users, confirmations, and blocked groups settle before messages)
+// and to tie break identical timestamps when sorting these frames in a catchup.
 var referencedFrames = []*referencedFrame{
 	{
 		frameType:  typeAddUser,
@@ -60,6 +59,27 @@ var referencedFrames = []*referencedFrame{
 		dialWorthy: true,
 		load:       loadFrames[addUser](false),
 		offer:      (*Bounce).getAddUsersToOffer,
+	},
+	{
+		frameType:  typeUpdateSettings,
+		table:      "update_settings",
+		dialWorthy: true,
+		load:       loadFrames[updateSettings](false),
+		offer:      (*Bounce).getUpdateSettingsToOffer,
+	},
+	{
+		frameType:  typeGroupCreation,
+		table:      "group_creations",
+		dialWorthy: true,
+		load:       loadFrames[groupCreation](false),
+		offer:      (*Bounce).getGroupCreationsToOffer,
+	},
+	{
+		frameType:  typeUpdateGroup,
+		table:      "update_groups",
+		dialWorthy: true,
+		load:       loadFrames[updateGroup](false),
+		offer:      (*Bounce).getUpdateGroupsToOffer,
 	},
 	{
 		frameType:  typeDevice,
@@ -74,6 +94,13 @@ var referencedFrames = []*referencedFrame{
 		dialWorthy: true,
 		load:       loadFrames[updateDevice](false),
 		offer:      (*Bounce).getUpdateDevicesToOffer,
+	},
+	{
+		frameType:  typeConfirmation,
+		table:      "confirmations",
+		dialWorthy: true,
+		load:       loadFrames[confirmation](false),
+		offer:      (*Bounce).getConfirmationsToOffer,
 	},
 	{
 		frameType: typeUpdateUser,
@@ -91,43 +118,15 @@ var referencedFrames = []*referencedFrame{
 		frameType:  typeDirectMessage,
 		table:      "direct_messages",
 		dialWorthy: true,
-		load:       loadFrames[directMessage](true),
+		load:       loadFrames[directMessage](false),
 		offer:      (*Bounce).getDirectMessagesToOffer,
-	},
-	{
-		frameType:  typeGroupCreation,
-		table:      "group_creations",
-		dialWorthy: true,
-		load:       loadFrames[groupCreation](false),
-		offer:      (*Bounce).getGroupCreationsToOffer,
-	},
-	{
-		frameType:  typeUpdateGroup,
-		table:      "update_groups",
-		dialWorthy: true,
-		load:       loadFrames[updateGroup](false),
-		offer:      (*Bounce).getUpdateGroupsToOffer,
 	},
 	{
 		frameType:  typeGroupMessage,
 		table:      "group_messages",
 		dialWorthy: true,
-		load:       loadFrames[groupMessage](true),
+		load:       loadFrames[groupMessage](false),
 		offer:      (*Bounce).getGroupMessagesToOffer,
-	},
-	{
-		frameType:  typeConfirmation,
-		table:      "confirmations",
-		dialWorthy: true,
-		load:       loadFrames[confirmation](false),
-		offer:      (*Bounce).getConfirmationsToOffer,
-	},
-	{
-		frameType:  typeUpdateSettings,
-		table:      "update_settings",
-		dialWorthy: true,
-		load:       loadFrames[updateSettings](false),
-		offer:      (*Bounce).getUpdateSettingsToOffer,
 	},
 	{
 		frameType:  typeReadReceipt,
@@ -178,33 +177,26 @@ type framePtr[T any] interface {
 // loadFrames builds the per-type loader stored in referencedFrame.load.
 func loadFrames[T any, PT framePtr[T]](preload bool) func(*Bounce, []ID) []broadcastable {
 	return func(b *Bounce, ids []ID) []broadcastable {
-		loaded := []broadcastable{}
-
-		for _, id := range ids {
-			var row T
-
+		if len(ids) == 0 {
+			return []broadcastable{}
+		}
+		loaded := make([]broadcastable, 0, len(ids))
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var rows []T
 			query := b.database
 			if preload {
 				query = query.Preload(clause.Associations)
 			}
-
-			if err := query.First(&row, "id = ?", id).Error; err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					log.WithFields(log.Fields{
-						"id": id,
-					}).Debug("reference request asks for a frame we no longer have")
-				} else {
-					log.WithFields(log.Fields{
-						"id":    id,
-						"error": err.Error(),
-					}).Fatal("database error querying for requested frame")
-				}
-				continue
+			if err := query.Where("id IN ?", ids[start:end]).Find(&rows).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error querying for requested frames")
 			}
-
-			loaded = append(loaded, PT(&row))
+			for i := range rows {
+				loaded = append(loaded, PT(&rows[i]))
+			}
 		}
-
 		return loaded
 	}
 }

@@ -185,13 +185,14 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 	var fromPeer, total int64
 	b.referenceDatabase.Model(&frameReference{}).Where("peer = ?", peer).Count(&fromPeer)
 	b.referenceDatabase.Model(&frameReference{}).Count(&total)
+	maxPerOffer := maxReferencesPerOffer()
 	var room int64
 	if peerKnown {
-		room = min(int64(maximumReferencesPerOffer)-fromPeer, int64(maximumReferences)-total)
+		room = min(int64(maxPerOffer)-fromPeer, int64(maximumReferences)-total)
 	} else {
 		var totalUnknown int64
 		b.referenceDatabase.Model(&frameReference{}).Where("known_peer = ?", false).Count(&totalUnknown)
-		peerLimit := min(maximumReferencesPerOffer, maximumUnknownReferencesPerPeer)
+		peerLimit := min(maxPerOffer, maximumUnknownReferencesPerPeer)
 		unknownLimit := min(maximumReferences, maximumUnknownReferences)
 		room = min(int64(peerLimit)-fromPeer, int64(unknownLimit)-totalUnknown, int64(maximumReferences)-total)
 	}
@@ -200,33 +201,53 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 		DoUpdates: clause.Assignments(map[string]interface{}{"last_action": now, "known_peer": peerKnown}),
 	}
 	dropped := 0
-	for _, fr := range ro {
-		fr.State = referenceStateOffered
-		fr.Peer = peer
-		fr.KnownPeer = peerKnown
-		fr.LastAction = now
-
-		if room < int64(len(ro)) {
-			// Near the allowance, so tell a refresh from a new reference and count only the new ones
-			refreshed := b.referenceDatabase.Model(&frameReference{}).
-				Where("frame_id = ? AND type = ? AND peer = ?", fr.FrameID, fr.Type, peer).
-				Updates(map[string]interface{}{"last_action": now, "known_peer": peerKnown})
-			if refreshed.Error != nil {
-				log.WithFields(log.Fields{
-					"error": refreshed.Error.Error(),
-				}).Fatal("error refreshing reference from offer")
-			}
-			if refreshed.RowsAffected > 0 {
-				continue
-			}
-			if room <= 0 {
-				dropped++
-				continue
-			}
-			room--
+	if room >= int64(len(ro)) {
+		rows := make([]frameReference, len(ro))
+		for i, fr := range ro {
+			fr.State = referenceStateOffered
+			fr.Peer = peer
+			fr.KnownPeer = peerKnown
+			fr.LastAction = now
+			rows[i] = fr
 		}
+		err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+			return tx.Clauses(refresh).CreateInBatches(rows, catchUpMetadataBatchSize).Error
+		})
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error loading new reference offer into database")
+		}
+	} else {
+		err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+			for _, fr := range ro {
+				fr.State = referenceStateOffered
+				fr.Peer = peer
+				fr.KnownPeer = peerKnown
+				fr.LastAction = now
 
-		err := b.referenceDatabase.Clauses(refresh).Create(&fr).Error
+				// Near the allowance, so tell a refresh from a new reference and count only the new ones
+				refreshed := tx.Model(&frameReference{}).
+					Where("frame_id = ? AND type = ? AND peer = ?", fr.FrameID, fr.Type, peer).
+					Updates(map[string]interface{}{"last_action": now, "known_peer": peerKnown})
+				if refreshed.Error != nil {
+					return refreshed.Error
+				}
+				if refreshed.RowsAffected > 0 {
+					continue
+				}
+				if room <= 0 {
+					dropped++
+					continue
+				}
+				room--
+
+				if err := tx.Clauses(refresh).Create(&fr).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -241,53 +262,112 @@ func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
 	}
 
 	b.makeReferenceRequests()
+	b.scheduleReferenceRetry()
 	referenceRequestMutex.Unlock()
-
-	b.background(func() {
-		// If the request we generated from this offer fails, check after the expiration to see if any other
-		// devices have offered the same references or if we should try this peer again
-		retry := referenceRetryInterval()
-		if !b.sleepOrDone(retry + min(retry, time.Second)) {
-			return
-		}
-		referenceRequestMutex.Lock()
-		b.makeReferenceRequests()
-		referenceRequestMutex.Unlock()
-	})
 
 	return dropped
 }
 
+// scheduleReferenceRetry ensures a single timer goroutine is armed to retry unserved
+// reference requests after referenceRetryInterval elapses, stopping once none remain.
+// Caller must hold referenceRequestMutex.
+func (b *Bounce) scheduleReferenceRetry() {
+	if b.referenceState.referenceRetryScheduled {
+		return
+	}
+	b.referenceState.referenceRetryScheduled = true
+	b.background(func() {
+		for {
+			retry := referenceRetryInterval()
+			if !b.sleepOrDone(retry + min(retry, time.Second)) {
+				return
+			}
+			referenceRequestMutex.Lock()
+			// Never race an in-progress applyCatchUp (between catchUpMutex.Unlock() and
+			// loadCatchUp() / requestOutstandingReferencesFrom()): if any catch-up is
+			// actively being processed, wait for the next tick instead of blocking on
+			// catchUpMutex while holding referenceRequestMutex.
+			if len(b.referenceState.activeCatchUpPeers) > 0 {
+				referenceRequestMutex.Unlock()
+				continue
+			}
+			b.makeReferenceRequests()
+			var pending int64
+			err := b.referenceDatabase.Model(&frameReference{}).
+				Where("state != ?", referenceStateRefused).
+				Count(&pending).Error
+			if err != nil {
+				b.referenceState.referenceRetryScheduled = false
+				referenceRequestMutex.Unlock()
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error counting pending frame references for retry")
+			}
+			if pending == 0 {
+				b.referenceState.referenceRetryScheduled = false
+				referenceRequestMutex.Unlock()
+				return
+			}
+			referenceRequestMutex.Unlock()
+		}
+	})
+}
+
 // Inform any devices that offered us a frame that we just handled that we no longer need that frame, and remove those references from the database.
-// Returns any other peers whose offered references were completely drained by this catch up.
-func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
+// Returns any other peers whose offered references were completely drained by this catch up, and how many reference rows were removed.
+func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64) {
 	log.WithFields(log.Fields{
 		"peer": peer,
 		"len":  len(cu),
 	}).Debug("reference engine learning about a catch up")
-	acks := map[string][]frameReference{}
+	if len(cu) == 0 {
+		return []string{}, 0
+	}
+
+	idsByType := map[uint16][]ID{}
+	seen := make(map[frameReference]struct{}, len(cu))
 	for _, fr := range cu {
-		// Get all of the references for each frame in the catch up that are not the peer that sent the catch up
-		references := []frameReference{}
-		err := b.referenceDatabase.Where("frame_id = ? AND type = ? AND peer != ?", fr.FrameID, fr.Type, peer).Find(&references).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error getting frame references from reference database")
+		key := frameReference{FrameID: fr.FrameID, Type: fr.Type}
+		if _, dup := seen[key]; dup {
+			continue
 		}
+		seen[key] = struct{}{}
+		idsByType[fr.Type] = append(idsByType[fr.Type], fr.FrameID)
+	}
 
-		// Ack these to any peer that offered it, or that didn't respond to our request
-		for _, unneededReference := range references {
-			acks[unneededReference.Peer] = append(acks[unneededReference.Peer], frameReference{FrameID: unneededReference.FrameID, Type: unneededReference.Type})
-		}
+	acks := map[string][]frameReference{}
+	var drained int64
+	err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+		for frameType, ids := range idsByType {
+			for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+				end := min(start+catchUpMetadataBatchSize, len(ids))
+				batch := ids[start:end]
 
-		// Batch delete all reference frames in the database for this frame
-		err = b.referenceDatabase.Where("frame_id = ? AND type = ?", fr.FrameID, fr.Type).Delete(&frameReference{}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error deleting frame reference from reference database")
+				// Get all of the references for each frame in this batch that are not the peer that sent the catch up
+				var references []frameReference
+				if err := tx.Where("frame_id IN ? AND type = ? AND peer != ?", batch, frameType, peer).Find(&references).Error; err != nil {
+					return err
+				}
+
+				// Ack these to any peer that offered it, or that didn't respond to our request
+				for _, unneededReference := range references {
+					acks[unneededReference.Peer] = append(acks[unneededReference.Peer], frameReference{FrameID: unneededReference.FrameID, Type: unneededReference.Type})
+				}
+
+				// Batch delete all reference frames in the database for these frames
+				res := tx.Where("frame_id IN ? AND type = ?", batch, frameType).Delete(&frameReference{})
+				if res.Error != nil {
+					return res.Error
+				}
+				drained += res.RowsAffected
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error updating reference database for catch up")
 	}
 
 	completedPeers := []string{}
@@ -297,7 +377,7 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) []string {
 			completedPeers = append(completedPeers, otherPeer)
 		}
 	}
-	return completedPeers
+	return completedPeers, drained
 }
 
 // requestOutstandingReferencesFrom is called when an incomplete catchup is finished, and is used to request the
@@ -334,6 +414,7 @@ func (b *Bounce) requestOutstandingReferencesFrom(peer string) {
 			"error": err.Error(),
 		}).Fatal("error updating frame references after requesting the next stage")
 	}
+	b.scheduleReferenceRetry()
 }
 
 // forgetReferencesFrom drops everything a peer has offered us
@@ -363,19 +444,21 @@ func (b *Bounce) outstandingReferencesFrom(peer string) int64 {
 
 // refuseReference records that a peer served us a frame we would not take, so that we never ask them for it again.
 // It is not acked: a client that learns to take the frame later can still be offered it by the peer.
-func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) {
-	err := b.referenceDatabase.
+// Returns how many previously non-refused reference rows were transitioned to refused.
+func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) int64 {
+	res := b.referenceDatabase.
 		Table("frame_references").
-		Where("frame_id = ? AND type = ? AND peer = ?", frameID, frameType, peer).
+		Where("frame_id = ? AND type = ? AND peer = ? AND state != ?", frameID, frameType, peer, referenceStateRefused).
 		Updates(map[string]interface{}{
 			"state":       referenceStateRefused,
 			"last_action": time.Now().UnixMilli(),
-		}).Error
-	if err != nil {
+		})
+	if res.Error != nil {
 		log.WithFields(log.Fields{
-			"error": err.Error(),
+			"error": res.Error.Error(),
 		}).Fatal("error marking a frame reference refused")
 	}
+	return res.RowsAffected
 }
 
 // retryRefusedKnownReferences re-queues previously refused references from known peers so frames
@@ -446,6 +529,9 @@ func (b *Bounce) makeReferenceRequests() {
 	// Prepare reference requests for each device that is in the list of references to request
 	referenceRequests := map[string][]frameReference{}
 	for _, reference := range references {
+		if b.referenceState.activeCatchUpPeers[reference.Peer] > 0 {
+			continue
+		}
 		referenceRequests[reference.Peer] = append(referenceRequests[reference.Peer], reference)
 	}
 	for peer, frs := range referenceRequests {
@@ -459,22 +545,30 @@ func (b *Bounce) makeReferenceRequests() {
 		for i, fr := range frs {
 			rowIDs[i] = fr.ID
 		}
-		for start := 0; start < len(rowIDs); start += catchUpMetadataBatchSize {
-			end := min(start+catchUpMetadataBatchSize, len(rowIDs))
-			err = b.referenceDatabase.
-				Table("frame_references").
-				Where("id IN ?", rowIDs[start:end]).
-				Updates(map[string]interface{}{
-					"state":       referenceStateRequested,
-					"last_action": now,
-					"attempts":    gorm.Expr("attempts + 1"),
-				}).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error updating frame references after making reference request")
+		err = b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+			for start := 0; start < len(rowIDs); start += catchUpMetadataBatchSize {
+				end := min(start+catchUpMetadataBatchSize, len(rowIDs))
+				if err := tx.
+					Table("frame_references").
+					Where("id IN ?", rowIDs[start:end]).
+					Updates(map[string]interface{}{
+						"state":       referenceStateRequested,
+						"last_action": now,
+						"attempts":    gorm.Expr("attempts + 1"),
+					}).Error; err != nil {
+					return err
+				}
 			}
+			return nil
+		})
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error updating frame references after making reference request")
 		}
+	}
+	if len(referenceRequests) > 0 {
+		b.scheduleReferenceRetry()
 	}
 }
 

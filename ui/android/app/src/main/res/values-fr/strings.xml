@@ -342,6 +342,8 @@
     <string name="video_pane_title">Lecteur vidéo, %1$s</string>
     <string name="video_save">Enregistrer la vidéo</string>
     <string name="video_close">Fermer la vidéo</string>
+    <string name="video_fullscreen">Plein écran</string>
+    <string name="video_exit_fullscreen">Quitter le plein écran</string>
     <string name="video_toggle_controls">afficher ou masquer les commandes de lecture</string>
     <string name="video_untitled">Vidéo</string>
     <string name="video_playback_failed">Impossible de lire cette vidéo</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Non protégé sur cet appareil</string>
     <string name="security_help_mobile">Bounce est chiffré par votre appareil. Vous pouvez ajouter un mot de passe en complément, mais cela empêche Bounce de se synchroniser en arrière-plan.</string>
     <string name="security_help_desktop">Tout ce que Bounce stocke sur cet appareil est chiffré. Définir un mot de passe impose de le saisir à chaque démarrage de Bounce, protégeant ainsi vos données lorsque l\'application est fermée.</string>
+    <string name="security_help_unprotected">Cet appareil ne dispose pas de trousseau de clés pour protéger les données de Bounce. Définissez un mot de passe pour les protéger, il vous sera demandé à chaque démarrage de Bounce.</string>
     <string name="security_set_password">Définir un mot de passe</string>
     <string name="security_change_password">Modifier le mot de passe</string>
     <string name="security_remove_password">Supprimer le mot de passe</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Sombre</string>
     <string name="settings_language">Langue</string>
     <string name="settings_desktop">Ordinateur</string>
-    <string name="settings_system_tray">Utiliser la zone de notification (redémarrage requis)</string>
+    <string name="settings_system_tray">Utiliser la zone de notification</string>
     <string name="tray_show">Afficher</string>
     <string name="battery_opt_title">Autoriser l\'exécution en arrière-plan</string>
     <string name="battery_opt_body">Pour recevoir des messages lorsque Bounce est en arrière-plan, autorisez Bounce à fonctionner sans restrictions de batterie.</string>

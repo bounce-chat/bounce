@@ -995,6 +995,12 @@
   "video_close": {
     "text": "Đóng video"
   },
+  "video_fullscreen": {
+    "text": "Toàn màn hình"
+  },
+  "video_exit_fullscreen": {
+    "text": "Thoát toàn màn hình"
+  },
   "video_toggle_controls": {
     "text": "hiện hoặc ẩn các nút điều khiển phát"
   },
@@ -1451,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Mọi dữ liệu Bounce lưu trên thiết bị này đều được mã hóa. Đặt mật khẩu sẽ yêu cầu nhập mật khẩu mỗi khi Bounce khởi động, giúp bảo vệ dữ liệu của bạn khi Bounce đã đóng."
   },
+  "security_help_unprotected": {
+    "text": "Thiết bị này không có kho khóa để bảo vệ dữ liệu của Bounce. Hãy đặt mật khẩu để bảo vệ, bạn sẽ được yêu cầu nhập mật khẩu mỗi khi mở Bounce."
+  },
   "security_set_password": {
     "text": "Đặt mật khẩu"
   },
@@ -1611,7 +1620,7 @@
     "text": "Máy tính"
   },
   "settings_system_tray": {
-    "text": "Dùng khay hệ thống (cần khởi động lại)"
+    "text": "Dùng khay hệ thống"
   },
   "tray_show": {
     "text": "Hiển thị"

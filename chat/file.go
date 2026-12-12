@@ -305,7 +305,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, 0) {
 		log.WithFields(log.Fields{
 			"id":     f.ID,
 			"signer": f.Signer,
@@ -994,7 +994,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 		}).Warn("ignoring chunk offer that could not be signature validated")
 		return nil, false
 	}
-	if signerDevice, known := b.getDeviceFromAddress(sc.Signer); known && signerDevice.RevokedAt != 0 {
+	if signerDevice, known := b.getDeviceFromAddress(sc.Signer); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
 		log.WithFields(log.Fields{
 			"id":     co.ID,
 			"signer": sc.Signer,

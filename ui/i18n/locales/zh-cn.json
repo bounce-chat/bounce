@@ -995,6 +995,12 @@
   "video_close": {
     "text": "关闭视频"
   },
+  "video_fullscreen": {
+    "text": "全屏"
+  },
+  "video_exit_fullscreen": {
+    "text": "退出全屏"
+  },
   "video_toggle_controls": {
     "text": "显示或隐藏播放控件"
   },
@@ -1451,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Bounce 保存在此设备上的所有数据都已加密。设置密码后，每次启动 Bounce 都需要输入密码，从而在 Bounce 关闭时保护你的数据。"
   },
+  "security_help_unprotected": {
+    "text": "此设备没有可用的密钥库来保护 Bounce 的数据。请设置密码进行保护，每次启动 Bounce 时都需要输入该密码。"
+  },
   "security_set_password": {
     "text": "设置密码"
   },
@@ -1611,7 +1620,7 @@
     "text": "桌面端"
   },
   "settings_system_tray": {
-    "text": "使用系统托盘（需要重启）"
+    "text": "使用系统托盘"
   },
   "tray_show": {
     "text": "显示"

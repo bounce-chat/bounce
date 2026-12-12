@@ -283,7 +283,7 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 		}
 	}
 	// Do not allow frames from revoked devices
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, ud.Timestamp) {
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
 			"signer": ud.Signer,
@@ -531,12 +531,13 @@ func (b *Bounce) updateDMState(userID ID) {
 		}
 	}
 
-	// If retention has never been set, advertise our default retention and see if one needs to be set
+	// If retention has never been set, advertise our default retention and see if one needs to be set.
+	// Skip minting new frames while initial sync is still importing history from an existing device.
 	bothSharedSameDefault := profileOfferedRetention && counterpartyOfferedRetention && profileDefaultRetention == counterpartyDefaultRetention
 	if !anyoneEverSetRetention && userID != b.currentUserID() {
 		if bothSharedSameDefault {
 			retention = profileDefaultRetention
-		} else {
+		} else if b.waitingForInitialSyncFrom() == "" {
 			if counterpartyOfferedRetention {
 				myDefault := profile.ProfileSettings.DefaultDMRetention
 				if myDefault == 0 {
@@ -778,9 +779,11 @@ func (b *Bounce) informUIOfUpdateDM(ud *updateDM) {
 	case updateDMTypeSetNotes:
 		// No UI status changes for notes
 	case updateDMTypeSetBlocked:
-		// No UI status changes for blocking users
+		// Blocking a user does not affect conversation activity order
+		return
 	case updateDMTypeOfferRetention:
-		// No UI changes for determining retention
+		// Retention negotiation does not affect the UI or conversation activity order
+		return
 	case updateDMTypeSetDMSecret:
 		// DM mailbox key rotation does not affect the UI or conversation activity order
 		return

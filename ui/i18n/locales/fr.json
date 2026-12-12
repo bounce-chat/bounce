@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Fermer la vidéo"
   },
+  "video_fullscreen": {
+    "text": "Plein écran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Quitter le plein écran"
+  },
   "video_toggle_controls": {
     "text": "afficher ou masquer les commandes de lecture"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Tout ce que Bounce stocke sur cet appareil est chiffré. Définir un mot de passe impose de le saisir à chaque démarrage de Bounce, protégeant ainsi vos données lorsque l'application est fermée."
   },
+  "security_help_unprotected": {
+    "text": "Cet appareil ne dispose pas de trousseau de clés pour protéger les données de Bounce. Définissez un mot de passe pour les protéger, il vous sera demandé à chaque démarrage de Bounce."
+  },
   "security_set_password": {
     "text": "Définir un mot de passe"
   },
@@ -1621,7 +1630,7 @@
     "text": "Ordinateur"
   },
   "settings_system_tray": {
-    "text": "Utiliser la zone de notification (redémarrage requis)"
+    "text": "Utiliser la zone de notification"
   },
   "tray_show": {
     "text": "Afficher"

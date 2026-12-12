@@ -311,16 +311,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	b.emit(OpenNewGroupChat{Group: uiGroup})
 	go func() {
 		b.broadcast(&gc)
-		for _, i := range ng.InitialInvites {
-			err := b.inviteUserToGroup(g.ID, i)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"user_id":  i,
-					"group_id": g.ID,
-				}).Error("error inviting user to new group")
-			}
-		}
+		b.inviteInitialUsersToGroup(g.ID, ng.InitialInvites)
 	}()
 
 	return nil

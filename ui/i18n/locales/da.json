@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Luk video"
   },
+  "video_fullscreen": {
+    "text": "Fuld skærm"
+  },
+  "video_exit_fullscreen": {
+    "text": "Afslut fuld skærm"
+  },
   "video_toggle_controls": {
     "text": "vis eller skjul afspilningsknapperne"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Alt, hvad Bounce gemmer på denne enhed, er krypteret. Hvis du angiver en adgangskode, skal du indtaste den, hver gang Bounce starter, hvilket beskytter dine data, når Bounce er lukket."
   },
+  "security_help_unprotected": {
+    "text": "Denne enhed har ingen nøglering tilgængelig til at beskytte Bounces data. Indstil en adgangskode for at beskytte dem, du bliver bedt om at indtaste den, hver gang Bounce starter."
+  },
   "security_set_password": {
     "text": "Angiv adgangskode"
   },
@@ -1621,7 +1630,7 @@
     "text": "Skrivebord"
   },
   "settings_system_tray": {
-    "text": "Brug systembakke (kræver genstart)"
+    "text": "Brug systembakke"
   },
   "tray_show": {
     "text": "Vis"

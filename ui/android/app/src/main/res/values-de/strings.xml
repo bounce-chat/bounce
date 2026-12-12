@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videoplayer, %1$s</string>
     <string name="video_save">Video speichern</string>
     <string name="video_close">Video schließen</string>
+    <string name="video_fullscreen">Vollbild</string>
+    <string name="video_exit_fullscreen">Vollbild beenden</string>
     <string name="video_toggle_controls">Wiedergabesteuerung ein- oder ausblenden</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Dieses Video kann nicht abgespielt werden</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Auf diesem Gerät nicht geschützt</string>
     <string name="security_help_mobile">Bounce wurde durch dein Gerät verschlüsselt. Zusätzlich kann ein Passwort festgelegt werden, allerdings verhindert das den Hintergrundabruf durch Bounce.</string>
     <string name="security_help_desktop">Alles, was Bounce auf diesem Gerät speichert, ist verschlüsselt. Wenn du ein Passwort festlegst, muss es bei jedem Start von Bounce eingegeben werden – so sind deine Daten geschützt, wenn Bounce geschlossen ist.</string>
+    <string name="security_help_unprotected">Auf diesem Gerät ist kein Schlüsselbund verfügbar, um die Daten von Bounce zu schützen. Lege ein Passwort fest, um sie zu schützen, du musst es bei jedem Start von Bounce eingeben.</string>
     <string name="security_set_password">Passwort festlegen</string>
     <string name="security_change_password">Passwort ändern</string>
     <string name="security_remove_password">Passwort entfernen</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_language">Sprache</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Infobereich verwenden (Neustart erforderlich)</string>
+    <string name="settings_system_tray">Infobereich verwenden</string>
     <string name="tray_show">Anzeigen</string>
     <string name="battery_opt_title">Hintergrundausführung erlauben</string>
     <string name="battery_opt_body">Um Nachrichten zu empfangen, während Bounce im Hintergrund läuft, erlaube Bounce die Ausführung ohne Akkueinschränkungen.</string>

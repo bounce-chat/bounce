@@ -170,7 +170,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	c.Author = dev.UserID
 
 	// Do not allow frames from revoked devices
-	if dev.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, dev, c.Timestamp) {
 		log.WithFields(log.Fields{
 			"id":             c.ID,
 			"signing_device": c.Signer,
@@ -294,16 +294,14 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 		}).Fatal("database error saving confirmation")
 	}
 
-	// Custom scoped updates remove us from a group, no need to update consensus there
-	if ug.CustomScope == NilID {
+	// Custom scoped updates remove us from a group, no need to update consensus there.
+	// During catch-up, consensus is reloaded and written once at the end of the confirmations phase.
+	if ug.CustomScope == NilID && !catchUp {
 		// Update the group state without committing to the database or sending to the UI
 		b.reloadGroupConsensusSince(ug.Target, ug.Timestamp)
 
-		if !catchUp {
-			// Update the group state in the database and UI
-			b.writeGroupConsensus(ug.Target)
-		}
-
+		// Update the group state in the database and UI
+		b.writeGroupConsensus(ug.Target)
 	}
 	return &c, true
 }

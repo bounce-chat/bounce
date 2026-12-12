@@ -486,6 +486,30 @@ func (b *Bounce) isSyncDevice(dev device) bool {
 	return dev.UserID == b.currentUserID()
 }
 
+// isActiveSyncPeer reports whether peer is one of our own unrevoked plaintext sync devices.
+// Encrypted hosts live in encrypted_sync_devices rather than devices, so this returns false for them.
+func (b *Bounce) isActiveSyncPeer(peer string) bool {
+	if b.encrypted || peer == "" {
+		return false
+	}
+	dev, ok := b.getDeviceFromAddress(peer)
+	return ok && dev.UserID == b.currentUserID() && dev.RevokedAt == 0
+}
+
+// rejectRevokedSigner reports whether a frame signed by signerDevice and delivered by peer should be
+// refused because signerDevice is revoked.  Active plaintext sync devices are trusted to relay historical
+// frames they accepted before learning of the revocation (with timestamp <= RevokedAt when timestamped;
+// pass 0 for untimestamped frames like read receipts and files).
+func (b *Bounce) rejectRevokedSigner(peer string, signerDevice device, timestamp int64) bool {
+	if signerDevice.RevokedAt == 0 {
+		return false
+	}
+	if !b.isActiveSyncPeer(peer) {
+		return true
+	}
+	return timestamp > signerDevice.RevokedAt
+}
+
 func (b *Bounce) deviceWasRevokedAt(address string, ts int64) bool {
 	dev, ok := b.getDeviceFromAddress(address)
 	if !ok {

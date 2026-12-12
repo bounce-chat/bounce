@@ -1150,7 +1150,7 @@ func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
 			Where("mailbox_entries.label IN ? AND delivery_records.id IS NULL", batch).
 			Group("encrypted_frames.id").
 			Order("encrypted_frames.saved_at asc, encrypted_frames.rowid asc").
-			Limit(maximumReferencesPerOffer + 1).
+			Limit(maxReferencesPerOffer() + 1).
 			Scan(&rows).Error
 		if err != nil {
 			log.WithFields(log.Fields{
@@ -1174,8 +1174,9 @@ func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
 		}
 		return ordered[i].RowID < ordered[j].RowID
 	})
-	if len(ordered) > maximumReferencesPerOffer {
-		ordered = ordered[:maximumReferencesPerOffer]
+	maxPerOffer := maxReferencesPerOffer()
+	if len(ordered) > maxPerOffer {
+		ordered = ordered[:maxPerOffer]
 		offer.Incomplete = true
 	}
 	for _, r := range ordered {

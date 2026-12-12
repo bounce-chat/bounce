@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Sulje video"
   },
+  "video_fullscreen": {
+    "text": "Koko näyttö"
+  },
+  "video_exit_fullscreen": {
+    "text": "Poistu koko näytöstä"
+  },
   "video_toggle_controls": {
     "text": "näytä tai piilota toistosäätimet"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Kaikki Bouncen tälle laitteelle tallentama tieto on salattua. Salasanan asettaminen edellyttää sen syöttämistä aina Bouncen käynnistyessä, mikä suojaa tietojasi sovelluksen ollessa suljettuna."
   },
+  "security_help_unprotected": {
+    "text": "Tässä laitteessa ei ole avainsäilöä Bouncen tietojen suojaamiseen. Suojaa ne asettamalla salasana, sinun on syötettävä se aina, kun Bounce käynnistyy."
+  },
   "security_set_password": {
     "text": "Aseta salasana"
   },
@@ -1621,7 +1630,7 @@
     "text": "Työpöytä"
   },
   "settings_system_tray": {
-    "text": "Käytä ilmoitusaluetta (vaatii uudelleenkäynnistyksen)"
+    "text": "Käytä ilmoitusaluetta"
   },
   "tray_show": {
     "text": "Näytä"

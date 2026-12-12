@@ -1001,6 +1001,12 @@
   "video_close": {
     "text": "Închide videoclipul"
   },
+  "video_fullscreen": {
+    "text": "Ecran complet"
+  },
+  "video_exit_fullscreen": {
+    "text": "Ieși din ecran complet"
+  },
   "video_toggle_controls": {
     "text": "afișează sau ascunde comenzile de redare"
   },
@@ -1471,6 +1477,9 @@
   "security_help_desktop": {
     "text": "Tot ce stochează Bounce pe acest dispozitiv este criptat. Setarea unei parole necesită introducerea ei de fiecare dată când pornește Bounce, protejându-ți datele când aplicația este închisă."
   },
+  "security_help_unprotected": {
+    "text": "Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja, va trebui să o introduci de fiecare dată când pornești Bounce."
+  },
   "security_set_password": {
     "text": "Setează o parolă"
   },
@@ -1631,7 +1640,7 @@
     "text": "Desktop"
   },
   "settings_system_tray": {
-    "text": "Folosește bara de sistem (necesită repornire)"
+    "text": "Folosește bara de sistem"
   },
   "tray_show": {
     "text": "Afișează"

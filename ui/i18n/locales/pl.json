@@ -1004,6 +1004,12 @@
   "video_close": {
     "text": "Zamknij wideo"
   },
+  "video_fullscreen": {
+    "text": "Pełny ekran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Zamknij pełny ekran"
+  },
   "video_toggle_controls": {
     "text": "pokaż lub ukryj elementy sterujące odtwarzaniem"
   },
@@ -1481,6 +1487,9 @@
   "security_help_desktop": {
     "text": "Wszystko, co Bounce przechowuje na tym urządzeniu, jest zaszyfrowane. Ustawienie hasła wymaga jego wpisywania przy każdym uruchomieniu Bounce, co chroni Twoje dane, gdy aplikacja jest zamknięta."
   },
+  "security_help_unprotected": {
+    "text": "To urządzenie nie ma dostępnego magazynu kluczy do ochrony danych Bounce. Ustaw hasło, aby je chronić, będziesz proszony o jego wpisanie przy każdym uruchomieniu Bounce."
+  },
   "security_set_password": {
     "text": "Ustaw hasło"
   },
@@ -1641,7 +1650,7 @@
     "text": "Komputer"
   },
   "settings_system_tray": {
-    "text": "Używaj zasobnika systemowego (wymaga ponownego uruchomienia)"
+    "text": "Używaj zasobnika systemowego"
   },
   "tray_show": {
     "text": "Pokaż"

@@ -305,10 +305,10 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 	}
 
 	// Start tracking this group's state in the consensus store, and notify
-	// the UI / update the database if this in real time
-	b.reloadGroupConsensus(g.ID)
-
+	// the UI / update the database if this is in real time.  During catch-up,
+	// consensus is reloaded once at the end of the phase.
 	if !catchUp {
+		b.reloadGroupConsensus(g.ID)
 		b.writeGroupConsensus(g.ID)
 	}
 

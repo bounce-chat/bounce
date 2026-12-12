@@ -103,6 +103,7 @@ import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.EmptyState
 import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.scaledDp
+import java.util.Locale
 import chat.bounce.ui.theme.BounceTheme
 import kotlinx.coroutines.delay
 
@@ -211,7 +212,7 @@ fun ThreadListScreen(
                 }
             }
 
-            if (state.syncing) SyncProgress(state.syncProgress)
+            if (state.syncing) SyncProgress(state.syncProgress, state.syncCompleted, state.syncTotal)
 
             when {
                 state.rows.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
@@ -661,17 +662,36 @@ private fun Banner(icon: ImageVector, text: String) {
 
 /** @param progress null during the two indeterminate phases (starting, preparing). */
 @Composable
-private fun SyncProgress(progress: Float?) {
+private fun SyncProgress(progress: Float?, completed: Int, total: Int) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.threads_syncing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.threads_syncing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (progress != null) {
+                val pct = (progress.coerceIn(0f, 1f) * 100f)
+                val counter = if (total > 0) {
+                    String.format(Locale.getDefault(), "%.1f%% (%d/%d)", pct, completed, total)
+                } else {
+                    String.format(Locale.getDefault(), "%.1f%%", pct)
+                }
+                Text(
+                    text = counter,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         if (progress == null) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -722,19 +742,12 @@ private fun ThreadActionsSheet(
 
             if (row.isGroup) {
                 ActionRow(stringResource(R.string.thread_action_leave)) { confirm = Confirmation.Remove }
-                ActionRow(stringResource(R.string.thread_action_block_group)) { confirm = Confirmation.Block }
             } else {
                 ActionRow(stringResource(R.string.thread_action_hide)) { confirm = Confirmation.Remove }
-                if (!row.isSelf) {
-                    if (row.blocked) {
-                        ActionRow(stringResource(R.string.thread_action_unblock_user)) {
-                            viewModel.unblock(row)
-                            onDismiss()
-                        }
-                    } else {
-                        ActionRow(stringResource(R.string.thread_action_block_user)) {
-                            confirm = Confirmation.Block
-                        }
+                if (!row.isSelf && row.blocked) {
+                    ActionRow(stringResource(R.string.thread_action_unblock_user)) {
+                        viewModel.unblock(row)
+                        onDismiss()
                     }
                 }
             }
@@ -763,7 +776,6 @@ private fun ThreadActionsSheet(
             onConfirm = {
                 when (pending) {
                     Confirmation.ClearHistory -> viewModel.clearHistory(row)
-                    Confirmation.Block -> viewModel.block(row)
                     Confirmation.Remove -> viewModel.removeThread(row)
                 }
                 confirm = null
@@ -774,7 +786,7 @@ private fun ThreadActionsSheet(
 }
 
 /** Every destructive action warns first; only the copy differs. */
-private enum class Confirmation { ClearHistory, Block, Remove }
+private enum class Confirmation { ClearHistory, Remove }
 
 @Composable
 private fun ActionRow(text: String, onClick: () -> Unit) {
@@ -799,12 +811,6 @@ private fun ConfirmDialog(
     val (title, body) = when (confirmation) {
         Confirmation.ClearHistory ->
             R.string.confirm_clear_history_title to R.string.confirm_clear_history_body
-
-        Confirmation.Block -> if (isGroup) {
-            R.string.confirm_block_group_title to R.string.confirm_block_group_body
-        } else {
-            R.string.confirm_block_user_title to R.string.confirm_block_user_body
-        }
 
         Confirmation.Remove -> when {
             isGroup -> R.string.confirm_leave_title to R.string.confirm_leave_body

@@ -571,7 +571,11 @@ func (b *Bounce) handleAddUser(peer string, payload []byte, _ bool) (broadcastab
 	if userIsNew {
 		counterparty.OpenDM = true
 		counterparty.IntroductionMethod = userIntroductionAddUser
-		counterparty.IntroductionTime = time.Now().Unix()
+		introTime := au.Timestamp
+		if introTime <= 0 {
+			introTime = time.Now().Unix()
+		}
+		counterparty.IntroductionTime = introTime
 		counterparty.Accepted = true
 		counterparty.Blocked = blockedUser(counterparty.ID)
 		counterparty.EncryptedDevices = ""

@@ -59,7 +59,7 @@ func (b *Bounce) acceptConnections() {
 	defer func() {
 		if r := recover(); r != nil {
 			errString := "recovered a panic while accepting a connection, this can occur when the network returns a non-fatal Accept error but the next attempt causes a panic in the network provider"
-			if b.shutdownStarted.Load() {
+			if b.shutdownStarted.Load() || b.networkStopped.Load() {
 				log.Error(errString)
 			} else {
 				log.Fatal(errString)
@@ -70,7 +70,7 @@ func (b *Bounce) acceptConnections() {
 		conn, err, fatal := b.network.Accept()
 		if err != nil {
 			if fatal {
-				if b.shutdownStarted.Load() {
+				if b.shutdownStarted.Load() || b.networkStopped.Load() {
 					return
 				} else {
 					log.WithFields(log.Fields{
@@ -92,10 +92,10 @@ func (b *Bounce) acceptConnections() {
 				"error": err.Error(),
 				"fatal": fatal,
 			}).Error("accepted nil connection")
-		} else if !b.networkIsOnline.Load() {
+		} else if !b.networkIsOnline.Load() || b.shutdownStarted.Load() || b.networkStopped.Load() {
 			conn.Close()
-		} else {
-			b.background(func() { b.insertConnectionIntoDevicePool(conn) })
+		} else if !b.background(func() { b.insertConnectionIntoDevicePool(conn) }) {
+			conn.Close()
 		}
 	}
 }

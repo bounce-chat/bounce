@@ -51,8 +51,8 @@ func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
 	q.emit(FileDownloadProgress{ID: fileB, Progress: 0.2})
 	q.emit(FileDownloadProgress{ID: fileA, Progress: 0.5})
 	q.emit(FileDownloadProgress{ID: fileA, Progress: 0.9})
-	q.emit(InitialSyncProgress{Progress: 0.25})
-	q.emit(InitialSyncProgress{Progress: 0.75})
+	q.emit(InitialSyncProgress{Completed: 1, Total: 4})
+	q.emit(InitialSyncProgress{Completed: 3, Total: 4})
 	q.emit(FileCompleted{ID: fileA})
 
 	q.emitInitial(InitialState{})
@@ -66,7 +66,7 @@ func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
 	assert.Equal(t, "InitialState", got[0].EventType())
 	assert.Equal(t, Event(FileDownloadProgress{ID: fileA, Progress: 0.9}), got[1])
 	assert.Equal(t, Event(FileDownloadProgress{ID: fileB, Progress: 0.2}), got[2])
-	assert.Equal(t, Event(InitialSyncProgress{Progress: 0.75}), got[3])
+	assert.Equal(t, Event(InitialSyncProgress{Completed: 3, Total: 4}), got[3])
 	assert.Equal(t, Event(FileCompleted{ID: fileA}), got[4])
 }
 
@@ -150,7 +150,7 @@ func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
 		SyncDeviceRequestRejected{Peer: "peer"},
 		SyncDeviceProfileRefused{Reason: "bad"},
 		InitialSyncStarting{},
-		InitialSyncProgress{Progress: 0.5},
+		InitialSyncProgress{Completed: 5, Total: 10},
 		InitialSyncPreparing{},
 		InitialSyncComplete{},
 		DeviceOnline{ID: id},

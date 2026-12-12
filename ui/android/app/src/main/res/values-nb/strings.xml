@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videospiller, %1$s</string>
     <string name="video_save">Lagre video</string>
     <string name="video_close">Lukk video</string>
+    <string name="video_fullscreen">Fullskjerm</string>
+    <string name="video_exit_fullscreen">Avslutt fullskjerm</string>
     <string name="video_toggle_controls">vis eller skjul avspillingskontrollene</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Kan ikke spille av denne videoen</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Ikke beskyttet på denne enheten</string>
     <string name="security_help_mobile">Bounce er kryptert av enheten din. Du kan legge til et passord i tillegg, men da kan ikke Bounce synkronisere i bakgrunnen.</string>
     <string name="security_help_desktop">Alt Bounce lagrer på denne enheten er kryptert. Hvis du setter et passord, må du skrive det inn hver gang Bounce starter, noe som beskytter dataene dine når Bounce er lukket.</string>
+    <string name="security_help_unprotected">Denne enheten har ingen nøkkelring tilgjengelig for å beskytte dataene til Bounce. Angi et passord for å beskytte dem, du blir bedt om å skrive det inn hver gang Bounce starter.</string>
     <string name="security_set_password">Sett passord</string>
     <string name="security_change_password">Endre passord</string>
     <string name="security_remove_password">Fjern passord</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Mørkt</string>
     <string name="settings_language">Språk</string>
     <string name="settings_desktop">Skrivebord</string>
-    <string name="settings_system_tray">Bruk systemstatusfeltet (krever omstart)</string>
+    <string name="settings_system_tray">Bruk systemstatusfeltet</string>
     <string name="tray_show">Vis</string>
     <string name="battery_opt_title">Tillat bakgrunnskjøring</string>
     <string name="battery_opt_body">For å motta meldinger mens Bounce kjører i bakgrunnen, må du tillate at Bounce kjører uten batteribegrensninger.</string>

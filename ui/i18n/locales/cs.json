@@ -1001,6 +1001,12 @@
   "video_close": {
     "text": "Zavřít video"
   },
+  "video_fullscreen": {
+    "text": "Celá obrazovka"
+  },
+  "video_exit_fullscreen": {
+    "text": "Ukončit celou obrazovku"
+  },
   "video_toggle_controls": {
     "text": "zobrazit nebo skrýt ovládací prvky přehrávání"
   },
@@ -1471,6 +1477,9 @@
   "security_help_desktop": {
     "text": "Vše, co Bounce na tomto zařízení ukládá, je zašifrované. Nastavení hesla bude vyžadovat jeho zadání při každém spuštění Bounce, čímž chrání vaše data, když je aplikace zavřená."
   },
+  "security_help_unprotected": {
+    "text": "Toto zařízení nemá k dispozici úložiště klíčů k ochraně dat aplikace Bounce. Nastavte heslo pro jejich ochranu, při každém spuštění aplikace Bounce jej budete muset zadat."
+  },
   "security_set_password": {
     "text": "Nastavit heslo"
   },
@@ -1631,7 +1640,7 @@
     "text": "Počítač"
   },
   "settings_system_tray": {
-    "text": "Používat oznamovací oblast (vyžaduje restart)"
+    "text": "Používat oznamovací oblast"
   },
   "tray_show": {
     "text": "Zobrazit"

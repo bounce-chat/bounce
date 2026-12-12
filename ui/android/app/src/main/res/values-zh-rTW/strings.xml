@@ -339,6 +339,8 @@
     <string name="video_pane_title">影片播放器，%1$s</string>
     <string name="video_save">儲存影片</string>
     <string name="video_close">關閉影片</string>
+    <string name="video_fullscreen">全螢幕</string>
+    <string name="video_exit_fullscreen">退出全螢幕</string>
     <string name="video_toggle_controls">顯示或隱藏播放控制項</string>
     <string name="video_untitled">影片</string>
     <string name="video_playback_failed">無法播放此影片</string>
@@ -505,6 +507,7 @@
     <string name="security_status_none">未在此裝置上受保護</string>
     <string name="security_help_mobile">Bounce 已由你的裝置加密。你也可以額外設定密碼，但這麼做會讓 Bounce 無法在背景輪詢。</string>
     <string name="security_help_desktop">Bounce 儲存在此裝置上的所有資料皆已加密。設定密碼後，每次啟動 Bounce 時都必須輸入密碼，在 Bounce 關閉時保護你的資料。</string>
+    <string name="security_help_unprotected">此裝置沒有可用的金鑰存放區來保護 Bounce 的資料。請設定密碼以進行保護，每次啟動 Bounce 時都需要輸入該密碼。</string>
     <string name="security_set_password">設定密碼</string>
     <string name="security_change_password">變更密碼</string>
     <string name="security_remove_password">移除密碼</string>
@@ -558,7 +561,7 @@
     <string name="settings_theme_dark">深色</string>
     <string name="settings_language">語言</string>
     <string name="settings_desktop">桌面版</string>
-    <string name="settings_system_tray">使用系統匣（需重新啟動）</string>
+    <string name="settings_system_tray">使用系統匣</string>
     <string name="tray_show">顯示</string>
     <string name="battery_opt_title">允許背景執行</string>
     <string name="battery_opt_body">為了讓 Bounce 在背景執行時也能接收訊息，請允許 Bounce 不受電池最佳化限制。</string>

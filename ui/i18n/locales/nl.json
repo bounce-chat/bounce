@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Video sluiten"
   },
+  "video_fullscreen": {
+    "text": "Volledig scherm"
+  },
+  "video_exit_fullscreen": {
+    "text": "Volledig scherm verlaten"
+  },
   "video_toggle_controls": {
     "text": "afspeelknoppen tonen of verbergen"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Alles wat Bounce op dit apparaat opslaat is versleuteld. Als je een wachtwoord instelt, moet je dat elke keer invoeren wanneer Bounce start, zodat je gegevens beschermd blijven wanneer Bounce is gesloten."
   },
+  "security_help_unprotected": {
+    "text": "Dit apparaat heeft geen sleutelbos beschikbaar om de gegevens van Bounce te beschermen. Stel een wachtwoord in om ze te beschermen, je moet dit telkens invoeren wanneer Bounce start."
+  },
   "security_set_password": {
     "text": "Wachtwoord instellen"
   },
@@ -1621,7 +1630,7 @@
     "text": "Bureaublad"
   },
   "settings_system_tray": {
-    "text": "Systeemvak gebruiken (herstart vereist)"
+    "text": "Systeemvak gebruiken"
   },
   "tray_show": {
     "text": "Tonen"

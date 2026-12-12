@@ -587,6 +587,14 @@ private fun ConversationTopBar(
                     )
                 } else {
                     DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conv_view_info)) },
+                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onOpenInfo()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = {
                             Text(stringResource(if (state.muted) R.string.conv_unmute else R.string.conv_mute))
                         },
@@ -599,14 +607,6 @@ private fun ConversationTopBar(
                         onClick = {
                             menuOpen = false
                             if (state.muted) onMute(0L) else muteDialog = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.conv_view_info)) },
-                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onOpenInfo()
                         },
                     )
                     DropdownMenuItem(

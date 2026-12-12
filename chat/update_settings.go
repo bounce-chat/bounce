@@ -241,7 +241,7 @@ func (b *Bounce) handleUpdateSettings(peer string, payload []byte, catchUp bool)
 	}
 
 	// Do not allow frames from revoked devices
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, us.Timestamp) {
 		log.WithFields(log.Fields{
 			"id":     us.ID,
 			"signer": us.Signer,

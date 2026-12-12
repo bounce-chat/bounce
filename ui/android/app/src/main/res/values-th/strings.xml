@@ -339,6 +339,8 @@
     <string name="video_pane_title">เครื่องเล่นวิดีโอ, %1$s</string>
     <string name="video_save">บันทึกวิดีโอ</string>
     <string name="video_close">ปิดวิดีโอ</string>
+    <string name="video_fullscreen">เต็มหน้าจอ</string>
+    <string name="video_exit_fullscreen">ออกจากโหมดเต็มหน้าจอ</string>
     <string name="video_toggle_controls">แสดงหรือซ่อนปุ่มควบคุมการเล่น</string>
     <string name="video_untitled">วิดีโอ</string>
     <string name="video_playback_failed">ไม่สามารถเล่นวิดีโอนี้ได้</string>
@@ -505,6 +507,7 @@
     <string name="security_status_none">ไม่ได้รับการปกป้องบนอุปกรณ์นี้</string>
     <string name="security_help_mobile">Bounce ได้รับการเข้ารหัสโดยอุปกรณ์ของคุณ คุณสามารถเพิ่มรหัสผ่านเพิ่มเติมได้ แต่จะทำให้ Bounce ไม่สามารถซิงค์เป็นระยะในพื้นหลังได้</string>
     <string name="security_help_desktop">ข้อมูลทั้งหมดที่ Bounce เก็บไว้บนอุปกรณ์นี้ถูกเข้ารหัสไว้ การตั้งรหัสผ่านจะบังคับให้ป้อนรหัสผ่านทุกครั้งที่เปิด Bounce เพื่อปกป้องข้อมูลของคุณขณะที่ปิดแอป</string>
+    <string name="security_help_unprotected">อุปกรณ์นี้ไม่มีที่เก็บคีย์สำหรับปกป้องข้อมูลของ Bounce ตั้งรหัสผ่านเพื่อปกป้องข้อมูล, คุณจะต้องป้อนรหัสผ่านทุกครั้งที่เปิด Bounce</string>
     <string name="security_set_password">ตั้งรหัสผ่าน</string>
     <string name="security_change_password">เปลี่ยนรหัสผ่าน</string>
     <string name="security_remove_password">ลบรหัสผ่าน</string>
@@ -558,7 +561,7 @@
     <string name="settings_theme_dark">มืด</string>
     <string name="settings_language">ภาษา</string>
     <string name="settings_desktop">เดสก์ท็อป</string>
-    <string name="settings_system_tray">ใช้ถาดระบบ (ต้องรีสตาร์ท)</string>
+    <string name="settings_system_tray">ใช้ถาดระบบ</string>
     <string name="tray_show">แสดง</string>
     <string name="battery_opt_title">อนุญาตการทำงานในพื้นหลัง</string>
     <string name="battery_opt_body">หากต้องการรับข้อความขณะที่ Bounce ทำงานในพื้นหลัง โปรดอนุญาตให้ Bounce ทำงานโดยไม่จำกัดการใช้แบตเตอรี่</string>

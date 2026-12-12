@@ -339,6 +339,8 @@
     <string name="video_pane_title">Pemutar video, %1$s</string>
     <string name="video_save">Simpan video</string>
     <string name="video_close">Tutup video</string>
+    <string name="video_fullscreen">Layar penuh</string>
+    <string name="video_exit_fullscreen">Keluar dari layar penuh</string>
     <string name="video_toggle_controls">tampilkan atau sembunyikan kontrol pemutaran</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Tidak dapat memutar video ini</string>
@@ -505,6 +507,7 @@
     <string name="security_status_none">Tidak dilindungi di perangkat ini</string>
     <string name="security_help_mobile">Bounce telah dienkripsi oleh perangkat Anda. Sandi dapat ditambahkan sebagai perlindungan ekstra, tetapi hal ini mencegah Bounce memeriksa pesan secara berkala di latar belakang.</string>
     <string name="security_help_desktop">Semua yang disimpan Bounce di perangkat ini dienkripsi. Mengatur sandi mengharuskan Anda mengetiknya setiap kali Bounce dimulai, melindungi data Anda saat Bounce ditutup.</string>
+    <string name="security_help_unprotected">Perangkat ini tidak memiliki penyimpanan kunci untuk melindungi data Bounce. Atur kata sandi untuk melindunginya, Anda akan diminta memasukkannya setiap kali Bounce dibuka.</string>
     <string name="security_set_password">Atur sandi</string>
     <string name="security_change_password">Ubah sandi</string>
     <string name="security_remove_password">Hapus sandi</string>
@@ -558,7 +561,7 @@
     <string name="settings_theme_dark">Gelap</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Gunakan baki sistem (perlu mulai ulang)</string>
+    <string name="settings_system_tray">Gunakan baki sistem</string>
     <string name="tray_show">Tampilkan</string>
     <string name="battery_opt_title">Izinkan berjalan di latar belakang</string>
     <string name="battery_opt_body">Untuk menerima pesan saat Bounce berada di latar belakang, izinkan Bounce berjalan tanpa pembatasan baterai.</string>

@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Cerrar video"
   },
+  "video_fullscreen": {
+    "text": "Pantalla completa"
+  },
+  "video_exit_fullscreen": {
+    "text": "Salir de pantalla completa"
+  },
   "video_toggle_controls": {
     "text": "mostrar u ocultar los controles de reproducción"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Todo lo que Bounce guarda en este dispositivo está cifrado. Establecer una contraseña requiere escribirla cada vez que inicia Bounce, lo que protege tus datos cuando Bounce está cerrado."
   },
+  "security_help_unprotected": {
+    "text": "Este dispositivo no tiene un almacén de claves disponible para proteger los datos de Bounce. Establece una contraseña para protegerlos; se te pedirá cada vez que inicies Bounce."
+  },
   "security_set_password": {
     "text": "Establecer contraseña"
   },
@@ -1621,7 +1630,7 @@
     "text": "Escritorio"
   },
   "settings_system_tray": {
-    "text": "Usar la bandeja del sistema (requiere reiniciar)"
+    "text": "Usar la bandeja del sistema"
   },
   "tray_show": {
     "text": "Mostrar"

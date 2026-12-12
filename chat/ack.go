@@ -39,15 +39,19 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 		return nil, false
 	}
 
-	if len(a.References) > maximumReferencesPerOffer {
+	maxPerOffer := maxReferencesPerOffer()
+	if len(a.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
 			"references": len(a.References),
 		}).Warn("ack names more references than allowed at once, ignoring the rest")
-		a.References = a.References[:maximumReferencesPerOffer]
+		a.References = a.References[:maxPerOffer]
 	}
 
 	ackedRegularFrame := false
+	candidates := make([]frameReference, 0, len(a.References))
+	var encryptedOriginals []frameReference
+	var encryptedCopyIDs []ID
 	for _, fr := range a.References {
 		// Reference offer acks only complete offers we actually have in flight for this peer
 		if fr.Type == typeReferenceOffer {
@@ -59,30 +63,32 @@ func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, 
 		// frame it was so delivery is tracked against the real frame
 		if fr.Type == typeEncryptedFrame && !b.encrypted {
 			if original, ok := sealedCopyReference(fr.FrameID, peer); ok {
-				b.markFrameDelivered(original.FrameID, original.Type, peer)
-				b.handleAckSideEffects(original, peer)
+				encryptedOriginals = append(encryptedOriginals, original)
 			}
-			b.noteEncryptedUploadAck(peer, fr.FrameID)
+			encryptedCopyIDs = append(encryptedCopyIDs, fr.FrameID)
 			continue
 		}
 
-		// Make sure we have the frame before creating a delivery record
-		if !b.ackedFrameExists(fr.FrameID, fr.Type) {
-			log.WithFields(log.Fields{
-				"id":   fr.FrameID,
-				"type": fr.Type,
-				"peer": peer,
-			}).Debug("ignoring ack for a frame we do not have")
-			continue
-		}
+		candidates = append(candidates, fr)
+	}
 
-		// All other delivery records are stored in the main database
-		b.markFrameDelivered(fr.FrameID, fr.Type, peer)
-		ackedRegularFrame = true
+	if len(encryptedOriginals) > 0 {
+		b.markFramesDelivered(encryptedOriginals, peer)
+		b.handleAckSideEffects(encryptedOriginals, peer)
+	}
+	for _, copyID := range encryptedCopyIDs {
+		b.noteEncryptedUploadAck(peer, copyID)
+	}
 
-		// Handle side effects for some types
-		if !b.encrypted {
-			b.handleAckSideEffects(fr, peer)
+	if len(candidates) > 0 {
+		existing := b.existingAckedFrames(candidates)
+		if len(existing) > 0 {
+			b.markFramesDelivered(existing, peer)
+			ackedRegularFrame = true
+
+			if !b.encrypted {
+				b.handleAckSideEffects(existing, peer)
+			}
 		}
 	}
 
@@ -99,117 +105,178 @@ var ackedOnlyTypeTable = map[uint16]string{
 	typeEncryptedClearBefore: "encrypted_clear_befores",
 }
 
-// ackedFrameExists reports whether we hold a frame with this ID and type.   On an encrypted device frames live
-// in encrypted_frames keyed by the ID of the stored copy, apart from encrypted chunk offers which have their own table.
-func (b *Bounce) ackedFrameExists(id ID, frameType uint16) bool {
-	if id == NilID {
-		return false
+// existingAckedFrames filters refs to those that exist in our database, deduplicated by (Type, FrameID).
+// On an encrypted device frames live in encrypted_frames keyed by the ID of the stored copy, apart from
+// encrypted chunk offers which have their own table.
+func (b *Bounce) existingAckedFrames(refs []frameReference) []frameReference {
+	type refKey struct {
+		frameType uint16
+		id        ID
 	}
 
-	var count int64
-	var err error
-	if b.encrypted {
-		if frameType == typeEncryptedChunkOffer {
-			err = b.database.Model(&encryptedChunkOffer{}).Where("id = ?", id).Count(&count).Error
-		} else {
-			err = b.database.Model(&encryptedFrame{}).Where("id = ?", id).Count(&count).Error
+	idsByTable := map[string][]ID{}
+	tableForType := map[uint16]string{}
+	seen := make(map[refKey]struct{}, len(refs))
+	ordered := make([]frameReference, 0, len(refs))
+
+	for _, fr := range refs {
+		if fr.FrameID == NilID {
+			continue
 		}
-	} else {
-		table, ok := typeTable[frameType]
+		key := refKey{frameType: fr.Type, id: fr.FrameID}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+
+		table, ok := tableForType[fr.Type]
 		if !ok {
-			table, ok = ackedOnlyTypeTable[frameType]
-		}
-		if !ok {
-			return false
-		}
-		err = b.database.Table(table).Where("id = ?", id).Count(&count).Error
-	}
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-			"id":    id,
-			"type":  frameType,
-		}).Fatal("database error checking if an acked frame exists")
-	}
-
-	return count > 0
-}
-
-func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
-	switch fr.Type {
-	case typeDirectMessage:
-		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-		} else {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("direct message acked by unknown peer")
-		}
-		// If we're waiting to check if this message becomes undeliverable, we can stop that now
-		dmDeliveryNotificationMutex.Lock()
-		notifier, ok := dmDeliveryNotifications[fr.FrameID]
-		if ok {
-			delete(dmDeliveryNotifications, fr.FrameID)
-			notifier <- true
-		}
-		dmDeliveryNotificationMutex.Unlock()
-	case typeGroupMessage:
-		if owner, ok := b.peerOwner(peer); ok {
-			b.emit(MessageDelivered{MessageID: fr.FrameID, UserID: owner})
-		} else {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("group message acked by unknown peer")
-		}
-
-		// If we're waiting to check if this message becomes undeliverable, we can stop that now
-		gmDeliveryNotificationMutex.Lock()
-		notifier, ok := gmDeliveryNotifications[fr.FrameID]
-		if ok {
-			delete(gmDeliveryNotifications, fr.FrameID)
-			notifier <- true
-		}
-		gmDeliveryNotificationMutex.Unlock()
-	case typeAddUser:
-		go b.sendReferences(peer)
-	case typeUpdateGroup:
-		var ug updateGroup
-		err := b.database.First(&ug, "id = ?", fr.FrameID).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"id":   fr.FrameID,
-					"peer": peer,
-				}).Warn("unknown update group acked")
-				return
+			if b.encrypted {
+				if fr.Type == typeEncryptedChunkOffer {
+					table = "encrypted_chunk_offers"
+				} else {
+					table = "encrypted_frames"
+				}
+				ok = true
 			} else {
+				table, ok = typeTable[fr.Type]
+				if !ok {
+					table, ok = ackedOnlyTypeTable[fr.Type]
+				}
+			}
+			if !ok {
+				continue
+			}
+			tableForType[fr.Type] = table
+		}
+
+		idsByTable[table] = append(idsByTable[table], fr.FrameID)
+		ordered = append(ordered, fr)
+	}
+
+	foundByTable := make(map[string]map[ID]struct{}, len(idsByTable))
+	for table, ids := range idsByTable {
+		foundSet := make(map[ID]struct{}, len(ids))
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var found []ID
+			if err := b.database.Table(table).Where("id IN ?", ids[start:end]).Pluck("id", &found).Error; err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
-				}).Fatal("database error querying for update group")
+					"table": table,
+				}).Fatal("database error checking if acked frames exist")
+			}
+			for _, id := range found {
+				foundSet[id] = struct{}{}
 			}
 		}
+		foundByTable[table] = foundSet
+	}
 
-		if ug.CustomScope != NilID {
+	existing := make([]frameReference, 0, len(ordered))
+	for _, fr := range ordered {
+		table := tableForType[fr.Type]
+		if _, ok := foundByTable[table][fr.FrameID]; ok {
+			existing = append(existing, fr)
+		} else {
+			log.WithFields(log.Fields{
+				"id":   fr.FrameID,
+				"type": fr.Type,
+			}).Debug("ignoring ack for a frame we do not have")
+		}
+	}
+	return existing
+}
+
+func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
+	if len(refs) == 0 {
+		return
+	}
+
+	owner, ownerKnown := b.peerOwner(peer)
+	warnedUnknown := false
+	triggeredReferences := false
+	var deliveredEvents []Event
+	var updateGroupIDs []ID
+
+	for _, fr := range refs {
+		switch fr.Type {
+		case typeDirectMessage:
+			if ownerKnown {
+				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+			} else if !warnedUnknown {
+				warnedUnknown = true
+				log.WithFields(log.Fields{
+					"peer": peer,
+				}).Warn("direct message acked by unknown peer")
+			}
+			// If we're waiting to check if this message becomes undeliverable, we can stop that now
+			dmDeliveryNotificationMutex.Lock()
+			notifier, ok := dmDeliveryNotifications[fr.FrameID]
+			if ok {
+				delete(dmDeliveryNotifications, fr.FrameID)
+				notifier <- true
+			}
+			dmDeliveryNotificationMutex.Unlock()
+		case typeGroupMessage:
+			if ownerKnown {
+				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
+			} else if !warnedUnknown {
+				warnedUnknown = true
+				log.WithFields(log.Fields{
+					"peer": peer,
+				}).Warn("group message acked by unknown peer")
+			}
+			// If we're waiting to check if this message becomes undeliverable, we can stop that now
+			gmDeliveryNotificationMutex.Lock()
+			notifier, ok := gmDeliveryNotifications[fr.FrameID]
+			if ok {
+				delete(gmDeliveryNotifications, fr.FrameID)
+				notifier <- true
+			}
+			gmDeliveryNotificationMutex.Unlock()
+		case typeAddUser:
+			if !triggeredReferences {
+				triggeredReferences = true
+				go b.sendReferences(peer)
+			}
+		case typeUpdateGroup:
+			updateGroupIDs = append(updateGroupIDs, fr.FrameID)
+		}
+	}
+
+	if len(deliveredEvents) > 0 {
+		b.emit(deliveredEvents...)
+	}
+
+	for start := 0; start < len(updateGroupIDs); start += catchUpMetadataBatchSize {
+		end := min(start+catchUpMetadataBatchSize, len(updateGroupIDs))
+		var customScoped []updateGroup
+		if err := b.database.Where("id IN ? AND custom_scope != ?", updateGroupIDs[start:end], NilID).Find(&customScoped).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error querying for custom-scoped update groups")
+		}
+		for i := range customScoped {
+			ug := &customScoped[i]
 			var cs customScope
-			err = b.database.First(&cs, "id = ?", ug.CustomScope).Error
+			err := b.database.First(&cs, "id = ?", ug.CustomScope).Error
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					log.WithFields(log.Fields{
 						"id":   ug.ID,
 						"peer": peer,
 					}).Debug("update group missing custom scope")
-					err = b.database.Delete(&ug).Error
-					if err != nil {
+					if err = b.database.Delete(ug).Error; err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
 						}).Fatal("database error deleting update group")
 					}
-					return
-				} else {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error querying for custom scope")
+					continue
 				}
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error querying for custom scope")
 			}
 
 			allDelivered := true
@@ -217,14 +284,13 @@ func (b *Bounce) handleAckSideEffects(fr frameReference, peer string) {
 				if b.devicePool.isRevoked(addr) {
 					continue
 				}
-				if !b.isDeliveredTo(&ug, addr) {
+				if !b.isDeliveredTo(ug, addr) {
 					allDelivered = false
 				}
 			}
 
 			if allDelivered {
-				err = b.database.Delete(&ug).Error
-				if err != nil {
+				if err = b.database.Delete(ug).Error; err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
 					}).Fatal("database error deleting update group")

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"runtime"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"gorm.io/gorm"
 )
 
 func rawReferenceOfferPeer(t *testing.T) (*Bounce, *Bounce, net.Conn) {
@@ -223,4 +225,169 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 		assert.False(t, offerContainsFrame(daveOffer, typeUpdateGroup, renameAfterBob.ID),
 			"a contact who was never a member must not be offered group updates via a forged departure")
 	})
+}
+
+func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	meSync := newBounceUser("MeSync")
+	t.Cleanup(meSync.Shutdown)
+
+	now := time.Now().Unix()
+	syncDev := device{
+		Nonce:         newNonce(),
+		UserID:        me.currentUserID(),
+		Address:       meSync.network.Address(),
+		Network:       me.network.Name(),
+		Timestamp:     now,
+		SelfSignature: []byte("sig"),
+	}
+	syncDev.ID = syncDev.generateID()
+	assert.NoError(t, me.database.Create(&syncDev).Error)
+
+	for i := 0; i < 6; i++ {
+		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("limit msg %d", i), nil, NilID))
+	}
+
+	syncAddr := meSync.network.Address()
+	fullOffer := me.getReferenceOfferFor(syncAddr)
+	assert.False(t, fullOffer.Incomplete)
+	total := len(fullOffer.References)
+	assert.True(t, total >= 6)
+
+	// countReferencesForSyncDevice must match the exact uncapped sync offer count.
+	assert.Equal(t, total, me.countReferencesForSyncDevice(syncAddr, me.currentUserID()))
+
+	// Exact boundary: limit == total must NOT mark Incomplete.
+	smallOffers(t, total)
+	exactOffer := me.getReferenceOfferFor(syncAddr)
+	assert.Equal(t, total, len(exactOffer.References))
+	assert.False(t, exactOffer.Incomplete, "offer matching maximumReferencesPerOffer exactly must not be Incomplete")
+
+	// One below total: limit == total-1 MUST mark Incomplete and stop at total-1 references.
+	smallOffers(t, total-1)
+	splitOffer := me.getReferenceOfferFor(syncAddr)
+	assert.Equal(t, total-1, len(splitOffer.References))
+	assert.True(t, splitOffer.Incomplete, "offer with remaining frames beyond limit must be Incomplete")
+}
+
+func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
+	me, alice, bob, _ := createUsersAndGroups(t)
+	disconnectFrom(t, me, alice)
+	disconnectFrom(t, me, bob)
+	meSync := newBounceUser("MeSync")
+	t.Cleanup(meSync.Shutdown)
+
+	now := time.Now().Unix()
+	syncDev := device{
+		Nonce:         newNonce(),
+		UserID:        me.currentUserID(),
+		Address:       meSync.network.Address(),
+		Network:       me.network.Name(),
+		Timestamp:     now,
+		SelfSignature: []byte("sig"),
+	}
+	syncDev.ID = syncDev.generateID()
+	assert.NoError(t, me.database.Create(&syncDev).Error)
+
+	// Create 6 DMs to Alice and 2 DMs to Bob.
+	for i := 0; i < 6; i++ {
+		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("alice dm %d", i), nil, NilID))
+	}
+	for i := 0; i < 2; i++ {
+		assert.NoError(t, me.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("bob dm %d", i), nil, NilID))
+	}
+
+	var aliceDMs, bobDMs []directMessage
+	assert.NoError(t, me.database.Where("xor = ?", xor(me.currentUserID(), alice.currentUserID())).Find(&aliceDMs).Error)
+	assert.NoError(t, me.database.Where("xor = ?", xor(me.currentUserID(), bob.currentUserID())).Find(&bobDMs).Error)
+	assert.Equal(t, 6, len(aliceDMs))
+	assert.Equal(t, 2, len(bobDMs))
+
+	// Shrink maximumReferencesPerOffer below the number of DMs to prove processReferenceOffer
+	// does not silently drop acks for already-held frames beyond the per-offer cap.
+	smallOffers(t, 2)
+
+	// 1. Sync device offers all 6 Alice DMs + 2 Bob DMs -> all 8 must be acked despite smallOffers(2).
+	var syncOffered []frameReference
+	for _, dm := range aliceDMs {
+		syncOffered = append(syncOffered, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
+	}
+	for _, dm := range bobDMs {
+		syncOffered = append(syncOffered, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
+	}
+	reqs, acks := me.processReferenceOffer(meSync.network.Address(), syncOffered)
+	assert.Equal(t, 0, len(reqs))
+	assert.Equal(t, len(syncOffered), len(acks), "sync device must ack every already-held frame beyond offer cap")
+
+	// 2. Contact Alice offers all 6 of her DMs plus Bob's 2 DMs (probing) ->
+	//    all 6 of Alice's DMs must be acked (not capped at 2), and Bob's 2 DMs must NOT be acked.
+	reqs, acks = me.processReferenceOffer(alice.network.Address(), syncOffered)
+	assert.Equal(t, 0, len(reqs))
+	assert.Equal(t, len(aliceDMs), len(acks), "contact must ack all authorized already-held frames beyond offer cap")
+	acked := map[ID]bool{}
+	for _, a := range acks {
+		acked[a.FrameID] = true
+	}
+	for _, dm := range aliceDMs {
+		assert.True(t, acked[dm.ID])
+	}
+	for _, dm := range bobDMs {
+		assert.False(t, acked[dm.ID], "contact must not be able to probe another contact's DM via referenceOffer")
+	}
+
+	// 3. Re-offering the same Alice DMs after delivery records exist uses the batched delivery_records path.
+	reqs, acks = me.processReferenceOffer(alice.network.Address(), syncOffered)
+	assert.Equal(t, 0, len(reqs))
+	assert.Equal(t, len(aliceDMs), len(acks))
+}
+
+func TestSplitReferenceOfferOrdersStateBeforeMessagesAndMessagesChronologically(t *testing.T) {
+	// Every identity, settings, and group-consensus frame must precede bulk content frames so split
+	// offers never deliver DMs/GMs before group-introduced users, confirmations, or blocked-group settings.
+	stateTypes := []uint16{
+		typeAddUser,
+		typeDevice,
+		typeUpdateDevice,
+		typeUpdateSettings,
+		typeUpdateUser,
+		typeGroupCreation,
+		typeUpdateGroup,
+		typeConfirmation,
+		typeUpdateDM,
+	}
+	contentTypes := []uint16{
+		typeDirectMessage,
+		typeGroupMessage,
+		typeReadReceipt,
+		typeFile,
+		typeChunkOffer,
+		typeEncryptedChunkOffer,
+		typeDraft,
+	}
+	for _, st := range stateTypes {
+		for _, ct := range contentTypes {
+			assert.True(t, catchUpOrder[st] < catchUpOrder[ct], "state frame type %d must precede content frame type %d", st, ct)
+		}
+	}
+
+	// When a split offer caps direct messages, getDirectMessagesToOffer must offer the earliest saved_at rows first.
+	me, alice, _, _ := createUsersAndGroups(t)
+	aliceAddr := alice.network.Address()
+	now := time.Now().Unix()
+
+	dms := messagesFrom(me, alice.currentUserID(), 6)
+	// Assign distinct SavedAt timestamps in reverse slice order so insertion order != chronological order.
+	for i, dm := range dms {
+		dm.SavedAt = now - int64(i)*10
+		dm.WrittenAt = dm.SavedAt
+		dm.ID = dm.generateID()
+		assert.NoError(t, me.database.Session(&gorm.Session{SkipHooks: true}).Create(dm).Error)
+	}
+
+	offered := me.getDirectMessagesToOffer(aliceAddr, alice.currentUserID(), 3)
+	assert.Equal(t, 3, len(offered))
+	// dms[5], dms[4], dms[3] have the smallest SavedAt values (now-50, now-40, now-30).
+	assert.Equal(t, dms[5].ID, offered[0].FrameID, "oldest saved_at DM must be offered first")
+	assert.Equal(t, dms[4].ID, offered[1].FrameID, "second oldest saved_at DM must be offered second")
+	assert.Equal(t, dms[3].ID, offered[2].FrameID, "third oldest saved_at DM must be offered third")
 }

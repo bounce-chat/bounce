@@ -92,6 +92,11 @@ func readFrame(conn net.Conn, deviceIsKnown bool) (uint16, []byte, error) {
 	return readFrameWithLimit(conn, maxPayload)
 }
 
+type catchUpReadObserver interface {
+	onCatchUpReadStart()
+	onCatchUpReadEnd()
+}
+
 func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error) {
 	header := make([]byte, headerSize)
 	_, err := io.ReadFull(conn, header)
@@ -139,9 +144,19 @@ func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error
 
 	// Read exactly payloadSize bytes.  The buffer grows with the bytes received rather than being sized to the
 	// declared length, and io.CopyN reports io.EOF if the stream ends before the whole payload arrived.
+	var observer catchUpReadObserver
+	if typeInt == typeCatchUp || typeInt == typeEncryptedCatchUp {
+		if obs, ok := conn.(catchUpReadObserver); ok {
+			observer = obs
+			observer.onCatchUpReadStart()
+		}
+	}
 	var payload bytes.Buffer
 	payload.Grow(int(min(payloadSize, uint32(payloadPreallocation))))
 	_, err = io.CopyN(&payload, conn, int64(payloadSize))
+	if observer != nil {
+		observer.onCatchUpReadEnd()
+	}
 	if err != nil {
 		return 0, []byte{}, err
 	}

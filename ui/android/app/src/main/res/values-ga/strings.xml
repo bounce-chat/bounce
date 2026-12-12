@@ -351,6 +351,8 @@
     <string name="video_pane_title">Seinnteoir físe, %1$s</string>
     <string name="video_save">Sábháil an físeán</string>
     <string name="video_close">Dún an físeán</string>
+    <string name="video_fullscreen">Lánscáileán</string>
+    <string name="video_exit_fullscreen">Fág an lánscáileán</string>
     <string name="video_toggle_controls">taispeáin nó folaigh na rialtáin athsheinnte</string>
     <string name="video_untitled">Físeán</string>
     <string name="video_playback_failed">Ní féidir an físeán seo a sheinm</string>
@@ -545,6 +547,7 @@
     <string name="security_status_none">Gan chosaint ar an ngléas seo</string>
     <string name="security_help_mobile">Tá Bounce criptithe ag do ghléas. Is féidir pasfhocal a chur leis sa bhreis, ach cuireann sé sin cosc ar Bounce seiceáil sa chúlra.</string>
     <string name="security_help_desktop">Tá gach rud a stórálann Bounce ar an ngléas seo criptithe. Má shocraítear pasfhocal, caithfear é a chlóscríobh gach uair a thosaíonn Bounce, rud a chosnaíonn do chuid sonraí nuair a bhíonn Bounce dúnta.</string>
+    <string name="security_help_unprotected">Níl aon stór eochracha ar fáil ar an ngléas seo chun sonraí Bounce a chosaint. Socraigh pasfhocal chun iad a chosaint, iarrfar ort é a chlóscríobh gach uair a thosaíonn Bounce.</string>
     <string name="security_set_password">Socraigh pasfhocal</string>
     <string name="security_change_password">Athraigh an pasfhocal</string>
     <string name="security_remove_password">Bain an pasfhocal</string>
@@ -598,7 +601,7 @@
     <string name="settings_theme_dark">Dorcha</string>
     <string name="settings_language">Teanga</string>
     <string name="settings_desktop">Deasc</string>
-    <string name="settings_system_tray">Úsáid tráidire an chórais (atosú ag teastáil)</string>
+    <string name="settings_system_tray">Úsáid tráidire an chórais</string>
     <string name="tray_show">Taispeáin</string>
     <string name="battery_opt_title">Ceadaigh rith sa chúlra</string>
     <string name="battery_opt_body">Chun teachtaireachtaí a fháil nuair a bhíonn Bounce sa chúlra, ceadaigh do Bounce rith gan srianta cadhnra.</string>

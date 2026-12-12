@@ -183,6 +183,7 @@ func (b *Bounce) noteSyncInboundComplete(peer string) {
 		return
 	}
 	ps := b.peerSyncStateLocked(peer)
+	var checkedGen uint64
 	if encryptedPeer {
 		if !ps.hasSentDigest || ps.offerGen != ps.mailboxGen || ps.sentDigest != currentDigest {
 			needRefresh := ps.hasSentDigest && ps.sentDigest != currentDigest
@@ -192,9 +193,28 @@ func (b *Bounce) noteSyncInboundComplete(peer string) {
 			}
 			return
 		}
+		checkedGen = ps.mailboxGen
 	}
-	ps.inboundDone = true
-	b.checkSyncCompleteLocked(ps)
+	b.referenceState.syncProgressMutex.Unlock()
+
+	// Re-check referenceDatabase after confirming offerGen == mailboxGen so a referenceOffer that
+	// loaded new rows and updated offerGen while our caller was transitioning out of applyCatchUp
+	// cannot be missed.
+	referenceRequestMutex.Lock()
+	remaining := b.outstandingReferencesFrom(peer)
+	referenceRequestMutex.Unlock()
+	if remaining > 0 || b.incompleteOfferFrom(peer) {
+		return
+	}
+
+	b.referenceState.syncProgressMutex.Lock()
+	if !b.referenceState.syncCompleted {
+		ps = b.peerSyncStateLocked(peer)
+		if !encryptedPeer || (ps.hasSentDigest && ps.mailboxGen == checkedGen && ps.offerGen == ps.mailboxGen && ps.sentDigest == currentDigest) {
+			ps.inboundDone = true
+			b.checkSyncCompleteLocked(ps)
+		}
+	}
 	b.referenceState.syncProgressMutex.Unlock()
 }
 

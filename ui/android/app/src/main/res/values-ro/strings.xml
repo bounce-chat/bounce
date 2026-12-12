@@ -345,6 +345,8 @@
     <string name="video_pane_title">Player video, %1$s</string>
     <string name="video_save">Salvează videoclipul</string>
     <string name="video_close">Închide videoclipul</string>
+    <string name="video_fullscreen">Ecran complet</string>
+    <string name="video_exit_fullscreen">Ieși din ecran complet</string>
     <string name="video_toggle_controls">afișează sau ascunde comenzile de redare</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Acest videoclip nu poate fi redat</string>
@@ -525,6 +527,7 @@
     <string name="security_status_none">Neprotejat pe acest dispozitiv</string>
     <string name="security_help_mobile">Bounce a fost criptat de dispozitivul tău. Poți adăuga și o parolă, dar acest lucru împiedică Bounce să verifice periodic în fundal.</string>
     <string name="security_help_desktop">Tot ce stochează Bounce pe acest dispozitiv este criptat. Setarea unei parole necesită introducerea ei de fiecare dată când pornește Bounce, protejându-ți datele când aplicația este închisă.</string>
+    <string name="security_help_unprotected">Acest dispozitiv nu are un depozit de chei disponibil pentru a proteja datele Bounce. Setează o parolă pentru a le proteja, va trebui să o introduci de fiecare dată când pornești Bounce.</string>
     <string name="security_set_password">Setează o parolă</string>
     <string name="security_change_password">Schimbă parola</string>
     <string name="security_remove_password">Elimină parola</string>
@@ -578,7 +581,7 @@
     <string name="settings_theme_dark">Întunecat</string>
     <string name="settings_language">Limbă</string>
     <string name="settings_desktop">Desktop</string>
-    <string name="settings_system_tray">Folosește bara de sistem (necesită repornire)</string>
+    <string name="settings_system_tray">Folosește bara de sistem</string>
     <string name="tray_show">Afișează</string>
     <string name="battery_opt_title">Permite rularea în fundal</string>
     <string name="battery_opt_body">Pentru a primi mesaje când Bounce rulează în fundal, permite aplicației Bounce să funcționeze fără restricții de baterie.</string>

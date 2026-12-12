@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videospeler, %1$s</string>
     <string name="video_save">Video opslaan</string>
     <string name="video_close">Video sluiten</string>
+    <string name="video_fullscreen">Volledig scherm</string>
+    <string name="video_exit_fullscreen">Volledig scherm verlaten</string>
     <string name="video_toggle_controls">afspeelknoppen tonen of verbergen</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Kan deze video niet afspelen</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Niet beveiligd op dit apparaat</string>
     <string name="security_help_mobile">Bounce is versleuteld door je apparaat. Je kunt daarnaast een wachtwoord toevoegen, maar dan kan Bounce niet meer op de achtergrond controleren op nieuwe berichten.</string>
     <string name="security_help_desktop">Alles wat Bounce op dit apparaat opslaat is versleuteld. Als je een wachtwoord instelt, moet je dat elke keer invoeren wanneer Bounce start, zodat je gegevens beschermd blijven wanneer Bounce is gesloten.</string>
+    <string name="security_help_unprotected">Dit apparaat heeft geen sleutelbos beschikbaar om de gegevens van Bounce te beschermen. Stel een wachtwoord in om ze te beschermen, je moet dit telkens invoeren wanneer Bounce start.</string>
     <string name="security_set_password">Wachtwoord instellen</string>
     <string name="security_change_password">Wachtwoord wijzigen</string>
     <string name="security_remove_password">Wachtwoord verwijderen</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Donker</string>
     <string name="settings_language">Taal</string>
     <string name="settings_desktop">Bureaublad</string>
-    <string name="settings_system_tray">Systeemvak gebruiken (herstart vereist)</string>
+    <string name="settings_system_tray">Systeemvak gebruiken</string>
     <string name="tray_show">Tonen</string>
     <string name="battery_opt_title">Achtergrondgebruik toestaan</string>
     <string name="battery_opt_body">Om berichten te ontvangen terwijl Bounce op de achtergrond draait, moet je Bounce toestaan zonder batterijbeperkingen te werken.</string>

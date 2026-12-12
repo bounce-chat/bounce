@@ -342,6 +342,8 @@
     <string name="video_pane_title">Video oynatıcı, %1$s</string>
     <string name="video_save">Videoyu kaydet</string>
     <string name="video_close">Videoyu kapat</string>
+    <string name="video_fullscreen">Tam ekran</string>
+    <string name="video_exit_fullscreen">Tam ekrandan çık</string>
     <string name="video_toggle_controls">oynatma denetimlerini göster veya gizle</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Bu video oynatılamıyor</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Bu cihazda korunmuyor</string>
     <string name="security_help_mobile">Bounce cihazınız tarafından şifrelenmiştir. Buna ek olarak bir parola belirleyebilirsiniz, ancak bu durum Bounce\'un arka planda kontrol yapmasını engeller.</string>
     <string name="security_help_desktop">Bounce\'un bu cihazda sakladığı her şey şifrelenir. Parola belirlediğinizde Bounce her açıldığında parolanızı girmeniz gerekir; böylece Bounce kapalıyken verileriniz korunur.</string>
+    <string name="security_help_unprotected">Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin, Bounce her başladığında bu parolayı girmeniz istenecektir.</string>
     <string name="security_set_password">Parola belirle</string>
     <string name="security_change_password">Parolayı değiştir</string>
     <string name="security_remove_password">Parolayı kaldır</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Koyu</string>
     <string name="settings_language">Dil</string>
     <string name="settings_desktop">Masaüstü</string>
-    <string name="settings_system_tray">Sistem tepsisini kullan (yeniden başlatma gerekir)</string>
+    <string name="settings_system_tray">Sistem tepsisini kullan</string>
     <string name="tray_show">Göster</string>
     <string name="battery_opt_title">Arka planda çalışmaya izin ver</string>
     <string name="battery_opt_body">Bounce arka plandayken mesaj alabilmek için pil kısıtlamaları olmadan çalışmasına izin verin.</string>

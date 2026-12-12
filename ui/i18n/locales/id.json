@@ -995,6 +995,12 @@
   "video_close": {
     "text": "Tutup video"
   },
+  "video_fullscreen": {
+    "text": "Layar penuh"
+  },
+  "video_exit_fullscreen": {
+    "text": "Keluar dari layar penuh"
+  },
   "video_toggle_controls": {
     "text": "tampilkan atau sembunyikan kontrol pemutaran"
   },
@@ -1451,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Semua yang disimpan Bounce di perangkat ini dienkripsi. Mengatur sandi mengharuskan Anda mengetiknya setiap kali Bounce dimulai, melindungi data Anda saat Bounce ditutup."
   },
+  "security_help_unprotected": {
+    "text": "Perangkat ini tidak memiliki penyimpanan kunci untuk melindungi data Bounce. Atur kata sandi untuk melindunginya, Anda akan diminta memasukkannya setiap kali Bounce dibuka."
+  },
   "security_set_password": {
     "text": "Atur sandi"
   },
@@ -1611,7 +1620,7 @@
     "text": "Desktop"
   },
   "settings_system_tray": {
-    "text": "Gunakan baki sistem (perlu mulai ulang)"
+    "text": "Gunakan baki sistem"
   },
   "tray_show": {
     "text": "Tampilkan"

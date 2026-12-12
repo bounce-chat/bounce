@@ -75,8 +75,13 @@ internal fun SecuritySection() {
             )
             Spacer(Modifier.height(4.dp))
         }
+        val helpRes = if (current != null && !current.keystoreUsed && !current.passwordSet) {
+            R.string.security_help_unprotected
+        } else {
+            R.string.security_help_mobile
+        }
         Text(
-            text = stringResource(R.string.security_help_mobile),
+            text = stringResource(helpRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -342,6 +342,8 @@
     <string name="video_pane_title">Reproductor de video, %1$s</string>
     <string name="video_save">Guardar video</string>
     <string name="video_close">Cerrar video</string>
+    <string name="video_fullscreen">Pantalla completa</string>
+    <string name="video_exit_fullscreen">Salir de pantalla completa</string>
     <string name="video_toggle_controls">mostrar u ocultar los controles de reproducción</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">No se puede reproducir este video</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Sin protección en este dispositivo</string>
     <string name="security_help_mobile">Tu dispositivo cifra los datos de Bounce. También puedes añadir una contraseña, pero al hacerlo Bounce no podrá sincronizar periódicamente en segundo plano.</string>
     <string name="security_help_desktop">Todo lo que Bounce guarda en este dispositivo está cifrado. Establecer una contraseña requiere escribirla cada vez que inicia Bounce, lo que protege tus datos cuando Bounce está cerrado.</string>
+    <string name="security_help_unprotected">Este dispositivo no tiene un almacén de claves disponible para proteger los datos de Bounce. Establece una contraseña para protegerlos; se te pedirá cada vez que inicies Bounce.</string>
     <string name="security_set_password">Establecer contraseña</string>
     <string name="security_change_password">Cambiar contraseña</string>
     <string name="security_remove_password">Quitar contraseña</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Oscuro</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_desktop">Escritorio</string>
-    <string name="settings_system_tray">Usar la bandeja del sistema (requiere reiniciar)</string>
+    <string name="settings_system_tray">Usar la bandeja del sistema</string>
     <string name="tray_show">Mostrar</string>
     <string name="battery_opt_title">Permitir ejecución en segundo plano</string>
     <string name="battery_opt_body">Para recibir mensajes mientras Bounce está en segundo plano, permite que Bounce se ejecute sin restricciones de batería.</string>

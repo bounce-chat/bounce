@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Chiudi video"
   },
+  "video_fullscreen": {
+    "text": "Schermo intero"
+  },
+  "video_exit_fullscreen": {
+    "text": "Esci da schermo intero"
+  },
   "video_toggle_controls": {
     "text": "mostra o nascondi i controlli di riproduzione"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Tutto ciò che Bounce salva su questo dispositivo è cifrato. Impostare una password richiede di digitarla a ogni avvio di Bounce, proteggendo i tuoi dati quando l'app è chiusa."
   },
+  "security_help_unprotected": {
+    "text": "Questo dispositivo non dispone di un portachiavi per proteggere i dati di Bounce. Imposta una password per proteggerli: ti verrà chiesta ogni volta che avvii Bounce."
+  },
   "security_set_password": {
     "text": "Imposta password"
   },
@@ -1621,7 +1630,7 @@
     "text": "Desktop"
   },
   "settings_system_tray": {
-    "text": "Usa l'area di notifica (richiede il riavvio)"
+    "text": "Usa l'area di notifica"
   },
   "tray_show": {
     "text": "Mostra"

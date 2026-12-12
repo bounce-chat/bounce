@@ -1183,10 +1183,6 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 	// Pair a real second device onto Alice via GetNewSyncString / RequestToSync.
 	aliceSync := newBounce()
 	t.Cleanup(aliceSync.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	assert.NoError(t, aliceSync.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, aliceSync, "SyncDeviceRequestAccepted", 3*time.Second)
 
@@ -1611,8 +1607,10 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 			for _, idx := range perm {
 				s := steps[idx]
 				me.handleUpdateGroup(s.peer, s.ug.getPayload(), true)
+				assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				if s.confirm != nil {
 					me.handleConfirmation(bob.network.Address(), s.confirm.getPayload(), true)
+					assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				}
 			}
 			assert.NoError(t, me.writeGroupConsensus(groupID))
@@ -2012,6 +2010,9 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		// Snapshot the pre-departure group frames on Alice before Bob leaves.
 		preLeaveFrames := snapshotGroupFrames(t, alice, groupID)
 
+		// Advance past the invite/accept second so the departure orders strictly after them on replay.
+		waitForTheNextSecond(t)
+
 		// Bob leaves the group; wait until all peers ack and Bob's custom-scoped leave row is deleted.
 		assert.NoError(t, bob.removeUserFromGroup(groupID, bob.currentUserID()))
 		deadline = time.Now().Add(5 * time.Second)
@@ -2109,6 +2110,9 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		}
 
 		preDeleteFrames := snapshotGroupFrames(t, alice, groupID)
+
+		// Advance past the invite/accept second so the deletion orders strictly after them on replay.
+		waitForTheNextSecond(t)
 
 		// Admin deletes the group; wait until all three devices have 0 rows for the group.
 		assert.NoError(t, me.deleteGroup(groupID))
