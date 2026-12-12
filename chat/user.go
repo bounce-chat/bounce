@@ -395,7 +395,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		OpenDM:             true,
 		Accepted:           true,
 		IntroductionMethod: userIntroductionProfile,
-		IntroductionTime:   time.Now().Unix(),
+		IntroductionTime:   d.Timestamp,
 		Devices: []device{
 			d,
 		},

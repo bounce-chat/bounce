@@ -18,8 +18,8 @@ type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`
 	CreatedAt   int64
 	Destination string `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type"`
-	FrameID     ID     `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type"`
-	FrameType   uint16 `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type"`
+	FrameID     ID     `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
+	FrameType   uint16 `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
 }
 
 func (dr *deliveryRecord) BeforeCreate(tx *gorm.DB) error {
@@ -61,6 +61,35 @@ func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer string) b
 		}).Fatal("database error looking up delivery record")
 	}
 	return count > 0
+}
+
+func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) map[frameReference]bool {
+	delivered := make(map[frameReference]bool, len(refs))
+	if len(refs) == 0 {
+		return delivered
+	}
+	byType := map[uint16][]ID{}
+	for _, fr := range refs {
+		byType[fr.Type] = append(byType[fr.Type], fr.FrameID)
+	}
+	for frameType, ids := range byType {
+		for start := 0; start < len(ids); start += catchUpMetadataBatchSize {
+			end := min(start+catchUpMetadataBatchSize, len(ids))
+			var found []ID
+			if err := b.database.
+				Model(&deliveryRecord{}).
+				Where("destination = ? AND frame_type = ? AND frame_id IN ?", destination, frameType, ids[start:end]).
+				Pluck("frame_id", &found).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up delivery records")
+			}
+			for _, id := range found {
+				delivered[frameReference{FrameID: id, Type: frameType}] = true
+			}
+		}
+	}
+	return delivered
 }
 
 func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
@@ -123,5 +152,32 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string)
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error creating delivery record")
+	}
+}
+
+func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) {
+	if len(refs) == 0 {
+		return
+	}
+
+	records := make([]deliveryRecord, 0, len(refs))
+	for _, fr := range refs {
+		if fr.FrameID == NilID {
+			log.Warn("tracking delivery of broadcastable with nil ID")
+		}
+		records = append(records, deliveryRecord{
+			Destination: destination,
+			FrameID:     fr.FrameID,
+			FrameType:   fr.Type,
+		})
+	}
+
+	err := b.database.Transaction(func(tx *gorm.DB) error {
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(records, catchUpMetadataBatchSize).Error
+	})
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error creating delivery records")
 	}
 }

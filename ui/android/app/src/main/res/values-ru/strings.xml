@@ -348,6 +348,8 @@
     <string name="video_pane_title">Видеоплеер, %1$s</string>
     <string name="video_save">Сохранить видео</string>
     <string name="video_close">Закрыть видео</string>
+    <string name="video_fullscreen">На весь экран</string>
+    <string name="video_exit_fullscreen">Выйти из полноэкранного режима</string>
     <string name="video_toggle_controls">показать или скрыть элементы управления воспроизведением</string>
     <string name="video_untitled">Видео</string>
     <string name="video_playback_failed">Не удаётся воспроизвести это видео</string>
@@ -535,6 +537,7 @@
     <string name="security_status_none">Не защищено на этом устройстве</string>
     <string name="security_help_mobile">Данные Bounce зашифрованы вашим устройством. Можно дополнительно задать пароль, но тогда Bounce не сможет выполнять фоновый опрос.</string>
     <string name="security_help_desktop">Все данные, которые Bounce хранит на этом устройстве, зашифрованы. При установке пароля его нужно будет вводить при каждом запуске Bounce, что защищает ваши данные, пока приложение закрыто.</string>
+    <string name="security_help_unprotected">На этом устройстве нет хранилища ключей для защиты данных Bounce. Установите пароль, чтобы защитить их, его нужно будет вводить при каждом запуске Bounce.</string>
     <string name="security_set_password">Задать пароль</string>
     <string name="security_change_password">Изменить пароль</string>
     <string name="security_remove_password">Удалить пароль</string>
@@ -588,7 +591,7 @@
     <string name="settings_theme_dark">Тёмная</string>
     <string name="settings_language">Язык</string>
     <string name="settings_desktop">Компьютер</string>
-    <string name="settings_system_tray">Использовать системный трей (требуется перезапуск)</string>
+    <string name="settings_system_tray">Использовать системный трей</string>
     <string name="tray_show">Показать</string>
     <string name="battery_opt_title">Разрешить работу в фоне</string>
     <string name="battery_opt_body">Чтобы получать сообщения, когда Bounce работает в фоне, разрешите приложению работу без ограничений энергопотребления.</string>

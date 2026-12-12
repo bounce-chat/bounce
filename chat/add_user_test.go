@@ -113,10 +113,6 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	// Pair a sync device first, then take it offline so we can test sync-delivered addUser for a blocked contact.
 	meSync := newBounce()
 	t.Cleanup(meSync.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
@@ -196,7 +192,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	assert.True(t, meMallory.Blocked, "sync-delivered addUser must never unblock an already-blocked user")
 
 	// getAddUsersToOffer must return the addUser ID without failing under Select("add_users.id").
-	refs := meSync.getAddUsersToOffer("other-sync-device", meSync.currentUserID())
+	refs := meSync.getAddUsersToOffer("other-sync-device", meSync.currentUserID(), 0)
 	foundOrig := false
 	for _, ref := range refs {
 		if ref.Type == typeAddUser && ref.FrameID == origAU.ID {

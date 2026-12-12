@@ -216,7 +216,7 @@ func TestADeviceCannotBeReboundToAnotherUser(t *testing.T) {
 	forged.ID = forged.generateID()
 	impostor := user{ID: forged.UserID, Name: "Impostor", Devices: []device{forged}}
 
-	assert.False(t, me.createNewUserIfNeeded(impostor, groupID), "a copied device cannot approve a new user binding")
+	assert.False(t, me.createNewUserIfNeeded(impostor, groupID, 0), "a copied device cannot approve a new user binding")
 	var storedImpostor user
 	assert.Error(t, me.database.Where("id = ?", impostor.ID).First(&storedImpostor).Error)
 	stored, exists := me.getDeviceFromAddress(forged.Address)
@@ -306,6 +306,10 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 		_, accepted := b.handleDevice(aliceAddr, second.getPayload(), false)
 		assert.True(t, accepted)
 	}
+
+	// Keep Bob offline for the rest of the test so background reference flows from Me/Alice cannot
+	// deliver keptDevice to Bob before Bob processes the revoke and explicit handleDevice calls below.
+	bob.networkOffline()
 
 	keptKey := bnc01NewOnion()
 	keptDevice := introducedBy(aliceID, secondKey.addr(), secondKey, keptKey, revokeTime-100)
@@ -399,7 +403,7 @@ func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	var record user
 	assert.NoError(t, me.database.Preload("Devices.Signature").First(&record, "id = ?", bobID).Error)
 	record.Devices = append(record.Devices, descendant, omitted, listed)
-	me.createNewUserIfNeeded(record, groupID)
+	me.createNewUserIfNeeded(record, groupID, 0)
 
 	_, exists := me.getDeviceFromAddress(listed.Address)
 	assert.True(t, exists, "a carried record can teach a device retained by the revoke")
@@ -808,7 +812,7 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 
 	// The invite path refuses to create the user, and nothing is written
 	cu.Images = "not-an-id"
-	assert.False(t, me.createNewUserIfNeeded(cu, groupID))
+	assert.False(t, me.createNewUserIfNeeded(cu, groupID, 0))
 	var count int64
 	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", cu.ID).Count(&count).Error)
 	assert.Equal(t, int64(0), count)
@@ -829,10 +833,6 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	t.Cleanup(bob.Shutdown)
 	bobSync := newBounce()
 	t.Cleanup(bobSync.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	// Pair bobSync with bob first, then take bobSync offline so it cannot receive later revokes via reference flow.
 	assert.NoError(t, bobSync.requestToSync(bob.newSyncString()))
@@ -1087,10 +1087,6 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	ev := awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
@@ -1164,7 +1160,7 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	var aliceRecord user
 	assert.NoError(t, me.database.Preload("Devices.Signature").First(&aliceRecord, "id = ?", alice.currentUserID()).Error)
 	aliceRecord.DeviceRevocations = [][]byte{aliceRenameFrame, bobRevokeFrame}
-	me.createNewUserIfNeeded(aliceRecord, groupID)
+	me.createNewUserIfNeeded(aliceRecord, groupID, 0)
 
 	aliceDevAfter, found := me.getDeviceFromAddress(alice.network.Address())
 	assert.True(t, found)
@@ -1500,10 +1496,6 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	// Pair a real second device with Alice so the introducer signs using the engine's real introduction format.
 	second := newBounce()
 	t.Cleanup(second.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	assert.NoError(t, second.requestToSync(alice.newSyncString()))
 	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
@@ -1576,10 +1568,6 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	second := newBounce()
 	t.Cleanup(second.Shutdown)

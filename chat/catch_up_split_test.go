@@ -1,12 +1,16 @@
 package chat
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
+	"net"
 	"testing"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"gorm.io/gorm"
 )
 
 // A catch up is bounded in size.  When a peer asks for more than fits, it gets the earliest frames and a flag saying
@@ -17,9 +21,8 @@ import (
 // smallBudget shrinks catch ups for the duration of a test so that a handful of messages need several stages
 func smallBudget(t *testing.T, bytes int) {
 	t.Helper()
-	old := catchUpPayloadBudget
-	catchUpPayloadBudget = bytes
-	t.Cleanup(func() { catchUpPayloadBudget = old })
+	old := catchUpPayloadBudget.Swap(int64(bytes))
+	t.Cleanup(func() { catchUpPayloadBudget.Store(old) })
 }
 
 // messagesFrom builds n signed direct messages from author to counterparty, saved one second apart
@@ -130,16 +133,15 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 	_, alice, _, _ := createUsersAndGroups(t)
 	// A source that is not a live peer, so no real catch up from it can arrive mid-test and end the sync for us
 	source := newTestnet().Address()
-	setWaitingForInitialSyncFrom(source)
-	t.Cleanup(func() { setWaitingForInitialSyncFrom(""); initialSyncAnnounced.Store(false) })
+	alice.setWaitingForInitialSyncFrom(source)
 
 	incomplete, _ := msgpack.Marshal(catchUp{Incomplete: true})
 	alice.handleCatchUp(source, incomplete, false)
-	assert.Equal(t, source, waitingForInitialSyncFrom(), "still syncing while stages remain")
+	assert.Equal(t, source, alice.waitingForInitialSyncFrom(), "still syncing while stages remain")
 
 	complete, _ := msgpack.Marshal(catchUp{})
 	alice.handleCatchUp(source, complete, false)
-	assert.Equal(t, "", waitingForInitialSyncFrom())
+	assert.Equal(t, "", alice.waitingForInitialSyncFrom())
 }
 
 // sever closes every socket between two peers and waits until both sides agree
@@ -352,4 +354,548 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 	for _, dm := range sent {
 		assert.Equal(t, 1, seen[dm.ID])
 	}
+}
+
+func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	total := catchUpMetadataBatchSize*2 + 25
+	rows := make([]directMessage, total)
+	ids := make([]ID, total)
+	now := time.Now().Unix()
+	addr := alice.network.Address()
+	uid := alice.currentUserID()
+	for i := 0; i < total; i++ {
+		dm := directMessage{
+			SignedFrame: SignedFrame{Signer: addr, OriginalPayload: []byte{1}, Signature: []byte{1}},
+			Nonce:       newNonce(),
+			SavedAt:     now + int64(i),
+			WrittenAt:   now + int64(i),
+			Author:      uid,
+			Xor:         xor(uid, uid),
+			Text:        fmt.Sprintf("msg %d", i),
+		}
+		dm.ID = dm.generateID()
+		rows[i] = dm
+		ids[i] = dm.ID
+	}
+	assert.NoError(t, alice.database.Session(&gorm.Session{SkipHooks: true}).CreateInBatches(rows, 500).Error)
+
+	loaded := loadCatchUpFrameMetadata(alice.database, "direct_messages", ids)
+	assert.Equal(t, total, len(loaded))
+	got := make(map[ID]bool, len(loaded))
+	for _, m := range loaded {
+		got[m.ID] = true
+	}
+	for _, id := range ids {
+		assert.True(t, got[id], "missing frame metadata ID from multi-batch load")
+	}
+}
+
+func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *testing.T) {
+	smallOffers(t, 8)
+	alice, bob := connectUsers(t)
+	alice.networkOffline()
+	bob.networkOffline()
+
+	// 1. Verify getReferenceOfferFor stops at maximumReferencesPerOffer and flags Incomplete
+	for i := 0; i < 12; i++ {
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("offer total %02d", i), nil, NilID))
+	}
+
+	offer := alice.getReferenceOfferFor(bob.network.Address())
+	assert.True(t, offer.Incomplete)
+	assert.Equal(t, 8, len(offer.References))
+
+	// 2. Verify monotonic InitialSyncProgress across 2 split offers and 3 split catch-up stages (4 + 4 + 4 = 12 frames)
+	var sent []directMessage
+	assert.NoError(t, alice.database.Where("text LIKE ?", "offer total%").Order("saved_at asc").Find(&sent).Error)
+	assert.Equal(t, 12, len(sent))
+
+	source := alice.network.Address()
+	bob.setWaitingForInitialSyncFrom(source)
+	bob.noteInitialSyncOffered(12) // matches sdra.ReferenceCount set in handleSyncDeviceRequestAccepted
+
+	rec := recorderFor(bob)
+	rec.reset()
+
+	makeOfferRefs := func(dms []directMessage) []frameReference {
+		refs := make([]frameReference, len(dms))
+		for i, dm := range dms {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return refs
+	}
+	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
+		frames := make([]frame, len(dms))
+		for i := range dms {
+			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+		}
+		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
+		assert.NoError(t, err)
+		return raw
+	}
+
+	readStats := func() (starts, prepares, completes int, progresses []float64) {
+		for _, ev := range rec.snapshot() {
+			switch e := ev.(type) {
+			case InitialSyncStarting:
+				starts++
+			case InitialSyncProgress:
+				if e.Total > 0 {
+					progresses = append(progresses, float64(e.Completed)/float64(e.Total))
+				}
+			case InitialSyncPreparing:
+				prepares++
+			case InitialSyncComplete:
+				completes++
+			}
+		}
+		return
+	}
+	waitProgressCount := func(minCount int) {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			_, _, _, p := readStats()
+			if len(p) >= minCount {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %d InitialSyncProgress events", minCount)
+	}
+
+	// Offer part 1: 8 frames in this offer
+	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:8]),
+		Incomplete: true,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer1Bytes, false)
+
+	// Stage 1 (4/12) and Stage 2 (8/12) of offer part 1
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	waitProgressCount(1)
+	time.Sleep(25 * time.Millisecond)
+	_, prepares, _, progresses := readStats()
+	assert.True(t, progresses[len(progresses)-1] < 0.5, "stage 1 should be ~4/12, got %f", progresses[len(progresses)-1])
+	assert.Equal(t, 0, prepares)
+
+	afterStage1 := len(progresses)
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+	waitProgressCount(afterStage1 + 1)
+	time.Sleep(25 * time.Millisecond)
+	_, prepares, _, progresses = readStats()
+	assert.True(t, progresses[len(progresses)-1] > 0.5 && progresses[len(progresses)-1] < 1.0,
+		"stage 2 should be ~8/12, got %f", progresses[len(progresses)-1])
+	assert.Equal(t, 0, prepares)
+
+	// Offer part 2: final 4 frames remaining
+	offer2Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:         NewID(),
+		References: makeOfferRefs(sent[8:12]),
+		Incomplete: false,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer2Bytes, false)
+
+	// Stage 3 (12/12): final catch-up of final offer
+	bob.handleCatchUp(source, makeCatchUp(sent[8:12], false), false)
+	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
+
+	starts, prepares, completes, progresses := readStats()
+	assert.Equal(t, 1, starts)
+	assert.Equal(t, 1, prepares)
+	assert.Equal(t, 1, completes)
+	for i := 1; i < len(progresses); i++ {
+		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	}
+	assert.Equal(t, 1.0, progresses[len(progresses)-1])
+}
+
+func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
+	quickReferenceRetries(t)
+	me, alice, _, _ := createUsersAndGroups(t)
+
+	// Let any fixture-startup one-shot retry goroutines finish so recovery depends solely on
+	// requestOutstandingReferencesFrom arming the retry loop.
+	time.Sleep(300 * time.Millisecond)
+
+	dms := messagesFrom(me, alice.currentUserID(), 8)
+	for _, dm := range dms {
+		assert.NoError(t, me.database.Create(dm).Error)
+	}
+	oneFrame := len(dms[0].getPayload())
+	smallBudget(t, 3*oneFrame)
+
+	// Hold me -> alice's catch-up slot so the immediate referenceRequest from
+	// requestOutstandingReferencesFrom is dropped.
+	rd := me.getRemoteDevice(alice.network.Address())
+	slotDeadline := time.Now().Add(5 * time.Second)
+	held := false
+	for time.Now().Before(slotDeadline) {
+		if rd.beginCatchUp() {
+			held = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, held, "timed out waiting to acquire catch-up slot")
+	defer func() {
+		if held {
+			rd.finishCatchUp()
+		}
+	}()
+
+	// Seed Alice's reference table directly (without loadReferenceOffer) as if an earlier offer
+	// had already been requested and stage 1 is now arriving.
+	referenceRequestMutex.Lock()
+	for _, dm := range dms {
+		assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+			FrameID:    dm.ID,
+			Type:       typeDirectMessage,
+			Peer:       me.network.Address(),
+			KnownPeer:  true,
+			State:      referenceStateRequested,
+			LastAction: 1,
+		}).Error)
+	}
+	referenceRequestMutex.Unlock()
+
+	stage1 := catchUp{Incomplete: true}
+	for _, dm := range dms[:3] {
+		stage1.Frames = append(stage1.Frames, frame{ID: dm.ID, Type: typeDirectMessage, Payload: dm.getPayload()})
+	}
+	payload, err := msgpack.Marshal(stage1)
+	assert.NoError(t, err)
+	alice.handleCatchUp(me.network.Address(), payload, false)
+
+	// Wait for the immediate stage-2 referenceRequest to reach me and be dropped while the slot is held.
+	time.Sleep(80 * time.Millisecond)
+	dmIDs := make([]ID, len(dms))
+	for i, dm := range dms {
+		dmIDs[i] = dm.ID
+	}
+	var count int64
+	assert.NoError(t, alice.database.Model(&directMessage{}).Where("id IN ?", dmIDs).Count(&count).Error)
+	assert.Equal(t, int64(3), count, "stage 2 should have been dropped while catch-up slot was busy")
+
+	// Release the stalled slot; Alice's retry timer must re-request and deliver stages 2 and 3.
+	rd.finishCatchUp()
+	held = false
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		assert.NoError(t, alice.database.Model(&directMessage{}).Where("id IN ?", dmIDs).Count(&count).Error)
+		if count == int64(len(dms)) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.Equal(t, int64(len(dms)), count, "dropped stage referenceRequest should retry automatically and deliver remaining stages")
+}
+
+func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T) {
+	alice, bob := connectUsers(t)
+	alice.networkOffline()
+	bob.networkOffline()
+
+	for i := 0; i < 12; i++ {
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("raced sync %02d", i), nil, NilID))
+	}
+	var sent []directMessage
+	assert.NoError(t, alice.database.Where("text LIKE ?", "raced sync%").Order("saved_at ASC, id ASC").Find(&sent).Error)
+	assert.Equal(t, 12, len(sent))
+
+	source := alice.network.Address()
+	t.Cleanup(func() {
+		bob.setIncompleteOfferFrom(source, false)
+	})
+
+	makeOfferRefs := func(dms []directMessage) []frameReference {
+		refs := make([]frameReference, len(dms))
+		for i, dm := range dms {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return refs
+	}
+	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
+		frames := make([]frame, len(dms))
+		for i := range dms {
+			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+		}
+		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
+		assert.NoError(t, err)
+		return raw
+	}
+
+	// Offer part 1 arrives BEFORE setWaitingForInitialSyncFrom(source), simulating the
+	// concurrent handler race between SyncDeviceRequestAccepted and ReferenceOffer.
+	offer1Bytes, err := msgpack.Marshal(&referenceOffer{
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:8]),
+		Incomplete: true,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offer1Bytes, false)
+
+	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom and the upfront ReferenceCount (12).
+	bob.setWaitingForInitialSyncFrom(source)
+	bob.noteInitialSyncOffered(12)
+
+	rec := recorderFor(bob)
+	rec.reset()
+
+	// Stage 1 (4/12): must NOT jump to 1.0, must stay ~4/12.
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	// Stage 2 (8/12): must advance monotonically past stage 1, still < 1.0.
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+
+	// Wait briefly for events to settle and verify monotonic progress with no premature 1.0.
+	deadline := time.Now().Add(2 * time.Second)
+	var progresses []float64
+	for time.Now().Before(deadline) {
+		progresses = nil
+		for _, ev := range rec.snapshot() {
+			if p, ok := ev.(InitialSyncProgress); ok && p.Total > 0 {
+				progresses = append(progresses, float64(p.Completed)/float64(p.Total))
+			}
+		}
+		if len(progresses) >= 8 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, len(progresses) >= 2, "expected InitialSyncProgress events across stages")
+	for i := 1; i < len(progresses); i++ {
+		assert.True(t, progresses[i] >= progresses[i-1], "progress regressed from %f to %f", progresses[i-1], progresses[i])
+	}
+	assert.True(t, progresses[len(progresses)-1] < 0.8, "progress after 8/12 should be ~0.67, got %f", progresses[len(progresses)-1])
+
+	// Final offer arrives carrying only frames Bob already has -> InitialSyncComplete still fires.
+	finalOfferBytes, err := msgpack.Marshal(&referenceOffer{
+		ID:         NewID(),
+		References: makeOfferRefs(sent[:4]),
+		Incomplete: false,
+	})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, finalOfferBytes, false)
+	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
+	assert.Equal(t, "", bob.waitingForInitialSyncFrom())
+}
+
+func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+
+	stale := time.Now().Add(-2 * time.Minute)
+	sock := &socket{
+		underlying: server,
+		alive:      true,
+		lastRead:   stale,
+		closer:     make(chan struct{}),
+	}
+	rd := newRemoteDevice()
+	rd.addSocket(sock)
+
+	done := make(chan error, 1)
+	var gotType uint16
+	var gotPayload []byte
+	go func() {
+		var err error
+		gotType, gotPayload, err = readFrameWithLimit(readTrackingConn{Conn: server, sock: sock}, 1024*1024)
+		done <- err
+	}()
+
+	payload := make([]byte, 1024)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	header := make([]byte, headerSize)
+	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
+	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+
+	// Send only the header and the first half of the payload (frame still in flight).
+	_, err := client.Write(header)
+	assert.NoError(t, err)
+	_, err = client.Write(payload[:512])
+	assert.NoError(t, err)
+
+	// Mid-frame bytes must have advanced lastRead so pruneSockets does not kill the live transfer.
+	rd.pruneSockets()
+	assert.Equal(t, 1, rd.connectedSockets(), "active mid-frame read must not be pruned as idle")
+	sock.Lock()
+	assert.True(t, sock.lastRead.After(stale), "lastRead should advance as bytes arrive")
+	sock.Unlock()
+
+	// Complete the frame and verify it arrives intact.
+	_, err = client.Write(payload[512:])
+	assert.NoError(t, err)
+	assert.NoError(t, <-done)
+	assert.Equal(t, uint16(typeCatchUp), gotType)
+	assert.Equal(t, payload, gotPayload)
+}
+
+func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	dms := messagesFrom(me, alice.currentUserID(), 4)
+	peer := me.network.Address()
+
+	referenceRequestMutex.Lock()
+	for _, dm := range dms {
+		assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+			FrameID:    dm.ID,
+			Type:       typeDirectMessage,
+			Peer:       peer,
+			KnownPeer:  true,
+			State:      referenceStateRequested,
+			Attempts:   0,
+			LastAction: 1,
+		}).Error)
+	}
+	// Simulate applyCatchUp actively processing a slow batch from peer (>30s old).
+	alice.referenceState.activeCatchUpPeers[peer] = 1
+	alice.makeReferenceRequests()
+	referenceRequestMutex.Unlock()
+
+	dmIDs := make([]ID, len(dms))
+	for i, dm := range dms {
+		dmIDs[i] = dm.ID
+	}
+	var rows []frameReference
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id IN ?", peer, dmIDs).Find(&rows).Error)
+	assert.Equal(t, len(dms), len(rows))
+	for _, row := range rows {
+		assert.Equal(t, 0, row.Attempts, "must not re-request expired rows while peer's catch-up is actively applying")
+	}
+
+	// Once applyCatchUp finishes, any genuinely expired rows are retried normally.
+	referenceRequestMutex.Lock()
+	delete(alice.referenceState.activeCatchUpPeers, peer)
+	alice.makeReferenceRequests()
+	referenceRequestMutex.Unlock()
+
+	rows = nil
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id IN ?", peer, dmIDs).Find(&rows).Error)
+	for _, row := range rows {
+		assert.Equal(t, 1, row.Attempts, "expired rows should retry once catch-up is no longer active")
+	}
+
+	// emitInitialSyncProgress must never move backwards.
+	alice.setWaitingForInitialSyncFrom("")
+	rec := recorderFor(alice)
+	rec.reset()
+	alice.emitInitialSyncProgress(8, 10)
+	alice.emitInitialSyncProgress(5, 10)
+	alice.emitInitialSyncProgress(9, 10)
+	deadline := time.Now().Add(2 * time.Second)
+	var events []InitialSyncProgress
+	for time.Now().Before(deadline) {
+		events = nil
+		for _, ev := range rec.snapshot() {
+			if p, ok := ev.(InitialSyncProgress); ok {
+				events = append(events, p)
+			}
+		}
+		if len(events) >= 3 || (len(events) > 0 && events[len(events)-1].Completed >= 9) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	assert.True(t, len(events) >= 1)
+	for i := 1; i < len(events); i++ {
+		assert.True(t, events[i].Completed >= events[i-1].Completed, "completed regressed from %d to %d", events[i-1].Completed, events[i].Completed)
+	}
+	last := events[len(events)-1]
+	assert.Equal(t, 9, last.Completed)
+	assert.Equal(t, 10, last.Total)
+}
+
+func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testing.T) {
+	me, alice, _, _ := createUsersAndGroups(t)
+	dms := messagesFrom(me, alice.currentUserID(), 3)
+	peer := me.network.Address()
+
+	// Pre-store dms[0] and dms[1] on Alice, and leave dms[2] as a pending reference from peer.
+	// dms[0] and dms[1] have no rows in referenceDatabase (already drained by an earlier catch-up).
+	assert.NoError(t, alice.database.Create(&dms[0]).Error)
+	assert.NoError(t, alice.database.Create(&dms[1]).Error)
+	referenceRequestMutex.Lock()
+	assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
+		FrameID:    dms[2].ID,
+		Type:       typeDirectMessage,
+		Peer:       peer,
+		KnownPeer:  true,
+		State:      referenceStateOffered,
+		Attempts:   0,
+		LastAction: 1,
+	}).Error)
+	referenceRequestMutex.Unlock()
+
+	// Replay a duplicate incomplete catch-up containing only the already-applied dms[0] and dms[1].
+	cu := catchUp{
+		Incomplete: true,
+		Frames: []frame{
+			{ID: dms[0].ID, Type: typeDirectMessage, Payload: dms[0].getPayload()},
+			{ID: dms[1].ID, Type: typeDirectMessage, Payload: dms[1].getPayload()},
+		},
+	}
+	alice.applyCatchUp(peer, cu, nil)
+
+	// Because the duplicate drained 0 references, it must NOT trigger a new referenceRequest for dms[2].
+	var ref frameReference
+	assert.NoError(t, alice.referenceDatabase.Where("peer = ? AND frame_id = ?", peer, dms[2].ID).First(&ref).Error)
+	assert.Equal(t, referenceStateOffered, ref.State, "duplicate incomplete catch-up must not re-trigger requestOutstandingReferencesFrom")
+
+	// Also verify that streaming a catch-up frame on the wire marks peer as active in activeCatchUpPeers
+	// for the entire duration of readFrameWithLimit so retries never fire mid-download.
+	server, client := net.Pipe()
+	t.Cleanup(func() {
+		_ = server.Close()
+		_ = client.Close()
+	})
+	sock := &socket{underlying: server, lastRead: time.Now()}
+	tracked := &readTrackingConn{Conn: server, sock: sock, bounce: alice, peer: peer}
+
+	payload := bytes.Repeat([]byte("c"), 1024)
+	header := make([]byte, headerSize)
+	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
+	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := readFrameWithLimit(tracked, 64*1024)
+		done <- err
+	}()
+
+	_, err := client.Write(header)
+	assert.NoError(t, err)
+	_, err = client.Write(payload[:256])
+	assert.NoError(t, err)
+
+	// Wait briefly for the reader goroutine to finish reading the header + first chunk.
+	deadline := time.Now().Add(2 * time.Second)
+	activeMidRead := false
+	for time.Now().Before(deadline) {
+		referenceRequestMutex.Lock()
+		activeMidRead = alice.referenceState.activeCatchUpPeers[peer] > 0
+		referenceRequestMutex.Unlock()
+		if activeMidRead {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	assert.True(t, activeMidRead, "peer must be marked active in activeCatchUpPeers while a catch-up frame is streaming")
+
+	// Finish the frame and verify the active count clears back to 0.
+	_, err = client.Write(payload[256:])
+	assert.NoError(t, err)
+	assert.NoError(t, <-done)
+
+	referenceRequestMutex.Lock()
+	activeAfterRead := alice.referenceState.activeCatchUpPeers[peer]
+	referenceRequestMutex.Unlock()
+	assert.Equal(t, 0, activeAfterRead, "activeCatchUpPeers must clear after catch-up frame read completes")
 }

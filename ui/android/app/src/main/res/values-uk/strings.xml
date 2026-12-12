@@ -348,6 +348,8 @@
     <string name="video_pane_title">Відеоплеєр, %1$s</string>
     <string name="video_save">Зберегти відео</string>
     <string name="video_close">Закрити відео</string>
+    <string name="video_fullscreen">На весь екран</string>
+    <string name="video_exit_fullscreen">Вийти з повноекранного режиму</string>
     <string name="video_toggle_controls">показати або приховати елементи керування відтворенням</string>
     <string name="video_untitled">Відео</string>
     <string name="video_playback_failed">Не вдається відтворити це відео</string>
@@ -535,6 +537,7 @@
     <string name="security_status_none">Не захищено на цьому пристрої</string>
     <string name="security_help_mobile">Bounce зашифровано вашим пристроєм. Додатково можна встановити пароль, але це не дозволить Bounce виконувати фонове опитування.</string>
     <string name="security_help_desktop">Усе, що Bounce зберігає на цьому пристрої, зашифровано. Якщо встановити пароль, його доведеться вводити щоразу під час запуску Bounce, що захищає ваші дані, коли Bounce закритий.</string>
+    <string name="security_help_unprotected">На цьому пристрої немає сховища ключів для захисту даних Bounce. Встановіть пароль, щоб захистити їх, його потрібно буде вводити під час кожного запуску Bounce.</string>
     <string name="security_set_password">Встановити пароль</string>
     <string name="security_change_password">Змінити пароль</string>
     <string name="security_remove_password">Видалити пароль</string>
@@ -588,7 +591,7 @@
     <string name="settings_theme_dark">Темна</string>
     <string name="settings_language">Мова</string>
     <string name="settings_desktop">Комп\'ютер</string>
-    <string name="settings_system_tray">Використовувати системний трей (потрібен перезапуск)</string>
+    <string name="settings_system_tray">Використовувати системний трей</string>
     <string name="tray_show">Показати</string>
     <string name="battery_opt_title">Дозволити роботу у фоні</string>
     <string name="battery_opt_body">Щоб отримувати повідомлення, коли Bounce працює у фоні, дозвольте йому працювати без обмежень заряду батареї.</string>

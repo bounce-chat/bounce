@@ -339,6 +339,8 @@
     <string name="video_pane_title">Trình phát video, %1$s</string>
     <string name="video_save">Lưu video</string>
     <string name="video_close">Đóng video</string>
+    <string name="video_fullscreen">Toàn màn hình</string>
+    <string name="video_exit_fullscreen">Thoát toàn màn hình</string>
     <string name="video_toggle_controls">hiện hoặc ẩn các nút điều khiển phát</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Không thể phát video này</string>
@@ -505,6 +507,7 @@
     <string name="security_status_none">Không được bảo vệ trên thiết bị này</string>
     <string name="security_help_mobile">Bounce đã được mã hóa bởi thiết bị của bạn. Bạn có thể đặt thêm mật khẩu, nhưng làm vậy sẽ khiến Bounce không thể kiểm tra tin nhắn định kỳ trong nền.</string>
     <string name="security_help_desktop">Mọi dữ liệu Bounce lưu trên thiết bị này đều được mã hóa. Đặt mật khẩu sẽ yêu cầu nhập mật khẩu mỗi khi Bounce khởi động, giúp bảo vệ dữ liệu của bạn khi Bounce đã đóng.</string>
+    <string name="security_help_unprotected">Thiết bị này không có kho khóa để bảo vệ dữ liệu của Bounce. Hãy đặt mật khẩu để bảo vệ, bạn sẽ được yêu cầu nhập mật khẩu mỗi khi mở Bounce.</string>
     <string name="security_set_password">Đặt mật khẩu</string>
     <string name="security_change_password">Đổi mật khẩu</string>
     <string name="security_remove_password">Gỡ bỏ mật khẩu</string>
@@ -558,7 +561,7 @@
     <string name="settings_theme_dark">Tối</string>
     <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_desktop">Máy tính</string>
-    <string name="settings_system_tray">Dùng khay hệ thống (cần khởi động lại)</string>
+    <string name="settings_system_tray">Dùng khay hệ thống</string>
     <string name="tray_show">Hiển thị</string>
     <string name="battery_opt_title">Cho phép chạy trong nền</string>
     <string name="battery_opt_body">Để nhận tin nhắn khi Bounce đang chạy trong nền, hãy cho phép Bounce hoạt động không bị giới hạn pin.</string>

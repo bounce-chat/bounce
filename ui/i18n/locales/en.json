@@ -1383,6 +1383,14 @@
     "comment": "Button to close the video player.",
     "text": "Close video"
   },
+  "video_fullscreen": {
+    "comment": "Button in the video player to enter fullscreen mode.",
+    "text": "Fullscreen"
+  },
+  "video_exit_fullscreen": {
+    "comment": "Button in the video player to exit fullscreen mode.",
+    "text": "Exit fullscreen"
+  },
   "video_toggle_controls": {
     "comment": "Screen-reader action label for tapping the video surface.",
     "text": "show or hide the playback controls"
@@ -2018,6 +2026,10 @@
     "comment": "Explanation of local encryption and passwords on desktop platforms.",
     "text": "Everything Bounce stores on this device is encrypted. Setting a password requires typing it each time Bounce starts, protecting your data when Bounce is closed."
   },
+  "security_help_unprotected": {
+    "comment": "Explanation shown when neither an OS keystore nor a password protects the local install.",
+    "text": "This device has no keystore available to protect Bounce's data. Set a password to protect it, you will be asked to type it each time Bounce starts."
+  },
   "security_set_password": {
     "comment": "Button to set a local password when none is set.",
     "text": "Set password"
@@ -2234,7 +2246,7 @@
   },
   "settings_system_tray": {
     "comment": "Desktop toggle to keep Bounce running in the system tray when closed.",
-    "text": "Use system tray (requires restart)"
+    "text": "Use system tray"
   },
   "tray_show": {
     "comment": "Desktop system tray menu item to show the main window.",

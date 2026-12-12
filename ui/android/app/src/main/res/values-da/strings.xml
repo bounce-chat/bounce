@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videoafspiller, %1$s</string>
     <string name="video_save">Gem video</string>
     <string name="video_close">Luk video</string>
+    <string name="video_fullscreen">Fuld skærm</string>
+    <string name="video_exit_fullscreen">Afslut fuld skærm</string>
     <string name="video_toggle_controls">vis eller skjul afspilningsknapperne</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Kan ikke afspille denne video</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Ikke beskyttet på denne enhed</string>
     <string name="security_help_mobile">Bounce er blevet krypteret af din enhed. Der kan tilføjes en adgangskode derudover, men det forhindrer Bounce i at hente beskeder i baggrunden.</string>
     <string name="security_help_desktop">Alt, hvad Bounce gemmer på denne enhed, er krypteret. Hvis du angiver en adgangskode, skal du indtaste den, hver gang Bounce starter, hvilket beskytter dine data, når Bounce er lukket.</string>
+    <string name="security_help_unprotected">Denne enhed har ingen nøglering tilgængelig til at beskytte Bounces data. Indstil en adgangskode for at beskytte dem, du bliver bedt om at indtaste den, hver gang Bounce starter.</string>
     <string name="security_set_password">Angiv adgangskode</string>
     <string name="security_change_password">Skift adgangskode</string>
     <string name="security_remove_password">Fjern adgangskode</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Mørkt</string>
     <string name="settings_language">Sprog</string>
     <string name="settings_desktop">Skrivebord</string>
-    <string name="settings_system_tray">Brug systembakke (kræver genstart)</string>
+    <string name="settings_system_tray">Brug systembakke</string>
     <string name="tray_show">Vis</string>
     <string name="battery_opt_title">Tillad kørsel i baggrunden</string>
     <string name="battery_opt_body">For at modtage beskeder, mens Bounce kører i baggrunden, skal du tillade Bounce at køre uden batteribegrænsninger.</string>

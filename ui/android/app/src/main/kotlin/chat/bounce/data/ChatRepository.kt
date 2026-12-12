@@ -33,7 +33,11 @@ import kotlinx.coroutines.flow.update
 sealed interface InitialSyncState {
     data object Idle : InitialSyncState
     data object Starting : InitialSyncState
-    data class Progress(val fraction: Double) : InitialSyncState
+    data class Progress(
+        val fraction: Double,
+        val completed: Int = 0,
+        val total: Int = 0,
+    ) : InitialSyncState
     data object Preparing : InitialSyncState
     data object Complete : InitialSyncState
 
@@ -896,23 +900,21 @@ object ChatRepository {
     ): List<ThreadSummary> {
         val myId = me?.id.orEmpty()
         // The row's timestamp is the newest thing that actually happened in the
-        // conversation, and the engine's LastActivity is only a fallback for a
-        // thread with no items yet. LastActivity is a peering heuristic, not a
-        // conversation clock: user.BeforeCreate sets it to now() when the row is
-        // created, so on a device that has just paired every contact was created
-        // at sync time and every thread would claim activity "now", burying the
-        // real ordering. chat/device_pool.go uses it for who-to-dial, which is
-        // what it is actually for.
+        // conversation. When a thread has no items yet, prefer the deterministic
+        // introduction/creation timestamp (identical across synced devices) over
+        // LastActivity, which is a local peering heuristic stamped at row creation.
         val out = ArrayList<ThreadSummary>(input.groups.size + input.users.size)
 
         for (group in input.groups.values) {
             val items = input.items[group.id].orEmpty()
+            val groupFallback = maxOf(group.acceptedAt, group.invitedAt, group.createdAt)
+                .takeIf { it > 0L } ?: group.lastActivity
             out += ThreadSummary(
                 id = group.id,
                 name = group.name,
                 isGroup = true,
                 avatarFileId = group.images.lastOrNull(),
-                lastActivity = items.lastOrNull()?.timestamp ?: group.lastActivity,
+                lastActivity = items.lastOrNull()?.timestamp ?: groupFallback,
                 lastMessagePreview = previewOf(items),
                 lastSystemEvent = lastSystemEventOf(items),
                 unreadCount = unreadCount(items),
@@ -939,12 +941,13 @@ object ChatRepository {
             // even when messages are still loaded in memory.
             if (!user.state.open) continue
             val items = input.items[user.id].orEmpty()
+            val dmFallback = user.introductionTime.takeIf { it > 0L } ?: user.state.lastActivity
             out += ThreadSummary(
                 id = user.id,
                 name = user.displayName,
                 isGroup = false,
                 avatarFileId = user.images.lastOrNull(),
-                lastActivity = items.lastOrNull()?.timestamp ?: user.state.lastActivity,
+                lastActivity = items.lastOrNull()?.timestamp ?: dmFallback,
                 lastMessagePreview = previewOf(items),
                 lastSystemEvent = lastSystemEventOf(items),
                 unreadCount = unreadCount(items),
@@ -965,12 +968,13 @@ object ChatRepository {
         // exist in the repository with nowhere to appear.
         if (me != null && me.state.open) {
             val items = input.items[me.id].orEmpty()
+            val selfFallback = me.introductionTime.takeIf { it > 0L } ?: me.state.lastActivity
             out += ThreadSummary(
                 id = me.id,
                 name = me.displayName,
                 isGroup = false,
                 avatarFileId = me.images.lastOrNull(),
-                lastActivity = items.lastOrNull()?.timestamp ?: me.state.lastActivity,
+                lastActivity = items.lastOrNull()?.timestamp ?: selfFallback,
                 lastMessagePreview = previewOf(items),
                 lastSystemEvent = lastSystemEventOf(items),
                 // Always zero: every message here is your own, and

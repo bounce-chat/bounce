@@ -342,6 +342,8 @@
     <string name="video_pane_title">Αναπαραγωγή βίντεο, %1$s</string>
     <string name="video_save">Αποθήκευση βίντεο</string>
     <string name="video_close">Κλείσιμο βίντεο</string>
+    <string name="video_fullscreen">Πλήρης οθόνη</string>
+    <string name="video_exit_fullscreen">Έξοδος από πλήρη οθόνη</string>
     <string name="video_toggle_controls">εμφάνιση ή απόκρυψη στοιχείων ελέγχου αναπαραγωγής</string>
     <string name="video_untitled">Βίντεο</string>
     <string name="video_playback_failed">Δεν είναι δυνατή η αναπαραγωγή αυτού του βίντεο</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Δεν προστατεύεται σε αυτή τη συσκευή</string>
     <string name="security_help_mobile">Το Bounce έχει κρυπτογραφηθεί από τη συσκευή σας. Μπορείτε να προσθέσετε επιπλέον έναν κωδικό πρόσβασης, αλλά αυτό εμποδίζει το Bounce από το να ελέγχει για μηνύματα στο παρασκήνιο.</string>
     <string name="security_help_desktop">Όλα όσα αποθηκεύει το Bounce σε αυτή τη συσκευή είναι κρυπτογραφημένα. Ο ορισμός κωδικού πρόσβασης απαιτεί την πληκτρολόγησή του κάθε φορά που ξεκινά το Bounce, προστατεύοντας τα δεδομένα σας όταν το Bounce είναι κλειστό.</string>
+    <string name="security_help_unprotected">Αυτή η συσκευή δεν διαθέτει αποθήκη κλειδιών για την προστασία των δεδομένων του Bounce. Ορίστε έναν κωδικό πρόσβασης για να τα προστατεύσετε, θα σας ζητείται κάθε φορά που ξεκινά το Bounce.</string>
     <string name="security_set_password">Ορισμός κωδικού πρόσβασης</string>
     <string name="security_change_password">Αλλαγή κωδικού πρόσβασης</string>
     <string name="security_remove_password">Αφαίρεση κωδικού πρόσβασης</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Σκοτεινό</string>
     <string name="settings_language">Γλώσσα</string>
     <string name="settings_desktop">Υπολογιστής</string>
-    <string name="settings_system_tray">Χρήση περιοχής ειδοποιήσεων (απαιτεί επανεκκίνηση)</string>
+    <string name="settings_system_tray">Χρήση περιοχής ειδοποιήσεων</string>
     <string name="tray_show">Εμφάνιση</string>
     <string name="battery_opt_title">Να επιτρέπεται η εκτέλεση στο παρασκήνιο</string>
     <string name="battery_opt_body">Για να λαμβάνετε μηνύματα όσο το Bounce βρίσκεται στο παρασκήνιο, επιτρέψτε στο Bounce να εκτελείται χωρίς περιορισμούς μπαταρίας.</string>

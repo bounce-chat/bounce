@@ -342,6 +342,8 @@
     <string name="video_pane_title">Videosoitin, %1$s</string>
     <string name="video_save">Tallenna video</string>
     <string name="video_close">Sulje video</string>
+    <string name="video_fullscreen">Koko näyttö</string>
+    <string name="video_exit_fullscreen">Poistu koko näytöstä</string>
     <string name="video_toggle_controls">näytä tai piilota toistosäätimet</string>
     <string name="video_untitled">Video</string>
     <string name="video_playback_failed">Videota ei voi toistaa</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">Ei suojattu tällä laitteella</string>
     <string name="security_help_mobile">Laitteesi on salannut Bouncen tiedot. Lisäksi voidaan asettaa salasana, mutta tällöin Bounce ei voi tarkistaa viestejä taustalla.</string>
     <string name="security_help_desktop">Kaikki Bouncen tälle laitteelle tallentama tieto on salattua. Salasanan asettaminen edellyttää sen syöttämistä aina Bouncen käynnistyessä, mikä suojaa tietojasi sovelluksen ollessa suljettuna.</string>
+    <string name="security_help_unprotected">Tässä laitteessa ei ole avainsäilöä Bouncen tietojen suojaamiseen. Suojaa ne asettamalla salasana, sinun on syötettävä se aina, kun Bounce käynnistyy.</string>
     <string name="security_set_password">Aseta salasana</string>
     <string name="security_change_password">Vaihda salasana</string>
     <string name="security_remove_password">Poista salasana</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">Tumma</string>
     <string name="settings_language">Kieli</string>
     <string name="settings_desktop">Työpöytä</string>
-    <string name="settings_system_tray">Käytä ilmoitusaluetta (vaatii uudelleenkäynnistyksen)</string>
+    <string name="settings_system_tray">Käytä ilmoitusaluetta</string>
     <string name="tray_show">Näytä</string>
     <string name="battery_opt_title">Salli taustakäyttö</string>
     <string name="battery_opt_body">Jotta voit vastaanottaa viestejä Bouncen ollessa taustalla, salli Bouncen toimia ilman akun rajoituksia.</string>

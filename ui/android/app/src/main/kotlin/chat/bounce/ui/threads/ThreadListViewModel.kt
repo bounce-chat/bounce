@@ -85,6 +85,8 @@ data class ThreadListState(
     val syncing: Boolean = false,
     /** Set only during the determinate phase of an initial sync. */
     val syncProgress: Float? = null,
+    val syncCompleted: Int = 0,
+    val syncTotal: Int = 0,
     /** Distinguishes "no chats at all" from "the search matched nothing". */
     val hasAnyThreads: Boolean = false,
 )
@@ -155,6 +157,8 @@ class ThreadListViewModel : ViewModel() {
             revoked = net.revoked,
             syncing = sync.isRunning,
             syncProgress = (sync as? InitialSyncState.Progress)?.fraction?.toFloat(),
+            syncCompleted = (sync as? InitialSyncState.Progress)?.completed ?: 0,
+            syncTotal = (sync as? InitialSyncState.Progress)?.total ?: 0,
             hasAnyThreads = input.threads.isNotEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadListState())
@@ -194,11 +198,6 @@ class ThreadListViewModel : ViewModel() {
 
     private fun setMutedUntil(row: ThreadRow, until: Long) = onEngine {
         if (row.isGroup) it.setGroupMutedUntil(row.id, until) else it.setDMMutedUntil(row.id, until)
-    }
-
-    /** Blocking a group is permanent: it can never invite you again. */
-    fun block(row: ThreadRow) = onEngine {
-        if (row.isGroup) it.blockGroup(row.id) else it.blockUser(row.id)
     }
 
     fun unblock(row: ThreadRow) = onEngine { it.unblockUser(row.id) }

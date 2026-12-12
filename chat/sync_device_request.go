@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -22,18 +21,6 @@ var ErrSyncRequestCancelled = errors.New("the request to sync was cancelled")
 // the profile, so a cancel and an answer that cross end one way or the other, never both.
 var syncRequestCancelMutex sync.Mutex
 var syncRequestsCancelled int
-
-// Address of new sync device we're expecting our first catch up from, which will contain all of our history
-var initialSyncSource atomic.Value
-
-func waitingForInitialSyncFrom() string {
-	source, _ := initialSyncSource.Load().(string)
-	return source
-}
-
-func setWaitingForInitialSyncFrom(peer string) {
-	initialSyncSource.Store(peer)
-}
 
 // A sync device request is our request to join an existing profile.  We do this by sending the secret that was present in an offer,
 // as well as our signature of the address of the device that made the offer.
@@ -160,10 +147,12 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		}
 
 		// TODO: re-send in loop until they make a reference request
+		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
-			Profile:    profile,
-			Settings:   profile.ProfileSettings,
-			References: b.hasAnyReferencesFor(peer),
+			Profile:        profile,
+			Settings:       profile.ProfileSettings,
+			References:     refCount > 0,
+			ReferenceCount: refCount,
 		})
 	} else {
 		// Enforce device cap
@@ -195,6 +184,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		profile.Devices = append(profile.Devices, newDevice)
 		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.network.Address(), peer))
 
+		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
 			Profile:           profile,
 			PrivateKEMKey:     profile.PrivateKEMKey,
@@ -203,7 +193,8 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 			PublicSigningKey:  profile.PublicSigningKey,
 			KeyHistory:        b.loadUserKeyHistory(),
 			Settings:          profile.ProfileSettings,
-			References:        b.hasAnyReferencesForUser(peer, profile.ID),
+			References:        refCount > 0,
+			ReferenceCount:    refCount,
 		})
 	}
 

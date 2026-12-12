@@ -995,6 +995,12 @@
   "video_close": {
     "text": "動画を閉じる"
   },
+  "video_fullscreen": {
+    "text": "全画面表示"
+  },
+  "video_exit_fullscreen": {
+    "text": "全画面表示を終了"
+  },
   "video_toggle_controls": {
     "text": "再生コントロールの表示を切り替え"
   },
@@ -1451,6 +1457,9 @@
   "security_help_desktop": {
     "text": "Bounceがこのデバイスに保存するデータはすべて暗号化されています。パスワードを設定すると起動のたびに入力が必要になり、Bounceを閉じている間のデータを保護できます。"
   },
+  "security_help_unprotected": {
+    "text": "このデバイスには Bounce のデータを保護するためのキーストアがありません。データを保護するにはパスワードを設定してください。Bounce を起動するたびに入力が求められます。"
+  },
   "security_set_password": {
     "text": "パスワードを設定"
   },
@@ -1611,7 +1620,7 @@
     "text": "デスクトップ"
   },
   "settings_system_tray": {
-    "text": "システムトレイを使用（再起動が必要）"
+    "text": "システムトレイを使用"
   },
   "tray_show": {
     "text": "表示"

@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Videoyu kapat"
   },
+  "video_fullscreen": {
+    "text": "Tam ekran"
+  },
+  "video_exit_fullscreen": {
+    "text": "Tam ekrandan çık"
+  },
   "video_toggle_controls": {
     "text": "oynatma denetimlerini göster veya gizle"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Bounce'un bu cihazda sakladığı her şey şifrelenir. Parola belirlediğinizde Bounce her açıldığında parolanızı girmeniz gerekir; böylece Bounce kapalıyken verileriniz korunur."
   },
+  "security_help_unprotected": {
+    "text": "Bu cihazda Bounce verilerini koruyacak bir anahtar deposu yok. Verilerinizi korumak için bir parola belirleyin, Bounce her başladığında bu parolayı girmeniz istenecektir."
+  },
   "security_set_password": {
     "text": "Parola belirle"
   },
@@ -1621,7 +1630,7 @@
     "text": "Masaüstü"
   },
   "settings_system_tray": {
-    "text": "Sistem tepsisini kullan (yeniden başlatma gerekir)"
+    "text": "Sistem tepsisini kullan"
   },
   "tray_show": {
     "text": "Göster"

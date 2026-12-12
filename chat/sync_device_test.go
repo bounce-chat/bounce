@@ -44,10 +44,6 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	awaitEventOfType(t, requester, "SyncDeviceRequestAccepted", 3*time.Second)
@@ -150,10 +146,6 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 	network := newHeldNetwork()
 	requester := newBounceOnNetwork(network)
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	code := offer.newSyncString()
 
 	network.holdDials.Store(true)
@@ -181,10 +173,6 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	code := offer.newSyncString()
 	_, secret, err := offer.parseSyncString(code)
 	assert.NoError(t, err)
@@ -385,10 +373,6 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	syncOffer := getSyncString(t, me1)
 	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
@@ -508,10 +492,6 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	e2, err := Open(me2Net, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 	syncOffer := getSyncString(t, me1)
 	mustAction(t, e2.(*Bounce), func(id ID) { e2.RequestToSync(syncOffer, id) })
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
@@ -523,7 +503,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 		esdKnown := e2.(*Bounce).database.First(&esd, "address = ?", host.network.Address()).Error == nil
 		_, aliceKnown := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
 		_, dmKeyKnown := e2.(*Bounce).currentDMKey(alice.currentUserID())
-		if esdKnown && aliceKnown && dmKeyKnown && waitingForInitialSyncFrom() == "" {
+		if esdKnown && aliceKnown && dmKeyKnown && e2.(*Bounce).waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -586,10 +566,17 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	// Verify both the DM and the group message inside the newly discovered group were saved before Sync returned
 	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
 	assert.NoError(t, err)
+	verifyClosed := false
+	t.Cleanup(func() {
+		if !verifyClosed {
+			verifyEngine.Shutdown()
+		}
+	})
 	var savedDM directMessage
 	assert.NoError(t, verifyEngine.(*Bounce).database.First(&savedDM, "id = ?", dm.ID).Error)
 	var savedGM groupMessage
 	assert.NoError(t, verifyEngine.(*Bounce).database.First(&savedGM, "id = ?", gm.ID).Error, "Sync must wait for mailbox refresh so messages in a newly discovered group arrive too")
+	verifyClosed = true
 	verifyEngine.Shutdown()
 	offlineTestnet(me2Net.Address())
 
@@ -678,5 +665,275 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	for i := 2; i < len(generated); i++ {
 		_, found, repeat := me.claimSyncDeviceOffer(generated[i])
 		assert.True(t, found && !repeat, "recent sync-device offer within cap should remain claimable")
+	}
+}
+
+func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.T) {
+	quickReferenceRetries(t)
+
+	alice := newBounceUser("Alice")
+	t.Cleanup(alice.Shutdown)
+	bob := newBounceUser("Bob")
+	t.Cleanup(bob.Shutdown)
+	dave := newBounceUser("Dave")
+	t.Cleanup(dave.Shutdown)
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+
+	// Keep Bob from auto-joining so invite time and accept time fall in distinct seconds.
+	bob.SetAutoJoinGroups(NeverAutoJoinGroups)
+	drainActions(t, bob)
+
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.requestToAddUser(bob.newAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(dave.newAddUserString()))
+	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
+
+	waitForUser := func(b *Bounce, uid ID) user {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			var u user
+			if err := b.database.First(&u, "id = ?", uid).Error; err == nil {
+				return u
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for user %s", uid)
+		return user{}
+	}
+	waitForUser(alice, bob.currentUserID())
+	waitForUser(alice, dave.currentUserID())
+	waitForUser(alice, carol.currentUserID())
+	waitForUser(bob, alice.currentUserID())
+
+	// Alice creates a group with Dave first, then invites Bob in a later second.
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Club", InitialInvites: []ID{dave.currentUserID()}, Retention: 3600}))
+	var club group
+	assert.NoError(t, alice.database.Where("name = ?", "Club").First(&club).Error)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if gs, err := alice.currentGroupState(club.ID); err == nil && (gs.isInvited(dave.currentUserID()) || gs.isMember(dave.currentUserID())) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.inviteUserToGroup(club.ID, bob.currentUserID()))
+	bobDave := waitForUser(bob, dave.currentUserID())
+
+	// Bob accepts in a later second so gs.acceptedAt > gs.invitedAt.
+	waitForTheNextSecond(t)
+	assert.NoError(t, bob.acceptInvite(club.ID))
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if bob.userIsInGroup(club.ID, bob.currentUserID()) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, bob.userIsInGroup(club.ID, bob.currentUserID()))
+
+	// Carol is invited to the group after Bob has already joined.
+	waitForTheNextSecond(t)
+	assert.NoError(t, alice.inviteUserToGroup(club.ID, carol.currentUserID()))
+	bobCarol := waitForUser(bob, carol.currentUserID())
+
+	// Pair bob2 in a later second so any time.Now() fallback would visibly diverge.
+	waitForTheNextSecond(t)
+	bob2 := newBounce()
+	t.Cleanup(bob2.Shutdown)
+	assert.NoError(t, bob2.requestToSync(bob.newSyncString()))
+	awaitEventOfType(t, bob2, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var uCount int64
+		bob2.database.Model(&user{}).Where("id IN ?", []ID{bob.currentUserID(), alice.currentUserID(), dave.currentUserID(), carol.currentUserID()}).Count(&uCount)
+		if uCount == 4 && bob2.userIsInGroup(club.ID, bob.currentUserID()) && bob2.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.Equal(t, "", bob2.waitingForInitialSyncFrom(), "bob2 must finish initial sync")
+
+	bobSelf := waitForUser(bob, bob.currentUserID())
+	bob2Self := waitForUser(bob2, bob.currentUserID())
+	bobAlice := waitForUser(bob, alice.currentUserID())
+	bob2Alice := waitForUser(bob2, alice.currentUserID())
+	bob2Dave := waitForUser(bob2, dave.currentUserID())
+	bob2Carol := waitForUser(bob2, carol.currentUserID())
+
+	assert.Equal(t, bobSelf.IntroductionTime, bob2Self.IntroductionTime, "self-DM IntroductionTime must match after sync")
+	assert.Equal(t, bobAlice.IntroductionTime, bob2Alice.IntroductionTime, "addUser IntroductionTime must match after sync")
+	assert.Equal(t, bobDave.IntroductionTime, bob2Dave.IntroductionTime, "pre-existing group member IntroductionTime must match Bob's invite time after sync")
+	assert.Equal(t, bobCarol.IntroductionTime, bob2Carol.IntroductionTime, "later-invited group member IntroductionTime must match after sync")
+
+	bobGS, err := bob.currentGroupState(club.ID)
+	assert.NoError(t, err)
+	assert.Equal(t, bobGS.invitedAt, bobDave.IntroductionTime, "pre-existing group member should be introduced when Bob was invited, not when Bob accepted")
+	assert.True(t, bobCarol.IntroductionTime > bobGS.acceptedAt, "Carol invited after Bob joined should be introduced at her invite time, not Bob's join time")
+
+	var bob2Offers int64
+	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.network.Address()).Count(&bob2Offers).Error)
+	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
+}
+
+func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *testing.T) {
+	quickReferenceRetries(t)
+
+	me1, alice, _, groupID := createUsersAndGroups(t)
+
+	// Pair meOld onto me1 so meOld can author legitimate history before being revoked.
+	meOld := newBounce()
+	t.Cleanup(meOld.Shutdown)
+	assert.NoError(t, meOld.requestToSync(me1.newSyncString()))
+	awaitEventOfType(t, meOld, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, me1KnowsOld := me1.getDeviceFromAddress(meOld.network.Address())
+		_, oldKnowsAlice := meOld.getDeviceFromAddress(alice.network.Address())
+		if me1KnowsOld && oldKnowsAlice && meOld.userIsInGroup(groupID, me1.currentUserID()) && meOld.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	meOldDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	assert.True(t, ok)
+
+	// Alice sends a DM that meOld marks seen (creating a readReceipt signed by meOld).
+	assert.NoError(t, alice.sendDirectMessage(me1.currentUserID(), "from alice before revoke", nil, NilID))
+	var aliceDM directMessage
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := meOld.database.Where("text = ?", "from alice before revoke").First(&aliceDM).Error; err == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.NotEqual(t, NilID, aliceDM.ID)
+
+	// Author DM, GM, read receipt, updateDM (alias), updateUser (profile name), and updateSettings from meOld.
+	assert.NoError(t, meOld.sendDirectMessage(alice.currentUserID(), "dm from retired device", nil, NilID))
+	assert.NoError(t, meOld.sendGroupMessage(groupID, "gm from retired device", nil, NilID))
+	assert.NoError(t, meOld.sendReadReceipt(aliceDM.ID, TypeDirectMessage))
+	mustAction(t, meOld, func(id ID) { meOld.AliasUser(alice.currentUserID(), "Ally", id) })
+	assert.NoError(t, meOld.updateProfileName("Me Renamed"))
+	meOld.SetNewDMRetention(7200)
+	drainActions(t, meOld)
+
+	// Wait until me1 holds all of meOld's pre-revocation frames and applied state.
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var dmCount, gmCount, rrCount int64
+		me1.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
+		me1.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
+		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.network.Address()).Count(&rrCount)
+		me1Prof, _ := me1.currentUser()
+		var me1Alice user
+		_ = me1.database.First(&me1Alice, "id = ?", alice.currentUserID()).Error
+		if dmCount == 1 && gmCount == 1 && rrCount == 1 && me1Prof.Name == "Me Renamed" && me1Alice.Alias == "Ally" && me1Prof.ProfileSettings.DefaultDMRetention == 7200 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Revoke meOld strictly after its pre-revocation frames.
+	waitForTheNextSecond(t)
+	assert.NoError(t, me1.revokeDevice(meOldDev.ID))
+	revokedDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	assert.True(t, ok)
+	assert.True(t, revokedDev.RevokedAt != 0)
+
+	// Pair a brand-new sync device me2 onto me1.  sdra.Profile.DeviceRevocations marks meOld revoked
+	// BEFORE initial catch-up starts; me2 must still recover all of meOld's pre-revocation history from me1.
+	waitForTheNextSecond(t)
+	me2 := newBounce()
+	t.Cleanup(me2.Shutdown)
+	assert.NoError(t, me2.requestToSync(me1.newSyncString()))
+	awaitEventOfType(t, me2, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var dmCount, gmCount int64
+		me2.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
+		me2.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
+		if dmCount == 1 && gmCount == 1 && me2.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.Equal(t, "", me2.waitingForInitialSyncFrom(), "me2 must finish initial sync")
+
+	var syncedDM directMessage
+	assert.NoError(t, me2.database.Where("text = ?", "dm from retired device").First(&syncedDM).Error, "pre-revocation DM from retired device must sync to me2")
+	var syncedGM groupMessage
+	assert.NoError(t, me2.database.Where("text = ?", "gm from retired device").First(&syncedGM).Error, "pre-revocation GM from retired device must sync to me2")
+	var syncedAliceDM directMessage
+	assert.NoError(t, me2.database.Where("id = ?", aliceDM.ID).First(&syncedAliceDM).Error)
+	assert.True(t, syncedAliceDM.Seen, "pre-revocation read receipt from retired device must mark message seen on me2")
+
+	var me2Alice user
+	assert.NoError(t, me2.database.First(&me2Alice, "id = ?", alice.currentUserID()).Error)
+	assert.Equal(t, "Ally", me2Alice.Alias, "pre-revocation updateDM from retired device must apply on me2")
+
+	me2Prof, ok := me2.currentUser()
+	assert.True(t, ok)
+	assert.Equal(t, "Me Renamed", me2Prof.Name, "pre-revocation updateUser from retired device must apply on me2")
+	assert.Equal(t, int64(7200), me2Prof.ProfileSettings.DefaultDMRetention, "pre-revocation updateSettings from retired device must apply on me2")
+
+	// Security boundaries on me2:
+	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
+	postDM := directMessage{
+		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		Nonce:       newNonce(),
+		Author:      me1.currentUserID(),
+		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
+		Text:        "forged after revoke",
+		WrittenAt:   revokedDev.RevokedAt + 10,
+	}
+	postDM.ID = postDM.generateID()
+	postPayload, err := msgpack.Marshal(postDM)
+	assert.NoError(t, err)
+	postSC := meOld.createSignedContainer(typeDirectMessage, postPayload)
+	postDM.OriginalPayload = postPayload
+	postDM.Signature = postSC.Signature
+	br, accepted := me2.handleDirectMessage(me1.network.Address(), postDM.getPayload(), true)
+	assert.False(t, accepted)
+	assert.True(t, br == nil, "post-revocation frame must be rejected even from an active sync peer")
+
+	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
+	//    a contact, a stranger, meOld itself, and an encrypted host.
+	backdatedDM := directMessage{
+		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		Nonce:       newNonce(),
+		Author:      me1.currentUserID(),
+		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
+		Text:        "backdated from untrusted peer",
+		WrittenAt:   revokedDev.RevokedAt - 10,
+	}
+	backdatedDM.ID = backdatedDM.generateID()
+	backdatedPayload, err := msgpack.Marshal(backdatedDM)
+	assert.NoError(t, err)
+	backdatedSC := meOld.createSignedContainer(typeDirectMessage, backdatedPayload)
+	backdatedDM.OriginalPayload = backdatedPayload
+	backdatedDM.Signature = backdatedSC.Signature
+	backdatedWire := backdatedDM.getPayload()
+
+	host, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, me2, host, setupKey)
+
+	for _, untrustedPeer := range []string{
+		alice.network.Address(),
+		newTestnet().Address(),
+		meOld.network.Address(),
+		host.network.Address(),
+	} {
+		br, accepted = me2.handleDirectMessage(untrustedPeer, backdatedWire, true)
+		assert.False(t, accepted)
+		assert.True(t, br == nil, "backdated revoked-signer frame must be rejected from untrusted peer %s", untrustedPeer)
 	}
 }

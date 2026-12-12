@@ -1547,6 +1547,14 @@ func VideoSave() string              { return Default().VideoSave() }
 func (c *Catalog) VideoClose() string { return c.text("video_close") }
 func VideoClose() string              { return Default().VideoClose() }
 
+// VideoFullscreen: Button in the video player to enter fullscreen mode.
+func (c *Catalog) VideoFullscreen() string { return c.text("video_fullscreen") }
+func VideoFullscreen() string              { return Default().VideoFullscreen() }
+
+// VideoExitFullscreen: Button in the video player to exit fullscreen mode.
+func (c *Catalog) VideoExitFullscreen() string { return c.text("video_exit_fullscreen") }
+func VideoExitFullscreen() string              { return Default().VideoExitFullscreen() }
+
 // VideoToggleControls: Screen-reader action label for tapping the video surface.
 func (c *Catalog) VideoToggleControls() string { return c.text("video_toggle_controls") }
 func VideoToggleControls() string              { return Default().VideoToggleControls() }
@@ -2212,6 +2220,10 @@ func SecurityHelpMobile() string              { return Default().SecurityHelpMob
 // SecurityHelpDesktop: Explanation of local encryption and passwords on desktop platforms.
 func (c *Catalog) SecurityHelpDesktop() string { return c.text("security_help_desktop") }
 func SecurityHelpDesktop() string              { return Default().SecurityHelpDesktop() }
+
+// SecurityHelpUnprotected: Explanation shown when neither an OS keystore nor a password protects the local install.
+func (c *Catalog) SecurityHelpUnprotected() string { return c.text("security_help_unprotected") }
+func SecurityHelpUnprotected() string              { return Default().SecurityHelpUnprotected() }
 
 // SecuritySetPassword: Button to set a local password when none is set.
 func (c *Catalog) SecuritySetPassword() string { return c.text("security_set_password") }

@@ -354,6 +354,8 @@
     <string name="video_pane_title">مشغّل الفيديو، %1$s</string>
     <string name="video_save">حفظ الفيديو</string>
     <string name="video_close">إغلاق الفيديو</string>
+    <string name="video_fullscreen">ملء الشاشة</string>
+    <string name="video_exit_fullscreen">إنهاء وضع ملء الشاشة</string>
     <string name="video_toggle_controls">إظهار عناصر التحكم في التشغيل أو إخفاؤها</string>
     <string name="video_untitled">فيديو</string>
     <string name="video_playback_failed">لا يمكن تشغيل هذا الفيديو</string>
@@ -555,6 +557,7 @@
     <string name="security_status_none">غير محمي على هذا الجهاز</string>
     <string name="security_help_mobile">تم تشفير بيانات Bounce بواسطة جهازك. يمكنك إضافة كلمة مرور أيضًا، لكن ذلك يمنع Bounce من الفحص الدوري في الخلفية.</string>
     <string name="security_help_desktop">كل ما يخزّنه Bounce على هذا الجهاز مشفّر. يتطلب تعيين كلمة مرور كتابتها في كل مرة يبدأ فيها Bounce، مما يحمي بياناتك عندما يكون Bounce مغلقًا.</string>
+    <string name="security_help_unprotected">لا يتوفر على هذا الجهاز مخزن مفاتيح لحماية بيانات Bounce. عيّن كلمة مرور لحمايتها، سيُطلب منك إدخالها في كل مرة يبدأ فيها Bounce.</string>
     <string name="security_set_password">تعيين كلمة مرور</string>
     <string name="security_change_password">تغيير كلمة المرور</string>
     <string name="security_remove_password">إزالة كلمة المرور</string>
@@ -608,7 +611,7 @@
     <string name="settings_theme_dark">داكن</string>
     <string name="settings_language">اللغة</string>
     <string name="settings_desktop">سطح المكتب</string>
-    <string name="settings_system_tray">استخدام شريط النظام (يتطلب إعادة التشغيل)</string>
+    <string name="settings_system_tray">استخدام شريط النظام</string>
     <string name="tray_show">إظهار</string>
     <string name="battery_opt_title">السماح بالعمل في الخلفية</string>
     <string name="battery_opt_body">لاستقبال الرسائل أثناء وجود Bounce في الخلفية، اسمح لـ Bounce بالعمل دون قيود البطارية.</string>

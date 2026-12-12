@@ -339,6 +339,8 @@
     <string name="video_pane_title">動画プレーヤー、%1$s</string>
     <string name="video_save">動画を保存</string>
     <string name="video_close">動画を閉じる</string>
+    <string name="video_fullscreen">全画面表示</string>
+    <string name="video_exit_fullscreen">全画面表示を終了</string>
     <string name="video_toggle_controls">再生コントロールの表示を切り替え</string>
     <string name="video_untitled">動画</string>
     <string name="video_playback_failed">この動画を再生できません</string>
@@ -505,6 +507,7 @@
     <string name="security_status_none">このデバイスでは保護されていません</string>
     <string name="security_help_mobile">Bounceはお使いのデバイスによって暗号化されています。追加でパスワードを設定することもできますが、設定するとバックグラウンドでの定期同期ができなくなります。</string>
     <string name="security_help_desktop">Bounceがこのデバイスに保存するデータはすべて暗号化されています。パスワードを設定すると起動のたびに入力が必要になり、Bounceを閉じている間のデータを保護できます。</string>
+    <string name="security_help_unprotected">このデバイスには Bounce のデータを保護するためのキーストアがありません。データを保護するにはパスワードを設定してください。Bounce を起動するたびに入力が求められます。</string>
     <string name="security_set_password">パスワードを設定</string>
     <string name="security_change_password">パスワードを変更</string>
     <string name="security_remove_password">パスワードを削除</string>
@@ -558,7 +561,7 @@
     <string name="settings_theme_dark">ダーク</string>
     <string name="settings_language">言語</string>
     <string name="settings_desktop">デスクトップ</string>
-    <string name="settings_system_tray">システムトレイを使用（再起動が必要）</string>
+    <string name="settings_system_tray">システムトレイを使用</string>
     <string name="tray_show">表示</string>
     <string name="battery_opt_title">バックグラウンド実行を許可</string>
     <string name="battery_opt_body">Bounceがバックグラウンドにある間もメッセージを受信できるよう、バッテリー制限なしでの実行を許可してください。</string>

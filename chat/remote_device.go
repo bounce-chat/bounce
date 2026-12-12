@@ -244,6 +244,44 @@ type socket struct {
 	closeOnce  sync.Once
 }
 
+// readTrackingConn wraps a net.Conn so socket.lastRead advances whenever bytes
+// arrive on the wire, keeping slow multi-megabyte frame reads from being pruned
+// as idle before the full frame finishes arriving.  When bounce is set, it also
+// marks catch-up frames in transit so the reference retry loop does not send a
+// duplicate request while a slow catch-up is actively streaming in.
+type readTrackingConn struct {
+	net.Conn
+	sock   *socket
+	bounce *Bounce
+	peer   string
+}
+
+func (c readTrackingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.sock.Lock()
+		c.sock.lastRead = time.Now()
+		c.sock.Unlock()
+	}
+	return n, err
+}
+
+func (c readTrackingConn) onCatchUpReadStart() {
+	if c.bounce == nil {
+		return
+	}
+	referenceRequestMutex.Lock()
+	c.bounce.referenceState.activeCatchUpPeers[c.peer]++
+	referenceRequestMutex.Unlock()
+}
+
+func (c readTrackingConn) onCatchUpReadEnd() {
+	if c.bounce == nil {
+		return
+	}
+	c.bounce.endActiveCatchUp(c.peer)
+}
+
 func (s *socket) close() {
 	s.closeOnce.Do(func() {
 		s.Lock()
@@ -281,7 +319,7 @@ func (b *Bounce) peerNetwork(peer string) string {
 }
 
 func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
-	if b.peerIsBlocked(conn.RemoteAddr().String()) {
+	if b.shutdownStarted.Load() || b.peerIsBlocked(conn.RemoteAddr().String()) {
 		conn.Close()
 		return
 	}
@@ -404,6 +442,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 
 	// When this socket last recorded that its device was seen
 	var lastSeenRecorded time.Time
+	trackedConn := readTrackingConn{Conn: s.underlying, sock: s, bounce: b, peer: peer}
 
 	for {
 		maxPayload := uint32(maximumPayloadFromUnknownDevice)
@@ -421,7 +460,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		} else if deviceIsKnown || deviceIsAnotherUsersEncryptedDevice {
 			maxPayload = uint32(maximumPayloadFromKnownDevice)
 		}
-		frameType, data, err := readFrameWithLimit(s.underlying, maxPayload)
+		frameType, data, err := readFrameWithLimit(trackedConn, maxPayload)
 		if err != nil {
 			s.close()
 			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {
@@ -430,9 +469,6 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			}
 			return
 		}
-		s.Lock()
-		s.lastRead = time.Now()
-		s.Unlock()
 
 		if b.devicePool.isRevoked(peer) {
 			// Drop everything from a revoked device except what it needs to learn it is revoked

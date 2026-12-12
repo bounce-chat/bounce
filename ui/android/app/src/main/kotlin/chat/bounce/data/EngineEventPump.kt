@@ -3,9 +3,11 @@ package chat.bounce.data
 import android.util.Base64
 import android.util.Log
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonElement
 import chat.bounce.engine.ActionResultPayload
 import chat.bounce.engine.BulkUpdate
@@ -122,9 +124,15 @@ class EngineEventPump(
 
             // --- initial sync -------------------------------------------------
             "InitialSyncStarting" -> repo.setInitialSync(InitialSyncState.Starting)
-            "InitialSyncProgress" -> repo.setInitialSync(
-                InitialSyncState.Progress(decode<InitialSyncProgressPayload>(payload).progress),
-            )
+            "InitialSyncProgress" -> {
+                val p = decode<InitialSyncProgressPayload>(payload)
+                val fraction = if (p.total > 0) {
+                    (p.completed.toDouble() / p.total.toDouble()).coerceIn(0.0, 1.0)
+                } else {
+                    0.0
+                }
+                repo.setInitialSync(InitialSyncState.Progress(fraction, p.completed, p.total))
+            }
             "InitialSyncPreparing" -> repo.setInitialSync(InitialSyncState.Preparing)
             "InitialSyncComplete" -> {
                 // Users, groups, settings, drafts and messages have already
@@ -254,10 +262,12 @@ class EngineEventPump(
             // engine announces each message to the UI only once per catch-up.
             // Salvaging the rest costs one extra parse attempt on a path that
             // only runs when something is already wrong.
-            "CatchUpMessages" -> decodeBulkUpdate(payload).let { update ->
-                repo.applyBulkUpdate(update)
-                update.directMessages.forEach { (userId, messages) ->
-                    if (!messages.isNullOrEmpty()) reopenDMIfClosed(userId)
+            "CatchUpMessages" -> decodeCatchUp(payload).let { catchUp ->
+                repo.applyBulkUpdate(catchUp.update)
+                if (!catchUp.initialSync) {
+                    catchUp.update.directMessages.forEach { (userId, messages) ->
+                        if (!messages.isNullOrEmpty()) reopenDMIfClosed(userId)
+                    }
                 }
             }
 
@@ -567,11 +577,13 @@ class EngineEventPump(
      * whole catch-up, and the offender is named in the log rather than
      * disappearing into a single "failed to apply" line.
      */
-    private fun decodeBulkUpdate(payload: String): BulkUpdate =
-        runCatching { decode<CatchUpPayload>(payload).update }.getOrElse { strict ->
+    private fun decodeCatchUp(payload: String): CatchUpPayload =
+        runCatching { decode<CatchUpPayload>(payload) }.getOrElse { strict ->
             Log.e(TAG, "catch-up payload did not parse as a whole; salvaging per message", strict)
-            val root = runCatching { json.parseToJsonElement(payload).jsonObject["Update"]?.jsonObject }
-                .getOrNull() ?: return BulkUpdate()
+            val doc = runCatching { json.parseToJsonElement(payload).jsonObject }.getOrNull()
+                ?: return CatchUpPayload()
+            val initialSync = runCatching { doc["InitialSync"]?.jsonPrimitive?.booleanOrNull == true }.getOrDefault(false)
+            val root = doc["Update"]?.jsonObject ?: return CatchUpPayload(initialSync = initialSync)
 
             fun <T> salvage(field: String, decodeOne: (JsonElement) -> T): Map<String, List<T>> =
                 root[field]?.jsonObject.orEmpty().mapValues { (thread, arr) ->
@@ -583,9 +595,12 @@ class EngineEventPump(
                     }
                 }
 
-            BulkUpdate(
-                directMessages = salvage("DirectMessages") { json.decodeFromJsonElement<DirectMessage>(it) },
-                groupMessages = salvage("GroupMessages") { json.decodeFromJsonElement<GroupMessage>(it) },
+            CatchUpPayload(
+                update = BulkUpdate(
+                    directMessages = salvage("DirectMessages") { json.decodeFromJsonElement<DirectMessage>(it) },
+                    groupMessages = salvage("GroupMessages") { json.decodeFromJsonElement<GroupMessage>(it) },
+                ),
+                initialSync = initialSync,
             )
         }
 
@@ -702,7 +717,8 @@ private data class FileProgressPayload(
 
 @Serializable
 private data class InitialSyncProgressPayload(
-    @SerialName("Progress") val progress: Double = 0.0,
+    @SerialName("Completed") val completed: Int = 0,
+    @SerialName("Total") val total: Int = 0,
 )
 
 @Serializable

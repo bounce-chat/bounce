@@ -598,6 +598,7 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	// Bob cannot rely on groupKeyRequest: he still holds K_0 in group_keys and must extract K_1 from the re-invite.
 	disconnectFrom(t, me, bob)
 	disconnectFrom(t, alice, bob)
+	bob.networkOffline()
 
 	waitForTheNextSecond(t)
 	var gc groupCreation

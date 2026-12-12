@@ -92,10 +92,10 @@ func (b *Bounce) acceptConnections() {
 				"error": err.Error(),
 				"fatal": fatal,
 			}).Error("accepted nil connection")
-		} else if !b.networkIsOnline.Load() {
+		} else if !b.networkIsOnline.Load() || b.shutdownStarted.Load() {
 			conn.Close()
-		} else {
-			b.background(func() { b.insertConnectionIntoDevicePool(conn) })
+		} else if !b.background(func() { b.insertConnectionIntoDevicePool(conn) }) {
+			conn.Close()
 		}
 	}
 }

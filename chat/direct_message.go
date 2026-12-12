@@ -24,7 +24,7 @@ type directMessage struct {
 	SignedFrame
 	ID               ID `gorm:"primary_key;"`
 	Nonce            nonce
-	SavedAt          int64 `msgpack:"-"`
+	SavedAt          int64 `gorm:"index" msgpack:"-"`
 	WrittenAt        int64
 	DeleteAt         int64
 	Seen             bool `msgpack:"-"`
@@ -185,7 +185,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, dm.WrittenAt) {
 		log.WithFields(log.Fields{
 			"id":     dm.ID,
 			"signer": dm.Signer,
@@ -390,7 +390,7 @@ func (b *Bounce) shouldNotifyDM(dm *directMessage) bool {
 		return false
 	}
 
-	if waitingForInitialSyncFrom() != "" {
+	if b.waitingForInitialSyncFrom() != "" {
 		return false
 	}
 

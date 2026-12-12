@@ -42,6 +42,7 @@ func securityErrorText(res chat.ActionResult) string {
 // are filled in by refreshSecurity.
 func (ui *ui) buildSecurity() {
 	ui.widgets.settings.securityStatus = widget.NewLabel("")
+	ui.widgets.settings.securityHelp = newHelpLabel(i18n.SecurityHelpDesktop())
 	ui.widgets.settings.setPassword = widget.NewButton(i18n.SecuritySetPassword(), ui.showSetPassword)
 	ui.widgets.settings.removePassword = widget.NewButton(i18n.SecurityRemovePassword(), ui.showRemovePassword)
 	ui.widgets.settings.recoveryCodeStatus = widget.NewLabel("")
@@ -79,6 +80,15 @@ func (ui *ui) applySecurityStatus(status chat.SecurityStatus) {
 		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusPassword())
 	default:
 		ui.widgets.settings.securityStatus.SetText(i18n.SecurityStatusNone())
+	}
+
+	switch {
+	case !protected:
+		ui.widgets.settings.securityHelp.SetText(i18n.SecurityHelpUnprotected())
+	case fyne.CurrentDevice().IsMobile():
+		ui.widgets.settings.securityHelp.SetText(i18n.SecurityHelpMobile())
+	default:
+		ui.widgets.settings.securityHelp.SetText(i18n.SecurityHelpDesktop())
 	}
 
 	if status.PasswordSet {

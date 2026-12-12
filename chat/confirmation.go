@@ -170,7 +170,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	c.Author = dev.UserID
 
 	// Do not allow frames from revoked devices
-	if dev.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, dev, c.Timestamp) {
 		log.WithFields(log.Fields{
 			"id":             c.ID,
 			"signing_device": c.Signer,

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"sort"
+	"sync/atomic"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
@@ -76,35 +77,121 @@ func (b *Bounce) handleReferenceRequest(peer string, payload []byte, _ bool) (br
 	return nil, false
 }
 
+var catchUpLoadBatchSize = func() *atomic.Int64 {
+	size := &atomic.Int64{}
+	size.Store(128)
+	return size
+}()
+
 func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
-	offerable := b.getReferenceOfferFor(peer)
-	offeredIDs := referencedIDs(offerable.References)
+	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
+	if !hasPeerDev {
+		return &catchUp{}
+	}
+
+	myID := b.currentUserID()
 	requestedIDs := referencedIDs(rr.References)
+	isActiveSyncPeer := b.isActiveSyncPeer(peer)
 
 	metadata := []catchUpFrameMetadata{}
-	for _, rf := range referencedFrames {
-		deliverable := getValidRequestedIDs(offeredIDs[rf.frameType], requestedIDs[rf.frameType])
-		loaded := loadCatchUpFrameMetadata(
-			b.database.Table(rf.table).Select("id, saved_at"),
-			deliverable,
-		)
-		for i := range loaded {
-			loaded[i].Type = rf.frameType
+	if isActiveSyncPeer {
+		// Non-revoked sync devices are authorized for every frame in the DB; skip
+		// scanning all 16 offer queries and just exclude frames already delivered to peer.
+		delivered := b.framesDeliveredTo(rr.References, peer)
+		for _, rf := range referencedFrames {
+			req := requestedIDs[rf.frameType]
+			if len(req) == 0 {
+				continue
+			}
+			deliverable := make([]ID, 0, len(req))
+			seen := make(map[ID]struct{}, len(req))
+			for _, id := range req {
+				if _, dup := seen[id]; dup {
+					continue
+				}
+				seen[id] = struct{}{}
+				if delivered[frameReference{FrameID: id, Type: rf.frameType}] {
+					continue
+				}
+				deliverable = append(deliverable, id)
+			}
+			if len(deliverable) == 0 {
+				continue
+			}
+			loaded := loadCatchUpFrameMetadata(b.database, rf.table, deliverable)
+			for i := range loaded {
+				loaded[i].Type = rf.frameType
+			}
+			metadata = append(metadata, loaded...)
 		}
-		metadata = append(metadata, loaded...)
+	} else {
+		// For contacts (and revoked devices requesting their own revocation), query only
+		// the specific frame types requested without the per-offer size cap.
+		catchUpMutex.Lock()
+		deliveryRecordMutex.Lock()
+		offeredByType := map[uint16][]ID{}
+		for _, rf := range referencedFrames {
+			if len(requestedIDs[rf.frameType]) == 0 {
+				continue
+			}
+			refs := rf.offer(b, peer, peerDev.UserID, 0)
+			if len(refs) == 0 {
+				continue
+			}
+			ids := make([]ID, len(refs))
+			for i, ref := range refs {
+				ids[i] = ref.FrameID
+			}
+			offeredByType[rf.frameType] = ids
+		}
+		deliveryRecordMutex.Unlock()
+		catchUpMutex.Unlock()
+
+		for _, rf := range referencedFrames {
+			deliverable := getValidRequestedIDs(offeredByType[rf.frameType], requestedIDs[rf.frameType])
+			if len(deliverable) == 0 {
+				continue
+			}
+			loaded := loadCatchUpFrameMetadata(b.database, rf.table, deliverable)
+			for i := range loaded {
+				loaded[i].Type = rf.frameType
+			}
+			metadata = append(metadata, loaded...)
+		}
 	}
 	sort.Sort(sortableCatchUpFrameMetadata(metadata))
 
 	cu := &catchUp{}
 	total := 0
-	owner, ownerKnown := b.peerOwner(peer)
-	myID := b.currentUserID()
+	budget := currentCatchUpPayloadBudget()
+	batchSize := int(catchUpLoadBatchSize.Load())
+	if batchSize <= 0 {
+		batchSize = 1
+	}
 
 frames:
-	for _, item := range metadata {
-		rf := referencedFramesByType[item.Type]
-		for _, br := range rf.load(b, []ID{item.ID}) {
-			if br.getScope(myID) == scopeSync && (!ownerKnown || owner != myID) {
+	for start := 0; start < len(metadata); start += batchSize {
+		end := min(start+batchSize, len(metadata))
+		window := metadata[start:end]
+
+		idsByType := map[uint16][]ID{}
+		for _, item := range window {
+			idsByType[item.Type] = append(idsByType[item.Type], item.ID)
+		}
+		loaded := make(map[frameReference]broadcastable, len(window))
+		for frameType, ids := range idsByType {
+			rf := referencedFramesByType[frameType]
+			for _, br := range rf.load(b, ids) {
+				loaded[frameReference{FrameID: br.getID(), Type: br.getType()}] = br
+			}
+		}
+
+		for _, item := range window {
+			br, ok := loaded[frameReference{FrameID: item.ID, Type: item.Type}]
+			if !ok {
+				continue
+			}
+			if br.getScope(myID) == scopeSync && !isActiveSyncPeer {
 				log.WithFields(log.Fields{
 					"id":   br.getID(),
 					"type": br.getType(),
@@ -120,7 +207,7 @@ frames:
 			}
 
 			payload := s.getPayload()
-			if len(cu.Frames) > 0 && total+len(payload) > catchUpPayloadBudget {
+			if len(cu.Frames) > 0 && total+len(payload) > budget {
 				cu.Incomplete = true
 				break frames
 			}

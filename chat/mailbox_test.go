@@ -1896,10 +1896,6 @@ func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
 // DM secret or read post-revocation DMs.
 func TestDMKeyRotatesOnDeviceRevocationAndLocksOutRevokedDevice(t *testing.T) {
 	quickReferenceRetries(t)
-	t.Cleanup(func() {
-		setWaitingForInitialSyncFrom("")
-		initialSyncAnnounced.Store(false)
-	})
 
 	alice1 := newBounceUser("Alice")
 	alice1Down := false
@@ -1949,7 +1945,7 @@ func TestDMKeyRotatesOnDeviceRevocationAndLocksOutRevokedDevice(t *testing.T) {
 	for time.Now().Before(deadline) {
 		_, a1KnowsA2 := alice1.getDeviceFromAddress(alice2.network.Address())
 		_, a2HasDMKey := alice2.currentDMKey(bob.currentUserID())
-		if a1KnowsA2 && a2HasDMKey && waitingForInitialSyncFrom() == "" {
+		if a1KnowsA2 && a2HasDMKey && alice2.waitingForInitialSyncFrom() == "" {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)

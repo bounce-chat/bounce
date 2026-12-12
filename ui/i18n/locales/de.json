@@ -998,6 +998,12 @@
   "video_close": {
     "text": "Video schließen"
   },
+  "video_fullscreen": {
+    "text": "Vollbild"
+  },
+  "video_exit_fullscreen": {
+    "text": "Vollbild beenden"
+  },
   "video_toggle_controls": {
     "text": "Wiedergabesteuerung ein- oder ausblenden"
   },
@@ -1461,6 +1467,9 @@
   "security_help_desktop": {
     "text": "Alles, was Bounce auf diesem Gerät speichert, ist verschlüsselt. Wenn du ein Passwort festlegst, muss es bei jedem Start von Bounce eingegeben werden – so sind deine Daten geschützt, wenn Bounce geschlossen ist."
   },
+  "security_help_unprotected": {
+    "text": "Auf diesem Gerät ist kein Schlüsselbund verfügbar, um die Daten von Bounce zu schützen. Lege ein Passwort fest, um sie zu schützen, du musst es bei jedem Start von Bounce eingeben."
+  },
   "security_set_password": {
     "text": "Passwort festlegen"
   },
@@ -1621,7 +1630,7 @@
     "text": "Desktop"
   },
   "settings_system_tray": {
-    "text": "Infobereich verwenden (Neustart erforderlich)"
+    "text": "Infobereich verwenden"
   },
   "tray_show": {
     "text": "Anzeigen"

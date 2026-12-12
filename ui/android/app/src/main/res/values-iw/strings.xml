@@ -345,6 +345,8 @@
     <string name="video_pane_title">נגן וידאו, %1$s</string>
     <string name="video_save">שמירת סרטון</string>
     <string name="video_close">סגירת סרטון</string>
+    <string name="video_fullscreen">מסך מלא</string>
+    <string name="video_exit_fullscreen">יציאה ממסך מלא</string>
     <string name="video_toggle_controls">הצגה או הסתרה של פקדי ההפעלה</string>
     <string name="video_untitled">סרטון</string>
     <string name="video_playback_failed">לא ניתן להפעיל סרטון זה</string>
@@ -525,6 +527,7 @@
     <string name="security_status_none">לא מוגן במכשיר זה</string>
     <string name="security_help_mobile">Bounce מוצפנת על ידי המכשיר שלך. ניתן להוסיף גם סיסמה, אך פעולה זו תמנע מ-Bounce לבצע סנכרון תקופתי ברקע.</string>
     <string name="security_help_desktop">כל מה ש-Bounce שומרת במכשיר זה מוצפן. הגדרת סיסמה דורשת להקליד אותה בכל הפעלה של Bounce, ומגינה על הנתונים שלך כאשר Bounce סגורה.</string>
+    <string name="security_help_unprotected">למכשיר זה אין מאגר מפתחות זמין להגנה על הנתונים של Bounce. הגדר סיסמה כדי להגן עליהם, תתבקש להקליד אותה בכל פעם ש-Bounce מופעל.</string>
     <string name="security_set_password">הגדרת סיסמה</string>
     <string name="security_change_password">שינוי סיסמה</string>
     <string name="security_remove_password">הסרת סיסמה</string>
@@ -578,7 +581,7 @@
     <string name="settings_theme_dark">כהה</string>
     <string name="settings_language">שפה</string>
     <string name="settings_desktop">שולחן עבודה</string>
-    <string name="settings_system_tray">שימוש במגש המערכת (דורש הפעלה מחדש)</string>
+    <string name="settings_system_tray">שימוש במגש המערכת</string>
     <string name="tray_show">הצגה</string>
     <string name="battery_opt_title">אפשר פעולה ברקע</string>
     <string name="battery_opt_body">כדי לקבל הודעות כש-Bounce פועלת ברקע, אפשרו ל-Bounce לפעול ללא הגבלות סוללה.</string>

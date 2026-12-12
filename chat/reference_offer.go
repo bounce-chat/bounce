@@ -3,6 +3,7 @@ package chat
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -14,8 +15,16 @@ import (
 // A reference offer names at most this many frames.  A peer whose history is larger offers it in parts, flagging each
 // part Incomplete; the receiver asks for the next part once it has drained the current one (see handleCatchUp).  The
 // same number bounds how many of one peer's references the reference engine keeps, so it is also the memory a single
-// peer can tie up there.  A variable so tests can shrink it.
-var maximumReferencesPerOffer = 100000
+// peer can tie up there.  Stored atomically because tests shrink it while goroutines from earlier tests may still read it.
+var maximumReferencesPerOffer = func() *atomic.Int64 {
+	limit := &atomic.Int64{}
+	limit.Store(100000)
+	return limit
+}()
+
+func maxReferencesPerOffer() int {
+	return int(maximumReferencesPerOffer.Load())
+}
 
 // The reference engine holds at most this many references across every peer, however many peers there are
 var maximumReferences = 1000000
@@ -50,6 +59,9 @@ type referenceState struct {
 	syncProgress              map[string]*peerSyncState
 	syncCompleted             bool
 	syncDone                  chan struct{}
+	referenceRetryScheduled   bool           // guarded by referenceRequestMutex
+	activeCatchUpPeers        map[string]int // guarded by referenceRequestMutex
+	initialSync               initialSyncState
 }
 
 func newReferenceState() *referenceState {
@@ -59,6 +71,7 @@ func newReferenceState() *referenceState {
 		pendingOfferAcks:     map[pendingOfferKey]*pendingOfferAck{},
 		syncProgress:         map[string]*peerSyncState{},
 		syncDone:             make(chan struct{}),
+		activeCatchUpPeers:   map[string]int{},
 	}
 }
 
@@ -380,12 +393,62 @@ func (b *Bounce) hasAnyReferencesForUser(address string, userID ID) bool {
 	}
 
 	for _, spec := range referencedFrames {
-		if len(spec.offer(b, address, userID)) > 0 {
+		if len(spec.offer(b, address, userID, 1)) > 0 {
 			return true
 		}
 	}
 
 	return false
+}
+
+// countReferencesForSyncDevice counts all undelivered frames a newly paired or re-syncing
+// sync device will receive, using SQL COUNT(*) queries so syncDeviceRequestAccepted can
+// report the upfront progress denominator without loading every ID into memory.
+func (b *Bounce) countReferencesForSyncDevice(address string, userID ID) int {
+	catchUpMutex.Lock()
+	defer catchUpMutex.Unlock()
+	deliveryRecordMutex.Lock()
+	defer deliveryRecordMutex.Unlock()
+
+	if b.encrypted {
+		log.Fatal("cannot count references from encrypted device")
+	}
+	if b.devicePool.isRevoked(address) || userID != b.currentUserID() {
+		return 0
+	}
+
+	var total int64
+	for _, rf := range referencedFrames {
+		q := b.database.
+			Table(rf.table).
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == "+rf.table+".id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, rf.frameType).
+			Where("delivery_records.id IS NULL")
+		switch rf.frameType {
+		case typeGroupMessage:
+			q = q.Where(
+				"group_messages.destination IN (?)",
+				b.database.
+					Model(&group{}).
+					Distinct().
+					Select("groups.id").
+					Joins("JOIN group_users ON groups.id = group_users.group_id").
+					Where("group_users.user_id = ?", userID),
+			)
+		case typeConfirmation:
+			q = q.Where("confirmations.destination != ?", NilID)
+		case typeReadReceipt:
+			q = q.Where("read_receipts.destination != ?", NilID)
+		}
+		var n int64
+		if err := q.Count(&n).Error; err != nil {
+			log.WithFields(log.Fields{
+				"table": rf.table,
+				"error": err.Error(),
+			}).Fatal("database error counting references for sync device")
+		}
+		total += n
+	}
+	return int(total)
 }
 
 func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
@@ -408,16 +471,23 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 		return &referenceOffer{}
 	}
 
+	// The registry order puts what everything else depends on first, so the first part of a large history is the
+	// one worth having first.  Request one extra item beyond maximumReferencesPerOffer so we know whether more
+	// frames remain without loading the entire database into memory.
+	maxPerOffer := maxReferencesPerOffer()
+	budget := maxPerOffer + 1
 	references := []frameReference{}
 	for _, rf := range referencedFrames {
-		references = append(references, rf.offer(b, address, userID)...)
+		need := budget - len(references)
+		if need <= 0 {
+			break
+		}
+		references = append(references, rf.offer(b, address, userID, need)...)
 	}
 
-	// The registry order puts what everything else depends on first, so the first part of a large history is the
-	// one worth having first
 	incomplete := false
-	if len(references) > maximumReferencesPerOffer {
-		references = references[:maximumReferencesPerOffer]
+	if len(references) > maxPerOffer {
+		references = references[:maxPerOffer]
 		incomplete = true
 	}
 	return &referenceOffer{
@@ -427,7 +497,14 @@ func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
 	}
 }
 
-func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameReference {
+func applyOfferLimit(q *gorm.DB, limit int) *gorm.DB {
+	if limit > 0 {
+		return q.Limit(limit)
+	}
+	return q
+}
+
+func (b *Bounce) getDirectMessagesToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -435,11 +512,12 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameRefe
 	// All DMs we have sent to or received from this user in the past week
 	var dms []directMessage
 	if userID == b.currentUserID() {
-		err := b.database.
-			Select("direct_messages.*").
+		q := b.database.
+			Select("direct_messages.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
 			Where("delivery_records.id IS NULL").
-			Find(&dms).Error
+			Order("direct_messages.saved_at asc")
+		err := applyOfferLimit(q, limit).Find(&dms).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"peer":  address,
@@ -447,15 +525,16 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameRefe
 			}).Fatal("error loading DMs for reference offer")
 		}
 	} else {
-		err := b.database.
-			Select("direct_messages.*").
+		q := b.database.
+			Select("direct_messages.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
 			Where(
 				"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
 				time.Now().Add(-undeliverableAfter).Unix(),
 				xor(userID, b.currentUserID()),
 			).
-			Find(&dms).Error
+			Order("direct_messages.saved_at asc")
+		err := applyOfferLimit(q, limit).Find(&dms).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"peer":  address,
@@ -472,7 +551,7 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID) []frameRefe
 	return references
 }
 
-func (b *Bounce) getGroupMessagesToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getGroupMessagesToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -484,8 +563,8 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID) []frameRefer
 
 	// All group messages that this device's user is a part of that are less than a week old
 	var gms []groupMessage
-	err := b.database.
-		Select("group_messages.*").
+	q := b.database.
+		Select("group_messages.id").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == group_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeGroupMessage).
 		Where(
 			"delivery_records.id IS NULL AND group_messages.written_at >= ? AND group_messages.destination IN (?)",
@@ -497,7 +576,8 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID) []frameRefer
 				Joins("JOIN group_users ON groups.id = group_users.group_id").
 				Where("group_users.user_id = ?", userID),
 		).
-		Find(&gms).Error
+		Order("group_messages.saved_at asc")
+	err := applyOfferLimit(q, limit).Find(&gms).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"peer":  address,
@@ -512,7 +592,7 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID) []frameRefer
 	return references
 }
 
-func (b *Bounce) getUpdateDMsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getUpdateDMsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -521,11 +601,11 @@ func (b *Bounce) getUpdateDMsToOffer(address string, userID ID) []frameReference
 
 	if userID == b.currentUserID() {
 		// Select all update DMs from any DM
-		err := b.database.
-			Select("update_dms.*").
+		q := b.database.
+			Select("update_dms.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_dms.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDM).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentUpdateDMs).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateDMs).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -548,16 +628,19 @@ func (b *Bounce) getUpdateDMsToOffer(address string, userID ID) []frameReference
 	references := []frameReference{}
 	for _, ud := range unsentUpdateDMs {
 		// Ignore sync scoped update DMs unless this is a sync device
-		if ud.getScope(b.currentUserID()) == scopeSync && userID != b.currentUserID() {
+		if userID != b.currentUserID() && ud.getScope(b.currentUserID()) == scopeSync {
 			continue
 		}
 		references = append(references, frameReference{FrameID: ud.ID, Type: typeUpdateDM})
+		if limit > 0 && len(references) >= limit {
+			break
+		}
 	}
 
 	return references
 }
 
-func (b *Bounce) getDevicesToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getDevicesToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -566,11 +649,11 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID) []frameReference {
 
 	if userID == b.currentUserID() {
 		// Sync devices can learn about any device we know about
-		err := b.database.
-			Select("devices.*").
+		q := b.database.
+			Select("devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDevice).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentDevices).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -578,7 +661,7 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID) []frameReference {
 		}
 	} else {
 		// Get any device that belongs to us or them, or any users that share a group with this user
-		err := b.database.
+		q := b.database.
 			Distinct("devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDevice).
 			Where(
@@ -600,8 +683,8 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID) []frameReference {
 							Joins("JOIN group_users ON group_users.group_id = groups.id").
 							Where("user_id = ?", userID),
 					),
-			).
-			Find(&unsentDevices).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -617,7 +700,7 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID) []frameReference {
 	return references
 }
 
-func (b *Bounce) getAddUsersToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getAddUsersToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -625,22 +708,22 @@ func (b *Bounce) getAddUsersToOffer(address string, userID ID) []frameReference 
 	var unsentAddUsers []addUser
 
 	if userID == b.currentUserID() {
-		err := b.database.
+		q := b.database.
 			Select("add_users.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == add_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeAddUser).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentAddUsers).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentAddUsers).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error selecting users for reference offer")
 		}
 	} else {
-		err := b.database.
+		q := b.database.
 			Select("add_users.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == add_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeAddUser).
-			Where("delivery_records.id IS NULL AND add_users.xor = ?", xor(b.currentUserID(), userID)).
-			Find(&unsentAddUsers).Error
+			Where("delivery_records.id IS NULL AND add_users.xor = ?", xor(b.currentUserID(), userID))
+		err := applyOfferLimit(q, limit).Find(&unsentAddUsers).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -656,7 +739,7 @@ func (b *Bounce) getAddUsersToOffer(address string, userID ID) []frameReference 
 	return references
 }
 
-func (b *Bounce) getGroupCreationsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getGroupCreationsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -667,26 +750,24 @@ func (b *Bounce) getGroupCreationsToOffer(address string, userID ID) []frameRefe
 		// Our own devices should know everything we know, so they get every creation we still hold, including the
 		// groups we have since left; the update history of those groups is already offered to them, and without the
 		// creation it could not be verified
-		err := b.database.
+		q := b.database.
 			Select("group_creations.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == group_creations.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeGroupCreation).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentGroupCreations).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentGroupCreations).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error selecting unsent group creations in reference offer")
 		}
 	} else {
-		err := b.database.
-			Preload(clause.Associations).
-			Distinct().
-			Select("group_creations.*").
+		q := b.database.
+			Distinct("group_creations.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == group_creations.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeGroupCreation).
 			Joins("JOIN groups ON groups.id = group_creations.id").
 			Joins("JOIN group_users ON groups.id = group_users.group_id JOIN users ON group_users.user_id = users.id").
-			Where("delivery_records.id IS NULL AND (group_users.user_id = ? OR groups.invites LIKE ?)", userID, "%"+userID.String()+"%").
-			Find(&unsentGroupCreations).Error
+			Where("delivery_records.id IS NULL AND (group_users.user_id = ? OR groups.invites LIKE ?)", userID, "%"+userID.String()+"%")
+		err := applyOfferLimit(q, limit).Find(&unsentGroupCreations).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -702,7 +783,7 @@ func (b *Bounce) getGroupCreationsToOffer(address string, userID ID) []frameRefe
 	return references
 }
 
-func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -710,12 +791,11 @@ func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID) []frameRefere
 	var unsentUpdateGroups []updateGroup
 
 	if userID == b.currentUserID() {
-		err := b.database.
-			Preload(clause.Associations).
+		q := b.database.
 			Select("update_groups.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_groups.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateGroup).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentUpdateGroups).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateGroups).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -866,16 +946,19 @@ func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID) []frameRefere
 			included[ug.ID] = true
 		}
 		// Ignore sync scoped update groups unless this is a sync device
-		if ug.getScope(b.currentUserID()) == scopeSync && userID != b.currentUserID() {
+		if userID != b.currentUserID() && ug.getScope(b.currentUserID()) == scopeSync {
 			continue
 		}
 		references = append(references, frameReference{FrameID: ug.ID, Type: typeUpdateGroup})
+		if limit > 0 && len(references) >= limit {
+			break
+		}
 	}
 
 	return references
 }
 
-func (b *Bounce) getConfirmationsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getConfirmationsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -883,20 +966,19 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID) []frameRefer
 	var unsentConfirmations []confirmation
 	if userID == b.currentUserID() {
 		// Our own devices get every resolved confirmation we hold, excluding unresolved orphan early confirmations
-		err := b.database.
+		q := b.database.
 			Select("confirmations.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == confirmations.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeConfirmation).
-			Where("delivery_records.id IS NULL AND confirmations.destination != ?", NilID).
-			Find(&unsentConfirmations).Error
+			Where("delivery_records.id IS NULL AND confirmations.destination != ?", NilID)
+		err := applyOfferLimit(q, limit).Find(&unsentConfirmations).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error selecting unsent confirmations in reference offer")
 		}
 	} else {
-		err := b.database.
-			Preload(clause.Associations).
-			Select("confirmations.*").
+		q := b.database.
+			Distinct("confirmations.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == confirmations.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeConfirmation).
 			Joins("JOIN update_groups ON update_groups.id == confirmations.update_group_id").
 			Joins("LEFT JOIN group_users ON update_groups.target == group_users.group_id").
@@ -909,8 +991,8 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID) []frameRefer
 					Distinct().
 					Select("id").
 					Where("addresses LIKE ?", "%"+address+"%"),
-			).
-			Find(&unsentConfirmations).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentConfirmations).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -926,7 +1008,7 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID) []frameRefer
 	return references
 }
 
-func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getUpdateUsersToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -934,18 +1016,18 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReferen
 	var unsentUpdateUsers []updateUser
 
 	if userID == b.currentUserID() {
-		err := b.database.
+		q := b.database.
 			Distinct("update_users.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateUser).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentUpdateUsers).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateUsers).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error selecting unsent update users in reference offer")
 		}
 	} else {
-		err := b.database.
+		q := b.database.
 			Distinct("update_users.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_users.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateUser).
 			Where(
@@ -967,8 +1049,8 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReferen
 							Joins("JOIN group_users ON group_users.group_id = groups.id").
 							Where("user_id = ?", userID),
 					),
-			).
-			Find(&unsentUpdateUsers).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateUsers).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -984,7 +1066,7 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID) []frameReferen
 	return references
 }
 
-func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		dev, ok := b.getDeviceFromAddress(address)
 		if ok {
@@ -1007,11 +1089,11 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID) []frameRefer
 	var unsentUpdateDevices []updateDevice
 
 	if userID == b.currentUserID() {
-		err := b.database.
+		q := b.database.
 			Distinct("update_devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDevice).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentUpdateDevices).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1019,7 +1101,7 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID) []frameRefer
 		}
 	} else {
 		// Only get updates that revoke a device, using overlap scope
-		err := b.database.
+		q := b.database.
 			Distinct("update_devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDevice).
 			Where(
@@ -1041,8 +1123,8 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID) []frameRefer
 							Joins("JOIN group_users ON group_users.group_id = groups.id").
 							Where("user_id = ?", userID),
 					),
-			).
-			Find(&unsentUpdateDevices).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentUpdateDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1058,7 +1140,7 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID) []frameRefer
 	return references
 }
 
-func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getReadReceiptsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1066,11 +1148,11 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 	var unsentReadReceipts []readReceipt
 
 	if userID == b.currentUserID() {
-		err := b.database.
+		q := b.database.
 			Distinct("read_receipts.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == read_receipts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeReadReceipt).
-			Where("read_receipts.destination != ? AND delivery_records.id IS NULL", NilID).
-			Find(&unsentReadReceipts).Error
+			Where("read_receipts.destination != ? AND delivery_records.id IS NULL", NilID)
+		err := applyOfferLimit(q, limit).Find(&unsentReadReceipts).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1081,7 +1163,7 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 		//	target type is direct message and destination is this device's user
 		//	target type is group message and destination is any group this user is in
 		//	either way, scope is not sync
-		err := b.database.
+		q := b.database.
 			Distinct("read_receipts.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == read_receipts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeReadReceipt).
 			Where(
@@ -1096,8 +1178,8 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 					Joins("JOIN group_users ON group_users.group_id = groups.id").
 					Where("user_id = ?", userID),
 				scopeSync,
-			).
-			Find(&unsentReadReceipts).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentReadReceipts).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1113,7 +1195,7 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID) []frameRefere
 	return references
 }
 
-func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1124,11 +1206,11 @@ func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID) []frameRefe
 
 	// Select all update settings that have not been delivered
 	var unsentUpdateSettings []updateSettings
-	err := b.database.
-		Select("update_settings.*").
+	q := b.database.
+		Select("update_settings.id").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_settings.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateSettings).
-		Where("delivery_records.id IS NULL").
-		Find(&unsentUpdateSettings).Error
+		Where("delivery_records.id IS NULL")
+	err := applyOfferLimit(q, limit).Find(&unsentUpdateSettings).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1143,7 +1225,7 @@ func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID) []frameRefe
 	return references
 }
 
-func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getFilesToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1152,11 +1234,11 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 
 	if userID == b.currentUserID() {
 		// If this is a sync device, send all unsent files
-		err := b.database.
-			Select("files.*").
+		q := b.database.
+			Select("files.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == files.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeFile).
-			Where("delivery_records.id IS NULL").
-			Find(&unsentFiles).Error
+			Where("delivery_records.id IS NULL")
+		err := applyOfferLimit(q, limit).Find(&unsentFiles).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1170,7 +1252,7 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 		//	scope is group with invites and the destination is a group that this device's user is in OR it is a group that this device's user has been invited to OR
 		// 	scope is global and the author is me or this device's user OR
 		// 	scope is global and the author is someone who shares a group with this device's user
-		err := b.database.
+		q := b.database.
 			Distinct("files.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == files.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeFile).
 			Where(
@@ -1230,8 +1312,8 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 							Joins("JOIN group_users ON group_users.group_id = groups.id").
 							Where("user_id = ?", userID),
 					),
-			).
-			Find(&unsentFiles).Error
+			)
+		err := applyOfferLimit(q, limit).Find(&unsentFiles).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1247,25 +1329,20 @@ func (b *Bounce) getFilesToOffer(address string, userID ID) []frameReference {
 	return references
 }
 
-func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getChunkOffersToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
 
 	var unsentChunkOffers []chunkOffer
+	const undeliveredChunkOfferJoin = "LEFT JOIN delivery_records ON delivery_records.frame_id == chunk_offers.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?"
 
 	if userID == b.currentUserID() {
-		var deliveredIDs []ID
-		b.database.Model(&deliveryRecord{}).
-			Where("destination = ? AND frame_type = ?", address, typeChunkOffer).
-			Pluck("frame_id", &deliveredIDs)
-
-		// An empty NOT IN list renders as NOT IN (NULL), which matches nothing, so only add it when there is something to exclude
-		query := b.database.Model(&chunkOffer{}).Distinct("id")
-		if len(deliveredIDs) > 0 {
-			query = query.Where("id NOT IN (?)", deliveredIDs)
-		}
-		query.Find(&unsentChunkOffers)
+		q := b.database.Model(&chunkOffer{}).
+			Distinct("chunk_offers.id").
+			Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+			Where("delivery_records.id IS NULL")
+		applyOfferLimit(q, limit).Find(&unsentChunkOffers)
 	} else {
 		// Groups the user is in
 		var groupIDs []ID
@@ -1290,96 +1367,58 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 		// All groups that the user has metadata access to
 		allAccessibleGroupIDs := append(groupIDs, groupInviteIDs...)
 
-		// All delivered chunk offers
-		var deliveredIDs []ID
-		b.database.Model(&deliveryRecord{}).
-			Where("destination = ? AND frame_type = ?", address, typeChunkOffer).
-			Pluck("frame_id", &deliveredIDs)
-
 		var myDevices []string
 		b.database.Model(&device{}).
 			Where("user_id = ?", b.currentUserID()).
 			Pluck("address", &myDevices)
 
-		if len(deliveredIDs) == 0 {
-			// Get all of the chunk offers for my profile images
-			var globalProfileScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("location IN (?) AND scope = ? AND destination = ?", myDevices, scopeGlobal, b.currentUserID()).
-				Find(&globalProfileScoped)
-			unsentChunkOffers = append(unsentChunkOffers, globalProfileScoped...)
+		// Get all of the chunk offers for my profile images
+		var globalProfileScoped []chunkOffer
+		b.database.Model(&chunkOffer{}).
+			Distinct("chunk_offers.id").
+			Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+			Where("delivery_records.id IS NULL AND chunk_offers.location IN (?) AND chunk_offers.scope = ? AND chunk_offers.destination = ?", myDevices, scopeGlobal, b.currentUserID()).
+			Find(&globalProfileScoped)
+		unsentChunkOffers = append(unsentChunkOffers, globalProfileScoped...)
 
-			// Get all the user scoped chunk offers for our xor
-			var userScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination = ?", scopeUser, xor(userID, b.currentUserID())).
-				Find(&userScoped)
-			unsentChunkOffers = append(unsentChunkOffers, userScoped...)
+		// Get all the user scoped chunk offers for our xor
+		var userScoped []chunkOffer
+		b.database.Model(&chunkOffer{}).
+			Distinct("chunk_offers.id").
+			Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+			Where("delivery_records.id IS NULL AND chunk_offers.scope = ? AND chunk_offers.destination = ?", scopeUser, xor(userID, b.currentUserID())).
+			Find(&userScoped)
+		unsentChunkOffers = append(unsentChunkOffers, userScoped...)
 
-			// Get the group scoped chunks for groups the user is a member of, and the group-with-invites scoped
-			// chunks for any group they have metadata access to; an invitee may see the icon but not the attachments
+		// Get the group scoped chunks for groups the user is a member of, and the group-with-invites scoped
+		// chunks for any group they have metadata access to; an invitee may see the icon but not the attachments
+		if len(groupIDs) > 0 {
 			var groupScoped []chunkOffer
 			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination IN ?", scopeGroup, groupIDs).
+				Distinct("chunk_offers.id").
+				Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+				Where("delivery_records.id IS NULL AND chunk_offers.scope = ? AND chunk_offers.destination IN ?", scopeGroup, groupIDs).
 				Find(&groupScoped)
 			unsentChunkOffers = append(unsentChunkOffers, groupScoped...)
-			var groupWithInvitesScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND destination IN ?", scopeGroupWithInvites, allAccessibleGroupIDs).
-				Find(&groupWithInvitesScoped)
-			unsentChunkOffers = append(unsentChunkOffers, groupWithInvitesScoped...)
-
-			// Get any overlap scoped offers
-			var globalScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("scope = ? AND (author IN ? OR author = ?)", scopeGlobal, peerIDs, b.currentUserID()).
-				Find(&globalScoped)
-			unsentChunkOffers = append(unsentChunkOffers, globalScoped...)
-		} else {
-			// Get all of the chunk offers for my profile images
-			var globalProfileScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND location IN (?) AND scope = ? AND destination = ?", deliveredIDs, myDevices, scopeGlobal, b.currentUserID()).
-				Find(&globalProfileScoped)
-			unsentChunkOffers = append(unsentChunkOffers, globalProfileScoped...)
-
-			// Get all the user scoped chunk offers for our xor
-			var userScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination = ?", deliveredIDs, scopeUser, xor(userID, b.currentUserID())).
-				Find(&userScoped)
-			unsentChunkOffers = append(unsentChunkOffers, userScoped...)
-
-			// Get the group scoped chunks for groups the user is a member of, and the group-with-invites scoped
-			// chunks for any group they have metadata access to; an invitee may see the icon but not the attachments
-			var groupScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination IN ?", deliveredIDs, scopeGroup, groupIDs).
-				Find(&groupScoped)
-			unsentChunkOffers = append(unsentChunkOffers, groupScoped...)
-			var groupWithInvitesScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND destination IN ?", deliveredIDs, scopeGroupWithInvites, allAccessibleGroupIDs).
-				Find(&groupWithInvitesScoped)
-			unsentChunkOffers = append(unsentChunkOffers, groupWithInvitesScoped...)
-
-			// Get any overlap scoped offers
-			var globalScoped []chunkOffer
-			b.database.Model(&chunkOffer{}).
-				Distinct("id").
-				Where("id NOT IN (?) AND scope = ? AND (author IN ? OR author = ?)", deliveredIDs, scopeGlobal, peerIDs, b.currentUserID()).
-				Find(&globalScoped)
-			unsentChunkOffers = append(unsentChunkOffers, globalScoped...)
 		}
+		if len(allAccessibleGroupIDs) > 0 {
+			var groupWithInvitesScoped []chunkOffer
+			b.database.Model(&chunkOffer{}).
+				Distinct("chunk_offers.id").
+				Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+				Where("delivery_records.id IS NULL AND chunk_offers.scope = ? AND chunk_offers.destination IN ?", scopeGroupWithInvites, allAccessibleGroupIDs).
+				Find(&groupWithInvitesScoped)
+			unsentChunkOffers = append(unsentChunkOffers, groupWithInvitesScoped...)
+		}
+
+		// Get any overlap scoped offers
+		var globalScoped []chunkOffer
+		b.database.Model(&chunkOffer{}).
+			Distinct("chunk_offers.id").
+			Joins(undeliveredChunkOfferJoin, address, typeChunkOffer).
+			Where("delivery_records.id IS NULL AND chunk_offers.scope = ? AND (chunk_offers.author IN ? OR chunk_offers.author = ?)", scopeGlobal, peerIDs, b.currentUserID()).
+			Find(&globalScoped)
+		unsentChunkOffers = append(unsentChunkOffers, globalScoped...)
 	}
 
 	references := []frameReference{}
@@ -1390,12 +1429,15 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID) []frameReferen
 		}
 		references = append(references, frameReference{FrameID: co.ID, Type: typeChunkOffer})
 		alreadyIn[co.ID] = true
+		if limit > 0 && len(references) >= limit {
+			break
+		}
 	}
 
 	return references
 }
 
-func (b *Bounce) getDraftsToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getDraftsToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1406,11 +1448,11 @@ func (b *Bounce) getDraftsToOffer(address string, userID ID) []frameReference {
 
 	// Select all drafts that have not been delivered
 	var unsentDrafts []draft
-	err := b.database.
-		Select("drafts.*").
+	q := b.database.
+		Select("drafts.id").
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == drafts.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDraft).
-		Where("delivery_records.id IS NULL").
-		Find(&unsentDrafts).Error
+		Where("delivery_records.id IS NULL")
+	err := applyOfferLimit(q, limit).Find(&unsentDrafts).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1425,7 +1467,7 @@ func (b *Bounce) getDraftsToOffer(address string, userID ID) []frameReference {
 	return references
 }
 
-func (b *Bounce) getEncryptedChunkOffersToOffer(address string, userID ID) []frameReference {
+func (b *Bounce) getEncryptedChunkOffersToOffer(address string, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1547,6 +1589,9 @@ func (b *Bounce) getEncryptedChunkOffersToOffer(address string, userID ID) []fra
 		}
 		references = append(references, frameReference{FrameID: eco.ID, Type: typeEncryptedChunkOffer})
 		alreadyIn[eco.ID] = true
+		if limit > 0 && len(references) >= limit {
+			break
+		}
 	}
 
 	return references
@@ -1570,14 +1615,12 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	encryptedDeviceCacheMutex.Lock()
 	_, encryptedPeer := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
-	if !b.encrypted {
-		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
-	}
 	if len(ro.References) == 0 && !b.encrypted && encryptedPeer {
 		// An encrypted device may send an empty reference offer in order to trigger the peer
 		// to request the management key hash, so that the peer can check if the encrypted device needs
 		// to be re-keyed.  An encrypted device answers a mailbox request with an offer even when it
 		// has nothing for us, so this is not answered with another mailbox request.
+		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
 		go b.sendAck(peer, typeReferenceOffer, ro.ID)
 		b.getManagementKeyHash(peer)
 		go b.sendEncryptedClearBefores(peer)
@@ -1591,12 +1634,13 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		return nil, false
 	}
 
-	if len(ro.References) > maximumReferencesPerOffer {
+	maxPerOffer := maxReferencesPerOffer()
+	if len(ro.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
 			"references": len(ro.References),
 		}).Warn("reference offer names more frames than we will consider at once, ignoring the rest")
-		ro.References = ro.References[:maximumReferencesPerOffer]
+		ro.References = ro.References[:maxPerOffer]
 	}
 	b.setIncompleteOfferFrom(peer, ro.Incomplete)
 
@@ -1632,35 +1676,59 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	if len(references) > 0 {
 		dropped = b.loadReferenceOffer(peer, references)
 	}
+	// Record offer receipt only after loadReferenceOffer has persisted any wanted references, so a
+	// concurrent noteSyncInboundComplete cannot observe the new MailboxGeneration alongside 0 rows.
+	if !b.encrypted {
+		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
+	}
+
+	if b.waitingForInitialSyncFrom() == peer && len(references) > 0 {
+		b.noteInitialSyncOffered(len(references))
+		if b.announceInitialSync(peer) {
+			b.emit(InitialSyncStarting{})
+		}
+	}
 
 	// Ack the offer unless we had to drop part of a known peer's offer for lack of room, in which case
 	// leaving it unacked lets the sender's retry loop re-offer once capacity frees up.  Unknown peers
 	// are always acked so they cannot probe table fullness.
-	if dropped == 0 || !b.isKnownReferencePeer(peer) {
-		go b.sendAck(peer, typeReferenceOffer, ro.ID)
-	}
-
-	// Send an ack for everything we already have in the database and the peer may have
-	if len(acks) > 0 {
-		go b.sendDirect(peer, &ack{
-			References: acks,
-		})
-	}
-
-	// If we already had everything in this offer request the next one now, don't wait for a catch up since we aren't
-	// going to make one.  If this was an encrypted device's final offer and we already had everything in it, start
-	// uploading our own backlog now that we know what the host holds.
-	if ro.Incomplete && len(ro.References) > 0 && len(references) == 0 {
+	// Send the offer ack, any already-received frame acks, and any immediate next-offer request
+	// sequentially so the sender receives the acks before rebuilding the next offer.
+	ackOffer := dropped == 0 || !b.isKnownReferencePeer(peer)
+	requestNext := ro.Incomplete && len(ro.References) > 0 && len(references) == 0
+	if requestNext {
 		b.setIncompleteOfferFrom(peer, false)
-		go b.sendDirect(peer, requestReferenceOffer{})
-	} else if !b.encrypted && !ro.Incomplete && len(references) == 0 && dropped == 0 {
+	}
+	if ackOffer || len(acks) > 0 || requestNext {
+		go func() {
+			if ackOffer {
+				b.sendAck(peer, typeReferenceOffer, ro.ID)
+			}
+			if len(acks) > 0 {
+				b.sendDirect(peer, &ack{
+					References: acks,
+				})
+			}
+			if requestNext {
+				b.sendDirect(peer, requestReferenceOffer{})
+			}
+		}()
+	}
+
+	// If this was the final offer and we have nothing left to pull from this peer, mark inbound sync
+	// complete (and for an encrypted device, start uploading our own backlog now that we know what the host holds).
+	if !requestNext && !b.encrypted && !ro.Incomplete && dropped == 0 {
 		referenceRequestMutex.Lock()
 		remaining := b.outstandingReferencesFrom(peer)
 		referenceRequestMutex.Unlock()
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
+			if b.waitingForInitialSyncFrom() == peer {
+				b.setWaitingForInitialSyncFrom("")
+				b.emit(InitialSyncComplete{})
+			}
 		}
-		if encryptedPeer {
+		if encryptedPeer && len(references) == 0 {
 			go b.sendReferences(peer)
 		}
 	}
@@ -1699,22 +1767,55 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 		return requests, acks
 	}
 
-	// Make sure that anything we ack is something this peer was allowed to offer us.  If not, they might be
-	// trying to figure out what we have
-	allowed := map[uint16]map[ID]bool{}
-	offerable := b.getReferenceOfferFor(peer)
-	for frameType, ids := range referencedIDs(offerable.References) {
-		allowed[frameType] = map[ID]bool{}
-		for _, id := range ids {
-			allowed[frameType][id] = true
-		}
+	// Fast path for our own non-revoked sync devices: they are authorized to know about
+	// every frame we hold, so we don't need to scan offer queries or re-check scope.
+	if b.isActiveSyncPeer(peer) {
+		acks = alreadyHave
+		b.markFramesDelivered(acks, peer)
+		return requests, acks
 	}
+
+	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
+
+	// Make sure that anything we ack to a contact is something this peer was allowed to offer us.
+	// If not, they might be trying to figure out what we have.  First batch-check delivery_records
+	// so already-delivered duplicates need no frame-table queries, then query only the specific
+	// frame types still remaining (without the per-offer size cap).
+	delivered := b.framesDeliveredTo(alreadyHave, peer)
+	var remainingByType map[uint16][]frameReference
 	for _, ref := range alreadyHave {
-		if allowed[ref.Type][ref.FrameID] || b.frameIsDeliveredTo(ref.FrameID, ref.Type, peer) {
-			b.markFrameDelivered(ref.FrameID, ref.Type, peer)
+		if delivered[ref] {
 			acks = append(acks, ref)
+			continue
 		}
+		if remainingByType == nil {
+			remainingByType = map[uint16][]frameReference{}
+		}
+		remainingByType[ref.Type] = append(remainingByType[ref.Type], ref)
 	}
+
+	if len(remainingByType) > 0 && hasPeerDev && peerDev.RevokedAt == 0 {
+		catchUpMutex.Lock()
+		deliveryRecordMutex.Lock()
+		for frameType, refs := range remainingByType {
+			rf, ok := referencedFramesByType[frameType]
+			if !ok {
+				continue
+			}
+			allowedIDs := map[ID]bool{}
+			for _, offeredRef := range rf.offer(b, peer, peerDev.UserID, 0) {
+				allowedIDs[offeredRef.FrameID] = true
+			}
+			for _, ref := range refs {
+				if allowedIDs[ref.FrameID] {
+					acks = append(acks, ref)
+				}
+			}
+		}
+		deliveryRecordMutex.Unlock()
+		catchUpMutex.Unlock()
+	}
+	b.markFramesDelivered(acks, peer)
 
 	return requests, acks
 }
@@ -1722,31 +1823,38 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 func (b *Bounce) determineFramesAlreadyReceived(offeredIDs []ID, frameType uint16) ([]frameReference, []frameReference) {
 	dontHave := []frameReference{}
 	alreadyHave := []frameReference{}
+	if len(offeredIDs) == 0 {
+		return dontHave, alreadyHave
+	}
 
 	table, ok := typeTable[frameType]
 	if !ok {
 		log.WithFields(log.Fields{
 			"type": frameType,
 		}).Warn("attempted to get frame that doesn't have database table")
+		return dontHave, alreadyHave
+	}
+
+	existing := make(map[ID]bool, len(offeredIDs))
+	for start := 0; start < len(offeredIDs); start += catchUpMetadataBatchSize {
+		end := min(start+catchUpMetadataBatchSize, len(offeredIDs))
+		var found []ID
+		if err := b.database.Table(table).Where("id IN ?", offeredIDs[start:end]).Pluck("id", &found).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error getting frame to request or ack")
+		}
+		for _, id := range found {
+			existing[id] = true
+		}
 	}
 
 	for _, id := range offeredIDs {
 		ref := frameReference{FrameID: id, Type: frameType}
-
-		var count int64
-		err := b.database.Table(table).Where("id = ?", id).Count(&count).Error
-		if err == nil && count == 0 {
-			err = gorm.ErrRecordNotFound
-		}
-
-		if err == nil {
+		if existing[id] {
 			alreadyHave = append(alreadyHave, ref)
-		} else if errors.Is(err, gorm.ErrRecordNotFound) {
-			dontHave = append(dontHave, ref)
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting frame to request or ack")
+			dontHave = append(dontHave, ref)
 		}
 	}
 

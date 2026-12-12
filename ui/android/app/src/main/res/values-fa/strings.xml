@@ -342,6 +342,8 @@
     <string name="video_pane_title">پخش‌کننده ویدیو، %1$s</string>
     <string name="video_save">ذخیره ویدیو</string>
     <string name="video_close">بستن ویدیو</string>
+    <string name="video_fullscreen">تمام‌صفحه</string>
+    <string name="video_exit_fullscreen">خروج از حالت تمام‌صفحه</string>
     <string name="video_toggle_controls">نمایش یا مخفی کردن کنترل‌های پخش</string>
     <string name="video_untitled">ویدیو</string>
     <string name="video_playback_failed">پخش این ویدیو ممکن نیست</string>
@@ -515,6 +517,7 @@
     <string name="security_status_none">در این دستگاه محافظت نشده است</string>
     <string name="security_help_mobile">Bounce توسط دستگاه شما رمزنگاری شده است. می‌توانید علاوه بر آن یک رمز عبور نیز تنظیم کنید، اما این کار مانع بررسی دوره‌ای Bounce در پس‌زمینه می‌شود.</string>
     <string name="security_help_desktop">هر چیزی که Bounce در این دستگاه ذخیره می‌کند رمزنگاری شده است. تنظیم رمز عبور باعث می‌شود هر بار هنگام شروع Bounce آن را وارد کنید و از داده‌هایتان هنگام بسته بودن برنامه محافظت شود.</string>
+    <string name="security_help_unprotected">این دستگاه مخزن کلیدی برای محافظت از داده‌های Bounce در دسترس ندارد. برای محافظت از آن‌ها یک گذرواژه تنظیم کنید، هر بار که Bounce اجرا می‌شود از شما خواسته می‌شود آن را وارد کنید.</string>
     <string name="security_set_password">تنظیم رمز عبور</string>
     <string name="security_change_password">تغییر رمز عبور</string>
     <string name="security_remove_password">حذف رمز عبور</string>
@@ -568,7 +571,7 @@
     <string name="settings_theme_dark">تاریک</string>
     <string name="settings_language">زبان</string>
     <string name="settings_desktop">دسکتاپ</string>
-    <string name="settings_system_tray">استفاده از سینی سیستم (نیازمند راه‌اندازی مجدد)</string>
+    <string name="settings_system_tray">استفاده از سینی سیستم</string>
     <string name="tray_show">نمایش</string>
     <string name="battery_opt_title">اجازه اجرا در پس‌زمینه</string>
     <string name="battery_opt_body">برای دریافت پیام‌ها هنگامی که Bounce در پس‌زمینه است، به Bounce اجازه دهید بدون محدودیت باتری اجرا شود.</string>

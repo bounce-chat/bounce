@@ -154,7 +154,7 @@ func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *test
 	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Count(&earlyCount).Error)
 	assert.True(t, earlyCount <= 200, "unresolved early confirmations per author must be bounded, got %d", earlyCount)
 
-	syncOffer := me.getConfirmationsToOffer(bnc01NewOnion().addr(), me.currentUserID())
+	syncOffer := me.getConfirmationsToOffer(bnc01NewOnion().addr(), me.currentUserID(), 0)
 	var earlyIDs []ID
 	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Pluck("id", &earlyIDs).Error)
 	earlySet := map[ID]bool{}

@@ -1,13 +1,11 @@
 package chat
 
 import (
-	"errors"
 	"sort"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -238,40 +236,61 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer string, rr referenceRequest) *
 	})
 
 	total := 0
-	for _, next := range arrivals {
-		var ef encryptedFrame
-		err := b.database.Preload("Mailboxes").Take(&ef, "id = ?", next.ID).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				continue
-			}
+	budget := currentCatchUpPayloadBudget()
+	batchSize := int(catchUpLoadBatchSize.Load())
+	if batchSize <= 0 {
+		batchSize = 1
+	}
+
+frames:
+	for start := 0; start < len(arrivals); start += batchSize {
+		end := min(start+batchSize, len(arrivals))
+		window := arrivals[start:end]
+		windowIDs := make([]ID, len(window))
+		for i, next := range window {
+			windowIDs[i] = next.ID
+		}
+
+		var rows []encryptedFrame
+		if err := b.database.Preload("Mailboxes").Where("id IN ?", windowIDs).Find(&rows).Error; err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
-			}).Fatal("database error looking up encrypted frame")
+			}).Fatal("database error looking up encrypted frames")
+		}
+		byID := make(map[ID]encryptedFrame, len(rows))
+		for _, ef := range rows {
+			byID[ef.ID] = ef
 		}
 
-		entry, ok := b.mailboxEntryFor(peer, ef)
-		if !ok {
-			log.WithFields(log.Fields{
-				"id":   next.ID,
-				"peer": peer,
-			}).Warn("encrypted frame requested by a peer that did not ask for any of its mailboxes")
-			continue
-		}
+		for _, next := range window {
+			ef, ok := byID[next.ID]
+			if !ok {
+				continue
+			}
 
-		size := len(ef.Payload)
-		if len(ecu.Frames) > 0 && total+size > catchUpPayloadBudget {
-			ecu.Incomplete = true
-			break
-		}
-		total += size
+			entry, ok := b.mailboxEntryFor(peer, ef)
+			if !ok {
+				log.WithFields(log.Fields{
+					"id":   next.ID,
+					"peer": peer,
+				}).Warn("encrypted frame requested by a peer that did not ask for any of its mailboxes")
+				continue
+			}
 
-		ecu.Frames = append(ecu.Frames, encryptedReceive{
-			ID:         ef.ID,
-			Payload:    ef.Payload,
-			Label:      entry.Label,
-			WrappedDEK: entry.WrappedDEK,
-		})
+			size := len(ef.Payload)
+			if len(ecu.Frames) > 0 && total+size > budget {
+				ecu.Incomplete = true
+				break frames
+			}
+			total += size
+
+			ecu.Frames = append(ecu.Frames, encryptedReceive{
+				ID:         ef.ID,
+				Payload:    ef.Payload,
+				Label:      entry.Label,
+				WrappedDEK: entry.WrappedDEK,
+			})
+		}
 	}
 
 	return ecu
@@ -336,10 +355,7 @@ func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *refer
 		if len(ids) == 0 {
 			continue
 		}
-		loaded := loadCatchUpFrameMetadata(
-			b.database.Table(rf.table).Select("id, saved_at"),
-			ids,
-		)
+		loaded := loadCatchUpFrameMetadata(b.database, rf.table, ids)
 		for i := range loaded {
 			loaded[i].Type = rf.frameType
 		}
@@ -350,13 +366,36 @@ func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *refer
 	cu := &catchUp{}
 	copyIDs := []ID{}
 	total := 0
+	budget := currentCatchUpPayloadBudget()
+	batchSize := int(catchUpLoadBatchSize.Load())
+	if batchSize <= 0 {
+		batchSize = 1
+	}
 	owner, ownerKnown := b.peerOwner(peer)
 	myID := b.currentUserID()
 
 frames:
-	for _, item := range metadata {
-		rf := referencedFramesByType[item.Type]
-		for _, br := range rf.load(b, []ID{item.ID}) {
+	for start := 0; start < len(metadata); start += batchSize {
+		end := min(start+batchSize, len(metadata))
+		window := metadata[start:end]
+
+		idsByType := map[uint16][]ID{}
+		for _, item := range window {
+			idsByType[item.Type] = append(idsByType[item.Type], item.ID)
+		}
+		loaded := make(map[frameReference]broadcastable, len(window))
+		for frameType, ids := range idsByType {
+			rf := referencedFramesByType[frameType]
+			for _, br := range rf.load(b, ids) {
+				loaded[frameReference{FrameID: br.getID(), Type: br.getType()}] = br
+			}
+		}
+
+		for _, item := range window {
+			br, ok := loaded[frameReference{FrameID: item.ID, Type: item.Type}]
+			if !ok {
+				continue
+			}
 			if br.getScope(myID) == scopeSync && (!ownerKnown || owner != myID) {
 				log.WithFields(log.Fields{
 					"id":   br.getID(),
@@ -379,7 +418,7 @@ frames:
 			}
 
 			payload := ef.getPayload()
-			if len(cu.Frames) > 0 && total+len(payload) > catchUpPayloadBudget {
+			if len(cu.Frames) > 0 && total+len(payload) > budget {
 				// This copy was sealed and is not being sent, so no ack will ever name it
 				forgetSealedCopy(ef.ID)
 				cu.Incomplete = true

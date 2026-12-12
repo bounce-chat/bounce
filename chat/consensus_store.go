@@ -298,6 +298,25 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 	allUsers := []user{initialGroup.Users[0]}
+	userInvitedAt := map[ID]int64{
+		initialGroup.Users[0].ID: initialGroup.CreatedAt,
+	}
+	myGroupAwareness := initialGroup.CreatedAt
+	if initialGroup.CreatedBy != b.currentUserID() {
+		myGroupAwareness = 0
+		for _, h := range cs.history[1:] {
+			if h.invitedAt > 0 {
+				myGroupAwareness = h.invitedAt
+				break
+			}
+		}
+		if myGroupAwareness <= 0 {
+			myGroupAwareness = finalState.invitedAt
+		}
+		if myGroupAwareness <= 0 {
+			myGroupAwareness = initialGroup.CreatedAt
+		}
+	}
 
 	// Find any members or invitees in finalState that do not yet have a users row (for example,
 	// an invite that was first marked applied while the invitee was absent from finalState and
@@ -374,6 +393,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 			if (!wasApplied && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID))) || missingUsers[newUser.ID] {
 				allUsers = append(allUsers, newUser)
+				if _, seen := userInvitedAt[newUser.ID]; !seen {
+					userInvitedAt[newUser.ID] = gs.ug.Timestamp
+				}
 			}
 		}
 
@@ -937,7 +959,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 	}
 
-	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, followUp)
+	err = b.writeGroupStateToDatabase(initialGroup, allUsers, finalState, ugsToNotify, myGroupAwareness, userInvitedAt, followUp)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error":    err.Error(),
@@ -959,20 +981,30 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 }
 
 func (b *Bounce) setGroupStateInDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup) error {
-	return b.writeGroupStateToDatabase(initialGroup, allUsers, gs, ugsToNotify, nil)
+	return b.writeGroupStateToDatabase(initialGroup, allUsers, gs, ugsToNotify, 0, nil, nil)
 }
 
-func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup, followUp *consensusWriteFollowUp) error {
+func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, gs groupState, ugsToNotify []updateGroup, baseIntroTime int64, userInvitedAt map[ID]int64, followUp *consensusWriteFollowUp) error {
+	if baseIntroTime <= 0 {
+		baseIntroTime = gs.invitedAt
+	}
+	if baseIntroTime <= 0 {
+		baseIntroTime = initialGroup.CreatedAt
+	}
 	newUsers := make(map[ID]bool)
 	for _, u := range allUsers {
+		introTime := baseIntroTime
+		if invitedAt := userInvitedAt[u.ID]; invitedAt > introTime {
+			introTime = invitedAt
+		}
 		if followUp != nil {
-			created, ok := b.saveCarriedUser(u, initialGroup.ID)
+			created, ok := b.saveCarriedUser(u, initialGroup.ID, introTime)
 			newUsers[u.ID] = created
 			if ok {
 				followUp.carriedUsers = append(followUp.carriedUsers, u)
 			}
 		} else {
-			newUsers[u.ID] = b.createNewUserIfNeeded(u, initialGroup.ID)
+			newUsers[u.ID] = b.createNewUserIfNeeded(u, initialGroup.ID, introTime)
 		}
 	}
 	var g group
@@ -999,7 +1031,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			selfCreated := initialGroup.CreatedBy == b.currentUserID() && (gs.invitedBy == NilID || gs.invitedBy == b.currentUserID())
 			if !selfCreated {
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
-				if !deferToAnotherDevice && waitingForInitialSyncFrom() == "" {
+				if !deferToAnotherDevice && b.waitingForInitialSyncFrom() == "" {
 					if gs.isMember(b.currentUserID()) {
 						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
@@ -1312,7 +1344,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 	return nil
 }
 
-func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
+func (b *Bounce) saveCarriedUser(u user, groupID ID, introducedAt int64) (bool, bool) {
 	if u.ID == b.currentUserID() {
 		return false, false
 	}
@@ -1334,7 +1366,10 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 
 	b.saveCarriedDevices(u.Devices)
 	u.IntroductionMethod = userIntroductionGroup
-	u.IntroductionTime = time.Now().Unix()
+	if introducedAt <= 0 {
+		introducedAt = time.Now().Unix()
+	}
+	u.IntroductionTime = introducedAt
 	u.IntroductionMetadata = groupID
 	u.EncryptedDevices = ""
 	u.PublicKEMKey = nil
@@ -1354,8 +1389,8 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID) (bool, bool) {
 	return res.RowsAffected == 1, true
 }
 
-func (b *Bounce) createNewUserIfNeeded(u user, groupID ID) bool {
-	created, ok := b.saveCarriedUser(u, groupID)
+func (b *Bounce) createNewUserIfNeeded(u user, groupID ID, introducedAt int64) bool {
+	created, ok := b.saveCarriedUser(u, groupID, introducedAt)
 	if !ok {
 		return false
 	}
