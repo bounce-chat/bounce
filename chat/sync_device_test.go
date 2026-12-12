@@ -780,3 +780,160 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.network.Address()).Count(&bob2Offers).Error)
 	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
 }
+
+func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *testing.T) {
+	quickReferenceRetries(t)
+
+	me1, alice, _, groupID := createUsersAndGroups(t)
+
+	// Pair meOld onto me1 so meOld can author legitimate history before being revoked.
+	meOld := newBounce()
+	t.Cleanup(meOld.Shutdown)
+	assert.NoError(t, meOld.requestToSync(me1.newSyncString()))
+	awaitEventOfType(t, meOld, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, me1KnowsOld := me1.getDeviceFromAddress(meOld.network.Address())
+		_, oldKnowsAlice := meOld.getDeviceFromAddress(alice.network.Address())
+		if me1KnowsOld && oldKnowsAlice && meOld.userIsInGroup(groupID, me1.currentUserID()) && meOld.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	meOldDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	assert.True(t, ok)
+
+	// Alice sends a DM that meOld marks seen (creating a readReceipt signed by meOld).
+	assert.NoError(t, alice.sendDirectMessage(me1.currentUserID(), "from alice before revoke", nil, NilID))
+	var aliceDM directMessage
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := meOld.database.Where("text = ?", "from alice before revoke").First(&aliceDM).Error; err == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.NotEqual(t, NilID, aliceDM.ID)
+
+	// Author DM, GM, read receipt, updateDM (alias), updateUser (profile name), and updateSettings from meOld.
+	assert.NoError(t, meOld.sendDirectMessage(alice.currentUserID(), "dm from retired device", nil, NilID))
+	assert.NoError(t, meOld.sendGroupMessage(groupID, "gm from retired device", nil, NilID))
+	assert.NoError(t, meOld.sendReadReceipt(aliceDM.ID, TypeDirectMessage))
+	mustAction(t, meOld, func(id ID) { meOld.AliasUser(alice.currentUserID(), "Ally", id) })
+	assert.NoError(t, meOld.updateProfileName("Me Renamed"))
+	meOld.SetNewDMRetention(7200)
+	drainActions(t, meOld)
+
+	// Wait until me1 holds all of meOld's pre-revocation frames and applied state.
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var dmCount, gmCount, rrCount int64
+		me1.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
+		me1.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
+		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.network.Address()).Count(&rrCount)
+		me1Prof, _ := me1.currentUser()
+		var me1Alice user
+		_ = me1.database.First(&me1Alice, "id = ?", alice.currentUserID()).Error
+		if dmCount == 1 && gmCount == 1 && rrCount == 1 && me1Prof.Name == "Me Renamed" && me1Alice.Alias == "Ally" && me1Prof.ProfileSettings.DefaultDMRetention == 7200 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Revoke meOld strictly after its pre-revocation frames.
+	waitForTheNextSecond(t)
+	assert.NoError(t, me1.revokeDevice(meOldDev.ID))
+	revokedDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	assert.True(t, ok)
+	assert.True(t, revokedDev.RevokedAt != 0)
+
+	// Pair a brand-new sync device me2 onto me1.  sdra.Profile.DeviceRevocations marks meOld revoked
+	// BEFORE initial catch-up starts; me2 must still recover all of meOld's pre-revocation history from me1.
+	waitForTheNextSecond(t)
+	me2 := newBounce()
+	t.Cleanup(me2.Shutdown)
+	assert.NoError(t, me2.requestToSync(me1.newSyncString()))
+	awaitEventOfType(t, me2, "SyncDeviceRequestAccepted", 3*time.Second)
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var dmCount, gmCount int64
+		me2.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
+		me2.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
+		if dmCount == 1 && gmCount == 1 && me2.waitingForInitialSyncFrom() == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.Equal(t, "", me2.waitingForInitialSyncFrom(), "me2 must finish initial sync")
+
+	var syncedDM directMessage
+	assert.NoError(t, me2.database.Where("text = ?", "dm from retired device").First(&syncedDM).Error, "pre-revocation DM from retired device must sync to me2")
+	var syncedGM groupMessage
+	assert.NoError(t, me2.database.Where("text = ?", "gm from retired device").First(&syncedGM).Error, "pre-revocation GM from retired device must sync to me2")
+	var syncedAliceDM directMessage
+	assert.NoError(t, me2.database.Where("id = ?", aliceDM.ID).First(&syncedAliceDM).Error)
+	assert.True(t, syncedAliceDM.Seen, "pre-revocation read receipt from retired device must mark message seen on me2")
+
+	var me2Alice user
+	assert.NoError(t, me2.database.First(&me2Alice, "id = ?", alice.currentUserID()).Error)
+	assert.Equal(t, "Ally", me2Alice.Alias, "pre-revocation updateDM from retired device must apply on me2")
+
+	me2Prof, ok := me2.currentUser()
+	assert.True(t, ok)
+	assert.Equal(t, "Me Renamed", me2Prof.Name, "pre-revocation updateUser from retired device must apply on me2")
+	assert.Equal(t, int64(7200), me2Prof.ProfileSettings.DefaultDMRetention, "pre-revocation updateSettings from retired device must apply on me2")
+
+	// Security boundaries on me2:
+	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
+	postDM := directMessage{
+		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		Nonce:       newNonce(),
+		Author:      me1.currentUserID(),
+		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
+		Text:        "forged after revoke",
+		WrittenAt:   revokedDev.RevokedAt + 10,
+	}
+	postDM.ID = postDM.generateID()
+	postPayload, err := msgpack.Marshal(postDM)
+	assert.NoError(t, err)
+	postSC := meOld.createSignedContainer(typeDirectMessage, postPayload)
+	postDM.OriginalPayload = postPayload
+	postDM.Signature = postSC.Signature
+	br, accepted := me2.handleDirectMessage(me1.network.Address(), postDM.getPayload(), true)
+	assert.False(t, accepted)
+	assert.True(t, br == nil, "post-revocation frame must be rejected even from an active sync peer")
+
+	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
+	//    a contact, a stranger, meOld itself, and an encrypted host.
+	backdatedDM := directMessage{
+		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		Nonce:       newNonce(),
+		Author:      me1.currentUserID(),
+		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
+		Text:        "backdated from untrusted peer",
+		WrittenAt:   revokedDev.RevokedAt - 10,
+	}
+	backdatedDM.ID = backdatedDM.generateID()
+	backdatedPayload, err := msgpack.Marshal(backdatedDM)
+	assert.NoError(t, err)
+	backdatedSC := meOld.createSignedContainer(typeDirectMessage, backdatedPayload)
+	backdatedDM.OriginalPayload = backdatedPayload
+	backdatedDM.Signature = backdatedSC.Signature
+	backdatedWire := backdatedDM.getPayload()
+
+	host, setupKey := newEncryptedDevice(t)
+	claimEncryptedDevice(t, me2, host, setupKey)
+
+	for _, untrustedPeer := range []string{
+		alice.network.Address(),
+		newTestnet().Address(),
+		meOld.network.Address(),
+		host.network.Address(),
+	} {
+		br, accepted = me2.handleDirectMessage(untrustedPeer, backdatedWire, true)
+		assert.False(t, accepted)
+		assert.True(t, br == nil, "backdated revoked-signer frame must be rejected from untrusted peer %s", untrustedPeer)
+	}
+}

@@ -172,11 +172,14 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, 0) {
 		log.WithFields(log.Fields{
 			"id":     rr.ID,
 			"signer": rr.Signer,
 		}).Warn("ignoring read receipt signed by revoked device")
+		if peer != "" && peer != b.network.Address() {
+			go b.sendAck(peer, typeReadReceipt, rr.ID)
+		}
 		return nil, false
 	}
 

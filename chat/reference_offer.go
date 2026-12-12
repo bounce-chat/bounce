@@ -515,7 +515,8 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID, limit int) 
 		q := b.database.
 			Select("direct_messages.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
-			Where("delivery_records.id IS NULL")
+			Where("delivery_records.id IS NULL").
+			Order("direct_messages.saved_at asc")
 		err := applyOfferLimit(q, limit).Find(&dms).Error
 		if err != nil {
 			log.WithFields(log.Fields{
@@ -531,7 +532,8 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID, limit int) 
 				"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
 				time.Now().Add(-undeliverableAfter).Unix(),
 				xor(userID, b.currentUserID()),
-			)
+			).
+			Order("direct_messages.saved_at asc")
 		err := applyOfferLimit(q, limit).Find(&dms).Error
 		if err != nil {
 			log.WithFields(log.Fields{
@@ -573,7 +575,8 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID, limit int) [
 				Select("groups.id").
 				Joins("JOIN group_users ON groups.id = group_users.group_id").
 				Where("group_users.user_id = ?", userID),
-		)
+		).
+		Order("group_messages.saved_at asc")
 	err := applyOfferLimit(q, limit).Find(&gms).Error
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1766,12 +1769,13 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 
 	// Fast path for our own non-revoked sync devices: they are authorized to know about
 	// every frame we hold, so we don't need to scan offer queries or re-check scope.
-	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
-	if hasPeerDev && peerDev.RevokedAt == 0 && peerDev.UserID == b.currentUserID() {
+	if b.isActiveSyncPeer(peer) {
 		acks = alreadyHave
 		b.markFramesDelivered(acks, peer)
 		return requests, acks
 	}
+
+	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
 
 	// Make sure that anything we ack to a contact is something this peer was allowed to offer us.
 	// If not, they might be trying to figure out what we have.  First batch-check delivery_records

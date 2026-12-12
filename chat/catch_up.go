@@ -290,39 +290,47 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	}
 	handledRefs := make([]handledCatchUpRef, 0, len(cu.Frames))
 
-	// Process identity and group consensus frames before messages, files, and other frames in the same
-	// catch-up so membership, clear-before, and permissions have settled before dependent frames are judged.
-	// Keep each frame paired with its hostCopy ID when reordering.
+	// Process identity, settings, and group consensus frames before devices, device updates, and
+	// dependent content frames in the same catch-up so group-introduced users, membership,
+	// clear-before, permissions, and revocations have settled before dependent frames are judged.
+	// Keep each frame paired with its hostCopy ID when partitioning across phases.
 	type orderedCatchUpItem struct {
 		fr       frame
 		hostCopy ID
 	}
-	orderedFrames := make([]orderedCatchUpItem, 0, len(cu.Frames))
+	var identityAndGroupFrames []orderedCatchUpItem
+	var deviceUpdateFrames []orderedCatchUpItem
+	var confirmationFrames []orderedCatchUpItem
+	var contentFrames []orderedCatchUpItem
+	hasUserIntroducingFrames := false
+	hasDeviceFrames := false
 	for i, fr := range cu.Frames {
 		var copyID ID
 		if fromHost {
 			copyID = hostCopies[i]
 		}
+		item := orderedCatchUpItem{fr: fr, hostCopy: copyID}
 		switch fr.Type {
-		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
-			orderedFrames = append(orderedFrames, orderedCatchUpItem{fr: fr, hostCopy: copyID})
-		}
-	}
-	for i, fr := range cu.Frames {
-		var copyID ID
-		if fromHost {
-			copyID = hostCopies[i]
-		}
-		switch fr.Type {
-		case typeAddUser, typeDevice, typeGroupCreation, typeUpdateGroup, typeConfirmation:
+		case typeAddUser, typeGroupCreation, typeUpdateGroup:
+			hasUserIntroducingFrames = true
+			identityAndGroupFrames = append(identityAndGroupFrames, item)
+		case typeDevice:
+			hasDeviceFrames = true
+			identityAndGroupFrames = append(identityAndGroupFrames, item)
+		case typeUpdateSettings:
+			identityAndGroupFrames = append(identityAndGroupFrames, item)
+		case typeUpdateDevice:
+			deviceUpdateFrames = append(deviceUpdateFrames, item)
+		case typeConfirmation:
+			confirmationFrames = append(confirmationFrames, item)
 		default:
-			orderedFrames = append(orderedFrames, orderedCatchUpItem{fr: fr, hostCopy: copyID})
+			contentFrames = append(contentFrames, item)
 		}
 	}
 
 	// Handle each frame in the catch up using its handler
 	handlers := b.getHandlers(b.encrypted)
-	frameCount := len(orderedFrames)
+	frameCount := len(cu.Frames)
 	isInitialSync := b.waitingForInitialSyncFrom() == peer
 	knownRemaining := frameCount
 	referenceRequestMutex.Lock()
@@ -356,148 +364,214 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	deliveredRefs := make([]frameReference, 0, frameCount)
 	var progressedRefs int64
 	progressedInLoop := 0
-	for _, item := range orderedFrames {
-		fr := item.fr
-		refusedID, refusedType := fr.ID, fr.Type
-		if fromHost {
-			refusedID, refusedType = item.hostCopy, typeEncryptedFrame
+	var deferredPhase0 []orderedCatchUpItem
+	newDeviceAddresses := []string{}
+	confirmationGroups := map[ID]bool{}
+	phases := [][]orderedCatchUpItem{
+		identityAndGroupFrames,
+		nil,
+		deviceUpdateFrames,
+		confirmationFrames,
+		contentFrames,
+	}
+	for phase := 0; phase < len(phases); phase++ {
+		if phase == 1 {
+			phases[1] = deferredPhase0
 		}
-		if _, present := allowedCatchUpFrames[fr.Type]; !present {
-			log.WithFields(log.Fields{
-				"frame_type": fr.Type,
-				"peer":       peer,
-			}).Warn("ignoring frame in catch up with a type that is not allowed in catch ups")
-			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
-				progressedRefs += r
-				progressedInLoop += int(r)
+		for _, item := range phases[phase] {
+			fr := item.fr
+			refusedID, refusedType := fr.ID, fr.Type
+			if fromHost {
+				refusedID, refusedType = item.hostCopy, typeEncryptedFrame
+			}
+			if _, present := allowedCatchUpFrames[fr.Type]; !present {
+				log.WithFields(log.Fields{
+					"frame_type": fr.Type,
+					"peer":       peer,
+				}).Warn("ignoring frame in catch up with a type that is not allowed in catch ups")
+				if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+					progressedRefs += r
+					progressedInLoop += int(r)
+					if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+						b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+					}
+				}
+				continue
+			}
+
+			handler, ok := handlers[fr.Type]
+			if !ok {
+				log.WithFields(log.Fields{
+					"peer": peer,
+					"type": fr.Type,
+				}).Warn("peer sent a catch up frame type that doesn't have a handler")
+				if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+					progressedRefs += r
+					progressedInLoop += int(r)
+					if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+						b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+					}
+				}
+				continue
+			}
+			br, firstTimeSeeing := handler(peer, fr.Payload, true)
+			if br == nil {
+				// A device frame for a group- or addUser-introduced user (or an addUser signed by a
+				// device frame later in the same catch-up) may arrive before its dependency settles
+				// in phase 0; retry it once after phase 0 settles before refusing.
+				if phase == 0 && ((fr.Type == typeDevice && hasUserIntroducingFrames) || (fr.Type == typeAddUser && hasDeviceFrames)) {
+					deferredPhase0 = append(deferredPhase0, item)
+					continue
+				}
+				log.WithFields(log.Fields{
+					"id":   fr.ID,
+					"type": fr.Type,
+				}).Debug("handler for frame in catch up did not return broadcastable")
+				if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+					progressedRefs += r
+					progressedInLoop += int(r)
+					if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+						b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+					}
+				}
+				continue
+			}
+			if firstTimeSeeing {
+				progressedInLoop++
 				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
 					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
 				}
+				if fr.Type == typeDevice {
+					if savedDev, ok := br.(*device); ok {
+						newDeviceAddresses = append(newDeviceAddresses, savedDev.Address)
+					}
+				}
 			}
-			continue
-		}
-
-		handler, ok := handlers[fr.Type]
-		if !ok {
+			ref := frameReference{FrameID: br.getID(), Type: br.getType()}
+			deliveredRefs = append(deliveredRefs, ref)
+			frameScope := br.getScope(b.currentUserID())
+			refGroupID := NilID
+			if fr.Type == typeGroupCreation || fr.Type == typeUpdateGroup || fr.Type == typeConfirmation || frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
+				refGroupID = br.getDestination(b.currentUserID())
+			}
+			handledRefs = append(handledRefs, handledCatchUpRef{
+				ref:      ref,
+				hostCopy: item.hostCopy,
+				groupID:  refGroupID,
+			})
 			log.WithFields(log.Fields{
+				"id":   br.getID(),
+				"type": br.getType(),
 				"peer": peer,
-				"type": fr.Type,
-			}).Warn("peer sent a catch up frame type that doesn't have a handler")
-			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
-				progressedRefs += r
-				progressedInLoop += int(r)
-				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
-					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
-				}
-			}
-			continue
-		}
-		br, firstTimeSeeing := handler(peer, fr.Payload, true)
-		if br == nil {
-			log.WithFields(log.Fields{
-				"id":   fr.ID,
-				"type": fr.Type,
-			}).Debug("handler for frame in catch up did not return broadcastable")
-			if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
-				progressedRefs += r
-				progressedInLoop += int(r)
-				if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
-					b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
-				}
-			}
-			continue
-		}
-		if firstTimeSeeing {
-			progressedInLoop++
-			if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
-				b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
-			}
-		}
-		ref := frameReference{FrameID: br.getID(), Type: br.getType()}
-		deliveredRefs = append(deliveredRefs, ref)
-		frameScope := br.getScope(b.currentUserID())
-		refGroupID := NilID
-		if fr.Type == typeGroupCreation || fr.Type == typeUpdateGroup || fr.Type == typeConfirmation || frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
-			refGroupID = br.getDestination(b.currentUserID())
-		}
-		handledRefs = append(handledRefs, handledCatchUpRef{
-			ref:      ref,
-			hostCopy: item.hostCopy,
-			groupID:  refGroupID,
-		})
-		log.WithFields(log.Fields{
-			"id":   br.getID(),
-			"type": br.getType(),
-			"peer": peer,
-		}).Debug("handling frame inside a catch up")
+			}).Debug("handling frame inside a catch up")
 
-		// Keep track of any device we would broadcast this to so that we can reference them.
-		// Defer group-scoped frames until after writeGroupConsensus confirms the group is live and we
-		// are a member or invitee, so replayed/deleted groups never spread onward to other devices.
-		if frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
-			dstGroup := br.getDestination(b.currentUserID())
-			groupFramesToReference[dstGroup] = append(groupFramesToReference[dstGroup], br)
-		} else {
-			destinations := b.getBroadcastScope(br, true)
-			for _, dst := range destinations {
-				if dst == peer {
-					continue
+			// Keep track of any device we would broadcast this to so that we can reference them.
+			// Defer group-scoped frames until after writeGroupConsensus confirms the group is live and we
+			// are a member or invitee, so replayed/deleted groups never spread onward to other devices.
+			if frameScope == scopeGroup || frameScope == scopeGroupWithInvites {
+				dstGroup := br.getDestination(b.currentUserID())
+				groupFramesToReference[dstGroup] = append(groupFramesToReference[dstGroup], br)
+			} else {
+				destinations := b.getBroadcastScope(br, true)
+				for _, dst := range destinations {
+					if dst == peer {
+						continue
+					}
+					devicesToReference[dst] = true
 				}
-				devicesToReference[dst] = true
+			}
+
+			// Track any follow up actions we need to take on these frames after this phase or catch up completes
+			switch fr.Type {
+			case typeUpdateGroup:
+				groupsToUpdateConsensus[br.getDestination(b.currentUserID())] = true
+			case typeConfirmation:
+				dstGroup := br.getDestination(b.currentUserID())
+				groupsToUpdateConsensus[dstGroup] = true
+				confirmationGroups[dstGroup] = true
+			case typeGroupCreation:
+				groupsToUpdateConsensus[br.getDestination(b.currentUserID())] = true
+			case typeUpdateUser:
+				usersToUpdate[br.getAuthor()] = true
+			case typeUpdateDM:
+				dmsToUpdate[br.getDestination(b.currentUserID())] = true
+			case typeUpdateSettings:
+				settingsUpdated = true
+			case typeUpdateDevice:
+				devicesToUpdate[br.getDestination(b.currentUserID())] = true
+			case typeGroupMessage:
+				if firstTimeSeeing {
+					gm, ok := br.(*groupMessage)
+					if !ok {
+						log.WithFields(log.Fields{
+							"id": br.getID(),
+						}).Warn("group message handler returned broadcastable that is not group message")
+						continue
+					}
+					gmsToDisplay = append(gmsToDisplay, gm)
+				}
+			case typeDirectMessage:
+				if firstTimeSeeing {
+					dm, ok := br.(*directMessage)
+					if !ok {
+						log.WithFields(log.Fields{
+							"id": br.getID(),
+						}).Warn("direct message handler returned broadcastable that is not direct message")
+						continue
+					}
+					dmsToDisplay = append(dmsToDisplay, dm)
+				}
+			case typeReadReceipt:
+				if firstTimeSeeing {
+					rr, ok := br.(*readReceipt)
+					if !ok {
+						log.WithFields(log.Fields{
+							"id": br.getID(),
+						}).Warn("read receipt handler returned broadcastable that is not read receipt")
+						continue
+					}
+					rrsToDisplay = append(rrsToDisplay, rr)
+				}
+			case typeDraft:
+				draftsUpdated = true
 			}
 		}
 
-		// Track any follow up actions we need to take on these frames after the catchup completes
-		switch fr.Type {
-		case typeUpdateGroup:
-			groupsToUpdateConsensus[br.getDestination(b.currentUserID())] = true
-		case typeConfirmation:
-			groupsToUpdateConsensus[br.getDestination(b.currentUserID())] = true
-		case typeGroupCreation:
-			groupsToUpdateConsensus[br.getDestination(b.currentUserID())] = true
-		case typeUpdateUser:
-			usersToUpdate[br.getAuthor()] = true
-		case typeUpdateDM:
-			dmsToUpdate[br.getDestination(b.currentUserID())] = true
-		case typeUpdateSettings:
-			settingsUpdated = true
-		case typeUpdateDevice:
-			devicesToUpdate[br.getDestination(b.currentUserID())] = true
-		case typeGroupMessage:
-			if firstTimeSeeing {
-				gm, ok := br.(*groupMessage)
-				if !ok {
-					log.WithFields(log.Fields{
-						"id": br.getID(),
-					}).Warn("group message handler returned broadcastable that is not group message")
-					continue
-				}
-				gmsToDisplay = append(gmsToDisplay, gm)
+		if phase == 0 {
+			if settingsUpdated {
+				b.updateSettingsState()
 			}
-		case typeDirectMessage:
-			if firstTimeSeeing {
-				dm, ok := br.(*directMessage)
-				if !ok {
+			b.settleCatchUpGroupConsensus(groupsToUpdateConsensus, false)
+		} else if phase == 1 {
+			if len(newDeviceAddresses) > 0 {
+				var affectedGroups []ID
+				err := b.database.Table("update_groups").
+					Distinct("target").
+					Where("signer IN ?", newDeviceAddresses).
+					Find(&affectedGroups).Error
+				if err != nil {
 					log.WithFields(log.Fields{
-						"id": br.getID(),
-					}).Warn("direct message handler returned broadcastable that is not direct message")
-					continue
+						"error": err.Error(),
+					}).Fatal("database error looking up update groups for newly added devices")
 				}
-				dmsToDisplay = append(dmsToDisplay, dm)
-			}
-		case typeReadReceipt:
-			if firstTimeSeeing {
-				rr, ok := br.(*readReceipt)
-				if !ok {
-					log.WithFields(log.Fields{
-						"id": br.getID(),
-					}).Warn("read receipt handler returned broadcastable that is not read receipt")
-					continue
+				if len(affectedGroups) > 0 {
+					reloadGroups := map[ID]bool{}
+					for _, gid := range affectedGroups {
+						reloadGroups[gid] = true
+						groupsToUpdateConsensus[gid] = true
+					}
+					b.settleCatchUpGroupConsensus(reloadGroups, true)
 				}
-				rrsToDisplay = append(rrsToDisplay, rr)
 			}
-		case typeDraft:
-			draftsUpdated = true
+		} else if phase == 2 {
+			for deviceID := range devicesToUpdate {
+				b.updateDeviceState(deviceID)
+			}
+			if settingsUpdated && len(devicesToUpdate) > 0 {
+				b.updateSettingsState()
+			}
+		} else if phase == 3 {
+			b.settleCatchUpGroupConsensus(confirmationGroups, false)
 		}
 	}
 
@@ -514,20 +588,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 	}
 
-	for deviceID, _ := range devicesToUpdate {
-		b.updateDeviceState(deviceID)
-	}
-
-	for userID, _ := range usersToUpdate {
+	for userID := range usersToUpdate {
 		b.updateUserState(userID)
 	}
 
-	for userID, _ := range dmsToUpdate {
+	for userID := range dmsToUpdate {
 		b.updateDMState(userID)
-	}
-
-	if settingsUpdated {
-		b.updateSettingsState()
 	}
 
 	if draftsUpdated {
@@ -537,69 +603,6 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 		draftMutex.Unlock()
 		b.syncDrafts()
-	}
-
-	// Update all group consensus states for groups that had an update group in this catch up
-	for groupID, _ := range groupsToUpdateConsensus {
-		// Get the user IDs for this group
-		originalIDmap := make(map[ID]bool)
-		var originalUserIDs []ID
-		err := b.database.Table("group_users").
-			Select("user_id").
-			Where("group_id = ?", groupID).
-			Find(&originalUserIDs).
-			Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting user IDs in group")
-		}
-		for _, id := range originalUserIDs {
-			originalIDmap[id] = true
-		}
-
-		// Update the group consensus
-		if err := b.writeGroupConsensus(groupID); err != nil {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-				"error":    err.Error(),
-			}).Error("error writing group consensus after catch up")
-		}
-
-		// Get the user IDs for this group again, send references to any new users
-		// TODO: or any removed users?
-		var updatedUserIDs []ID
-		err = b.database.Table("group_users").
-			Select("user_id").
-			Where("group_id = ?", groupID).
-			Find(&updatedUserIDs).
-			Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting user IDs in group")
-		}
-		for _, id := range updatedUserIDs {
-			if _, present := originalIDmap[id]; !present {
-				if id == b.currentUserID() {
-					continue
-				}
-				var addresses []string
-				err := b.database.Table("devices").
-					Select("address").
-					Where("user_id = ?", id).
-					Find(&addresses).
-					Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error getting addresses from devices")
-				}
-				for _, address := range addresses {
-					go b.sendReferences(address)
-				}
-			}
-		}
 	}
 
 	// Determine which updated groups were rejected/deleted by consensus so their frames are refused
@@ -956,6 +959,77 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		go b.sendEncryptedClearBefores(peer)
 		if !cu.Incomplete && !offerIncomplete {
 			go b.sendReferences(peer)
+		}
+	}
+}
+
+func (b *Bounce) settleCatchUpGroupConsensus(groups map[ID]bool, reload bool) {
+	for groupID := range groups {
+		originalIDmap := make(map[ID]bool)
+		var originalUserIDs []ID
+		err := b.database.Table("group_users").
+			Select("user_id").
+			Where("group_id = ?", groupID).
+			Find(&originalUserIDs).
+			Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error getting user IDs in group")
+		}
+		for _, id := range originalUserIDs {
+			originalIDmap[id] = true
+		}
+
+		if reload {
+			if err := b.reloadGroupConsensus(groupID); err != nil {
+				log.WithFields(log.Fields{
+					"group_id": groupID,
+					"error":    err.Error(),
+				}).Debug("error reloading group consensus after catch up")
+			}
+		}
+
+		if err := b.writeGroupConsensus(groupID); err != nil {
+			log.WithFields(log.Fields{
+				"group_id": groupID,
+				"error":    err.Error(),
+			}).Error("error writing group consensus after catch up")
+		}
+
+		// Get the user IDs for this group again, send references to any new users
+		// TODO: or any removed users?
+		var updatedUserIDs []ID
+		err = b.database.Table("group_users").
+			Select("user_id").
+			Where("group_id = ?", groupID).
+			Find(&updatedUserIDs).
+			Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error getting user IDs in group")
+		}
+		for _, id := range updatedUserIDs {
+			if _, present := originalIDmap[id]; !present {
+				if id == b.currentUserID() {
+					continue
+				}
+				var addresses []string
+				err := b.database.Table("devices").
+					Select("address").
+					Where("user_id = ?", id).
+					Find(&addresses).
+					Error
+				if err != nil {
+					log.WithFields(log.Fields{
+						"error": err.Error(),
+					}).Fatal("database error getting addresses from devices")
+				}
+				for _, address := range addresses {
+					go b.sendReferences(address)
+				}
+			}
 		}
 	}
 }

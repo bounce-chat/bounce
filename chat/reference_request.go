@@ -91,7 +91,7 @@ func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
 
 	myID := b.currentUserID()
 	requestedIDs := referencedIDs(rr.References)
-	isActiveSyncPeer := peerDev.RevokedAt == 0 && peerDev.UserID == myID
+	isActiveSyncPeer := b.isActiveSyncPeer(peer)
 
 	metadata := []catchUpFrameMetadata{}
 	if isActiveSyncPeer {

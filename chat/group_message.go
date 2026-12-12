@@ -24,7 +24,7 @@ type groupMessage struct {
 	SignedFrame
 	ID               ID `gorm:"primary_key;"`
 	Nonce            nonce
-	SavedAt          int64 `msgpack:"-"`
+	SavedAt          int64 `gorm:"index" msgpack:"-"`
 	WrittenAt        int64
 	DeleteAt         int64
 	Seen             bool `msgpack:"-"`
@@ -208,7 +208,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 			}).Fatal("database error looking up signing device")
 		}
 	}
-	if signerDevice.RevokedAt != 0 {
+	if b.rejectRevokedSigner(peer, signerDevice, gm.WrittenAt) {
 		log.WithFields(log.Fields{
 			"id":     gm.ID,
 			"signer": gm.Signer,

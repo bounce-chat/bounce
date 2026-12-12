@@ -10,6 +10,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"gorm.io/gorm"
 )
 
 func rawReferenceOfferPeer(t *testing.T) (*Bounce, *Bounce, net.Conn) {
@@ -338,4 +339,55 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 	reqs, acks = me.processReferenceOffer(alice.network.Address(), syncOffered)
 	assert.Equal(t, 0, len(reqs))
 	assert.Equal(t, len(aliceDMs), len(acks))
+}
+
+func TestSplitReferenceOfferOrdersStateBeforeMessagesAndMessagesChronologically(t *testing.T) {
+	// Every identity, settings, and group-consensus frame must precede bulk content frames so split
+	// offers never deliver DMs/GMs before group-introduced users, confirmations, or blocked-group settings.
+	stateTypes := []uint16{
+		typeAddUser,
+		typeDevice,
+		typeUpdateDevice,
+		typeUpdateSettings,
+		typeUpdateUser,
+		typeGroupCreation,
+		typeUpdateGroup,
+		typeConfirmation,
+		typeUpdateDM,
+	}
+	contentTypes := []uint16{
+		typeDirectMessage,
+		typeGroupMessage,
+		typeReadReceipt,
+		typeFile,
+		typeChunkOffer,
+		typeEncryptedChunkOffer,
+		typeDraft,
+	}
+	for _, st := range stateTypes {
+		for _, ct := range contentTypes {
+			assert.True(t, catchUpOrder[st] < catchUpOrder[ct], "state frame type %d must precede content frame type %d", st, ct)
+		}
+	}
+
+	// When a split offer caps direct messages, getDirectMessagesToOffer must offer the earliest saved_at rows first.
+	me, alice, _, _ := createUsersAndGroups(t)
+	aliceAddr := alice.network.Address()
+	now := time.Now().Unix()
+
+	dms := messagesFrom(me, alice.currentUserID(), 6)
+	// Assign distinct SavedAt timestamps in reverse slice order so insertion order != chronological order.
+	for i, dm := range dms {
+		dm.SavedAt = now - int64(i)*10
+		dm.WrittenAt = dm.SavedAt
+		dm.ID = dm.generateID()
+		assert.NoError(t, me.database.Session(&gorm.Session{SkipHooks: true}).Create(dm).Error)
+	}
+
+	offered := me.getDirectMessagesToOffer(aliceAddr, alice.currentUserID(), 3)
+	assert.Equal(t, 3, len(offered))
+	// dms[5], dms[4], dms[3] have the smallest SavedAt values (now-50, now-40, now-30).
+	assert.Equal(t, dms[5].ID, offered[0].FrameID, "oldest saved_at DM must be offered first")
+	assert.Equal(t, dms[4].ID, offered[1].FrameID, "second oldest saved_at DM must be offered second")
+	assert.Equal(t, dms[3].ID, offered[2].FrameID, "third oldest saved_at DM must be offered third")
 }

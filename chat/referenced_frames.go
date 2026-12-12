@@ -49,7 +49,9 @@ type referencedFrame struct {
 }
 
 // All frames that are part of the reference flow have additional information defined here.  The order
-// of the frames here is used to tie break identical timestamps when sorting these frames in a catchup.
+// of the frames here is used both to fill split reference offers (identity, settings, and group consensus
+// before bulk content so group-introduced users, confirmations, and blocked groups settle before messages)
+// and to tie break identical timestamps when sorting these frames in a catchup.
 var referencedFrames = []*referencedFrame{
 	{
 		frameType:  typeAddUser,
@@ -57,6 +59,27 @@ var referencedFrames = []*referencedFrame{
 		dialWorthy: true,
 		load:       loadFrames[addUser](false),
 		offer:      (*Bounce).getAddUsersToOffer,
+	},
+	{
+		frameType:  typeUpdateSettings,
+		table:      "update_settings",
+		dialWorthy: true,
+		load:       loadFrames[updateSettings](false),
+		offer:      (*Bounce).getUpdateSettingsToOffer,
+	},
+	{
+		frameType:  typeGroupCreation,
+		table:      "group_creations",
+		dialWorthy: true,
+		load:       loadFrames[groupCreation](false),
+		offer:      (*Bounce).getGroupCreationsToOffer,
+	},
+	{
+		frameType:  typeUpdateGroup,
+		table:      "update_groups",
+		dialWorthy: true,
+		load:       loadFrames[updateGroup](false),
+		offer:      (*Bounce).getUpdateGroupsToOffer,
 	},
 	{
 		frameType:  typeDevice,
@@ -71,6 +94,13 @@ var referencedFrames = []*referencedFrame{
 		dialWorthy: true,
 		load:       loadFrames[updateDevice](false),
 		offer:      (*Bounce).getUpdateDevicesToOffer,
+	},
+	{
+		frameType:  typeConfirmation,
+		table:      "confirmations",
+		dialWorthy: true,
+		load:       loadFrames[confirmation](false),
+		offer:      (*Bounce).getConfirmationsToOffer,
 	},
 	{
 		frameType: typeUpdateUser,
@@ -92,39 +122,11 @@ var referencedFrames = []*referencedFrame{
 		offer:      (*Bounce).getDirectMessagesToOffer,
 	},
 	{
-		frameType:  typeGroupCreation,
-		table:      "group_creations",
-		dialWorthy: true,
-		load:       loadFrames[groupCreation](false),
-		offer:      (*Bounce).getGroupCreationsToOffer,
-	},
-	{
-		frameType:  typeUpdateGroup,
-		table:      "update_groups",
-		dialWorthy: true,
-		load:       loadFrames[updateGroup](false),
-		offer:      (*Bounce).getUpdateGroupsToOffer,
-	},
-	{
 		frameType:  typeGroupMessage,
 		table:      "group_messages",
 		dialWorthy: true,
 		load:       loadFrames[groupMessage](false),
 		offer:      (*Bounce).getGroupMessagesToOffer,
-	},
-	{
-		frameType:  typeConfirmation,
-		table:      "confirmations",
-		dialWorthy: true,
-		load:       loadFrames[confirmation](false),
-		offer:      (*Bounce).getConfirmationsToOffer,
-	},
-	{
-		frameType:  typeUpdateSettings,
-		table:      "update_settings",
-		dialWorthy: true,
-		load:       loadFrames[updateSettings](false),
-		offer:      (*Bounce).getUpdateSettingsToOffer,
 	},
 	{
 		frameType:  typeReadReceipt,
