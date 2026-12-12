@@ -27,7 +27,7 @@ Bounce is under active development, and some breaking changes are still expected
 |Linux|✅|GTK4|Fully supported|
 |macOS|✅|Fyne|Fully supported|
 |Windows|✅|Fyne|Fully supported|
-|Android|✅|Jetpack&nbsp;Compose|Fully supported|
+|Android|✅|Jetpack&nbsp;Compose|Fully supported, always online or periodic syncing|
 |FreeBSD|✅|GTK4|Fully supported|
 |OpenBSD|✅|GTK4|Fully supported|
 |iOS|⚠️||Support is planned with periodic syncing|
