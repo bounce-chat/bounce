@@ -1,6 +1,7 @@
 package chat.bounce.data
 
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import chat.bounce.engine.BulkUpdate
 import chat.bounce.engine.DMState
@@ -274,9 +275,11 @@ object ChatRepository {
      *
      * Notifications look a message up by ID on every post, and MessageDelivered
      * fires once per (message, recipient) - both would otherwise scan every
-     * thread. Kept private because it is a lookup accelerator, not state.
+     * thread. Kept as a ConcurrentHashMap rather than a StateFlow because
+     * nothing observes it as a flow and copying a 20k+ immutable map on every
+     * event is quadratic under outgoing sync bursts.
      */
-    private val messageIndex = MutableStateFlow<Map<String, ConversationItem.Message>>(emptyMap())
+    private val messageIndex = ConcurrentHashMap<String, ConversationItem.Message>()
 
     /**
      * Messages this device is sending that the engine has not reported back yet,
@@ -328,7 +331,7 @@ object ChatRepository {
 
     // --- lookups ---------------------------------------------------------------
 
-    fun messageById(id: String): ConversationItem.Message? = messageIndex.value[id]
+    fun messageById(id: String): ConversationItem.Message? = messageIndex[id]
 
     fun threadFor(threadId: String): ThreadSummary? = threads.value.firstOrNull { it.id == threadId }
 
@@ -373,7 +376,10 @@ object ChatRepository {
         val items = conversationItemsFrom(state, myId)
         _messagesByThread.value = items.groupBy { it.threadId }
             .mapValues { (_, list) -> list.sortedBy { it.timestamp } }
-        messageIndex.value = items.filterIsInstance<ConversationItem.Message>().associateBy { it.id }
+        messageIndex.clear()
+        for (item in items) {
+            if (item is ConversationItem.Message) messageIndex[item.id] = item
+        }
 
         if (state.deviceRevoked) markDeviceRevoked()
 
@@ -456,13 +462,13 @@ object ChatRepository {
         messageIds: Set<String>,
         transform: (ConversationItem.Message) -> ConversationItem.Message,
     ) {
-        val index = messageIndex.value
-        val threadIds = messageIds.mapNotNullTo(HashSet()) { index[it]?.threadId }
+        val threadIds = messageIds.mapNotNullTo(HashSet()) { messageIndex[it]?.threadId }
         if (threadIds.isEmpty()) return
 
         val edited = HashMap<String, ConversationItem.Message>()
         _messagesByThread.update { current ->
-            val next = current.toMutableMap()
+            edited.clear()
+            var next: MutableMap<String, List<ConversationItem>>? = null
             for (threadId in threadIds) {
                 val list = current[threadId] ?: continue
                 var changed = false
@@ -478,11 +484,14 @@ object ChatRepository {
                         item
                     }
                 }
-                if (changed) next[threadId] = replacement
+                if (changed) {
+                    if (next == null) next = current.toMutableMap()
+                    next[threadId] = replacement
+                }
             }
-            next
+            next ?: current
         }
-        if (edited.isNotEmpty()) messageIndex.update { it + edited }
+        edited.forEach { (id, message) -> messageIndex[id] = message }
     }
 
     /** Drops everything. Call when the engine stops so a restart cannot show stale state. */
@@ -495,7 +504,7 @@ object ChatRepository {
         _unmanageableDevices.value = emptySet()
         _devices.value = emptyList()
         _messagesByThread.value = emptyMap()
-        messageIndex.value = emptyMap()
+        messageIndex.clear()
         _drafts.value = emptyMap()
         _lastOpened.value = emptyMap()
         _typing.value = emptyMap()
@@ -565,8 +574,7 @@ object ChatRepository {
         val removed = _messagesByThread.value[groupId].orEmpty()
         _messagesByThread.update { it - groupId }
         if (removed.isNotEmpty()) {
-            val ids = removed.mapTo(HashSet()) { it.id }
-            messageIndex.update { index -> index.filterKeys { it !in ids } }
+            removed.forEach { messageIndex.remove(it.id) }
         }
     }
 
@@ -712,7 +720,7 @@ object ChatRepository {
             current + (item.threadId to insertSorted(current[item.threadId].orEmpty(), item))
         }
         if (item is ConversationItem.Message) {
-            messageIndex.update { it + (item.id to item) }
+            messageIndex[item.id] = item
         }
     }
 
@@ -734,9 +742,8 @@ object ChatRepository {
             }
             merged
         }
-        val messages = items.filterIsInstance<ConversationItem.Message>()
-        if (messages.isNotEmpty()) {
-            messageIndex.update { index -> index + messages.associateBy { it.id } }
+        for (item in items) {
+            if (item is ConversationItem.Message) messageIndex[item.id] = item
         }
     }
 
@@ -786,7 +793,14 @@ object ChatRepository {
 
     /** Removes an item from whichever thread holds it. IDs are globally unique. */
     fun deleteItem(itemId: String) {
+        val knownThreadId = messageIndex.remove(itemId)?.threadId
         _messagesByThread.update { current ->
+            if (knownThreadId != null) {
+                val list = current[knownThreadId] ?: return@update current
+                val filtered = list.filterNot { it.id == itemId }
+                if (filtered.size == list.size) return@update current
+                return@update current + (knownThreadId to filtered)
+            }
             var changed = false
             val next = current.mapValues { (_, list) ->
                 val filtered = list.filterNot { it.id == itemId }
@@ -795,7 +809,6 @@ object ChatRepository {
             }
             if (changed) next else current
         }
-        messageIndex.update { if (it.containsKey(itemId)) it - itemId else it }
     }
 
     /**
@@ -810,8 +823,7 @@ object ChatRepository {
             val list = current[threadId] ?: return@update current
             current + (threadId to list.filter { it.timestamp > clearTime })
         }
-        val ids = removed.mapTo(HashSet()) { it.id }
-        messageIndex.update { index -> index.filterKeys { it !in ids } }
+        removed.forEach { messageIndex.remove(it.id) }
     }
 
     fun markSeen(messageId: String) {
@@ -825,6 +837,34 @@ object ChatRepository {
     fun markDelivered(messageId: String, userId: String) {
         mutateMessage(messageId) {
             if (userId in it.deliveredTo) it else it.copy(deliveredTo = it.deliveredTo + userId)
+        }
+    }
+
+    /**
+     * Applies a burst of MessageDelivered events in a single pass. An outgoing
+     * initial sync emits one event per ACKed message, so applying them one at a
+     * time would rebuild affected threads and [threads] thousands of times.
+     */
+    fun markDeliveredBatch(deliveries: List<Pair<String, String>>) {
+        if (deliveries.isEmpty()) return
+        val addedByMessage = HashMap<String, MutableSet<String>>()
+        for ((messageId, userId) in deliveries) {
+            val existing = messageIndex[messageId] ?: continue
+            if (userId in existing.deliveredTo) continue
+            addedByMessage.getOrPut(messageId) { HashSet() }.add(userId)
+        }
+        if (addedByMessage.isEmpty()) return
+        editMessages(addedByMessage.keys) { message ->
+            val extra = addedByMessage[message.id] ?: return@editMessages message
+            var delivered = message.deliveredTo
+            var changed = false
+            for (u in extra) {
+                if (u !in delivered) {
+                    delivered = delivered + u
+                    changed = true
+                }
+            }
+            if (changed) message.copy(deliveredTo = delivered) else message
         }
     }
 
@@ -848,26 +888,29 @@ object ChatRepository {
                 if (it is ConversationItem.Message && it.id in unreadIds) it.copy(seen = true) else it
             })
         }
-        messageIndex.update { index ->
-            index + unread.associate { it.id to it.copy(seen = true) }
-        }
+        unread.forEach { messageIndex[it.id] = it.copy(seen = true) }
     }
 
     private fun mutateMessage(
         messageId: String,
         transform: (ConversationItem.Message) -> ConversationItem.Message,
     ) {
-        val threadId = messageIndex.value[messageId]?.threadId ?: return
+        val existing = messageIndex[messageId] ?: return
+        if (transform(existing) == existing) return
+        val threadId = existing.threadId
         var updated: ConversationItem.Message? = null
         _messagesByThread.update { current ->
+            updated = null
             val list = current[threadId] ?: return@update current
             val index = list.indexOfFirst { it is ConversationItem.Message && it.id == messageId }
             if (index < 0) return@update current
-            val next = transform(list[index] as ConversationItem.Message)
+            val prev = list[index] as ConversationItem.Message
+            val next = transform(prev)
+            if (next == prev) return@update current
             updated = next
             current + (threadId to list.toMutableList().also { it[index] = next })
         }
-        updated?.let { message -> messageIndex.update { it + (messageId to message) } }
+        updated?.let { message -> messageIndex[messageId] = message }
     }
 
     /**

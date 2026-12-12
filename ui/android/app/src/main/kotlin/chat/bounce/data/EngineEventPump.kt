@@ -77,7 +77,49 @@ class EngineEventPump(
         pumpScope = scope
         return scope.launch(Dispatchers.Default) {
             try {
-                for (signal in bridge.signals) {
+                var pendingSignal: EngineSignal? = null
+                val deliveredBatch = ArrayList<Pair<String, String>>()
+                while (true) {
+                    val signal = pendingSignal ?: bridge.signals.receiveCatching().getOrNull() ?: break
+                    pendingSignal = null
+                    if (signal.eventType == "MessageDelivered") {
+                        deliveredBatch.clear()
+                        try {
+                            val decoded = decode<MessageDeliveredPayload>(signal.payload)
+                            deliveredBatch.add(decoded.messageId to decoded.userId)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "failed to apply engine signal ${describe(signal)}", t)
+                        }
+                        // Coalesce consecutive queued MessageDelivered signals into one batch
+                        // while preserving exact FIFO order relative to all other event types.
+                        while (deliveredBatch.size < MAX_DELIVERED_BATCH) {
+                            val next = bridge.signals.tryReceive().getOrNull() ?: break
+                            if (next.eventType != "MessageDelivered") {
+                                pendingSignal = next
+                                break
+                            }
+                            try {
+                                val decoded = decode<MessageDeliveredPayload>(next.payload)
+                                deliveredBatch.add(decoded.messageId to decoded.userId)
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (t: Throwable) {
+                                Log.e(TAG, "failed to apply engine signal ${describe(next)}", t)
+                            }
+                        }
+                        if (deliveredBatch.isNotEmpty()) {
+                            try {
+                                repo.markDeliveredBatch(deliveredBatch)
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (t: Throwable) {
+                                Log.e(TAG, "failed to apply MessageDelivered batch (${deliveredBatch.size})", t)
+                            }
+                        }
+                        continue
+                    }
                     try {
                         handleEvent(signal.eventType, signal.payload)
                     } catch (cancellation: CancellationException) {
@@ -631,6 +673,7 @@ class EngineEventPump(
 
     private companion object {
         const val TAG = "BouncePump"
+        const val MAX_DELIVERED_BATCH = 4096
 
         /**
          * EngineClient.json, plus coerceInputValues.
