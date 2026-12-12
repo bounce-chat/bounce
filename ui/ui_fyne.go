@@ -1,9 +1,9 @@
 //go:build fyne || !((linux && !android) || freebsd || openbsd)
 
-package main
+package ui
 
 import "github.com/bounce-chat/bounce/ui/fyneui"
 
-func runUI() {
+func Main() {
 	fyneui.Main()
 }

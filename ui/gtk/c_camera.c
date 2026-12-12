@@ -13,15 +13,65 @@ typedef struct {
     int stride;
 } CameraFrameMsg;
 
+typedef struct {
+    cairo_surface_t *surface;
+    uint8_t *pixels;
+    int width;
+    int height;
+} CameraSurface;
+
+static void camera_surface_free(gpointer p) {
+    CameraSurface *cs = (CameraSurface *)p;
+    if (!cs) return;
+    if (cs->surface) cairo_surface_destroy(cs->surface);
+    g_free(cs->pixels);
+    g_free(cs);
+}
+
+static void camera_draw_func(GtkDrawingArea *area, cairo_t *cr, int aw, int ah, gpointer data) {
+    (void)data;
+    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    cairo_paint(cr);
+    CameraSurface *cs = g_object_get_data(G_OBJECT(area), "cam-surface");
+    if (!cs || !cs->surface || cs->width <= 0 || cs->height <= 0) return;
+
+    double sx = (double)aw / (double)cs->width;
+    double sy = (double)ah / (double)cs->height;
+    double scale = sx < sy ? sx : sy;
+    double dx = ((double)aw - (double)cs->width * scale) * 0.5;
+    double dy = ((double)ah - (double)cs->height * scale) * 0.5;
+
+    cairo_save(cr);
+    cairo_translate(cr, dx, dy);
+    cairo_scale(cr, scale, scale);
+    cairo_set_source_surface(cr, cs->surface, 0.0, 0.0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+    cairo_paint(cr);
+    cairo_restore(cr);
+}
+
 static gboolean camera_apply_frame_idle(gpointer data) {
     CameraFrameMsg *msg = (CameraFrameMsg *)data;
-    if (g_bounce.cam_picture && GTK_IS_PICTURE(g_bounce.cam_picture) && msg->rgb) {
-        gsize len = (gsize)msg->stride * (gsize)msg->height;
-        g_autoptr(GBytes) bytes = g_bytes_new_take(msg->rgb, len);
-        msg->rgb = NULL;
-        g_autoptr(GdkTexture) tex = gdk_memory_texture_new(
-            msg->width, msg->height, GDK_MEMORY_R8G8B8, bytes, (gsize)msg->stride);
-        gtk_picture_set_paintable(GTK_PICTURE(g_bounce.cam_picture), GDK_PAINTABLE(tex));
+    if (g_bounce.cam_picture && GTK_IS_DRAWING_AREA(g_bounce.cam_picture) && msg->rgb) {
+        int w = msg->width;
+        int h = msg->height;
+        int dst_stride = cairo_format_stride_for_width(CAIRO_FORMAT_RGB24, w);
+        uint8_t *pixels = g_malloc((gsize)dst_stride * (gsize)h);
+        for (int y = 0; y < h; y++) {
+            const uint8_t *src = msg->rgb + (gsize)y * (gsize)msg->stride;
+            uint32_t *dst = (uint32_t *)(pixels + (gsize)y * (gsize)dst_stride);
+            for (int x = 0; x < w; x++) {
+                dst[x] = ((uint32_t)src[0] << 16) | ((uint32_t)src[1] << 8) | (uint32_t)src[2];
+                src += 3;
+            }
+        }
+        CameraSurface *cs = g_new0(CameraSurface, 1);
+        cs->pixels = pixels;
+        cs->width = w;
+        cs->height = h;
+        cs->surface = cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_RGB24, w, h, dst_stride);
+        g_object_set_data_full(G_OBJECT(g_bounce.cam_picture), "cam-surface", cs, camera_surface_free);
+        gtk_widget_queue_draw(g_bounce.cam_picture);
     }
     g_free(msg->rgb);
     g_free(msg);
@@ -78,7 +128,8 @@ static gboolean camera_try_pipeline(const char *src_elem) {
         return FALSE;
     }
     g_autofree char *desc = g_strdup_printf(
-        "%s ! videoconvert ! videoscale ! video/x-raw,format=RGB,width=480,height=360 ! "
+        "%s ! videoconvert ! videoscale add-borders=true ! "
+        "video/x-raw,format=RGB,pixel-aspect-ratio=1/1,width=[320,1280],height=[240,720] ! "
         "appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false",
         src_elem);
     g_autoptr(GError) err = NULL;
@@ -143,9 +194,11 @@ GtkWidget *bounce_camera_widget_new(BounceCameraTarget target, const char *point
     gtk_widget_add_css_class(frame, "bounce-camera-box");
     gtk_widget_set_halign(frame, GTK_ALIGN_CENTER);
 
-    GtkWidget *pic = gtk_picture_new();
-    gtk_widget_set_size_request(pic, 320, 220);
-    gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_COVER);
+    GtkWidget *pic = gtk_drawing_area_new();
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(pic), 360);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(pic), 240);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(pic), camera_draw_func, NULL, NULL);
+    gtk_widget_set_overflow(pic, GTK_OVERFLOW_HIDDEN);
     gtk_widget_add_css_class(pic, "bounce-camera-preview");
 
     GtkWidget *hint = gtk_label_new(point_hint ? point_hint : "");

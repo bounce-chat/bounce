@@ -263,6 +263,21 @@ func TestGTKRenderAllScreensCgoSafe(t *testing.T) {
 	assert.Equal(t, "Unsaved Nickname", smokeSubviewGetEditable("cp-alias"))
 	assert.Equal(t, "Unsaved private note draft", smokeSubviewGetEditable("cp-notes"))
 
+	// Verify nested subview back-stack (group_info -> contact_profile -> Back -> group_info -> Back -> split)
+	// and cycle unwinding (group_info -> contact_profile -> group_info -> Back -> split).
+	c.closeSubview()
+	c.navigateSubview("group_info", groupID)
+	c.navigateSubview("contact_profile", aliceID)
+	assert.Equal(t, "contact_profile", c.currentSubview)
+	assert.Equal(t, aliceID, c.subviewTargetID)
+	c.subviewBack()
+	assert.Equal(t, "group_info", c.currentSubview)
+	assert.Equal(t, groupID, c.subviewTargetID)
+	c.navigateSubview("contact_profile", aliceID)
+	c.navigateSubview("group_info", groupID)
+	c.subviewBack()
+	assert.Equal(t, "", c.currentSubview)
+
 	// Verify open Member Quick Card live-updates when user alias/name changes
 	smokeShowMemberCard(aliceID, "Ali")
 	assert.Equal(t, "Ali", smokeMemberCardName())

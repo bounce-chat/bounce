@@ -497,14 +497,14 @@ func goBounceThreadSearchChanged(q *C.char) {
 //export goBounceOpenDestination
 func goBounceOpenDestination(dest *C.char) {
 	if app != nil {
-		app.openDestination(C.GoString(dest))
+		app.navigateSubview(C.GoString(dest), chat.NilID)
 	}
 }
 
 //export goBounceCloseSubview
 func goBounceCloseSubview() {
 	if app != nil {
-		app.closeSubview()
+		app.subviewBack()
 	}
 }
 
@@ -559,7 +559,7 @@ func goBounceNotificationMarkRead(idC *C.char) {
 //export goBounceOpenSecurityRecovery
 func goBounceOpenSecurityRecovery() {
 	if app != nil {
-		app.renderSettings()
+		app.navigateSubview("settings", chat.NilID)
 	}
 }
 
@@ -727,9 +727,9 @@ func goBounceOpenActiveThreadInfo() {
 		if app.store.IsNoteToSelf(app.activeThread) {
 			return
 		}
-		app.renderContactProfile(app.activeThread.ID)
+		app.navigateSubview("contact_profile", app.activeThread.ID)
 	} else {
-		app.renderGroupInfo(app.activeThread.ID)
+		app.navigateSubview("group_info", app.activeThread.ID)
 	}
 }
 
@@ -1203,7 +1203,7 @@ func goBounceOpenContactProfile(uidC *C.char) {
 	if err != nil {
 		return
 	}
-	app.renderContactProfile(uid)
+	app.navigateSubview("contact_profile", uid)
 }
 
 func (c *controller) submitAddContactCode(code string) {
@@ -1378,7 +1378,7 @@ func goBounceOpenGroupInfo(gidC *C.char) {
 	if err != nil {
 		return
 	}
-	app.renderGroupInfo(gid)
+	app.navigateSubview("group_info", gid)
 }
 
 //export goBounceRenameGroup

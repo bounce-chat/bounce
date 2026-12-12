@@ -545,14 +545,23 @@ void bounce_group_info_show(const char *group_id, const char *name, const char *
 
     // Members
     g_autofree char *mh = bounce_tr("group_info_members");
-    GtkWidget *msec = bounce_section_new(mh);
+    GtkWidget *msec = bounce_section_new(NULL);
+    GtkWidget *mhdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *mlbl = gtk_label_new(mh);
+    gtk_label_set_xalign(GTK_LABEL(mlbl), 0.0f);
+    gtk_widget_set_hexpand(mlbl, TRUE);
+    gtk_widget_set_valign(mlbl, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(mlbl, "heading");
+    gtk_widget_add_css_class(mlbl, "bounce-section-heading");
+    gtk_box_append(GTK_BOX(mhdr), mlbl);
     if (can_manage_users) {
         g_autofree char *ip = bounce_tr("group_info_invite_people");
         GtkWidget *ib = gtk_button_new_with_label(ip);
-        gtk_widget_set_halign(ib, GTK_ALIGN_START);
+        gtk_widget_set_valign(ib, GTK_ALIGN_CENTER);
         g_signal_connect(ib, "clicked", G_CALLBACK(on_gi_invite_clicked), ctx);
-        gtk_box_append(GTK_BOX(msec), ib);
+        gtk_box_append(GTK_BOX(mhdr), ib);
     }
+    gtk_box_append(GTK_BOX(msec), mhdr);
 
     GtkWidget *mlb = bounce_listbox_new();
     g_signal_connect(mlb, "row-activated", G_CALLBACK(on_gi_member_row), NULL);

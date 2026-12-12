@@ -92,6 +92,7 @@ type controller struct {
 	contactsSearch      string
 	currentSubview      string
 	subviewTargetID     chat.ID
+	subviewStack        []subviewEntry
 	activeThread        ThreadKey
 	hasActiveThread     bool
 	activeShowingInvite bool
@@ -565,7 +566,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 	case chat.NewSyncDeviceAdded:
 		c.showToast(i18n.DevicesAdded(), false)
 		if c.currentSubview == "link_device" {
-			c.openDestination("devices")
+			c.subviewBack()
 		}
 		return false
 
@@ -1179,10 +1180,8 @@ func (c *controller) setLanguage(tag string) {
 		} else {
 			c.clearActiveConversation()
 		}
-		if c.currentSubview == "settings" {
-			c.renderSettings()
-		} else if c.currentSubview != "" {
-			c.openDestination(c.currentSubview)
+		if c.currentSubview != "" {
+			c.renderSubview(c.currentSubview, c.subviewTargetID)
 		}
 	}
 }

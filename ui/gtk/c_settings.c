@@ -443,6 +443,9 @@ void bounce_security_show_recovery_code_dialog(const char *code) {
 
     bounce_modal_set_child(win, vbox);
     bounce_modal_present(win);
+    // Move initial focus off the selectable code label so the code is not pre-selected on open.
+    gtk_widget_grab_focus(cp_btn);
+    gtk_label_select_region(GTK_LABEL(cl), 0, 0);
 }
 
 void bounce_security_show_action_error(const char *message) {

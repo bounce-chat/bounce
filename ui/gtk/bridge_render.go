@@ -1514,7 +1514,12 @@ func (c *controller) renderSettings() {
 	)
 }
 
-func (c *controller) openDestination(dest string) {
+type subviewEntry struct {
+	name     string
+	targetID chat.ID
+}
+
+func (c *controller) renderSubview(dest string, targetID chat.ID) {
 	if c.store.Profile == nil {
 		return
 	}
@@ -1523,8 +1528,12 @@ func (c *controller) openDestination(dest string) {
 		c.renderAddContact()
 	case "contacts":
 		c.renderContacts()
+	case "contact_profile":
+		c.renderContactProfile(targetID)
 	case "new_group":
 		c.renderNewGroup()
+	case "group_info":
+		c.renderGroupInfo(targetID)
 	case "devices":
 		c.renderDevices()
 	case "link_device":
@@ -1534,8 +1543,58 @@ func (c *controller) openDestination(dest string) {
 	}
 }
 
+func (c *controller) navigateSubview(dest string, targetID chat.ID) {
+	if c.store.Profile == nil {
+		return
+	}
+	if c.currentSubview == dest && c.subviewTargetID == targetID {
+		c.renderSubview(dest, targetID)
+		return
+	}
+	if c.currentSubview != "" {
+		// If navigating back to an entry already on the stack (e.g. group -> contact -> same group),
+		// unwind to that entry instead of building a cycle.
+		found := -1
+		for i, e := range c.subviewStack {
+			if e.name == dest && e.targetID == targetID {
+				found = i
+				break
+			}
+		}
+		if found >= 0 {
+			c.subviewStack = c.subviewStack[:found]
+		} else {
+			c.subviewStack = append(c.subviewStack, subviewEntry{
+				name:     c.currentSubview,
+				targetID: c.subviewTargetID,
+			})
+		}
+	}
+	c.renderSubview(dest, targetID)
+}
+
+func (c *controller) subviewBack() {
+	for len(c.subviewStack) > 0 {
+		prev := c.subviewStack[len(c.subviewStack)-1]
+		c.subviewStack = c.subviewStack[:len(c.subviewStack)-1]
+		if prev.name == "contact_profile" && c.store.Users[prev.targetID] == nil {
+			continue
+		}
+		if prev.name == "group_info" && c.store.Groups[prev.targetID] == nil {
+			continue
+		}
+		if c.store.DeviceRevoked && (prev.name == "add_contact" || prev.name == "devices" || prev.name == "link_device") {
+			continue
+		}
+		c.renderSubview(prev.name, prev.targetID)
+		return
+	}
+	c.closeSubview()
+}
+
 func (c *controller) closeSubview() {
 	c.currentSubview = ""
 	c.subviewTargetID = chat.NilID
+	c.subviewStack = nil
 	C.bounce_shell_show_split()
 }

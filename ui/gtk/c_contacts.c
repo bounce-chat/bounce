@@ -427,13 +427,11 @@ typedef struct {
     char *user_id;
     GtkWidget *alias_entry;
     GtkWidget *notes_view;
-    guint notes_timer;
 } ContactProfileCtx;
 
 static void cp_ctx_free(gpointer p) {
     ContactProfileCtx *c = (ContactProfileCtx *)p;
     if (!c) return;
-    if (c->notes_timer) g_source_remove(c->notes_timer);
     g_free(c->user_id);
     g_free(c);
 }
@@ -459,24 +457,16 @@ static void on_cp_save_alias(GtkWidget *w, gpointer data) {
     goBounceAliasUser(c->user_id, (char *)a);
 }
 
-static gboolean cp_notes_save_cb(gpointer data) {
+static void on_cp_save_notes(GtkButton *b, gpointer data) {
+    (void)b;
     ContactProfileCtx *c = (ContactProfileCtx *)data;
-    c->notes_timer = 0;
-    if (!c->notes_view || !GTK_IS_TEXT_VIEW(c->notes_view)) return G_SOURCE_REMOVE;
+    if (!c || !c->notes_view || !GTK_IS_TEXT_VIEW(c->notes_view)) return;
     GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(c->notes_view));
     GtkTextIter s, e;
     gtk_text_buffer_get_bounds(buf, &s, &e);
     g_autofree char *txt = gtk_text_buffer_get_text(buf, &s, &e, FALSE);
     g_object_set_data_full(G_OBJECT(c->notes_view), "orig-text", g_strdup(txt ? txt : ""), g_free);
     goBounceSetUserNotes(c->user_id, txt);
-    return G_SOURCE_REMOVE;
-}
-
-static void on_cp_notes_changed(GtkTextBuffer *buf, gpointer data) {
-    (void)buf;
-    ContactProfileCtx *c = (ContactProfileCtx *)data;
-    if (c->notes_timer) g_source_remove(c->notes_timer);
-    c->notes_timer = g_timeout_add(600, cp_notes_save_cb, c);
 }
 
 static void on_cp_retention(GObject *dd, GParamSpec *pspec, gpointer data) {
@@ -626,9 +616,10 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     gtk_box_append(GTK_BOX(al_sec), ah);
     gtk_box_append(GTK_BOX(col), al_sec);
 
-    // Private notes (auto-save on debounce)
+    // Private notes
     g_autofree char *n_hdr = bounce_tr("contact_notes");
     g_autofree char *n_help = bounce_tr("contact_notes_help");
+    g_autofree char *n_save = bounce_tr("action_save");
     GtkWidget *n_sec = bounce_section_new(n_hdr);
     GtkWidget *n_scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(n_scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -640,16 +631,23 @@ void bounce_contact_profile_show(const char *user_id, const char *display_name,
     GtkTextBuffer *nbuf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(ctx->notes_view));
     if (notes && notes[0]) gtk_text_buffer_set_text(nbuf, notes, -1);
     g_object_set_data_full(G_OBJECT(ctx->notes_view), "orig-text", g_strdup(notes ? notes : ""), g_free);
-    gulong notes_sig = g_signal_connect(nbuf, "changed", G_CALLBACK(on_cp_notes_changed), ctx);
-    bounce_subview_register_editable(root, "cp-notes", ctx->notes_view, notes_sig);
+    bounce_subview_register_editable(root, "cp-notes", ctx->notes_view, 0);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(n_scroll), ctx->notes_view);
     gtk_box_append(GTK_BOX(n_sec), n_scroll);
+    GtkWidget *n_footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *nh = gtk_label_new(n_help);
     gtk_label_set_xalign(GTK_LABEL(nh), 0.0f);
     gtk_label_set_wrap(GTK_LABEL(nh), TRUE);
+    gtk_widget_set_hexpand(nh, TRUE);
+    gtk_widget_set_valign(nh, GTK_ALIGN_CENTER);
     gtk_widget_add_css_class(nh, "dim-label");
     gtk_widget_add_css_class(nh, "caption");
-    gtk_box_append(GTK_BOX(n_sec), nh);
+    gtk_box_append(GTK_BOX(n_footer), nh);
+    GtkWidget *n_save_btn = gtk_button_new_with_label(n_save);
+    gtk_widget_set_valign(n_save_btn, GTK_ALIGN_START);
+    g_signal_connect(n_save_btn, "clicked", G_CALLBACK(on_cp_save_notes), ctx);
+    gtk_box_append(GTK_BOX(n_footer), n_save_btn);
+    gtk_box_append(GTK_BOX(n_sec), n_footer);
     gtk_box_append(GTK_BOX(col), n_sec);
 
     // Disappearing messages + Notifications + Privacy

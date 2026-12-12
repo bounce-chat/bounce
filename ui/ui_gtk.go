@@ -1,9 +1,9 @@
 //go:build ((linux && !android) || freebsd || openbsd) && !fyne
 
-package main
+package ui
 
 import "github.com/bounce-chat/bounce/ui/gtk"
 
-func runUI() {
+func Main() {
 	gtk.Main()
 }

@@ -255,7 +255,7 @@ static GtkWidget *g_ld_cam_holder = NULL;
 static void on_ld_back(GtkButton *b, gpointer data) {
     (void)b; (void)data;
     bounce_camera_stop();
-    goBounceOpenDestination((char *)"devices");
+    goBounceCloseSubview();
 }
 
 static void on_ld_copy_code(GtkButton *b, gpointer data) {
