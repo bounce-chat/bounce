@@ -12,14 +12,15 @@ import (
 
 var catchUpMutex sync.Mutex
 
-var catchUpPayloadBudget = func() *atomic.Int64 {
-	budget := &atomic.Int64{}
-	budget.Store(2 * 1024 * 1024)
-	return budget
-}()
+const defaultCatchUpPayloadBudget = 2 * 1024 * 1024
+
+var catchUpPayloadBudget atomic.Int64
 
 func currentCatchUpPayloadBudget() int {
-	return int(catchUpPayloadBudget.Load())
+	if budget := int(catchUpPayloadBudget.Load()); budget > 0 {
+		return budget
+	}
+	return defaultCatchUpPayloadBudget
 }
 
 // A frame contains the ID, type, and marshalled payload of any other frame
