@@ -77,11 +77,16 @@ func (b *Bounce) handleReferenceRequest(peer string, payload []byte, _ bool) (br
 	return nil, false
 }
 
-var catchUpLoadBatchSize = func() *atomic.Int64 {
-	size := &atomic.Int64{}
-	size.Store(128)
-	return size
-}()
+const defaultCatchUpLoadBatchSize = 128
+
+var catchUpLoadBatchSize atomic.Int64
+
+func currentCatchUpLoadBatchSize() int {
+	if size := int(catchUpLoadBatchSize.Load()); size > 0 {
+		return size
+	}
+	return defaultCatchUpLoadBatchSize
+}
 
 func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
 	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
@@ -164,10 +169,7 @@ func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
 	cu := &catchUp{}
 	total := 0
 	budget := currentCatchUpPayloadBudget()
-	batchSize := int(catchUpLoadBatchSize.Load())
-	if batchSize <= 0 {
-		batchSize = 1
-	}
+	batchSize := currentCatchUpLoadBatchSize()
 
 frames:
 	for start := 0; start < len(metadata); start += batchSize {

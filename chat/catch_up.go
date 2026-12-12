@@ -155,16 +155,16 @@ func (b *Bounce) setWaitingForInitialSyncFrom(peer string) {
 	state.mutex.Unlock()
 }
 
-func (b *Bounce) announceInitialSync(peer string) bool {
+func (b *Bounce) announceInitialSync(peer string) {
 	state := &b.referenceState.initialSync
 	state.mutex.Lock()
 	if state.source != peer || state.announced {
 		state.mutex.Unlock()
-		return false
+		return
 	}
 	state.announced = true
 	state.mutex.Unlock()
-	return true
+	b.emit(InitialSyncStarting{})
 }
 
 func (b *Bounce) emitInitialSyncProgress(done, total int) {
@@ -213,9 +213,7 @@ func (b *Bounce) noteInitialSyncOffered(remaining int) {
 
 func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	if b.waitingForInitialSyncFrom() == peer {
-		if b.announceInitialSync(peer) {
-			b.emit(InitialSyncStarting{})
-		}
+		b.announceInitialSync(peer)
 
 		b.referenceState.initialSync.handleMutex.Lock()
 		defer b.referenceState.initialSync.handleMutex.Unlock()
@@ -364,21 +362,32 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	deliveredRefs := make([]frameReference, 0, frameCount)
 	var progressedRefs int64
 	progressedInLoop := 0
-	var deferredPhase0 []orderedCatchUpItem
+	const (
+		phaseIdentityAndGroups = iota
+		phaseDeferredIdentity
+		phaseDeviceUpdates
+		phaseConfirmations
+		phaseContent
+		catchUpPhaseCount
+	)
+	var deferredIdentityFrames []orderedCatchUpItem
 	newDeviceAddresses := []string{}
 	confirmationGroups := map[ID]bool{}
-	phases := [][]orderedCatchUpItem{
-		identityAndGroupFrames,
-		nil,
-		deviceUpdateFrames,
-		confirmationFrames,
-		contentFrames,
-	}
-	for phase := 0; phase < len(phases); phase++ {
-		if phase == 1 {
-			phases[1] = deferredPhase0
+	for phase := 0; phase < catchUpPhaseCount; phase++ {
+		var phaseItems []orderedCatchUpItem
+		switch phase {
+		case phaseIdentityAndGroups:
+			phaseItems = identityAndGroupFrames
+		case phaseDeferredIdentity:
+			phaseItems = deferredIdentityFrames
+		case phaseDeviceUpdates:
+			phaseItems = deviceUpdateFrames
+		case phaseConfirmations:
+			phaseItems = confirmationFrames
+		case phaseContent:
+			phaseItems = contentFrames
 		}
-		for _, item := range phases[phase] {
+		for _, item := range phaseItems {
 			fr := item.fr
 			refusedID, refusedType := fr.ID, fr.Type
 			if fromHost {
@@ -417,10 +426,10 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			br, firstTimeSeeing := handler(peer, fr.Payload, true)
 			if br == nil {
 				// A device frame for a group- or addUser-introduced user (or an addUser signed by a
-				// device frame later in the same catch-up) may arrive before its dependency settles
-				// in phase 0; retry it once after phase 0 settles before refusing.
-				if phase == 0 && ((fr.Type == typeDevice && hasUserIntroducingFrames) || (fr.Type == typeAddUser && hasDeviceFrames)) {
-					deferredPhase0 = append(deferredPhase0, item)
+				// device frame later in the same catch-up) may arrive before its dependency settles;
+				// retry it once in phaseDeferredIdentity before refusing.
+				if phase == phaseIdentityAndGroups && ((fr.Type == typeDevice && hasUserIntroducingFrames) || (fr.Type == typeAddUser && hasDeviceFrames)) {
+					deferredIdentityFrames = append(deferredIdentityFrames, item)
 					continue
 				}
 				log.WithFields(log.Fields{
@@ -537,12 +546,13 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			}
 		}
 
-		if phase == 0 {
+		switch phase {
+		case phaseIdentityAndGroups:
 			if settingsUpdated {
 				b.updateSettingsState()
 			}
 			b.settleCatchUpGroupConsensus(groupsToUpdateConsensus, false)
-		} else if phase == 1 {
+		case phaseDeferredIdentity:
 			if len(newDeviceAddresses) > 0 {
 				var affectedGroups []ID
 				err := b.database.Table("update_groups").
@@ -563,14 +573,14 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 					b.settleCatchUpGroupConsensus(reloadGroups, true)
 				}
 			}
-		} else if phase == 2 {
+		case phaseDeviceUpdates:
 			for deviceID := range devicesToUpdate {
 				b.updateDeviceState(deviceID)
 			}
 			if settingsUpdated && len(devicesToUpdate) > 0 {
 				b.updateSettingsState()
 			}
-		} else if phase == 3 {
+		case phaseConfirmations:
 			b.settleCatchUpGroupConsensus(confirmationGroups, false)
 		}
 	}

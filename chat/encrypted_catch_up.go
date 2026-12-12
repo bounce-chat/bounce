@@ -237,10 +237,7 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer string, rr referenceRequest) *
 
 	total := 0
 	budget := currentCatchUpPayloadBudget()
-	batchSize := int(catchUpLoadBatchSize.Load())
-	if batchSize <= 0 {
-		batchSize = 1
-	}
+	batchSize := currentCatchUpLoadBatchSize()
 
 frames:
 	for start := 0; start < len(arrivals); start += batchSize {
@@ -367,10 +364,7 @@ func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *refer
 	copyIDs := []ID{}
 	total := 0
 	budget := currentCatchUpPayloadBudget()
-	batchSize := int(catchUpLoadBatchSize.Load())
-	if batchSize <= 0 {
-		batchSize = 1
-	}
+	batchSize := currentCatchUpLoadBatchSize()
 	owner, ownerKnown := b.peerOwner(peer)
 	myID := b.currentUserID()
 

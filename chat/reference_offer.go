@@ -1684,9 +1684,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 
 	if b.waitingForInitialSyncFrom() == peer && len(references) > 0 {
 		b.noteInitialSyncOffered(len(references))
-		if b.announceInitialSync(peer) {
-			b.emit(InitialSyncStarting{})
-		}
+		b.announceInitialSync(peer)
 	}
 
 	// Ack the offer unless we had to drop part of a known peer's offer for lack of room, in which case
