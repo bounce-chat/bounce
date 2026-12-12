@@ -30,7 +30,7 @@ Bounce is under active development, and some breaking changes are still expected
 |Android|✅|Jetpack&nbsp;Compose|Fully supported|
 |FreeBSD|✅|GTK4|Fully supported|
 |OpenBSD|✅|GTK4|Fully supported|
-|iOS|⚠️||Not currently supported, but support is planned.  iOS does not allow apps to continuously run in the background, but allows scheduled tasks that should be sufficient for periodic syncing.|
+|iOS|⚠️||Support is planned with periodic syncing|
 
 ## Installation
 
