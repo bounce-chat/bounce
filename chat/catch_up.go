@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -298,6 +299,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		hostCopy ID
 	}
 	var identityAndGroupFrames []orderedCatchUpItem
+	var updateGroupFrames []orderedCatchUpItem
 	var deviceUpdateFrames []orderedCatchUpItem
 	var confirmationFrames []orderedCatchUpItem
 	var contentFrames []orderedCatchUpItem
@@ -310,9 +312,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 		item := orderedCatchUpItem{fr: fr, hostCopy: copyID}
 		switch fr.Type {
-		case typeAddUser, typeGroupCreation, typeUpdateGroup:
+		case typeAddUser, typeGroupCreation:
 			hasUserIntroducingFrames = true
 			identityAndGroupFrames = append(identityAndGroupFrames, item)
+		case typeUpdateGroup:
+			hasUserIntroducingFrames = true
+			updateGroupFrames = append(updateGroupFrames, item)
 		case typeDevice:
 			hasDeviceFrames = true
 			identityAndGroupFrames = append(identityAndGroupFrames, item)
@@ -326,6 +331,44 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			contentFrames = append(contentFrames, item)
 		}
 	}
+	// Run group creations (and identity frames) before updateGroups, and process updateGroups in
+	// canonical (Timestamp, ID) order so invites always precede updates by the invited user even
+	// when a peer's saved_at timestamps tie within the same second.
+	if len(updateGroupFrames) > 1 {
+		type signedPayloadPeek struct {
+			Payload []byte
+		}
+		type updateGroupTimestampPeek struct {
+			Timestamp int64
+		}
+		timestamps := make([]int64, len(updateGroupFrames))
+		for i, item := range updateGroupFrames {
+			var sc signedPayloadPeek
+			if err := unmarshalMsgpack(item.fr.Payload, &sc); err == nil {
+				var ug updateGroupTimestampPeek
+				if err := unmarshalMsgpack(sc.Payload, &ug); err == nil {
+					timestamps[i] = ug.Timestamp
+				}
+			}
+		}
+		indices := make([]int, len(updateGroupFrames))
+		for i := range indices {
+			indices[i] = i
+		}
+		sort.SliceStable(indices, func(i, j int) bool {
+			ti, tj := timestamps[indices[i]], timestamps[indices[j]]
+			if ti != tj {
+				return ti < tj
+			}
+			return bytes.Compare(updateGroupFrames[indices[i]].fr.ID[:], updateGroupFrames[indices[j]].fr.ID[:]) < 0
+		})
+		sorted := make([]orderedCatchUpItem, len(updateGroupFrames))
+		for i, idx := range indices {
+			sorted[i] = updateGroupFrames[idx]
+		}
+		updateGroupFrames = sorted
+	}
+	identityAndGroupFrames = append(identityAndGroupFrames, updateGroupFrames...)
 
 	// Handle each frame in the catch up using its handler
 	handlers := b.getHandlers(b.encrypted)
@@ -552,7 +595,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			if settingsUpdated {
 				b.updateSettingsState()
 			}
-			b.settleCatchUpGroupConsensus(groupsToUpdateConsensus, false)
+			b.settleCatchUpGroupConsensus(groupsToUpdateConsensus, true)
 		case phaseDeferredIdentity:
 			if len(newDeviceAddresses) > 0 {
 				var affectedGroups []ID
@@ -582,7 +625,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				b.updateSettingsState()
 			}
 		case phaseConfirmations:
-			b.settleCatchUpGroupConsensus(confirmationGroups, false)
+			b.settleCatchUpGroupConsensus(confirmationGroups, true)
 		}
 	}
 
@@ -998,6 +1041,7 @@ func (b *Bounce) settleCatchUpGroupConsensus(groups map[ID]bool, reload bool) {
 					"group_id": groupID,
 					"error":    err.Error(),
 				}).Debug("error reloading group consensus after catch up")
+				continue
 			}
 		}
 

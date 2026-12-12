@@ -15,7 +15,8 @@ import (
 type consensusStore struct {
 	sync.Mutex
 
-	groups map[ID]*canonicalStack
+	groups       map[ID]*canonicalStack
+	invitesDirty map[ID]bool
 }
 
 func (b *Bounce) currentGroupStack(groupID ID) (*canonicalStack, error) {
@@ -90,6 +91,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 
 	// Add this stack to the consensus store
 	b.consensusStore.groups[groupID] = cs
+	delete(b.consensusStore.invitesDirty, groupID)
 
 	return nil
 }
@@ -154,6 +156,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	for _, ug := range ugs {
 		b.insertUpdateGroupIntoStack(stack, ug)
 	}
+	delete(b.consensusStore.invitesDirty, groupID)
 
 	return nil
 }

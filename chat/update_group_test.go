@@ -11,6 +11,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	log "github.com/sirupsen/logrus"
 )
 
 func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *testing.T) {
@@ -467,4 +468,179 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	postRevokeRename.ID = postRevokeRename.generateID()
 	_, accepted = me.handleUpdateGroup(newSockKey.addr(), bnc01OnionFrame(newSockKey, postRevokeRename), false)
 	assert.False(t, accepted, "revoking a device must still reject post-revocation updates")
+}
+
+type catchUpWarnCaptureHook struct {
+	active atomic.Bool
+	count  atomic.Int64
+}
+
+func (h *catchUpWarnCaptureHook) Levels() []log.Level {
+	return []log.Level{log.WarnLevel}
+}
+
+func (h *catchUpWarnCaptureHook) Fire(entry *log.Entry) error {
+	if h.active.Load() && strings.Contains(entry.Message, "rejecting update group that was not signed by the actor") {
+		h.count.Add(1)
+	}
+	return nil
+}
+
+func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
+	me, alice, _, existingGroupID := createUsersAndGroups(t)
+
+	// Build a two-hop stranger invite chain: Carol (stranger) creates a group, invites Dave (stranger),
+	// Dave accepts, renames the group, and invites Alice (me's contact), who accepts and invites me.
+	// Deliver every updateGroup in reverse chronological order and before the groupCreation itself,
+	// reproducing the same-second saved_at tie ordering seen during initial sync.
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	dave := newBounceUser("Dave")
+	t.Cleanup(dave.Shutdown)
+
+	assert.NoError(t, carol.createGroup(NewGroup{Name: "Initial Name"}))
+	var gc groupCreation
+	assert.NoError(t, carol.database.First(&gc).Error)
+	ts := gc.Timestamp + 1
+
+	daveUser, ok := dave.currentUser()
+	assert.True(t, ok)
+	daveBytes, err := msgpack.Marshal(daveUser)
+	assert.NoError(t, err)
+
+	aliceUser, ok := alice.currentUser()
+	assert.True(t, ok)
+	aliceBytes, err := msgpack.Marshal(aliceUser)
+	assert.NoError(t, err)
+
+	meUser, ok := me.currentUser()
+	assert.True(t, ok)
+	meBytes, err := msgpack.Marshal(meUser)
+	assert.NoError(t, err)
+
+	makeUG := func(signer *Bounce, actor ID, typ uint16, data []byte) (*updateGroup, []byte) {
+		ug := &updateGroup{
+			Nonce:     newNonce(),
+			Actor:     actor,
+			Target:    gc.ID,
+			Timestamp: ts,
+			Type:      typ,
+			Data:      data,
+		}
+		ts++
+		wire := bnc01BounceFrame(signer, ug)
+		return ug, wire
+	}
+
+	inviteDave, inviteDaveWire := makeUG(carol, carol.currentUserID(), updateGroupTypeInviteUser, daveBytes)
+	acceptDave, acceptDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	renameByDave, renameByDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeChangeName, []byte("Dave Renamed"))
+	inviteAlice, inviteAliceWire := makeUG(dave, dave.currentUserID(), updateGroupTypeInviteUser, aliceBytes)
+	acceptAlice, acceptAliceWire := makeUG(alice, alice.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	inviteMe, inviteMeWire := makeUG(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+
+	// Reverse order: inviteMe -> acceptAlice -> inviteAlice -> renameByDave -> acceptDave -> inviteDave -> groupCreation.
+	history := &catchUp{
+		Frames: []frame{
+			{ID: inviteMe.ID, Type: typeUpdateGroup, Payload: inviteMeWire},
+			{ID: acceptAlice.ID, Type: typeUpdateGroup, Payload: acceptAliceWire},
+			{ID: inviteAlice.ID, Type: typeUpdateGroup, Payload: inviteAliceWire},
+			{ID: renameByDave.ID, Type: typeUpdateGroup, Payload: renameByDaveWire},
+			{ID: acceptDave.ID, Type: typeUpdateGroup, Payload: acceptDaveWire},
+			{ID: inviteDave.ID, Type: typeUpdateGroup, Payload: inviteDaveWire},
+			{ID: gc.ID, Type: typeGroupCreation, Payload: gc.getPayload()},
+		},
+	}
+
+	hook := &catchUpWarnCaptureHook{}
+	hook.active.Store(true)
+	log.AddHook(hook)
+	t.Cleanup(func() { hook.active.Store(false) })
+
+	me.handleCatchUp(carol.network.Address(), history.getPayload(), false)
+	hook.active.Store(false)
+
+	assert.Equal(t, int64(0), hook.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
+
+	var g group
+	assert.NoError(t, me.database.First(&g, "id = ?", gc.ID).Error, "group must be joined even when catch-up delivers frames in reverse order")
+	assert.Equal(t, "Dave Renamed", g.Name)
+
+	var carolRow, daveRow user
+	assert.NoError(t, me.database.First(&carolRow, "id = ?", carol.currentUserID()).Error)
+	assert.NoError(t, me.database.First(&daveRow, "id = ?", dave.currentUserID()).Error)
+
+	// Also verify the known-peer initial-sync case: groupCreation arrives first, followed by
+	// out-of-order updates where an invitee's accept/rename arrive before their inviteUser.
+	eve := newBounceUser("Eve")
+	t.Cleanup(eve.Shutdown)
+	assert.NoError(t, alice.createGroup(NewGroup{Name: "Sync Group"}))
+	var gc2 groupCreation
+	assert.NoError(t, alice.database.Where("id != ?", existingGroupID).First(&gc2).Error)
+	ts2 := gc2.Timestamp + 1
+	eveUser, ok := eve.currentUser()
+	assert.True(t, ok)
+	eveBytes, err := msgpack.Marshal(eveUser)
+	assert.NoError(t, err)
+	makeUG2 := func(signer *Bounce, actor ID, typ uint16, data []byte) (*updateGroup, []byte) {
+		ug := &updateGroup{
+			Nonce:     newNonce(),
+			Actor:     actor,
+			Target:    gc2.ID,
+			Timestamp: ts2,
+			Type:      typ,
+			Data:      data,
+		}
+		ts2++
+		wire := bnc01BounceFrame(signer, ug)
+		return ug, wire
+	}
+	inviteEve, inviteEveWire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, eveBytes)
+	acceptEve, acceptEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	renameByEve, renameByEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeChangeName, []byte("Eve Renamed"))
+	inviteMe2, inviteMe2Wire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+
+	syncHistory := &catchUp{
+		Frames: []frame{
+			{ID: gc2.ID, Type: typeGroupCreation, Payload: gc2.getPayload()},
+			{ID: renameByEve.ID, Type: typeUpdateGroup, Payload: renameByEveWire},
+			{ID: acceptEve.ID, Type: typeUpdateGroup, Payload: acceptEveWire},
+			{ID: inviteMe2.ID, Type: typeUpdateGroup, Payload: inviteMe2Wire},
+			{ID: inviteEve.ID, Type: typeUpdateGroup, Payload: inviteEveWire},
+		},
+	}
+	hook.count.Store(0)
+	hook.active.Store(true)
+	me.handleCatchUp(alice.network.Address(), syncHistory.getPayload(), false)
+	hook.active.Store(false)
+	assert.Equal(t, int64(0), hook.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
+
+	var g2 group
+	assert.NoError(t, me.database.First(&g2, "id = ?", gc2.ID).Error)
+	assert.Equal(t, "Eve Renamed", g2.Name)
+
+	// Verify an orphan updateGroup with no groupCreation in DB or catch-up is still refused (not applied or delivered).
+	orphanGroupID := NewID()
+	orphanUG := &updateGroup{
+		Nonce:     newNonce(),
+		Actor:     alice.currentUserID(),
+		Target:    orphanGroupID,
+		Timestamp: ts + 10,
+		Type:      updateGroupTypeChangeName,
+		Data:      []byte("Orphan"),
+	}
+	orphanWire := bnc01BounceFrame(alice, orphanUG)
+	orphanCatchUp := &catchUp{
+		Frames: []frame{
+			{ID: orphanUG.ID, Type: typeUpdateGroup, Payload: orphanWire},
+		},
+	}
+	me.handleCatchUp(alice.network.Address(), orphanCatchUp.getPayload(), false)
+
+	var savedOrphan updateGroup
+	assert.NoError(t, me.database.First(&savedOrphan, "id = ?", orphanUG.ID).Error)
+	assert.False(t, savedOrphan.Applied)
+	var deliveryCount int64
+	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.network.Address()).Count(&deliveryCount).Error)
+	assert.Equal(t, int64(0), deliveryCount, "orphan updateGroup without groupCreation must not be marked delivered")
 }

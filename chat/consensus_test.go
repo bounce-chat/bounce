@@ -1607,8 +1607,10 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 			for _, idx := range perm {
 				s := steps[idx]
 				me.handleUpdateGroup(s.peer, s.ug.getPayload(), true)
+				assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				if s.confirm != nil {
 					me.handleConfirmation(bob.network.Address(), s.confirm.getPayload(), true)
+					assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				}
 			}
 			assert.NoError(t, me.writeGroupConsensus(groupID))

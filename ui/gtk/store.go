@@ -1628,7 +1628,7 @@ func (s *Store) unreadCount(key ThreadKey) int {
 	self := s.SelfID()
 	count := 0
 	for _, it := range s.Timelines[key] {
-		if !it.Seen && it.Author != self {
+		if it.Kind == TimelineMessage && !it.Seen && it.Author != self {
 			count++
 		}
 	}

@@ -490,10 +490,12 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 	actorIsParticipant := false
 	hasStack := false
 	if haveCreation {
-		if stack, stackErr := b.currentGroupStack(ug.Target); stackErr == nil {
-			b.consensusStore.Lock()
+		b.consensusStore.Lock()
+		stack, ok := b.consensusStore.groups[ug.Target]
+		invitesDirty := b.consensusStore.invitesDirty[ug.Target]
+		if ok {
 			if !signerVerified {
-				if mappedUser, ok := stack.addressMap[ug.Signer]; ok && mappedUser == ug.Actor {
+				if mappedUser, mapped := stack.addressMap[ug.Signer]; mapped && mappedUser == ug.Actor {
 					signerVerified = true
 				}
 			}
@@ -501,7 +503,28 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 				hasStack = true
 				actorIsParticipant = top.isMember(ug.Actor) || top.isInvited(ug.Actor)
 			}
-			b.consensusStore.Unlock()
+		}
+		b.consensusStore.Unlock()
+
+		// During catch-up, group creation and invite replays are deferred until the end of the phase.
+		// Reload on demand only when we do not have a stack yet or deferred invites might verify an
+		// otherwise-unverified signer or non-participant actor.
+		if !ok || (invitesDirty && (!signerVerified || (hasStack && !actorIsParticipant))) {
+			if b.reloadGroupConsensus(ug.Target) == nil {
+				b.consensusStore.Lock()
+				if cur, exists := b.consensusStore.groups[ug.Target]; exists {
+					if !signerVerified {
+						if mappedUser, mapped := cur.addressMap[ug.Signer]; mapped && mappedUser == ug.Actor {
+							signerVerified = true
+						}
+					}
+					if top, topErr := cur.top(); topErr == nil {
+						hasStack = true
+						actorIsParticipant = top.isMember(ug.Actor) || top.isInvited(ug.Actor)
+					}
+				}
+				b.consensusStore.Unlock()
+			}
 		}
 	}
 
@@ -577,14 +600,12 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		}
 	}
 
-	// Update the group state without committing to the database or sending to the UI
-	err = b.reloadGroupConsensusSince(ug.Target, ug.Timestamp)
-	if err != nil {
+	if !haveCreation {
 		// We are getting an update that isn't a part of a valid consensus stack.  This is probably an invite for
 		// us to join a group that we aren't aware of yet, or a pre-departure update for a group we provisionally
 		// departed.  If a known device invited us before we have the group creation, bootstrap our group keys from
 		// the invite so encrypted devices can immediately serve us the group creation and history.
-		if signerKnown && !b.haveGroupCreation(ug.Target) {
+		if signerKnown {
 			b.bootstrapGroupKeysFromInvite(ug)
 		}
 		// If we have a departure tombstone for this group and this update could invalidate that
@@ -603,6 +624,25 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 			}
 		}
 		return nil, false
+	}
+
+	if catchUp {
+		// Defer consensus replay until the end of the catch-up phase so all updates for this group
+		// are replayed together once in canonical order.  Mark invites dirty so a subsequent update
+		// in the same catch-up from a newly invited user can reload on demand to verify its signer.
+		if ug.Type == updateGroupTypeInviteUser {
+			b.consensusStore.Lock()
+			if b.consensusStore.invitesDirty == nil {
+				b.consensusStore.invitesDirty = make(map[ID]bool)
+			}
+			b.consensusStore.invitesDirty[ug.Target] = true
+			b.consensusStore.Unlock()
+		}
+	} else {
+		// Update the group state without committing to the database or sending to the UI
+		if err = b.reloadGroupConsensusSince(ug.Target, ug.Timestamp); err != nil {
+			return nil, false
+		}
 	}
 
 	// If there are confirmations for this update group already in the database, make sure their author

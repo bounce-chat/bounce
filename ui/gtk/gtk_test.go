@@ -155,6 +155,12 @@ func TestStorePendingSendReadSyncAndGroupLifecycle(t *testing.T) {
 	assert.False(t, s.Timelines[dmKey][0].Pending)
 	assert.Equal(t, realID, s.Timelines[dmKey][0].ID)
 
+	// Unseen system status events (e.g. retention updates) must not inflate unread counts.
+	s.ApplyEvent(chat.UpdateDMRetention{
+		ID: chat.NewID(), Thread: aliceID, Actor: aliceID, Timestamp: 1001, Retention: 3600, Seen: false,
+	})
+	assert.Equal(t, 0, s.unreadCount(dmKey))
+
 	// Incoming unread message updates unread counter; MarkThreadReadLocal clears it immediately.
 	s.ApplyEvent(chat.DisplayDirectMessage{
 		DirectMessage: chat.DirectMessage{

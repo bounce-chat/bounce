@@ -235,7 +235,8 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 			revokedDevices:     make(map[string]bool),
 		},
 		consensusStore: &consensusStore{
-			groups: make(map[ID]*canonicalStack),
+			groups:       make(map[ID]*canonicalStack),
+			invitesDirty: make(map[ID]bool),
 		},
 		done:         make(chan struct{}),
 		events:       newEventQueue(),
