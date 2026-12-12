@@ -68,6 +68,8 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
 	if testing.Testing() {
 		databaseFile += "&_synchronous=OFF"
+	} else {
+		databaseFile += "&_synchronous=FULL"
 	}
 
 	// Define a logger for gorm that uses logrus

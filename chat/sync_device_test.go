@@ -2,8 +2,10 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -936,4 +938,54 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		assert.False(t, accepted)
 		assert.True(t, br == nil, "backdated revoked-signer frame must be rejected from untrusted peer %s", untrustedPeer)
 	}
+}
+
+type fatalOnStopNetwork struct {
+	*testnet
+	stopped       chan struct{}
+	stopOnce      sync.Once
+	shutdownCalls atomic.Int32
+}
+
+func (n *fatalOnStopNetwork) Accept() (net.Conn, error, bool) {
+	<-n.stopped
+	return nil, errors.New("network is stopped"), true
+}
+
+func (n *fatalOnStopNetwork) Shutdown() {
+	n.shutdownCalls.Add(1)
+	n.stopOnce.Do(func() { close(n.stopped) })
+}
+
+func TestGoOfflineAfterRevocationStopsAcceptLoopCleanly(t *testing.T) {
+	netw := &fatalOnStopNetwork{
+		testnet: newTestnet(),
+		stopped: make(chan struct{}),
+	}
+	b := &Bounce{
+		network:    netw,
+		devicePool: &devicePool{devices: map[string]*remoteDevice{}},
+	}
+	b.networkIsOnline.Store(true)
+
+	acceptReturned := make(chan struct{})
+	go func() {
+		defer close(acceptReturned)
+		b.acceptConnections()
+	}()
+
+	b.goOfflineAfterRevocation()
+
+	select {
+	case <-acceptReturned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("acceptConnections did not return after goOfflineAfterRevocation")
+	}
+	assert.False(t, b.networkIsOnline.Load())
+	assert.True(t, b.networkStopped.Load())
+	assert.Equal(t, int32(1), netw.shutdownCalls.Load())
+
+	// Repeated shutdown must not call network.Shutdown() twice.
+	b.goOfflineAfterRevocation()
+	assert.Equal(t, int32(1), netw.shutdownCalls.Load())
 }

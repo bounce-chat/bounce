@@ -627,7 +627,9 @@ func (b *Bounce) goOfflineAfterRevocation() {
 		rd.shutdown()
 	}
 
-	b.network.Shutdown()
+	if b.networkStopped.CompareAndSwap(false, true) {
+		b.network.Shutdown()
+	}
 }
 
 func (b *Bounce) RevokeDevice(deviceID ID, actionID ID) {

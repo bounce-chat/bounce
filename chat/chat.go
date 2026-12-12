@@ -50,6 +50,7 @@ type Bounce struct {
 	userID               ID
 	networkIsOnline      atomic.Bool
 	networkHasBeenOnline atomic.Bool
+	networkStopped       atomic.Bool
 	shutdownStarted      atomic.Bool
 	runningHandlers      sync.WaitGroup
 	shutdownMutex        sync.Mutex
@@ -468,16 +469,18 @@ func (b *Bounce) Shutdown() {
 	}
 
 	// Shutdown the network
-	log.Info("stopping the network")
-	networkShutdown := make(chan bool, 1)
-	go func() {
-		b.network.Shutdown()
-		networkShutdown <- true
-	}()
-	select {
-	case <-networkShutdown:
-	case <-time.After(2 * time.Second):
-		log.Warn("network shutdown took longer than 2 seconds, giving up")
+	if b.networkStopped.CompareAndSwap(false, true) {
+		log.Info("stopping the network")
+		networkShutdown := make(chan bool, 1)
+		go func() {
+			b.network.Shutdown()
+			networkShutdown <- true
+		}()
+		select {
+		case <-networkShutdown:
+		case <-time.After(2 * time.Second):
+			log.Warn("network shutdown took longer than 2 seconds, giving up")
+		}
 	}
 
 	// Wait for any spawned actions (such as pairing dials unblocked by network shutdown) before closing events/DB.
