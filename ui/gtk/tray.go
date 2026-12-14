@@ -24,13 +24,21 @@ const (
 	sniItemIface   = "org.kde.StatusNotifierItem"
 	dbusMenuIface  = "com.canonical.dbusmenu"
 
-	menuItemQuit = int32(1)
+	menuItemShow = int32(1)
+	menuItemQuit = int32(2)
 )
 
 type sniPixmap struct {
 	Width  int32
 	Height int32
 	Data   []byte
+}
+
+type sniToolTip struct {
+	IconName    string
+	IconPixmap  []sniPixmap
+	Title       string
+	Description string
 }
 
 type dbusMenuLayout struct {
@@ -128,17 +136,22 @@ func (tm *trayManager) start(useThemeIcon bool, onShow, onQuit func()) bool {
 	pixmaps := loadTrayIconPixmaps()
 	propSpec := map[string]map[string]*prop.Prop{
 		sniItemIface: {
-			"Category":          {Value: "Communications", Writable: false, Emit: prop.EmitFalse},
-			"Id":                {Value: "chat.bounce", Writable: false, Emit: prop.EmitFalse},
-			"Title":             {Value: i18n.AppName(), Writable: false, Emit: prop.EmitTrue},
-			"Status":            {Value: "Active", Writable: false, Emit: prop.EmitTrue},
-			"IconName":          {Value: iconName, Writable: false, Emit: prop.EmitFalse},
-			"IconThemePath":     {Value: "", Writable: false, Emit: prop.EmitFalse},
-			"IconPixmap":        {Value: pixmaps, Writable: false, Emit: prop.EmitFalse},
-			"OverlayIconName":   {Value: "", Writable: false, Emit: prop.EmitFalse},
-			"AttentionIconName": {Value: "", Writable: false, Emit: prop.EmitFalse},
-			"ItemIsMenu":        {Value: false, Writable: false, Emit: prop.EmitFalse},
-			"Menu":              {Value: sniMenuPath, Writable: false, Emit: prop.EmitFalse},
+			"Category":            {Value: "Communications", Writable: false, Emit: prop.EmitFalse},
+			"Id":                  {Value: "chat.bounce", Writable: false, Emit: prop.EmitFalse},
+			"Title":               {Value: i18n.AppName(), Writable: false, Emit: prop.EmitTrue},
+			"Status":              {Value: "Active", Writable: false, Emit: prop.EmitTrue},
+			"WindowId":            {Value: int32(0), Writable: false, Emit: prop.EmitFalse},
+			"IconName":            {Value: iconName, Writable: false, Emit: prop.EmitFalse},
+			"IconThemePath":       {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"IconPixmap":          {Value: pixmaps, Writable: false, Emit: prop.EmitFalse},
+			"OverlayIconName":     {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"OverlayIconPixmap":   {Value: []sniPixmap{}, Writable: false, Emit: prop.EmitFalse},
+			"AttentionIconName":   {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"AttentionIconPixmap": {Value: []sniPixmap{}, Writable: false, Emit: prop.EmitFalse},
+			"AttentionMovieName":  {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"ToolTip":             {Value: sniToolTip{Title: i18n.AppName()}, Writable: false, Emit: prop.EmitFalse},
+			"ItemIsMenu":          {Value: false, Writable: false, Emit: prop.EmitFalse},
+			"Menu":                {Value: sniMenuPath, Writable: false, Emit: prop.EmitFalse},
 		},
 	}
 	props, err := prop.Export(conn, sniItemPath, propSpec)
@@ -272,12 +285,24 @@ type sniMenu struct {
 	tm *trayManager
 }
 
-func (m *sniMenu) quitProperties() map[string]dbus.Variant {
-	return map[string]dbus.Variant{
-		"type":    dbus.MakeVariant("standard"),
-		"label":   dbus.MakeVariant(i18n.ActionQuit()),
-		"enabled": dbus.MakeVariant(true),
-		"visible": dbus.MakeVariant(true),
+func (m *sniMenu) itemProperties(id int32) (map[string]dbus.Variant, bool) {
+	switch id {
+	case menuItemShow:
+		return map[string]dbus.Variant{
+			"type":    dbus.MakeVariant("standard"),
+			"label":   dbus.MakeVariant(i18n.TrayShow()),
+			"enabled": dbus.MakeVariant(true),
+			"visible": dbus.MakeVariant(true),
+		}, true
+	case menuItemQuit:
+		return map[string]dbus.Variant{
+			"type":    dbus.MakeVariant("standard"),
+			"label":   dbus.MakeVariant(i18n.ActionQuit()),
+			"enabled": dbus.MakeVariant(true),
+			"visible": dbus.MakeVariant(true),
+		}, true
+	default:
+		return nil, false
 	}
 }
 
@@ -286,12 +311,19 @@ func (m *sniMenu) GetLayout(parentID int32, recursionDepth int32, propertyNames 
 	rev := m.tm.revision
 	m.tm.mu.Unlock()
 
+	if props, ok := m.itemProperties(parentID); ok {
+		return rev, dbusMenuLayout{ID: parentID, Properties: props}, nil
+	}
+
+	showProps, _ := m.itemProperties(menuItemShow)
+	quitProps, _ := m.itemProperties(menuItemQuit)
+	showItem := dbusMenuLayout{
+		ID:         menuItemShow,
+		Properties: showProps,
+	}
 	quitItem := dbusMenuLayout{
 		ID:         menuItemQuit,
-		Properties: m.quitProperties(),
-	}
-	if parentID == menuItemQuit {
-		return rev, quitItem, nil
+		Properties: quitProps,
 	}
 	root := dbusMenuLayout{
 		ID: 0,
@@ -299,6 +331,7 @@ func (m *sniMenu) GetLayout(parentID int32, recursionDepth int32, propertyNames 
 			"children-display": dbus.MakeVariant("submenu"),
 		},
 		Children: []dbus.Variant{
+			dbus.MakeVariant(showItem),
 			dbus.MakeVariant(quitItem),
 		},
 	}
@@ -308,16 +341,17 @@ func (m *sniMenu) GetLayout(parentID int32, recursionDepth int32, propertyNames 
 func (m *sniMenu) GetGroupProperties(ids []int32, propertyNames []string) ([]dbusMenuItemProps, *dbus.Error) {
 	out := make([]dbusMenuItemProps, 0, len(ids))
 	for _, id := range ids {
-		switch id {
-		case 0:
+		if id == 0 {
 			out = append(out, dbusMenuItemProps{
 				ID:         0,
 				Properties: map[string]dbus.Variant{"children-display": dbus.MakeVariant("submenu")},
 			})
-		case menuItemQuit:
+			continue
+		}
+		if props, ok := m.itemProperties(id); ok {
 			out = append(out, dbusMenuItemProps{
-				ID:         menuItemQuit,
-				Properties: m.quitProperties(),
+				ID:         id,
+				Properties: props,
 			})
 		}
 	}
@@ -328,8 +362,8 @@ func (m *sniMenu) GetProperty(id int32, name string) (dbus.Variant, *dbus.Error)
 	if id == 0 && name == "children-display" {
 		return dbus.MakeVariant("submenu"), nil
 	}
-	if id == menuItemQuit {
-		if v, ok := m.quitProperties()[name]; ok {
+	if props, ok := m.itemProperties(id); ok {
+		if v, exists := props[name]; exists {
 			return v, nil
 		}
 	}
@@ -337,14 +371,23 @@ func (m *sniMenu) GetProperty(id int32, name string) (dbus.Variant, *dbus.Error)
 }
 
 func (m *sniMenu) triggerEvent(id int32, eventID string) {
-	if eventID != "clicked" || id != menuItemQuit {
+	if eventID != "clicked" {
 		return
 	}
 	m.tm.mu.Lock()
+	onShow := m.tm.onShow
 	onQuit := m.tm.onQuit
 	m.tm.mu.Unlock()
-	if onQuit != nil {
-		onQuit()
+
+	switch id {
+	case menuItemShow:
+		if onShow != nil {
+			onShow()
+		}
+	case menuItemQuit:
+		if onQuit != nil {
+			onQuit()
+		}
 	}
 }
 
