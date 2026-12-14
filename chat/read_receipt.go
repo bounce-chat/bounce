@@ -816,30 +816,3 @@ func (b *Bounce) markAllDirectMessagesAsRead(userID ID) {
 		}
 	}()
 }
-
-// groupReadReceiptsByTarget indexes read receipts by target message ID while ensuring at most one entry per
-// (target, actor) pair reaches callers even if older rows existed prior to deduplication.
-func groupReadReceiptsByTarget(rrs []readReceipt) map[ID][]ReadReceipt {
-	rrMap := map[ID][]ReadReceipt{}
-	seen := map[ID]map[ID]struct{}{}
-	for _, rr := range rrs {
-		actors, ok := seen[rr.Target]
-		if !ok {
-			actors = map[ID]struct{}{}
-			seen[rr.Target] = actors
-		}
-		if _, dup := actors[rr.Actor]; dup {
-			continue
-		}
-		actors[rr.Actor] = struct{}{}
-		rrMap[rr.Target] = append(
-			rrMap[rr.Target],
-			ReadReceipt{
-				ID:     rr.ID,
-				Actor:  rr.Actor,
-				Target: rr.Target,
-			},
-		)
-	}
-	return rrMap
-}

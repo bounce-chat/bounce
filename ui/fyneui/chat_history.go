@@ -30,6 +30,10 @@ type chatHistory struct {
 
 	disableSeenTracking bool
 	unread              int
+	unloadedUnread      int
+	isGroup             bool
+	hasMore             bool
+	loadingOlder        bool
 
 	jumpToBottomIcon *clickableImage
 
@@ -45,6 +49,7 @@ type chatHistory struct {
 	unreadCountCallback   func(int)
 	markAllAsReadCallback func()
 	reportScrolledDown    func(bool)
+	loadOlderFn           func(threadID chat.ID, isGroup bool, beforeTimestamp int64, beforeSavedAt int64, beforeID chat.ID, limit int)
 	seenTracking          map[chat.ID]bool
 }
 
@@ -53,6 +58,7 @@ func (ui *ui) newChatHistory(t thread) *chatHistory {
 	ch := &chatHistory{
 		id:            t.getID(),
 		myID:          ui.state.profile.id,
+		isGroup:       group,
 		messages:      ui.messages,
 		added:         make(map[chat.ID]bool),
 		ids:           []chat.ID{},
@@ -60,6 +66,7 @@ func (ui *ui) newChatHistory(t thread) *chatHistory {
 		windowFocused: func() bool { return ui.state.focused },
 		threadActive:  func() bool { return ui.isActive(t) },
 		readCallback:  ui.bounce.MarkAsRead,
+		loadOlderFn:   ui.bounce.LoadThreadHistory,
 		unreadCountCallback: func(count int) {
 			t.getButtonData().setUnreadCount(count)
 			ui.containers.threads.Refresh()
@@ -92,6 +99,7 @@ func (ui *ui) newChatHistory(t thread) *chatHistory {
 		func() {
 			ch.ScrollToBottom()
 			ch.unread = 0
+			ch.unloadedUnread = 0
 			ch.updateUnreadCounter()
 			for index, id := range ch.ids {
 				item := ch.getItem(index)
@@ -428,8 +436,277 @@ func (ch *chatHistory) seen(index int) {
 	}
 }
 
+func (ch *chatHistory) totalUnread() int {
+	return ch.unread + ch.unloadedUnread
+}
+
 func (ch *chatHistory) updateUnreadCounter() {
-	ch.unreadCountCallback(ch.unread)
+	ch.unreadCountCallback(ch.totalUnread())
+}
+
+func (ch *chatHistory) applyThreadState(st chat.ThreadHistoryState) {
+	ch.hasMore = st.HasMore
+	ch.loadingOlder = false
+	unloaded := st.UnreadCount - ch.unread
+	if unloaded < 0 {
+		unloaded = 0
+	}
+	ch.unloadedUnread = unloaded
+	ch.updateUnreadCounter()
+}
+
+func (ch *chatHistory) clearUnloadedUnreadBefore(clearTime int64) {
+	if ch.unloadedUnread == 0 {
+		return
+	}
+	if len(ch.ids) == 0 || clearTime >= ch.getItem(0).getTimestamp() {
+		ch.unloadedUnread = 0
+		ch.updateUnreadCounter()
+	}
+}
+
+func (ch *chatHistory) oldestCursor() (int64, int64, chat.ID, bool) {
+	for i := 0; i < len(ch.ids); i++ {
+		item := ch.getItem(i)
+		if item.getType() == chat.TypeGroupCreation {
+			continue
+		}
+		return item.getTimestamp(), item.getSavedAt(), item.getID(), true
+	}
+	return 0, 0, chat.NilID, false
+}
+
+func (ch *chatHistory) requestOlderHistory() {
+	if !ch.hasMore || ch.loadingOlder || ch.loadOlderFn == nil {
+		return
+	}
+	ts, savedAt, id, ok := ch.oldestCursor()
+	if !ok {
+		return
+	}
+	ch.loadingOlder = true
+	ch.loadOlderFn(ch.id, ch.isGroup, ts, savedAt, id, chat.DefaultThreadHistoryPageSize)
+}
+
+func (ch *chatHistory) maybePrefetchOnOpen() {
+	if !ch.hasMore || ch.loadingOlder {
+		return
+	}
+	if len(ch.ids) < 100 {
+		ch.requestOlderHistory()
+	}
+}
+
+func threadableBefore(a, b threadable) bool {
+	if a.getTimestamp() != b.getTimestamp() {
+		return a.getTimestamp() < b.getTimestamp()
+	}
+	if a.getSavedAt() != b.getSavedAt() {
+		return a.getSavedAt() < b.getSavedAt()
+	}
+	return a.getID().String() < b.getID().String()
+}
+
+func (ch *chatHistory) prependItems(items []threadable, hasMore bool) int {
+	ch.loadingOlder = false
+	ch.hasMore = hasMore
+
+	var oldestExisting threadable
+	if len(ch.ids) > 0 {
+		oldestExisting = ch.getItem(0)
+	}
+
+	var prefix []threadable
+	var interleaved []threadable
+	seenInBatch := make(map[chat.ID]struct{}, len(items))
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		id := item.getID()
+		if _, dup := ch.added[id]; dup {
+			continue
+		}
+		if _, dup := seenInBatch[id]; dup {
+			continue
+		}
+		seenInBatch[id] = struct{}{}
+		if oldestExisting == nil || threadableBefore(item, oldestExisting) {
+			prefix = append(prefix, item)
+		} else {
+			interleaved = append(interleaved, item)
+		}
+	}
+
+	sort.Slice(prefix, func(i, j int) bool {
+		return threadableBefore(prefix[i], prefix[j])
+	})
+
+	added := len(prefix)
+	oldLen := len(ch.ids)
+	prefixUnread := 0
+	var addedHeight float32
+
+	if added > 0 {
+		prefixIDs := make([]chat.ID, added)
+		prefixHeights := make([]float32, added)
+
+		for i, item := range prefix {
+			id := item.getID()
+			prefixIDs[i] = id
+			ch.added[id] = true
+			ch.messages.insert(item)
+			if item.isSeen() {
+				ch.seenTracking[id] = true
+			}
+			if item.countsAsUnread() && !item.isSeen() && item.getAuthor() != ch.myID {
+				prefixUnread++
+			}
+		}
+
+		ch.ids = append(prefixIDs, ch.ids...)
+		if len(ch.heights) > 0 || ch.template != nil {
+			ch.heights = append(prefixHeights, ch.heights...)
+		}
+
+		var oldBoundaryMode int
+		var oldBoundaryHeight float32
+		var hasBoundaryBubble bool
+		var hadBoundaryHeight bool
+		if oldLen > 0 {
+			if cbd, ok := ch.getItem(added).(*chatBubbleData); ok {
+				oldBoundaryMode = cbd.mergeMode
+				hasBoundaryBubble = true
+			}
+			oldBoundaryHeight, hadBoundaryHeight = ch.getItemHeight(added)
+		}
+
+		for i := 0; i < added; i++ {
+			ch.setMergeMode(i, false)
+		}
+		if oldLen > 0 {
+			ch.setMergeMode(added, false)
+		}
+
+		var boundaryDelta float32
+		if ch.template != nil {
+			measureSize := ch.Size()
+			if measureSize.Width <= 0 {
+				measureSize = chatContainerSizeAtStartup()
+			}
+			var sizer fyne.CanvasObject
+			measureItem := func(idx int, item threadable) float32 {
+				if sizer == nil {
+					sizer = ch.template()
+				}
+				item.populateTemplate(sizer)
+				sizer.Refresh()
+				sizer.Resize(measureSize)
+				h := sizer.MinSize().Height
+				ch.heights[idx] = h
+				ch.messages.cacheHeight(item.getID(), measureSize.Width, h)
+				return h
+			}
+
+			for i := 0; i < added; i++ {
+				item := ch.getItem(i)
+				cd, ok := ch.messages.queryCache(item.getID())
+				if ok && cd.Width == measureSize.Width && cd.Height != 0 {
+					sameMerge := true
+					if cbd, isBubble := item.(*chatBubbleData); isBubble && cd.Merges && cbd.mergeMode != cd.MergeMode {
+						sameMerge = false
+					}
+					if sameMerge {
+						ch.heights[i] = cd.Height
+						continue
+					}
+				}
+				measureItem(i, item)
+			}
+
+			if oldLen > 0 && hasBoundaryBubble {
+				if cbd, ok := ch.getItem(added).(*chatBubbleData); ok && cbd.mergeMode != oldBoundaryMode {
+					newBoundaryHeight := measureItem(added, cbd)
+					if hadBoundaryHeight {
+						boundaryDelta = newBoundaryHeight - oldBoundaryHeight
+					}
+				}
+			}
+		}
+
+		if ch.scroller != nil && oldLen > 0 {
+			padding := ch.Theme().Size(theme.SizeNamePadding)
+			for i := 0; i < added; i++ {
+				addedHeight += ch.heights[i] + padding
+			}
+			addedHeight += boundaryDelta
+			layout := ch.scroller.Content.(*fyne.Container).Layout.(*chatHistoryLayout)
+			for i := range layout.visible {
+				layout.visible[i].index += added
+			}
+		}
+	}
+
+	interleavedUnread := 0
+	for _, item := range interleaved {
+		if item.countsAsUnread() && !item.isSeen() && item.getAuthor() != ch.myID {
+			interleavedUnread++
+		}
+		ch.insertItem(item, false)
+	}
+
+	ch.unread += prefixUnread
+	totalNewUnread := prefixUnread + interleavedUnread
+	if !hasMore {
+		ch.unloadedUnread = 0
+	} else {
+		ch.unloadedUnread -= totalNewUnread
+		if ch.unloadedUnread < 0 {
+			ch.unloadedUnread = 0
+		}
+	}
+	ch.updateUnreadCounter()
+
+	if ch.scroller != nil && (added > 0 || len(interleaved) > 0) {
+		prevDisable := ch.disableSeenTracking
+		ch.disableSeenTracking = true
+
+		content := ch.scroller.Content.(*fyne.Container)
+		newMin := ch.contentMinSize()
+		content.Resize(fyne.NewSize(ch.scroller.Size().Width, newMin.Height))
+
+		if oldLen > 0 && addedHeight > 0 {
+			newOffsetY := ch.offsetY + addedHeight
+			maxOffset := newMin.Height - ch.scroller.Size().Height
+			if maxOffset < 0 {
+				maxOffset = 0
+			}
+			if newOffsetY > maxOffset {
+				newOffsetY = maxOffset
+			}
+			if newOffsetY < 0 {
+				newOffsetY = 0
+			}
+			ch.offsetY = newOffsetY
+			ch.scroller.Offset = fyne.NewPos(0, newOffsetY)
+		}
+
+		ch.Refresh()
+		ch.displayJumpToBottomIfNeeded()
+		ch.disableSeenTracking = prevDisable
+
+		if added > 0 && ch.hasMore && !ch.loadingOlder && ch.threadActive != nil && ch.threadActive() {
+			layout := content.Layout.(*chatHistoryLayout)
+			if len(layout.visible) > 0 && layout.visible[0].index <= chat.DefaultThreadHistoryPageSize {
+				atBottom := ch.offsetY >= ch.contentHeight()-ch.scroller.Size().Height-1
+				if !atBottom || len(ch.ids) < 100 {
+					ch.requestOlderHistory()
+				}
+			}
+		}
+	}
+
+	return added + len(interleaved)
 }
 
 func (ch *chatHistory) MinSize() fyne.Size {
@@ -778,6 +1055,7 @@ func (chl *chatHistoryLayout) offsetUpdated(pos fyne.Position) {
 	if chl.ch.offsetY == pos.Y {
 		return
 	}
+	scrollingUp := pos.Y < chl.ch.offsetY
 
 	chl.ch.offsetY = pos.Y
 	chl.updateList(true)
@@ -786,9 +1064,10 @@ func (chl *chatHistoryLayout) offsetUpdated(pos fyne.Position) {
 
 	if pos.Y == chl.ch.contentHeight()-chl.ch.scroller.Size().Height {
 		chl.ch.reportScrolledDown(true)
-		if chl.ch.unread > 0 && !chl.ch.disableSeenTracking {
+		if chl.ch.totalUnread() > 0 && !chl.ch.disableSeenTracking {
 			chl.ch.markAllAsReadCallback()
 			chl.ch.unread = 0
+			chl.ch.unloadedUnread = 0
 			chl.ch.updateUnreadCounter()
 
 			for index, id := range chl.ch.ids {
@@ -799,6 +1078,12 @@ func (chl *chatHistoryLayout) offsetUpdated(pos fyne.Position) {
 		}
 	} else {
 		chl.ch.reportScrolledDown(false)
+	}
+
+	if scrollingUp && chl.ch.threadActive != nil && chl.ch.threadActive() && chl.ch.hasMore && !chl.ch.loadingOlder {
+		if len(chl.visible) > 0 && chl.visible[0].index <= chat.DefaultThreadHistoryPageSize {
+			chl.ch.requestOlderHistory()
+		}
 	}
 }
 

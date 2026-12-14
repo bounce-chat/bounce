@@ -191,6 +191,21 @@ fun ConversationScreen(
         if (newestKey != null && followBottom) listState.scrollToItem(0)
     }
 
+    // Aggressive scroll-ahead: in reverseLayout, index 0 is newest and rows.lastIndex is oldest.
+    // As soon as the user enters the last loaded page (within 200 rows of the oldest loaded row),
+    // prefetch the next page above so scrolling stays uninterrupted.
+    val rowCount = rows.size
+    LaunchedEffect(listState, rowCount) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { lastVisible ->
+                val remainingAbove = (rowCount - 1) - lastVisible
+                if (rowCount > 0 && remainingAbove <= 200 && (lastVisible > 0 || rowCount < 100)) {
+                    viewModel.loadOlderHistory()
+                }
+            }
+    }
+
     // Attachments awaiting a destination. A message can carry several files, so
     // one picker names a single file and the other picks a folder for the rest.
     var pendingAttachments by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }

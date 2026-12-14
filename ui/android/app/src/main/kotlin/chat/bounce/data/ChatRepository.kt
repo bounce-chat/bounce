@@ -164,6 +164,17 @@ object ChatRepository {
     val messagesByThread: StateFlow<Map<String, List<ConversationItem>>> =
         _messagesByThread.asStateFlow()
 
+    /** Thread ID -> whether older history remains in the engine database. */
+    private val _threadHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** Thread IDs currently waiting on an in-flight LoadThreadHistory page. */
+    private val _threadLoadingOlder = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Thread ID -> count of unread incoming messages that live in unloaded older pages. */
+    private val _unloadedUnread = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    private val itemComparator = compareBy<ConversationItem>({ it.timestamp }, { it.savedAt }, { it.id })
+
     private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
     val drafts: StateFlow<Map<String, String>> = _drafts.asStateFlow()
 
@@ -310,12 +321,19 @@ object ChatRepository {
         val users: Map<String, User>,
         val groups: Map<String, Group>,
         val items: Map<String, List<ConversationItem>>,
+        val unloadedUnread: Map<String, Int>,
+        val loaded: Boolean,
     )
 
     // Two-stage combine: the typed overloads stop at five flows and the derivation
-    // needs six.
+    // needs six. Gating on _initialStateLoaded keeps threads empty while
+    // applyInitialState is writing each backing flow, so LazyColumn never renders
+    // a half-populated fallback-sorted list and anchors on the wrong key.
     private val threadInputs: Flow<ThreadInputs> =
-        combine(users, groups, messagesByThread) { u, g, items -> ThreadInputs(u, g, items) }
+        combine(users, groups, messagesByThread, _unloadedUnread, _initialStateLoaded) { u, g, items, unloaded, loaded ->
+            if (!loaded) ThreadInputs(emptyMap(), emptyMap(), emptyMap(), emptyMap(), loaded = false)
+            else ThreadInputs(u, g, items, unloaded, loaded = true)
+        }
 
     /**
      * Every visible conversation, newest activity first.
@@ -345,13 +363,43 @@ object ChatRepository {
     /** True when the thread exists and is a group rather than a DM. */
     fun isGroup(threadId: String): Boolean = _groups.value.containsKey(threadId)
 
+    fun hasMoreHistory(threadId: String): Boolean = _threadHasMore.value[threadId] == true
+
+    /**
+     * Atomically claims an in-flight older-history load for [threadId].
+     * Returns false if no more history exists or a page request is already running.
+     */
+    fun tryBeginLoadOlder(threadId: String): Boolean {
+        if (_threadHasMore.value[threadId] != true) return false
+        var claimed = false
+        _threadLoadingOlder.update { current ->
+            if (threadId in current) {
+                claimed = false
+                current
+            } else {
+                claimed = true
+                current + threadId
+            }
+        }
+        return claimed
+    }
+
+    fun cancelLoadOlder(threadId: String) {
+        _threadLoadingOlder.update { it - threadId }
+    }
+
+    /** Returns (timestamp, savedAt, id) for the oldest loaded item in [threadId], or null if empty. */
+    fun oldestCursor(threadId: String): Triple<Long, Long, String>? {
+        val first = _messagesByThread.value[threadId]?.firstOrNull() ?: return null
+        return Triple(first.timestamp, first.savedAt, first.id)
+    }
+
     // --- bulk load -------------------------------------------------------------
 
     /** Full replace applied from the opening InitialState event on the stream. */
     fun applyInitialState(state: InitialState) {
         val myId = state.profile?.id.orEmpty()
 
-        _profile.value = state.profile
         _settings.value = state.settings
         _securityStatus.value = state.securityStatus
         _networkOnline.value = state.networkOnline
@@ -373,21 +421,37 @@ object ChatRepository {
         // by the engine and absent from the snapshot, so resetting them here would
         // mark every contact offline until their next transition.
 
-        val items = conversationItemsFrom(state, myId)
-        _messagesByThread.value = items.groupBy { it.threadId }
-            .mapValues { (_, list) -> list.sortedBy { it.timestamp } }
+        val hasMoreMap = HashMap<String, Boolean>(state.threadStates.size)
+        for (ts in state.threadStates) {
+            if (ts.hasMore) hasMoreMap[ts.thread] = true
+        }
+        _threadHasMore.value = hasMoreMap
+        _threadLoadingOlder.value = emptySet()
+
+        val items = conversationItemsFrom(state, myId, scopedThreadId = null, hasMoreByThread = hasMoreMap)
+        val grouped = items.groupBy { it.threadId }
+            .mapValues { (_, list) -> list.sortedWith(itemComparator) }
+        _messagesByThread.value = grouped
         messageIndex.clear()
         for (item in items) {
             if (item is ConversationItem.Message) messageIndex[item.id] = item
         }
 
+        val unloadedMap = HashMap<String, Int>()
+        for (ts in state.threadStates) {
+            val loadedUnread = unreadCount(grouped[ts.thread].orEmpty())
+            val rem = ts.unreadCount - loadedUnread
+            if (rem > 0) unloadedMap[ts.thread] = rem
+        }
+        _unloadedUnread.value = unloadedMap
+
         if (state.deviceRevoked) markDeviceRevoked()
 
-        // Last, deliberately. Every assignment above is a separate StateFlow
-        // write and composition runs on another thread, so a collector can
-        // observe this function half-applied - profile set but messages not yet.
-        // Flipping this only at the end gives the gate a single edge to wait on
-        // that means "all of it is installed".
+        // Last, deliberately. BounceNavHost's startup gate watches both profile
+        // and initialStateLoaded, and threadInputs stays empty until loaded is
+        // true, so flipping these at the end ensures the inbox's first rendered
+        // frame already has every message and final sort order installed.
+        _profile.value = state.profile
         _initialStateLoaded.value = true
     }
 
@@ -395,8 +459,78 @@ object ChatRepository {
      * Merges a scoped snapshot - delivered by the engine's `DMHistory` event -
      * into the existing item lists without touching users, groups or settings.
      */
-    fun applyHistory(state: InitialState) {
-        addItems(conversationItemsFrom(state, currentUserId))
+    fun applyDMHistory(userId: String, state: InitialState) {
+        if (state.fileProgress.isNotEmpty()) {
+            _fileProgress.update { current ->
+                current + state.fileProgress.associate { it.id to it.progress }
+            }
+        }
+        val items = conversationItemsFrom(state, currentUserId, scopedThreadId = userId)
+        val sorted = items.sortedWith(itemComparator)
+        val prev = _messagesByThread.value[userId].orEmpty()
+        prev.forEach { messageIndex.remove(it.id) }
+        _messagesByThread.update { it + (userId to sorted) }
+        for (item in sorted) {
+            if (item is ConversationItem.Message) messageIndex[item.id] = item
+        }
+        _threadLoadingOlder.update { it - userId }
+        val ts = state.threadStates.firstOrNull { it.thread == userId && !it.isGroup }
+        if (ts != null) {
+            _threadHasMore.update { if (ts.hasMore) it + (userId to true) else it - userId }
+            val rem = ts.unreadCount - unreadCount(sorted)
+            _unloadedUnread.update { if (rem > 0) it + (userId to rem) else it - userId }
+        } else {
+            _threadHasMore.update { it - userId }
+            _unloadedUnread.update { it - userId }
+        }
+    }
+
+    /**
+     * Merges an older page delivered by `LoadThreadHistory` into [threadId]
+     * without affecting other threads.
+     */
+    fun applyThreadHistoryPage(
+        threadId: String,
+        isGroup: Boolean,
+        hasMore: Boolean,
+        state: InitialState,
+    ) {
+        if (state.fileProgress.isNotEmpty()) {
+            _fileProgress.update { current ->
+                current + state.fileProgress.associate { it.id to it.progress }
+            }
+        }
+        val incoming = conversationItemsFrom(state, currentUserId, scopedThreadId = threadId)
+        var newlyAddedUnread = 0
+        if (incoming.isNotEmpty()) {
+            val existingIds = _messagesByThread.value[threadId].orEmpty().mapTo(HashSet()) { it.id }
+            for (item in incoming) {
+                if (item is ConversationItem.Message && !item.seen && !item.outgoing && item.id !in existingIds) {
+                    newlyAddedUnread++
+                }
+            }
+            _messagesByThread.update { current ->
+                val deduped = LinkedHashMap<String, ConversationItem>()
+                current[threadId].orEmpty().forEach { deduped[it.id] = it }
+                incoming.forEach { deduped[it.id] = it }
+                current + (threadId to deduped.values.sortedWith(itemComparator))
+            }
+            for (item in incoming) {
+                if (item is ConversationItem.Message) messageIndex[item.id] = item
+            }
+        }
+        _threadHasMore.update { if (hasMore) it + (threadId to true) else it - threadId }
+        _unloadedUnread.update { current ->
+            if (!hasMore) {
+                current - threadId
+            } else if (newlyAddedUnread > 0) {
+                val rem = (current[threadId] ?: 0) - newlyAddedUnread
+                if (rem > 0) current + (threadId to rem) else current - threadId
+            } else {
+                current
+            }
+        }
+        _threadLoadingOlder.update { it - threadId }
     }
 
     fun setSecurityStatus(status: SecurityStatus) {
@@ -496,6 +630,7 @@ object ChatRepository {
 
     /** Drops everything. Call when the engine stops so a restart cannot show stale state. */
     fun clear() {
+        _initialStateLoaded.value = false
         _profile.value = null
         _settings.value = Settings()
         _securityStatus.value = null
@@ -504,6 +639,9 @@ object ChatRepository {
         _unmanageableDevices.value = emptySet()
         _devices.value = emptyList()
         _messagesByThread.value = emptyMap()
+        _threadHasMore.value = emptyMap()
+        _threadLoadingOlder.value = emptySet()
+        _unloadedUnread.value = emptyMap()
         messageIndex.clear()
         _drafts.value = emptyMap()
         _lastOpened.value = emptyMap()
@@ -573,6 +711,9 @@ object ChatRepository {
         _typing.update { it - groupId }
         val removed = _messagesByThread.value[groupId].orEmpty()
         _messagesByThread.update { it - groupId }
+        _threadHasMore.update { it - groupId }
+        _threadLoadingOlder.update { it - groupId }
+        _unloadedUnread.update { it - groupId }
         if (removed.isNotEmpty()) {
             removed.forEach { messageIndex.remove(it.id) }
         }
@@ -817,7 +958,11 @@ object ChatRepository {
      * accompany it are not guaranteed for every thread type.
      */
     fun clearThreadBefore(threadId: String, clearTime: Long) {
-        val removed = _messagesByThread.value[threadId].orEmpty().filter { it.timestamp <= clearTime }
+        val currentList = _messagesByThread.value[threadId].orEmpty()
+        if (currentList.isEmpty() || clearTime >= currentList.first().timestamp) {
+            _unloadedUnread.update { it - threadId }
+        }
+        val removed = currentList.filter { it.timestamp <= clearTime }
         if (removed.isEmpty()) return
         _messagesByThread.update { current ->
             val list = current[threadId] ?: return@update current
@@ -877,6 +1022,7 @@ object ChatRepository {
 
     /** Local-only: the engine is told separately via markAllDirectMessagesAsRead. */
     fun markThreadRead(threadId: String) {
+        _unloadedUnread.update { it - threadId }
         val unread = _messagesByThread.value[threadId].orEmpty()
             .filterIsInstance<ConversationItem.Message>()
             .filter { !it.seen && !it.outgoing }
@@ -941,6 +1087,7 @@ object ChatRepository {
         me: User?,
         opened: Map<String, Long>,
     ): List<ThreadSummary> {
+        if (!input.loaded) return emptyList()
         val myId = me?.id.orEmpty()
         // The row's timestamp is the newest thing that actually happened in the
         // conversation. When a thread has no items yet, prefer the deterministic
@@ -960,7 +1107,7 @@ object ChatRepository {
                 lastActivity = items.lastOrNull()?.timestamp ?: groupFallback,
                 lastMessagePreview = previewOf(items),
                 lastSystemEvent = lastSystemEventOf(items),
-                unreadCount = unreadCount(items),
+                unreadCount = unreadCount(items) + (input.unloadedUnread[group.id] ?: 0),
                 outgoingStatus = outgoingStatusOf(items, myId),
                 mutedUntil = group.mutedUntil,
                 isPendingInvite = group.isPendingInvite,
@@ -993,7 +1140,7 @@ object ChatRepository {
                 lastActivity = items.lastOrNull()?.timestamp ?: dmFallback,
                 lastMessagePreview = previewOf(items),
                 lastSystemEvent = lastSystemEventOf(items),
-                unreadCount = unreadCount(items),
+                unreadCount = unreadCount(items) + (input.unloadedUnread[user.id] ?: 0),
                 outgoingStatus = outgoingStatusOf(items, myId),
                 mutedUntil = user.state.mutedUntil,
                 isPendingInvite = false,
@@ -1100,7 +1247,12 @@ object ChatRepository {
 
     // --- InitialState to items -------------------------------------------------
 
-    private fun conversationItemsFrom(state: InitialState, myId: String): List<ConversationItem> {
+    private fun conversationItemsFrom(
+        state: InitialState,
+        myId: String,
+        scopedThreadId: String? = null,
+        hasMoreByThread: Map<String, Boolean> = emptyMap(),
+    ): List<ConversationItem> {
         val items = ArrayList<ConversationItem>()
 
         state.directMessages.mapTo(items) { it.toConversationItem(myId) }
@@ -1227,17 +1379,14 @@ object ChatRepository {
 
         // Profile changes are not scoped to a thread on the wire; they belong in
         // every conversation the user appears in, which is how the desktop client
-        // fans them out too.
-        val threadScope = ThreadScope(
-            openDmThreadIds = state.users.filter { it.state.open }.mapTo(HashSet()) { it.id },
-            groups = state.groups,
-            myId = myId,
-        )
-        state.updateUserNames.forEach { update ->
-            threadScope.threadsFor(update.user).mapTo(items) { threadId ->
+        // fans them out too. For scoped loads (DMHistory / ThreadHistoryPage),
+        // place them only in the requested thread; for windowed InitialState,
+        // skip updates older than a thread's loaded floor until that page loads.
+        if (scopedThreadId != null) {
+            state.updateUserNames.mapTo(items) { update ->
                 ConversationItem.SystemEvent(
                     id = update.id,
-                    threadId = threadId,
+                    threadId = scopedThreadId,
                     timestamp = update.timestamp,
                     kind = SystemEventKind.USER_RENAMED,
                     actorId = update.user,
@@ -1246,18 +1395,66 @@ object ChatRepository {
                     previousName = update.oldName,
                 )
             }
-        }
-        state.updateUserImages.forEach { update ->
-            threadScope.threadsFor(update.user).mapTo(items) { threadId ->
+            state.updateUserImages.mapTo(items) { update ->
                 ConversationItem.SystemEvent(
                     id = update.id,
-                    threadId = threadId,
+                    threadId = scopedThreadId,
                     timestamp = update.timestamp,
                     kind = SystemEventKind.USER_IMAGE_CHANGED,
                     actorId = update.user,
                     targetUserId = update.user,
                 )
             }
+            return items
+        }
+
+        val minLoadedTS = HashMap<String, Long>()
+        for (item in items) {
+            val prev = minLoadedTS[item.threadId]
+            if (prev == null || item.timestamp < prev) {
+                minLoadedTS[item.threadId] = item.timestamp
+            }
+        }
+        fun keepInWindow(threadId: String, ts: Long): Boolean {
+            if (hasMoreByThread[threadId] != true) return true
+            val floor = minLoadedTS[threadId] ?: return true
+            return ts >= floor
+        }
+
+        val threadScope = ThreadScope(
+            openDmThreadIds = state.users.filter { it.state.open }.mapTo(HashSet()) { it.id },
+            groups = state.groups,
+            myId = myId,
+        )
+        state.updateUserNames.forEach { update ->
+            threadScope.threadsFor(update.user)
+                .filter { keepInWindow(it, update.timestamp) }
+                .mapTo(items) { threadId ->
+                    ConversationItem.SystemEvent(
+                        id = update.id,
+                        threadId = threadId,
+                        timestamp = update.timestamp,
+                        kind = SystemEventKind.USER_RENAMED,
+                        actorId = update.user,
+                        targetUserId = update.user,
+                        name = update.name,
+                        previousName = update.oldName,
+                    )
+                }
+        }
+        state.updateUserImages.forEach { update ->
+            threadScope.threadsFor(update.user)
+                .filter { keepInWindow(it, update.timestamp) }
+                .mapTo(items) { threadId ->
+                    ConversationItem.SystemEvent(
+                        id = update.id,
+                        threadId = threadId,
+                        timestamp = update.timestamp,
+                        kind = SystemEventKind.USER_IMAGE_CHANGED,
+                        actorId = update.user,
+                        targetUserId = update.user,
+                    )
+                }
         }
 
         return items

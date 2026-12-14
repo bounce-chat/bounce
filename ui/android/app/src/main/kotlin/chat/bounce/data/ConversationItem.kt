@@ -27,12 +27,15 @@ sealed interface ConversationItem {
 
     val timestamp: Long
 
+    val savedAt: Long get() = 0
+
     data class Message(
         override val id: String,
         override val threadId: String,
         val authorId: String,
         val text: String,
         val writtenAt: Long,
+        override val savedAt: Long = 0,
         val seen: Boolean,
         val undeliverable: Boolean,
         val outgoing: Boolean,
@@ -137,6 +140,7 @@ fun DirectMessage.toConversationItem(myUserId: String): ConversationItem.Message
         authorId = author,
         text = text,
         writtenAt = writtenAt,
+        savedAt = savedAt,
         seen = seen,
         undeliverable = undeliverable,
         outgoing = author == myUserId,
@@ -154,6 +158,7 @@ fun GroupMessage.toConversationItem(myUserId: String): ConversationItem.Message 
         authorId = author,
         text = text,
         writtenAt = writtenAt,
+        savedAt = savedAt,
         seen = seen,
         undeliverable = undeliverable,
         outgoing = author == myUserId,

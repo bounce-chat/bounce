@@ -462,6 +462,24 @@ func (c *controller) openThread(key ThreadKey) {
 
 	c.renderActiveConversation(true)
 	c.renderThreads(false)
+
+	// Older threads load a small initial tail (15 items) at startup; immediately
+	// prefetch the first full page in the background when opened so scroll-up is seamless.
+	if c.store.ThreadHasMore[key] && len(c.store.Timelines[key]) < 100 {
+		c.requestOlderHistory(key)
+	}
+}
+
+func (c *controller) requestOlderHistory(key ThreadKey) {
+	if c.engine == nil || !c.store.ThreadHasMore[key] || c.store.ThreadLoadingOlder[key] {
+		return
+	}
+	ts, savedAt, id, ok := c.store.OldestCursor(key)
+	if !ok {
+		return
+	}
+	c.store.ThreadLoadingOlder[key] = true
+	c.engine.LoadThreadHistory(key.ID, key.Kind == ThreadGroup, ts, savedAt, id, chat.DefaultThreadHistoryPageSize)
 }
 
 func (c *controller) renderActiveConversation(rebuildHeader bool) {
@@ -789,6 +807,31 @@ func syncTimelineModel(old, cur []timelineRowStamp) {
 				}
 			}
 			C.bounce_conv_timeline_splice(C.guint(oldLen), 0, C.guint(curLen-oldLen))
+			return
+		}
+	}
+
+	// Pure head prepend: if every preexisting item kept its ID shifted right by
+	// added = curLen - oldLen (e.g. LoadThreadHistory prepending an older page),
+	// emit a pure prepend (pos=0, removed=0, added) so GtkListView shifts bound
+	// rows in place without losing the user's scroll position, then rebind any
+	// boundary row whose date-pill or merge flags changed.
+	if curLen > oldLen && oldLen > 0 {
+		added := curLen - oldLen
+		allShifted := true
+		for i := 0; i < oldLen; i++ {
+			if old[i].id != cur[i+added].id {
+				allShifted = false
+				break
+			}
+		}
+		if allShifted {
+			C.bounce_conv_timeline_prepend(C.guint(added))
+			for i := 0; i < oldLen; i++ {
+				if old[i] != cur[i+added] {
+					C.bounce_conv_timeline_rebind(C.guint(i + added))
+				}
+			}
 			return
 		}
 	}

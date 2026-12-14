@@ -155,6 +155,13 @@ fun ThreadListScreen(
     // actually lands at index 0 keeps it visible instead of drifting to index 1.
     val scrollToTopTarget by ChatRepository.scrollThreadListToTop.collectAsStateWithLifecycle()
     val firstRowId = state.rows.firstOrNull()?.id
+    var hasScrolledToInitialTop by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.rows.isNotEmpty()) {
+        if (state.rows.isNotEmpty() && !hasScrolledToInitialTop) {
+            listState.scrollToItem(0)
+            hasScrolledToInitialTop = true
+        }
+    }
     LaunchedEffect(scrollToTopTarget, firstRowId) {
         val target = scrollToTopTarget ?: return@LaunchedEffect
         if (!listState.isScrollInProgress) {

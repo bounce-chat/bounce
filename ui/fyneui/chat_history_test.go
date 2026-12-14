@@ -130,3 +130,99 @@ func TestScrollingPastAnAlreadySeenMessageDoesNotLowerTheUnreadCount(t *testing.
 	ch.seen(0)
 	assert.Equal(t, 0, ch.unread)
 }
+
+func TestWindowedHistoryPrependUnreadAndCursor(t *testing.T) {
+	ch := bareChatHistory()
+	var reportedUnread int
+	ch.unreadCountCallback = func(n int) {
+		reportedUnread = n
+	}
+
+	// Start with two recent messages (1 unread, 1 seen) and 3 older unread messages still on disk
+	recent1 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 500, savedAt: 501, seen: false}
+	recent2 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 600, savedAt: 601, seen: true}
+	ch.insertItem(recent1, true)
+	ch.insertItem(recent2, true)
+	ch.SetItemHeight(0, 30)
+	ch.SetItemHeight(1, 40)
+
+	ch.applyThreadState(chat.ThreadHistoryState{
+		Thread:      ch.id,
+		IsGroup:     false,
+		UnreadCount: 4,
+		HasMore:     true,
+	})
+	assert.True(t, ch.hasMore)
+	assert.Equal(t, 1, ch.unread)
+	assert.Equal(t, 3, ch.unloadedUnread)
+	assert.Equal(t, 4, reportedUnread)
+
+	// oldestCursor returns (writtenAt, savedAt, id) of the oldest real item
+	ts, savedAt, id, ok := ch.oldestCursor()
+	assert.True(t, ok)
+	assert.Equal(t, int64(500), ts)
+	assert.Equal(t, int64(501), savedAt)
+	assert.Equal(t, recent1.id, id)
+
+	// maybePrefetchOnOpen fires once and guards against duplicate concurrent requests
+	var calls int
+	var reqTS, reqSaved int64
+	var reqID chat.ID
+	ch.loadOlderFn = func(threadID chat.ID, isGroup bool, beforeTimestamp int64, beforeSavedAt int64, beforeID chat.ID, limit int) {
+		calls++
+		reqTS = beforeTimestamp
+		reqSaved = beforeSavedAt
+		reqID = beforeID
+	}
+	ch.maybePrefetchOnOpen()
+	ch.maybePrefetchOnOpen()
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, int64(500), reqTS)
+	assert.Equal(t, int64(501), reqSaved)
+	assert.Equal(t, recent1.id, reqID)
+	assert.True(t, ch.loadingOlder)
+
+	// First older page brings 2 unread messages (one within merge window of recent1) + 1 duplicate of recent1
+	older1 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 300, savedAt: 301, seen: false}
+	older2 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 400, savedAt: 401, seen: false}
+	added := ch.prependItems([]threadable{older2, recent1, older1}, true)
+	assert.Equal(t, 2, added)
+	assert.False(t, ch.loadingOlder)
+	assert.True(t, ch.hasMore)
+	assert.Equal(t, []chat.ID{older1.id, older2.id, recent1.id, recent2.id}, ch.ids)
+	assert.Equal(t, 3, ch.unread)
+	assert.Equal(t, 1, ch.unloadedUnread)
+	assert.Equal(t, 4, reportedUnread)
+
+	// Previously measured heights shifted cleanly by +2
+	h2, ok := ch.getItemHeight(2)
+	assert.True(t, ok)
+	assert.Equal(t, float32(30), h2)
+	h3, ok := ch.getItemHeight(3)
+	assert.True(t, ok)
+	assert.Equal(t, float32(40), h3)
+
+	// Merge modes updated across the seam (older1@300 -> older2@400 -> recent1@500 -> recent2@600)
+	assert.Equal(t, mergeModeTop, older1.mergeMode)
+	assert.Equal(t, mergeModeMiddle, older2.mergeMode)
+	assert.Equal(t, mergeModeMiddle, recent1.mergeMode)
+	assert.Equal(t, mergeModeBottom, recent2.mergeMode)
+
+	// Final page with HasMore=false zeroes any remaining unloadedUnread and skips TypeGroupCreation in oldestCursor
+	created := &statusChangeData{id: chat.NewID(), frameType: chat.TypeGroupCreation, timestamp: 100, seen: true}
+	ch.prependItems([]threadable{created}, false)
+	assert.False(t, ch.hasMore)
+	assert.Equal(t, 0, ch.unloadedUnread)
+	assert.Equal(t, 3, reportedUnread)
+
+	ts, savedAt, id, ok = ch.oldestCursor()
+	assert.True(t, ok)
+	assert.Equal(t, int64(300), ts)
+	assert.Equal(t, int64(301), savedAt)
+	assert.Equal(t, older1.id, id)
+
+	// clearUnloadedUnreadBefore zeroes unloadedUnread when clearTime covers the unloaded region
+	ch.unloadedUnread = 5
+	ch.clearUnloadedUnreadBefore(400)
+	assert.Equal(t, 0, ch.unloadedUnread)
+}

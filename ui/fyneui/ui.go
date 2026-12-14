@@ -417,6 +417,15 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 		}
 		ui.updateDeviceStatus()
 
+		type threadStateKey struct {
+			id      chat.ID
+			isGroup bool
+		}
+		threadStates := make(map[threadStateKey]chat.ThreadHistoryState, len(state.ThreadStates))
+		for _, ts := range state.ThreadStates {
+			threadStates[threadStateKey{id: ts.Thread, isGroup: ts.IsGroup}] = ts
+		}
+
 		threadItems := make(map[chat.ID]threadItems)
 
 		for _, u := range state.Users {
@@ -461,8 +470,11 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 						"group":      g.ID,
 						"created_by": g.CreatedBy,
 					}).Warn("error creating thread item for group creation while loading initial state")
+				} else if threadStates[threadStateKey{id: g.ID, isGroup: true}].HasMore {
+					t.pendingGroupCreated = gcTi
+				} else {
+					threadItems[g.ID] = append(threadItems[g.ID], gcTi)
 				}
-				threadItems[g.ID] = append(threadItems[g.ID], gcTi)
 			} else {
 				log.WithFields(log.Fields{
 					"group_id": g.ID,
@@ -656,12 +668,46 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 			threadItems[ugir.Thread] = append(threadItems[ugir.Thread], ugirItem)
 		}
 
+		threadMinTS := make(map[threadStateKey]int64)
+		ui.threads.rangeFunc(func(t thread) {
+			if _, ok := t.(*invite); ok {
+				return
+			}
+			_, isGroup := t.(*group)
+			key := threadStateKey{id: t.getID(), isGroup: isGroup}
+			if !threadStates[key].HasMore {
+				return
+			}
+			first := true
+			var minTS int64
+			for _, item := range threadItems[t.getID()] {
+				if item == nil || item.widgetData == nil || item.widgetData.getType() == chat.TypeGroupCreation {
+					continue
+				}
+				if first || item.timestamp < minTS {
+					minTS = item.timestamp
+					first = false
+				}
+			}
+			if !first {
+				threadMinTS[key] = minTS
+			}
+		})
+		includeUserUpdate := func(threadID chat.ID, isGroup bool, ts int64) bool {
+			key := threadStateKey{id: threadID, isGroup: isGroup}
+			if !threadStates[key].HasMore {
+				return true
+			}
+			minTS, ok := threadMinTS[key]
+			return !ok || ts >= minTS
+		}
+
 		for _, uuun := range state.UpdateUserUpdateNames {
 			if uuun.User == ui.state.profile.id {
 				ui.threads.rangeFunc(func(th thread) {
 					switch t := th.(type) {
 					case *group:
-						if uuun.Timestamp < t.createdAt {
+						if uuun.Timestamp < t.createdAt || !includeUserUpdate(t.id, true, uuun.Timestamp) {
 							return
 						}
 						uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
@@ -671,7 +717,7 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 							threadItems[t.id] = append(threadItems[t.id], uuunItem)
 						}
 					case *directMessage:
-						if uuun.Timestamp < t.user.introductionTime {
+						if uuun.Timestamp < t.user.introductionTime || !includeUserUpdate(t.user.id, false, uuun.Timestamp) {
 							return
 						}
 						uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
@@ -683,23 +729,27 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 					}
 				})
 			} else {
-				uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
-				if err != nil {
-					log.Error(err.Error())
+				if dm, ok := ui.threads.getDM(uuun.User); ok && uuun.Timestamp >= dm.user.introductionTime && includeUserUpdate(uuun.User, false, uuun.Timestamp) {
+					uuunItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
+					if err != nil {
+						log.Error(err.Error())
+					} else {
+						threadItems[uuun.User] = append(threadItems[uuun.User], uuunItem)
+					}
 				}
-				threadItems[uuun.User] = append(threadItems[uuun.User], uuunItem)
 
 				ui.threads.rangeFunc(func(t thread) {
 					if g, ok := t.(*group); ok {
-						if uuun.Timestamp < g.createdAt {
+						if uuun.Timestamp < g.createdAt || !includeUserUpdate(g.id, true, uuun.Timestamp) {
 							return
 						}
 						if g.users.contains(uuun.User) {
 							uuunGroupItem, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
 							if err != nil {
 								log.Error(err.Error())
+							} else {
+								threadItems[g.id] = append(threadItems[g.id], uuunGroupItem)
 							}
-							threadItems[g.id] = append(threadItems[g.id], uuunGroupItem)
 						}
 					}
 				})
@@ -710,7 +760,7 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 				ui.threads.rangeFunc(func(th thread) {
 					switch t := th.(type) {
 					case *group:
-						if uuui.Timestamp < t.createdAt {
+						if uuui.Timestamp < t.createdAt || !includeUserUpdate(t.id, true, uuui.Timestamp) {
 							return
 						}
 						uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
@@ -720,7 +770,7 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 							threadItems[t.id] = append(threadItems[t.id], uuuiItem)
 						}
 					case *directMessage:
-						if uuui.Timestamp < t.user.introductionTime {
+						if uuui.Timestamp < t.user.introductionTime || !includeUserUpdate(t.user.id, false, uuui.Timestamp) {
 							return
 						}
 						uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
@@ -732,23 +782,27 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 					}
 				})
 			} else {
-				uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
-				if err != nil {
-					log.Error(err.Error())
+				if dm, ok := ui.threads.getDM(uuui.User); ok && uuui.Timestamp >= dm.user.introductionTime && includeUserUpdate(uuui.User, false, uuui.Timestamp) {
+					uuuiItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
+					if err != nil {
+						log.Error(err.Error())
+					} else {
+						threadItems[uuui.User] = append(threadItems[uuui.User], uuuiItem)
+					}
 				}
-				threadItems[uuui.User] = append(threadItems[uuui.User], uuuiItem)
 
 				ui.threads.rangeFunc(func(t thread) {
 					if g, ok := t.(*group); ok {
-						if uuui.Timestamp < g.createdAt {
+						if uuui.Timestamp < g.createdAt || !includeUserUpdate(g.id, true, uuui.Timestamp) {
 							return
 						}
 						if g.users.contains(uuui.User) {
 							uuuiGroupItem, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
 							if err != nil {
 								log.Error(err.Error())
+							} else {
+								threadItems[g.id] = append(threadItems[g.id], uuuiGroupItem)
 							}
-							threadItems[g.id] = append(threadItems[g.id], uuuiGroupItem)
 						}
 					}
 				})
@@ -757,11 +811,15 @@ func (ui *ui) loadInitialState(state chat.InitialState) {
 
 		// Create widgets for all the thread items we added
 		ui.threads.rangeFunc(func(t thread) {
+			if _, ok := t.(*invite); ok {
+				return
+			}
 			if items, ok := threadItems[t.getID()]; ok {
-				if _, ok := t.(*invite); ok {
-					return
-				}
 				ui.populateInitialItems(t, items)
+			}
+			_, isGroup := t.(*group)
+			if ts, ok := threadStates[threadStateKey{id: t.getID(), isGroup: isGroup}]; ok {
+				t.chatHistoryScroll().applyThreadState(ts)
 			}
 		})
 

@@ -401,6 +401,7 @@ void bounce_conv_update_header(BounceThreadKind kind,
                                const char *disabled_reason);
 void bounce_conv_timeline_set_empty(const char *empty_title, const char *empty_subtitle);
 void bounce_conv_timeline_reset(guint count);
+void bounce_conv_timeline_prepend(guint added);
 void bounce_conv_timeline_splice(guint pos, guint removed, guint added);
 void bounce_conv_timeline_rebind(guint pos);
 void bounce_conv_populate_timeline_slot(GtkWidget *slot, const BounceTimelineRowData *row);

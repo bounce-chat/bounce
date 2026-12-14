@@ -339,6 +339,14 @@ data class BulkUpdate(
     @SerialName("ReadReceipts") val readReceipts: Map<String, List<ReadReceipt>?> = emptyMap(),
 )
 
+@Serializable
+data class ThreadHistoryState(
+    @SerialName("Thread") val thread: String = "",
+    @SerialName("IsGroup") val isGroup: Boolean = false,
+    @SerialName("UnreadCount") val unreadCount: Int = 0,
+    @SerialName("HasMore") val hasMore: Boolean = false,
+)
+
 /**
  * The whole UI state, emitted as the first event on the engine stream and
  * (scoped to one thread) inside DMHistory when a closed DM is reopened.
@@ -379,6 +387,7 @@ data class InitialState(
     @SerialName("UpdateUserUpdateImages") val updateUserImages: List<UpdateUserUpdateImage> = emptyList(),
     @SerialName("FileProgress") val fileProgress: List<FileProgress> = emptyList(),
     @SerialName("Drafts") val drafts: List<Draft> = emptyList(),
+    @SerialName("ThreadStates") val threadStates: List<ThreadHistoryState> = emptyList(),
 )
 
 /**

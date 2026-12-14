@@ -362,6 +362,16 @@ type Draft struct {
 	Text   string
 }
 
+// ThreadHistoryState reports the total unread message count for an open thread and
+// whether older timeline items remain in the database beyond those included in
+// InitialState or DMHistory.
+type ThreadHistoryState struct {
+	Thread      ID
+	IsGroup     bool
+	UnreadCount int
+	HasMore     bool
+}
+
 type BulkUpdate struct {
 	Source         ID
 	Seen           []ID
@@ -405,6 +415,7 @@ type InitialState struct {
 	UpdateUserUpdateImages                 []UpdateUserUpdateImage
 	FileProgress                           []FileProgress
 	Drafts                                 []Draft
+	ThreadStates                           []ThreadHistoryState
 }
 
 // Frames that support being marked as read

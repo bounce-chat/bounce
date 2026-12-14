@@ -443,7 +443,230 @@ func (ui *ui) displayThread(t thread) {
 
 	if !isInvite {
 		t.getEntry().TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
+		t.chatHistoryScroll().maybePrefetchOnOpen()
 	}
+}
+
+func (ui *ui) applyThreadHistoryPage(page chat.ThreadHistoryPage) {
+	fyne.DoAndWait(func() {
+		var t thread
+		var tis threadItems
+		var floorTS int64
+
+		if page.IsGroup {
+			g, ok := ui.threads.getGroup(page.Thread)
+			if !ok {
+				return
+			}
+			t = g
+			floorTS = g.createdAt
+
+			for _, gm := range page.History.GroupMessages {
+				if ti, err := ui.newGroupMessage(gm); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugr := range page.History.UpdateGroupRetentions {
+				if ti, err := ui.newUpdateGroupRetention(ugr); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugn := range page.History.UpdateGroupNames {
+				if ti, err := ui.newUpdateGroupName(ugn); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugiu := range page.History.UpdateGroupInvitedUsers {
+				if ti, err := ui.newUpdateGroupInviteUser(ugiu); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugru := range page.History.UpdateGroupRemoveUsers {
+				if ti, err := ui.newUpdateGroupRemoveUser(ugru); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugch := range page.History.UpdateGroupClearHistories {
+				if ti, err := ui.newUpdateGroupClearHistory(ugch); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugap := range page.History.UpdateGroupAdminPromotions {
+				if ti, err := ui.newUpdateGroupAdminPromoted(ugap); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugad := range page.History.UpdateGroupAdminDemotions {
+				if ti, err := ui.newUpdateGroupAdminDemoted(ugad); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugumr := range page.History.UpdateGroupUserManagementsRestricted {
+				if ti, err := ui.newUpdateGroupUserManagementRestricted(ugumr); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugumu := range page.History.UpdateGroupUserManagementsUnrestricted {
+				if ti, err := ui.newUpdateGroupUserManagementUnrestricted(ugumu); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, uger := range page.History.UpdateGroupEditsRestricted {
+				if ti, err := ui.newUpdateGroupEditsRestricted(uger); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugeu := range page.History.UpdateGroupEditsUnrestricted {
+				if ti, err := ui.newUpdateGroupEditsUnrestricted(ugeu); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugpr := range page.History.UpdateGroupPostingsRestricted {
+				if ti, err := ui.newUpdateGroupPostingRestricted(ugpr); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugpu := range page.History.UpdateGroupPostingsUnrestricted {
+				if ti, err := ui.newUpdateGroupPostingUnrestricted(ugpu); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ubg := range page.History.UpdateGroupUserBlockedGroups {
+				if ti, err := ui.newUpdateGroupUserBlocked(ubg); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugci := range page.History.UpdateGroupUserChangedGroupImages {
+				if ti, err := ui.newUpdateGroupUserChangedGroupImage(ugci); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugir := range page.History.UpdateGroupRevokedInvites {
+				if ti, err := ui.newUpdateGroupInviteRevoked(ugir); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugia := range page.History.UpdateGroupAcceptedInvites {
+				if ti, err := ui.newUpdateGroupInviteAccepted(ugia); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, ugir := range page.History.UpdateGroupRejectedInvites {
+				if ti, err := ui.newUpdateGroupInviteRejected(ugir); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			if !page.HasMore && g.pendingGroupCreated != nil {
+				tis = append(tis, g.pendingGroupCreated)
+				g.pendingGroupCreated = nil
+			}
+		} else {
+			dm, ok := ui.threads.getDM(page.Thread)
+			if !ok {
+				return
+			}
+			t = dm
+			floorTS = dm.user.introductionTime
+
+			for _, dmMsg := range page.History.DirectMessages {
+				if ti, err := ui.newDirectMessage(dmMsg); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, udmr := range page.History.UpdateDMRetentions {
+				if ti, err := ui.newUpdateDMRetention(udmr); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+			for _, udmch := range page.History.UpdateDMClearHistories {
+				if ti, err := ui.newUpdateDMClearHistory(udmch); err != nil {
+					log.Error(err.Error())
+				} else {
+					tis = append(tis, ti)
+				}
+			}
+		}
+
+		for _, uuun := range page.History.UpdateUserUpdateNames {
+			if uuun.Timestamp < floorTS {
+				continue
+			}
+			if ti, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp); err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, ti)
+			}
+		}
+		for _, uuui := range page.History.UpdateUserUpdateImages {
+			if uuui.Timestamp < floorTS {
+				continue
+			}
+			if ti, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp); err != nil {
+				log.Error(err.Error())
+			} else {
+				tis = append(tis, ti)
+			}
+		}
+
+		sort.Sort(tis)
+		widgetData := make([]threadable, 0, len(tis))
+		for _, item := range tis {
+			if item == nil || item.widgetData == nil {
+				continue
+			}
+			ui.threads.associate(t, item.id)
+			widgetData = append(widgetData, item.widgetData)
+		}
+
+		t.chatHistoryScroll().prependItems(widgetData, page.HasMore)
+		ui.containers.threads.Refresh()
+
+		for _, fp := range page.History.FileProgress {
+			ui.FileDownloadProgress(fp.ID, fp.Progress)
+		}
+	})
 }
 
 func (ui *ui) isActive(t thread) bool {

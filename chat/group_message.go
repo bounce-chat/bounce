@@ -28,6 +28,7 @@ type groupMessage struct {
 	WrittenAt        int64
 	DeleteAt         int64
 	Seen             bool `msgpack:"-"`
+	Delivered        bool `msgpack:"-"` // Cached flag: at least one delivery_record exists for this message
 	Undeliverable    bool `msgpack:"-"` // The message was never delivered to another device and is beyond when we give up including it in reference offers
 	Author           ID
 	Destination      ID

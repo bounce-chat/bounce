@@ -512,3 +512,15 @@ type DMHistory struct {
 }
 
 func (DMHistory) EventType() string { return "DMHistory" }
+
+// ThreadHistoryPage delivers an older page of conversation history requested via
+// LoadThreadHistory.  History carries only the paged messages, status updates in
+// that window, and pending FileProgress for those messages.
+type ThreadHistoryPage struct {
+	Thread  ID
+	IsGroup bool
+	HasMore bool
+	History InitialState
+}
+
+func (ThreadHistoryPage) EventType() string { return "ThreadHistoryPage" }

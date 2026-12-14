@@ -178,6 +178,11 @@ class ConversationViewModel(
                 client.setDMLastOpened(threadId, now)
                 client.markAllDirectMessagesAsRead(threadId)
             }
+            // Older threads load a small initial tail (15 items) at startup;
+            // immediately prefetch the first full page in the background.
+            if (ChatRepository.hasMoreHistory(threadId) && ChatRepository.itemsIn(threadId).size < 100) {
+                loadOlderHistory()
+            }
         }
 
         // Collected rather than read once: a share can arrive while this
@@ -211,6 +216,30 @@ class ConversationViewModel(
                         localDraft.value = synced
                     }
                 }
+        }
+    }
+
+    fun loadOlderHistory() {
+        val cursor = ChatRepository.oldestCursor(threadId) ?: return
+        if (!ChatRepository.tryBeginLoadOlder(threadId)) return
+        viewModelScope.launch {
+            val client = engine()
+            if (client == null) {
+                ChatRepository.cancelLoadOlder(threadId)
+                return@launch
+            }
+            try {
+                client.loadThreadHistory(
+                    threadId = threadId,
+                    isGroup = isGroup,
+                    beforeTimestamp = cursor.first,
+                    beforeSavedAt = cursor.second,
+                    beforeId = cursor.third,
+                    limit = HISTORY_PAGE_SIZE,
+                )
+            } catch (_: Exception) {
+                ChatRepository.cancelLoadOlder(threadId)
+            }
         }
     }
 
@@ -823,6 +852,7 @@ class ConversationViewModel(
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val ENGINE_WAIT_MS = 30_000L
         private const val ENGINE_POLL_MS = 100L
+        private const val HISTORY_PAGE_SIZE = 200
 
         /**
          * The thread this process last told the engine about. Shared because

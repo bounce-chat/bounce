@@ -633,6 +633,26 @@ func (a *Engine) MarkAllDirectMessagesAsRead(userID string) error {
 	return nil
 }
 
+func (a *Engine) LoadThreadHistory(threadID string, isGroup bool, beforeTimestamp int64, beforeSavedAt int64, beforeID string, limit int) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	tid, err := parseID("threadID", threadID)
+	if err != nil {
+		return err
+	}
+	bid := chat.NilID
+	if beforeID != "" {
+		bid, err = parseID("beforeID", beforeID)
+		if err != nil {
+			return err
+		}
+	}
+	e.LoadThreadHistory(tid, isGroup, beforeTimestamp, beforeSavedAt, bid, limit)
+	return nil
+}
+
 func (a *Engine) TypingInDirectMessage(userID string) error {
 	e, err := a.engine()
 	if err != nil {

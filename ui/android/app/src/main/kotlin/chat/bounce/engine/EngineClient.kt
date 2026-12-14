@@ -233,6 +233,17 @@ class EngineClient(
     suspend fun markAllDirectMessagesAsRead(userId: String) =
         call("markAllDirectMessagesAsRead") { it.markAllDirectMessagesAsRead(userId) }
 
+    suspend fun loadThreadHistory(
+        threadId: String,
+        isGroup: Boolean,
+        beforeTimestamp: Long,
+        beforeSavedAt: Long,
+        beforeId: String,
+        limit: Int,
+    ) = call("loadThreadHistory") {
+        it.loadThreadHistory(threadId, isGroup, beforeTimestamp, beforeSavedAt, beforeId, limit.toLong())
+    }
+
     suspend fun typingInDirectMessage(userId: String) = call("typingInDirectMessage") { it.typingInDirectMessage(userId) }
 
     // --- groups ------------------------------------------------------------

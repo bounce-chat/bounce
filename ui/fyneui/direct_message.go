@@ -1039,7 +1039,10 @@ func (ui *ui) DMChatHistoryCleared(udch chat.UpdateDMClearHistory) {
 		return
 	}
 
-	fyne.DoAndWait(func() { ui.appendThreadItem(dmThread, ti) })
+	fyne.DoAndWait(func() {
+		dmThread.chatHistoryScroll().clearUnloadedUnreadBefore(udch.ClearTime)
+		ui.appendThreadItem(dmThread, ti)
+	})
 }
 
 func (ui *ui) DMRetentionChanged(udr chat.UpdateDMRetention) {
@@ -1174,6 +1177,15 @@ func (ui *ui) applyDMHistory(userID chat.ID, state chat.InitialState) {
 			}
 		}
 		ui.populateInitialItems(dm, tis)
+		for _, ts := range state.ThreadStates {
+			if ts.Thread == userID && !ts.IsGroup {
+				dm.chatHistoryScroll().applyThreadState(ts)
+				break
+			}
+		}
+		if ui.isActive(dm) {
+			dm.chatHistoryScroll().maybePrefetchOnOpen()
+		}
 		ui.containers.threads.Refresh()
 		for _, fp := range state.FileProgress {
 			ui.FileDownloadProgress(fp.ID, fp.Progress)
