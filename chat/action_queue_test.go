@@ -525,4 +525,59 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 		gmPlanJoined += r.Detail + " "
 	}
 	assert.True(t, strings.Contains(gmPlanJoined, "idx_gm_thread_order"), "expected idx_gm_thread_order in plan: %s", gmPlanJoined)
+
+	// 7. Verify rank-tiered caps: rank 0 (recent) -> 100, rank 1 -> 15, rank 2+ -> 1 preview item with HasMore
+	assert.NoError(t, me.database.Model(&group{}).Where("id = ?", groupID).Update("last_activity", now+100).Error)
+	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", aliceID).Updates(map[string]any{
+		"last_activity": now + 50,
+		"last_opened":   now + 50,
+	}).Error)
+	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", carolID).Updates(map[string]any{
+		"open_dm":       true,
+		"last_activity": now + 10,
+		"last_opened":   now + 10,
+	}).Error)
+	// Keep Note-to-Self out of the rank slots if open
+	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", selfID).Update("open_dm", false).Error)
+
+	origRecentMax, origWarmMax := initialStateRecentMaxThreads, initialStateWarmMaxThreads
+	initialStateRecentMaxThreads = 1
+	initialStateWarmMaxThreads = 2
+	defer func() {
+		initialStateRecentMaxThreads = origRecentMax
+		initialStateWarmMaxThreads = origWarmMax
+	}()
+
+	tiered := me.getInitialState()
+	tieredStates := map[string]ThreadHistoryState{}
+	for _, ts := range tiered.ThreadStates {
+		tieredStates[fmt.Sprintf("%t:%s", ts.IsGroup, ts.Thread.String())] = ts
+	}
+	countGMs := 0
+	for _, gm := range tiered.GroupMessages {
+		if gm.Thread == groupID {
+			countGMs++
+		}
+	}
+	countAlice, countCarol, countBob := 0, 0, 0
+	var carolLatest string
+	for _, dm := range tiered.DirectMessages {
+		switch dm.Thread {
+		case aliceID:
+			countAlice++
+		case carolID:
+			countCarol++
+			carolLatest = dm.Text
+		case bobID:
+			countBob++
+		}
+	}
+	assert.Equal(t, initialStateRecentLimit, countGMs, "rank 0 recent thread should load 100 messages")
+	assert.Equal(t, initialStateOlderLimit, countAlice, "rank 1 warm thread should cap at 15 messages")
+	assert.Equal(t, initialStatePreviewLimit, countCarol, "rank 2+ thread should load 1 preview message")
+	assert.Equal(t, "carol-24", carolLatest)
+	assert.True(t, tieredStates[fmt.Sprintf("false:%s", carolID.String())].HasMore)
+	assert.Equal(t, 5, tieredStates[fmt.Sprintf("false:%s", carolID.String())].UnreadCount)
+	assert.Equal(t, initialStatePreviewLimit, countBob, "rank 3 thread should load 1 preview message")
+	assert.True(t, tieredStates[fmt.Sprintf("false:%s", bobID.String())].HasMore)
 }

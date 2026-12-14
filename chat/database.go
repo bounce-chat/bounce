@@ -1,9 +1,11 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,8 +23,15 @@ const (
 	initialStateRecentWindow     = 30 * 24 * time.Hour
 	initialStateRecentLimit      = 100
 	initialStateOlderLimit       = 15
+	initialStatePreviewLimit     = 1
 	DefaultThreadHistoryPageSize = 200
 	maxThreadHistoryPageSize     = 1000
+)
+
+// Vars so tests can shrink the rank cutoffs without creating 100+ test users.
+var (
+	initialStateRecentMaxThreads = 30
+	initialStateWarmMaxThreads   = 100
 )
 
 // Who a peer address belongs to can only change when a device row is created, an encrypted sync device is added, or
@@ -882,48 +891,92 @@ func (b *Bounce) getInitialState() InitialState {
 		})
 	}
 
-	dms := []directMessage{}
-	udms := []updateDM{}
-	for _, dmThread := range openDMs {
-		limit := initialStateOlderLimit
-		if dmThread.lastActivity >= recentCutoff {
-			limit = initialStateRecentLimit
-		}
-		threadDMs, hasMoreMsgs := b.loadDirectMessagesPage(dmThread.threadXOR, historyCursor{}, limit)
-		var minMsgTS int64
-		if len(threadDMs) > 0 {
-			minMsgTS = threadDMs[0].WrittenAt
-		}
-		threadUDMs, hasMoreUpdates := b.loadUpdateDMsWindow(dmThread.threadXOR, minMsgTS, historyCursor{}, limit, hasMoreMsgs)
-		hasMore := hasMoreMsgs || hasMoreUpdates
-
-		dms = append(dms, threadDMs...)
-		udms = append(udms, threadUDMs...)
-		threadStates = append(threadStates, ThreadHistoryState{
-			Thread:      dmThread.threadID,
-			IsGroup:     false,
-			UnreadCount: dmUnread[dmThread.threadXOR],
-			HasMore:     hasMore,
-		})
-
-		floor := dmThread.introTime
-		if hasMore {
-			if earliest, ok := earliestDMWindowTS(threadDMs, threadUDMs); ok && earliest > floor {
-				floor = earliest
-			}
-		}
-		recordUserFloor(selfID, floor)
-		recordUserFloor(dmThread.threadID, floor)
+	type rankedThread struct {
+		isGroup      bool
+		dm           openDMThread
+		group        Group
+		lastActivity int64
 	}
-
-	gms := []groupMessage{}
-	ugs := []updateGroup{}
+	ranked := make([]rankedThread, 0, len(openDMs)+len(chatGroups))
+	for _, dmThread := range openDMs {
+		ranked = append(ranked, rankedThread{
+			isGroup:      false,
+			dm:           dmThread,
+			lastActivity: dmThread.lastActivity,
+		})
+	}
 	for _, g := range chatGroups {
 		lastAct := max(g.LastActivity, max(g.LastOpened, max(g.AcceptedAt, max(g.InvitedAt, g.CreatedAt))))
-		limit := initialStateOlderLimit
-		if lastAct >= recentCutoff {
-			limit = initialStateRecentLimit
+		ranked = append(ranked, rankedThread{
+			isGroup:      true,
+			group:        g,
+			lastActivity: lastAct,
+		})
+	}
+	slices.SortFunc(ranked, func(a, b rankedThread) int {
+		if a.lastActivity != b.lastActivity {
+			if a.lastActivity > b.lastActivity {
+				return -1
+			}
+			return 1
 		}
+		aid, bid := a.dm.threadID, b.dm.threadID
+		if a.isGroup {
+			aid = a.group.ID
+		}
+		if b.isGroup {
+			bid = b.group.ID
+		}
+		return cmp.Compare(aid.String(), bid.String())
+	})
+
+	dms := []directMessage{}
+	udms := []updateDM{}
+	gms := []groupMessage{}
+	ugs := []updateGroup{}
+
+	for rank, rt := range ranked {
+		var limit int
+		switch {
+		case rank < initialStateRecentMaxThreads && rt.lastActivity >= recentCutoff:
+			limit = initialStateRecentLimit
+		case rank < initialStateWarmMaxThreads:
+			limit = initialStateOlderLimit
+		default:
+			limit = initialStatePreviewLimit
+		}
+
+		if !rt.isGroup {
+			dmThread := rt.dm
+			threadDMs, hasMoreMsgs := b.loadDirectMessagesPage(dmThread.threadXOR, historyCursor{}, limit)
+			var minMsgTS int64
+			if len(threadDMs) > 0 {
+				minMsgTS = threadDMs[0].WrittenAt
+			}
+			threadUDMs, hasMoreUpdates := b.loadUpdateDMsWindow(dmThread.threadXOR, minMsgTS, historyCursor{}, limit, hasMoreMsgs)
+			hasMore := hasMoreMsgs || hasMoreUpdates
+
+			dms = append(dms, threadDMs...)
+			udms = append(udms, threadUDMs...)
+			threadStates = append(threadStates, ThreadHistoryState{
+				Thread:      dmThread.threadID,
+				IsGroup:     false,
+				UnreadCount: dmUnread[dmThread.threadXOR],
+				HasMore:     hasMore,
+			})
+
+			floor := dmThread.introTime
+			if hasMore {
+				if earliest, ok := earliestDMWindowTS(threadDMs, threadUDMs); ok && earliest > floor {
+					floor = earliest
+				}
+			}
+			recordUserFloor(selfID, floor)
+			recordUserFloor(dmThread.threadID, floor)
+			continue
+		}
+
+		g := rt.group
 		threadGMs, hasMoreMsgs := b.loadGroupMessagesPage(g.ID, historyCursor{}, limit)
 		var minMsgTS int64
 		if len(threadGMs) > 0 {
