@@ -148,9 +148,6 @@ func Main() {
 	})
 
 	app.trayAvailable = appTray.available()
-	if app.prefs.SystemTray && app.trayAvailable {
-		app.enableTray(true)
-	}
 
 	dark := app.effectiveDarkTheme()
 	rtl := isRTLLocale(app.prefs.Language)
@@ -226,7 +223,11 @@ func (c *controller) savePrefs() {
 
 func (c *controller) enableTray(enable bool) {
 	if enable {
+		cName := C.CString("bounce")
+		useThemeIcon := C.bounce_gtk_has_theme_icon(cName) != 0
+		C.free(unsafe.Pointer(cName))
 		ok := appTray.start(
+			useThemeIcon,
 			func() { runOnUI(func() { C.bounce_gtk_present_window() }) },
 			func() { runOnUI(func() { C.bounce_gtk_quit() }) },
 		)
@@ -239,7 +240,11 @@ func (c *controller) enableTray(enable bool) {
 }
 
 func (c *controller) onGTKReady() {
-	C.bounce_gtk_set_tray_state(boolToC(c.prefs.SystemTray && appTray.isActive()), boolToC(c.trayAvailable))
+	if c.prefs.SystemTray && c.trayAvailable {
+		c.enableTray(true)
+	} else {
+		C.bounce_gtk_set_tray_state(C.FALSE, boolToC(c.trayAvailable))
+	}
 	c.openEngine("")
 }
 

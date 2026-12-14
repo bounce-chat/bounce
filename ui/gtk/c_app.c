@@ -294,6 +294,14 @@ typedef struct {
 
 static StartArgs g_start_args;
 
+gboolean bounce_gtk_has_theme_icon(const char *name) {
+    if (!name || !name[0]) return FALSE;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return FALSE;
+    GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
+    return theme && gtk_icon_theme_has_icon(theme, name);
+}
+
 static GdkTexture *scale_window_icon_texture(cairo_surface_t *src_surf, int src_w, int src_h, int size) {
     int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, size);
     gsize buf_len = (gsize)stride * (gsize)size;
@@ -417,7 +425,7 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
     g_autofree char *app_name = bounce_tr("app_name");
     gtk_window_set_title(GTK_WINDOW(g_bounce.window), app_name);
     gtk_window_set_default_size(GTK_WINDOW(g_bounce.window), g_start_args.width, g_start_args.height);
-    if (display && gtk_icon_theme_has_icon(gtk_icon_theme_get_for_display(display), "bounce")) {
+    if (bounce_gtk_has_theme_icon("bounce")) {
         gtk_window_set_icon_name(GTK_WINDOW(g_bounce.window), "bounce");
     } else {
         g_signal_connect_after(g_bounce.window, "realize", G_CALLBACK(on_window_realize_fallback_icon), NULL);

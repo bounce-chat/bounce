@@ -168,6 +168,7 @@ void bounce_gtk_present_window(void);
 void bounce_gtk_set_dark_theme(gboolean dark);
 void bounce_gtk_set_rtl(gboolean rtl);
 void bounce_gtk_set_tray_state(gboolean close_to_tray, gboolean available);
+gboolean bounce_gtk_has_theme_icon(const char *name);
 void bounce_gtk_set_root_view(BounceRootView view);
 void bounce_gtk_show_toast(const char *message, gboolean high_priority);
 void bounce_gtk_post_notification(const char *id, const char *title, const char *body,

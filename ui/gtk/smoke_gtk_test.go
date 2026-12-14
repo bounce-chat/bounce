@@ -16,6 +16,8 @@ import (
 
 	"github.com/alecthomas/assert/v2"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
+	"github.com/godbus/dbus/v5"
 )
 
 type memFileReader struct {
@@ -316,4 +318,49 @@ func TestGTKRenderAllScreensCgoSafe(t *testing.T) {
 			t.Logf("skipping GStreamer sample clip generation: %v (%s)", err, string(out))
 		}
 	}
+}
+
+func TestTrayMenuAndSignatures(t *testing.T) {
+	assert.Equal(t, "(ia{sv}av)", dbus.SignatureOf(dbusMenuLayout{}).String())
+	assert.Equal(t, "a(ia{sv})", dbus.SignatureOf([]dbusMenuItemProps{}).String())
+	assert.Equal(t, "a(isvu)", dbus.SignatureOf([]dbusMenuEvent{}).String())
+
+	pixmaps := loadTrayIconPixmaps()
+	assert.True(t, len(pixmaps) >= 1)
+	for _, p := range pixmaps {
+		assert.True(t, p.Width > 0 && p.Height > 0)
+		assert.Equal(t, int(p.Width*p.Height*4), len(p.Data))
+	}
+
+	shows := 0
+	quits := 0
+	tm := &trayManager{
+		revision: 1,
+		onShow:   func() { shows++ },
+		onQuit:   func() { quits++ },
+	}
+	item := &sniItem{tm: tm}
+	menu := &sniMenu{tm: tm}
+
+	assert.Equal(t, (*dbus.Error)(nil), item.Activate(0, 0))
+	assert.Equal(t, 1, shows)
+
+	rev, layout, derr := menu.GetLayout(0, -1, nil)
+	assert.Equal(t, (*dbus.Error)(nil), derr)
+	assert.Equal(t, uint32(1), rev)
+	assert.Equal(t, 1, len(layout.Children))
+	child, ok := layout.Children[0].Value().(dbusMenuLayout)
+	assert.True(t, ok)
+	assert.Equal(t, menuItemQuit, child.ID)
+	assert.Equal(t, i18n.ActionQuit(), child.Properties["label"].Value().(string))
+
+	assert.Equal(t, (*dbus.Error)(nil), menu.Event(menuItemQuit, "clicked", dbus.MakeVariant(""), 0))
+	assert.Equal(t, 1, quits)
+
+	errs, derr := menu.EventGroup([]dbusMenuEvent{
+		{ID: menuItemQuit, EventID: "clicked", Data: dbus.MakeVariant(""), Timestamp: 1},
+	})
+	assert.Equal(t, (*dbus.Error)(nil), derr)
+	assert.Equal(t, 0, len(errs))
+	assert.Equal(t, 2, quits)
 }

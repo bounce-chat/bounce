@@ -12,6 +12,7 @@ import (
 	"github.com/bounce-chat/bounce/ui/assets"
 	"github.com/bounce-chat/bounce/ui/i18n"
 	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 )
 
@@ -23,8 +24,7 @@ const (
 	sniItemIface   = "org.kde.StatusNotifierItem"
 	dbusMenuIface  = "com.canonical.dbusmenu"
 
-	menuItemShow = int32(1)
-	menuItemQuit = int32(2)
+	menuItemQuit = int32(1)
 )
 
 type sniPixmap struct {
@@ -37,6 +37,18 @@ type dbusMenuLayout struct {
 	ID         int32
 	Properties map[string]dbus.Variant
 	Children   []dbus.Variant
+}
+
+type dbusMenuItemProps struct {
+	ID         int32
+	Properties map[string]dbus.Variant
+}
+
+type dbusMenuEvent struct {
+	ID        int32
+	EventID   string
+	Data      dbus.Variant
+	Timestamp uint32
 }
 
 type trayManager struct {
@@ -70,7 +82,7 @@ func (tm *trayManager) available() bool {
 	return err == nil && hasOwner
 }
 
-func (tm *trayManager) start(onShow, onQuit func()) bool {
+func (tm *trayManager) start(useThemeIcon bool, onShow, onQuit func()) bool {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	tm.onShow = onShow
@@ -109,17 +121,24 @@ func (tm *trayManager) start(onShow, onQuit func()) bool {
 		return false
 	}
 
+	iconName := ""
+	if useThemeIcon {
+		iconName = "bounce"
+	}
 	pixmaps := loadTrayIconPixmaps()
 	propSpec := map[string]map[string]*prop.Prop{
 		sniItemIface: {
-			"Category":   {Value: "Communications", Writable: false, Emit: prop.EmitFalse},
-			"Id":         {Value: "chat.bounce", Writable: false, Emit: prop.EmitFalse},
-			"Title":      {Value: i18n.AppName(), Writable: false, Emit: prop.EmitTrue},
-			"Status":     {Value: "Active", Writable: false, Emit: prop.EmitTrue},
-			"IconName":   {Value: "bounce", Writable: false, Emit: prop.EmitFalse},
-			"IconPixmap": {Value: pixmaps, Writable: false, Emit: prop.EmitFalse},
-			"ItemIsMenu": {Value: false, Writable: false, Emit: prop.EmitFalse},
-			"Menu":       {Value: sniMenuPath, Writable: false, Emit: prop.EmitFalse},
+			"Category":          {Value: "Communications", Writable: false, Emit: prop.EmitFalse},
+			"Id":                {Value: "chat.bounce", Writable: false, Emit: prop.EmitFalse},
+			"Title":             {Value: i18n.AppName(), Writable: false, Emit: prop.EmitTrue},
+			"Status":            {Value: "Active", Writable: false, Emit: prop.EmitTrue},
+			"IconName":          {Value: iconName, Writable: false, Emit: prop.EmitFalse},
+			"IconThemePath":     {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"IconPixmap":        {Value: pixmaps, Writable: false, Emit: prop.EmitFalse},
+			"OverlayIconName":   {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"AttentionIconName": {Value: "", Writable: false, Emit: prop.EmitFalse},
+			"ItemIsMenu":        {Value: false, Writable: false, Emit: prop.EmitFalse},
+			"Menu":              {Value: sniMenuPath, Writable: false, Emit: prop.EmitFalse},
 		},
 	}
 	props, err := prop.Export(conn, sniItemPath, propSpec)
@@ -133,12 +152,51 @@ func (tm *trayManager) start(onShow, onQuit func()) bool {
 			"Version":       {Value: uint32(3), Writable: false, Emit: prop.EmitFalse},
 			"TextDirection": {Value: "ltr", Writable: false, Emit: prop.EmitFalse},
 			"Status":        {Value: "normal", Writable: false, Emit: prop.EmitFalse},
+			"IconThemePath": {Value: []string{}, Writable: false, Emit: prop.EmitFalse},
 		},
 	}
-	if _, err := prop.Export(conn, sniMenuPath, menuPropSpec); err != nil {
+	menuProps, err := prop.Export(conn, sniMenuPath, menuPropSpec)
+	if err != nil {
 		conn.Close()
 		return false
 	}
+
+	itemIntro := &introspect.Node{
+		Name: string(sniItemPath),
+		Interfaces: []introspect.Interface{
+			introspect.IntrospectData,
+			prop.IntrospectData,
+			{
+				Name:       sniItemIface,
+				Methods:    introspect.Methods(item),
+				Properties: props.Introspection(sniItemIface),
+			},
+		},
+	}
+	_ = conn.Export(introspect.NewIntrospectable(itemIntro), sniItemPath, "org.freedesktop.DBus.Introspectable")
+
+	menuIntro := &introspect.Node{
+		Name: string(sniMenuPath),
+		Interfaces: []introspect.Interface{
+			introspect.IntrospectData,
+			prop.IntrospectData,
+			{
+				Name:       dbusMenuIface,
+				Methods:    introspect.Methods(menu),
+				Properties: menuProps.Introspection(dbusMenuIface),
+				Signals: []introspect.Signal{
+					{
+						Name: "LayoutUpdated",
+						Args: []introspect.Arg{
+							{Name: "revision", Type: "u"},
+							{Name: "parent", Type: "i"},
+						},
+					},
+				},
+			},
+		},
+	}
+	_ = conn.Export(introspect.NewIntrospectable(menuIntro), sniMenuPath, "org.freedesktop.DBus.Introspectable")
 
 	call := conn.Object(sniWatcherBus, sniWatcherPath).Call(
 		sniWatcherBus+".RegisterStatusNotifierItem", 0, string(sniItemPath),
@@ -214,26 +272,26 @@ type sniMenu struct {
 	tm *trayManager
 }
 
+func (m *sniMenu) quitProperties() map[string]dbus.Variant {
+	return map[string]dbus.Variant{
+		"type":    dbus.MakeVariant("standard"),
+		"label":   dbus.MakeVariant(i18n.ActionQuit()),
+		"enabled": dbus.MakeVariant(true),
+		"visible": dbus.MakeVariant(true),
+	}
+}
+
 func (m *sniMenu) GetLayout(parentID int32, recursionDepth int32, propertyNames []string) (uint32, dbusMenuLayout, *dbus.Error) {
 	m.tm.mu.Lock()
 	rev := m.tm.revision
 	m.tm.mu.Unlock()
 
-	showItem := dbusMenuLayout{
-		ID: menuItemShow,
-		Properties: map[string]dbus.Variant{
-			"label":   dbus.MakeVariant(i18n.TrayShow()),
-			"enabled": dbus.MakeVariant(true),
-			"visible": dbus.MakeVariant(true),
-		},
-	}
 	quitItem := dbusMenuLayout{
-		ID: menuItemQuit,
-		Properties: map[string]dbus.Variant{
-			"label":   dbus.MakeVariant(i18n.ActionQuit()),
-			"enabled": dbus.MakeVariant(true),
-			"visible": dbus.MakeVariant(true),
-		},
+		ID:         menuItemQuit,
+		Properties: m.quitProperties(),
+	}
+	if parentID == menuItemQuit {
+		return rev, quitItem, nil
 	}
 	root := dbusMenuLayout{
 		ID: 0,
@@ -241,62 +299,73 @@ func (m *sniMenu) GetLayout(parentID int32, recursionDepth int32, propertyNames 
 			"children-display": dbus.MakeVariant("submenu"),
 		},
 		Children: []dbus.Variant{
-			dbus.MakeVariant(showItem),
 			dbus.MakeVariant(quitItem),
 		},
 	}
 	return rev, root, nil
 }
 
-func (m *sniMenu) GetGroupProperties(ids []int32, propertyNames []string) ([]struct {
-	ID         int32
-	Properties map[string]dbus.Variant
-}, *dbus.Error) {
-	var out []struct {
-		ID         int32
-		Properties map[string]dbus.Variant
-	}
+func (m *sniMenu) GetGroupProperties(ids []int32, propertyNames []string) ([]dbusMenuItemProps, *dbus.Error) {
+	out := make([]dbusMenuItemProps, 0, len(ids))
 	for _, id := range ids {
 		switch id {
-		case menuItemShow:
-			out = append(out, struct {
-				ID         int32
-				Properties map[string]dbus.Variant
-			}{ID: id, Properties: map[string]dbus.Variant{"label": dbus.MakeVariant(i18n.TrayShow())}})
+		case 0:
+			out = append(out, dbusMenuItemProps{
+				ID:         0,
+				Properties: map[string]dbus.Variant{"children-display": dbus.MakeVariant("submenu")},
+			})
 		case menuItemQuit:
-			out = append(out, struct {
-				ID         int32
-				Properties map[string]dbus.Variant
-			}{ID: id, Properties: map[string]dbus.Variant{"label": dbus.MakeVariant(i18n.ActionQuit())}})
+			out = append(out, dbusMenuItemProps{
+				ID:         menuItemQuit,
+				Properties: m.quitProperties(),
+			})
 		}
 	}
 	return out, nil
 }
 
-func (m *sniMenu) Event(id int32, eventID string, data dbus.Variant, timestamp uint32) *dbus.Error {
-	if eventID != "clicked" {
-		return nil
+func (m *sniMenu) GetProperty(id int32, name string) (dbus.Variant, *dbus.Error) {
+	if id == 0 && name == "children-display" {
+		return dbus.MakeVariant("submenu"), nil
+	}
+	if id == menuItemQuit {
+		if v, ok := m.quitProperties()[name]; ok {
+			return v, nil
+		}
+	}
+	return dbus.MakeVariant(""), nil
+}
+
+func (m *sniMenu) triggerEvent(id int32, eventID string) {
+	if eventID != "clicked" || id != menuItemQuit {
+		return
 	}
 	m.tm.mu.Lock()
-	onShow := m.tm.onShow
 	onQuit := m.tm.onQuit
 	m.tm.mu.Unlock()
-
-	switch id {
-	case menuItemShow:
-		if onShow != nil {
-			onShow()
-		}
-	case menuItemQuit:
-		if onQuit != nil {
-			onQuit()
-		}
+	if onQuit != nil {
+		onQuit()
 	}
+}
+
+func (m *sniMenu) Event(id int32, eventID string, data dbus.Variant, timestamp uint32) *dbus.Error {
+	m.triggerEvent(id, eventID)
 	return nil
+}
+
+func (m *sniMenu) EventGroup(events []dbusMenuEvent) ([]int32, *dbus.Error) {
+	for _, ev := range events {
+		m.triggerEvent(ev.ID, ev.EventID)
+	}
+	return []int32{}, nil
 }
 
 func (m *sniMenu) AboutToShow(id int32) (bool, *dbus.Error) {
 	return false, nil
+}
+
+func (m *sniMenu) AboutToShowGroup(ids []int32) ([]int32, []int32, *dbus.Error) {
+	return []int32{}, []int32{}, nil
 }
 
 func loadTrayIconPixmaps() []sniPixmap {
@@ -308,20 +377,77 @@ func loadTrayIconPixmaps() []sniPixmap {
 	if err != nil {
 		return nil
 	}
-	const size = 32
 	sb := img.Bounds()
-	buf := make([]byte, size*size*4)
-	off := 0
-	for y := 0; y < size; y++ {
-		sy := sb.Min.Y + (y*sb.Dy())/size
-		for x := 0; x < size; x++ {
-			sx := sb.Min.X + (x*sb.Dx())/size
-			r, g, b, a := img.At(sx, sy).RGBA()
-			// SNI expects ARGB32 in network byte order (big-endian).
-			val := uint32(a>>8)<<24 | uint32(r>>8)<<16 | uint32(g>>8)<<8 | uint32(b>>8)
-			binary.BigEndian.PutUint32(buf[off:off+4], val)
-			off += 4
-		}
+	sw, sh := sb.Dx(), sb.Dy()
+	if sw <= 0 || sh <= 0 {
+		return nil
 	}
-	return []sniPixmap{{Width: size, Height: size, Data: buf}}
+
+	sizes := []int{24, 32, 48}
+	out := make([]sniPixmap, 0, len(sizes))
+	for _, size := range sizes {
+		dw, dh := size, size
+		if sw > sh {
+			dh = (size*sh + sw/2) / sw
+			if dh < 1 {
+				dh = 1
+			}
+		} else if sh > sw {
+			dw = (size*sw + sh/2) / sh
+			if dw < 1 {
+				dw = 1
+			}
+		}
+		ox := (size - dw) / 2
+		oy := (size - dh) / 2
+
+		buf := make([]byte, size*size*4)
+		for y := 0; y < dh; y++ {
+			sy0 := sb.Min.Y + (y*sh)/dh
+			sy1 := sb.Min.Y + ((y+1)*sh)/dh
+			if sy1 <= sy0 {
+				sy1 = sy0 + 1
+			}
+			for x := 0; x < dw; x++ {
+				sx0 := sb.Min.X + (x*sw)/dw
+				sx1 := sb.Min.X + ((x+1)*sw)/dw
+				if sx1 <= sx0 {
+					sx1 = sx0 + 1
+				}
+				var sumR, sumG, sumB, sumA uint64
+				for sy := sy0; sy < sy1; sy++ {
+					for sx := sx0; sx < sx1; sx++ {
+						r, g, b, a := img.At(sx, sy).RGBA()
+						sumR += uint64(r)
+						sumG += uint64(g)
+						sumB += uint64(b)
+						sumA += uint64(a)
+					}
+				}
+				count := uint64((sx1 - sx0) * (sy1 - sy0))
+				a8 := uint32((sumA / count) >> 8)
+				var r8, g8, b8 uint32
+				if sumA > 0 {
+					r8 = uint32((sumR * 255) / sumA)
+					g8 = uint32((sumG * 255) / sumA)
+					b8 = uint32((sumB * 255) / sumA)
+					if r8 > 255 {
+						r8 = 255
+					}
+					if g8 > 255 {
+						g8 = 255
+					}
+					if b8 > 255 {
+						b8 = 255
+					}
+				}
+				// SNI expects straight ARGB32 in network byte order (big-endian).
+				off := ((oy+y)*size + (ox + x)) * 4
+				val := a8<<24 | r8<<16 | g8<<8 | b8
+				binary.BigEndian.PutUint32(buf[off:off+4], val)
+			}
+		}
+		out = append(out, sniPixmap{Width: int32(size), Height: int32(size), Data: buf})
+	}
+	return out
 }
