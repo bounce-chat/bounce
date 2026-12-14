@@ -3,6 +3,7 @@ package chat
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"slices"
@@ -240,17 +241,27 @@ func deleteEach[T any](db *gorm.DB, query string, args ...interface{}) error {
 	return db.Clauses(clause.Returning{}).Where(query, args...).Delete(&rows).Error
 }
 
-func (b *Bounce) pruneDirectMessages() {
+func (b *Bounce) pruneDirectMessages(emitEvents bool) {
+	now := time.Now().Unix()
+
 	// Delete messages from the database that are past expiration
-	err := deleteEach[directMessage](b.database, "delete_at != 0 AND delete_at < ?", time.Now().Unix())
+	var expired []directMessage
+	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error batch deleting direct messages past retention")
 	}
+	if emitEvents && len(expired) > 0 {
+		events := make([]Event, len(expired))
+		for i, dm := range expired {
+			events[i] = DeleteItem{ID: dm.ID}
+		}
+		b.emit(events...)
+	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	undeliverableCutoff := time.Now().Add(-undeliverableAfter).Unix()
+	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
 	var candidateIDs []ID
 	err = b.database.
 		Table("direct_messages").
@@ -285,19 +296,36 @@ func (b *Bounce) pruneDirectMessages() {
 			}).Fatal("error updating undeliverable field of undeliverable direct messages")
 		}
 	}
+	if emitEvents && len(undeliverableIDs) > 0 {
+		events := make([]Event, len(undeliverableIDs))
+		for i, id := range undeliverableIDs {
+			events[i] = MarkMessageUndeliverable{ID: id}
+		}
+		b.emit(events...)
+	}
 }
 
-func (b *Bounce) pruneGroupMessages() {
+func (b *Bounce) pruneGroupMessages(emitEvents bool) {
+	now := time.Now().Unix()
+
 	// Delete messages from the database that are past expiration
-	err := deleteEach[groupMessage](b.database, "delete_at != 0 AND delete_at < ?", time.Now().Unix())
+	var expired []groupMessage
+	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error batch deleting group messages past retention")
 	}
+	if emitEvents && len(expired) > 0 {
+		events := make([]Event, len(expired))
+		for i, gm := range expired {
+			events[i] = DeleteItem{ID: gm.ID}
+		}
+		b.emit(events...)
+	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	undeliverableCutoff := time.Now().Add(-undeliverableAfter).Unix()
+	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
 	var candidateIDs []ID
 	err = b.database.
 		Table("group_messages").
@@ -332,95 +360,100 @@ func (b *Bounce) pruneGroupMessages() {
 			}).Fatal("error updating undeliverable field of undeliverable group messages")
 		}
 	}
+	if emitEvents && len(undeliverableIDs) > 0 {
+		events := make([]Event, len(undeliverableIDs))
+		for i, id := range undeliverableIDs {
+			events[i] = MarkMessageUndeliverable{ID: id}
+		}
+		b.emit(events...)
+	}
 }
 
-func (b *Bounce) scheduleMessageTimers() {
-	undeliverableCutoff := time.Now().Add(-undeliverableAfter).Unix()
-
-	// Schedule future direct message expiration timers
-	var dmsToDeleteLater []directMessage
-	if err := b.database.Select("id", "delete_at").Where("delete_at != 0").Find(&dmsToDeleteLater).Error; err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting direct messages that will expire")
-	}
-	for _, dm := range dmsToDeleteLater {
-		id, deleteAt := dm.ID, dm.DeleteAt
-		b.background(func() { b.deleteDirectMessageAt(deleteAt, id) })
-	}
-
-	// Schedule undeliverable checks for recent undelivered direct messages
-	var pendingDMs []directMessage
-	if err := b.database.
-		Select("id", "written_at").
-		Where("undeliverable = 0 AND delivered = 0 AND written_at > ?", undeliverableCutoff).
-		Find(&pendingDMs).Error; err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting pending undeliverable direct messages")
-	}
-	if len(pendingDMs) > 0 {
-		ids := make([]ID, len(pendingDMs))
-		for i, dm := range pendingDMs {
-			ids[i] = dm.ID
+// nextMessageTimerDeadline finds the soonest expiration or undeliverable deadline across both message tables
+// using the partial delete_at and pending-undeliverable indexes (four O(log N) leftmost-leaf lookups).
+func (b *Bounce) nextMessageTimerDeadline() (int64, bool) {
+	var next int64
+	found := false
+	consider := func(ts int64) {
+		if !found || ts < next {
+			next = ts
+			found = true
 		}
-		deliveredSet := b.frameIDsWithDeliveryRecords(typeDirectMessage, ids)
-		var alreadyDelivered []ID
-		for _, dm := range pendingDMs {
-			if deliveredSet[dm.ID] {
-				alreadyDelivered = append(alreadyDelivered, dm.ID)
+	}
+
+	undeliverableSecs := int64(undeliverableAfter.Seconds())
+
+	var dmDelete sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0").Scan(&dmDelete).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message expiration")
+	}
+	if dmDelete.Valid {
+		consider(dmDelete.Int64)
+	}
+
+	var gmDelete sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0").Scan(&gmDelete).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message expiration")
+	}
+	if gmDelete.Valid {
+		consider(gmDelete.Int64)
+	}
+
+	var dmWritten sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&dmWritten).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message undeliverable deadline")
+	}
+	if dmWritten.Valid {
+		consider(dmWritten.Int64 + undeliverableSecs)
+	}
+
+	var gmWritten sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&gmWritten).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message undeliverable deadline")
+	}
+	if gmWritten.Valid {
+		consider(gmWritten.Int64 + undeliverableSecs)
+	}
+
+	return next, found
+}
+
+// runMessageTimers drives all disappearing-message expirations and undeliverable transitions from a single
+// goroutine by sleeping until the next indexed deadline and batch-processing everything due on wake.
+func (b *Bounce) runMessageTimers() {
+	for {
+		nextUnix, ok := b.nextMessageTimerDeadline()
+		if !ok {
+			select {
+			case <-b.done:
+				return
+			case <-b.messageTimerWake:
 				continue
 			}
-			checkAt := time.Unix(dm.WrittenAt, 0).Add(undeliverableAfter).Unix()
-			id := dm.ID
-			b.background(func() {
-				b.checkIfDirectMessageUndeliverableAt(checkAt, id)
-			})
 		}
-		b.markMessagesDelivered(b.database, typeDirectMessage, alreadyDelivered)
-	}
 
-	// Schedule future group message expiration timers
-	var gmsToDeleteLater []groupMessage
-	if err := b.database.Select("id", "delete_at").Where("delete_at != 0").Find(&gmsToDeleteLater).Error; err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting group messages that will expire")
-	}
-	for _, gm := range gmsToDeleteLater {
-		id, deleteAt := gm.ID, gm.DeleteAt
-		b.background(func() { b.deleteGroupMessageAt(deleteAt, id) })
-	}
-
-	// Schedule undeliverable checks for recent undelivered group messages
-	var pendingGMs []groupMessage
-	if err := b.database.
-		Select("id", "written_at").
-		Where("undeliverable = 0 AND delivered = 0 AND written_at > ?", undeliverableCutoff).
-		Find(&pendingGMs).Error; err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting pending undeliverable group messages")
-	}
-	if len(pendingGMs) > 0 {
-		ids := make([]ID, len(pendingGMs))
-		for i, gm := range pendingGMs {
-			ids[i] = gm.ID
-		}
-		deliveredSet := b.frameIDsWithDeliveryRecords(typeGroupMessage, ids)
-		var alreadyDelivered []ID
-		for _, gm := range pendingGMs {
-			if deliveredSet[gm.ID] {
-				alreadyDelivered = append(alreadyDelivered, gm.ID)
+		wait := time.Until(time.Unix(nextUnix, 0))
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-b.done:
+				timer.Stop()
+				return
+			case <-b.messageTimerWake:
+				timer.Stop()
 				continue
+			case <-timer.C:
 			}
-			checkAt := time.Unix(gm.WrittenAt, 0).Add(undeliverableAfter).Unix()
-			id := gm.ID
-			b.background(func() {
-				b.checkIfGroupMessageUndeliverableAt(checkAt, id)
-			})
 		}
-		b.markMessagesDelivered(b.database, typeGroupMessage, alreadyDelivered)
+
+		select {
+		case <-b.done:
+			return
+		default:
+		}
+
+		b.pruneDirectMessages(true)
+		b.pruneGroupMessages(true)
 	}
 }
 
@@ -536,12 +569,11 @@ func (b *Bounce) pruneEarlyConfirmations() {
 	}
 }
 
-// keepDatabasePruned runs startup background pruning and timer scheduling once right after Open emits
-// InitialState, then runs periodic prunes for the life of the engine: rows that are only worth keeping
-// for a while and have no event of their own to remove them.
+// keepDatabasePruned runs startup background pruning once right after Open emits InitialState, then
+// runs periodic prunes for the life of the engine: rows that are only worth keeping for a while and
+// have no event of their own to remove them.
 func (b *Bounce) keepDatabasePruned() {
 	startupSteps := []func(){
-		b.scheduleMessageTimers,
 		b.pruneUndeliverableCustomScopes,
 		b.pruneUnverifiedUpdateGroups,
 		b.pruneEarlyConfirmations,
@@ -640,9 +672,9 @@ func (b *Bounce) messageAttachments(messageIDs []ID) (map[ID][]ImageAttachment, 
 
 func (b *Bounce) getInitialState() InitialState {
 	// Prune expired and overdue undeliverable messages synchronously so InitialState never displays them;
-	// non-display cleanup passes and future timer scheduling run asynchronously in keepDatabasePruned.
-	b.pruneDirectMessages()
-	b.pruneGroupMessages()
+	// non-display cleanup passes run asynchronously in keepDatabasePruned and future deadlines in runMessageTimers.
+	b.pruneDirectMessages(false)
+	b.pruneGroupMessages(false)
 
 	// Load the profile and sync devices
 	var profile *User

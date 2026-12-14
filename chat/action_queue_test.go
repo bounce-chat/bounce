@@ -581,3 +581,139 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	assert.Equal(t, initialStatePreviewLimit, countBob, "rank 3 thread should load 1 preview message")
 	assert.True(t, tieredStates[fmt.Sprintf("false:%s", bobID.String())].HasMore)
 }
+
+func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
+	origUndeliverable := undeliverableAfter
+	undeliverableAfter = 2 * time.Second
+	t.Cleanup(func() { undeliverableAfter = origUndeliverable })
+
+	me, alice, _, groupID := createUsersAndGroups(t)
+	disconnectFrom(t, me, alice)
+	selfID := me.currentUserID()
+	aliceID := alice.currentUserID()
+	aliceXOR := xor(selfID, aliceID)
+
+	now := time.Now().Unix()
+
+	// 1. Insert an expiring DM and an expiring GM due in 1 second, plus an undelivered DM due in 1 second
+	//    and a delivered DM that must NOT be marked undeliverable.
+	expDM := directMessage{
+		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: "signer"},
+		Nonce:       newNonce(),
+		SavedAt:     now,
+		WrittenAt:   now,
+		DeleteAt:    now + 1,
+		Delivered:   true,
+		Author:      selfID,
+		Xor:         aliceXOR,
+		Text:        "expiring dm",
+	}
+	expDM.ID = expDM.generateID()
+
+	expGM := groupMessage{
+		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: "signer"},
+		Nonce:       newNonce(),
+		SavedAt:     now,
+		WrittenAt:   now,
+		DeleteAt:    now + 1,
+		Delivered:   true,
+		Author:      selfID,
+		Destination: groupID,
+		Text:        "expiring gm",
+	}
+	expGM.ID = expGM.generateID()
+
+	undelivDM := directMessage{
+		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: "signer"},
+		Nonce:       newNonce(),
+		SavedAt:     now - 1,
+		WrittenAt:   now - 1, // deadline = (now - 1) + 2 = now + 1
+		Delivered:   false,
+		Author:      selfID,
+		Xor:         aliceXOR,
+		Text:        "undelivered dm",
+	}
+	undelivDM.ID = undelivDM.generateID()
+
+	delivDM := directMessage{
+		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: "signer"},
+		Nonce:       newNonce(),
+		SavedAt:     now - 1,
+		WrittenAt:   now - 1,
+		Delivered:   true,
+		Author:      selfID,
+		Xor:         aliceXOR,
+		Text:        "delivered dm",
+	}
+	delivDM.ID = delivDM.generateID()
+
+	recorderFor(me).reset()
+	assert.NoError(t, me.database.Create(&expDM).Error)
+	assert.NoError(t, me.database.Create(&expGM).Error)
+	assert.NoError(t, me.database.Create(&undelivDM).Error)
+	assert.NoError(t, me.database.Create(&delivDM).Error)
+	me.wakeMessageTimers()
+
+	// Wait for both DeleteItem events and the MarkMessageUndeliverable event from the single timer loop
+	deadline := time.Now().Add(4 * time.Second)
+	var gotExpDM, gotExpGM, gotUndeliv bool
+	for time.Now().Before(deadline) && !(gotExpDM && gotExpGM && gotUndeliv) {
+		for _, ev := range recorderFor(me).snapshot() {
+			switch e := ev.(type) {
+			case DeleteItem:
+				if e.ID == expDM.ID {
+					gotExpDM = true
+				}
+				if e.ID == expGM.ID {
+					gotExpGM = true
+				}
+			case MarkMessageUndeliverable:
+				if e.ID == undelivDM.ID {
+					gotUndeliv = true
+				}
+				assert.NotEqual(t, delivDM.ID, e.ID, "delivered message must not be marked undeliverable")
+			}
+		}
+		if !(gotExpDM && gotExpGM && gotUndeliv) {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	assert.True(t, gotExpDM, "expiring DM should emit DeleteItem")
+	assert.True(t, gotExpGM, "expiring GM should emit DeleteItem")
+	assert.True(t, gotUndeliv, "undelivered DM should emit MarkMessageUndeliverable")
+
+	var dmCount, gmCount int64
+	assert.NoError(t, me.database.Model(&directMessage{}).Where("id = ?", expDM.ID).Count(&dmCount).Error)
+	assert.NoError(t, me.database.Model(&groupMessage{}).Where("id = ?", expGM.ID).Count(&gmCount).Error)
+	assert.Equal(t, int64(0), dmCount)
+	assert.Equal(t, int64(0), gmCount)
+
+	var reloadedUndeliv, reloadedDeliv directMessage
+	assert.NoError(t, me.database.First(&reloadedUndeliv, "id = ?", undelivDM.ID).Error)
+	assert.NoError(t, me.database.First(&reloadedDeliv, "id = ?", delivDM.ID).Error)
+	assert.True(t, reloadedUndeliv.Undeliverable)
+	assert.False(t, reloadedDeliv.Undeliverable)
+
+	// 2. Verify all four MIN() deadline queries use their partial indexes
+	type planRow struct {
+		Detail string
+	}
+	checks := []struct {
+		sql string
+		idx string
+	}{
+		{"EXPLAIN QUERY PLAN SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0", "idx_dm_delete_at"},
+		{"EXPLAIN QUERY PLAN SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0", "idx_gm_delete_at"},
+		{"EXPLAIN QUERY PLAN SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0", "idx_dm_pending_undeliverable"},
+		{"EXPLAIN QUERY PLAN SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0", "idx_gm_pending_undeliverable"},
+	}
+	for _, c := range checks {
+		var rows []planRow
+		assert.NoError(t, me.database.Raw(c.sql).Scan(&rows).Error)
+		joined := ""
+		for _, r := range rows {
+			joined += r.Detail + " "
+		}
+		assert.True(t, strings.Contains(joined, c.idx), "expected %s in plan: %s", c.idx, joined)
+	}
+}

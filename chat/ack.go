@@ -210,14 +210,6 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
 					"peer": peer,
 				}).Warn("direct message acked by unknown peer")
 			}
-			// If we're waiting to check if this message becomes undeliverable, we can stop that now
-			dmDeliveryNotificationMutex.Lock()
-			notifier, ok := dmDeliveryNotifications[fr.FrameID]
-			if ok {
-				delete(dmDeliveryNotifications, fr.FrameID)
-				notifier <- true
-			}
-			dmDeliveryNotificationMutex.Unlock()
 		case typeGroupMessage:
 			if ownerKnown {
 				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
@@ -227,14 +219,6 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
 					"peer": peer,
 				}).Warn("group message acked by unknown peer")
 			}
-			// If we're waiting to check if this message becomes undeliverable, we can stop that now
-			gmDeliveryNotificationMutex.Lock()
-			notifier, ok := gmDeliveryNotifications[fr.FrameID]
-			if ok {
-				delete(gmDeliveryNotifications, fr.FrameID)
-				notifier <- true
-			}
-			gmDeliveryNotificationMutex.Unlock()
 		case typeAddUser:
 			if !triggeredReferences {
 				triggeredReferences = true

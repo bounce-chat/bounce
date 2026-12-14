@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -13,9 +12,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-var gmDeliveryNotificationMutex sync.Mutex
-var gmDeliveryNotifications = map[ID]chan bool{}
 
 var errPostingRestricted = errors.New("only admins may post in this group")
 
@@ -330,7 +326,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 
 	// Expire the message on time if it has a retention
 	if gm.DeleteAt != 0 {
-		b.background(func() { b.deleteGroupMessageAt(gm.DeleteAt, gm.ID) })
+		b.wakeMessageTimers()
 	}
 
 	uiImageAttachments := []ImageAttachment{}
@@ -566,11 +562,7 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 		}).Fatal("error saving group message")
 	}
 	b.updateLastGroupActivity(gm.Destination, gm.SavedAt)
-
-	if gm.DeleteAt != 0 {
-		b.background(func() { b.deleteGroupMessageAt(gm.DeleteAt, gm.ID) })
-	}
-	b.background(func() { b.checkIfGroupMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), gm.ID) })
+	b.wakeMessageTimers()
 
 	b.emit(DisplaySentGroupMessage{GroupMessage: GroupMessage{
 		ID:               gm.ID,
@@ -589,91 +581,4 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 
 	go b.broadcast(gm)
 	return nil
-}
-
-func (b *Bounce) deleteGroupMessageAt(timestamp int64, id ID) {
-	// Wait until the message is due (a timer for a time already past fires at once), unless the engine shuts down
-	// first, in which case the sweep at the next start deletes it
-	if !b.sleepOrDone(time.Until(time.Unix(timestamp, 0))) {
-		return
-	}
-
-	// Delete from the database
-	err := deleteEach[groupMessage](b.database, "id = ?", id)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"message_id": id,
-			"error":      err.Error(),
-		}).Fatal("error deleting group message that expired")
-	}
-
-	// Delete from the UI
-	b.emit(DeleteItem{ID: id})
-}
-
-// checkIfGroupMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
-func (b *Bounce) checkIfGroupMessageUndeliverableAt(timestamp int64, id ID) {
-	// Create a receiver for delivery notifications, unless one already exists
-	delivered := make(chan bool, 1)
-	gmDeliveryNotificationMutex.Lock()
-	if _, watched := gmDeliveryNotifications[id]; watched {
-		gmDeliveryNotificationMutex.Unlock()
-		return
-	}
-	gmDeliveryNotifications[id] = delivered
-	gmDeliveryNotificationMutex.Unlock()
-	defer func() {
-		gmDeliveryNotificationMutex.Lock()
-		delete(gmDeliveryNotifications, id)
-		gmDeliveryNotificationMutex.Unlock()
-	}()
-
-	// Return once the message is acked or the engine shuts down, otherwise wait until the timestamp
-	sleeper := time.NewTimer(time.Until(time.Unix(timestamp, 0)))
-	defer sleeper.Stop()
-	select {
-	case <-delivered:
-		return
-	case <-b.done:
-		return
-	case <-sleeper.C:
-	}
-
-	// Check if the message still hasn't been delivered
-	var count int64
-	err := b.database.Model(&deliveryRecord{}).Where("frame_id = ? AND frame_type = ?", id, typeGroupMessage).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error counting delivery records for group message")
-	}
-
-	// If it hasn't been delivered, mark it as undeliverable
-	if count == 0 {
-		// Find the DM
-		var gm groupMessage
-		err = b.database.Where("id = ?", id).First(&gm).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"message_id": id,
-				}).Warn("no group message found when checking for delivery")
-				return
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error looking up group message")
-			}
-		}
-
-		// This message is undeliverable, update the undeliverable field and inform the UI
-		err = b.database.Model(&gm).Update("undeliverable", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"message_id": gm.ID,
-				"error":      err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable group message")
-		}
-		b.emit(MarkMessageUndeliverable{ID: gm.ID})
-	}
 }
