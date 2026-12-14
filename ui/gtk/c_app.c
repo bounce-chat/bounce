@@ -2,6 +2,7 @@
 
 #include "c_ui.h"
 #include "_cgo_export.h"
+#include <stdlib.h>
 #include <string.h>
 
 BounceApp g_bounce = {0};
@@ -293,6 +294,76 @@ typedef struct {
 
 static StartArgs g_start_args;
 
+static GdkTexture *scale_window_icon_texture(cairo_surface_t *src_surf, int src_w, int src_h, int size) {
+    int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, size);
+    gsize buf_len = (gsize)stride * (gsize)size;
+    guchar *buf = g_malloc0(buf_len);
+    cairo_surface_t *dst = cairo_image_surface_create_for_data(buf, CAIRO_FORMAT_ARGB32, size, size, stride);
+    cairo_t *cr = cairo_create(dst);
+
+    double sx = (double)size / (double)src_w;
+    double sy = (double)size / (double)src_h;
+    double scale = sx < sy ? sx : sy;
+    double dx = ((double)size - (double)src_w * scale) * 0.5;
+    double dy = ((double)size - (double)src_h * scale) * 0.5;
+
+    cairo_translate(cr, dx, dy);
+    cairo_scale(cr, scale, scale);
+    cairo_set_source_surface(cr, src_surf, 0.0, 0.0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BEST);
+    cairo_paint(cr);
+
+    cairo_destroy(cr);
+    cairo_surface_flush(dst);
+    cairo_surface_destroy(dst);
+
+    g_autoptr(GBytes) bytes = g_bytes_new_take(buf, buf_len);
+    return gdk_memory_texture_new(size, size, GDK_MEMORY_DEFAULT, bytes, (gsize)stride);
+}
+
+static void on_window_realize_fallback_icon(GtkWidget *win, gpointer data) {
+    (void)data;
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win));
+    if (!surface || !GDK_IS_TOPLEVEL(surface)) return;
+
+    int len = 0;
+    void *raw = goBounceAssetAppIcon(&len);
+    if (!raw || len <= 0) {
+        free(raw);
+        return;
+    }
+    g_autoptr(GdkTexture) src_tex = bounce_texture_from_bytes((const uint8_t *)raw, len);
+    free(raw);
+    if (!src_tex) return;
+
+    int src_w = gdk_texture_get_width(src_tex);
+    int src_h = gdk_texture_get_height(src_tex);
+    if (src_w <= 0 || src_h <= 0) return;
+
+    int src_stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, src_w);
+    guchar *src_buf = g_malloc((gsize)src_stride * (gsize)src_h);
+    gdk_texture_download(src_tex, src_buf, (gsize)src_stride);
+    cairo_surface_t *src_surf = cairo_image_surface_create_for_data(
+        src_buf, CAIRO_FORMAT_ARGB32, src_w, src_h, src_stride);
+
+    static const int icon_sizes[] = { 16, 32, 48, 128 };
+    GList *icons = NULL;
+    for (gsize i = 0; i < G_N_ELEMENTS(icon_sizes); i++) {
+        GdkTexture *scaled = scale_window_icon_texture(src_surf, src_w, src_h, icon_sizes[i]);
+        if (scaled) {
+            icons = g_list_append(icons, scaled);
+        }
+    }
+
+    if (icons) {
+        gdk_toplevel_set_icon_list(GDK_TOPLEVEL(surface), icons);
+        g_list_free_full(icons, g_object_unref);
+    }
+
+    cairo_surface_destroy(src_surf);
+    g_free(src_buf);
+}
+
 static void on_app_activate(GtkApplication *app, gpointer user_data) {
     (void)user_data;
     if (g_bounce.window) {
@@ -346,7 +417,11 @@ static void on_app_activate(GtkApplication *app, gpointer user_data) {
     g_autofree char *app_name = bounce_tr("app_name");
     gtk_window_set_title(GTK_WINDOW(g_bounce.window), app_name);
     gtk_window_set_default_size(GTK_WINDOW(g_bounce.window), g_start_args.width, g_start_args.height);
-    gtk_window_set_icon_name(GTK_WINDOW(g_bounce.window), "bounce");
+    if (display && gtk_icon_theme_has_icon(gtk_icon_theme_get_for_display(display), "bounce")) {
+        gtk_window_set_icon_name(GTK_WINDOW(g_bounce.window), "bounce");
+    } else {
+        g_signal_connect_after(g_bounce.window, "realize", G_CALLBACK(on_window_realize_fallback_icon), NULL);
+    }
 
     g_signal_connect(g_bounce.window, "notify::is-active", G_CALLBACK(on_window_is_active), NULL);
     g_signal_connect(g_bounce.window, "notify::default-width", G_CALLBACK(on_window_size_notify), NULL);
