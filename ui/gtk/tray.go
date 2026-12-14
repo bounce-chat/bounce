@@ -85,9 +85,17 @@ func (tm *trayManager) available() bool {
 		return false
 	}
 	var hasOwner bool
-	err = conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, sniWatcherBus).Store(&hasOwner)
+	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, sniWatcherBus).Store(&hasOwner); err != nil || !hasOwner {
+		conn.Close()
+		return false
+	}
+	v, err := conn.Object(sniWatcherBus, sniWatcherPath).GetProperty(sniWatcherBus + ".IsStatusNotifierHostRegistered")
 	conn.Close()
-	return err == nil && hasOwner
+	if err != nil {
+		return false
+	}
+	registered, ok := v.Value().(bool)
+	return ok && registered
 }
 
 func (tm *trayManager) start(useThemeIcon bool, onShow, onQuit func()) bool {
