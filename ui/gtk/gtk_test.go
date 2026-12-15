@@ -652,7 +652,13 @@ func TestStoreWindowedHistoryAndUnloadedUnread(t *testing.T) {
 		DirectMessages:        []chat.DirectMessage{msgRecent},
 		UpdateUserUpdateNames: []chat.UpdateUserUpdateName{oldUserUpdate, newUserUpdate},
 		ThreadStates: []chat.ThreadHistoryState{
-			{Thread: aliceID, IsGroup: false, UnreadCount: 5, HasMore: true},
+			{
+				Thread:      aliceID,
+				IsGroup:     false,
+				UnreadCount: 5,
+				HasMore:     true,
+				NextCursor:  chat.HistoryCursor{Timestamp: msgRecent.WrittenAt, SavedAt: msgRecent.SavedAt, ID: msgRecent.ID},
+			},
 		},
 	})
 
@@ -665,14 +671,25 @@ func TestStoreWindowedHistoryAndUnloadedUnread(t *testing.T) {
 	assert.Equal(t, msgRecent.ID, s.Timelines[dmKey][0].ID)
 	assert.Equal(t, newUserUpdate.ID, s.Timelines[dmKey][1].ID)
 
+	// An out-of-order message arriving earlier than the loaded window inserts in timestamp order
+	// without disturbing the engine-provided pagination cursor.
+	outOfOrder := chat.DirectMessage{ID: chat.NewID(), Thread: aliceID, Author: aliceID, WrittenAt: 250, SavedAt: 1050, Text: "delayed", Seen: true}
+	s.ApplyEvent(chat.DisplayDirectMessage{DirectMessage: outOfOrder})
+	assert.Equal(t, outOfOrder.ID, s.Timelines[dmKey][0].ID)
+	cur, ok := s.NextHistoryCursor(dmKey)
+	assert.True(t, ok)
+	assert.Equal(t, msgRecent.ID, cur.ID)
+	assert.Equal(t, msgRecent.SavedAt, cur.SavedAt)
+
 	// Load an older page containing 2 unread messages (still HasMore == true).
 	older1 := chat.DirectMessage{ID: chat.NewID(), Thread: aliceID, Author: aliceID, WrittenAt: 600, SavedAt: 600, Text: "older1", Seen: false}
 	older2 := chat.DirectMessage{ID: chat.NewID(), Thread: aliceID, Author: aliceID, WrittenAt: 700, SavedAt: 700, Text: "older2", Seen: false}
 	s.ThreadLoadingOlder[dmKey] = true
 	s.ApplyEvent(chat.ThreadHistoryPage{
-		Thread:  aliceID,
-		IsGroup: false,
-		HasMore: true,
+		Thread:     aliceID,
+		IsGroup:    false,
+		HasMore:    true,
+		NextCursor: chat.HistoryCursor{Timestamp: older1.WrittenAt, SavedAt: older1.SavedAt, ID: older1.ID},
 		History: chat.InitialState{
 			DirectMessages: []chat.DirectMessage{older1, older2},
 		},
@@ -681,7 +698,11 @@ func TestStoreWindowedHistoryAndUnloadedUnread(t *testing.T) {
 	assert.True(t, s.ThreadHasMore[dmKey])
 	assert.Equal(t, 5, s.unreadCount(dmKey))
 	assert.Equal(t, 2, s.ThreadUnloadedUnread[dmKey])
-	assert.Equal(t, older1.ID, s.Timelines[dmKey][0].ID)
+	assert.Equal(t, outOfOrder.ID, s.Timelines[dmKey][0].ID)
+	assert.Equal(t, older1.ID, s.Timelines[dmKey][1].ID)
+	cur, ok = s.NextHistoryCursor(dmKey)
+	assert.True(t, ok)
+	assert.Equal(t, older1.ID, cur.ID)
 
 	// Final page delivers the remaining messages + older user update and clears HasMore + UnloadedUnread.
 	oldest := chat.DirectMessage{ID: chat.NewID(), Thread: aliceID, Author: aliceID, WrittenAt: 400, SavedAt: 400, Text: "oldest", Seen: false}
@@ -690,15 +711,18 @@ func TestStoreWindowedHistoryAndUnloadedUnread(t *testing.T) {
 		IsGroup: false,
 		HasMore: false,
 		History: chat.InitialState{
-			DirectMessages:        []chat.DirectMessage{oldest},
+			DirectMessages:        []chat.DirectMessage{outOfOrder, oldest},
 			UpdateUserUpdateNames: []chat.UpdateUserUpdateName{oldUserUpdate},
 		},
 	})
 	assert.False(t, s.ThreadHasMore[dmKey])
+	_, ok = s.NextHistoryCursor(dmKey)
+	assert.False(t, ok)
 	assert.Equal(t, 0, s.ThreadUnloadedUnread[dmKey])
 	assert.Equal(t, 4, s.unreadCount(dmKey))
-	assert.Equal(t, oldest.ID, s.Timelines[dmKey][0].ID)
-	assert.Equal(t, oldUserUpdate.ID, s.Timelines[dmKey][1].ID)
+	assert.Equal(t, outOfOrder.ID, s.Timelines[dmKey][0].ID)
+	assert.Equal(t, oldest.ID, s.Timelines[dmKey][1].ID)
+	assert.Equal(t, oldUserUpdate.ID, s.Timelines[dmKey][2].ID)
 
 	// MarkThreadReadLocal clears both loaded and unloaded unread counts.
 	s.ThreadUnloadedUnread[dmKey] = 3

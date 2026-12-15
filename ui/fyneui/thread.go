@@ -660,7 +660,7 @@ func (ui *ui) applyThreadHistoryPage(page chat.ThreadHistoryPage) {
 			widgetData = append(widgetData, item.widgetData)
 		}
 
-		t.chatHistoryScroll().prependItems(widgetData, page.HasMore)
+		t.chatHistoryScroll().prependItems(widgetData, page.HasMore, page.NextCursor)
 		ui.containers.threads.Refresh()
 
 		for _, fp := range page.History.FileProgress {

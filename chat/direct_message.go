@@ -287,8 +287,9 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 
-	// If we wrote this message, assume we've seen it
+	// If we wrote this message, assume we've seen it.  It arrived from a peer, so at least one peer already holds it.
 	dm.Seen = dm.Author == b.currentUserID()
+	dm.Delivered = true
 
 	// Save the new message
 	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&dm).Error

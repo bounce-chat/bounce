@@ -474,12 +474,12 @@ func (c *controller) requestOlderHistory(key ThreadKey) {
 	if c.engine == nil || !c.store.ThreadHasMore[key] || c.store.ThreadLoadingOlder[key] {
 		return
 	}
-	ts, savedAt, id, ok := c.store.OldestCursor(key)
+	cursor, ok := c.store.NextHistoryCursor(key)
 	if !ok {
 		return
 	}
 	c.store.ThreadLoadingOlder[key] = true
-	c.engine.LoadThreadHistory(key.ID, key.Kind == ThreadGroup, ts, savedAt, id, chat.DefaultThreadHistoryPageSize)
+	c.engine.LoadThreadHistory(key.ID, key.Kind == ThreadGroup, cursor.Timestamp, cursor.SavedAt, cursor.ID, chat.DefaultThreadHistoryPageSize)
 }
 
 func (c *controller) renderActiveConversation(rebuildHeader bool) {

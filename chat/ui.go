@@ -362,14 +362,27 @@ type Draft struct {
 	Text   string
 }
 
-// ThreadHistoryState reports the total unread message count for an open thread and
+// HistoryCursor identifies the exclusive upper boundary to pass back to
+// LoadThreadHistory when fetching the next older page of a thread.
+type HistoryCursor struct {
+	Timestamp int64
+	SavedAt   int64
+	ID        ID
+}
+
+func (c HistoryCursor) IsSet() bool {
+	return c.Timestamp != 0 || c.SavedAt != 0 || c.ID != NilID
+}
+
+// ThreadHistoryState reports the total unread message count for an open thread,
 // whether older timeline items remain in the database beyond those included in
-// InitialState or DMHistory.
+// InitialState or DMHistory, and the cursor to fetch the next older page.
 type ThreadHistoryState struct {
 	Thread      ID
 	IsGroup     bool
 	UnreadCount int
 	HasMore     bool
+	NextCursor  HistoryCursor
 }
 
 type BulkUpdate struct {

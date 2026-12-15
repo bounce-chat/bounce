@@ -192,6 +192,7 @@ type Store struct {
 	Devices              map[chat.ID]*chat.Device
 	Timelines            map[ThreadKey][]TimelineItem
 	ThreadHasMore        map[ThreadKey]bool
+	ThreadNextCursor     map[ThreadKey]chat.HistoryCursor
 	ThreadLoadingOlder   map[ThreadKey]bool
 	ThreadUnloadedUnread map[ThreadKey]int
 	timelineIndex        map[chat.ID]timelineLoc
@@ -211,6 +212,7 @@ func newStore() *Store {
 		Devices:              make(map[chat.ID]*chat.Device),
 		Timelines:            make(map[ThreadKey][]TimelineItem),
 		ThreadHasMore:        make(map[ThreadKey]bool),
+		ThreadNextCursor:     make(map[ThreadKey]chat.HistoryCursor),
 		ThreadLoadingOlder:   make(map[ThreadKey]bool),
 		ThreadUnloadedUnread: make(map[ThreadKey]int),
 		timelineIndex:        make(map[chat.ID]timelineLoc),
@@ -379,6 +381,7 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 	}
 	s.Timelines = make(map[ThreadKey][]TimelineItem)
 	s.ThreadHasMore = make(map[ThreadKey]bool, len(st.ThreadStates))
+	s.ThreadNextCursor = make(map[ThreadKey]chat.HistoryCursor, len(st.ThreadStates))
 	s.ThreadLoadingOlder = make(map[ThreadKey]bool)
 	s.ThreadUnloadedUnread = make(map[ThreadKey]int)
 	s.timelineIndex = make(map[chat.ID]timelineLoc)
@@ -413,10 +416,12 @@ func (s *Store) applyThreadHistoryStates(states []chat.ThreadHistoryState) {
 		if ts.IsGroup {
 			key.Kind = ThreadGroup
 		}
-		if ts.HasMore {
+		if ts.HasMore && ts.NextCursor.IsSet() {
 			s.ThreadHasMore[key] = true
+			s.ThreadNextCursor[key] = ts.NextCursor
 		} else {
 			delete(s.ThreadHasMore, key)
+			delete(s.ThreadNextCursor, key)
 		}
 		loadedUnread := s.loadedUnreadCount(key)
 		if ts.UnreadCount > loadedUnread {
@@ -443,10 +448,12 @@ func (s *Store) ApplyThreadHistoryPage(page chat.ThreadHistoryPage) {
 		key.Kind = ThreadGroup
 	}
 	delete(s.ThreadLoadingOlder, key)
-	if page.HasMore {
+	if page.HasMore && page.NextCursor.IsSet() {
 		s.ThreadHasMore[key] = true
+		s.ThreadNextCursor[key] = page.NextCursor
 	} else {
 		delete(s.ThreadHasMore, key)
+		delete(s.ThreadNextCursor, key)
 	}
 	for _, fp := range page.History.FileProgress {
 		s.FileProgress[fp.ID] = fp.Progress
@@ -476,13 +483,12 @@ func (s *Store) ApplyThreadHistoryPage(page chat.ThreadHistoryPage) {
 	}
 }
 
-func (s *Store) OldestCursor(key ThreadKey) (ts, savedAt int64, id chat.ID, ok bool) {
-	list := s.Timelines[key]
-	if len(list) == 0 {
-		return 0, 0, chat.NilID, false
+func (s *Store) NextHistoryCursor(key ThreadKey) (chat.HistoryCursor, bool) {
+	c, ok := s.ThreadNextCursor[key]
+	if !ok || !c.IsSet() {
+		return chat.HistoryCursor{}, false
 	}
-	first := list[0]
-	return first.Timestamp, first.SavedAt, first.ID, true
+	return c, true
 }
 
 func (s *Store) ingestHistoryPayload(st chat.InitialState, scopedThread *ThreadKey, respectWindow bool) {
@@ -809,6 +815,7 @@ func (s *Store) deleteThreadTimeline(key ThreadKey) {
 	}
 	delete(s.Timelines, key)
 	delete(s.ThreadHasMore, key)
+	delete(s.ThreadNextCursor, key)
 	delete(s.ThreadLoadingOlder, key)
 	delete(s.ThreadUnloadedUnread, key)
 }

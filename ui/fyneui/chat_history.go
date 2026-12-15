@@ -33,6 +33,7 @@ type chatHistory struct {
 	unloadedUnread      int
 	isGroup             bool
 	hasMore             bool
+	nextCursor          chat.HistoryCursor
 	loadingOlder        bool
 
 	jumpToBottomIcon *clickableImage
@@ -445,7 +446,12 @@ func (ch *chatHistory) updateUnreadCounter() {
 }
 
 func (ch *chatHistory) applyThreadState(st chat.ThreadHistoryState) {
-	ch.hasMore = st.HasMore
+	ch.hasMore = st.HasMore && st.NextCursor.IsSet()
+	if ch.hasMore {
+		ch.nextCursor = st.NextCursor
+	} else {
+		ch.nextCursor = chat.HistoryCursor{}
+	}
 	ch.loadingOlder = false
 	unloaded := st.UnreadCount - ch.unread
 	if unloaded < 0 {
@@ -465,27 +471,12 @@ func (ch *chatHistory) clearUnloadedUnreadBefore(clearTime int64) {
 	}
 }
 
-func (ch *chatHistory) oldestCursor() (int64, int64, chat.ID, bool) {
-	for i := 0; i < len(ch.ids); i++ {
-		item := ch.getItem(i)
-		if item.getType() == chat.TypeGroupCreation {
-			continue
-		}
-		return item.getTimestamp(), item.getSavedAt(), item.getID(), true
-	}
-	return 0, 0, chat.NilID, false
-}
-
 func (ch *chatHistory) requestOlderHistory() {
-	if !ch.hasMore || ch.loadingOlder || ch.loadOlderFn == nil {
-		return
-	}
-	ts, savedAt, id, ok := ch.oldestCursor()
-	if !ok {
+	if !ch.hasMore || ch.loadingOlder || ch.loadOlderFn == nil || !ch.nextCursor.IsSet() {
 		return
 	}
 	ch.loadingOlder = true
-	ch.loadOlderFn(ch.id, ch.isGroup, ts, savedAt, id, chat.DefaultThreadHistoryPageSize)
+	ch.loadOlderFn(ch.id, ch.isGroup, ch.nextCursor.Timestamp, ch.nextCursor.SavedAt, ch.nextCursor.ID, chat.DefaultThreadHistoryPageSize)
 }
 
 func (ch *chatHistory) maybePrefetchOnOpen() {
@@ -507,9 +498,14 @@ func threadableBefore(a, b threadable) bool {
 	return a.getID().String() < b.getID().String()
 }
 
-func (ch *chatHistory) prependItems(items []threadable, hasMore bool) int {
+func (ch *chatHistory) prependItems(items []threadable, hasMore bool, nextCursor chat.HistoryCursor) int {
 	ch.loadingOlder = false
-	ch.hasMore = hasMore
+	ch.hasMore = hasMore && nextCursor.IsSet()
+	if ch.hasMore {
+		ch.nextCursor = nextCursor
+	} else {
+		ch.nextCursor = chat.HistoryCursor{}
+	}
 
 	var oldestExisting threadable
 	if len(ch.ids) > 0 {
@@ -695,7 +691,7 @@ func (ch *chatHistory) prependItems(items []threadable, hasMore bool) int {
 		ch.displayJumpToBottomIfNeeded()
 		ch.disableSeenTracking = prevDisable
 
-		if added > 0 && ch.hasMore && !ch.loadingOlder && ch.threadActive != nil && ch.threadActive() {
+		if (added > 0 || len(interleaved) > 0) && ch.hasMore && !ch.loadingOlder && ch.threadActive != nil && ch.threadActive() {
 			layout := content.Layout.(*chatHistoryLayout)
 			if len(layout.visible) > 0 && layout.visible[0].index <= chat.DefaultThreadHistoryPageSize {
 				atBottom := ch.offsetY >= ch.contentHeight()-ch.scroller.Size().Height-1

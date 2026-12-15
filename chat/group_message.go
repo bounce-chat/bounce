@@ -311,6 +311,8 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 	if gm.Author == b.currentUserID() || (gs.acceptedAt != 0 && gm.WrittenAt < gs.acceptedAt) {
 		gm.Seen = true
 	}
+	// It arrived from a peer, so at least one peer already holds it
+	gm.Delivered = true
 
 	// Make sure the user interface isn't still displaying that the user is typing
 	b.clearUserTypingIndicator(gm.Author, gm.Destination, typeGroupMessage)

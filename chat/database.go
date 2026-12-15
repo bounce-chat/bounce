@@ -27,6 +27,7 @@ const (
 	initialStatePreviewLimit     = 1
 	DefaultThreadHistoryPageSize = 200
 	maxThreadHistoryPageSize     = 1000
+	maxMessageTimerSleep         = 5 * time.Minute
 )
 
 // Vars so tests can shrink the rank cutoffs without creating 100+ test users.
@@ -433,6 +434,10 @@ func (b *Bounce) runMessageTimers() {
 		}
 
 		wait := time.Until(time.Unix(nextUnix, 0))
+		if wait > maxMessageTimerSleep {
+			// Cap the sleep so monotonic-clock pauses across OS suspend/hibernate catch up promptly after wake.
+			wait = maxMessageTimerSleep
+		}
 		if wait > 0 {
 			timer := time.NewTimer(wait)
 			select {
@@ -450,6 +455,10 @@ func (b *Bounce) runMessageTimers() {
 		case <-b.done:
 			return
 		default:
+		}
+
+		if time.Now().Unix() < nextUnix {
+			continue
 		}
 
 		b.pruneDirectMessages(true)
@@ -980,13 +989,14 @@ func (b *Bounce) getInitialState() InitialState {
 
 		if !rt.isGroup {
 			dmThread := rt.dm
-			threadDMs, hasMoreMsgs := b.loadDirectMessagesPage(dmThread.threadXOR, historyCursor{}, limit)
+			threadDMs, hasMoreMsgs := b.loadDirectMessagesPage(dmThread.threadXOR, HistoryCursor{}, limit)
 			var minMsgTS int64
 			if len(threadDMs) > 0 {
 				minMsgTS = threadDMs[0].WrittenAt
 			}
-			threadUDMs, hasMoreUpdates := b.loadUpdateDMsWindow(dmThread.threadXOR, minMsgTS, historyCursor{}, limit, hasMoreMsgs)
+			threadUDMs, hasMoreUpdates := b.loadUpdateDMsWindow(dmThread.threadXOR, minMsgTS, HistoryCursor{}, limit, hasMoreMsgs)
 			hasMore := hasMoreMsgs || hasMoreUpdates
+			nextCursor := nextDMHistoryCursor(threadDMs, hasMoreMsgs, threadUDMs, hasMoreUpdates)
 
 			dms = append(dms, threadDMs...)
 			udms = append(udms, threadUDMs...)
@@ -995,6 +1005,7 @@ func (b *Bounce) getInitialState() InitialState {
 				IsGroup:     false,
 				UnreadCount: dmUnread[dmThread.threadXOR],
 				HasMore:     hasMore,
+				NextCursor:  nextCursor,
 			})
 
 			floor := dmThread.introTime
@@ -1009,13 +1020,14 @@ func (b *Bounce) getInitialState() InitialState {
 		}
 
 		g := rt.group
-		threadGMs, hasMoreMsgs := b.loadGroupMessagesPage(g.ID, historyCursor{}, limit)
+		threadGMs, hasMoreMsgs := b.loadGroupMessagesPage(g.ID, HistoryCursor{}, limit)
 		var minMsgTS int64
 		if len(threadGMs) > 0 {
 			minMsgTS = threadGMs[0].WrittenAt
 		}
-		threadUGs, hasMoreUpdates := b.loadUpdateGroupsWindow(g.ID, minMsgTS, historyCursor{}, limit, hasMoreMsgs)
+		threadUGs, hasMoreUpdates := b.loadUpdateGroupsWindow(g.ID, minMsgTS, HistoryCursor{}, limit, hasMoreMsgs)
 		hasMore := hasMoreMsgs || hasMoreUpdates
+		nextCursor := nextGroupHistoryCursor(threadGMs, hasMoreMsgs, threadUGs, hasMoreUpdates)
 
 		gms = append(gms, threadGMs...)
 		ugs = append(ugs, threadUGs...)
@@ -1024,6 +1036,7 @@ func (b *Bounce) getInitialState() InitialState {
 			IsGroup:     true,
 			UnreadCount: gmUnread[g.ID],
 			HasMore:     hasMore,
+			NextCursor:  nextCursor,
 		})
 
 		floor := g.CreatedAt
@@ -1180,11 +1193,11 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 	chatUsers = append(chatUsers, u.exportedUser())
 
 	selfID := b.currentUserID()
-	page := b.loadThreadHistory(userID, false, historyCursor{}, initialStateRecentLimit)
+	page := b.loadThreadHistory(userID, false, HistoryCursor{}, initialStateRecentLimit)
 
 	var exportedDrafts []Draft
 	var d draft
-	err = b.database.Where("thread = ?", userID).Order("timestamp asc").Limit(1).First(&d).Error
+	err = b.database.Where("thread = ?", userID).Order("timestamp desc").Limit(1).First(&d).Error
 	if err == nil {
 		exportedDrafts = append(exportedDrafts, Draft{Thread: userID, Text: d.Text})
 	}
@@ -1198,6 +1211,7 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 			IsGroup:     false,
 			UnreadCount: b.unreadCountForDM(selfID, userID),
 			HasMore:     page.HasMore,
+			NextCursor:  page.NextCursor,
 		},
 	}
 	return hist

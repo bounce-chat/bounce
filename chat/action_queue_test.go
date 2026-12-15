@@ -433,23 +433,45 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 		assert.NotEqual(t, oldGroupRename.ID, n.ID, "ancient group update before window should not load at startup")
 	}
 
-	// 2. Page Alice's remaining 35 messages via LoadThreadHistory
+	// 2. Page Alice's remaining 35 messages via LoadThreadHistory using the engine-provided NextCursor
+	assert.True(t, aliceMeta.NextCursor.IsSet())
+	assert.Equal(t, aliceInit[0].ID, aliceMeta.NextCursor.ID)
 	recorderFor(me).reset()
-	me.LoadThreadHistory(aliceID, false, aliceInit[0].WrittenAt, aliceInit[0].SavedAt, aliceInit[0].ID, 200)
+	me.LoadThreadHistory(aliceID, false, aliceMeta.NextCursor.Timestamp, aliceMeta.NextCursor.SavedAt, aliceMeta.NextCursor.ID, 200)
 	ev := awaitEventOfType(t, me, "ThreadHistoryPage", 2*time.Second).(ThreadHistoryPage)
 	assert.Equal(t, aliceID, ev.Thread)
 	assert.False(t, ev.IsGroup)
 	assert.False(t, ev.HasMore)
+	assert.False(t, ev.NextCursor.IsSet())
 	assert.Equal(t, 35, len(ev.History.DirectMessages))
 	assert.Equal(t, "alice-000", ev.History.DirectMessages[0].Text)
 	assert.Equal(t, "alice-034", ev.History.DirectMessages[34].Text)
 
-	// 3. Page the group in small 20-item chunks across identical WrittenAt timestamps and verify the ancient rename arrives on the final page
+	// 3. Page the group in small 20-item chunks across identical WrittenAt timestamps using engine NextCursor
+	//    and verify a same-second status update with SavedAt=0 cannot cause same-second messages to be skipped
+	sameSecUG := updateGroup{
+		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: "signer"},
+		Nonce:       newNonce(),
+		Timestamp:   grpInit[0].WrittenAt,
+		SavedAt:     grpInit[0].WrittenAt,
+		Actor:       selfID,
+		Target:      groupID,
+		Type:        updateGroupTypeChangeName,
+		Data:        []byte("Same-Second Rename"),
+		Applied:     true,
+		Seen:        true,
+	}
+	sameSecUG.ID = sameSecUG.generateID()
+	assert.NoError(t, me.database.Create(&sameSecUG).Error)
+
 	seenGM := map[ID]bool{}
 	for _, gm := range grpInit {
 		seenGM[gm.ID] = true
 	}
-	cursor := historyCursor{Timestamp: grpInit[0].WrittenAt, SavedAt: grpInit[0].SavedAt, ID: grpInit[0].ID}
+	assert.True(t, grpMeta.NextCursor.IsSet())
+	assert.Equal(t, grpInit[0].ID, grpMeta.NextCursor.ID)
+	assert.Equal(t, grpInit[0].SavedAt, grpMeta.NextCursor.SavedAt)
+	cursor := grpMeta.NextCursor
 	foundAncientRename := false
 	hasMore := true
 	pages := 0
@@ -470,11 +492,11 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 				foundAncientRename = true
 			}
 		}
-		if len(p.History.GroupMessages) > 0 {
-			oldest := p.History.GroupMessages[0]
-			cursor = historyCursor{Timestamp: oldest.WrittenAt, SavedAt: oldest.SavedAt, ID: oldest.ID}
-		}
+		cursor = p.NextCursor
 		hasMore = p.HasMore
+		if hasMore {
+			assert.True(t, cursor.IsSet(), "page with HasMore=true must carry a NextCursor")
+		}
 	}
 	assert.Equal(t, 130, len(seenGM), "all 130 group messages should be recovered with zero gaps")
 	assert.True(t, foundAncientRename, "ancient group rename must appear when paging reaches history start")
@@ -694,7 +716,46 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	assert.True(t, reloadedUndeliv.Undeliverable)
 	assert.False(t, reloadedDeliv.Undeliverable)
 
-	// 2. Verify all four MIN() deadline queries use their partial indexes
+	// 2. Incoming messages older than undeliverableAfter are saved Delivered=true immediately, so a timer sweep
+	//    firing before catch-up records delivery cannot falsely mark them undeliverable.
+	oldIncomingDM := directMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		WrittenAt:   now - 10,
+		Author:      aliceID,
+		Xor:         aliceXOR,
+		Text:        "old synced dm",
+	}
+	oldIncomingDM.ID = oldIncomingDM.generateID()
+	brDM, acceptedDM := me.handleDirectMessage(alice.network.Address(), signedFrame(t, alice, typeDirectMessage, oldIncomingDM), true)
+	assert.True(t, acceptedDM)
+	assert.True(t, brDM != nil)
+
+	oldIncomingGM := groupMessage{
+		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		Nonce:       newNonce(),
+		WrittenAt:   now - 10,
+		Author:      aliceID,
+		Destination: groupID,
+		Text:        "old synced gm",
+	}
+	oldIncomingGM.ID = oldIncomingGM.generateID()
+	brGM, acceptedGM := me.handleGroupMessage(alice.network.Address(), signedFrame(t, alice, typeGroupMessage, oldIncomingGM), true)
+	assert.True(t, acceptedGM)
+	assert.True(t, brGM != nil)
+
+	me.pruneDirectMessages(true)
+	me.pruneGroupMessages(true)
+	var reloadedIncomingDM directMessage
+	var reloadedIncomingGM groupMessage
+	assert.NoError(t, me.database.First(&reloadedIncomingDM, "id = ?", oldIncomingDM.ID).Error)
+	assert.NoError(t, me.database.First(&reloadedIncomingGM, "id = ?", oldIncomingGM.ID).Error)
+	assert.True(t, reloadedIncomingDM.Delivered)
+	assert.False(t, reloadedIncomingDM.Undeliverable)
+	assert.True(t, reloadedIncomingGM.Delivered)
+	assert.False(t, reloadedIncomingGM.Undeliverable)
+
+	// 3. Verify all four MIN() deadline queries and chunks.file_id lookup use their indexes
 	type planRow struct {
 		Detail string
 	}
@@ -706,6 +767,7 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 		{"EXPLAIN QUERY PLAN SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0", "idx_gm_delete_at"},
 		{"EXPLAIN QUERY PLAN SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0", "idx_dm_pending_undeliverable"},
 		{"EXPLAIN QUERY PLAN SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0", "idx_gm_pending_undeliverable"},
+		{"EXPLAIN QUERY PLAN SELECT * FROM chunks WHERE file_id = X'00'", "idx_chunks_file_id"},
 	}
 	for _, c := range checks {
 		var rows []planRow

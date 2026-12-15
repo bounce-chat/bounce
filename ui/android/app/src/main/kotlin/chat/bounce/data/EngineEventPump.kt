@@ -21,6 +21,7 @@ import chat.bounce.engine.EngineSignal
 import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.GroupMessage
+import chat.bounce.engine.HistoryCursor
 import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.SecurityStatus
@@ -534,7 +535,7 @@ class EngineEventPump(
                 repo.applyDMHistory(it.userId, it.history)
             }
             "ThreadHistoryPage" -> decode<ThreadHistoryPagePayload>(payload).let {
-                repo.applyThreadHistoryPage(it.thread, it.isGroup, it.hasMore, it.history)
+                repo.applyThreadHistoryPage(it.thread, it.isGroup, it.hasMore, it.nextCursor, it.history)
             }
 
             else -> Log.w(TAG, "ignoring unknown engine event type '$eventType'")
@@ -811,5 +812,6 @@ private data class ThreadHistoryPagePayload(
     @SerialName("Thread") val thread: String = "",
     @SerialName("IsGroup") val isGroup: Boolean = false,
     @SerialName("HasMore") val hasMore: Boolean = false,
+    @SerialName("NextCursor") val nextCursor: HistoryCursor = HistoryCursor(),
     @SerialName("History") val history: InitialState = InitialState(),
 )

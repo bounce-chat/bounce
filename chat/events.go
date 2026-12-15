@@ -517,10 +517,11 @@ func (DMHistory) EventType() string { return "DMHistory" }
 // LoadThreadHistory.  History carries only the paged messages, status updates in
 // that window, and pending FileProgress for those messages.
 type ThreadHistoryPage struct {
-	Thread  ID
-	IsGroup bool
-	HasMore bool
-	History InitialState
+	Thread     ID
+	IsGroup    bool
+	HasMore    bool
+	NextCursor HistoryCursor
+	History    InitialState
 }
 
 func (ThreadHistoryPage) EventType() string { return "ThreadHistoryPage" }

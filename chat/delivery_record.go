@@ -17,9 +17,9 @@ var deliveryRecordMutex sync.Mutex
 type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`
 	CreatedAt   int64
-	Destination string `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type"`
-	FrameID     ID     `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
-	FrameType   uint16 `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
+	Destination string `gorm:"uniqueIndex:idx_destination_frame_id_frame_type"`
+	FrameID     ID     `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
+	FrameType   uint16 `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
 }
 
 func (dr *deliveryRecord) BeforeCreate(tx *gorm.DB) error {

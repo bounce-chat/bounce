@@ -9,6 +9,7 @@ import chat.bounce.engine.Device
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
+import chat.bounce.engine.HistoryCursor
 import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.SecurityStatus
@@ -166,6 +167,9 @@ object ChatRepository {
 
     /** Thread ID -> whether older history remains in the engine database. */
     private val _threadHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** Thread ID -> engine-provided exclusive cursor for the next LoadThreadHistory page. */
+    private val _threadNextCursor = MutableStateFlow<Map<String, HistoryCursor>>(emptyMap())
 
     /** Thread IDs currently waiting on an in-flight LoadThreadHistory page. */
     private val _threadLoadingOlder = MutableStateFlow<Set<String>>(emptySet())
@@ -388,11 +392,9 @@ object ChatRepository {
         _threadLoadingOlder.update { it - threadId }
     }
 
-    /** Returns (timestamp, savedAt, id) for the oldest loaded item in [threadId], or null if empty. */
-    fun oldestCursor(threadId: String): Triple<Long, Long, String>? {
-        val first = _messagesByThread.value[threadId]?.firstOrNull() ?: return null
-        return Triple(first.timestamp, first.savedAt, first.id)
-    }
+    /** Returns the engine-provided cursor for the next older page in [threadId], or null if none. */
+    fun nextHistoryCursor(threadId: String): HistoryCursor? =
+        _threadNextCursor.value[threadId]?.takeIf { it.isSet }
 
     // --- bulk load -------------------------------------------------------------
 
@@ -422,10 +424,15 @@ object ChatRepository {
         // mark every contact offline until their next transition.
 
         val hasMoreMap = HashMap<String, Boolean>(state.threadStates.size)
+        val nextCursorMap = HashMap<String, HistoryCursor>(state.threadStates.size)
         for (ts in state.threadStates) {
-            if (ts.hasMore) hasMoreMap[ts.thread] = true
+            if (ts.hasMore && ts.nextCursor.isSet) {
+                hasMoreMap[ts.thread] = true
+                nextCursorMap[ts.thread] = ts.nextCursor
+            }
         }
         _threadHasMore.value = hasMoreMap
+        _threadNextCursor.value = nextCursorMap
         _threadLoadingOlder.value = emptySet()
 
         val items = conversationItemsFrom(state, myId, scopedThreadId = null, hasMoreByThread = hasMoreMap)
@@ -476,11 +483,14 @@ object ChatRepository {
         _threadLoadingOlder.update { it - userId }
         val ts = state.threadStates.firstOrNull { it.thread == userId && !it.isGroup }
         if (ts != null) {
-            _threadHasMore.update { if (ts.hasMore) it + (userId to true) else it - userId }
+            val more = ts.hasMore && ts.nextCursor.isSet
+            _threadHasMore.update { if (more) it + (userId to true) else it - userId }
+            _threadNextCursor.update { if (more) it + (userId to ts.nextCursor) else it - userId }
             val rem = ts.unreadCount - unreadCount(sorted)
             _unloadedUnread.update { if (rem > 0) it + (userId to rem) else it - userId }
         } else {
             _threadHasMore.update { it - userId }
+            _threadNextCursor.update { it - userId }
             _unloadedUnread.update { it - userId }
         }
     }
@@ -493,6 +503,7 @@ object ChatRepository {
         threadId: String,
         isGroup: Boolean,
         hasMore: Boolean,
+        nextCursor: HistoryCursor,
         state: InitialState,
     ) {
         if (state.fileProgress.isNotEmpty()) {
@@ -519,9 +530,11 @@ object ChatRepository {
                 if (item is ConversationItem.Message) messageIndex[item.id] = item
             }
         }
-        _threadHasMore.update { if (hasMore) it + (threadId to true) else it - threadId }
+        val more = hasMore && nextCursor.isSet
+        _threadHasMore.update { if (more) it + (threadId to true) else it - threadId }
+        _threadNextCursor.update { if (more) it + (threadId to nextCursor) else it - threadId }
         _unloadedUnread.update { current ->
-            if (!hasMore) {
+            if (!more) {
                 current - threadId
             } else if (newlyAddedUnread > 0) {
                 val rem = (current[threadId] ?: 0) - newlyAddedUnread
@@ -640,6 +653,7 @@ object ChatRepository {
         _devices.value = emptyList()
         _messagesByThread.value = emptyMap()
         _threadHasMore.value = emptyMap()
+        _threadNextCursor.value = emptyMap()
         _threadLoadingOlder.value = emptySet()
         _unloadedUnread.value = emptyMap()
         messageIndex.clear()
@@ -712,6 +726,7 @@ object ChatRepository {
         val removed = _messagesByThread.value[groupId].orEmpty()
         _messagesByThread.update { it - groupId }
         _threadHasMore.update { it - groupId }
+        _threadNextCursor.update { it - groupId }
         _threadLoadingOlder.update { it - groupId }
         _unloadedUnread.update { it - groupId }
         if (removed.isNotEmpty()) {
@@ -878,8 +893,7 @@ object ChatRepository {
                 val deduped = LinkedHashMap<String, ConversationItem>()
                 merged[threadId].orEmpty().forEach { deduped[it.id] = it }
                 incoming.forEach { deduped[it.id] = it }
-                // sortedBy is stable, so same-second items keep arrival order.
-                merged[threadId] = deduped.values.sortedBy { it.timestamp }
+                merged[threadId] = deduped.values.sortedWith(itemComparator)
             }
             merged
         }
@@ -1073,8 +1087,8 @@ object ChatRepository {
             // An item's timestamp is immutable, so replacing in place keeps the order.
             return list.toMutableList().also { it[existing] = item }
         }
-        if (list.isEmpty() || list.last().timestamp <= item.timestamp) return list + item
-        val insertAt = list.indexOfFirst { it.timestamp > item.timestamp }
+        if (list.isEmpty() || itemComparator.compare(list.last(), item) <= 0) return list + item
+        val insertAt = list.indexOfFirst { itemComparator.compare(it, item) > 0 }
         return list.toMutableList().also { it.add(if (insertAt < 0) list.size else insertAt, item) }
     }
 

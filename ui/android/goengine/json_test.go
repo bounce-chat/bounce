@@ -107,9 +107,9 @@ func TestEveryUIDTORoundTrips(t *testing.T) {
 		{"GroupDeleted", chat.GroupDeleted{Group: id, Actor: id}, &chat.GroupDeleted{}},
 		{"UpdateUserUpdateName", chat.UpdateUserUpdateName{ID: id, Name: "N"}, &chat.UpdateUserUpdateName{}},
 		{"UpdateUserUpdateImage", chat.UpdateUserUpdateImage{ID: id}, &chat.UpdateUserUpdateImage{}},
-		{"ThreadHistoryState", chat.ThreadHistoryState{Thread: id, IsGroup: true, UnreadCount: 3, HasMore: true}, &chat.ThreadHistoryState{}},
-		{"ThreadHistoryPage", chat.ThreadHistoryPage{Thread: id, IsGroup: false, HasMore: true, History: chat.InitialState{DirectMessages: []chat.DirectMessage{{ID: id, Text: "older"}}}}, &chat.ThreadHistoryPage{}},
-		{"InitialState", chat.InitialState{NetworkOnline: true, ThreadStates: []chat.ThreadHistoryState{{Thread: id, UnreadCount: 1, HasMore: true}}}, &chat.InitialState{}},
+		{"ThreadHistoryState", chat.ThreadHistoryState{Thread: id, IsGroup: true, UnreadCount: 3, HasMore: true, NextCursor: chat.HistoryCursor{Timestamp: 123, SavedAt: 124, ID: id}}, &chat.ThreadHistoryState{}},
+		{"ThreadHistoryPage", chat.ThreadHistoryPage{Thread: id, IsGroup: false, HasMore: true, NextCursor: chat.HistoryCursor{Timestamp: 123, SavedAt: 124, ID: id}, History: chat.InitialState{DirectMessages: []chat.DirectMessage{{ID: id, Text: "older"}}}}, &chat.ThreadHistoryPage{}},
+		{"InitialState", chat.InitialState{NetworkOnline: true, ThreadStates: []chat.ThreadHistoryState{{Thread: id, UnreadCount: 1, HasMore: true, NextCursor: chat.HistoryCursor{Timestamp: 123, SavedAt: 124, ID: id}}}}, &chat.InitialState{}},
 	}
 
 	for _, tc := range cases {

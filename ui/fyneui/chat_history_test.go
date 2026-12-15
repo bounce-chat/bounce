@@ -151,20 +151,19 @@ func TestWindowedHistoryPrependUnreadAndCursor(t *testing.T) {
 		IsGroup:     false,
 		UnreadCount: 4,
 		HasMore:     true,
+		NextCursor:  chat.HistoryCursor{Timestamp: recent1.writtenAt, SavedAt: recent1.savedAt, ID: recent1.id},
 	})
 	assert.True(t, ch.hasMore)
 	assert.Equal(t, 1, ch.unread)
 	assert.Equal(t, 3, ch.unloadedUnread)
 	assert.Equal(t, 4, reportedUnread)
 
-	// oldestCursor returns (writtenAt, savedAt, id) of the oldest real item
-	ts, savedAt, id, ok := ch.oldestCursor()
-	assert.True(t, ok)
-	assert.Equal(t, int64(500), ts)
-	assert.Equal(t, int64(501), savedAt)
-	assert.Equal(t, recent1.id, id)
+	// An out-of-order delayed message arriving before recent1 must not overwrite the engine cursor
+	outOfOrder := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 250, savedAt: 550, seen: true}
+	ch.insertItem(outOfOrder, false)
+	assert.Equal(t, outOfOrder.id, ch.ids[0])
 
-	// maybePrefetchOnOpen fires once and guards against duplicate concurrent requests
+	// maybePrefetchOnOpen fires once with the engine cursor (not outOfOrder) and guards against duplicate concurrent requests
 	var calls int
 	var reqTS, reqSaved int64
 	var reqID chat.ID
@@ -182,44 +181,42 @@ func TestWindowedHistoryPrependUnreadAndCursor(t *testing.T) {
 	assert.Equal(t, recent1.id, reqID)
 	assert.True(t, ch.loadingOlder)
 
-	// First older page brings 2 unread messages (one within merge window of recent1) + 1 duplicate of recent1
+	// First older page brings 2 unread messages (interleaved after outOfOrder, before recent1) + 1 duplicate of recent1
 	older1 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 300, savedAt: 301, seen: false}
 	older2 := &chatBubbleData{id: chat.NewID(), frameType: chat.TypeDirectMessage, author: alice, writtenAt: 400, savedAt: 401, seen: false}
-	added := ch.prependItems([]threadable{older2, recent1, older1}, true)
+	nextCursor := chat.HistoryCursor{Timestamp: older1.writtenAt, SavedAt: older1.savedAt, ID: older1.id}
+	added := ch.prependItems([]threadable{older2, recent1, older1}, true, nextCursor)
 	assert.Equal(t, 2, added)
 	assert.False(t, ch.loadingOlder)
 	assert.True(t, ch.hasMore)
-	assert.Equal(t, []chat.ID{older1.id, older2.id, recent1.id, recent2.id}, ch.ids)
+	assert.Equal(t, nextCursor, ch.nextCursor)
+	assert.Equal(t, []chat.ID{outOfOrder.id, older1.id, older2.id, recent1.id, recent2.id}, ch.ids)
 	assert.Equal(t, 3, ch.unread)
 	assert.Equal(t, 1, ch.unloadedUnread)
 	assert.Equal(t, 4, reportedUnread)
 
-	// Previously measured heights shifted cleanly by +2
-	h2, ok := ch.getItemHeight(2)
-	assert.True(t, ok)
-	assert.Equal(t, float32(30), h2)
+	// Previously measured heights remain associated with recent1 and recent2
 	h3, ok := ch.getItemHeight(3)
 	assert.True(t, ok)
-	assert.Equal(t, float32(40), h3)
+	assert.Equal(t, float32(30), h3)
+	h4, ok := ch.getItemHeight(4)
+	assert.True(t, ok)
+	assert.Equal(t, float32(40), h4)
 
-	// Merge modes updated across the seam (older1@300 -> older2@400 -> recent1@500 -> recent2@600)
-	assert.Equal(t, mergeModeTop, older1.mergeMode)
+	// Merge modes updated across the seam (outOfOrder@250 -> older1@300 -> older2@400 -> recent1@500 -> recent2@600)
+	assert.Equal(t, mergeModeTop, outOfOrder.mergeMode)
+	assert.Equal(t, mergeModeMiddle, older1.mergeMode)
 	assert.Equal(t, mergeModeMiddle, older2.mergeMode)
 	assert.Equal(t, mergeModeMiddle, recent1.mergeMode)
 	assert.Equal(t, mergeModeBottom, recent2.mergeMode)
 
-	// Final page with HasMore=false zeroes any remaining unloadedUnread and skips TypeGroupCreation in oldestCursor
+	// Final page with HasMore=false zeroes any remaining unloadedUnread and clears nextCursor
 	created := &statusChangeData{id: chat.NewID(), frameType: chat.TypeGroupCreation, timestamp: 100, seen: true}
-	ch.prependItems([]threadable{created}, false)
+	ch.prependItems([]threadable{created}, false, chat.HistoryCursor{})
 	assert.False(t, ch.hasMore)
+	assert.False(t, ch.nextCursor.IsSet())
 	assert.Equal(t, 0, ch.unloadedUnread)
 	assert.Equal(t, 3, reportedUnread)
-
-	ts, savedAt, id, ok = ch.oldestCursor()
-	assert.True(t, ok)
-	assert.Equal(t, int64(300), ts)
-	assert.Equal(t, int64(301), savedAt)
-	assert.Equal(t, older1.id, id)
 
 	// clearUnloadedUnreadBefore zeroes unloadedUnread when clearTime covers the unloaded region
 	ch.unloadedUnread = 5

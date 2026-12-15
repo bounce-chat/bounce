@@ -9,14 +9,24 @@ import (
 	"gorm.io/gorm"
 )
 
-type historyCursor struct {
-	Timestamp int64
-	SavedAt   int64
-	ID        ID
+func nextDMHistoryCursor(dms []directMessage, hasMoreMsgs bool, udms []updateDM, hasMoreUpdates bool) HistoryCursor {
+	if hasMoreMsgs && len(dms) > 0 {
+		return HistoryCursor{Timestamp: dms[0].WrittenAt, SavedAt: dms[0].SavedAt, ID: dms[0].ID}
+	}
+	if hasMoreUpdates && len(udms) > 0 {
+		return HistoryCursor{Timestamp: udms[0].Timestamp, SavedAt: 0, ID: udms[0].ID}
+	}
+	return HistoryCursor{}
 }
 
-func (c historyCursor) isSet() bool {
-	return c.Timestamp != 0 || c.SavedAt != 0 || c.ID != NilID
+func nextGroupHistoryCursor(gms []groupMessage, hasMoreMsgs bool, ugs []updateGroup, hasMoreUpdates bool) HistoryCursor {
+	if hasMoreMsgs && len(gms) > 0 {
+		return HistoryCursor{Timestamp: gms[0].WrittenAt, SavedAt: gms[0].SavedAt, ID: gms[0].ID}
+	}
+	if hasMoreUpdates && len(ugs) > 0 {
+		return HistoryCursor{Timestamp: ugs[0].Timestamp, SavedAt: 0, ID: ugs[0].ID}
+	}
+	return HistoryCursor{}
 }
 
 func (b *Bounce) unreadCountsByThread(selfID ID) (map[ID]int, map[ID]int) {
@@ -181,11 +191,11 @@ func (b *Bounce) fileProgressForFiles(pendingFiles []file) []FileProgress {
 	return fileProgress
 }
 
-func (b *Bounce) loadDirectMessagesPage(threadXOR ID, before historyCursor, limit int) ([]directMessage, bool) {
+func (b *Bounce) loadDirectMessagesPage(threadXOR ID, before HistoryCursor, limit int) ([]directMessage, bool) {
 	q := b.database.
 		Select("id", "author", "xor", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
 		Where("xor = ?", threadXOR)
-	if before.isSet() {
+	if before.IsSet() {
 		q = q.Where(
 			"(written_at < ? OR (written_at = ? AND saved_at < ?) OR (written_at = ? AND saved_at = ? AND id < ?))",
 			before.Timestamp, before.Timestamp, before.SavedAt, before.Timestamp, before.SavedAt, before.ID,
@@ -207,11 +217,11 @@ func (b *Bounce) loadDirectMessagesPage(threadXOR ID, before historyCursor, limi
 	return dms, hasMore
 }
 
-func (b *Bounce) loadGroupMessagesPage(groupID ID, before historyCursor, limit int) ([]groupMessage, bool) {
+func (b *Bounce) loadGroupMessagesPage(groupID ID, before HistoryCursor, limit int) ([]groupMessage, bool) {
 	q := b.database.
 		Select("id", "author", "destination", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
 		Where("destination = ?", groupID)
-	if before.isSet() {
+	if before.IsSet() {
 		q = q.Where(
 			"(written_at < ? OR (written_at = ? AND saved_at < ?) OR (written_at = ? AND saved_at = ? AND id < ?))",
 			before.Timestamp, before.Timestamp, before.SavedAt, before.Timestamp, before.SavedAt, before.ID,
@@ -233,12 +243,12 @@ func (b *Bounce) loadGroupMessagesPage(groupID ID, before historyCursor, limit i
 	return gms, hasMore
 }
 
-func (b *Bounce) loadUpdateDMsWindow(threadXOR ID, minMsgTS int64, before historyCursor, limit int, hasMoreMsgs bool) ([]updateDM, bool) {
+func (b *Bounce) loadUpdateDMsWindow(threadXOR ID, minMsgTS int64, before HistoryCursor, limit int, hasMoreMsgs bool) ([]updateDM, bool) {
 	if hasMoreMsgs {
 		q := b.database.
 			Select("id", "target", "actor", "timestamp", "type", "data", "seen").
 			Where("target = ? AND timestamp >= ?", threadXOR, minMsgTS)
-		if before.isSet() {
+		if before.IsSet() {
 			q = q.Where("timestamp <= ?", before.Timestamp)
 		}
 		var udms []updateDM
@@ -254,7 +264,7 @@ func (b *Bounce) loadUpdateDMsWindow(threadXOR ID, minMsgTS int64, before histor
 	q := b.database.
 		Select("id", "target", "actor", "timestamp", "type", "data", "seen").
 		Where("target = ?", threadXOR)
-	if before.isSet() {
+	if before.IsSet() {
 		q = q.Where(
 			"(timestamp < ? OR (timestamp = ? AND id < ?))",
 			before.Timestamp, before.Timestamp, before.ID,
@@ -276,12 +286,12 @@ func (b *Bounce) loadUpdateDMsWindow(threadXOR ID, minMsgTS int64, before histor
 	return udms, hasMore
 }
 
-func (b *Bounce) loadUpdateGroupsWindow(groupID ID, minMsgTS int64, before historyCursor, limit int, hasMoreMsgs bool) ([]updateGroup, bool) {
+func (b *Bounce) loadUpdateGroupsWindow(groupID ID, minMsgTS int64, before HistoryCursor, limit int, hasMoreMsgs bool) ([]updateGroup, bool) {
 	if hasMoreMsgs {
 		q := b.database.
 			Select("id", "target", "actor", "timestamp", "type", "data", "seen").
 			Where("target = ? AND applied = true AND custom_scope = ? AND timestamp >= ?", groupID, NilID, minMsgTS)
-		if before.isSet() {
+		if before.IsSet() {
 			q = q.Where("timestamp <= ?", before.Timestamp)
 		}
 		var ugs []updateGroup
@@ -297,7 +307,7 @@ func (b *Bounce) loadUpdateGroupsWindow(groupID ID, minMsgTS int64, before histo
 	q := b.database.
 		Select("id", "target", "actor", "timestamp", "type", "data", "seen").
 		Where("target = ? AND applied = true AND custom_scope = ?", groupID, NilID)
-	if before.isSet() {
+	if before.IsSet() {
 		q = q.Where(
 			"(timestamp < ? OR (timestamp = ? AND id < ?))",
 			before.Timestamp, before.Timestamp, before.ID,
@@ -319,7 +329,7 @@ func (b *Bounce) loadUpdateGroupsWindow(groupID ID, minMsgTS int64, before histo
 	return ugs, hasMore
 }
 
-func (b *Bounce) loadUpdateUsersForThread(targets []ID, floorTS int64, before historyCursor, hasMore bool) []updateUser {
+func (b *Bounce) loadUpdateUsersForThread(targets []ID, floorTS int64, before HistoryCursor, hasMore bool) []updateUser {
 	seen := make(map[ID]struct{}, len(targets))
 	unique := make([]ID, 0, len(targets))
 	for _, id := range targets {
@@ -344,7 +354,7 @@ func (b *Bounce) loadUpdateUsersForThread(targets []ID, floorTS int64, before hi
 		q := b.database.
 			Select("id", "target", "type", "data", "previous_data", "timestamp").
 			Where("type IN ? AND target IN ? AND timestamp >= ?", types, batch, floorTS)
-		if before.isSet() {
+		if before.IsSet() {
 			if hasMore {
 				q = q.Where("timestamp <= ?", before.Timestamp)
 			} else {
@@ -839,7 +849,7 @@ func earliestGroupWindowTS(gms []groupMessage, ugs []updateGroup) (int64, bool) 
 
 func (b *Bounce) LoadThreadHistory(threadID ID, isGroup bool, beforeTimestamp int64, beforeSavedAt int64, beforeID ID, limit int) {
 	b.enqueueAction(func() {
-		page := b.loadThreadHistory(threadID, isGroup, historyCursor{
+		page := b.loadThreadHistory(threadID, isGroup, HistoryCursor{
 			Timestamp: beforeTimestamp,
 			SavedAt:   beforeSavedAt,
 			ID:        beforeID,
@@ -848,7 +858,7 @@ func (b *Bounce) LoadThreadHistory(threadID ID, isGroup bool, beforeTimestamp in
 	})
 }
 
-func (b *Bounce) loadThreadHistory(threadID ID, isGroup bool, before historyCursor, limit int) ThreadHistoryPage {
+func (b *Bounce) loadThreadHistory(threadID ID, isGroup bool, before HistoryCursor, limit int) ThreadHistoryPage {
 	if limit <= 0 {
 		limit = DefaultThreadHistoryPageSize
 	} else if limit > maxThreadHistoryPageSize {
@@ -906,9 +916,10 @@ func (b *Bounce) loadThreadHistory(threadID ID, isGroup bool, before historyCurs
 		exportedNames, exportedImages := exportUpdateUsers(uus)
 
 		return ThreadHistoryPage{
-			Thread:  threadID,
-			IsGroup: false,
-			HasMore: hasMore,
+			Thread:     threadID,
+			IsGroup:    false,
+			HasMore:    hasMore,
+			NextCursor: nextDMHistoryCursor(dms, hasMoreMsgs, udms, hasMoreUpdates),
 			History: InitialState{
 				DirectMessages:         exportedDMs,
 				UpdateDMRetentions:     exportedRetentions,
@@ -970,9 +981,10 @@ func (b *Bounce) loadThreadHistory(threadID ID, isGroup bool, before historyCurs
 	exportedNames, exportedImages := exportUpdateUsers(uus)
 
 	return ThreadHistoryPage{
-		Thread:  threadID,
-		IsGroup: true,
-		HasMore: hasMore,
+		Thread:     threadID,
+		IsGroup:    true,
+		HasMore:    hasMore,
+		NextCursor: nextGroupHistoryCursor(gms, hasMoreMsgs, ugs, hasMoreUpdates),
 		History: InitialState{
 			GroupMessages:                          exportedGMs,
 			UpdateGroupRetentions:                  gu.retentions,

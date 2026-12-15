@@ -220,7 +220,7 @@ class ConversationViewModel(
     }
 
     fun loadOlderHistory() {
-        val cursor = ChatRepository.oldestCursor(threadId) ?: return
+        val cursor = ChatRepository.nextHistoryCursor(threadId) ?: return
         if (!ChatRepository.tryBeginLoadOlder(threadId)) return
         viewModelScope.launch {
             val client = engine()
@@ -232,9 +232,9 @@ class ConversationViewModel(
                 client.loadThreadHistory(
                     threadId = threadId,
                     isGroup = isGroup,
-                    beforeTimestamp = cursor.first,
-                    beforeSavedAt = cursor.second,
-                    beforeId = cursor.third,
+                    beforeTimestamp = cursor.timestamp,
+                    beforeSavedAt = cursor.savedAt,
+                    beforeId = cursor.id,
                     limit = HISTORY_PAGE_SIZE,
                 )
             } catch (_: Exception) {
