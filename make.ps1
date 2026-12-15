@@ -8,6 +8,7 @@
     .\make.ps1 bind
     .\make.ps1 build
     .\make.ps1 build -NoBind
+    .\make.ps1 run
     .\make.ps1 test
     .\make.ps1 release
     .\make.ps1 clean
@@ -15,7 +16,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "doctor", "arti", "bind", "test", "build", "release", "clean")]
+    [ValidateSet("help", "doctor", "arti", "bind", "test", "build", "run", "release", "clean")]
     [string]$Target = "build",
 
     [ValidateSet("amd64", "arm64")]
@@ -309,6 +310,17 @@ function Invoke-Test {
     }
 }
 
+function Get-DebugExePath {
+    $debugRoot = Join-Path $RepoRoot "ui\windows\Bounce\bin\$($ArchConfig.Platform)\Debug"
+    if (Test-Path $debugRoot) {
+        $found = Get-ChildItem -Path $debugRoot -Filter "Bounce.exe" -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+
 function Invoke-Build {
     if (-not $NoBind) {
         Invoke-Bind
@@ -321,10 +333,24 @@ function Invoke-Build {
             "-c", "Debug",
             "-p:Platform=$($ArchConfig.Platform)"
         )
+        $exe = Get-DebugExePath
+        if ($exe) {
+            Write-Host ">> built $exe" -ForegroundColor Green
+        }
     }
     finally {
         Pop-Location
     }
+}
+
+function Invoke-Run {
+    Invoke-Build
+    $exe = Get-DebugExePath
+    if (-not $exe) {
+        throw "Could not find built Bounce.exe under ui\windows\Bounce\bin\$($ArchConfig.Platform)\Debug"
+    }
+    Write-Host ">> launching $exe" -ForegroundColor Cyan
+    & $exe
 }
 
 function Invoke-Release {
@@ -382,6 +408,7 @@ switch ($Target) {
         Write-Host "  bind     Build ui\windows\Bounce\Native\bounce_engine.dll"
         Write-Host "  test     Run Go bridge/i18n tests and WinUI C# unit tests"
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
+        Write-Host "  run      Build (unless -NoBind skips Go) and launch the Debug WinUI 3 app"
         Write-Host "  release  Verify version, build DLL, and publish self-contained Release to releases\"
         Write-Host "  clean    Remove WinUI build artifacts and generated bounce_engine.dll/.h"
     }
@@ -390,6 +417,7 @@ switch ($Target) {
     "bind"    { Invoke-Bind }
     "test"    { Invoke-Test }
     "build"   { Invoke-Build }
+    "run"     { Invoke-Run }
     "release" { Invoke-Release }
     "clean"   { Invoke-Clean }
 }
