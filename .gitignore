@@ -3,7 +3,6 @@
 .env
 .claude
 AGENTS.md
-UI-BUILD-INSTRUCTIONS.md
 fyne_metadata_init.go
 /bounce
 /bounce.exe
@@ -26,3 +25,9 @@ pkg/debian
 *.aar
 *.apk
 /ui/android/app/build
+/ui/windows/Bounce/Native/bounce_engine.dll
+/ui/windows/Bounce/Native/bounce_engine.h
+/ui/windows/Bounce/bin
+/ui/windows/Bounce/obj
+/ui/windows/Bounce.Tests/bin
+/ui/windows/Bounce.Tests/obj

@@ -1019,6 +1019,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 
 	case chat.InitialSyncProgress:
 		s.InitialSyncing = true
+		s.InitialSyncPreparing = false
 		s.InitialSyncCompleted = e.Completed
 		s.InitialSyncTotal = e.Total
 		s.InitialSyncProgress = syncProgressFraction(e.Completed, e.Total)

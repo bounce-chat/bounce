@@ -213,6 +213,21 @@ func (b *Bounce) noteInitialSyncOffered(remaining int) {
 	state.mutex.Unlock()
 }
 
+func (b *Bounce) advanceInitialSyncCompleted(delta int) {
+	if delta <= 0 {
+		return
+	}
+	state := &b.referenceState.initialSync
+	state.mutex.Lock()
+	state.completed += delta
+	done := state.completed
+	total := state.total
+	state.mutex.Unlock()
+	if total > 0 {
+		b.emitInitialSyncProgress(done, total)
+	}
+}
+
 func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
 	if b.waitingForInitialSyncFrom() == peer {
 		b.announceInitialSync(peer)
@@ -689,11 +704,12 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		}
 	}
 	completedPeers, drained := b.loadCatchUp(peer, a.References)
-	progressedRefs += drained
 	if fromHost {
 		hostCompleted, hostDrained := b.loadCatchUp(peer, hostAck.References)
 		completedPeers = append(completedPeers, hostCompleted...)
 		progressedRefs += hostDrained
+	} else {
+		progressedRefs += drained
 	}
 	referenceRequestMutex.Unlock()
 	if isInitialSync {

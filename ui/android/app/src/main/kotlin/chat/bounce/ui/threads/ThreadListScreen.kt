@@ -219,7 +219,7 @@ fun ThreadListScreen(
                 }
             }
 
-            if (state.syncing) SyncProgress(state.syncProgress, state.syncCompleted, state.syncTotal)
+            if (state.syncing) SyncProgress(state.syncPreparing, state.syncProgress, state.syncCompleted, state.syncTotal)
 
             when {
                 state.rows.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
@@ -669,7 +669,7 @@ private fun Banner(icon: ImageVector, text: String) {
 
 /** @param progress null during the two indeterminate phases (starting, preparing). */
 @Composable
-private fun SyncProgress(progress: Float?, completed: Int, total: Int) {
+private fun SyncProgress(preparing: Boolean, progress: Float?, completed: Int, total: Int) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -681,7 +681,7 @@ private fun SyncProgress(progress: Float?, completed: Int, total: Int) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.threads_syncing),
+                text = stringResource(if (preparing) R.string.onboarding_sync_preparing else R.string.threads_syncing),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

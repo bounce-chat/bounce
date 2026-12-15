@@ -1,4 +1,4 @@
-.PHONY: windows windows-release
+.PHONY: windows windows-release windows-bind windows-winui windows-winui-release windows-clean windows-fyne
 .PHONY: macos-release
 .PHONY: linux-arch-release linux-debian-release linux-debian-release-docker
 .PHONY: android-bind android android-release android-clean
@@ -40,8 +40,38 @@ VCS_MODIFIED ?= $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo
 VERSION_LDFLAGS := -X github.com/bounce-chat/bounce/chat.buildRevision=$(VCS_REVISION) \
 	-X github.com/bounce-chat/bounce/chat.buildModified=$(VCS_MODIFIED)
 
-windows:
+WINDOWS_CC ?= x86_64-w64-mingw32-gcc
+WINDOWS_GOARCH ?= amd64
+WINDOWS_RID ?= win-x64
+WINDOWS_PLATFORM ?= x64
+
+windows-bind:
+	mkdir -p ui/windows/Bounce/Native
+	CC=$(WINDOWS_CC) CGO_ENABLED=1 GOOS=windows GOARCH=$(WINDOWS_GOARCH) \
+		go build -buildmode=c-shared \
+		-ldflags="-s -w -extldflags=-static-libgcc $(VERSION_LDFLAGS)" \
+		-o ui/windows/Bounce/Native/bounce_engine.dll \
+		./ui/windows/goengine/dll
+
+windows-winui: windows-bind
+	dotnet build ui/windows/Bounce/Bounce.csproj -c Debug -p:Platform=$(WINDOWS_PLATFORM)
+
+windows-winui-release: check-version windows-bind
+	mkdir -p releases
+	dotnet publish ui/windows/Bounce/Bounce.csproj -c Release -r $(WINDOWS_RID) \
+		-p:Platform=$(WINDOWS_PLATFORM) \
+		-p:SelfContained=true \
+		-p:WindowsAppSDKSelfContained=true \
+		-o releases/Bounce-$(VERSION)-$(WINDOWS_RID)
+
+windows-clean:
+	rm -rf ui/windows/Bounce/bin ui/windows/Bounce/obj ui/windows/Bounce.Tests/bin ui/windows/Bounce.Tests/obj
+	rm -f ui/windows/Bounce/Native/bounce_engine.dll ui/windows/Bounce/Native/bounce_engine.h
+
+windows-fyne:
 	CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows go build -ldflags="-H windowsgui"
+
+windows: windows-fyne
 
 windows-release: check-version
 	mkdir -p releases

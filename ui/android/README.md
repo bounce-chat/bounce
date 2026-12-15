@@ -1,7 +1,7 @@
 # android
 
 A native Kotlin + Jetpack Compose Android client for Bounce, replacing the Fyne
-UI that used to live in `ui/fyne/`.
+UI that used to live in `ui/fyneui/`.
 
 ## Why this exists
 
@@ -274,16 +274,13 @@ Built on `NotificationCompat.MessagingStyle` + `Person` + long-lived
 conversation shortcuts, so conversations appear in Android's Conversations
 section with per-conversation settings.
 
-The engine's `PostNotification(id, title, content, openThread, icon)` is too
-thin for this on its own: for a group message it concatenates the sender name
-into the body, carries no timestamp, and does not say whether the thread is a
-group. Rather than parse that back out — the body can contain a colon, and the
-attachment-only fallback has no separator at all — notifications and UI events
-travel the **same ordered channel**. The engine emits `DisplayGroupMessage`
-with the full structured message immediately before it calls
-`PostNotification` for that message, so by the time the pump handles the
-notification the message is already in the repository, with its author,
-timestamp and attachments intact.
+The engine emits structured `PostNotification` events (carrying `ID`, `Kind`,
+`OpenThread`, `Icon`, `AuthorID`, `AuthorName`, `GroupName`, `Text`,
+`ImageCount`, and `FileCount`) on the **same ordered channel** immediately after
+`DisplayDirectMessage` / `DisplayGroupMessage`, so by the time the pump handles
+the notification the message is already in the repository with its full author,
+timestamp, and attachments intact, and titles/bodies are formatted from shared
+Android string resources.
 
 That keeps the *decision* to notify in the engine, where it belongs — mute
 state, foreground state and cross-device DND are all engine concerns and are

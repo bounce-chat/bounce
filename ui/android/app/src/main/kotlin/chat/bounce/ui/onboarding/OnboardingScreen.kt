@@ -94,7 +94,12 @@ fun OnboardingScreen(onDone: () -> Unit) {
         value = runCatching { EngineHolder.start(context) }.getOrNull()
     }
 
-    var step by rememberSaveable { mutableStateOf(OnboardingStep.Welcome) }
+    val initialSync by ChatRepository.initialSync.collectAsStateWithLifecycle()
+    var step by rememberSaveable {
+        mutableStateOf(
+            if (initialSync.isRunning) OnboardingStep.LinkProgress else OnboardingStep.Welcome,
+        )
+    }
 
     // The system back button walks the steps the way their arrows do. The
     // progress step is not here: leaving it has to give the request up, which
@@ -403,9 +408,13 @@ private fun LinkDeviceFlow(
     /** The other device answered, but with a profile the engine would not take. */
     var refused by remember { mutableStateOf(false) }
 
+    val networkOnline by ChatRepository.networkOnline.collectAsStateWithLifecycle()
+    val sync by ChatRepository.initialSync.collectAsStateWithLifecycle()
+
     // Null until the peer answers; false means it accepted but had no history to
-    // send, in which case no InitialSync* event will ever arrive.
-    var importExpected by remember { mutableStateOf<Boolean?>(null) }
+    // send, in which case no InitialSync* event will ever arrive. If the Activity
+    // recreated while an initial sync was already running, preserve accepted=true.
+    var importExpected by remember { mutableStateOf<Boolean?>(if (sync.isRunning) true else null) }
 
     // Counts the requests made and given up. What a request does once it comes
     // back from waiting, for the network or inside the engine, is only acted on
@@ -433,9 +442,6 @@ private fun LinkDeviceFlow(
             }
         }
     }
-
-    val networkOnline by ChatRepository.networkOnline.collectAsStateWithLifecycle()
-    val sync by ChatRepository.initialSync.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         ChatRepository.effects.collect { effect ->

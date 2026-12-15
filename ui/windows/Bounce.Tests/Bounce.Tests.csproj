@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.10.4" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.10.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Bounce\I18n\Strings.g.cs" Link="Shared\Strings.g.cs" />
+    <Compile Include="..\Bounce\Models\*.cs" Link="Shared\Models\%(Filename)%(Extension)" />
+    <Compile Include="..\Bounce\State\*.cs" Link="Shared\State\%(Filename)%(Extension)" />
+    <Compile Include="..\Bounce\Util\*.cs" Link="Shared\Util\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

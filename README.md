@@ -24,12 +24,12 @@ Bounce is under active development, and some breaking changes are still expected
 
 |Platform|Status|UI|Notes|
 |---|:-:|---|---|
-|Linux|✅|GTK4|Fully supported|
+|Linux|✅|GTK 4|Fully supported|
 |macOS|✅|Fyne|Fully supported|
-|Windows|✅|Fyne|Fully supported|
+|Windows|✅|WinUI 3|Fully supported|
 |Android|✅|Jetpack&nbsp;Compose|Fully supported, always online or periodic syncing|
-|FreeBSD|✅|GTK4|Fully supported|
-|OpenBSD|✅|GTK4|Fully supported|
+|FreeBSD|✅|GTK 4|Fully supported|
+|OpenBSD|✅|GTK 4|Fully supported|
 |iOS|⚠️||Support is planned with periodic syncing|
 
 ## Installation
@@ -38,7 +38,7 @@ Bounce is under active development, and some breaking changes are still expected
 
 * Visit the [Releases](https://github.com/bounce-chat/bounce/releases/) page to download the latest binaries.
 * Arch users can install [bounce](https://aur.archlinux.org/packages/bounce) or [bounce-bin](https://aur.archlinux.org/packages/bounce-bin) from the AUR.
-* The best way to install Bounce on Android is with [Obtanium](https://github.com/ImranR98/Obtainium).
+* The best way to install Bounce on Android is with [Obtainium](https://github.com/ImranR98/Obtainium).
 
 ### Building from source
 
@@ -46,17 +46,32 @@ Bounce uses submodules, and should be cloned with:
 
 `git clone --recurse-submodules https://github.com/bounce-chat/bounce`
 
-Then, `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform (`gmake` on BSD systems).  This will require the rust compiler.  If you plan to cross-compile windows, also run `make lib GOOS=windows`, and if you plan to build android also run `make android` in `network/tor/go-arti`.
+#### Linux / BSD / macOS
 
-#### Desktop
+Run `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform (`gmake` on BSD systems).  This will require the rust compiler.
 
-Development builds of the desktop app can be built on linux and macOS with `go build`.  Windows is cross-compiled on linux using mingw32 by running `make windows`.
+Development builds of the desktop app can be built with `go build`.  Pass `-tags fyne` to build the Fyne UI.
+
+#### Windows
+
+The `make.ps1` script provides functions to build bounce for Windows.  Run the following to build from source:
+
+```
+.\make.ps1 doctor   # Verify toolchains and submodule exists
+.\make.ps1 arti     # Build arti
+.\make.ps1 test     # Run binding, i18n, and UI tests
+.\make.ps1 build    # Build debug version in ui\windows\Bounce\bin\
+.\make.ps1 run      # Build debug version and immediately run it
+.\make.ps1 release  # Build an installer executable in releases\
+```
+
+Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` on some systems.
 
 #### Android
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-Run `make android` to create `Bounce.apk`, a debuggable development build.
+First run `make android` in `network/tor/go-arti` to generate shared objects for arti, then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 
