@@ -199,14 +199,14 @@ public sealed class OverlayHost : Grid
 
         cancelBtn.Click += (_, _) =>
         {
-            if (entry is not null) Pop(entry);
             tcs.TrySetResult((false, false));
+            if (entry is not null) Pop(entry);
         };
         okBtn.Click += (_, _) =>
         {
             bool ch = cb?.IsChecked == true;
-            if (entry is not null) Pop(entry);
             tcs.TrySetResult((true, ch));
+            if (entry is not null) Pop(entry);
         };
 
         buttons.Children.Add(cancelBtn);
@@ -232,7 +232,7 @@ public sealed class OverlayHost : Grid
             Style = (Style)Application.Current.Resources["AccentButtonStyle"],
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        okBtn.Click += (_, _) => { if (entry is not null) Pop(entry); tcs.TrySetResult(); };
+        okBtn.Click += (_, _) => { tcs.TrySetResult(); if (entry is not null) Pop(entry); };
         panel.Children.Add(okBtn);
 
         entry = Push(panel, dismissible: true, onDismiss: () => tcs.TrySetResult());
@@ -263,14 +263,14 @@ public sealed class OverlayHost : Grid
             }
             btn.Click += (_, _) =>
             {
-                if (entry is not null) Pop(entry);
                 tcs.TrySetResult(idx);
+                if (entry is not null) Pop(entry);
             };
             panel.Children.Add(btn);
         }
 
         var cancel = new Button { Content = Strings.ActionCancel(), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        cancel.Click += (_, _) => { if (entry is not null) Pop(entry); tcs.TrySetResult(-1); };
+        cancel.Click += (_, _) => { tcs.TrySetResult(-1); if (entry is not null) Pop(entry); };
         panel.Children.Add(cancel);
 
         entry = Push(panel, dismissible: true, onDismiss: () => tcs.TrySetResult(-1));

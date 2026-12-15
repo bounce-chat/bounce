@@ -168,7 +168,19 @@ public sealed class MyDevicesView : Grid
                     Strings.DevicesRevokeBody(),
                     Strings.DevicesRevoke(),
                     destructive: true);
-                if (ok) NativeEngine.Command("RevokeDevice", new { DeviceID = d.ID, ActionID = string.Empty });
+                if (ok)
+                {
+                    string aid = _ctrl.RegisterAction(res =>
+                    {
+                        if (!res.OK)
+                        {
+                            _ = _overlays.ShowAlertAsync(
+                                Strings.DevicesRevoke(),
+                                DateFormatting.FormatActionError(res.ErrorCode, res.Error));
+                        }
+                    });
+                    NativeEngine.Command("RevokeDevice", new { DeviceID = d.ID, ActionID = aid });
+                }
             });
         return btn;
     }
