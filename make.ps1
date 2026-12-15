@@ -11,12 +11,13 @@
     .\make.ps1 run
     .\make.ps1 test
     .\make.ps1 release
+    .\make.ps1 fyne
     .\make.ps1 clean
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "doctor", "arti", "bind", "test", "build", "run", "release", "clean")]
+    [ValidateSet("help", "doctor", "arti", "bind", "test", "build", "run", "release", "fyne", "clean")]
     [string]$Target = "build",
 
     [ValidateSet("amd64", "arm64")]
@@ -472,6 +473,42 @@ function Invoke-Release {
     }
 }
 
+function Invoke-Fyne {
+    $artiLib = Join-Path $RepoRoot "network\tor\go-arti\lib\windows_$($ArchConfig.GoArch)\libarti_ffi.a"
+    if (-not (Test-Path $artiLib)) {
+        throw "Missing $artiLib. Build Arti first with: .\make.ps1 arti"
+    }
+
+    $cc = Resolve-MinGWCC
+    $prevCC = $env:CC
+    $prevCGO = $env:CGO_ENABLED
+    $prevGOOS = $env:GOOS
+    $prevGOARCH = $env:GOARCH
+
+    Push-Location $RepoRoot
+    try {
+        $env:CC = $cc
+        $env:CGO_ENABLED = "1"
+        $env:GOOS = "windows"
+        $env:GOARCH = $ArchConfig.GoArch
+
+        Invoke-Checked "go" @(
+            "build",
+            "-ldflags=-H windowsgui",
+            "-o", "Bounce.exe",
+            "."
+        )
+        Write-Host ">> built $(Join-Path $RepoRoot 'Bounce.exe')" -ForegroundColor Green
+    }
+    finally {
+        $env:CC = $prevCC
+        $env:CGO_ENABLED = $prevCGO
+        $env:GOOS = $prevGOOS
+        $env:GOARCH = $prevGOARCH
+        Pop-Location
+    }
+}
+
 function Invoke-Clean {
     $paths = @(
         "ui\windows\Bounce\bin",
@@ -502,6 +539,7 @@ switch ($Target) {
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
         Write-Host "  run      Build (unless -NoBind skips Go) and launch the Debug WinUI 3 app"
         Write-Host "  release  Verify version, build DLL, publish self-contained app, and build Inno Setup installer in releases\"
+        Write-Host "  fyne     Build the legacy Fyne desktop binary (Bounce.exe) in the repo root"
         Write-Host "  clean    Remove WinUI build artifacts and generated bounce_engine.dll/.h"
     }
     "doctor"  { Invoke-Doctor }
@@ -511,5 +549,6 @@ switch ($Target) {
     "build"   { Invoke-Build }
     "run"     { Invoke-Run }
     "release" { Invoke-Release }
+    "fyne"    { Invoke-Fyne }
     "clean"   { Invoke-Clean }
 }
