@@ -1010,3 +1010,15 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 
 	return gc
 }
+
+func expireGroupMessage(t *testing.T, b *Bounce, id ID) {
+	t.Helper()
+	assert.NoError(t, deleteEach[groupMessage](b.database, "id = ?", id))
+	b.emit(DeleteItem{ID: id})
+}
+
+func expireDirectMessage(t *testing.T, b *Bounce, id ID) {
+	t.Helper()
+	assert.NoError(t, deleteEach[directMessage](b.database, "id = ?", id))
+	b.emit(DeleteItem{ID: id})
+}

@@ -186,33 +186,41 @@ type Store struct {
 	Profile              *chat.User
 	Settings             chat.Settings
 
-	Users               map[chat.ID]*chat.User
-	OnlineUsers         map[chat.ID]bool
-	Groups              map[chat.ID]*chat.Group
-	Devices             map[chat.ID]*chat.Device
-	Timelines           map[ThreadKey][]TimelineItem
-	timelineIndex       map[chat.ID]timelineLoc
-	multiTimelineIndex  map[chat.ID]map[ThreadKey]int
-	Drafts              map[chat.ID]string
-	Typing              map[chat.ID]map[chat.ID]bool
-	FileProgress        map[chat.ID]float64
-	UnmanageableDevices map[chat.ID]bool
-	ScrollToTopLatch    chat.ID
+	Users                map[chat.ID]*chat.User
+	OnlineUsers          map[chat.ID]bool
+	Groups               map[chat.ID]*chat.Group
+	Devices              map[chat.ID]*chat.Device
+	Timelines            map[ThreadKey][]TimelineItem
+	ThreadHasMore        map[ThreadKey]bool
+	ThreadNextCursor     map[ThreadKey]chat.HistoryCursor
+	ThreadLoadingOlder   map[ThreadKey]bool
+	ThreadUnloadedUnread map[ThreadKey]int
+	timelineIndex        map[chat.ID]timelineLoc
+	multiTimelineIndex   map[chat.ID]map[ThreadKey]int
+	Drafts               map[chat.ID]string
+	Typing               map[chat.ID]map[chat.ID]bool
+	FileProgress         map[chat.ID]float64
+	UnmanageableDevices  map[chat.ID]bool
+	ScrollToTopLatch     chat.ID
 }
 
 func newStore() *Store {
 	return &Store{
-		Users:               make(map[chat.ID]*chat.User),
-		OnlineUsers:         make(map[chat.ID]bool),
-		Groups:              make(map[chat.ID]*chat.Group),
-		Devices:             make(map[chat.ID]*chat.Device),
-		Timelines:           make(map[ThreadKey][]TimelineItem),
-		timelineIndex:       make(map[chat.ID]timelineLoc),
-		multiTimelineIndex:  make(map[chat.ID]map[ThreadKey]int),
-		Drafts:              make(map[chat.ID]string),
-		Typing:              make(map[chat.ID]map[chat.ID]bool),
-		FileProgress:        make(map[chat.ID]float64),
-		UnmanageableDevices: make(map[chat.ID]bool),
+		Users:                make(map[chat.ID]*chat.User),
+		OnlineUsers:          make(map[chat.ID]bool),
+		Groups:               make(map[chat.ID]*chat.Group),
+		Devices:              make(map[chat.ID]*chat.Device),
+		Timelines:            make(map[ThreadKey][]TimelineItem),
+		ThreadHasMore:        make(map[ThreadKey]bool),
+		ThreadNextCursor:     make(map[ThreadKey]chat.HistoryCursor),
+		ThreadLoadingOlder:   make(map[ThreadKey]bool),
+		ThreadUnloadedUnread: make(map[ThreadKey]int),
+		timelineIndex:        make(map[chat.ID]timelineLoc),
+		multiTimelineIndex:   make(map[chat.ID]map[ThreadKey]int),
+		Drafts:               make(map[chat.ID]string),
+		Typing:               make(map[chat.ID]map[chat.ID]bool),
+		FileProgress:         make(map[chat.ID]float64),
+		UnmanageableDevices:  make(map[chat.ID]bool),
 	}
 }
 
@@ -372,6 +380,10 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 		s.Devices[d.ID] = &d
 	}
 	s.Timelines = make(map[ThreadKey][]TimelineItem)
+	s.ThreadHasMore = make(map[ThreadKey]bool, len(st.ThreadStates))
+	s.ThreadNextCursor = make(map[ThreadKey]chat.HistoryCursor, len(st.ThreadStates))
+	s.ThreadLoadingOlder = make(map[ThreadKey]bool)
+	s.ThreadUnloadedUnread = make(map[ThreadKey]int)
 	s.timelineIndex = make(map[chat.ID]timelineLoc)
 	s.multiTimelineIndex = make(map[chat.ID]map[ThreadKey]int)
 	s.Drafts = make(map[chat.ID]string, len(st.Drafts))
@@ -385,7 +397,39 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 		s.FileProgress[fp.ID] = fp.Progress
 	}
 
-	s.ingestHistoryPayload(st)
+	for _, ts := range st.ThreadStates {
+		key := ThreadKey{Kind: ThreadDM, ID: ts.Thread}
+		if ts.IsGroup {
+			key.Kind = ThreadGroup
+		}
+		if ts.HasMore {
+			s.ThreadHasMore[key] = true
+		}
+	}
+	s.ingestHistoryPayload(st, nil, true)
+	s.applyThreadHistoryStates(st.ThreadStates)
+}
+
+func (s *Store) applyThreadHistoryStates(states []chat.ThreadHistoryState) {
+	for _, ts := range states {
+		key := ThreadKey{Kind: ThreadDM, ID: ts.Thread}
+		if ts.IsGroup {
+			key.Kind = ThreadGroup
+		}
+		if ts.HasMore && ts.NextCursor.IsSet() {
+			s.ThreadHasMore[key] = true
+			s.ThreadNextCursor[key] = ts.NextCursor
+		} else {
+			delete(s.ThreadHasMore, key)
+			delete(s.ThreadNextCursor, key)
+		}
+		loadedUnread := s.loadedUnreadCount(key)
+		if ts.UnreadCount > loadedUnread {
+			s.ThreadUnloadedUnread[key] = ts.UnreadCount - loadedUnread
+		} else {
+			delete(s.ThreadUnloadedUnread, key)
+		}
+	}
 }
 
 func (s *Store) ApplyDMHistory(userID chat.ID, history chat.InitialState) {
@@ -394,10 +438,60 @@ func (s *Store) ApplyDMHistory(userID chat.ID, history chat.InitialState) {
 	for _, fp := range history.FileProgress {
 		s.FileProgress[fp.ID] = fp.Progress
 	}
-	s.ingestHistoryPayload(history)
+	s.ingestHistoryPayload(history, &key, false)
+	s.applyThreadHistoryStates(history.ThreadStates)
 }
 
-func (s *Store) ingestHistoryPayload(st chat.InitialState) {
+func (s *Store) ApplyThreadHistoryPage(page chat.ThreadHistoryPage) {
+	key := ThreadKey{Kind: ThreadDM, ID: page.Thread}
+	if page.IsGroup {
+		key.Kind = ThreadGroup
+	}
+	delete(s.ThreadLoadingOlder, key)
+	if page.HasMore && page.NextCursor.IsSet() {
+		s.ThreadHasMore[key] = true
+		s.ThreadNextCursor[key] = page.NextCursor
+	} else {
+		delete(s.ThreadHasMore, key)
+		delete(s.ThreadNextCursor, key)
+	}
+	for _, fp := range page.History.FileProgress {
+		s.FileProgress[fp.ID] = fp.Progress
+	}
+	self := s.SelfID()
+	newlyAddedUnread := 0
+	for _, m := range page.History.DirectMessages {
+		if _, _, exists := s.findTimelineItem(m.ID); !exists && !m.Seen && m.Author != self {
+			newlyAddedUnread++
+		}
+	}
+	for _, m := range page.History.GroupMessages {
+		if _, _, exists := s.findTimelineItem(m.ID); !exists && !m.Seen && m.Author != self {
+			newlyAddedUnread++
+		}
+	}
+	s.ingestHistoryPayload(page.History, &key, false)
+	if !page.HasMore {
+		delete(s.ThreadUnloadedUnread, key)
+	} else if newlyAddedUnread > 0 {
+		rem := s.ThreadUnloadedUnread[key] - newlyAddedUnread
+		if rem > 0 {
+			s.ThreadUnloadedUnread[key] = rem
+		} else {
+			delete(s.ThreadUnloadedUnread, key)
+		}
+	}
+}
+
+func (s *Store) NextHistoryCursor(key ThreadKey) (chat.HistoryCursor, bool) {
+	c, ok := s.ThreadNextCursor[key]
+	if !ok || !c.IsSet() {
+		return chat.HistoryCursor{}, false
+	}
+	return c, true
+}
+
+func (s *Store) ingestHistoryPayload(st chat.InitialState, scopedThread *ThreadKey, respectWindow bool) {
 	for _, m := range st.DirectMessages {
 		s.upsertTimelineItem(ThreadKey{Kind: ThreadDM, ID: m.Thread}, dmToTimelineItem(m))
 	}
@@ -545,24 +639,48 @@ func (s *Store) ingestHistoryPayload(st chat.InitialState) {
 		})
 	}
 	for _, u := range st.UpdateUserUpdateNames {
-		s.addUserUpdateToThreads(u.User, TimelineItem{
+		item := TimelineItem{
 			ID: u.ID, Kind: TimelineSystem, FrameType: chat.TypeUpdateUser,
 			Author: u.User, Timestamp: u.Timestamp, Seen: true,
 			System: SystemEvent{Kind: SysUserNameChanged, Actor: u.User, OldText: u.OldName, Text: u.Name},
-		})
+		}
+		if scopedThread != nil {
+			s.upsertTimelineItem(*scopedThread, item)
+		} else {
+			s.addUserUpdateToThreads(u.User, item, respectWindow)
+		}
 	}
 	for _, u := range st.UpdateUserUpdateImages {
-		s.addUserUpdateToThreads(u.User, TimelineItem{
+		item := TimelineItem{
 			ID: u.ID, Kind: TimelineSystem, FrameType: chat.TypeUpdateUser,
 			Author: u.User, Timestamp: u.Timestamp, Seen: true,
 			System: SystemEvent{Kind: SysUserImageChanged, Actor: u.User},
-		})
+		}
+		if scopedThread != nil {
+			s.upsertTimelineItem(*scopedThread, item)
+		} else {
+			s.addUserUpdateToThreads(u.User, item, respectWindow)
+		}
 	}
 }
 
-func (s *Store) addUserUpdateToThreads(userID chat.ID, item TimelineItem) {
+func (s *Store) shouldSkipWindowedUserUpdate(key ThreadKey, itemTS int64) bool {
+	if !s.ThreadHasMore[key] {
+		return false
+	}
+	list := s.Timelines[key]
+	if len(list) == 0 {
+		return false
+	}
+	return itemTS < list[0].Timestamp
+}
+
+func (s *Store) addUserUpdateToThreads(userID chat.ID, item TimelineItem, respectWindow bool) {
 	if u, ok := s.Users[userID]; ok && u.State.Open {
-		s.upsertTimelineItem(ThreadKey{Kind: ThreadDM, ID: userID}, item)
+		key := ThreadKey{Kind: ThreadDM, ID: userID}
+		if !respectWindow || !s.shouldSkipWindowedUserUpdate(key, item.Timestamp) {
+			s.upsertTimelineItem(key, item)
+		}
 	}
 	for _, g := range s.Groups {
 		if s.IsGroupInvite(g) {
@@ -570,7 +688,10 @@ func (s *Store) addUserUpdateToThreads(userID chat.ID, item TimelineItem) {
 		}
 		for _, member := range g.Users {
 			if member.ID == userID {
-				s.upsertTimelineItem(ThreadKey{Kind: ThreadGroup, ID: g.ID}, item)
+				key := ThreadKey{Kind: ThreadGroup, ID: g.ID}
+				if !respectWindow || !s.shouldSkipWindowedUserUpdate(key, item.Timestamp) {
+					s.upsertTimelineItem(key, item)
+				}
 				break
 			}
 		}
@@ -693,6 +814,10 @@ func (s *Store) deleteThreadTimeline(key ThreadKey) {
 		s.removeTimelineIndex(it.ID, key)
 	}
 	delete(s.Timelines, key)
+	delete(s.ThreadHasMore, key)
+	delete(s.ThreadNextCursor, key)
+	delete(s.ThreadLoadingOlder, key)
+	delete(s.ThreadUnloadedUnread, key)
 }
 
 func timelineItemLess(a, b TimelineItem) bool {
@@ -805,7 +930,11 @@ func (s *Store) touchGroup(groupID chat.ID, ts int64) {
 func (s *Store) clearBefore(key ThreadKey, clearTime int64) {
 	list := s.Timelines[key]
 	if len(list) == 0 {
+		delete(s.ThreadUnloadedUnread, key)
 		return
+	}
+	if clearTime >= list[0].Timestamp {
+		delete(s.ThreadUnloadedUnread, key)
 	}
 	kept := list[:0]
 	for _, it := range list {
@@ -1006,7 +1135,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			ID: e.ID, Kind: TimelineSystem, FrameType: chat.TypeUpdateUser,
 			Author: e.User, Timestamp: e.Timestamp, Seen: true,
 			System: SystemEvent{Kind: SysUserNameChanged, Actor: e.User, OldText: e.OldName, Text: e.Name},
-		})
+		}, false)
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
 		s.addUserAndSharedGroups(&eff, e.User)
@@ -1016,7 +1145,7 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 			ID: e.ID, Kind: TimelineSystem, FrameType: chat.TypeUpdateUser,
 			Author: e.User, Timestamp: e.Timestamp, Seen: true,
 			System: SystemEvent{Kind: SysUserImageChanged, Actor: e.User},
-		})
+		}, false)
 		eff.RefreshThreads = true
 		eff.RefreshContacts = true
 		s.addUserAndSharedGroups(&eff, e.User)
@@ -1048,6 +1177,15 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		s.ApplyDMHistory(e.UserID, e.History)
 		eff.RefreshThreads = true
 		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.UserID})
+
+	case chat.ThreadHistoryPage:
+		s.ApplyThreadHistoryPage(e)
+		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
+		if e.IsGroup {
+			key.Kind = ThreadGroup
+		}
+		eff.RefreshThreads = true
+		eff.addConv(key)
 
 	case chat.UpdateDMRetention:
 		key := ThreadKey{Kind: ThreadDM, ID: e.Thread}
@@ -1602,6 +1740,7 @@ func (s *Store) MarkThreadReadLocal(key ThreadKey) {
 	for i := range list {
 		list[i].Seen = true
 	}
+	delete(s.ThreadUnloadedUnread, key)
 }
 
 func (s *Store) TypingNames(threadID chat.ID) []string {
@@ -1624,7 +1763,7 @@ func (s *Store) TypingNames(threadID chat.ID) []string {
 	return names
 }
 
-func (s *Store) unreadCount(key ThreadKey) int {
+func (s *Store) loadedUnreadCount(key ThreadKey) int {
 	self := s.SelfID()
 	count := 0
 	for _, it := range s.Timelines[key] {
@@ -1633,6 +1772,10 @@ func (s *Store) unreadCount(key ThreadKey) int {
 		}
 	}
 	return count
+}
+
+func (s *Store) unreadCount(key ThreadKey) int {
+	return s.ThreadUnloadedUnread[key] + s.loadedUnreadCount(key)
 }
 
 func (s *Store) previewFor(key ThreadKey, isInvite bool, invitedBy chat.ID) (preview string, delivery DeliveryState, lastTS int64) {

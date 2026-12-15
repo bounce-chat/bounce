@@ -340,6 +340,8 @@ func (ui *ui) handleEvent(ev chat.Event) {
 		ui.dispatchSyncString(e)
 	case chat.DMHistory:
 		ui.applyDMHistory(e.UserID, e.History)
+	case chat.ThreadHistoryPage:
+		ui.applyThreadHistoryPage(e)
 
 	default:
 		log.WithFields(log.Fields{

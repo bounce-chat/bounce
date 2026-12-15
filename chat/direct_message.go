@@ -16,9 +16,6 @@ import (
 
 var directMessageMutex sync.Mutex
 
-var dmDeliveryNotificationMutex sync.Mutex
-var dmDeliveryNotifications = map[ID]chan bool{}
-
 // A direct message is a chat message from one user to another
 type directMessage struct {
 	SignedFrame
@@ -28,6 +25,7 @@ type directMessage struct {
 	WrittenAt        int64
 	DeleteAt         int64
 	Seen             bool `msgpack:"-"`
+	Delivered        bool `msgpack:"-"` // Cached flag: at least one delivery_record exists for this message
 	Undeliverable    bool `msgpack:"-"` // The message was never delivered to another device and is beyond when we give up including it in reference offers
 	Author           ID
 	Xor              ID // XOR of the two users in the DM
@@ -289,8 +287,9 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 
-	// If we wrote this message, assume we've seen it
+	// If we wrote this message, assume we've seen it.  It arrived from a peer, so at least one peer already holds it.
 	dm.Seen = dm.Author == b.currentUserID()
+	dm.Delivered = true
 
 	// Save the new message
 	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&dm).Error
@@ -303,7 +302,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 
 	// Expire the message on time if it has a retention
 	if dm.DeleteAt != 0 {
-		b.background(func() { b.deleteDirectMessageAt(dm.DeleteAt, dm.ID) })
+		b.wakeMessageTimers()
 	}
 
 	// Update the activity timestamp on the user model
@@ -525,11 +524,7 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		}).Fatal("error saving direct message to the database")
 	}
 	b.updateLastUserActivity(thread, dm.SavedAt)
-
-	if dm.DeleteAt != 0 {
-		b.background(func() { b.deleteDirectMessageAt(dm.DeleteAt, dm.ID) })
-	}
-	b.background(func() { b.checkIfDirectMessageUndeliverableAt(now.Add(undeliverableAfter).Unix(), dm.ID) })
+	b.wakeMessageTimers()
 
 	b.emit(DisplaySentDirectMessage{DirectMessage: DirectMessage{
 		ID:               dm.ID,
@@ -548,91 +543,4 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 
 	go b.broadcast(dm)
 	return nil
-}
-
-func (b *Bounce) deleteDirectMessageAt(timestamp int64, id ID) {
-	// Wait until the message is due (a timer for a time already past fires at once), unless the engine shuts down
-	// first, in which case the sweep at the next start deletes it
-	if !b.sleepOrDone(time.Until(time.Unix(timestamp, 0))) {
-		return
-	}
-
-	// Delete from the database
-	err := deleteEach[directMessage](b.database, "id = ?", id)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"message_id": id,
-			"error":      err.Error(),
-		}).Fatal("error deleting direct message that expired")
-	}
-
-	// Delete from the UI
-	b.emit(DeleteItem{ID: id})
-}
-
-// checkIfDirectMessageUndeliverableAt marks the message undeliverable if no delivery record has arrived by the timestamp
-func (b *Bounce) checkIfDirectMessageUndeliverableAt(timestamp int64, id ID) {
-	// Create a receiver for delivery notifications, unless one already exists
-	delivered := make(chan bool, 1)
-	dmDeliveryNotificationMutex.Lock()
-	if _, watched := dmDeliveryNotifications[id]; watched {
-		dmDeliveryNotificationMutex.Unlock()
-		return
-	}
-	dmDeliveryNotifications[id] = delivered
-	dmDeliveryNotificationMutex.Unlock()
-	defer func() {
-		dmDeliveryNotificationMutex.Lock()
-		delete(dmDeliveryNotifications, id)
-		dmDeliveryNotificationMutex.Unlock()
-	}()
-
-	// Return once the message is acked or the engine shuts down, otherwise wait until the timestamp
-	sleeper := time.NewTimer(time.Until(time.Unix(timestamp, 0)))
-	defer sleeper.Stop()
-	select {
-	case <-delivered:
-		return
-	case <-b.done:
-		return
-	case <-sleeper.C:
-	}
-
-	// Check if the message still hasn't been delivered
-	var count int64
-	err := b.database.Model(&deliveryRecord{}).Where("frame_id = ? AND frame_type = ?", id, typeDirectMessage).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error counting delivery records for direct message")
-	}
-
-	// If it hasn't been delivered, mark it as undeliverable
-	if count == 0 {
-		// Find the DM
-		var dm directMessage
-		err = b.database.Where("id = ?", id).First(&dm).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"message_id": id,
-				}).Warn("no direct message found when checking for delivery")
-				return
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error looking up direct message")
-			}
-		}
-
-		// This message is undeliverable, update the undeliverable field and inform the UI
-		err = b.database.Model(&dm).Update("undeliverable", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"message_id": dm.ID,
-				"error":      err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable direct message")
-		}
-		b.emit(MarkMessageUndeliverable{ID: dm.ID})
-	}
 }

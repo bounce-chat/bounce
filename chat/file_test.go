@@ -100,7 +100,7 @@ func TestDeletingManyMessagesDeletesAllOfTheirFileData(t *testing.T) {
 
 	// Both expire at once, through the engine's own prune
 	assert.NoError(t, b.database.Table("group_messages").Where("id IN ?", messages).Update("delete_at", time.Now().Unix()-1).Error)
-	b.pruneGroupMessages()
+	b.pruneGroupMessages(false)
 	assert.Equal(t, int64(0), count("group_messages", "id IN ?", messages))
 	assert.Equal(t, int64(0), count("file_attachments", "message_id IN ?", messages))
 	assert.Equal(t, int64(0), count("files", "id IN ?", files))
@@ -600,13 +600,13 @@ func TestDeletingAMessageLeavesTheUsersFileWhereItIs(t *testing.T) {
 	first, _ := sendFile(t, me, groupID, "first", OutgoingAttachment{Name: "large.bin", Size: int64(len(data)), Source: source})
 	second, f := sendFile(t, me, groupID, "second", OutgoingAttachment{Name: "large.bin", Size: int64(len(data)), Source: source})
 
-	me.deleteGroupMessageAt(time.Now().Unix(), first)
+	expireGroupMessage(t, me, first)
 	assert.Equal(t, 0, len(files.releases()), "the second message is still served from the location")
 	chunkData, err := me.getFileChunkData(f, strings.Split(f.HashList, ",")[0])
 	assert.NoError(t, err)
 	assert.Equal(t, data[:fileChunkSize], chunkData)
 
-	me.deleteGroupMessageAt(time.Now().Unix(), second)
+	expireGroupMessage(t, me, second)
 	assert.Equal(t, []string{source}, files.releases())
 	kept, err := os.ReadFile(source)
 	assert.NoError(t, err)
@@ -627,7 +627,7 @@ func TestDeletingAMessageRemovesAnUnfinishedDownloadAndKeepsAFinishedOne(t *test
 	assert.NoError(t, os.WriteFile(underWay+downloadExtension, data[:fileChunkSize], 0600))
 	assert.NoError(t, me.database.Model(&file{}).Where("id = ?", unfinished.ID).Updates(map[string]interface{}{"path": underWay, "wanted": true, "downloaded": false}).Error)
 
-	me.deleteGroupMessageAt(time.Now().Unix(), unfinishedMessage)
+	expireGroupMessage(t, me, unfinishedMessage)
 	assert.Equal(t, gorm.ErrRecordNotFound, me.database.First(&file{}, "id = ?", unfinished.ID).Error)
 	_, err := os.Stat(underWay + downloadExtension)
 	assert.True(t, os.IsNotExist(err), "nothing can resume the partial file once its record is gone")
@@ -641,7 +641,7 @@ func TestDeletingAMessageRemovesAnUnfinishedDownloadAndKeepsAFinishedOne(t *test
 	assert.NoError(t, os.WriteFile(saved, data, 0600))
 	assert.NoError(t, me.database.Model(&file{}).Where("id = ?", finished.ID).Updates(map[string]interface{}{"path": saved, "wanted": true, "downloaded": true}).Error)
 
-	me.deleteGroupMessageAt(time.Now().Unix(), finishedMessage)
+	expireGroupMessage(t, me, finishedMessage)
 	assert.Equal(t, gorm.ErrRecordNotFound, me.database.First(&file{}, "id = ?", finished.ID).Error)
 	kept, err := os.ReadFile(saved)
 	assert.NoError(t, err)
@@ -828,7 +828,7 @@ func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
 	// And when its message is deleted before it finishes
 	assert.NoError(t, os.WriteFile(underWay, data[:fileChunkSize], 0600))
 	assert.NoError(t, me.database.Model(&file{}).Where("id = ?", received.ID).Updates(map[string]interface{}{"path": underWay, "wanted": true, "downloaded": false}).Error)
-	me.deleteGroupMessageAt(time.Now().Unix(), messageID)
+	expireGroupMessage(t, me, messageID)
 	_, err = os.Stat(underWay)
 	assert.True(t, os.IsNotExist(err))
 	assert.Equal(t, []string{underWay}, files.releases(), "the platform is told the engine is finished with the location")

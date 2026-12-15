@@ -25,7 +25,8 @@ const MaximumNotesCharacters = MaximumMessageCharacters
 
 // This constant defines the amount of time a message can exist without a successful delivery
 // before the chat engine gives up and stops attempting to deliver it
-const undeliverableAfter = time.Duration(4 * 7 * 24 * time.Hour)
+// var so tests can shrink it when testing live undeliverable deadlines.
+var undeliverableAfter = time.Duration(4 * 7 * 24 * time.Hour)
 
 var startupTime = time.Now()
 
@@ -84,6 +85,10 @@ type Bounce struct {
 	// encryptedChunkRequestWake wakes the loop on an encrypted device that asks peers for the chunks they want
 	// stored.  See wakeEncryptedChunkRequests.
 	encryptedChunkRequestWake chan struct{}
+
+	// messageTimerWake wakes the single next-deadline message timer goroutine whenever a new expiring or
+	// outgoing message is saved.
+	messageTimerWake chan struct{}
 
 	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
 	peerMailboxLabels      map[string]map[string]bool
@@ -238,10 +243,11 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 			groups:       make(map[ID]*canonicalStack),
 			invitesDirty: make(map[ID]bool),
 		},
-		done:         make(chan struct{}),
-		events:       newEventQueue(),
-		actions:      newActionQueue(),
-		handlerSlots: make(chan struct{}, maximumRunningHandlersGlobal),
+		done:             make(chan struct{}),
+		messageTimerWake: make(chan struct{}, 1),
+		events:           newEventQueue(),
+		actions:          newActionQueue(),
+		handlerSlots:     make(chan struct{}, maximumRunningHandlersGlobal),
 	}
 	b.ensureOnlyOneInstance()
 
@@ -294,8 +300,19 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 
 	b.background(b.keepDraftsSynced)
 	b.background(b.keepDatabasePruned)
+	b.background(b.runMessageTimers)
 
 	return b, nil
+}
+
+func (b *Bounce) wakeMessageTimers() {
+	if b.messageTimerWake == nil {
+		return
+	}
+	select {
+	case b.messageTimerWake <- struct{}{}:
+	default:
+	}
 }
 
 // Events returns the ordered stream of asynchronous events emitted by the engine.

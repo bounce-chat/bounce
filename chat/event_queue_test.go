@@ -220,6 +220,7 @@ func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
 		AddUserString{ActionID: id, Value: "tor://addr:secret"},
 		SyncString{ActionID: id, Value: "tor://addr:secret"},
 		DMHistory{UserID: id, History: InitialState{}},
+		ThreadHistoryPage{Thread: id, IsGroup: true, HasMore: true, History: InitialState{}},
 	}
 
 	seenTypes := map[string]bool{}

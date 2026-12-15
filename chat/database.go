@@ -1,10 +1,12 @@
 package chat
 
 import (
+	"cmp"
 	"context"
-	"encoding/binary"
+	"database/sql"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +18,22 @@ import (
 	"gorm.io/gorm/logger"
 
 	log "github.com/sirupsen/logrus"
+)
+
+const (
+	initialStateRecentWindow     = 30 * 24 * time.Hour
+	initialStateRecentLimit      = 100
+	initialStateOlderLimit       = 15
+	initialStatePreviewLimit     = 1
+	DefaultThreadHistoryPageSize = 200
+	maxThreadHistoryPageSize     = 1000
+	maxMessageTimerSleep         = 5 * time.Minute
+)
+
+// Vars so tests can shrink the rank cutoffs without creating 100+ test users.
+var (
+	initialStateRecentMaxThreads = 30
+	initialStateWarmMaxThreads   = 100
 )
 
 // Who a peer address belongs to can only change when a device row is created, an encrypted sync device is added, or
@@ -159,26 +177,31 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		}).Fatal("error migrating the database")
 	}
 
-	// Set bool values that are nulled
-	err = b.database.Table("profile_settings").Where("default_send_read_receipts IS NULL").Update("default_send_read_receipts", true).Error
-	if err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error migrating profile settings")
+	// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
+	// fast unread counts, fast delivery/receipt lookups, and startup pruning.
+	indexes := []string{
+		"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
+		"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
+		"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
+		"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+		"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
+		"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
+		"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
+		"CREATE INDEX IF NOT EXISTS idx_gm_pending_undeliverable ON group_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+		"CREATE INDEX IF NOT EXISTS idx_udm_target_order ON update_dms (target, timestamp)",
+		"CREATE INDEX IF NOT EXISTS idx_ug_target_order ON update_groups (target, applied, custom_scope, timestamp)",
+		"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
+		"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
+		"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
+		"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
 	}
-	err = b.database.Table("profile_settings").Where("default_send_typing_indicators IS NULL").Update("default_send_typing_indicators", true).Error
-	if err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error migrating profile settings")
-	}
-	err = b.database.Table("profile_settings").Where("new_group_restrict_user_management IS NULL").Update("new_group_restrict_user_management", true).Error
-	if err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error migrating profile settings")
-	}
-	err = b.database.Table("profile_settings").Where("new_group_restrict_group_edits IS NULL").Update("new_group_restrict_group_edits", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error migrating profile settings")
-	}
-	err = b.database.Table("profile_settings").Where("new_group_restrict_posting IS NULL").Update("new_group_restrict_posting", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error migrating profile settings")
+	for _, stmt := range indexes {
+		if err := b.database.Exec(stmt).Error; err != nil {
+			log.WithFields(log.Fields{
+				"sql":   stmt,
+				"error": err.Error(),
+			}).Fatal("error creating database index")
+		}
 	}
 
 	// Load revoked devices into the in-memory map
@@ -219,99 +242,227 @@ func deleteEach[T any](db *gorm.DB, query string, args ...interface{}) error {
 	return db.Clauses(clause.Returning{}).Where(query, args...).Delete(&rows).Error
 }
 
-func (b *Bounce) pruneDirectMessages() {
+func (b *Bounce) pruneDirectMessages(emitEvents bool) {
+	now := time.Now().Unix()
+
 	// Delete messages from the database that are past expiration
-	err := deleteEach[directMessage](b.database, "delete_at != 0 AND delete_at < ?", time.Now().Unix())
+	var expired []directMessage
+	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error batch deleting direct messages past retention")
 	}
-
-	// Find messages that will expire in the future and create goroutines to delete them when needed
-	var dmsToDeleteLater []directMessage
-	err = b.database.Select("id", "delete_at").Where("delete_at != 0").Find(&dmsToDeleteLater).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting direct messages that will expire")
-	}
-	for _, dm := range dmsToDeleteLater {
-		b.background(func() { b.deleteDirectMessageAt(dm.DeleteAt, dm.ID) })
+	if emitEvents && len(expired) > 0 {
+		events := make([]Event, len(expired))
+		for i, dm := range expired {
+			events[i] = DeleteItem{ID: dm.ID}
+		}
+		b.emit(events...)
 	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	now := time.Now()
-	var undeliverableDMs []directMessage
+	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
+	var candidateIDs []ID
 	err = b.database.
-		Select("direct_messages.id").
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.frame_type == ?", typeDirectMessage).
-		Where(
-			"delivery_records.id IS NULL AND direct_messages.written_at <= ? AND undeliverable = false",
-			now.Add(-undeliverableAfter).Unix(),
-		).
-		Find(&undeliverableDMs).Error
+		Table("direct_messages").
+		Where("undeliverable = 0 AND delivered = 0 AND written_at <= ?", undeliverableCutoff).
+		Pluck("id", &candidateIDs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error selecting direct messages that are undeliverable while pruning database")
 	}
-	for _, dm := range undeliverableDMs {
-		err = b.database.Model(&dm).Update("undeliverable", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"message_id": dm.ID,
-				"error":      err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable direct message")
+	if len(candidateIDs) == 0 {
+		return
+	}
+
+	deliveredSet := b.frameIDsWithDeliveryRecords(typeDirectMessage, candidateIDs)
+	var alreadyDelivered []ID
+	var undeliverableIDs []ID
+	for _, id := range candidateIDs {
+		if deliveredSet[id] {
+			alreadyDelivered = append(alreadyDelivered, id)
+		} else {
+			undeliverableIDs = append(undeliverableIDs, id)
 		}
+	}
+	b.markMessagesDelivered(b.database, typeDirectMessage, alreadyDelivered)
+	const batchSize = 500
+	for start := 0; start < len(undeliverableIDs); start += batchSize {
+		batch := undeliverableIDs[start:min(start+batchSize, len(undeliverableIDs))]
+		if err := b.database.Table("direct_messages").Where("id IN ?", batch).Update("undeliverable", true).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error updating undeliverable field of undeliverable direct messages")
+		}
+	}
+	if emitEvents && len(undeliverableIDs) > 0 {
+		events := make([]Event, len(undeliverableIDs))
+		for i, id := range undeliverableIDs {
+			events[i] = MarkMessageUndeliverable{ID: id}
+		}
+		b.emit(events...)
 	}
 }
 
-func (b *Bounce) pruneGroupMessages() {
+func (b *Bounce) pruneGroupMessages(emitEvents bool) {
+	now := time.Now().Unix()
+
 	// Delete messages from the database that are past expiration
-	err := deleteEach[groupMessage](b.database, "delete_at != 0 AND delete_at < ?", time.Now().Unix())
+	var expired []groupMessage
+	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error batch deleting group messages past retention")
 	}
-
-	// Find messages that will expire in the future and create goroutines to delete them when needed
-	var gmsToDeleteLater []groupMessage
-	err = b.database.Select("id", "delete_at").Where("delete_at != 0").Find(&gmsToDeleteLater).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting group messages that will expire")
-	}
-	for _, gm := range gmsToDeleteLater {
-		b.background(func() { b.deleteGroupMessageAt(gm.DeleteAt, gm.ID) })
+	if emitEvents && len(expired) > 0 {
+		events := make([]Event, len(expired))
+		for i, gm := range expired {
+			events[i] = DeleteItem{ID: gm.ID}
+		}
+		b.emit(events...)
 	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	now := time.Now()
-	var undeliverableGMs []groupMessage
+	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
+	var candidateIDs []ID
 	err = b.database.
-		Select("group_messages.id").
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == group_messages.id AND delivery_records.frame_type == ?", typeGroupMessage).
-		Where(
-			"delivery_records.id IS NULL AND group_messages.written_at <= ? AND undeliverable = false",
-			now.Add(-undeliverableAfter).Unix(),
-		).
-		Find(&undeliverableGMs).Error
+		Table("group_messages").
+		Where("undeliverable = 0 AND delivered = 0 AND written_at <= ?", undeliverableCutoff).
+		Pluck("id", &candidateIDs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error selecting group messages that are undeliverable while pruning database")
 	}
-	for _, gm := range undeliverableGMs {
-		err = b.database.Model(&gm).Update("undeliverable", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"message_id": gm.ID,
-				"error":      err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable group message")
+	if len(candidateIDs) == 0 {
+		return
+	}
+
+	deliveredSet := b.frameIDsWithDeliveryRecords(typeGroupMessage, candidateIDs)
+	var alreadyDelivered []ID
+	var undeliverableIDs []ID
+	for _, id := range candidateIDs {
+		if deliveredSet[id] {
+			alreadyDelivered = append(alreadyDelivered, id)
+		} else {
+			undeliverableIDs = append(undeliverableIDs, id)
 		}
+	}
+	b.markMessagesDelivered(b.database, typeGroupMessage, alreadyDelivered)
+	const batchSize = 500
+	for start := 0; start < len(undeliverableIDs); start += batchSize {
+		batch := undeliverableIDs[start:min(start+batchSize, len(undeliverableIDs))]
+		if err := b.database.Table("group_messages").Where("id IN ?", batch).Update("undeliverable", true).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error updating undeliverable field of undeliverable group messages")
+		}
+	}
+	if emitEvents && len(undeliverableIDs) > 0 {
+		events := make([]Event, len(undeliverableIDs))
+		for i, id := range undeliverableIDs {
+			events[i] = MarkMessageUndeliverable{ID: id}
+		}
+		b.emit(events...)
+	}
+}
+
+// nextMessageTimerDeadline finds the soonest expiration or undeliverable deadline across both message tables
+// using the partial delete_at and pending-undeliverable indexes (four O(log N) leftmost-leaf lookups).
+func (b *Bounce) nextMessageTimerDeadline() (int64, bool) {
+	var next int64
+	found := false
+	consider := func(ts int64) {
+		if !found || ts < next {
+			next = ts
+			found = true
+		}
+	}
+
+	undeliverableSecs := int64(undeliverableAfter.Seconds())
+
+	var dmDelete sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0").Scan(&dmDelete).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message expiration")
+	}
+	if dmDelete.Valid {
+		consider(dmDelete.Int64)
+	}
+
+	var gmDelete sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0").Scan(&gmDelete).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message expiration")
+	}
+	if gmDelete.Valid {
+		consider(gmDelete.Int64)
+	}
+
+	var dmWritten sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&dmWritten).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message undeliverable deadline")
+	}
+	if dmWritten.Valid {
+		consider(dmWritten.Int64 + undeliverableSecs)
+	}
+
+	var gmWritten sql.NullInt64
+	if err := b.database.Raw("SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&gmWritten).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message undeliverable deadline")
+	}
+	if gmWritten.Valid {
+		consider(gmWritten.Int64 + undeliverableSecs)
+	}
+
+	return next, found
+}
+
+// runMessageTimers drives all disappearing-message expirations and undeliverable transitions from a single
+// goroutine by sleeping until the next indexed deadline and batch-processing everything due on wake.
+func (b *Bounce) runMessageTimers() {
+	for {
+		nextUnix, ok := b.nextMessageTimerDeadline()
+		if !ok {
+			select {
+			case <-b.done:
+				return
+			case <-b.messageTimerWake:
+				continue
+			}
+		}
+
+		wait := time.Until(time.Unix(nextUnix, 0))
+		if wait > maxMessageTimerSleep {
+			// Cap the sleep so monotonic-clock pauses across OS suspend/hibernate catch up promptly after wake.
+			wait = maxMessageTimerSleep
+		}
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-b.done:
+				timer.Stop()
+				return
+			case <-b.messageTimerWake:
+				timer.Stop()
+				continue
+			case <-timer.C:
+			}
+		}
+
+		select {
+		case <-b.done:
+			return
+		default:
+		}
+
+		if time.Now().Unix() < nextUnix {
+			continue
+		}
+
+		b.pruneDirectMessages(true)
+		b.pruneGroupMessages(true)
 	}
 }
 
@@ -427,9 +578,28 @@ func (b *Bounce) pruneEarlyConfirmations() {
 	}
 }
 
-// keepDatabasePruned runs the periodic prunes for the life of the engine: rows that are only worth keeping for a
-// while and have no event of their own to remove them
+// keepDatabasePruned runs startup background pruning once right after Open emits InitialState, then
+// runs periodic prunes for the life of the engine: rows that are only worth keeping for a while and
+// have no event of their own to remove them.
 func (b *Bounce) keepDatabasePruned() {
+	startupSteps := []func(){
+		b.pruneUndeliverableCustomScopes,
+		b.pruneUnverifiedUpdateGroups,
+		b.pruneEarlyConfirmations,
+		b.pruneEarlyReadReceipts,
+		b.pruneUnreferencedFiles,
+		b.pruneAddUserOffers,
+		b.pruneSyncDeviceOffers,
+	}
+	for _, step := range startupSteps {
+		select {
+		case <-b.done:
+			return
+		default:
+			step()
+		}
+	}
+
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
@@ -510,16 +680,10 @@ func (b *Bounce) messageAttachments(messageIDs []ID) (map[ID][]ImageAttachment, 
 }
 
 func (b *Bounce) getInitialState() InitialState {
-	// Prune the database
-	b.pruneDirectMessages()
-	b.pruneGroupMessages()
-	b.pruneUndeliverableCustomScopes()
-	b.pruneUnverifiedUpdateGroups()
-	b.pruneEarlyConfirmations()
-	b.pruneEarlyReadReceipts()
-	b.pruneUnreferencedFiles()
-	b.pruneAddUserOffers()
-	b.pruneSyncDeviceOffers()
+	// Prune expired and overdue undeliverable messages synchronously so InitialState never displays them;
+	// non-display cleanup passes run asynchronously in keepDatabasePruned and future deadlines in runMessageTimers.
+	b.pruneDirectMessages(false)
+	b.pruneGroupMessages(false)
 
 	// Load the profile and sync devices
 	var profile *User
@@ -723,573 +887,203 @@ func (b *Bounce) getInitialState() InitialState {
 		})
 	}
 
-	// Load all message attachments once without GORM's unbounded Preload IN-clause
-	imagesByMsg, filesByMsg := b.messageAttachments(nil)
+	selfID := NilID
+	if profile != nil {
+		selfID = profile.ID
+	}
+	recentCutoff := time.Now().Add(-initialStateRecentWindow).Unix()
+	dmUnread, gmUnread := b.unreadCountsByThread(selfID)
 
-	// Load all direct messages
+	threadStates := make([]ThreadHistoryState, 0, len(chatUsers)+len(chatGroups)+1)
+	userUpdateFloor := map[ID]int64{}
+	recordUserFloor := func(uid ID, floor int64) {
+		if uid == NilID {
+			return
+		}
+		if existing, ok := userUpdateFloor[uid]; !ok || floor < existing {
+			userUpdateFloor[uid] = floor
+		}
+	}
+
+	type openDMThread struct {
+		threadID     ID
+		threadXOR    ID
+		introTime    int64
+		lastActivity int64
+	}
+	openDMs := make([]openDMThread, 0, len(chatUsers)+1)
+	if profile != nil && profile.State.Open {
+		openDMs = append(openDMs, openDMThread{
+			threadID:     profile.ID,
+			threadXOR:    xor(selfID, profile.ID),
+			introTime:    profile.IntroductionTime,
+			lastActivity: max(profile.State.LastActivity, profile.State.LastOpened),
+		})
+	}
+	for _, u := range chatUsers {
+		if !u.State.Open {
+			continue
+		}
+		openDMs = append(openDMs, openDMThread{
+			threadID:     u.ID,
+			threadXOR:    xor(selfID, u.ID),
+			introTime:    u.IntroductionTime,
+			lastActivity: max(u.State.LastActivity, max(u.State.LastOpened, u.IntroductionTime)),
+		})
+	}
+
+	type rankedThread struct {
+		isGroup      bool
+		dm           openDMThread
+		group        Group
+		lastActivity int64
+	}
+	ranked := make([]rankedThread, 0, len(openDMs)+len(chatGroups))
+	for _, dmThread := range openDMs {
+		ranked = append(ranked, rankedThread{
+			isGroup:      false,
+			dm:           dmThread,
+			lastActivity: dmThread.lastActivity,
+		})
+	}
+	for _, g := range chatGroups {
+		lastAct := max(g.LastActivity, max(g.LastOpened, max(g.AcceptedAt, max(g.InvitedAt, g.CreatedAt))))
+		ranked = append(ranked, rankedThread{
+			isGroup:      true,
+			group:        g,
+			lastActivity: lastAct,
+		})
+	}
+	slices.SortFunc(ranked, func(a, b rankedThread) int {
+		if a.lastActivity != b.lastActivity {
+			if a.lastActivity > b.lastActivity {
+				return -1
+			}
+			return 1
+		}
+		aid, bid := a.dm.threadID, b.dm.threadID
+		if a.isGroup {
+			aid = a.group.ID
+		}
+		if b.isGroup {
+			bid = b.group.ID
+		}
+		return cmp.Compare(aid.String(), bid.String())
+	})
+
 	dms := []directMessage{}
-	err = b.database.
-		Select("id", "author", "xor", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
-		Order("saved_at asc").
-		Find(&dms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all direct messages")
-	}
-
-	dmRRs := []readReceipt{}
-	err = b.database.Select("id", "actor", "target").Where("target_type = ? AND destination != ?", typeDirectMessage, NilID).Find(&dmRRs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up read receipts")
-	}
-	dmRRmap := groupReadReceiptsByTarget(dmRRs)
-
-	dmDRmap := b.deliveredUsers(typeDirectMessage, nil)
-
-	exportedDMs := []DirectMessage{}
-	for _, dm := range dms {
-		readReceipts, ok := dmRRmap[dm.ID]
-		if !ok {
-			readReceipts = []ReadReceipt{}
-		}
-		deliveredTo, ok := dmDRmap[dm.ID]
-		if !ok {
-			deliveredTo = []ID{}
-			if !dm.Undeliverable {
-				b.background(func() {
-					b.checkIfDirectMessageUndeliverableAt(time.Unix(dm.WrittenAt, 0).Add(undeliverableAfter).Unix(), dm.ID)
-				})
-			}
-		}
-		uiImageAttachments, ok := imagesByMsg[dm.ID]
-		if !ok {
-			uiImageAttachments = []ImageAttachment{}
-		}
-		uiFileAttachments, ok := filesByMsg[dm.ID]
-		if !ok {
-			uiFileAttachments = []FileAttachment{}
-		}
-		exportedDMs = append(
-			exportedDMs,
-			DirectMessage{
-				ID:               dm.ID,
-				Author:           dm.Author,
-				Thread:           dm.getDestination(b.currentUserID()),
-				WrittenAt:        dm.WrittenAt,
-				SavedAt:          dm.SavedAt,
-				ExpiresAt:        dm.DeleteAt,
-				Text:             dm.Text,
-				ImageAttachments: uiImageAttachments,
-				FileAttachments:  uiFileAttachments,
-				Seen:             dm.Seen,
-				Undeliverable:    dm.Undeliverable,
-				ReadReceipts:     readReceipts,
-				DeliveredTo:      deliveredTo,
-			},
-		)
-	}
-
 	udms := []updateDM{}
-	err = b.database.Order("timestamp asc").Find(&udms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all update DMs")
-	}
-	exportedUpdateDMRetentions := []UpdateDMRetention{}
-	exportedUpdateDMClearHistories := []UpdateDMClearHistory{}
-	for _, udm := range udms {
-		switch udm.Type {
-		case updateDMTypeChangeRetention:
-			if len(udm.Data) != 8 {
-				log.WithFields(log.Fields{
-					"id": udm.ID,
-				}).Warn("refusing to load invalid update DM from database")
-				continue
-			}
-			exportedUpdateDMRetentions = append(
-				exportedUpdateDMRetentions,
-				UpdateDMRetention{
-					ID:        udm.ID,
-					Thread:    xor(udm.Target, b.currentUserID()),
-					Actor:     udm.Actor,
-					Timestamp: udm.Timestamp,
-					Seen:      udm.Seen,
-					Retention: int64(binary.LittleEndian.Uint64(udm.Data)),
-				},
-			)
-		case updateDMTypeSetClearBefore:
-			exportedUpdateDMClearHistories = append(
-				exportedUpdateDMClearHistories,
-				UpdateDMClearHistory{
-					ID:        udm.ID,
-					Thread:    xor(udm.Target, b.currentUserID()),
-					Actor:     udm.Actor,
-					Timestamp: udm.Timestamp,
-					Seen:      udm.Seen,
-					ClearTime: udm.Timestamp,
-				},
-			)
-		}
-	}
-
-	// Load all group messages
 	gms := []groupMessage{}
-	err = b.database.
-		Select("id", "author", "destination", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
-		Order("saved_at asc").
-		Find(&gms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all group messages")
-	}
-
-	gmRRs := []readReceipt{}
-	err = b.database.Select("id", "actor", "target").Where("target_type = ? AND destination != ?", typeGroupMessage, NilID).Find(&gmRRs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up read receipts")
-	}
-	gmRRmap := groupReadReceiptsByTarget(gmRRs)
-
-	gmDRmap := b.deliveredUsers(typeGroupMessage, nil)
-
-	exportedGMs := []GroupMessage{}
-	for _, gm := range gms {
-		readReceipts, ok := gmRRmap[gm.ID]
-		if !ok {
-			readReceipts = []ReadReceipt{}
-		}
-		deliveredTo, ok := gmDRmap[gm.ID]
-		if !ok {
-			deliveredTo = []ID{}
-			if !gm.Undeliverable {
-				b.background(func() {
-					b.checkIfGroupMessageUndeliverableAt(time.Unix(gm.WrittenAt, 0).Add(undeliverableAfter).Unix(), gm.ID)
-				})
-			}
-		}
-		uiImageAttachments, ok := imagesByMsg[gm.ID]
-		if !ok {
-			uiImageAttachments = []ImageAttachment{}
-		}
-		uiFileAttachments, ok := filesByMsg[gm.ID]
-		if !ok {
-			uiFileAttachments = []FileAttachment{}
-		}
-		exportedGMs = append(
-			exportedGMs,
-			GroupMessage{
-				ID:               gm.ID,
-				Author:           gm.Author,
-				Thread:           gm.getDestination(b.currentUserID()),
-				WrittenAt:        gm.WrittenAt,
-				SavedAt:          gm.SavedAt,
-				ExpiresAt:        gm.DeleteAt,
-				Text:             gm.Text,
-				ImageAttachments: uiImageAttachments,
-				FileAttachments:  uiFileAttachments,
-				Seen:             gm.Seen,
-				Undeliverable:    gm.Undeliverable,
-				ReadReceipts:     readReceipts,
-				DeliveredTo:      deliveredTo,
-			},
-		)
-	}
-
-	// Load all update groups
 	ugs := []updateGroup{}
-	err = b.database.Where("applied = true AND custom_scope = ?", NilID).Order("timestamp asc").Find(&ugs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all update groups")
-	}
-	exportedUpdateGroupRetentions := []UpdateGroupRetention{}
-	exportedUpdateGroupNames := []UpdateGroupName{}
-	exportedUpdateGroupInvitedUsers := []UpdateGroupInviteUser{}
-	exportedUpdateGroupRemoveUsers := []UpdateGroupRemoveUser{}
-	exportedUpdateGroupClearHistories := []UpdateGroupClearHistory{}
-	exportedUpdateGroupAdminPromotions := []UpdateGroupAdminPromoted{}
-	exportedUpdateGroupAdminDemotions := []UpdateGroupAdminDemoted{}
-	exportedUpdateGroupUserManagementsRestricted := []UpdateGroupUserManagementRestricted{}
-	exportedUpdateGroupUserManagementsUnrestricted := []UpdateGroupUserManagementUnrestricted{}
-	exportedUpdateGroupEditsRestricted := []UpdateGroupEditsRestricted{}
-	exportedUpdateGroupEditsUnrestricted := []UpdateGroupEditsUnrestricted{}
-	exportedUpdateGroupPostingsRestricted := []UpdateGroupPostingRestricted{}
-	exportedUpdateGroupPostingsUnrestricted := []UpdateGroupPostingUnrestricted{}
-	exportedUpdateGroupUserBlockedGroups := []UserBlockedGroup{}
-	exportedUpdateGroupUserChangedGroupImages := []UpdateGroupUserChangedGroupImage{}
-	exportedUpdateGroupInvitesRevoked := []UpdateGroupInviteRevoked{}
-	exportedUpdateGroupInvitesAccepted := []UpdateGroupInviteAccepted{}
-	exportedUpdateGroupInvitesRejected := []UpdateGroupInviteRejected{}
-	for _, ug := range ugs {
-		switch ug.Type {
-		case updateGroupTypeChangeName:
-			exportedUpdateGroupNames = append(
-				exportedUpdateGroupNames,
-				UpdateGroupName{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					Name:      string(ug.Data),
-				},
-			)
-		case updateGroupTypeChangeRetention:
-			if len(ug.Data) != 8 {
-				log.WithFields(log.Fields{
-					"id": ug.ID,
-				}).Warn("refusing to load invalid update group from database")
-				continue
-			}
-			exportedUpdateGroupRetentions = append(
-				exportedUpdateGroupRetentions,
-				UpdateGroupRetention{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					Retention: int64(binary.LittleEndian.Uint64(ug.Data)),
-				},
-			)
-		case updateGroupTypeInviteUser:
-			var u user
-			err := unmarshalMsgpack(ug.Data, &u)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"id":    ug.ID,
-					"error": err.Error(),
-				}).Fatal("error unmarshalling user in update group invite user in database")
-			}
 
-			exportedUpdateGroupInvitedUsers = append(
-				exportedUpdateGroupInvitedUsers,
-				UpdateGroupInviteUser{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					User: User{
-						ID:   u.ID,
-						Name: u.Name,
-					},
-				},
-			)
-		case updateGroupTypeRemoveUser:
-			userID, err := IDFromBytes(ug.Data)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"data":  ug.Data,
-					"error": err.Error(),
-				}).Fatal("error parsing user ID for remove user in database")
-			}
-			exportedUpdateGroupRemoveUsers = append(
-				exportedUpdateGroupRemoveUsers,
-				UpdateGroupRemoveUser{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					User:      userID,
-				},
-			)
-		case updateGroupTypeSetClearBefore:
-			exportedUpdateGroupClearHistories = append(
-				exportedUpdateGroupClearHistories,
-				UpdateGroupClearHistory{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					ClearTime: ug.Timestamp,
-				},
-			)
-		case updateGroupTypePromoteAdmin:
-			userID, err := IDFromBytes(ug.Data)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"data":  ug.Data,
-					"error": err.Error(),
-				}).Fatal("error parsing user ID for admin promotion in database")
-			}
-
-			exportedUpdateGroupAdminPromotions = append(
-				exportedUpdateGroupAdminPromotions,
-				UpdateGroupAdminPromoted{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					UserID:    userID,
-				},
-			)
-		case updateGroupTypeDemoteAdmin:
-			userID, err := IDFromBytes(ug.Data)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"data":  ug.Data,
-					"error": err.Error(),
-				}).Fatal("error parsing user ID for admin demotion in database")
-			}
-
-			exportedUpdateGroupAdminDemotions = append(
-				exportedUpdateGroupAdminDemotions,
-				UpdateGroupAdminDemoted{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					Seen:      ug.Seen,
-					UserID:    userID,
-				},
-			)
-		case updateGroupTypeChangeUserManagementPermission:
-			restricted, err := ug.permissionPayloadIsRestricted()
-			if err != nil {
-				log.WithFields(log.Fields{
-					"id":    ug.ID,
-					"error": err.Error(),
-				}).Fatal("invalid update group permission payload in database")
-			}
-
-			if restricted {
-				exportedUpdateGroupUserManagementsRestricted = append(
-					exportedUpdateGroupUserManagementsRestricted,
-					UpdateGroupUserManagementRestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			} else {
-				exportedUpdateGroupUserManagementsUnrestricted = append(
-					exportedUpdateGroupUserManagementsUnrestricted,
-					UpdateGroupUserManagementUnrestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			}
-		case updateGroupTypeChangeGroupEditsPermission:
-			restricted, err := ug.permissionPayloadIsRestricted()
-			if err != nil {
-				log.WithFields(log.Fields{
-					"id":    ug.ID,
-					"error": err.Error(),
-				}).Fatal("invalid update group permission payload in database")
-			}
-
-			if restricted {
-				exportedUpdateGroupEditsRestricted = append(
-					exportedUpdateGroupEditsRestricted,
-					UpdateGroupEditsRestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			} else {
-				exportedUpdateGroupEditsUnrestricted = append(
-					exportedUpdateGroupEditsUnrestricted,
-					UpdateGroupEditsUnrestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			}
-		case updateGroupTypeChangePostingPermission:
-			restricted, err := ug.permissionPayloadIsRestricted()
-			if err != nil {
-				log.WithFields(log.Fields{
-					"id":    ug.ID,
-					"error": err.Error(),
-				}).Fatal("invalid update group permission payload in database")
-			}
-
-			if restricted {
-				exportedUpdateGroupPostingsRestricted = append(
-					exportedUpdateGroupPostingsRestricted,
-					UpdateGroupPostingRestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			} else {
-				exportedUpdateGroupPostingsUnrestricted = append(
-					exportedUpdateGroupPostingsUnrestricted,
-					UpdateGroupPostingUnrestricted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			}
-
-		case updateGroupTypeBlock:
-			exportedUpdateGroupUserBlockedGroups = append(
-				exportedUpdateGroupUserBlockedGroups,
-				UserBlockedGroup{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-				},
-			)
-		case updateGroupTypeSetImage:
-			exportedUpdateGroupUserChangedGroupImages = append(
-				exportedUpdateGroupUserChangedGroupImages,
-				UpdateGroupUserChangedGroupImage{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-				},
-			)
-		case updateGroupTypeRevokeInvite:
-			userID, err := IDFromBytes(ug.Data)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"data":  ug.Data,
-					"error": err.Error(),
-				}).Fatal("error parsing user ID for invite revocation in database")
-			}
-
-			exportedUpdateGroupInvitesRevoked = append(
-				exportedUpdateGroupInvitesRevoked,
-				UpdateGroupInviteRevoked{
-					ID:        ug.ID,
-					Thread:    ug.Target,
-					Actor:     ug.Actor,
-					Timestamp: ug.Timestamp,
-					UserID:    userID,
-					Seen:      ug.Seen,
-				},
-			)
-		case updateGroupTypeRespondToInvite:
-			if len(ug.Data) != 1 {
-				log.WithFields(log.Fields{
-					"id": ug.ID,
-				}).Error("invalid payload length for update group respond to invite")
-				continue
-			}
-			rejected := ug.Data[0] == rejectInvite
-			accepted := ug.Data[0] == acceptInvite
-
-			if accepted {
-				exportedUpdateGroupInvitesAccepted = append(
-					exportedUpdateGroupInvitesAccepted,
-					UpdateGroupInviteAccepted{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			} else if rejected {
-				exportedUpdateGroupInvitesRejected = append(
-					exportedUpdateGroupInvitesRejected,
-					UpdateGroupInviteRejected{
-						ID:        ug.ID,
-						Thread:    ug.Target,
-						Actor:     ug.Actor,
-						Timestamp: ug.Timestamp,
-						Seen:      ug.Seen,
-					},
-				)
-			} else {
-				log.WithFields(log.Fields{
-					"id":      ug.ID,
-					"payload": ug.Data[0],
-				}).Error("invalid payload for update group respond to invite")
-				continue
-			}
-		}
-	}
-
-	// Load all update users
-	uus := []updateUser{}
-	err = b.database.
-		Select("id", "target", "type", "data", "previous_data", "timestamp").
-		Where("type IN ?", []uint16{updateUserTypeUpdateName, updateUserTypeUpdateImage}).
-		Order("timestamp asc").
-		Find(&uus).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all update users")
-	}
-	exportedUpdateUserUpdateNames := []UpdateUserUpdateName{}
-	exportedUpdateUserUpdateImages := []UpdateUserUpdateImage{}
-	for _, uu := range uus {
-		switch uu.Type {
-		case updateUserTypeUpdateName:
-			exportedUpdateUserUpdateNames = append(
-				exportedUpdateUserUpdateNames,
-				UpdateUserUpdateName{
-					ID:        uu.ID,
-					User:      uu.Target,
-					Name:      string(uu.Data),
-					OldName:   string(uu.PreviousData),
-					Timestamp: uu.Timestamp,
-				},
-			)
-		case updateUserTypeUpdateImage:
-			exportedUpdateUserUpdateImages = append(
-				exportedUpdateUserUpdateImages,
-				UpdateUserUpdateImage{
-					ID:        uu.ID,
-					User:      uu.Target,
-					Timestamp: uu.Timestamp,
-				},
-			)
-		case updateUserTypeAddEncryptedDevice:
-			// Encrypted devices do not create status changes
-		case updateUserTypeRemoveEncryptedDevice:
-			// Encrypted devices do not create status changes
-		case updateUserTypeSetEncryptedDeviceName:
-			// Setting encrypted device name doesn't create status change
-		case updateUserTypeReplaceKeys:
-			// Changing keys does not create a status change
-		case updateUserTypeReplaceKEMPublicKey:
-			// Changing keys does not create a status change
+	for rank, rt := range ranked {
+		var limit int
+		switch {
+		case rank < initialStateRecentMaxThreads && rt.lastActivity >= recentCutoff:
+			limit = initialStateRecentLimit
+		case rank < initialStateWarmMaxThreads:
+			limit = initialStateOlderLimit
 		default:
-			log.WithFields(log.Fields{
-				"id":      uu.ID,
-				"type":    uu.Type,
-				"user_id": uu.Target,
-			}).Warn("unsupported update user type")
+			limit = initialStatePreviewLimit
+		}
+
+		if !rt.isGroup {
+			dmThread := rt.dm
+			threadDMs, hasMoreMsgs := b.loadDirectMessagesPage(dmThread.threadXOR, HistoryCursor{}, limit)
+			var minMsgTS int64
+			if len(threadDMs) > 0 {
+				minMsgTS = threadDMs[0].WrittenAt
+			}
+			threadUDMs, hasMoreUpdates := b.loadUpdateDMsWindow(dmThread.threadXOR, minMsgTS, HistoryCursor{}, limit, hasMoreMsgs)
+			hasMore := hasMoreMsgs || hasMoreUpdates
+			nextCursor := nextDMHistoryCursor(threadDMs, hasMoreMsgs, threadUDMs, hasMoreUpdates)
+
+			dms = append(dms, threadDMs...)
+			udms = append(udms, threadUDMs...)
+			threadStates = append(threadStates, ThreadHistoryState{
+				Thread:      dmThread.threadID,
+				IsGroup:     false,
+				UnreadCount: dmUnread[dmThread.threadXOR],
+				HasMore:     hasMore,
+				NextCursor:  nextCursor,
+			})
+
+			floor := dmThread.introTime
+			if hasMore {
+				if earliest, ok := earliestDMWindowTS(threadDMs, threadUDMs); ok && earliest > floor {
+					floor = earliest
+				}
+			}
+			recordUserFloor(selfID, floor)
+			recordUserFloor(dmThread.threadID, floor)
+			continue
+		}
+
+		g := rt.group
+		threadGMs, hasMoreMsgs := b.loadGroupMessagesPage(g.ID, HistoryCursor{}, limit)
+		var minMsgTS int64
+		if len(threadGMs) > 0 {
+			minMsgTS = threadGMs[0].WrittenAt
+		}
+		threadUGs, hasMoreUpdates := b.loadUpdateGroupsWindow(g.ID, minMsgTS, HistoryCursor{}, limit, hasMoreMsgs)
+		hasMore := hasMoreMsgs || hasMoreUpdates
+		nextCursor := nextGroupHistoryCursor(threadGMs, hasMoreMsgs, threadUGs, hasMoreUpdates)
+
+		gms = append(gms, threadGMs...)
+		ugs = append(ugs, threadUGs...)
+		threadStates = append(threadStates, ThreadHistoryState{
+			Thread:      g.ID,
+			IsGroup:     true,
+			UnreadCount: gmUnread[g.ID],
+			HasMore:     hasMore,
+			NextCursor:  nextCursor,
+		})
+
+		floor := g.CreatedAt
+		if hasMore {
+			if earliest, ok := earliestGroupWindowTS(threadGMs, threadUGs); ok && earliest > floor {
+				floor = earliest
+			}
+		}
+		recordUserFloor(selfID, floor)
+		for _, member := range g.Users {
+			recordUserFloor(member.ID, floor)
 		}
 	}
 
-	fileProgress := []FileProgress{}
+	dmIDs := make([]ID, 0, len(dms))
+	outgoingDMIDs := make([]ID, 0, len(dms))
+	for _, dm := range dms {
+		dmIDs = append(dmIDs, dm.ID)
+		if dm.Author == selfID {
+			outgoingDMIDs = append(outgoingDMIDs, dm.ID)
+		}
+	}
+	gmIDs := make([]ID, 0, len(gms))
+	outgoingGMIDs := make([]ID, 0, len(gms))
+	for _, gm := range gms {
+		gmIDs = append(gmIDs, gm.ID)
+		if gm.Author == selfID {
+			outgoingGMIDs = append(outgoingGMIDs, gm.ID)
+		}
+	}
+	allMsgIDs := make([]ID, 0, len(dmIDs)+len(gmIDs))
+	allMsgIDs = append(allMsgIDs, dmIDs...)
+	allMsgIDs = append(allMsgIDs, gmIDs...)
+
+	imagesByMsg, filesByMsg := b.messageAttachments(allMsgIDs)
+	dmRRmap := b.readReceiptsForTargets(typeDirectMessage, outgoingDMIDs)
+	gmRRmap := b.readReceiptsForTargets(typeGroupMessage, outgoingGMIDs)
+	dmDRmap := b.deliveredUsers(typeDirectMessage, outgoingDMIDs)
+	gmDRmap := b.deliveredUsers(typeGroupMessage, outgoingGMIDs)
+
+	exportedDMs := b.exportDirectMessages(selfID, dms, imagesByMsg, filesByMsg, dmRRmap, dmDRmap)
+	exportedUpdateDMRetentions, exportedUpdateDMClearHistories := exportUpdateDMs(selfID, udms)
+	exportedGMs := b.exportGroupMessages(selfID, gms, imagesByMsg, filesByMsg, gmRRmap, gmDRmap)
+	gu := exportUpdateGroups(ugs)
+	uus := b.loadUpdateUsersForInitialState(userUpdateFloor)
+	exportedUpdateUserUpdateNames, exportedUpdateUserUpdateImages := exportUpdateUsers(uus)
+
 	var pendingFiles []file
 	err = b.database.Where("downloaded = ? AND wanted = ? AND size > ?", false, true, EmbeddedFileLimit).Find(&pendingFiles).Error
 	if err != nil {
@@ -1297,24 +1091,7 @@ func (b *Bounce) getInitialState() InitialState {
 			"error": err.Error(),
 		}).Fatal("database error looking up files in progress")
 	}
-	for _, f := range pendingFiles {
-		downloadedSize := int64(0)
-
-		var chunks []chunk
-		err = b.database.Where("file_id = ?", f.ID).Find(&chunks).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up chunks")
-		}
-
-		downloadedSize = downloadedBytes(f, chunks)
-
-		fileDataDownloadedMutex.Lock()
-		fileDataDownloaded[f.ID] = downloadedSize
-		fileDataDownloadedMutex.Unlock()
-		fileProgress = append(fileProgress, FileProgress{ID: f.ID, Progress: float64(downloadedSize) / float64(f.Size)})
-	}
+	fileProgress := b.fileProgressForFiles(pendingFiles)
 
 	var exportedDrafts []Draft
 	var drafts []draft
@@ -1369,34 +1146,34 @@ func (b *Bounce) getInitialState() InitialState {
 		UpdateDMRetentions:                     exportedUpdateDMRetentions,
 		UpdateDMClearHistories:                 exportedUpdateDMClearHistories,
 		GroupMessages:                          exportedGMs,
-		UpdateGroupRetentions:                  exportedUpdateGroupRetentions,
-		UpdateGroupNames:                       exportedUpdateGroupNames,
-		UpdateGroupInvitedUsers:                exportedUpdateGroupInvitedUsers,
-		UpdateGroupRemoveUsers:                 exportedUpdateGroupRemoveUsers,
-		UpdateGroupClearHistories:              exportedUpdateGroupClearHistories,
-		UpdateGroupAdminPromotions:             exportedUpdateGroupAdminPromotions,
-		UpdateGroupAdminDemotions:              exportedUpdateGroupAdminDemotions,
-		UpdateGroupUserManagementsRestricted:   exportedUpdateGroupUserManagementsRestricted,
-		UpdateGroupUserManagementsUnrestricted: exportedUpdateGroupUserManagementsUnrestricted,
-		UpdateGroupEditsRestricted:             exportedUpdateGroupEditsRestricted,
-		UpdateGroupEditsUnrestricted:           exportedUpdateGroupEditsUnrestricted,
-		UpdateGroupPostingsRestricted:          exportedUpdateGroupPostingsRestricted,
-		UpdateGroupPostingsUnrestricted:        exportedUpdateGroupPostingsUnrestricted,
-		UpdateGroupUserBlockedGroups:           exportedUpdateGroupUserBlockedGroups,
-		UpdateGroupUserChangedGroupImages:      exportedUpdateGroupUserChangedGroupImages,
-		UpdateGroupRevokedInvites:              exportedUpdateGroupInvitesRevoked,
-		UpdateGroupAcceptedInvites:             exportedUpdateGroupInvitesAccepted,
-		UpdateGroupRejectedInvites:             exportedUpdateGroupInvitesRejected,
+		UpdateGroupRetentions:                  gu.retentions,
+		UpdateGroupNames:                       gu.names,
+		UpdateGroupInvitedUsers:                gu.invitedUsers,
+		UpdateGroupRemoveUsers:                 gu.removeUsers,
+		UpdateGroupClearHistories:              gu.clearHistories,
+		UpdateGroupAdminPromotions:             gu.adminPromotions,
+		UpdateGroupAdminDemotions:              gu.adminDemotions,
+		UpdateGroupUserManagementsRestricted:   gu.userManagementsRestricted,
+		UpdateGroupUserManagementsUnrestricted: gu.userManagementsUnrestricted,
+		UpdateGroupEditsRestricted:             gu.editsRestricted,
+		UpdateGroupEditsUnrestricted:           gu.editsUnrestricted,
+		UpdateGroupPostingsRestricted:          gu.postingsRestricted,
+		UpdateGroupPostingsUnrestricted:        gu.postingsUnrestricted,
+		UpdateGroupUserBlockedGroups:           gu.userBlockedGroups,
+		UpdateGroupUserChangedGroupImages:      gu.userChangedGroupImages,
+		UpdateGroupRevokedInvites:              gu.invitesRevoked,
+		UpdateGroupAcceptedInvites:             gu.invitesAccepted,
+		UpdateGroupRejectedInvites:             gu.invitesRejected,
 		UpdateUserUpdateNames:                  exportedUpdateUserUpdateNames,
 		UpdateUserUpdateImages:                 exportedUpdateUserUpdateImages,
 		FileProgress:                           fileProgress,
 		Drafts:                                 exportedDrafts,
+		ThreadStates:                           threadStates,
 	}
 }
 
-// Get all structures that could be threaded in a direct message
+// Get the initial bounded window of structures threaded in a direct message when reopening it.
 func (b *Bounce) getDMHistory(userID ID) InitialState {
-	// Load the user
 	var chatUsers []User
 	var u user
 	err := b.database.Where("id = ?", userID).First(&u).Error
@@ -1407,231 +1184,35 @@ func (b *Bounce) getDMHistory(userID ID) InitialState {
 				"user_id": userID,
 			}).Error("user not found when getting DM history")
 			return InitialState{}
-		} else {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error looking up user")
 		}
+		log.WithFields(log.Fields{
+			"error":   err.Error(),
+			"user_id": userID,
+		}).Fatal("database error looking up user")
 	}
 	chatUsers = append(chatUsers, u.exportedUser())
 
-	// Load all direct messages
-	dms := []directMessage{}
-	err = b.database.
-		Select("id", "author", "xor", "written_at", "saved_at", "delete_at", "text", "seen", "undeliverable").
-		Order("saved_at asc").
-		Where("xor = ?", xor(b.currentUserID(), userID)).
-		Find(&dms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up direct messages")
-	}
-
-	dmRRs := []readReceipt{}
-	err = b.database.Select("id", "actor", "target").Where("target_type = ? AND destination = ?", typeDirectMessage, userID).Find(&dmRRs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up read receipts")
-	}
-	dmRRmap := groupReadReceiptsByTarget(dmRRs)
-
-	dmIDs := make([]ID, 0, len(dms))
-	for _, dm := range dms {
-		dmIDs = append(dmIDs, dm.ID)
-	}
-	dmDRmap := b.deliveredUsers(typeDirectMessage, dmIDs)
-	imagesByMsg, filesByMsg := b.messageAttachments(dmIDs)
-
-	fileProgress := []FileProgress{}
-	exportedDMs := []DirectMessage{}
-	for _, dm := range dms {
-		readReceipts, ok := dmRRmap[dm.ID]
-		if !ok {
-			readReceipts = []ReadReceipt{}
-		}
-		deliveredTo, ok := dmDRmap[dm.ID]
-		if !ok {
-			deliveredTo = []ID{}
-			if !dm.Undeliverable {
-				b.background(func() {
-					b.checkIfDirectMessageUndeliverableAt(time.Unix(dm.WrittenAt, 0).Add(undeliverableAfter).Unix(), dm.ID)
-				})
-			}
-		}
-
-		uiImageAttachments, ok := imagesByMsg[dm.ID]
-		if !ok {
-			uiImageAttachments = []ImageAttachment{}
-		}
-		uiFileAttachments, ok := filesByMsg[dm.ID]
-		if !ok {
-			uiFileAttachments = []FileAttachment{}
-		}
-
-		var pendingFiles []file
-		err = b.database.Where("downloaded = ? AND wanted = ? AND size > ? AND attached_to = ?", false, true, EmbeddedFileLimit, dm.ID).Find(&pendingFiles).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up files in progress")
-		}
-		for _, f := range pendingFiles {
-			downloadedSize := int64(0)
-
-			var chunks []chunk
-			err = b.database.Where("file_id = ?", f.ID).Find(&chunks).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up chunks")
-			}
-
-			downloadedSize = downloadedBytes(f, chunks)
-
-			fileDataDownloadedMutex.Lock()
-			fileDataDownloaded[f.ID] = downloadedSize
-			fileDataDownloadedMutex.Unlock()
-			fileProgress = append(fileProgress, FileProgress{ID: f.ID, Progress: float64(downloadedSize) / float64(f.Size)})
-		}
-
-		exportedDMs = append(
-			exportedDMs,
-			DirectMessage{
-				ID:               dm.ID,
-				Author:           dm.Author,
-				Thread:           dm.getDestination(b.currentUserID()),
-				WrittenAt:        dm.WrittenAt,
-				SavedAt:          dm.SavedAt,
-				ExpiresAt:        dm.DeleteAt,
-				Text:             dm.Text,
-				ImageAttachments: uiImageAttachments,
-				FileAttachments:  uiFileAttachments,
-				Seen:             dm.Seen,
-				Undeliverable:    dm.Undeliverable,
-				ReadReceipts:     readReceipts,
-				DeliveredTo:      deliveredTo,
-			},
-		)
-	}
-
-	udms := []updateDM{}
-	err = b.database.Order("timestamp asc").Where("target = ?", xor(b.currentUserID(), userID)).Find(&udms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all update DMs")
-	}
-	exportedUpdateDMRetentions := []UpdateDMRetention{}
-	exportedUpdateDMClearHistories := []UpdateDMClearHistory{}
-	for _, udm := range udms {
-		switch udm.Type {
-		case updateDMTypeChangeRetention:
-			if len(udm.Data) != 8 {
-				log.WithFields(log.Fields{
-					"id": udm.ID,
-				}).Warn("refusing to load invalid update DM from database")
-				continue
-			}
-			exportedUpdateDMRetentions = append(
-				exportedUpdateDMRetentions,
-				UpdateDMRetention{
-					ID:        udm.ID,
-					Thread:    xor(udm.Target, b.currentUserID()),
-					Actor:     udm.Actor,
-					Timestamp: udm.Timestamp,
-					Seen:      udm.Seen,
-					Retention: int64(binary.LittleEndian.Uint64(udm.Data)),
-				},
-			)
-		case updateDMTypeSetClearBefore:
-			exportedUpdateDMClearHistories = append(
-				exportedUpdateDMClearHistories,
-				UpdateDMClearHistory{
-					ID:        udm.ID,
-					Thread:    xor(udm.Target, b.currentUserID()),
-					Actor:     udm.Actor,
-					Timestamp: udm.Timestamp,
-					Seen:      udm.Seen,
-					ClearTime: udm.Timestamp,
-				},
-			)
-		}
-	}
-
-	// Load all update users
-	uus := []updateUser{}
-	err = b.database.
-		Select("id", "target", "type", "data", "previous_data", "timestamp").
-		Where("type IN ? AND timestamp >= ? AND (target = ? OR target = ?)", []uint16{updateUserTypeUpdateName, updateUserTypeUpdateImage}, u.IntroductionTime, b.currentUserID(), userID).
-		Order("timestamp asc").
-		Find(&uus).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all update users")
-	}
-	exportedUpdateUserUpdateNames := []UpdateUserUpdateName{}
-	exportedUpdateUserUpdateImages := []UpdateUserUpdateImage{}
-	for _, uu := range uus {
-		switch uu.Type {
-		case updateUserTypeUpdateName:
-			exportedUpdateUserUpdateNames = append(
-				exportedUpdateUserUpdateNames,
-				UpdateUserUpdateName{
-					ID:        uu.ID,
-					User:      uu.Target,
-					Name:      string(uu.Data),
-					OldName:   string(uu.PreviousData),
-					Timestamp: uu.Timestamp,
-				},
-			)
-		case updateUserTypeUpdateImage:
-			exportedUpdateUserUpdateImages = append(
-				exportedUpdateUserUpdateImages,
-				UpdateUserUpdateImage{
-					ID:        uu.ID,
-					User:      uu.Target,
-					Timestamp: uu.Timestamp,
-				},
-			)
-		case updateUserTypeAddEncryptedDevice:
-			// Encrypted devices do not create status changes
-		case updateUserTypeRemoveEncryptedDevice:
-			// Encrypted devices do not create status changes
-		case updateUserTypeSetEncryptedDeviceName:
-			// Setting encrypted device name doesn't create status change
-		case updateUserTypeReplaceKeys:
-			// Changing keys does not create a status change
-		case updateUserTypeReplaceKEMPublicKey:
-			// Changing keys does not create a status change
-		default:
-			log.WithFields(log.Fields{
-				"id":      uu.ID,
-				"type":    uu.Type,
-				"user_id": uu.Target,
-			}).Warn("unsupported update user type")
-		}
-	}
+	selfID := b.currentUserID()
+	page := b.loadThreadHistory(userID, false, HistoryCursor{}, initialStateRecentLimit)
 
 	var exportedDrafts []Draft
 	var d draft
-	err = b.database.Where("thread = ?", userID).Order("timestamp asc").Limit(1).First(&d).Error
+	err = b.database.Where("thread = ?", userID).Order("timestamp desc").Limit(1).First(&d).Error
 	if err == nil {
 		exportedDrafts = append(exportedDrafts, Draft{Thread: userID, Text: d.Text})
 	}
 
-	// Create the initial state for the UI
-	return InitialState{
-		Users:                  chatUsers,
-		DirectMessages:         exportedDMs,
-		UpdateDMRetentions:     exportedUpdateDMRetentions,
-		UpdateDMClearHistories: exportedUpdateDMClearHistories,
-		UpdateUserUpdateNames:  exportedUpdateUserUpdateNames,
-		UpdateUserUpdateImages: exportedUpdateUserUpdateImages,
-		FileProgress:           fileProgress,
-		Drafts:                 exportedDrafts,
+	hist := page.History
+	hist.Users = chatUsers
+	hist.Drafts = exportedDrafts
+	hist.ThreadStates = []ThreadHistoryState{
+		{
+			Thread:      userID,
+			IsGroup:     false,
+			UnreadCount: b.unreadCountForDM(selfID, userID),
+			HasMore:     page.HasMore,
+			NextCursor:  page.NextCursor,
+		},
 	}
+	return hist
 }

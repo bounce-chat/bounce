@@ -79,6 +79,7 @@ type group struct {
 	lastMessage                      int64
 	lastOpened                       int64
 	opened                           bool
+	pendingGroupCreated              *threadItem
 }
 
 func (g *group) getID() chat.ID {
@@ -1088,7 +1089,10 @@ func (ui *ui) GroupChatHistoryCleared(ugch chat.UpdateGroupClearHistory) {
 		return
 	}
 
-	fyne.DoAndWait(func() { ui.appendThreadItem(g, ti) })
+	fyne.DoAndWait(func() {
+		g.chatHistoryScroll().clearUnloadedUnreadBefore(ugch.ClearTime)
+		ui.appendThreadItem(g, ti)
+	})
 
 	// TODO: it's possible we cleared messages and there are messages newer than the clear time
 	// that we want to preserve.  In that case, these messages will not have been removed from the

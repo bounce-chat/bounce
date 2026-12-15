@@ -26,6 +26,7 @@ type Engine interface {
 	GetFilePath(fileID ID) (string, error)
 	GroupConnectionDesired(id ID)
 	InviteUserToGroup(groupID ID, userID ID, actionID ID)
+	LoadThreadHistory(threadID ID, isGroup bool, beforeTimestamp int64, beforeSavedAt int64, beforeID ID, limit int)
 	MarkAllDirectMessagesAsRead(userID ID)
 	MarkAllGroupMessagesAsRead(groupID ID)
 	MarkAsRead(id ID, frameType string)

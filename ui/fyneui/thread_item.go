@@ -54,6 +54,7 @@ type threadable interface {
 	setState(int)
 	getAuthor() chat.ID
 	getTimestamp() int64
+	getSavedAt() int64
 	populateTemplate(fyne.CanvasObject)
 }
 
@@ -70,6 +71,7 @@ type chatBubbleData struct {
 	outgoing         bool
 	direct           bool
 	writtenAt        int64
+	savedAt          int64
 	expiresAt        int64
 	seen             bool
 	state            int
@@ -107,6 +109,10 @@ func (cbd *chatBubbleData) getAuthor() chat.ID {
 
 func (cbd *chatBubbleData) getTimestamp() int64 {
 	return cbd.writtenAt
+}
+
+func (cbd *chatBubbleData) getSavedAt() int64 {
+	return cbd.savedAt
 }
 
 func (cbd *chatBubbleData) setState(state int) {
@@ -164,6 +170,10 @@ func (scd *statusChangeData) getTimestamp() int64 {
 	return scd.timestamp
 }
 
+func (scd *statusChangeData) getSavedAt() int64 {
+	return 0
+}
+
 func (scd *statusChangeData) populateTemplate(obj fyne.CanvasObject) {
 	obj.(*fyne.Container).Objects[1].(*statusChange).setData(scd.id, scd.timestamp, scd.changeString)
 	obj.(*fyne.Container).Objects[1].(*statusChange).Show()
@@ -187,7 +197,20 @@ func (tis threadItems) Swap(i, j int) {
 	tis[i], tis[j] = tis[j], tis[i]
 }
 func (tis threadItems) Less(i, j int) bool {
-	return tis[i].timestamp < tis[j].timestamp
+	if tis[i].timestamp != tis[j].timestamp {
+		return tis[i].timestamp < tis[j].timestamp
+	}
+	si, sj := int64(0), int64(0)
+	if tis[i].widgetData != nil {
+		si = tis[i].widgetData.getSavedAt()
+	}
+	if tis[j].widgetData != nil {
+		sj = tis[j].widgetData.getSavedAt()
+	}
+	if si != sj {
+		return si < sj
+	}
+	return tis[i].id.String() < tis[j].id.String()
 }
 
 func (ui *ui) newUpdateGroupName(ugn chat.UpdateGroupName) (*threadItem, error) {
@@ -341,6 +364,7 @@ func (ui *ui) newGroupMessage(gm chat.GroupMessage) (*threadItem, error) {
 			outgoing:         outgoing,
 			direct:           false,
 			writtenAt:        gm.WrittenAt,
+			savedAt:          gm.SavedAt,
 			expiresAt:        gm.ExpiresAt,
 			seen:             gm.Seen,
 			state:            state,
@@ -435,6 +459,7 @@ func (ui *ui) newDirectMessage(dm chat.DirectMessage) (*threadItem, error) {
 			outgoing:         outgoing,
 			direct:           true,
 			writtenAt:        dm.WrittenAt,
+			savedAt:          dm.SavedAt,
 			expiresAt:        dm.ExpiresAt,
 			seen:             dm.Seen,
 			state:            state,

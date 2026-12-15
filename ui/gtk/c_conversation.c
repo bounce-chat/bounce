@@ -255,6 +255,21 @@ static gboolean on_jump_btn_scroll(GtkEventControllerScroll *ctrl, double dx, do
     return TRUE;
 }
 
+static guint conv_min_bound_pos(void) {
+    if (!g_bounce.conv_bound_slots || g_hash_table_size(g_bounce.conv_bound_slots) == 0) {
+        return G_MAXUINT;
+    }
+    guint min_pos = G_MAXUINT;
+    GHashTableIter iter;
+    gpointer k, v;
+    g_hash_table_iter_init(&iter, g_bounce.conv_bound_slots);
+    while (g_hash_table_iter_next(&iter, &k, &v)) {
+        guint pos = GPOINTER_TO_UINT(k);
+        if (pos < min_pos) min_pos = pos;
+    }
+    return min_pos;
+}
+
 static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
     (void)data;
     if (g_bounce.conv_in_pin) return;
@@ -285,6 +300,13 @@ static void on_conv_vadj_changed(GtkAdjustment *adj, gpointer data) {
         goBounceSetScrolledDown(at_bottom ? 1 : 0);
     }
     conv_update_jump_btn_visibility();
+
+    if (!at_bottom || g_bounce.conv_user_scrolled) {
+        guint top_pos = conv_min_bound_pos();
+        if (top_pos != G_MAXUINT) {
+            goBounceConvCheckLoadOlder(top_pos);
+        }
+    }
 }
 
 static void on_conv_vadj_bounds_changed(GObject *obj, GParamSpec *pspec, gpointer data) {
@@ -938,6 +960,27 @@ void bounce_conv_timeline_reset(guint count) {
     if (old > 0 || count > 0) {
         g_list_model_items_changed(g_bounce.conv_timeline_model, 0, old, count);
     }
+}
+
+void bounce_conv_timeline_prepend(guint added) {
+    if (!g_bounce.conv_timeline_model || added == 0) return;
+    BounceTimelineModel *m = BOUNCE_TIMELINE_MODEL(g_bounce.conv_timeline_model);
+    if (g_bounce.conv_bound_slots && g_hash_table_size(g_bounce.conv_bound_slots) > 0) {
+        GHashTable *shifted = g_hash_table_new(g_direct_hash, g_direct_equal);
+        GHashTableIter iter;
+        gpointer k, v;
+        g_hash_table_iter_init(&iter, g_bounce.conv_bound_slots);
+        while (g_hash_table_iter_next(&iter, &k, &v)) {
+            guint new_pos = GPOINTER_TO_UINT(k) + added;
+            GtkWidget *slot = GTK_WIDGET(v);
+            g_hash_table_insert(shifted, GUINT_TO_POINTER(new_pos), slot);
+            g_object_set_data(G_OBJECT(slot), "bound-pos", GUINT_TO_POINTER(new_pos + 1));
+        }
+        g_hash_table_unref(g_bounce.conv_bound_slots);
+        g_bounce.conv_bound_slots = shifted;
+    }
+    m->count += added;
+    g_list_model_items_changed(g_bounce.conv_timeline_model, 0, 0, added);
 }
 
 void bounce_conv_timeline_splice(guint pos, guint removed, guint added) {

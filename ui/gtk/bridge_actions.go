@@ -782,6 +782,16 @@ func goBounceSetScrolledDown(atBottom C.int) {
 	}
 }
 
+//export goBounceConvCheckLoadOlder
+func goBounceConvCheckLoadOlder(topPos C.guint) {
+	if app == nil || !app.hasActiveThread || app.engine == nil {
+		return
+	}
+	if int(topPos) <= chat.DefaultThreadHistoryPageSize {
+		app.requestOlderHistory(app.activeThread)
+	}
+}
+
 //export goBounceFormatCharCount
 func goBounceFormatCharCount(current C.int) *C.char {
 	return C.CString(i18n.ConvCharacterCount(int(current), chat.MaximumMessageCharacters))

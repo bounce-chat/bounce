@@ -21,6 +21,7 @@ import chat.bounce.engine.EngineSignal
 import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.GroupMessage
+import chat.bounce.engine.HistoryCursor
 import chat.bounce.engine.InitialState
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.SecurityStatus
@@ -530,7 +531,12 @@ class EngineEventPump(
             "AddUserString", "SyncString" -> decode<OfferStringPayload>(payload).let {
                 client.onStringResult(it.actionId, it.value)
             }
-            "DMHistory" -> repo.applyHistory(decode<DMHistoryPayload>(payload).history)
+            "DMHistory" -> decode<DMHistoryPayload>(payload).let {
+                repo.applyDMHistory(it.userId, it.history)
+            }
+            "ThreadHistoryPage" -> decode<ThreadHistoryPagePayload>(payload).let {
+                repo.applyThreadHistoryPage(it.thread, it.isGroup, it.hasMore, it.nextCursor, it.history)
+            }
 
             else -> Log.w(TAG, "ignoring unknown engine event type '$eventType'")
         }
@@ -798,5 +804,14 @@ private data class OfferStringPayload(
 @Serializable
 private data class DMHistoryPayload(
     @SerialName("UserID") val userId: String = "",
+    @SerialName("History") val history: InitialState = InitialState(),
+)
+
+@Serializable
+private data class ThreadHistoryPagePayload(
+    @SerialName("Thread") val thread: String = "",
+    @SerialName("IsGroup") val isGroup: Boolean = false,
+    @SerialName("HasMore") val hasMore: Boolean = false,
+    @SerialName("NextCursor") val nextCursor: HistoryCursor = HistoryCursor(),
     @SerialName("History") val history: InitialState = InitialState(),
 )

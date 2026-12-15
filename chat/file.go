@@ -1522,7 +1522,7 @@ func isLowerHex64(s string) bool {
 
 type chunk struct {
 	ID            ID     `gorm:"primary_key;" msgpack:"-"`
-	FileID        ID     `msgpack:"-"`
+	FileID        ID     `msgpack:"-" gorm:"index"`
 	Hash          string `msgpack:"-" gorm:"index"`
 	EncryptedHash string `msgpack:"-"`
 	Index         int    `msgpack:"-"`

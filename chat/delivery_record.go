@@ -17,9 +17,9 @@ var deliveryRecordMutex sync.Mutex
 type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`
 	CreatedAt   int64
-	Destination string `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type"`
-	FrameID     ID     `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
-	FrameType   uint16 `gorm:"index;uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
+	Destination string `gorm:"uniqueIndex:idx_destination_frame_id_frame_type"`
+	FrameID     ID     `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
+	FrameType   uint16 `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
 }
 
 func (dr *deliveryRecord) BeforeCreate(tx *gorm.DB) error {
@@ -45,6 +45,32 @@ func (b *Bounce) markDeliveredTo(br broadcastable, destination string) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error creating delivery record")
+	}
+	b.markMessagesDelivered(b.database, br.getType(), []ID{br.getID()})
+}
+
+func (b *Bounce) markMessagesDelivered(db *gorm.DB, frameType uint16, ids []ID) {
+	if len(ids) == 0 {
+		return
+	}
+	var table string
+	switch frameType {
+	case typeDirectMessage:
+		table = "direct_messages"
+	case typeGroupMessage:
+		table = "group_messages"
+	default:
+		return
+	}
+	const batchSize = 500
+	for start := 0; start < len(ids); start += batchSize {
+		batch := ids[start:min(start+batchSize, len(ids))]
+		if err := db.Table(table).Where("id IN ? AND delivered = 0", batch).Update("delivered", true).Error; err != nil {
+			log.WithFields(log.Fields{
+				"table": table,
+				"error": err.Error(),
+			}).Fatal("error marking messages delivered")
+		}
 	}
 }
 
@@ -92,50 +118,123 @@ func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) ma
 	return delivered
 }
 
+func (b *Bounce) allPeerOwners() map[string]ID {
+	owners := map[string]ID{}
+	if b.encrypted {
+		return owners
+	}
+	encryptedDeviceCacheMutex.Lock()
+	for addr, uid := range encryptedDeviceCache {
+		owners[addr] = uid
+	}
+	encryptedDeviceCacheMutex.Unlock()
+
+	rows, err := b.database.Table("devices").Select("address", "user_id").Rows()
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error loading device owners")
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var addr string
+		var userID ID
+		if err := rows.Scan(&addr, &userID); err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error scanning device owner")
+		}
+		// Verified devices win over encryptedDeviceCache claims (matching peerOwner)
+		owners[addr] = userID
+	}
+	if err := rows.Err(); err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error iterating device owners")
+	}
+	return owners
+}
+
 func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
-	var records []deliveryRecord
-	if frameIDs == nil {
-		if err := b.database.Where("frame_type = ?", frameType).Find(&records).Error; err != nil {
+	delivered := map[ID][]ID{}
+	if frameIDs != nil && len(frameIDs) == 0 {
+		return delivered
+	}
+	owners := b.allPeerOwners()
+
+	consume := func(q *gorm.DB) {
+		rows, err := q.Rows()
+		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error looking up delivery records")
 		}
-	} else {
-		if len(frameIDs) == 0 {
-			return map[ID][]ID{}
-		}
-		const batchSize = 500
-		for start := 0; start < len(frameIDs); start += batchSize {
-			var batch []deliveryRecord
-			if err := b.database.Where("frame_type = ? AND frame_id IN ?", frameType, frameIDs[start:min(start+batchSize, len(frameIDs))]).Find(&batch).Error; err != nil {
+		defer rows.Close()
+
+		for rows.Next() {
+			var frameID ID
+			var destination string
+			if err := rows.Scan(&frameID, &destination); err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
-				}).Fatal("error looking up delivery records")
+				}).Fatal("error scanning delivery record")
 			}
-			records = append(records, batch...)
+			owner, ok := owners[destination]
+			if !ok {
+				continue
+			}
+			existing := delivered[frameID]
+			dup := false
+			for _, u := range existing {
+				if u == owner {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				delivered[frameID] = append(existing, owner)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error iterating delivery records")
 		}
 	}
 
-	owners := map[string]ID{}
-	unknown := map[string]bool{}
-	delivered := map[ID][]ID{}
-	for _, dr := range records {
-		owner, known := owners[dr.Destination]
-		if !known {
-			if unknown[dr.Destination] {
-				continue
-			}
-			var ok bool
-			owner, ok = b.peerOwner(dr.Destination)
-			if !ok {
-				unknown[dr.Destination] = true
-				continue
-			}
-			owners[dr.Destination] = owner
-		}
-		delivered[dr.FrameID] = append(delivered[dr.FrameID], owner)
+	if frameIDs == nil {
+		consume(b.database.Table("delivery_records").Select("frame_id", "destination").Where("frame_type = ?", frameType))
+		return delivered
+	}
+	const batchSize = 500
+	for start := 0; start < len(frameIDs); start += batchSize {
+		batch := frameIDs[start:min(start+batchSize, len(frameIDs))]
+		consume(b.database.Table("delivery_records").Select("frame_id", "destination").Where("frame_type = ? AND frame_id IN ?", frameType, batch))
 	}
 	return delivered
+}
+
+func (b *Bounce) frameIDsWithDeliveryRecords(frameType uint16, frameIDs []ID) map[ID]bool {
+	present := make(map[ID]bool, len(frameIDs))
+	const batchSize = 500
+	for start := 0; start < len(frameIDs); start += batchSize {
+		batch := frameIDs[start:min(start+batchSize, len(frameIDs))]
+		var found []ID
+		if err := b.database.
+			Table("delivery_records").
+			Distinct("frame_id").
+			Where("frame_type = ? AND frame_id IN ?", frameType, batch).
+			Pluck("frame_id", &found).Error; err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error checking delivery records")
+		}
+		for _, id := range found {
+			present[id] = true
+		}
+	}
+	return present
 }
 
 func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string) {
@@ -153,6 +252,7 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string)
 			"error": err.Error(),
 		}).Fatal("error creating delivery record")
 	}
+	b.markMessagesDelivered(b.database, frameType, []ID{id})
 }
 
 func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) {
@@ -161,6 +261,8 @@ func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) 
 	}
 
 	records := make([]deliveryRecord, 0, len(refs))
+	var dmIDs []ID
+	var gmIDs []ID
 	for _, fr := range refs {
 		if fr.FrameID == NilID {
 			log.Warn("tracking delivery of broadcastable with nil ID")
@@ -170,10 +272,21 @@ func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) 
 			FrameID:     fr.FrameID,
 			FrameType:   fr.Type,
 		})
+		switch fr.Type {
+		case typeDirectMessage:
+			dmIDs = append(dmIDs, fr.FrameID)
+		case typeGroupMessage:
+			gmIDs = append(gmIDs, fr.FrameID)
+		}
 	}
 
 	err := b.database.Transaction(func(tx *gorm.DB) error {
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(records, catchUpMetadataBatchSize).Error
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(records, catchUpMetadataBatchSize).Error; err != nil {
+			return err
+		}
+		b.markMessagesDelivered(tx, typeDirectMessage, dmIDs)
+		b.markMessagesDelivered(tx, typeGroupMessage, gmIDs)
+		return nil
 	})
 	if err != nil {
 		log.WithFields(log.Fields{

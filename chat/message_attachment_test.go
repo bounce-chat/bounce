@@ -39,7 +39,7 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 	_, accepted := me.handleGroupMessage(firstAddress(bob), signedFrame(t, bob, typeGroupMessage, carrier), false)
 	assert.True(t, accepted)
 
-	me.deleteGroupMessageAt(now, carrier.ID)
+	expireGroupMessage(t, me, carrier.ID)
 	assert.NoError(t, me.database.First(&file{}, "id = ?", fileID).Error)
 	_, err = os.Stat(target.Path)
 	assert.NoError(t, err)
@@ -81,7 +81,7 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 	_, accepted := me.handleDirectMessage(firstAddress(bob), signedFrame(t, bob, typeDirectMessage, carrier), false)
 	assert.True(t, accepted)
 
-	me.deleteDirectMessageAt(now, carrier.ID)
+	expireDirectMessage(t, me, carrier.ID)
 	assert.NoError(t, me.database.First(&file{}, "id = ?", fileID).Error)
 	_, err = os.Stat(target.Path)
 	assert.NoError(t, err)
@@ -316,7 +316,7 @@ func TestALargeAttachmentCanBeCopiedIntoTheBlobsDirectory(t *testing.T) {
 	chunkData, err := me.getFileChunkData(f, hashes[1])
 	assert.NoError(t, err)
 	assert.Equal(t, data[fileChunkSize:2*fileChunkSize], chunkData)
-	me.deleteGroupMessageAt(time.Now().Unix(), messageID)
+	expireGroupMessage(t, me, messageID)
 	_, err = os.Stat(f.Path)
 	assert.True(t, os.IsNotExist(err))
 	assert.Equal(t, 0, len(files.releases()))
