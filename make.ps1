@@ -404,11 +404,24 @@ function Invoke-Release {
     Push-Location $RepoRoot
     try {
         $releasesDir = Join-Path $RepoRoot "releases"
-        $outDir = Join-Path $releasesDir "Bounce-$ver-$($ArchConfig.Rid)"
         New-Item -ItemType Directory -Force -Path $releasesDir | Out-Null
-        if (Test-Path $outDir) {
-            Remove-Item -Recurse -Force $outDir
+
+        if (-not $NoInstaller) {
+            $iscc = Resolve-InnoSetup
+            if (-not $iscc) {
+                throw "Inno Setup (ISCC.exe) not found. Install it with: winget install --id JRSoftware.InnoSetup -e (or pass -NoInstaller for the folder only)."
+            }
         }
+
+        $publishDir = if ($NoInstaller) {
+            Join-Path $releasesDir "Bounce-$ver-$($ArchConfig.Rid)"
+        } else {
+            Join-Path $RepoRoot "ui\windows\Bounce\obj\publish-$($ArchConfig.Rid)"
+        }
+        if (Test-Path $publishDir) {
+            Remove-Item -Recurse -Force $publishDir
+        }
+
         Invoke-Checked "dotnet" @(
             "publish",
             "ui\windows\Bounce\Bounce.csproj",
@@ -417,34 +430,37 @@ function Invoke-Release {
             "-p:Platform=$($ArchConfig.Platform)",
             "-p:SelfContained=true",
             "-p:WindowsAppSDKSelfContained=true",
-            "-o", $outDir
+            "-o", $publishDir
         )
 
         # Sign primary binaries before packing into the installer (no-op when signing is unconfigured).
-        Invoke-CodeSign -FilePath (Join-Path $outDir "Bounce.exe")
-        $dllPath = Join-Path $outDir "bounce_engine.dll"
+        Invoke-CodeSign -FilePath (Join-Path $publishDir "Bounce.exe")
+        $dllPath = Join-Path $publishDir "bounce_engine.dll"
         if (Test-Path $dllPath) { Invoke-CodeSign -FilePath $dllPath }
 
-        Write-Host ">> published standalone folder to $outDir\Bounce.exe" -ForegroundColor Green
-
-        if ($NoInstaller) { return }
-
-        $iscc = Resolve-InnoSetup
-        if (-not $iscc) {
-            throw "Inno Setup (ISCC.exe) not found. Install it with: winget install --id JRSoftware.InnoSetup -e (or pass -NoInstaller for the folder only)."
+        if ($NoInstaller) {
+            Write-Host ">> published standalone folder to $publishDir\Bounce.exe" -ForegroundColor Green
+            return
         }
 
-        $issPath = Join-Path $RepoRoot "pkg\bounce.iss"
-        $setupBase = "Bounce-$ver-$($ArchConfig.Rid)-setup"
-        Invoke-Checked $iscc @(
-            "/DMyAppVersion=$ver",
-            "/DPublishDir=$outDir",
-            "/DOutputDir=$releasesDir",
-            "/DOutputBaseFilename=$setupBase",
-            "/DSourceRepo=$RepoRoot",
-            "/DArchAllowed=$($ArchConfig.InnoArch)",
-            $issPath
-        )
+        try {
+            $issPath = Join-Path $RepoRoot "pkg\bounce.iss"
+            $setupBase = "Bounce-$ver-$($ArchConfig.Rid)-setup"
+            Invoke-Checked $iscc @(
+                "/DMyAppVersion=$ver",
+                "/DPublishDir=$publishDir",
+                "/DOutputDir=$releasesDir",
+                "/DOutputBaseFilename=$setupBase",
+                "/DSourceRepo=$RepoRoot",
+                "/DArchAllowed=$($ArchConfig.InnoArch)",
+                $issPath
+            )
+        }
+        finally {
+            if (Test-Path $publishDir) {
+                Remove-Item -Recurse -Force $publishDir
+            }
+        }
 
         $setupExe = Join-Path $releasesDir "$setupBase.exe"
         Invoke-CodeSign -FilePath $setupExe
