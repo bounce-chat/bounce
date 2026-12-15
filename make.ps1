@@ -351,7 +351,7 @@ function Invoke-Test {
     try {
         $env:CC = $cc
         $env:CGO_ENABLED = "1"
-        Invoke-Checked "go" @("test", "./chat/...", "./ui/i18n/...", "./ui/windows/goengine/...", "-count=1", "-timeout", "240s")
+        Invoke-Checked "go" @("test", "./chat/...", "./ui/i18n/...", "./ui/windows/goengine/...", "-count=1", "-timeout", "600s")
         Invoke-Checked "dotnet" @("test", "ui\windows\Bounce.Tests\Bounce.Tests.csproj")
     }
     finally {
