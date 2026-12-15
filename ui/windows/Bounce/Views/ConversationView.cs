@@ -80,6 +80,7 @@ public sealed class ConversationView : Grid
         public int Stamp { get; set; }
         public bool FirstInRun { get; set; }
         public bool LastInRun { get; set; }
+        public string RenderedTimeLabel { get; set; } = string.Empty;
     }
 
     // Composer
@@ -834,6 +835,38 @@ public sealed class ConversationView : Grid
         }
     }
 
+    public void RefreshVisibleTimestamps()
+    {
+        if (_rows.Count == 0) return;
+        var now = DateTimeOffset.Now;
+        int first = _itemsPanel is not null && _itemsPanel.FirstCacheIndex >= 0 ? _itemsPanel.FirstCacheIndex : 0;
+        int last = _itemsPanel is not null && _itemsPanel.LastCacheIndex >= 0 ? Math.Min(_itemsPanel.LastCacheIndex, _rows.Count - 1) : _rows.Count - 1;
+        for (int i = first; i <= last; i++)
+        {
+            var vm = _rows[i];
+            if (_listView.ContainerFromIndex(i) is not ListViewItem lvi || lvi.ContentTemplateRoot is not Border root)
+            {
+                continue;
+            }
+            if (vm.IsDateSeparator)
+            {
+                string nextSep = DateFormatting.FormatDateSeparator(vm.DateDay.ToUnixTimeSeconds(), now);
+                if (!string.Equals(vm.RenderedTimeLabel, nextSep, StringComparison.Ordinal))
+                {
+                    BindTimelineContainer(root, vm);
+                }
+            }
+            else if (vm.Item is not null && vm.Item.Kind == TimelineKind.Message && vm.LastInRun)
+            {
+                string nextTime = DateFormatting.FormatMessageTime(vm.Item.Timestamp, now);
+                if (!string.Equals(vm.RenderedTimeLabel, nextTime, StringComparison.Ordinal))
+                {
+                    BindTimelineContainer(root, vm);
+                }
+            }
+        }
+    }
+
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         args.Handled = true;
@@ -862,19 +895,23 @@ public sealed class ConversationView : Grid
 
         if (vm.IsDateSeparator || vm.Item is null)
         {
-            root.Child = BuildDateSeparator(vm.DateDay.ToUnixTimeSeconds(), now);
+            string sep = DateFormatting.FormatDateSeparator(vm.DateDay.ToUnixTimeSeconds(), now);
+            vm.RenderedTimeLabel = sep;
+            root.Child = BuildDateSeparator(sep);
         }
         else if (vm.Item.Kind == TimelineKind.System)
         {
+            vm.RenderedTimeLabel = string.Empty;
             root.Child = BuildSystemRow(vm.Item);
         }
         else
         {
-            root.Child = BuildMessageRow(root, vm.Item, vm.FirstInRun, vm.LastInRun, isGroup, isDark);
+            vm.RenderedTimeLabel = vm.LastInRun ? DateFormatting.FormatMessageTime(vm.Item.Timestamp, now) : string.Empty;
+            root.Child = BuildMessageRow(root, vm.Item, vm.FirstInRun, vm.LastInRun, isGroup, isDark, vm.RenderedTimeLabel);
         }
     }
 
-    private UIElement BuildDateSeparator(long timestamp, DateTimeOffset now)
+    private UIElement BuildDateSeparator(string label)
     {
         return new Border
         {
@@ -885,7 +922,7 @@ public sealed class ConversationView : Grid
             Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
             Child = new TextBlock
             {
-                Text = DateFormatting.FormatDateSeparator(timestamp, now),
+                Text = label,
                 FontSize = 12,
                 Opacity = 0.75,
             },
@@ -910,7 +947,7 @@ public sealed class ConversationView : Grid
         };
     }
 
-    private UIElement BuildMessageRow(Border container, TimelineItem item, bool firstInRun, bool lastInRun, bool isGroup, bool isDark)
+    private UIElement BuildMessageRow(Border container, TimelineItem item, bool firstInRun, bool lastInRun, bool isGroup, bool isDark, string timeLabel)
     {
         bool outgoing = _ctrl.Store.IsSelf(item.Author);
         bool hasImages = item.Images.Count > 0;
@@ -995,13 +1032,19 @@ public sealed class ConversationView : Grid
                 metaRow.Children.Add(dispImg);
             }
 
-            metaRow.Children.Add(new TextBlock
+            var timeBlock = new TextBlock
             {
-                Text = DateFormatting.FormatMessageTime(item.Timestamp),
+                Text = timeLabel,
                 FontSize = 11,
                 Opacity = 0.78,
                 Foreground = fgBrush,
-            });
+            };
+            string fullTs = DateFormatting.FormatFullTimestamp(item.Timestamp);
+            if (!string.IsNullOrEmpty(fullTs))
+            {
+                ToolTipService.SetToolTip(timeBlock, fullTs);
+            }
+            metaRow.Children.Add(timeBlock);
 
             if (outgoing)
             {

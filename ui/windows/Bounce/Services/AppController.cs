@@ -25,6 +25,7 @@ public sealed class AppController : IDisposable
     private bool _isForeground = true;
     private bool _activeThreadAtBottom = true;
     private DispatcherQueueTimer? _presenceTimer;
+    private DispatcherQueueTimer? _minuteTimer;
 
     public AppStore Store { get; } = new();
     public string ConfigDirectory { get; }
@@ -35,6 +36,7 @@ public sealed class AppController : IDisposable
 
     public event Action<StoreChanges>? StoreUpdated;
     public event Action? ThemeOrLocaleChanged;
+    public event Action? MinuteTick;
 
     public AppController(DispatcherQueue dispatcher)
     {
@@ -216,6 +218,18 @@ public sealed class AppController : IDisposable
             }
         };
         _presenceTimer.Start();
+
+        _minuteTimer = _dispatcher.CreateTimer();
+        _minuteTimer.Interval = TimeSpan.FromSeconds(60);
+        _minuteTimer.Tick += (_, _) =>
+        {
+            if (_engineOpen)
+            {
+                MinuteTick?.Invoke();
+            }
+        };
+        _minuteTimer.Start();
+
         NativeEngine.Command("SetForeground", new { Value = _isForeground });
     }
 
@@ -225,6 +239,11 @@ public sealed class AppController : IDisposable
         {
             _presenceTimer.Stop();
             _presenceTimer = null;
+        }
+        if (_minuteTimer is not null)
+        {
+            _minuteTimer.Stop();
+            _minuteTimer = null;
         }
     }
 

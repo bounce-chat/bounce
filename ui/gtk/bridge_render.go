@@ -632,6 +632,8 @@ type timelineRowStamp struct {
 	showDate         bool
 	merged           bool
 	mergedNext       bool
+	nowDay           int
+	isNow            bool
 	attSig           uint64
 }
 
@@ -660,6 +662,11 @@ func (c *controller) buildTimelineStamps(items []TimelineItem, selfID chat.ID, a
 	if n == 0 {
 		return nil
 	}
+
+	now := time.Now()
+	ny, nm, nd := now.Date()
+	nowDay := ny*10000 + int(nm)*100 + nd
+	nowUnix := now.Unix()
 
 	dayKeys := make([]int, n)
 	for i := range items {
@@ -738,6 +745,8 @@ func (c *controller) buildTimelineStamps(items []TimelineItem, selfID chat.ID, a
 			sig *= prime
 		}
 
+		diff := nowUnix - it.Timestamp
+		isNow := it.Timestamp > 0 && diff >= 0 && diff < 60
 		newStamps[i] = timelineRowStamp{
 			id:               it.ID,
 			kind:             it.Kind,
@@ -756,6 +765,8 @@ func (c *controller) buildTimelineStamps(items []TimelineItem, selfID chat.ID, a
 			showDate:         showDate,
 			merged:           merged,
 			mergedNext:       mergedNext,
+			nowDay:           nowDay,
+			isNow:            isNow,
 			attSig:           sig,
 		}
 	}
@@ -883,7 +894,7 @@ func (c *controller) bindTimelineRow(pos int, slot *C.GtkWidget) {
 	row.id = a.str(it.ID.String())
 	row.show_date_pill = boolToC(showDate)
 	row.date_pill_text = a.str(datePill)
-	row.time_str = a.str(formatMessageTime(it.Timestamp))
+	row.time_str = a.str(formatMessageTime(it.Timestamp, now))
 	row.full_time_str = a.str(formatFullTimestamp(it.Timestamp))
 
 	if it.Kind == TimelineSystem {

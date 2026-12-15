@@ -87,7 +87,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Where a message sits in a run of consecutive messages from one author.
@@ -124,6 +126,7 @@ fun ChatBubble(
     onSaveAttachments: (List<Pair<String, String>>) -> Unit,
     /** Save a single completed attachment to a user-chosen location. */
     onSaveAttachment: (FileAttachment) -> Unit,
+    nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
     modifier: Modifier = Modifier,
 ) {
     val bounce = LocalBounceColors.current
@@ -259,6 +262,7 @@ fun ChatBubble(
                             outgoing = outgoing,
                             currentUserId = currentUserId,
                             contentColor = contentColor,
+                            nowEpochSeconds = nowEpochSeconds,
                         )
                     }
                 }
@@ -363,6 +367,7 @@ private fun ColumnScope.MessageMeta(
     outgoing: Boolean,
     currentUserId: String,
     contentColor: Color,
+    nowEpochSeconds: Long,
 ) {
     val muted = contentColor.copy(alpha = 0.6f)
     Row(
@@ -373,7 +378,11 @@ private fun ColumnScope.MessageMeta(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = formatTime(message.writtenAt),
+            text = formatTime(
+                epochSeconds = message.writtenAt,
+                nowLabel = stringResource(R.string.time_now),
+                nowEpochSeconds = nowEpochSeconds,
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = muted,
         )
@@ -992,11 +1001,39 @@ private fun linkified(text: String, contentColor: Color): AnnotatedString {
     }
 }
 
+private const val MAX_SAFE_EPOCH_SECONDS = 4102444800L // 2100-01-01T00:00:00Z
+
 private val timeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+private val shortWeekdayFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE")
+private val shortMonthDayFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d")
+private val shortMonthDayYearFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy")
 
-internal fun formatTime(epochSeconds: Long): String =
-    Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).format(timeFormatter)
+internal fun formatTime(
+    epochSeconds: Long,
+    nowLabel: String,
+    nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    if (epochSeconds <= 0L) return ""
+    val diff = nowEpochSeconds - epochSeconds
+    if (diff in 0L until 60L) return nowLabel
+
+    val t = Instant.ofEpochSecond(epochSeconds.coerceIn(0L, MAX_SAFE_EPOCH_SECONDS)).atZone(zone)
+    val now = Instant.ofEpochSecond(nowEpochSeconds.coerceIn(0L, MAX_SAFE_EPOCH_SECONDS)).atZone(zone)
+    val clock = t.format(timeFormatter)
+    val tDate = t.toLocalDate()
+    val nowDate = now.toLocalDate()
+    if (tDate == nowDate) return clock
+
+    val days = abs(ChronoUnit.DAYS.between(tDate, nowDate))
+    if (days < 7L) return "${t.format(shortWeekdayFormatter)} $clock"
+    if (tDate.year == nowDate.year) return "${t.format(shortMonthDayFormatter)}, $clock"
+    return "${t.format(shortMonthDayYearFormatter)} $clock"
+}
 
 internal fun formatFileSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"

@@ -106,6 +106,7 @@ import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.Retention
 import chat.bounce.ui.components.retentionLabel
 import chat.bounce.ui.theme.LocalBounceColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -204,6 +205,16 @@ fun ConversationScreen(
                     viewModel.loadOlderHistory()
                 }
             }
+    }
+
+    // Minute tick so recent "now" bubble timestamps roll over to clock time and
+    // date separators / weekday bubbles stay current across midnight.
+    var nowEpochSeconds by remember { mutableStateOf(System.currentTimeMillis() / 1000L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            nowEpochSeconds = System.currentTimeMillis() / 1000L
+        }
     }
 
     // Attachments awaiting a destination. A message can carry several files, so
@@ -395,12 +406,13 @@ fun ConversationScreen(
                                     if (items.size == 1) saveOneLauncher.launch(items.first().second)
                                     else if (items.isNotEmpty()) saveManyLauncher.launch(null)
                                 },
+                                nowEpochSeconds = nowEpochSeconds,
                             )
                         }
 
                         is ConversationRow.System -> SystemRow(event = row.event)
 
-                        is ConversationRow.DayHeader -> DateSeparator(row.timestamp)
+                        is ConversationRow.DayHeader -> DateSeparator(row.timestamp, nowEpochSeconds)
                     }
                 }
             }
@@ -688,7 +700,7 @@ private fun ConversationTopBar(
 // --- history furniture ------------------------------------------------------
 
 @Composable
-private fun DateSeparator(epochSeconds: Long) {
+private fun DateSeparator(epochSeconds: Long, nowEpochSeconds: Long) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -700,7 +712,7 @@ private fun DateSeparator(epochSeconds: Long) {
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Text(
-                text = dateLabel(epochSeconds),
+                text = dateLabel(epochSeconds, nowEpochSeconds),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -710,9 +722,10 @@ private fun DateSeparator(epochSeconds: Long) {
 }
 
 @Composable
-private fun dateLabel(epochSeconds: Long): String {
-    val date = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalDate()
-    val today = LocalDate.now()
+private fun dateLabel(epochSeconds: Long, nowEpochSeconds: Long): String {
+    val zone = ZoneId.systemDefault()
+    val date = Instant.ofEpochSecond(epochSeconds.coerceIn(0L, 4102444800L)).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochSecond(nowEpochSeconds.coerceIn(0L, 4102444800L)).atZone(zone).toLocalDate()
     return when {
         date == today -> stringResource(R.string.conv_today)
         date == today.minusDays(1) -> stringResource(R.string.conv_yesterday)

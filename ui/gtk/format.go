@@ -110,11 +110,31 @@ func formatDateSeparator(ts int64, now time.Time) string {
 	return t.Format("Jan 2, 2006")
 }
 
-func formatMessageTime(ts int64) string {
+func formatMessageTime(ts int64, now time.Time) string {
 	if ts <= 0 {
 		return ""
 	}
-	return safeUnixTime(ts).Format("3:04 PM")
+	if diff := now.Unix() - ts; diff >= 0 && diff < 60 {
+		return i18n.TimeNow()
+	}
+	t := safeUnixTime(ts).In(now.Location())
+	clock := t.Format("3:04 PM")
+	if sameLocalDay(t, now) {
+		return clock
+	}
+	nowDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
+	tDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
+	days := nowDay - tDay
+	if days < 0 {
+		days = -days
+	}
+	if days < 7 {
+		return t.Format("Mon") + " " + clock
+	}
+	if t.Year() == now.Year() {
+		return t.Format("Jan 2") + ", " + clock
+	}
+	return t.Format("Jan 2, 2006") + " " + clock
 }
 
 func formatFullTimestamp(ts int64) string {

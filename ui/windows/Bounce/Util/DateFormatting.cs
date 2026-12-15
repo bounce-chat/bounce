@@ -96,8 +96,23 @@ public static class DateFormatting
         return t.ToString("MMM d, yyyy", CultureInfo.CurrentCulture);
     }
 
-    public static string FormatMessageTime(long ts) =>
-        ts <= 0 ? string.Empty : SafeUnixTime(ts).ToString("h:mm tt", CultureInfo.CurrentCulture);
+    public static string FormatMessageTime(long ts) => FormatMessageTime(ts, DateTimeOffset.Now);
+
+    public static string FormatMessageTime(long ts, DateTimeOffset now)
+    {
+        if (ts <= 0) return string.Empty;
+        long diffSec = now.ToUnixTimeSeconds() - ts;
+        if (diffSec >= 0 && diffSec < 60) return Strings.TimeNow();
+
+        var t = SafeUnixTime(ts);
+        string clock = t.ToString("h:mm tt", CultureInfo.CurrentCulture);
+        if (SameLocalDay(t, now)) return clock;
+
+        long days = Math.Abs((long)(new DateTime(now.Year, now.Month, now.Day) - new DateTime(t.Year, t.Month, t.Day)).TotalDays);
+        if (days < 7) return t.ToString("ddd", CultureInfo.CurrentCulture) + " " + clock;
+        if (t.Year == now.Year) return t.ToString("MMM d", CultureInfo.CurrentCulture) + ", " + clock;
+        return t.ToString("MMM d, yyyy", CultureInfo.CurrentCulture) + " " + clock;
+    }
 
     public static string FormatFullTimestamp(long ts) =>
         ts <= 0 ? string.Empty : SafeUnixTime(ts).ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture);

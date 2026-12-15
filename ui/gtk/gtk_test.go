@@ -355,7 +355,22 @@ func TestSecurityGuards(t *testing.T) {
 	_ = formatRelativeTime(math.MaxInt64, now)
 	_ = formatDateSeparator(math.MinInt64, now)
 	_ = formatDateSeparator(math.MaxInt64, now)
+	_ = formatMessageTime(math.MinInt64, now)
+	_ = formatMessageTime(math.MaxInt64, now)
 	_ = formatFullTimestamp(math.MaxInt64)
+
+	// Bubble timestamps match Fyne's calendar-day date buckets.
+	ref := time.Date(2026, time.March, 10, 15, 4, 0, 0, time.UTC)
+	at := func(d time.Duration) int64 { return ref.Add(d).Unix() }
+	assert.Equal(t, i18n.TimeNow(), formatMessageTime(at(-30*time.Second), ref))
+	assert.Equal(t, "1:04 PM", formatMessageTime(at(-2*time.Hour), ref))
+	assert.Equal(t, "Mon 4:04 PM", formatMessageTime(at(-23*time.Hour), ref))
+	assert.Equal(t, "Wed 3:04 PM", formatMessageTime(at(-6*24*time.Hour), ref))
+	assert.Equal(t, "Mar 2, 3:04 PM", formatMessageTime(at(-8*24*time.Hour), ref))
+	assert.Equal(t, "Mar 10, 2025 3:04 PM", formatMessageTime(at(-365*24*time.Hour), ref))
+	assert.Equal(t, "Wed 3:04 PM", formatMessageTime(at(24*time.Hour), ref))
+	assert.Equal(t, "Mar 20, 3:04 PM", formatMessageTime(at(10*24*time.Hour), ref))
+	assert.Equal(t, "Jan 5, 2027 3:04 PM", formatMessageTime(at(301*24*time.Hour), ref))
 
 	// SA2-02: Oversized PNG header is rejected before allocating pixels.
 	hugePNG := makeFakePNGHeader(20000, 20000)

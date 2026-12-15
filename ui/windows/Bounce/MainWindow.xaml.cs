@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         ApplyThemeAndDirection();
         _ctrl.ThemeOrLocaleChanged += OnThemeOrLocaleChanged;
         _ctrl.StoreUpdated += OnStoreUpdated;
+        _ctrl.MinuteTick += OnMinuteTick;
         _ctrl.DeepLinkThreadRequested += OnDeepLinkThread;
         _ctrl.Tray.ShowRequested += () => DispatcherQueue.TryEnqueue(RestoreFromTray);
         _ctrl.Tray.QuitRequested += () => DispatcherQueue.TryEnqueue(QuitApplication);
@@ -97,6 +98,17 @@ public sealed partial class MainWindow : Window
         _conversationView?.SetNarrowMode(narrow);
         _groupInviteView?.SetNarrowMode(narrow);
         RefreshBanners();
+    }
+
+    private void OnMinuteTick()
+    {
+        if (!_inMainShell || _ctrl.Store.Profile is null) return;
+        _shellView?.RefreshThreadList();
+        _conversationView?.RefreshVisibleTimestamps();
+        if (_activeSubviewElement is MyDevicesView mdv)
+        {
+            mdv.Refresh();
+        }
     }
 
     private void ApplyThemeAndDirection()

@@ -184,4 +184,42 @@ public sealed class CoreLogicTests
         var pendingGroup = new GroupDto { ID = "g3", Name = "Invited", InvitedAt = 100, AcceptedAt = 0 };
         Assert.IsTrue(pendingGroup.IsPendingInvite);
     }
+
+    [TestMethod]
+    public void DateFormatting_FormatMessageTime_MatchesFyneDateBuckets()
+    {
+        var origCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+            Strings.SetLocale("en");
+
+            var localTz = TimeZoneInfo.Local;
+            var nowDt = new DateTime(2026, 3, 10, 15, 4, 0, DateTimeKind.Unspecified);
+            var now = new DateTimeOffset(nowDt, localTz.GetUtcOffset(nowDt));
+            long At(TimeSpan delta)
+            {
+                var d = nowDt + delta;
+                return new DateTimeOffset(d, localTz.GetUtcOffset(d)).ToUnixTimeSeconds();
+            }
+
+            Assert.AreEqual(Strings.TimeNow(), DateFormatting.FormatMessageTime(At(TimeSpan.FromSeconds(-30)), now));
+            Assert.AreEqual("1:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromHours(-2)), now));
+            Assert.AreEqual("Mon 4:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromHours(-23)), now));
+            Assert.AreEqual("Wed 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(-6)), now));
+            Assert.AreEqual("Mar 2, 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(-8)), now));
+            Assert.AreEqual("Mar 10, 2025 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(-365)), now));
+            Assert.AreEqual("Wed 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(1)), now));
+            Assert.AreEqual("Mar 20, 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(10)), now));
+            Assert.AreEqual("Jan 5, 2027 3:04 PM", DateFormatting.FormatMessageTime(At(TimeSpan.FromDays(301)), now));
+
+            // SA2-04: extreme timestamps never throw.
+            _ = DateFormatting.FormatMessageTime(long.MinValue, now);
+            _ = DateFormatting.FormatMessageTime(long.MaxValue, now);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = origCulture;
+        }
+    }
 }

@@ -126,11 +126,32 @@ func goBounceMinuteTick() {
 	app.updateOpenEditDeviceModal()
 	now := time.Now()
 	if app.hasActiveThread && !app.activeShowingInvite {
+		ny, nm, nd := now.Date()
+		todayKey := ny*10000 + int(nm)*100 + nd
+		needsConvRefresh := false
 		if app.activeThread.Kind == ThreadGroup {
 			if g, ok := app.store.Groups[app.activeThread.ID]; ok && g.MutedUntil > 0 && !isMutedAt(g.MutedUntil, now) {
-				app.renderActiveConversation(false)
+				needsConvRefresh = true
 			}
 		} else if u, ok := app.store.Users[app.activeThread.ID]; ok && u.State.MutedUntil > 0 && !isMutedAt(u.State.MutedUntil, now) {
+			needsConvRefresh = true
+		}
+		if !needsConvRefresh && len(app.timelineStamps) > 0 {
+			if app.timelineStamps[len(app.timelineStamps)-1].nowDay != todayKey {
+				needsConvRefresh = true
+			} else {
+				for i := len(app.timelineStamps) - 1; i >= 0; i-- {
+					if app.timelineStamps[i].isNow {
+						needsConvRefresh = true
+						break
+					}
+					if now.Unix()-app.timelineStamps[i].timestamp > 120 {
+						break
+					}
+				}
+			}
+		}
+		if needsConvRefresh {
 			app.renderActiveConversation(false)
 		}
 	}
