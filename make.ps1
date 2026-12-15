@@ -24,7 +24,13 @@ param(
 
     [string]$Version = "",
 
-    [switch]$NoBind
+    [switch]$NoBind,
+
+    [switch]$NoInstaller,
+
+    # Optional code-signing command template (e.g. 'signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 <thumbprint> "{file}"').
+    # May also be supplied via $env:BOUNCE_SIGN_CMD. When unset, binaries and installer are left unsigned.
+    [string]$SignCommand = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,20 +39,22 @@ $RepoRoot = $PSScriptRoot
 $ArchConfig = switch ($Arch) {
     "amd64" {
         @{
-            GoArch     = "amd64"
-            Rid        = "win-x64"
-            Platform   = "x64"
-            RustTriple = "x86_64-pc-windows-gnu"
+            GoArch      = "amd64"
+            Rid         = "win-x64"
+            Platform    = "x64"
+            RustTriple  = "x86_64-pc-windows-gnu"
             PreferredCC = "x86_64-w64-mingw32-gcc"
+            InnoArch    = "x64compatible"
         }
     }
     "arm64" {
         @{
-            GoArch     = "arm64"
-            Rid        = "win-arm64"
-            Platform   = "ARM64"
-            RustTriple = "aarch64-pc-windows-gnullvm"
+            GoArch      = "arm64"
+            Rid         = "win-arm64"
+            Platform    = "ARM64"
+            RustTriple  = "aarch64-pc-windows-gnullvm"
             PreferredCC = "aarch64-w64-mingw32-gcc"
+            InnoArch    = "arm64"
         }
     }
 }
@@ -87,6 +95,33 @@ function Resolve-RustObjcopy {
     $llvm = Get-Command llvm-objcopy -ErrorAction SilentlyContinue
     if ($llvm) { return $llvm.Source }
     throw "rust-objcopy.exe / llvm-objcopy not found. Run: rustup component add llvm-tools"
+}
+
+function Resolve-InnoSetup {
+    if ($env:ISCC -and (Test-Path $env:ISCC)) { return $env:ISCC }
+    $onPath = Get-Command iscc -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe"
+    )
+    foreach ($p in $candidates) {
+        if ($p -and (Test-Path $p)) { return $p }
+    }
+    return $null
+}
+
+function Invoke-CodeSign {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+    $cmdTemplate = if ($SignCommand) { $SignCommand } else { $env:BOUNCE_SIGN_CMD }
+    if (-not $cmdTemplate) { return }
+    $resolved = $cmdTemplate.Replace("{file}", $FilePath)
+    Write-Host ">> signing $FilePath" -ForegroundColor Cyan
+    & cmd.exe /c $resolved
+    if ($LASTEXITCODE -ne 0) {
+        throw "Code signing failed with exit code ${LASTEXITCODE} for $FilePath"
+    }
 }
 
 function Get-RepoVersion {
@@ -187,6 +222,13 @@ function Invoke-Doctor {
         Write-Host ("  [OK]      {0,-14} built ({1} MB)" -f "libarti_ffi.a", $mb)
     } else {
         Write-Host ("  [INFO]    {0,-14} not built yet (run: .\make.ps1 arti)" -f "libarti_ffi.a") -ForegroundColor Yellow
+    }
+
+    $iscc = Resolve-InnoSetup
+    if ($iscc) {
+        Write-Host ("  [OK]      {0,-14} {1}" -f "inno setup", $iscc)
+    } else {
+        Write-Host ("  [WARN]    {0,-14} not installed (only needed for release installer; winget install JRSoftware.InnoSetup)" -f "inno setup") -ForegroundColor Yellow
     }
 
     if (-not $ok) {
@@ -361,8 +403,12 @@ function Invoke-Release {
     }
     Push-Location $RepoRoot
     try {
-        $outDir = "releases\Bounce-$ver-$($ArchConfig.Rid)"
-        New-Item -ItemType Directory -Force -Path "releases" | Out-Null
+        $releasesDir = Join-Path $RepoRoot "releases"
+        $outDir = Join-Path $releasesDir "Bounce-$ver-$($ArchConfig.Rid)"
+        New-Item -ItemType Directory -Force -Path $releasesDir | Out-Null
+        if (Test-Path $outDir) {
+            Remove-Item -Recurse -Force $outDir
+        }
         Invoke-Checked "dotnet" @(
             "publish",
             "ui\windows\Bounce\Bounce.csproj",
@@ -373,7 +419,37 @@ function Invoke-Release {
             "-p:WindowsAppSDKSelfContained=true",
             "-o", $outDir
         )
-        Write-Host ">> published standalone build to $outDir\Bounce.exe" -ForegroundColor Green
+
+        # Sign primary binaries before packing into the installer (no-op when signing is unconfigured).
+        Invoke-CodeSign -FilePath (Join-Path $outDir "Bounce.exe")
+        $dllPath = Join-Path $outDir "bounce_engine.dll"
+        if (Test-Path $dllPath) { Invoke-CodeSign -FilePath $dllPath }
+
+        Write-Host ">> published standalone folder to $outDir\Bounce.exe" -ForegroundColor Green
+
+        if ($NoInstaller) { return }
+
+        $iscc = Resolve-InnoSetup
+        if (-not $iscc) {
+            throw "Inno Setup (ISCC.exe) not found. Install it with: winget install --id JRSoftware.InnoSetup -e (or pass -NoInstaller for the folder only)."
+        }
+
+        $issPath = Join-Path $RepoRoot "pkg\bounce.iss"
+        $setupBase = "Bounce-$ver-$($ArchConfig.Rid)-setup"
+        Invoke-Checked $iscc @(
+            "/DMyAppVersion=$ver",
+            "/DPublishDir=$outDir",
+            "/DOutputDir=$releasesDir",
+            "/DOutputBaseFilename=$setupBase",
+            "/DSourceRepo=$RepoRoot",
+            "/DArchAllowed=$($ArchConfig.InnoArch)",
+            $issPath
+        )
+
+        $setupExe = Join-Path $releasesDir "$setupBase.exe"
+        Invoke-CodeSign -FilePath $setupExe
+        $mb = [Math]::Round((Get-Item $setupExe).Length / 1MB, 1)
+        Write-Host ">> built installer $setupExe ($mb MB)" -ForegroundColor Green
     }
     finally {
         Pop-Location
@@ -400,16 +476,16 @@ function Invoke-Clean {
 
 switch ($Target) {
     "help" {
-        Write-Host "Usage: .\make.ps1 <target> [-Arch amd64|arm64] [-Version <ver>] [-NoBind]"
+        Write-Host "Usage: .\make.ps1 <target> [-Arch amd64|arm64] [-Version <ver>] [-NoBind] [-NoInstaller] [-SignCommand <cmd>]"
         Write-Host ""
         Write-Host "Targets:"
-        Write-Host "  doctor   Check installed Windows build prerequisites (git, go, gcc, rust, dotnet)"
+        Write-Host "  doctor   Check installed Windows build prerequisites (git, go, gcc, rust, dotnet, inno setup)"
         Write-Host "  arti     Build network/tor/go-arti static library (libarti_ffi.a) and stamp it"
         Write-Host "  bind     Build ui\windows\Bounce\Native\bounce_engine.dll"
         Write-Host "  test     Run Go bridge/i18n tests and WinUI C# unit tests"
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
         Write-Host "  run      Build (unless -NoBind skips Go) and launch the Debug WinUI 3 app"
-        Write-Host "  release  Verify version, build DLL, and publish self-contained Release to releases\"
+        Write-Host "  release  Verify version, build DLL, publish self-contained app, and build Inno Setup installer in releases\"
         Write-Host "  clean    Remove WinUI build artifacts and generated bounce_engine.dll/.h"
     }
     "doctor"  { Invoke-Doctor }
