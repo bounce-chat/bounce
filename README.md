@@ -50,7 +50,7 @@ Bounce uses submodules, and should be cloned with:
 
 Run `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform (`gmake` on BSD systems).  This will require the rust compiler.
 
-Development builds of the desktop app can be built with `go build`.  Pass "-tags fyne" to build the Fyne UI.
+Development builds of the desktop app can be built with `go build`.  Pass `-tags fyne` to build the Fyne UI.
 
 #### Windows
 
@@ -61,7 +61,7 @@ The `make.ps1` script provides functions to build bounce for Windows.  Run the f
 .\make.ps1 arti     # Build arti
 .\make.ps1 test     # Run chat engine, i18n, and UI tests
 .\make.ps1 build    # Build debug version in ui\windows\Bounce\bin\
-.\make.ps1 run      # Run the debug build that was just created
+.\make.ps1 run      # Build debug version and immediately run it
 .\make.ps1 release  # Build an installer executable
 ```
 
