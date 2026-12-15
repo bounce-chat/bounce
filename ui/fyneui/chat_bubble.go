@@ -1,11 +1,9 @@
 package fyneui
 
 import (
-	"bytes"
 	"errors"
 	"image"
 	"image/color"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -25,8 +23,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/image/draw"
 )
-
-var hyperlinkPattern = regexp.MustCompile(`(?:\w*://)?(?:[^/.\s]+\.)*[a-z]+(?:[.][\w]+|[:]\d+\b)(?:/[^/\s]+)*/?`)
 
 var iconSize = float32(12)
 var bufferSize = float32(30)
@@ -55,6 +51,9 @@ var imageAttachmentThumbnails = newThumbnailCache(64 << 20)
 type chatBubble struct {
 	widget.BaseWidget
 	id                    chat.ID
+	rawText               string
+	curImages             []*chat.ImageAttachment
+	curFiles              []*chat.FileAttachment
 	outgoing              bool
 	direct                bool
 	writtenAt             int64
@@ -91,7 +90,7 @@ type chatBubble struct {
 	threads               *threadStore
 	users                 *userStore
 	openDM                func(*user) *directMessage
-	showEditDMContainer   func(*directMessage)
+	showContactProfile    func(*user)
 	showDialog            func(dialog.Dialog, func())
 	newChatBubbleTemplate func() *chatBubble
 	openThread            func(*directMessage)
@@ -180,20 +179,9 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 	errorIcon.Hide()
 
 	cb := &chatBubble{
-		message:  message,
-		username: username,
-		icon: &defaultImage{
-			size: theme.IconInlineSize(),
-			foregroundText: &canvas.Text{
-				Text:     "",
-				TextSize: theme.IconInlineSize() / 2,
-			},
-			backgroundColor: canvas.NewImageFromImage(makeCircle(&colorRectangle{
-				rect:  image.Rect(0, 0, int(theme.IconInlineSize())*8, int(theme.IconInlineSize())*8),
-				color: color.Black,
-			})),
-			fileGetter: ui.bounce.GetFileData,
-		},
+		message:          message,
+		username:         username,
+		icon:             newDefaultImage(chat.NilID, nil, "", theme.IconInlineSize(), ui.bounce.GetFileData, nil),
 		imageAttachments: container.New(layout.NewRowWrapLayout()),
 		fileAttachments:  container.NewVBox(),
 		background: &canvas.Rectangle{
@@ -245,7 +233,7 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 					ui.bounce.DownloadFileToDisk(attachmentID, writer.URI().Path())
 				}
 			}, ui.window)
-			d.SetFileName(name)
+			d.SetFileName(sanitizeFilename(name))
 			d.Show()
 		},
 		cancelDownload: func(attachmentID chat.ID) {
@@ -278,14 +266,10 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 		threads:               ui.threads,
 		users:                 ui.users,
 		openDM:                ui.openDM,
-		showEditDMContainer:   ui.showEditDMContainer,
+		showContactProfile:    ui.showContactProfile,
 		openThread: func(dm *directMessage) {
 			ui.displayThread(dm)
 			ui.bounce.UserConnectionDesired(dm.user.id)
-			if fyne.CurrentDevice().IsMobile() {
-				ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeThread, context: dm.user.id})
-			}
-			ui.state.currentView = viewTypeThread
 		},
 		showImageViewer: ui.showImageViewer,
 		mobileBack:      ui.mobileBack,
@@ -304,6 +288,9 @@ func (ui *ui) newChatBubbleTemplate() *chatBubble {
 
 func (cb *chatBubble) setData(m *chatBubbleData) {
 	cb.id = m.id
+	cb.rawText = m.text
+	cb.curImages = m.imageAttachments
+	cb.curFiles = m.fileAttachments
 	cb.mergeMode = m.mergeMode
 	cb.direct = m.direct
 	cb.tooLong = len([]rune(m.text)) > maxRunes
@@ -317,41 +304,43 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 
 	if cb.tooLong {
 		cb.readMore.OnTapped = func() {
-			fullBubble := cb.newChatBubbleTemplate()
-			fullBubble.setData(m)
-			fullBubble.tooLong = false
-			fullBubble.readMore.Hide()
-			fullBubble.message.Segments[0].(*widget.TextSegment).Text = m.text
-			fullBubble.message.Show()
-			fullBubble.message.Refresh()
-			fullBubble.mergeMode = mergeModeStandalone
-			fullBubble.decorations.Show()
-			fullBubble.Refresh()
-
 			var displayFull dialog.Dialog
-			closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+			fullText := widget.NewRichText(linkifyMessageSegments(m.text)...)
+			fullText.Wrapping = fyne.TextWrapWord
+
+			metaLabel := widget.NewLabel(formatFullTimestamp(m.writtenAt))
+			copyBtn := widget.NewButtonWithIcon(i18n.ActionCopy(), theme.ContentCopyIcon(), func() {
+				if cb.window != nil {
+					cb.window.Clipboard().SetContent(m.text)
+				}
+			})
+			closeBtn := widget.NewButton(i18n.ActionClose(), func() {
 				displayFull.Dismiss()
 			})
-			closeButton.Importance = widget.LowImportance
-			closeBar := container.New(
-				layout.NewBorderLayout(nil, nil, nil, closeButton),
-				closeButton,
-			)
+			closeBtn.Importance = widget.HighImportance
 
-			bubbleScroll := container.NewVScroll(
-				container.NewVBox(fullBubble),
-			)
-			content := container.New(
-				layout.NewBorderLayout(closeBar, nil, nil, nil),
-				closeBar,
-				bubbleScroll,
+			topBar := container.NewBorder(nil, nil, metaLabel, nil)
+			bottomBar := container.NewBorder(nil, nil, copyBtn, closeBtn)
+			content := container.NewBorder(
+				container.NewVBox(topBar, widget.NewSeparator()),
+				container.NewVBox(widget.NewSeparator(), bottomBar),
+				nil,
+				nil,
+				container.NewVScroll(container.NewPadded(fullText)),
 			)
 
 			displayFull = dialog.NewCustomWithoutButtons(i18n.ReadmoreDialogTitle(), content, cb.window)
-			displayFull.Resize(cb.window.Canvas().Size())
-			if fyne.CurrentDevice().IsMobile() {
-				displayFull.Resize(fyne.Size{Width: cb.window.Canvas().Size().Width - 50, Height: cb.window.Canvas().Size().Height - 150})
+			canvasSize := cb.window.Canvas().Size()
+			w := canvasSize.Width * 0.75
+			if w > 640 {
+				w = 640
 			}
+			h := canvasSize.Height * 0.75
+			if fyne.CurrentDevice().IsMobile() {
+				w = canvasSize.Width - 40
+				h = canvasSize.Height - 120
+			}
+			displayFull.Resize(fyne.NewSize(w, h))
 			displayFull.Refresh()
 			cb.showDialog(displayFull, nil)
 		}
@@ -408,6 +397,9 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 						return
 					}
 					dm = cb.openDM(u)
+					if dm == nil {
+						return
+					}
 				}
 				if fyne.CurrentDevice().IsMobile() {
 					cb.mobileBack()
@@ -417,23 +409,19 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 				cb.openThread(dm)
 			})
 			editUser := widget.NewButton(i18n.UserCardDetails(), func() {
-				dm, ok := cb.threads.getDM(m.author)
+				u, ok := cb.users.get(m.author)
 				if !ok {
-					u, ok := cb.users.get(m.author)
-					if !ok {
-						log.WithFields(log.Fields{
-							"user_id": m.author,
-						}).Error("cannot open DM for unknown user")
-						return
-					}
-					dm = cb.openDM(u)
+					log.WithFields(log.Fields{
+						"user_id": m.author,
+					}).Error("cannot open profile for unknown user")
+					return
 				}
 				if fyne.CurrentDevice().IsMobile() {
 					cb.mobileBack()
 				} else {
 					d.Dismiss()
 				}
-				cb.showEditDMContainer(dm)
+				cb.showContactProfile(u)
 			})
 			closeButton := widget.NewButton(i18n.ActionClose(), func() {
 				if fyne.CurrentDevice().IsMobile() {
@@ -462,9 +450,9 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 
 	if m.text != "" {
 		if cb.tooLong {
-			cb.message.Segments = hyperlinkify(string([]rune(m.text)[:maxRunes]) + "...")
+			cb.message.Segments = linkifyMessageSegments(string([]rune(m.text)[:maxRunes]) + "…")
 		} else {
-			cb.message.Segments = hyperlinkify(m.text)
+			cb.message.Segments = linkifyMessageSegments(m.text)
 		}
 		cb.message.Show()
 		cb.message.Refresh()
@@ -474,21 +462,23 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 
 	cb.imageAttachments.Objects = []fyne.CanvasObject{}
 	if len(m.imageAttachments) > 0 {
-		size := imageAttachmentWidth / float32(len(m.imageAttachments))
-		if size < 50 {
-			size = float32(50)
-		}
-		if len(m.imageAttachments) > 1 {
-			size -= theme.Padding()
-		}
-		if len(m.imageAttachments) == 1 && m.imageAttachments[0].Width < int(size) {
-			size = float32(m.imageAttachments[0].Width)
-			if size < 50 {
-				size = float32(50)
+		var size float32
+		if len(m.imageAttachments) == 1 {
+			cb.imageAttachments.Layout = layout.NewVBoxLayout()
+			size = imageAttachmentWidth
+			if m.imageAttachments[0].Width > 0 && m.imageAttachments[0].Width < int(size) {
+				size = float32(m.imageAttachments[0].Width)
+				if size < 50 {
+					size = 50
+				}
 			}
+		} else {
+			cb.imageAttachments.Layout = layout.NewGridLayout(2)
+			size = (imageAttachmentWidth - theme.Padding()) / 2
 		}
 
 		for i, attachment := range m.imageAttachments {
+			idx := i
 			thumb, err := cb.thumbnail(attachment, size)
 			if err != nil {
 				log.WithFields(log.Fields{
@@ -504,7 +494,7 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 					size,
 					size,
 					false,
-					func() { m.imageDisplay(m.imageAttachments, i) },
+					func() { m.imageDisplay(m.imageAttachments, idx) },
 				),
 			)
 		}
@@ -516,22 +506,24 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 	cb.fileAttachments.Objects = []fyne.CanvasObject{}
 	if len(m.fileAttachments) > 0 {
 		for _, attachment := range m.fileAttachments {
-			pma := newMessageAttachment(attachment.ID, attachment.Name, attachment.Size)
+			att := attachment
+			pma := newMessageAttachment(att.ID, att.Name, att.Size)
 
-			if !cb.fileIsEmbedded(attachment.ID) && cb.fileIsWanted(attachment.ID) && !cb.fileIsDownloaded(attachment.ID) {
-				pma.progress.Value = attachment.Progress
+			if !cb.fileIsEmbedded(att.ID) && cb.fileIsWanted(att.ID) && !cb.fileIsDownloaded(att.ID) {
+				pma.progress.Value = att.Progress
 				pma.progress.Show()
-				pma.action = newNoHoverButton("", func() { cb.cancelDownload(attachment.ID) }, theme.CancelIcon())
+				pma.action = newNoHoverButton("", func() { cb.cancelDownload(att.ID) }, theme.CancelIcon())
 			} else {
-				pma.action = newNoHoverButton("", func() { cb.saveFile(attachment.Name, attachment.ID) }, theme.DownloadIcon())
+				pma.action = newNoHoverButton("", func() { cb.saveFile(att.Name, att.ID) }, theme.DownloadIcon())
 				pma.progress.Hide()
 			}
 			pma.action.Importance = widget.LowImportance
 
-			if !cb.fileIsEmbedded(attachment.ID) || (cb.fileIsEmbedded(attachment.ID) && cb.fileIsDownloaded(attachment.ID)) {
-				pma.action.Enable()
-			} else {
+			if cb.fileIsEmbedded(att.ID) && !cb.fileIsDownloaded(att.ID) {
+				pma.size.Text = i18n.ConvReceiving()
 				pma.action.Disable()
+			} else {
+				pma.action.Enable()
 			}
 
 			cb.fileAttachments.Add(pma)
@@ -621,18 +613,10 @@ func (cb *chatBubble) setData(m *chatBubbleData) {
 			cb.username.Hide()
 		}
 		cb.decorations.Refresh()
-		if cb.tooLong {
-			cb.decorations.Hide()
-		} else {
-			cb.decorations.Show()
-		}
+		cb.decorations.Show()
 	case mergeModeStandalone:
 		cb.decorations.Refresh()
-		if cb.tooLong {
-			cb.decorations.Hide()
-		} else {
-			cb.decorations.Show()
-		}
+		cb.decorations.Show()
 	}
 
 	cb.maxTextWidth = cb.maxMessageWidth
@@ -674,8 +658,59 @@ func (cb *chatBubble) Tapped(e *fyne.PointEvent) {
 	}
 }
 
-func (cb *chatBubble) TappedSecondary(*fyne.PointEvent) {
-	//TODO: open the reply / react / etc menu
+func (cb *chatBubble) TappedSecondary(pe *fyne.PointEvent) {
+	if cb.window == nil {
+		return
+	}
+	var items []*fyne.MenuItem
+	if ts := formatFullTimestamp(cb.writtenAt); ts != "" {
+		tsItem := fyne.NewMenuItem(ts, nil)
+		tsItem.Disabled = true
+		items = append(items, tsItem, fyne.NewMenuItemSeparator())
+	}
+	if cb.rawText != "" {
+		text := cb.rawText
+		items = append(items, fyne.NewMenuItem(i18n.ConvCopyText(), func() {
+			cb.window.Clipboard().SetContent(text)
+		}))
+	}
+	for _, img := range cb.curImages {
+		att := img
+		if cb.fileIsDownloaded(att.ID) {
+			label := i18n.ConvSaveAttachment()
+			if len(cb.curImages)+len(cb.curFiles) > 1 && att.Name != "" {
+				label = i18n.ConvSaveAttachment() + ": " + sanitizeFilename(att.Name)
+			}
+			items = append(items, fyne.NewMenuItem(label, func() {
+				name := att.Name
+				if name == "" {
+					if data, err := cb.getFileData(att.ID); err == nil {
+						name = "photo" + detectImageExtension(data)
+					} else {
+						name = "photo.png"
+					}
+				}
+				cb.saveFile(name, att.ID)
+			}))
+		}
+	}
+	for _, f := range cb.curFiles {
+		att := f
+		if !cb.fileIsEmbedded(att.ID) || cb.fileIsDownloaded(att.ID) {
+			label := i18n.ConvSaveAttachment()
+			if len(cb.curImages)+len(cb.curFiles) > 1 && att.Name != "" {
+				label = i18n.ConvSaveAttachment() + ": " + sanitizeFilename(att.Name)
+			}
+			items = append(items, fyne.NewMenuItem(label, func() {
+				cb.saveFile(att.Name, att.ID)
+			}))
+		}
+	}
+	if len(items) == 0 {
+		return
+	}
+	pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), cb.window.Canvas())
+	pop.ShowAtPosition(pe.AbsolutePosition)
 }
 
 func (cb *chatBubble) CreateRenderer() fyne.WidgetRenderer {
@@ -852,11 +887,16 @@ func (cbr *chatBubbleRenderer) Layout(size fyne.Size) {
 	if cbr.cb.decorations.Visible() {
 		cbr.cb.decorations.Resize(cbr.cb.decorations.MinSize())
 		cbr.cb.decorations.Move(fyne.Position{X: right - decorationsWidth + theme.Padding(), Y: bottom - cbr.cb.decorations.MinSize().Height - theme.Padding()})
-	} else if cbr.cb.readMore.Visible() {
+	}
+	if cbr.cb.readMore.Visible() {
 		cbr.cb.readMore.Resize(cbr.cb.readMore.MinSize())
-		cbr.cb.readMore.Move(fyne.Position{X: right - cbr.cb.readMore.MinSize().Width + theme.Padding(), Y: bottom - cbr.cb.readMore.MinSize().Height})
+		readMoreX := right - cbr.cb.readMore.MinSize().Width + theme.Padding()
+		if cbr.cb.decorations.Visible() {
+			readMoreX = left + theme.Padding()
+		}
+		cbr.cb.readMore.Move(fyne.Position{X: readMoreX, Y: bottom - cbr.cb.readMore.MinSize().Height})
 		cbr.cb.readMoreBackground.Resize(fyne.Size{Width: cbr.cb.readMore.Size().Width - theme.Padding()*2, Height: cbr.cb.readMore.Size().Height - theme.Padding()*5})
-		cbr.cb.readMoreBackground.Move(fyne.Position{X: right - cbr.cb.readMore.MinSize().Width + theme.Padding(), Y: bottom - cbr.cb.readMore.MinSize().Height + theme.Padding()*3})
+		cbr.cb.readMoreBackground.Move(fyne.Position{X: readMoreX, Y: bottom - cbr.cb.readMore.MinSize().Height + theme.Padding()*3})
 	}
 }
 
@@ -991,141 +1031,11 @@ func (cb *chatBubble) decoratorNeedsNewLine(availableWidth, decoratorWidth float
 	return currentWrap+decoratorWidth > availableWidth
 }
 
-func hyperlinkify(text string) []widget.RichTextSegment {
-	segments := []widget.RichTextSegment{}
-
-	allIndexes := hyperlinkPattern.FindAllSubmatchIndex([]byte(text), -1)
-	matchCount := len(allIndexes)
-
-	if len(allIndexes) == 0 {
-		return []widget.RichTextSegment{
-			&widget.TextSegment{
-				Text: text,
-				Style: widget.RichTextStyle{
-					SizeName: theme.SizeNameText,
-					Inline:   true,
-				},
-			},
-		}
-	}
-
-	start := 0
-	for i, loc := range allIndexes {
-		terminal := string(text[loc[1]-1])
-		end := loc[1]
-		stripped := ""
-		if terminal == "." || terminal == "," {
-			end -= 1
-			stripped = terminal
-			terminal = string(text[loc[1]-2])
-		}
-
-		hyperlinkText := string(text[loc[0]:end])
-		if terminal == ")" && !parenthesisAreBalanced(hyperlinkText) {
-			// The link ends with a parenthesis but the URL suggests that the author
-			// didn't intend for that to be part of the link
-			end -= 1
-			stripped = terminal + stripped
-			hyperlinkText = string(text[loc[0]:end])
-		}
-
-		if loc[0] > start {
-			segments = append(segments, &widget.TextSegment{
-				Text: string(text[start:loc[0]]),
-				Style: widget.RichTextStyle{
-					SizeName: theme.SizeNameText,
-					Inline:   true,
-				},
-			})
-		}
-		start = end
-
-		parse := hyperlinkText
-		if !strings.Contains(hyperlinkText, "://") {
-			parse = "http://" + hyperlinkText
-		}
-		parsed, err := url.Parse(parse)
-		if err == nil {
-			if parsed.Scheme == "" {
-				parsed.Scheme = "http"
-			}
-			segments = append(segments,
-				&widget.HyperlinkSegment{
-					Text: hyperlinkText,
-					URL:  parsed,
-				},
-			)
-		} else {
-			segments = append(segments, &widget.TextSegment{
-				Text: hyperlinkText,
-				Style: widget.RichTextStyle{
-					SizeName: theme.SizeNameText,
-					Inline:   true,
-				},
-			})
-
-		}
-
-		if i == matchCount-1 {
-			if loc[1] < len(text) {
-				segments = append(segments, &widget.TextSegment{
-					Text: string(text[end:len(text)]),
-					Style: widget.RichTextStyle{
-						SizeName: theme.SizeNameText,
-						Inline:   true,
-					},
-				})
-			} else if stripped != "" {
-				segments = append(segments, &widget.TextSegment{
-					Text: stripped,
-					Style: widget.RichTextStyle{
-						SizeName: theme.SizeNameText,
-						Inline:   true,
-					},
-				})
-			}
-		}
-	}
-
-	if len(segments) == 0 {
-		segments = append(segments, &widget.TextSegment{
-			Text: "",
-			Style: widget.RichTextStyle{
-				SizeName: theme.SizeNameText,
-			},
-		})
-	}
-
-	return segments
-}
-
-func parenthesisAreBalanced(text string) bool {
-	stack := []rune{}
-
-	for _, c := range text {
-		if c == '(' {
-			stack = append(stack, c)
-		} else if c == ')' {
-			if len(stack) == 0 {
-				return false
-			}
-			end := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			if end != '(' {
-				return false
-			}
-		}
-	}
-
-	return len(stack) == 0
-}
-
 // The width a blurhash is decoded at before being scaled up to a thumbnail; its gradients survive the scaling
 var blurhashDecodeWidth = float32(32)
 
-// A thumbnail is never taller than this many times its width: real pictures almost never are, but the dimensions
-// of an attachment that has not been downloaded are whatever the sender claimed
-var maximumThumbnailAspect = float32(10)
+// A thumbnail is clamped to [1:3, 3:1] aspect ratio via center-crop so extreme panoramic/tall images don't break bubbles.
+var maximumThumbnailAspect = float32(3)
 
 // thumbnail returns the attachment scaled to the given width, from the cache when it was shown before.  The file
 // is only read and decoded on a miss, and the full size decode is dropped as soon as it has been scaled.  Until the
@@ -1140,7 +1050,7 @@ func (cb *chatBubble) thumbnail(attachment *chat.ImageAttachment, width float32)
 	data, err := cb.icon.fileGetter(attachment.ID)
 	downloaded := err == nil && len(data) > 0
 	if downloaded {
-		decoded, _, err := image.Decode(bytes.NewReader(data))
+		decoded, _, err := decodeBoundedImage(data)
 		if err == nil {
 			thumb := fitThumbnail(decoded, width)
 			imageAttachmentThumbnails.put(key, thumb)
@@ -1170,24 +1080,13 @@ func (cb *chatBubble) thumbnail(attachment *chat.ImageAttachment, width float32)
 	return placeholder, nil
 }
 
-// fitThumbnail scales an image to the given width in proportion.  One taller than maximumThumbnailAspect allows
-// is letterboxed in a canvas of the maximum height instead, so that no attachment can make a bubble, or its entry
-// in the cache, arbitrarily tall.
+// fitThumbnail center-crops extreme aspect ratios to [1/3, 3.0] and scales to width cleanly.
 func fitThumbnail(img image.Image, width float32) *image.RGBA {
-	bounds := img.Bounds()
+	cropped := centerCropToAspect(img, 1.0/float64(maximumThumbnailAspect), float64(maximumThumbnailAspect))
+	bounds := cropped.Bounds()
 	height := scaledHeight(width, bounds.Dx(), bounds.Dy())
 	canvas := image.NewRGBA(image.Rect(0, 0, int(width), height))
-
-	target := canvas.Rect
-	if float32(bounds.Dy()) > float32(height)/width*float32(bounds.Dx()) {
-		fitted := int(float32(height) * float32(bounds.Dx()) / float32(bounds.Dy()))
-		if fitted < 1 {
-			fitted = 1
-		}
-		left := (int(width) - fitted) / 2
-		target = image.Rect(left, 0, left+fitted, height)
-	}
-	draw.ApproxBiLinear.Scale(canvas, target, img, bounds, draw.Over, nil)
+	draw.ApproxBiLinear.Scale(canvas, canvas.Rect, cropped, bounds, draw.Over, nil)
 	return canvas
 }
 

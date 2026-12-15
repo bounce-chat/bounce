@@ -1,202 +1,142 @@
 package fyneui
 
 import (
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
-	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/ui/i18n"
 )
 
 func (ui *ui) showDevices() {
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeDevices})
+	if ui.state.deviceRevoked {
+		return
 	}
 	ui.updateDeviceStatus()
-	ui.setContent(viewTypeDevices, ui.views.devices)
+	ui.pushView(view{viewType: viewTypeDevices}, ui.views.devices)
 }
 
 func (ui *ui) updateDeviceStatus() {
+	if ui.containers.currentDevices == nil {
+		return
+	}
+	now := time.Now()
 	currentDevicesList := container.NewVBox()
 	allDevices := ui.devices.all()
-	if len(allDevices) <= 1 {
-		emptyLabel := widget.NewLabel(i18n.DevicesEmpty())
-		emptyLabel.Wrapping = fyne.TextWrapWord
-		currentDevicesList.Add(emptyLabel)
-	}
 
-	for _, dev := range allDevices {
-		editDeviceDialog, editDeviceCleanup, state := func(dev chat.Device) (dialog.Dialog, func(), int) {
-			state := deviceStatusOffline
-			if dev.Online {
-				state = deviceStatusOnline
-			}
-			if dev.Local {
-				state = deviceStatusLocal
-			}
+	for _, d := range allDevices {
+		dev := *d
+		status := deviceStatusOffline
+		subtitle := formatDeviceLastSeen(dev.LastSeen, now)
+		if dev.Online {
+			status = deviceStatusOnline
+			subtitle = i18n.DevicesOnline()
+		}
+		if dev.Local {
+			status = deviceStatusLocal
+			subtitle = i18n.DevicesThisDevice()
+		}
 
-			nameLabel := widget.NewLabel(i18n.DevicesDeviceName())
-			nameEntry := widget.NewEntry()
-			nameEntry.OnChanged = func(str string) {
-				if trimmed := strings.TrimLeftFunc(str, unicode.IsSpace); trimmed != str {
-					str = trimmed
-					nameEntry.CursorRow = 0
-					nameEntry.CursorColumn = 0
-				}
-				nameEntry.Text = str
-
-				if utf8.RuneCountInString(str) > chat.MaximumNameLength {
-					runes := []rune(str)
-					nameEntry.Text = string(runes[0:chat.MaximumNameLength])
-				}
-				nameEntry.Refresh()
-			}
-			if dev.Name != "" {
-				nameEntry.SetText(dev.Name)
-			}
-
-			addressLabel := widget.NewLabel(i18n.DevicesAddressLabel())
-			addressEntry := widget.NewEntry()
-			addressEntry.SetText(dev.Address)
-			addressEntry.Disable()
-			copyAddressButton := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
-				if ui.window != nil {
-					ui.window.Clipboard().SetContent(dev.Address)
-				}
+		openDeviceDialog := func() {
+			nameRow := newInlineEditRow(dev.Name, i18n.DevicesDeviceName(), chat.MaximumNameLength, false, true, func(newName string) {
+				ui.bounce.RenameDevice(dev.ID, newName, ui.onActionError("", nil))
 			})
-			copyAddressButton.Importance = widget.LowImportance
 
-			lastSeenLabel := widget.NewLabel(i18n.DevicesLastSeenLabel())
+			addressRow := newCopyableIDRow(i18n.DevicesAddressLabel(), dev.Address, ui.window)
+
 			var lastSeenString string
 			if !dev.Local {
 				if dev.Online {
 					lastSeenString = i18n.DevicesOnline()
-				} else if dev.LastSeen == 0 {
+				} else if dev.LastSeen <= 0 {
 					lastSeenString = i18n.DevicesNeverSeen()
 				} else {
-					lastSeenString = time.Unix(dev.LastSeen, 0).Format("1/2 2006 3:04PM")
+					lastSeenString = formatFullTimestamp(dev.LastSeen)
 				}
 			}
-
-			createdAtLabel := widget.NewLabel(i18n.DevicesCreatedLabel())
-			createdAtString := time.Unix(dev.CreatedAt, 0).Format("1/2 2006")
+			createdAtString := formatDateOnly(dev.CreatedAt)
 
 			var editDeviceDialog dialog.Dialog
-			var hideEditDialog bool
-			confirmRevokeCleanup := func() {
-				if hideEditDialog {
-					editDeviceDialog.Hide()
-				}
-			}
 			deviceDisplayName := dev.Name
 			if deviceDisplayName == "" {
 				deviceDisplayName = dev.Address
 			}
-			revokeBody := widget.NewLabel(i18n.DevicesRevokeBody())
-			revokeBody.Wrapping = fyne.TextWrapWord
+			revokeBody := newHelpLabel(i18n.DevicesRevokeBody())
 			confirmRevokeDialog := dialog.NewCustomConfirm(
 				i18n.DevicesRevokeTitle(deviceDisplayName),
 				i18n.DevicesRevoke(),
 				i18n.ActionCancel(),
 				revokeBody,
 				func(confirmed bool) {
-					hideEditDialog = confirmed
 					if confirmed {
 						ui.bounce.RevokeDevice(dev.ID, ui.onActionError("", nil))
+						if editDeviceDialog != nil {
+							editDeviceDialog.Hide()
+						}
 					}
 				},
 				ui.window,
 			)
 			revokeButton := widget.NewButton(i18n.DevicesRevoke(), func() {
-				ui.showDialog(confirmRevokeDialog, confirmRevokeCleanup)
+				ui.showDialog(confirmRevokeDialog, nil)
 			})
 			revokeButton.Importance = widget.DangerImportance
 
 			editDeviceContainer := container.NewVBox(
-				container.New(
-					layout.NewBorderLayout(nil, nil, nameLabel, nil),
-					nameLabel,
-					nameEntry,
-				),
-				container.New(
-					layout.NewBorderLayout(nil, nil, addressLabel, copyAddressButton),
-					addressLabel,
-					copyAddressButton,
-					addressEntry,
-				),
+				widget.NewLabel(i18n.DevicesDeviceName()),
+				nameRow.object(),
+				addressRow,
 			)
 			if !dev.Local {
-				editDeviceContainer.Add(
-					container.New(
-						layout.NewBorderLayout(nil, nil, lastSeenLabel, nil),
-						lastSeenLabel,
-						widget.NewLabel(lastSeenString),
-					),
-				)
+				editDeviceContainer.Add(container.NewBorder(nil, nil, widget.NewLabel(i18n.DevicesLastSeenLabel()), widget.NewLabel(lastSeenString)))
 			}
-			editDeviceContainer.Add(
-				container.New(
-					layout.NewBorderLayout(nil, nil, createdAtLabel, nil),
-					createdAtLabel,
-					widget.NewLabel(createdAtString),
-				),
-			)
+			if createdAtString != "" {
+				editDeviceContainer.Add(container.NewBorder(nil, nil, widget.NewLabel(i18n.DevicesCreatedLabel()), widget.NewLabel(createdAtString)))
+			}
 			if !dev.Local {
+				editDeviceContainer.Add(widget.NewSeparator())
 				editDeviceContainer.Add(revokeButton)
 			}
 
-			var applied bool
-			editDeviceCleanup := func() {
-				if !applied {
-					nameEntry.Text = dev.Name
-				}
-			}
-			editDeviceDialog = dialog.NewCustomConfirm(i18n.DevicesDetailsTitle(), i18n.ActionSave(), i18n.ActionCancel(), editDeviceContainer, func(apply bool) {
-				applied = apply
-				if apply {
-					if dev.Name != nameEntry.Text {
-						ui.bounce.RenameDevice(dev.ID, strings.TrimSpace(nameEntry.Text), ui.onActionError("", nil))
-					}
-				}
-			}, ui.window)
-
-			return editDeviceDialog, editDeviceCleanup, state
-		}(*dev)
-
-		currentDevicesList.Objects = append(
-			currentDevicesList.Objects,
-			newDeviceButton(
-				dev.Name,
-				dev.Address,
-				state,
-				dev.Encrypted,
-				false,
-				func() {
-					ui.showDialog(editDeviceDialog, editDeviceCleanup)
-				},
-			),
-		)
-	}
-	ui.containers.currentDevices.Content = currentDevicesList
-
-	currentDevicesHeight := float32(0)
-	for i, obj := range currentDevicesList.Objects {
-		if i == 8 {
-			break
+			editDeviceDialog = dialog.NewCustom(
+				i18n.DevicesDetailsTitle(),
+				i18n.ActionClose(),
+				container.New(newMinWidthLayout(securityDialogWidth), editDeviceContainer),
+				ui.window,
+			)
+			ui.showDialog(editDeviceDialog, nil)
 		}
-		currentDevicesHeight += obj.MinSize().Height
-	}
-	currentDevicesHeight += theme.Padding() * float32(len(currentDevicesList.Objects)+1)
-	ui.containers.currentDevices.SetMinSize(fyne.Size{Height: currentDevicesHeight})
 
+		btn := newDeviceButton(dev.Name, dev.Address, status, dev.Encrypted, false, openDeviceDialog)
+		btn.setSubtitle(subtitle)
+		currentDevicesList.Add(btn)
+	}
+
+	if len(allDevices) <= 1 {
+		currentDevicesList.Add(widget.NewSeparator())
+		currentDevicesList.Add(newHelpLabel(i18n.DevicesEmpty()))
+	}
+
+	addDeviceButton := widget.NewButton(i18n.LinkDevice(), func() {
+		if !ui.state.deviceRevoked {
+			ui.showDisplaySyncString()
+		}
+	})
+	addDeviceButton.Importance = widget.HighImportance
+	if ui.state.deviceRevoked {
+		addDeviceButton.Disable()
+	}
+
+	pageContent := container.NewVBox(
+		container.NewBorder(nil, nil, nil, addDeviceButton),
+		widget.NewSeparator(),
+		currentDevicesList,
+	)
+
+	ui.containers.currentDevices.Content = newCenteredColumn(pageContent)
 	ui.containers.currentDevices.Refresh()
 	if ui.views.devices != nil {
 		ui.views.devices.Refresh()
@@ -206,32 +146,13 @@ func (ui *ui) updateDeviceStatus() {
 func (ui *ui) buildDevices() {
 	ui.containers.currentDevices = container.NewVScroll(container.NewVBox())
 
-	addDeviceButton := widget.NewButton(i18n.LinkDevice(), func() {
-		ui.showDisplaySyncString()
-	})
-	addDeviceButton.Importance = widget.HighImportance
-	addDeviceButtonBar := container.New(
-		layout.NewBorderLayout(nil, nil, nil, addDeviceButton),
-		addDeviceButton,
-	)
-
-	devicesContainer := container.NewPadded(container.NewVBox(
-		ui.containers.currentDevices,
-		widget.NewSeparator(),
-		addDeviceButtonBar,
-	))
-
 	closeBar := newScreenHeader(i18n.DevicesTitle(), func() {
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showMainContainer()
-		}
+		ui.navigateBack()
 	})
 
 	ui.views.devices = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),
 		closeBar,
-		devicesContainer,
+		ui.containers.currentDevices,
 	)
 }

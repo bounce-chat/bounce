@@ -28,10 +28,15 @@ func (ui *ui) DeviceAdded(d chat.Device) {
 func (ui *ui) DeviceRevoked(id chat.ID) {
 	if ui.devices.isLocal(id) {
 		fyne.DoAndWait(func() {
-			ui.widgets.networkOfflineWarning.SetText(i18n.ThreadsDeviceRevoked())
-			ui.widgets.networkOfflineWarning.Importance = widget.DangerImportance
-			ui.widgets.networkOfflineWarning.Show()
-			ui.widgets.networkOfflineWarning.Refresh()
+			ui.state.deviceRevoked = true
+			ui.refreshStatusBanner()
+			if ui.widgets.newDM != nil {
+				ui.refreshAllUsersDMLinks()
+			}
+			switch ui.state.currentView {
+			case viewTypeAddUser, viewTypeDevices, viewTypeDisplaySyncString:
+				ui.showMainContainer()
+			}
 		})
 	} else {
 		ui.devices.remove(id)

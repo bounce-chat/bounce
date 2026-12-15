@@ -1,7 +1,6 @@
 package fyneui
 
 import (
-	"bytes"
 	"encoding/binary"
 	"image"
 	"image/color"
@@ -11,6 +10,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/software"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
 	log "github.com/sirupsen/logrus"
@@ -28,6 +29,11 @@ type defaultImage struct {
 	size                  float32
 	foregroundText        *canvas.Text
 	backgroundColor       *canvas.Image
+	onlineDot             *canvas.Circle
+	online                bool
+	editBadgeBg           *canvas.Circle
+	editBadgeIcon         *widget.Icon
+	editable              bool
 	images                []chat.ID
 	fileGetter            func(chat.ID) ([]byte, error)
 	clicked               func()
@@ -53,10 +59,63 @@ func newDefaultImage(id chat.ID, images []chat.ID, str string, size float32, fil
 		clicked:    clicked,
 		images:     images,
 	}
+	di.ensureOverlayWidgets()
 	di.setBackground()
 
 	di.ExtendBaseWidget(di)
 	return di
+}
+
+func (di *defaultImage) ensureOverlayWidgets() {
+	if di.onlineDot == nil {
+		dot := canvas.NewCircle(theme.Color(colorNameDeviceOnline))
+		dot.StrokeColor = theme.Color(theme.ColorNameBackground)
+		dot.StrokeWidth = 2
+		if !di.online {
+			dot.Hide()
+		}
+		di.onlineDot = dot
+	}
+	if di.editBadgeBg == nil {
+		editBg := canvas.NewCircle(theme.Color(theme.ColorNameButton))
+		editBg.StrokeColor = theme.Color(theme.ColorNameBackground)
+		editBg.StrokeWidth = 2
+		if !di.editable {
+			editBg.Hide()
+		}
+		di.editBadgeBg = editBg
+	}
+	if di.editBadgeIcon == nil {
+		editIcon := widget.NewIcon(theme.DocumentCreateIcon())
+		if !di.editable {
+			editIcon.Hide()
+		}
+		di.editBadgeIcon = editIcon
+	}
+}
+
+func (di *defaultImage) setOnline(online bool) {
+	di.online = online
+	di.ensureOverlayWidgets()
+	if online {
+		di.onlineDot.Show()
+	} else {
+		di.onlineDot.Hide()
+	}
+	di.Refresh()
+}
+
+func (di *defaultImage) setEditable(editable bool) {
+	di.editable = editable
+	di.ensureOverlayWidgets()
+	if editable {
+		di.editBadgeBg.Show()
+		di.editBadgeIcon.Show()
+	} else {
+		di.editBadgeBg.Hide()
+		di.editBadgeIcon.Hide()
+	}
+	di.Refresh()
 }
 
 func (di *defaultImage) setString(str string) {
@@ -72,12 +131,16 @@ func (di *defaultImage) Tapped(*fyne.PointEvent) {
 
 func (di *defaultImage) CreateRenderer() fyne.WidgetRenderer {
 	di.ExtendBaseWidget(di)
+	di.ensureOverlayWidgets()
 
 	dir := &defaultImageRenderer{
 		di: di,
 		objects: []fyne.CanvasObject{
 			di.backgroundColor,
 			di.foregroundText,
+			di.onlineDot,
+			di.editBadgeBg,
+			di.editBadgeIcon,
 		},
 	}
 
@@ -122,24 +185,54 @@ func (di *defaultImage) setBackground() {
 	}
 }
 
+// renderNotificationImage renders a 64x64 offscreen copy of di without online/edit overlays
+// so calling software.Render never touches or repositions a live mounted widget.
+func (di *defaultImage) renderNotificationImage() image.Image {
+	const iconSize = float32(64)
+	offscreen := &defaultImage{
+		id:              di.id,
+		size:            iconSize,
+		backgroundColor: &canvas.Image{Image: di.backgroundColor.Image},
+		foregroundText: &canvas.Text{
+			Text:     di.foregroundText.Text,
+			TextSize: iconSize / 2,
+			Color:    color.RGBA{0xff, 0xff, 0xff, 0xff},
+		},
+	}
+	if !di.foregroundText.Visible() {
+		offscreen.foregroundText.Hide()
+	}
+	offscreen.ensureOverlayWidgets()
+	offscreen.ExtendBaseWidget(offscreen)
+	return software.Render(offscreen, theme.Current())
+}
+
 func (di *defaultImage) setDefaultBackground() {
 	// Either there are no images set, or none of them are in the cache right now.  Default
 	// to a solid color with text.  Also, cache that solid color circle if needed.
 	di.foregroundText.Show()
 
+	diameter := int(di.size) * 2
+	if diameter < 64 {
+		diameter = 64
+	}
+	if diameter > 256 {
+		diameter = 256
+	}
+
 	imageCacheMutex.Lock()
-	cacheKey := di.id.String() + "-default-" + strconv.FormatFloat(float64(di.size), 'f', -1, 32)
+	cacheKey := di.id.String() + "-default-" + strconv.Itoa(diameter)
 	cachedImage, ok := imageCache[cacheKey]
 	imageCacheMutex.Unlock()
 	if ok {
+		di.backgroundColor.Image = cachedImage
 		if di.newBackgroundCallback != nil {
 			di.newBackgroundCallback()
 		}
-		di.backgroundColor.Image = cachedImage
 		return
 	}
 	di.backgroundColor.Image = makeCircle(&colorRectangle{
-		rect:  image.Rect(0, 0, int(di.size)*8, int(di.size)*8),
+		rect:  image.Rect(0, 0, diameter, diameter),
 		color: idToColor(di.id),
 	})
 
@@ -175,7 +268,7 @@ func (di *defaultImage) setFirstAvailableImage(generation uint64, images []chat.
 			continue
 		}
 
-		goImg, _, err := image.Decode(bytes.NewReader(originalImage))
+		goImg, _, err := decodeBoundedImage(originalImage)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -224,6 +317,33 @@ func (dir *defaultImageRenderer) Layout(size fyne.Size) {
 	})
 
 	dir.di.backgroundColor.Resize(fyne.Size{Width: dir.di.size, Height: dir.di.size})
+
+	// Anchor online dot at lower-right rim (~45°), capped at 24px for hero avatars.
+	dotSize := dir.di.size * 0.28
+	if dotSize < 10 {
+		dotSize = 10
+	}
+	if dotSize > 24 {
+		dotSize = 24
+	}
+	rimOffset := float32(float64(dir.di.size) / 2 * (1 + math.Sqrt2/2))
+	dir.di.onlineDot.Resize(fyne.NewSize(dotSize, dotSize))
+	dir.di.onlineDot.Move(fyne.NewPos(rimOffset-dotSize/2, rimOffset-dotSize/2))
+
+	// Lower-right circular pencil badge for editable hero avatars.
+	badgeSize := dir.di.size * 0.24
+	if badgeSize < 28 {
+		badgeSize = 28
+	}
+	if badgeSize > 42 {
+		badgeSize = 42
+	}
+	badgePos := fyne.NewPos(rimOffset-badgeSize/2, rimOffset-badgeSize/2)
+	dir.di.editBadgeBg.Resize(fyne.NewSize(badgeSize, badgeSize))
+	dir.di.editBadgeBg.Move(badgePos)
+	iconSz := badgeSize * 0.55
+	dir.di.editBadgeIcon.Resize(fyne.NewSize(iconSz, iconSz))
+	dir.di.editBadgeIcon.Move(fyne.NewPos(badgePos.X+(badgeSize-iconSz)/2, badgePos.Y+(badgeSize-iconSz)/2))
 }
 
 func (dir *defaultImageRenderer) MinSize() fyne.Size {
@@ -235,6 +355,10 @@ func (dir *defaultImageRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (dir *defaultImageRenderer) Refresh() {
+	dir.di.onlineDot.FillColor = theme.Color(colorNameDeviceOnline)
+	dir.di.onlineDot.StrokeColor = theme.Color(theme.ColorNameBackground)
+	dir.di.editBadgeBg.FillColor = theme.Color(theme.ColorNameButton)
+	dir.di.editBadgeBg.StrokeColor = theme.Color(theme.ColorNameBackground)
 	for _, obj := range dir.Objects() {
 		obj.Refresh()
 	}
@@ -339,6 +463,12 @@ func makeCircle(src image.Image) image.Image {
 	cropped := image.NewRGBA(cropRect)
 
 	srcRGBA, isRGBA := src.(*image.RGBA)
+	cr, isSolid := src.(*colorRectangle)
+	var solidR, solidG, solidB, solidA uint8
+	if isSolid {
+		r, g, b, a := cr.color.RGBA()
+		solidR, solidG, solidB, solidA = uint8(r>>8), uint8(g>>8), uint8(b>>8), uint8(a>>8)
+	}
 	radiusSq := radius * radius
 
 	for y := cropRect.Min.Y; y < cropRect.Max.Y; y++ {
@@ -355,7 +485,12 @@ func makeCircle(src image.Image) image.Image {
 			distX := x - centerX
 			if (distX*distX)+distYSq < radiusSq {
 				destIdx := destRowStart + (x-cropRect.Min.X)*4
-				if isRGBA {
+				if isSolid {
+					cropped.Pix[destIdx+0] = solidR
+					cropped.Pix[destIdx+1] = solidG
+					cropped.Pix[destIdx+2] = solidB
+					cropped.Pix[destIdx+3] = solidA
+				} else if isRGBA {
 					srcIdx := srcRowStart + (x-bounds.Min.X)*4
 					copy(cropped.Pix[destIdx:destIdx+4], srcRGBA.Pix[srcIdx:srcIdx+4])
 				} else {

@@ -29,6 +29,7 @@ func newUserButton(icon *defaultImage, name string, admin bool, clicked func()) 
 	ub.admin = &canvas.Text{
 		Text:     "",
 		TextSize: theme.TextSize() * 0.75,
+		Color:    theme.Color(theme.ColorNamePlaceHolder),
 		TextStyle: fyne.TextStyle{
 			Italic: true,
 		},
@@ -36,6 +37,13 @@ func newUserButton(icon *defaultImage, name string, admin bool, clicked func()) 
 	if admin {
 		ub.admin.Text = i18n.GroupInfoAdmin()
 	}
+
+	ub.subtitle = &canvas.Text{
+		Text:     "",
+		TextSize: theme.TextSize() * 0.8,
+		Color:    theme.Color(theme.ColorNamePlaceHolder),
+	}
+	ub.subtitle.Hide()
 
 	ub.name.Truncation = fyne.TextTruncateEllipsis
 	ub.background = canvas.NewRectangle(color.Transparent)
@@ -45,10 +53,26 @@ func newUserButton(icon *defaultImage, name string, admin bool, clicked func()) 
 	return ub
 }
 
+func (ub *userButton) setSubtitle(text string) {
+	ub.subtitle.Text = text
+	if text == "" {
+		ub.subtitle.Hide()
+	} else {
+		ub.subtitle.Show()
+	}
+	ub.Refresh()
+}
+
+func (ub *userButton) setBadge(text string) {
+	ub.admin.Text = text
+	ub.Refresh()
+}
+
 type userButton struct {
 	widget.BaseWidget
 	icon       *defaultImage
 	name       *widget.RichText
+	subtitle   *canvas.Text
 	admin      *canvas.Text
 	background *canvas.Rectangle
 	hovered    bool
@@ -124,6 +148,7 @@ func (ub *userButton) CreateRenderer() fyne.WidgetRenderer {
 			ub.background,
 			ub.icon,
 			ub.name,
+			ub.subtitle,
 			ub.admin,
 		},
 	}
@@ -144,10 +169,10 @@ func (ubr *userButtonRenderer) Layout(size fyne.Size) {
 	iconSize := ubr.ub.icon.MinSize()
 	adminSize := ubr.ub.admin.MinSize()
 
-	ubr.ub.name.Resize(fyne.Size{
-		Height: size.Height,
-		Width:  size.Width - theme.Padding() - iconSize.Width - theme.Padding() - adminSize.Width,
-	})
+	nameWidth := size.Width - theme.Padding()*3 - iconSize.Width - adminSize.Width
+	if nameWidth < 0 {
+		nameWidth = 0
+	}
 
 	leftoverIconHeight := size.Height - iconSize.Height
 	ubr.ub.icon.Move(fyne.Position{
@@ -156,11 +181,31 @@ func (ubr *userButtonRenderer) Layout(size fyne.Size) {
 	})
 
 	nameSize := ubr.ub.name.MinSize()
-	leftoverNameHeight := size.Height - nameSize.Height
-	ubr.ub.name.Move(fyne.Position{
-		X: theme.Padding() + iconSize.Width,
-		Y: leftoverNameHeight / 2,
-	})
+	if ubr.ub.subtitle.Visible() {
+		subSize := ubr.ub.subtitle.MinSize()
+		totalH := nameSize.Height + subSize.Height - theme.Padding()/2
+		startY := (size.Height - totalH) / 2
+		ubr.ub.name.Resize(fyne.Size{Width: nameWidth, Height: nameSize.Height})
+		ubr.ub.name.Move(fyne.Position{
+			X: theme.Padding() + iconSize.Width,
+			Y: startY,
+		})
+		ubr.ub.subtitle.Resize(fyne.Size{Width: nameWidth, Height: subSize.Height})
+		ubr.ub.subtitle.Move(fyne.Position{
+			X: theme.Padding()*2 + iconSize.Width,
+			Y: startY + nameSize.Height - theme.Padding()/2,
+		})
+	} else {
+		ubr.ub.name.Resize(fyne.Size{
+			Height: size.Height,
+			Width:  nameWidth,
+		})
+		leftoverNameHeight := size.Height - nameSize.Height
+		ubr.ub.name.Move(fyne.Position{
+			X: theme.Padding() + iconSize.Width,
+			Y: leftoverNameHeight / 2,
+		})
+	}
 
 	leftoverAdminHeight := size.Height - adminSize.Height
 	ubr.ub.admin.Move(fyne.Position{
@@ -172,13 +217,16 @@ func (ubr *userButtonRenderer) Layout(size fyne.Size) {
 func (ubr *userButtonRenderer) MinSize() fyne.Size {
 	minHeight := ubr.ub.icon.MinSize().Height + theme.Padding()*2
 	textHeight := ubr.ub.name.MinSize().Height
+	if ubr.ub.subtitle.Visible() {
+		textHeight += ubr.ub.subtitle.MinSize().Height
+	}
 	if textHeight > minHeight {
 		minHeight = textHeight
 	}
 
-	width := theme.Padding() + ubr.ub.icon.MinSize().Width + ubr.ub.name.MinSize().Width + theme.Padding()
-	if ubr.ub.admin.Visible() {
-		width += theme.Padding()*4 + ubr.ub.admin.MinSize().Width
+	width := theme.Padding()*2 + ubr.ub.icon.MinSize().Width + 60
+	if ubr.ub.admin.Visible() && ubr.ub.admin.Text != "" {
+		width += theme.Padding()*2 + ubr.ub.admin.MinSize().Width
 	}
 
 	return fyne.Size{
@@ -192,6 +240,8 @@ func (ubr *userButtonRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (ubr *userButtonRenderer) Refresh() {
+	ubr.ub.admin.Color = theme.Color(theme.ColorNamePlaceHolder)
+	ubr.ub.subtitle.Color = theme.Color(theme.ColorNamePlaceHolder)
 	for _, obj := range ubr.Objects() {
 		obj.Refresh()
 	}

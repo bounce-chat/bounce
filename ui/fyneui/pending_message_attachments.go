@@ -1,7 +1,6 @@
 package fyneui
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -50,6 +49,7 @@ func newMessageAttachment(id chat.ID, name string, size int64) *messageAttachmen
 		size: &canvas.Text{
 			Text:     fileSizeString(size),
 			TextSize: theme.TextSize() * 0.75,
+			Color:    theme.Color(theme.ColorNameForeground),
 			TextStyle: fyne.TextStyle{
 				Italic: true,
 			},
@@ -128,7 +128,7 @@ func newPendingMessageAttachment(id chat.ID, reader fyne.URIReadCloser, actionCa
 			}
 		}
 
-		img, _, err := image.Decode(bytes.NewReader(imageBytes))
+		img, _, err := decodeBoundedImage(imageBytes)
 		if err == nil {
 			icon = canvas.NewImageFromImage(img)
 			isImage = true
@@ -222,6 +222,7 @@ func newPendingMessageAttachment(id chat.ID, reader fyne.URIReadCloser, actionCa
 		size: &canvas.Text{
 			Text:     sizeString,
 			TextSize: theme.TextSize() * 0.75,
+			Color:    theme.Color(theme.ColorNameForeground),
 			TextStyle: fyne.TextStyle{
 				Italic: true,
 			},
@@ -337,6 +338,7 @@ func (mar *messageAttachmentRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (mar *messageAttachmentRenderer) Refresh() {
+	mar.ma.size.Color = theme.Color(theme.ColorNameForeground)
 	for _, obj := range mar.Objects() {
 		obj.Refresh()
 	}

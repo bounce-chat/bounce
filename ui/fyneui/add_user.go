@@ -32,7 +32,8 @@ type addUser struct {
 	currentStep  *widget.Label
 	progressBar  *widget.ProgressBarInfinite
 	scanEntry    *widget.Entry
-	displayEntry *widget.Entry
+	submitButton *widget.Button
+	displayEntry *readOnlyEntry
 	qrCode       *canvas.Image
 	scanButton   *widget.Button
 	shareButton  *widget.Button
@@ -49,7 +50,7 @@ func (ui *ui) refreshAddUserString() {
 				"error": err.Error(),
 			}).Error("error QR encoding add user string")
 		} else {
-			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
+			qrImg, _, err := decodeBoundedImage(qrData)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -64,19 +65,13 @@ func (ui *ui) refreshAddUserString() {
 }
 
 func (ui *ui) showAddUser() {
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeAddUser})
+	if ui.state.deviceRevoked {
+		return
 	}
-	ui.state.currentView = viewTypeAddUser
-
-	ui.widgets.addUser.scanEntry.Text = ""
-	ui.widgets.addUser.scanEntry.Refresh()
+	ui.widgets.addUser.scanEntry.SetText("")
 	ui.widgets.addUser.progressBar.Hide()
-	ui.widgets.addUser.currentStep.Text = ""
-	ui.widgets.addUser.currentStep.Refresh()
+	ui.widgets.addUser.currentStep.SetText("")
 	ui.widgets.addUser.currentStep.Hide()
-
-	ui.refreshAddUserString()
 
 	ui.widgets.addUser.shareButton.Importance = widget.HighImportance
 	ui.widgets.addUser.shareButton.Refresh()
@@ -85,7 +80,8 @@ func (ui *ui) showAddUser() {
 
 	ui.containers.addUserContent.Objects = []fyne.CanvasObject{ui.containers.displayAddUserString}
 	ui.containers.addUserContent.Refresh()
-	ui.setContent(viewTypeAddUser, ui.views.addUser)
+	ui.pushView(view{viewType: viewTypeAddUser}, ui.views.addUser)
+	ui.refreshAddUserString()
 }
 
 func (ui *ui) buildAddUser() {
@@ -93,11 +89,7 @@ func (ui *ui) buildAddUser() {
 	ui.buildDisplayAddUserString()
 
 	closeBar := newScreenHeader(i18n.AddContact(), func() {
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showMainContainer()
-		}
+		ui.navigateBack()
 	})
 
 	ui.widgets.addUser.shareButton = widget.NewButton(i18n.AddContactTabMyCode(), func() {
@@ -127,10 +119,10 @@ func (ui *ui) buildAddUser() {
 	ui.widgets.addUser.scanButton.Importance = widget.MediumImportance
 	header := container.NewVBox(
 		closeBar,
-		container.NewCenter(container.NewHBox(
+		container.NewPadded(container.NewCenter(container.NewHBox(
 			ui.widgets.addUser.shareButton,
 			ui.widgets.addUser.scanButton,
-		)),
+		))),
 	)
 	ui.containers.addUserContent = container.NewStack()
 	ui.views.addUser = container.New(
@@ -148,48 +140,70 @@ func (ui *ui) buildScanUser() {
 	}
 	ui.widgets.addUser.scanEntry.SetPlaceHolder(i18n.QrPasteLabel())
 
-	ui.widgets.addUser.scanEntry.OnSubmitted = func(str string) {
+	submitCode := func(str string) {
+		trimmed := strings.TrimSpace(str)
+		if trimmed == "" {
+			return
+		}
+		ui.widgets.addUser.submitButton.Disable()
 		ui.widgets.addUser.progressBar.Start()
 		ui.widgets.addUser.progressBar.Show()
 		left := ui.untilViewChanges()
 		go func() {
 			if !ui.state.networkState.online() {
 				fyne.Do(func() {
-					ui.widgets.addUser.currentStep.Text = i18n.OnboardingSyncWaitingNetwork()
-					ui.widgets.addUser.currentStep.Refresh()
+					ui.widgets.addUser.currentStep.SetText(i18n.OnboardingSyncWaitingNetwork())
 					ui.widgets.addUser.currentStep.Show()
 				})
 				if !ui.state.networkState.awaitOnline(left) {
-					// The user left before the network came up, so nothing is sent
 					fyne.Do(ui.resetAddUserRequest)
 					return
 				}
 			}
 
 			fyne.Do(func() {
-				ui.widgets.addUser.currentStep.Text = i18n.AddContactSending()
-				ui.widgets.addUser.currentStep.Refresh()
+				ui.widgets.addUser.currentStep.SetText(i18n.AddContactSending())
 				ui.widgets.addUser.currentStep.Show()
 			})
 			id := ui.onAction(func(res chat.ActionResult) {
 				if res.OK {
-					ui.widgets.addUser.currentStep.Text = i18n.AddContactWaitingResponse()
-					ui.widgets.addUser.currentStep.Refresh()
+					ui.widgets.addUser.currentStep.SetText(i18n.AddContactWaitingResponse())
 					ui.views.addUser.Refresh()
 				} else {
 					ui.resetAddUserRequest()
-					ui.showDialog(dialog.NewError(errors.New(i18n.AddContactFailed(res.Error)), ui.window), ui.scanForAddUser)
+					msg := res.Error
+					if res.ErrorCode != chat.ErrorNone {
+						msg = formatActionError(res.ErrorCode, res.Error)
+					}
+					ui.showDialog(dialog.NewError(errors.New(i18n.AddContactFailed(msg)), ui.window), ui.scanForAddUser)
 				}
 			})
-			ui.bounce.RequestToAddUser(strings.TrimSpace(str), id)
+			ui.bounce.RequestToAddUser(trimmed, id)
 		}()
 	}
+
+	ui.widgets.addUser.submitButton = widget.NewButton(i18n.AddContact(), func() {
+		submitCode(ui.widgets.addUser.scanEntry.Text)
+	})
+	ui.widgets.addUser.submitButton.Importance = widget.HighImportance
+	ui.widgets.addUser.submitButton.Disable()
+
+	ui.widgets.addUser.scanEntry.OnChanged = func(s string) {
+		if strings.TrimSpace(s) != "" {
+			ui.widgets.addUser.submitButton.Enable()
+		} else {
+			ui.widgets.addUser.submitButton.Disable()
+		}
+	}
+	ui.widgets.addUser.scanEntry.OnSubmitted = submitCode
+
+	inputRow := container.NewBorder(nil, nil, nil, ui.widgets.addUser.submitButton, ui.widgets.addUser.scanEntry)
 
 	if cameraSupported() {
 		size := float32(300)
 
 		ui.widgets.addUser.videoStream = &canvas.Image{
-			FillMode: canvas.ImageFillCover,
+			FillMode: canvas.ImageFillContain,
 		}
 		ui.widgets.addUser.videoStream.Resize(fyne.Size{Height: size, Width: size})
 		ui.widgets.addUser.videoStream.SetMinSize(fyne.Size{Height: size, Width: size})
@@ -203,38 +217,36 @@ func (ui *ui) buildScanUser() {
 		go func() {
 			for frame := range addUserScanner {
 				text, err := go_qr.Decode(frame)
-				// The first successful decode of a preview claims it here, on the decoding goroutine, before anything is
-				// queued for the UI thread: the camera keeps delivering frames until that queued closure stops it
 				if err != nil || !addUserScanned.CompareAndSwap(false, true) {
 					continue
 				}
 				fyne.Do(func() {
 					stopScanningFor(viewTypeAddUser)
 					ui.widgets.addUser.scanEntry.SetText(text)
-					ui.widgets.addUser.scanEntry.OnSubmitted(text)
+					submitCode(text)
 				})
 			}
 		}()
 
 		scanLabel := newHelpLabel(i18n.AddContactScanInstructions())
-		ui.containers.scanUser = container.NewPadded(container.NewVBox(
+		ui.containers.scanUser = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 			scanLabel,
 			container.NewCenter(container.NewStack(
 				ui.widgets.addUser.videoStream,
 				guide,
 			)),
-			ui.widgets.addUser.scanEntry,
+			inputRow,
 			ui.widgets.addUser.currentStep,
 			ui.widgets.addUser.progressBar,
-		))
+		)))
 	} else {
 		scanLabel := newHelpLabel(i18n.AddContactScanInstructions())
-		ui.containers.scanUser = container.NewPadded(container.NewVBox(
+		ui.containers.scanUser = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 			scanLabel,
-			ui.widgets.addUser.scanEntry,
+			inputRow,
 			ui.widgets.addUser.currentStep,
 			ui.widgets.addUser.progressBar,
-		))
+		)))
 	}
 }
 
@@ -245,20 +257,21 @@ func (ui *ui) buildDisplayAddUserString() {
 	ui.widgets.addUser.qrCode = &canvas.Image{
 		FillMode: canvas.ImageFillContain,
 	}
-	ui.widgets.addUser.qrCode.SetMinSize(fyne.Size{Height: 300, Width: 300})
+	ui.widgets.addUser.qrCode.SetMinSize(fyne.Size{Height: 280, Width: 280})
 
-	ui.widgets.addUser.displayEntry = widget.NewEntry()
-	ui.widgets.addUser.displayEntry.ActionItem = widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { ui.window.Clipboard().SetContent(ui.widgets.addUser.displayEntry.Text) })
+	ui.widgets.addUser.displayEntry = newReadOnlyEntry("", true, false)
+	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+		ui.window.Clipboard().SetContent(ui.widgets.addUser.displayEntry.Text)
+	})
+	copyBtn.Importance = widget.LowImportance
+	codeRow := container.NewBorder(nil, nil, nil, copyBtn, ui.widgets.addUser.displayEntry)
 
-	ui.containers.displayAddUserString = container.NewPadded(container.New(
-		layout.NewBorderLayout(title, nil, nil, nil),
+	ui.containers.displayAddUserString = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 		title,
-		container.NewVBox(
-			ui.widgets.addUser.qrCode,
-			ui.widgets.addUser.displayEntry,
-			bothOnline,
-		),
-	))
+		container.NewCenter(ui.widgets.addUser.qrCode),
+		codeRow,
+		bothOnline,
+	)))
 }
 
 func (ui *ui) UserAdded(u chat.User) {
@@ -269,6 +282,7 @@ func (ui *ui) UserAdded(u chat.User) {
 		ui.widgets.addUser.progressBar.Hide()
 		newUser := makeUser(u)
 		ui.users.add(newUser)
+		ui.refreshSecurity()
 		wasOnAddUser := ui.state.currentView == viewTypeAddUser
 		if wasOnAddUser {
 			if fyne.CurrentDevice().IsMobile() {
@@ -302,7 +316,8 @@ func (ui *ui) AddUserRequestRejected(peer string) {
 
 // resetAddUserRequest returns the add user view to how it was before a request was submitted
 func (ui *ui) resetAddUserRequest() {
-	ui.widgets.addUser.scanEntry.Text = ""
+	ui.widgets.addUser.scanEntry.SetText("")
+	ui.widgets.addUser.submitButton.Disable()
 	ui.widgets.addUser.progressBar.Hide()
 	ui.widgets.addUser.currentStep.Hide()
 	ui.containers.scanUser.Refresh()

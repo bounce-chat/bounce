@@ -45,11 +45,18 @@ func (ui *ui) onActionID(id chat.ID, cb func(chat.ActionResult)) {
 	ui.pendingActions.mu.Unlock()
 }
 
-// onActionError allocates an action ID that shows an error dialog with prefix + res.Error on failure.
+// onActionError allocates an action ID that shows a localized error dialog on failure.
 func (ui *ui) onActionError(prefix string, onDismiss func()) chat.ID {
 	return ui.onAction(func(res chat.ActionResult) {
 		if !res.OK {
-			ui.showDialog(dialog.NewError(errors.New(prefix+res.Error), ui.window), onDismiss)
+			if res.ErrorCode == chat.ErrorSyncRequestCancelled {
+				return
+			}
+			msg := res.Error
+			if res.ErrorCode != chat.ErrorNone {
+				msg = formatActionError(res.ErrorCode, res.Error)
+			}
+			ui.showDialog(dialog.NewError(errors.New(prefix+msg), ui.window), onDismiss)
 		}
 	})
 }

@@ -1,6 +1,7 @@
 package fyneui
 
 import (
+	"sort"
 	"sync"
 
 	"github.com/bounce-chat/bounce/chat"
@@ -72,26 +73,38 @@ func (ds *deviceStore) all() []*chat.Device {
 	ds.Lock()
 	defer ds.Unlock()
 
-	liveOrder := []*chat.Device{}
+	var local []*chat.Device
+	var online []*chat.Device
+	var offline []*chat.Device
 
 	for _, dev := range ds.ordered {
-		if dev.Local {
-			liveOrder = append(liveOrder, dev)
+		switch {
+		case dev.Local:
+			local = append(local, dev)
+		case dev.Online:
+			online = append(online, dev)
+		default:
+			offline = append(offline, dev)
 		}
 	}
 
-	for _, dev := range ds.ordered {
-		if !dev.Local && dev.Online {
-			liveOrder = append(liveOrder, dev)
+	sort.SliceStable(online, func(i, j int) bool {
+		if online[i].LastSeen != online[j].LastSeen {
+			return online[i].LastSeen > online[j].LastSeen
 		}
-	}
-
-	for _, dev := range ds.ordered {
-		if !dev.Local && !dev.Online {
-			liveOrder = append(liveOrder, dev)
+		return online[i].CreatedAt > online[j].CreatedAt
+	})
+	sort.SliceStable(offline, func(i, j int) bool {
+		if offline[i].LastSeen != offline[j].LastSeen {
+			return offline[i].LastSeen > offline[j].LastSeen
 		}
-	}
+		return offline[i].CreatedAt > offline[j].CreatedAt
+	})
 
+	liveOrder := make([]*chat.Device, 0, len(ds.ordered))
+	liveOrder = append(liveOrder, local...)
+	liveOrder = append(liveOrder, online...)
+	liveOrder = append(liveOrder, offline...)
 	return liveOrder
 }
 

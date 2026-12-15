@@ -32,7 +32,8 @@ type addSyncDevice struct {
 	standardHeader  *widget.Button
 	encryptedHeader *widget.Button
 	encryptedEntry  *widget.Entry
-	entry           *widget.Entry
+	encryptedSubmit *widget.Button
+	entry           *readOnlyEntry
 	qrCode          *canvas.Image
 	currentStep     *widget.Label
 	progressBar     *widget.ProgressBarInfinite
@@ -50,7 +51,7 @@ func (ui *ui) refreshSyncString() {
 				"error": err.Error(),
 			}).Error("error QR encoding add device string")
 		} else {
-			qrImg, _, err := image.Decode(bytes.NewReader(qrData))
+			qrImg, _, err := decodeBoundedImage(qrData)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -65,16 +66,13 @@ func (ui *ui) refreshSyncString() {
 }
 
 func (ui *ui) showDisplaySyncString() {
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeDisplaySyncString})
+	if ui.state.deviceRevoked {
+		return
 	}
-	ui.refreshSyncString()
-
-	ui.widgets.addSyncDevice.encryptedEntry.Text = ""
-	ui.widgets.addSyncDevice.encryptedEntry.Refresh()
+	ui.widgets.addSyncDevice.encryptedEntry.SetText("")
+	ui.widgets.addSyncDevice.encryptedSubmit.Disable()
 	ui.widgets.addSyncDevice.progressBar.Hide()
-	ui.widgets.addSyncDevice.currentStep.Text = ""
-	ui.widgets.addSyncDevice.currentStep.Refresh()
+	ui.widgets.addSyncDevice.currentStep.SetText("")
 	ui.widgets.addSyncDevice.currentStep.Hide()
 
 	ui.widgets.addSyncDevice.standardHeader.Importance = widget.HighImportance
@@ -83,7 +81,8 @@ func (ui *ui) showDisplaySyncString() {
 	ui.widgets.addSyncDevice.encryptedHeader.Refresh()
 	ui.containers.addSyncDeviceContent.Objects = []fyne.CanvasObject{ui.views.addSyncDevice}
 	ui.containers.addSyncDeviceContent.Refresh()
-	ui.setContent(viewTypeDisplaySyncString, ui.containers.syncDeviceOptions)
+	ui.pushView(view{viewType: viewTypeDisplaySyncString}, ui.containers.syncDeviceOptions)
+	ui.refreshSyncString()
 }
 
 func (ui *ui) buildDisplaySyncString() {
@@ -92,11 +91,7 @@ func (ui *ui) buildDisplaySyncString() {
 	ui.buildInputEncryptedSyncString()
 
 	closeBar := newScreenHeader(i18n.DevicesLinkTitle(), func() {
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showDevices()
-		}
+		ui.navigateBack()
 	})
 
 	ui.widgets.addSyncDevice.standardHeader = widget.NewButton(i18n.DevicesLinkTabStandard(), func() {
@@ -126,10 +121,10 @@ func (ui *ui) buildDisplaySyncString() {
 	ui.widgets.addSyncDevice.encryptedHeader.Importance = widget.MediumImportance
 	header := container.NewVBox(
 		closeBar,
-		container.NewCenter(container.NewHBox(
+		container.NewPadded(container.NewCenter(container.NewHBox(
 			ui.widgets.addSyncDevice.standardHeader,
 			ui.widgets.addSyncDevice.encryptedHeader,
-		)),
+		))),
 	)
 	ui.containers.addSyncDeviceContent = container.NewStack()
 	ui.containers.syncDeviceOptions = container.New(
@@ -140,56 +135,59 @@ func (ui *ui) buildDisplaySyncString() {
 }
 
 func (ui *ui) buildDisplayStandardSyncString() {
-	title := widget.NewLabel(i18n.DevicesLinkInstructions())
-	title.Wrapping = fyne.TextWrapWord
+	title := newHelpLabel(i18n.DevicesLinkInstructions())
 
 	ui.widgets.addSyncDevice.qrCode = &canvas.Image{
 		FillMode: canvas.ImageFillContain,
 	}
-	ui.widgets.addSyncDevice.qrCode.SetMinSize(fyne.Size{Height: 256, Width: 256})
+	ui.widgets.addSyncDevice.qrCode.SetMinSize(fyne.Size{Height: 280, Width: 280})
 
-	ui.widgets.addSyncDevice.entry = widget.NewEntry()
-	ui.widgets.addSyncDevice.entry.ActionItem = widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { ui.window.Clipboard().SetContent(ui.widgets.addSyncDevice.entry.Text) })
+	ui.widgets.addSyncDevice.entry = newReadOnlyEntry("", true, false)
+	copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+		ui.window.Clipboard().SetContent(ui.widgets.addSyncDevice.entry.Text)
+	})
+	copyBtn.Importance = widget.LowImportance
+	codeRow := container.NewBorder(nil, nil, nil, copyBtn, ui.widgets.addSyncDevice.entry)
 
-	ui.views.addSyncDevice = container.NewPadded(container.New(
-		layout.NewBorderLayout(title, nil, nil, nil),
+	ui.views.addSyncDevice = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 		title,
-		container.NewVBox(
-			ui.widgets.addSyncDevice.qrCode,
-			ui.widgets.addSyncDevice.entry,
-		),
-	))
+		container.NewCenter(ui.widgets.addSyncDevice.qrCode),
+		widget.NewLabel(i18n.DevicesLinkCodeLabel()),
+		codeRow,
+	)))
 }
 
 func (ui *ui) buildInputEncryptedSyncString() {
-	title := widget.NewLabel(i18n.DevicesEncryptedExplainer())
-	title.Wrapping = fyne.TextWrapWord
+	title := newHelpLabel(i18n.DevicesEncryptedExplainer())
 
 	ui.widgets.addSyncDevice.currentStep = widget.NewLabel("")
 	ui.widgets.addSyncDevice.progressBar = widget.NewProgressBarInfinite()
 	ui.widgets.addSyncDevice.encryptedEntry = widget.NewEntry()
 	ui.widgets.addSyncDevice.encryptedEntry.SetPlaceHolder(i18n.QrPasteLabel())
-	ui.widgets.addSyncDevice.encryptedEntry.OnSubmitted = func(str string) {
+
+	submitCode := func(str string) {
+		trimmed := strings.TrimSpace(str)
+		if trimmed == "" {
+			return
+		}
+		ui.widgets.addSyncDevice.encryptedSubmit.Disable()
 		ui.widgets.addSyncDevice.progressBar.Start()
 		ui.widgets.addSyncDevice.progressBar.Show()
 		left := ui.untilViewChanges()
 		go func() {
 			if !ui.state.networkState.online() {
 				fyne.Do(func() {
-					ui.widgets.addSyncDevice.currentStep.Text = i18n.OnboardingSyncWaitingNetwork()
-					ui.widgets.addSyncDevice.currentStep.Refresh()
+					ui.widgets.addSyncDevice.currentStep.SetText(i18n.OnboardingSyncWaitingNetwork())
 					ui.widgets.addSyncDevice.currentStep.Show()
 				})
 				if !ui.state.networkState.awaitOnline(left) {
-					// The user left before the network came up, so nothing is sent
 					fyne.Do(ui.resetEncryptedDeviceRequest)
 					return
 				}
 			}
 
 			fyne.Do(func() {
-				ui.widgets.addSyncDevice.currentStep.Text = i18n.DevicesEncryptedSending()
-				ui.widgets.addSyncDevice.currentStep.Refresh()
+				ui.widgets.addSyncDevice.currentStep.SetText(i18n.DevicesEncryptedSending())
 				ui.widgets.addSyncDevice.currentStep.Show()
 			})
 			id := ui.onAction(func(res chat.ActionResult) {
@@ -197,20 +195,36 @@ func (ui *ui) buildInputEncryptedSyncString() {
 					ui.resetEncryptedDeviceRequest()
 					ui.showDialog(dialog.NewError(errors.New(i18n.DevicesEncryptedFailed()), ui.window), ui.scanForEncryptedDevice)
 				} else {
-					ui.widgets.addSyncDevice.currentStep.Text = i18n.OnboardingSyncWaitingResponse()
-					ui.widgets.addSyncDevice.currentStep.Refresh()
-					ui.views.addSyncDevice.Refresh()
+					ui.widgets.addSyncDevice.currentStep.SetText(i18n.OnboardingSyncWaitingResponse())
+					ui.containers.inputEncryptedSyncString.Refresh()
 				}
 			})
-			ui.bounce.RequestToManageEncryptedDevice(strings.TrimSpace(str), id)
+			ui.bounce.RequestToManageEncryptedDevice(trimmed, id)
 		}()
 	}
+
+	ui.widgets.addSyncDevice.encryptedSubmit = widget.NewButton(i18n.LinkDevice(), func() {
+		submitCode(ui.widgets.addSyncDevice.encryptedEntry.Text)
+	})
+	ui.widgets.addSyncDevice.encryptedSubmit.Importance = widget.HighImportance
+	ui.widgets.addSyncDevice.encryptedSubmit.Disable()
+
+	ui.widgets.addSyncDevice.encryptedEntry.OnChanged = func(s string) {
+		if strings.TrimSpace(s) != "" {
+			ui.widgets.addSyncDevice.encryptedSubmit.Enable()
+		} else {
+			ui.widgets.addSyncDevice.encryptedSubmit.Disable()
+		}
+	}
+	ui.widgets.addSyncDevice.encryptedEntry.OnSubmitted = submitCode
+
+	inputRow := container.NewBorder(nil, nil, nil, ui.widgets.addSyncDevice.encryptedSubmit, ui.widgets.addSyncDevice.encryptedEntry)
 
 	if cameraSupported() {
 		size := float32(300)
 
 		ui.widgets.addSyncDevice.videoStream = &canvas.Image{
-			FillMode: canvas.ImageFillCover,
+			FillMode: canvas.ImageFillContain,
 		}
 		ui.widgets.addSyncDevice.videoStream.Resize(fyne.Size{Height: size, Width: size})
 		ui.widgets.addSyncDevice.videoStream.SetMinSize(fyne.Size{Height: size, Width: size})
@@ -224,53 +238,41 @@ func (ui *ui) buildInputEncryptedSyncString() {
 		go func() {
 			for frame := range newEncryptedDeviceScanner {
 				text, err := go_qr.Decode(frame)
-				// The first successful decode of a preview claims it here, on the decoding goroutine, before anything is
-				// queued for the UI thread: the camera keeps delivering frames until that queued closure stops it
 				if err != nil || !newEncryptedDeviceScanned.CompareAndSwap(false, true) {
 					continue
 				}
 				fyne.Do(func() {
 					stopScanningFor(cameraRunningForNewEncryptedDevice)
 					ui.widgets.addSyncDevice.encryptedEntry.SetText(text)
-					ui.widgets.addSyncDevice.encryptedEntry.OnSubmitted(text)
+					submitCode(text)
 				})
 			}
 		}()
 
-		ui.containers.inputEncryptedSyncString = container.NewPadded(container.New(
-			layout.NewBorderLayout(title, nil, nil, nil),
+		ui.containers.inputEncryptedSyncString = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 			title,
-			container.NewVBox(
-				container.NewCenter(container.NewStack(
-					ui.widgets.addSyncDevice.videoStream,
-					guide,
-				)),
-				ui.widgets.addSyncDevice.encryptedEntry,
-				ui.widgets.addSyncDevice.currentStep,
-				ui.widgets.addSyncDevice.progressBar,
-			),
-		))
+			container.NewCenter(container.NewStack(
+				ui.widgets.addSyncDevice.videoStream,
+				guide,
+			)),
+			inputRow,
+			ui.widgets.addSyncDevice.currentStep,
+			ui.widgets.addSyncDevice.progressBar,
+		)))
 	} else {
-		ui.containers.inputEncryptedSyncString = container.NewPadded(container.New(
-			layout.NewBorderLayout(title, nil, nil, nil),
+		ui.containers.inputEncryptedSyncString = container.NewStack(newCenteredColumnScroll(container.NewVBox(
 			title,
-			container.NewVBox(
-				ui.widgets.addSyncDevice.encryptedEntry,
-				ui.widgets.addSyncDevice.currentStep,
-				ui.widgets.addSyncDevice.progressBar,
-			),
-		))
+			inputRow,
+			ui.widgets.addSyncDevice.currentStep,
+			ui.widgets.addSyncDevice.progressBar,
+		)))
 	}
 }
 
 func (ui *ui) NewSyncDeviceAdded() {
 	fyne.DoAndWait(func() {
 		if ui.state.currentView == viewTypeDisplaySyncString {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showDevices()
-			}
+			ui.navigateBack()
 		}
 		ui.showDialog(dialog.NewInformation(i18n.DevicesAddedTitle(), i18n.DevicesAdded(), ui.window), nil)
 	})
@@ -278,16 +280,11 @@ func (ui *ui) NewSyncDeviceAdded() {
 
 func (ui *ui) EncryptedDeviceAdded() {
 	fyne.DoAndWait(func() {
-		ui.widgets.addSyncDevice.currentStep.Text = i18n.ActionDone()
-		ui.widgets.addSyncDevice.currentStep.Refresh()
+		ui.widgets.addSyncDevice.currentStep.SetText(i18n.ActionDone())
 		ui.widgets.addSyncDevice.progressBar.Stop()
 		ui.widgets.addSyncDevice.progressBar.Hide()
 		if ui.state.currentView == viewTypeDisplaySyncString {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showDevices()
-			}
+			ui.navigateBack()
 		}
 		ui.showDialog(dialog.NewInformation(i18n.DevicesAddedTitle(), i18n.DevicesAdded(), ui.window), nil)
 	})
@@ -302,7 +299,8 @@ func (ui *ui) EncryptedDeviceRejected() {
 
 // resetEncryptedDeviceRequest returns the encrypted device tab to how it was before a request was submitted
 func (ui *ui) resetEncryptedDeviceRequest() {
-	ui.widgets.addSyncDevice.encryptedEntry.Text = ""
+	ui.widgets.addSyncDevice.encryptedEntry.SetText("")
+	ui.widgets.addSyncDevice.encryptedSubmit.Disable()
 	ui.widgets.addSyncDevice.progressBar.Hide()
 	ui.widgets.addSyncDevice.currentStep.Hide()
 	ui.containers.inputEncryptedSyncString.Refresh()

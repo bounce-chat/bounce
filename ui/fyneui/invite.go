@@ -1,6 +1,8 @@
 package fyneui
 
 import (
+	"sort"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -16,25 +18,33 @@ import (
 )
 
 type invite struct {
-	id             chat.ID
-	name           string
-	initial        string
-	members        []chat.ID
-	invited        []chat.ID
-	admins         []chat.ID
-	invitedBy      chat.ID
-	inviteLabel    *widget.RichText
-	icon           *defaultImage
-	nameLabel      *widget.RichText
-	images         []chat.ID
-	view           *fyne.Container
-	buttonData     *threadButtonData
-	userListScroll *container.Scroll
-	timestamp      int64
-	lastOpened     int64
+	id                 chat.ID
+	name               string
+	initial            string
+	members            []chat.ID
+	invited            []chat.ID
+	admins             []chat.ID
+	invitedBy          chat.ID
+	inviteLabel        *widget.RichText
+	icon               *defaultImage
+	nameLabel          *widget.RichText
+	images             []chat.ID
+	view               *fyne.Container
+	buttonData         *threadButtonData
+	membersSearchEntry *widget.Entry
+	membersHost        *fyne.Container
+	invitesSearchEntry *widget.Entry
+	invitesHost        *fyne.Container
+	invitesSection     *fyne.Container
+	timestamp          int64
+	lastOpened         int64
 }
 
 func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
+	ts := bounceGroup.InvitedAt
+	if bounceGroup.CreatedAt > ts {
+		ts = bounceGroup.CreatedAt
+	}
 	i := &invite{
 		id:        bounceGroup.ID,
 		name:      bounceGroup.Name,
@@ -60,22 +70,33 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 				},
 			},
 		),
-		timestamp: bounceGroup.InvitedAt,
+		membersSearchEntry: widget.NewEntry(),
+		membersHost:        container.NewVBox(),
+		invitesSearchEntry: widget.NewEntry(),
+		invitesHost:        container.NewVBox(),
+		timestamp:          ts,
 	}
 
 	i.inviteLabel.Truncation = fyne.TextTruncateEllipsis
 	i.nameLabel.Truncation = fyne.TextTruncateEllipsis
 	i.setInitial()
 
-	i.icon = newDefaultImage(i.id, i.images, i.initial, 128, ui.bounce.GetFileData, nil)
+	i.membersSearchEntry.SetPlaceHolder(i18n.ThreadsSearchHint())
+	i.membersSearchEntry.OnChanged = func(string) { ui.refreshInviteUsers(i) }
+	i.membersSearchEntry.Hide()
+
+	i.invitesSearchEntry.SetPlaceHolder(i18n.ThreadsSearchHint())
+	i.invitesSearchEntry.OnChanged = func(string) { ui.refreshInviteUsers(i) }
+	i.invitesSearchEntry.Hide()
+
+	i.icon = newDefaultImage(i.id, i.images, i.initial, heroAvatarSize(), ui.bounce.GetFileData, nil)
 
 	acceptButton := widget.NewButton(i18n.GroupInviteJoin(), func() {
 		ui.bounce.AcceptInvite(i.id, ui.onActionError("", nil))
 	})
 	acceptButton.Importance = widget.HighImportance
 
-	blockWarning := widget.NewLabel(i18n.GroupInviteRejectBody())
-	blockWarning.Wrapping = fyne.TextWrapWord
+	blockWarning := newHelpLabel(i18n.GroupInviteRejectBody())
 	blockCheck := widget.NewCheck(i18n.GroupInviteBlockPermanently(), nil)
 	rejectConfirmDialog := dialog.NewCustomConfirm(i18n.GroupInviteRejectTitle(), i18n.GroupInviteReject(), i18n.ActionCancel(), container.NewVBox(blockWarning, blockCheck), func(confirmed bool) {
 		defer blockCheck.SetChecked(false)
@@ -96,7 +117,11 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 	})
 	rejectButton.Importance = widget.DangerImportance
 
+	// Ensure non-contact members and invitees are registered in ui.users so none are dropped.
 	for _, bounceUser := range bounceGroup.Users {
+		if !ui.users.contains(bounceUser.ID) {
+			ui.users.add(makeUser(bounceUser))
+		}
 		admin := false
 		for _, adminID := range bounceGroup.Admins {
 			if bounceUser.ID == adminID {
@@ -110,53 +135,48 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 			i.admins = append(i.admins, bounceUser.ID)
 		}
 	}
-	if len(bounceGroup.Invites) > 0 {
-		for _, invitedUser := range bounceGroup.Invites {
-			i.invited = append(i.invited, invitedUser.ID)
+	for _, invitedUser := range bounceGroup.Invites {
+		if !ui.users.contains(invitedUser.ID) {
+			ui.users.add(makeUser(invitedUser))
 		}
+		i.invited = append(i.invited, invitedUser.ID)
 	}
 
-	i.userListScroll = container.NewVScroll(container.NewVBox())
-
-	desktopView := container.NewCenter(
-		container.NewVBox(
-			i.inviteLabel,
-			container.NewCenter(i.icon),
-			i.nameLabel,
-			container.NewCenter(container.New(layout.NewGridLayoutWithColumns(2), acceptButton, rejectButton)),
-			i.userListScroll,
-		),
+	i.invitesSection = container.NewVBox(
+		widget.NewSeparator(),
+		newSectionHeader(i18n.GroupInvitePendingInvites()),
+		i.invitesSearchEntry,
+		i.invitesHost,
 	)
+
+	body := container.NewVBox(
+		i.inviteLabel,
+		container.NewCenter(i.icon),
+		i.nameLabel,
+		container.NewCenter(container.New(layout.NewGridLayoutWithColumns(2), acceptButton, rejectButton)),
+		widget.NewSeparator(),
+		newSectionHeader(i18n.GroupInviteCurrentMembers()),
+		i.membersSearchEntry,
+		i.membersHost,
+		i.invitesSection,
+	)
+	scrollBody := newCenteredColumnScroll(body)
+
 	if fyne.CurrentDevice().IsMobile() {
-		closeButton := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
+		closeBar := newScreenHeader(bounceGroup.Name, func() {
+			ui.navigateBack()
 		})
-		closeButton.Importance = widget.LowImportance
-
-		closeBar := container.New(
-			layout.NewBorderLayout(nil, nil, closeButton, nil),
-			closeButton,
-		)
-
 		i.view = container.New(
 			layout.NewBorderLayout(closeBar, nil, nil, nil),
 			closeBar,
-			desktopView,
+			scrollBody,
 		)
 	} else {
-		i.view = desktopView
+		i.view = container.NewStack(scrollBody)
 	}
 
 	openThread := func() {
 		ui.displayThread(i)
-		if fyne.CurrentDevice().IsMobile() {
-			ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeThread, context: i.id})
-		}
-		ui.state.currentView = viewTypeThread
 		i.lastOpened = time.Now().Unix()
 		ui.bounce.SetGroupLastOpened(i.id, time.Now().Unix())
 	}
@@ -172,59 +192,87 @@ func (ui *ui) buildNewGroupChatInvite(bounceGroup chat.Group) {
 	ui.refreshInviteUsers(i)
 	ui.threads.add(bounceGroup.ID, i)
 	ui.containers.threads.Refresh()
+	ui.refreshThreadListEmptyState()
 }
 
 func (ui *ui) refreshInviteUsers(i *invite) {
-	userList := container.NewVBox()
-	userList.Add(newSectionHeader(i18n.GroupInviteCurrentMembers()))
-
 	adminMap := map[chat.ID]bool{}
 	for _, adminID := range i.admins {
 		adminMap[adminID] = true
 	}
 
+	// Current members (admins first, then alphabetical), obeying the > 7 scrollable-box rule.
+	var members []*user
 	for _, memberID := range i.members {
-		u, ok := ui.users.get(memberID)
-		if !ok {
-			log.Warn("unknown user in group we are invited to")
+		if u, ok := ui.users.get(memberID); ok {
+			members = append(members, u)
+		}
+	}
+	sort.SliceStable(members, func(a, b int) bool {
+		aAdmin := adminMap[members[a].id]
+		bAdmin := adminMap[members[b].id]
+		if aAdmin != bAdmin {
+			return aAdmin
+		}
+		return strings.ToLower(members[a].getDisplayName()) < strings.ToLower(members[b].getDisplayName())
+	})
+
+	if len(members) > userBoxScrollThreshold {
+		i.membersSearchEntry.Show()
+	} else {
+		i.membersSearchEntry.Hide()
+	}
+	mq := strings.ToLower(strings.TrimSpace(i.membersSearchEntry.Text))
+	memberRows := container.NewVBox()
+	for _, u := range members {
+		if mq != "" && !strings.Contains(strings.ToLower(u.getDisplayName()), mq) && !strings.Contains(strings.ToLower(u.name), mq) {
 			continue
 		}
 		icon := newDefaultImage(u.id, u.images, u.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
-
-		_, admin := adminMap[memberID]
-		userList.Add(newUserButton(icon, u.getDisplayName(), admin, nil))
+		memberRows.Add(newUserButton(icon, u.getDisplayName(), adminMap[u.id], nil))
 	}
-
-	if len(i.invited) > 0 {
-		userList.Add(newSectionHeader(i18n.GroupInvitePendingInvites()))
+	if len(members) > userBoxScrollThreshold {
+		i.membersHost.Objects = []fyne.CanvasObject{newFixedHeightBox(userBoxScrollMaxHeight, container.NewVScroll(memberRows))}
+	} else {
+		i.membersHost.Objects = []fyne.CanvasObject{memberRows}
 	}
+	i.membersHost.Refresh()
 
+	// Pending invites, obeying the > 7 scrollable-box rule.
+	var invitees []*user
 	for _, invitedID := range i.invited {
-		u, ok := ui.users.get(invitedID)
-		if !ok {
-			log.Warn("unknown user in group we are invited to")
+		if u, ok := ui.users.get(invitedID); ok {
+			invitees = append(invitees, u)
+		}
+	}
+	if len(invitees) == 0 {
+		i.invitesSection.Hide()
+		return
+	}
+	i.invitesSection.Show()
+	sort.SliceStable(invitees, func(a, b int) bool {
+		return strings.ToLower(invitees[a].getDisplayName()) < strings.ToLower(invitees[b].getDisplayName())
+	})
+	if len(invitees) > userBoxScrollThreshold {
+		i.invitesSearchEntry.Show()
+	} else {
+		i.invitesSearchEntry.Hide()
+	}
+	iq := strings.ToLower(strings.TrimSpace(i.invitesSearchEntry.Text))
+	inviteRows := container.NewVBox()
+	for _, u := range invitees {
+		if iq != "" && !strings.Contains(strings.ToLower(u.getDisplayName()), iq) && !strings.Contains(strings.ToLower(u.name), iq) {
 			continue
 		}
-
 		icon := newDefaultImage(u.id, u.images, u.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
-
-		userList.Add(newUserButton(icon, u.getDisplayName(), false, nil))
+		inviteRows.Add(newUserButton(icon, u.getDisplayName(), false, nil))
 	}
-
-	i.userListScroll.Content = userList
-
-	scrollHeight := float32(0)
-	n := 0
-	for i, obj := range userList.Objects {
-		n = i
-		if i == 8 {
-			break
-		}
-		scrollHeight += obj.MinSize().Height
+	if len(invitees) > userBoxScrollThreshold {
+		i.invitesHost.Objects = []fyne.CanvasObject{newFixedHeightBox(userBoxScrollMaxHeight, container.NewVScroll(inviteRows))}
+	} else {
+		i.invitesHost.Objects = []fyne.CanvasObject{inviteRows}
 	}
-	scrollHeight += theme.Padding() * float32(n+1)
-	i.userListScroll.SetMinSize(fyne.Size{Height: scrollHeight, Width: 250})
-	i.userListScroll.Refresh()
+	i.invitesHost.Refresh()
 }
 
 func (ui *ui) refreshInvitedBy(i *invite) {
@@ -240,18 +288,26 @@ func (ui *ui) refreshInvitedBy(i *invite) {
 	i.inviteLabel.Refresh()
 
 	i.buttonData.setLastAction(invitedString, false)
-	i.buttonData.setLastMessageTime(time.Unix(i.timestamp, 0))
+	if i.timestamp > 0 {
+		i.buttonData.setLastMessageTime(safeUnixTime(i.timestamp))
+	}
 }
 
 func (i *invite) setInitial() {
-	r, n := utf8.DecodeRuneInString(i.name)
+	trimmed := strings.TrimSpace(i.name)
+	if trimmed == "" {
+		i.initial = "?"
+		return
+	}
+	r, n := utf8.DecodeRuneInString(trimmed)
 	if r == utf8.RuneError {
 		log.WithFields(log.Fields{
 			"rune_error": r,
 			"size":       n,
 		}).Warn("error setting group initial")
+		i.initial = "?"
 	} else {
-		i.initial = string(r)
+		i.initial = strings.ToUpper(string(r))
 	}
 }
 
@@ -295,7 +351,7 @@ func (i *invite) refreshReadReceiptSettingSelection([]string) {}
 func (i *invite) refreshTypingIndicatorSettingSelection([]string) {}
 
 func (i *invite) getEditIcon() *defaultImage {
-	return nil
+	return i.icon
 }
 
 func (i *invite) getHeaderIcon() *defaultImage {

@@ -100,7 +100,7 @@ func (ui *ui) buildNewSyncDeviceWidgets() {
 		size := float32(300)
 
 		ui.widgets.newSyncDevice.videoStream = &canvas.Image{
-			FillMode: canvas.ImageFillCover,
+			FillMode: canvas.ImageFillContain,
 		}
 		ui.widgets.newSyncDevice.videoStream.Resize(fyne.Size{Height: size, Width: size})
 		ui.widgets.newSyncDevice.videoStream.SetMinSize(fyne.Size{Height: size, Width: size})
@@ -417,6 +417,10 @@ func (ui *ui) SyncDeviceProfileRefused(reason string) {
 
 func (ui *ui) InitialSyncStarting() {
 	fyne.DoAndWait(func() {
+		ui.state.initialSyncActive = true
+		ui.state.initialSyncPreparing = false
+		ui.state.initialSyncCompleted = 0
+		ui.state.initialSyncTotal = 0
 		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncImporting()
 		ui.widgets.newSyncDevice.currentStep.Refresh()
 		ui.widgets.newSyncDevice.progressLabel.Text = ""
@@ -425,6 +429,7 @@ func (ui *ui) InitialSyncStarting() {
 		ui.widgets.newSyncDevice.keepOpenLabel.Show()
 		ui.widgets.newSyncDevice.progressBar.Hide()
 		ui.widgets.newSyncDevice.infiniteProgressBar.Show()
+		ui.refreshSyncBanner()
 	})
 }
 
@@ -439,6 +444,10 @@ func (ui *ui) InitialSyncProgress(completed, total int) {
 		}
 	}
 	fyne.DoAndWait(func() {
+		ui.state.initialSyncActive = true
+		ui.state.initialSyncPreparing = false
+		ui.state.initialSyncCompleted = completed
+		ui.state.initialSyncTotal = total
 		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncImporting()
 		ui.widgets.newSyncDevice.currentStep.Refresh()
 		if total > 0 {
@@ -453,17 +462,21 @@ func (ui *ui) InitialSyncProgress(completed, total int) {
 			ui.widgets.newSyncDevice.progressBar.Hide()
 			ui.widgets.newSyncDevice.infiniteProgressBar.Show()
 		}
+		ui.refreshSyncBanner()
 	})
 }
 
 func (ui *ui) InitialSyncPreparing() {
 	fyne.DoAndWait(func() {
+		ui.state.initialSyncActive = true
+		ui.state.initialSyncPreparing = true
 		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncPreparing()
 		ui.widgets.newSyncDevice.currentStep.Refresh()
 		ui.widgets.newSyncDevice.progressLabel.Text = ""
 		ui.widgets.newSyncDevice.progressLabel.Refresh()
 		ui.widgets.newSyncDevice.infiniteProgressBar.Show()
 		ui.widgets.newSyncDevice.progressBar.Hide()
+		ui.refreshSyncBanner()
 	})
 }
 
@@ -471,6 +484,9 @@ func (ui *ui) InitialSyncComplete() {
 	var newDeviceName string
 	fyne.DoAndWait(func() {
 		ui.state.initialSyncIncomplete = false // Allow notifications and dialogs
+		ui.state.initialSyncActive = false
+		ui.state.initialSyncPreparing = false
+		ui.refreshSyncBanner()
 		ui.showMainContainer()
 
 		newDeviceName = strings.TrimSpace(ui.widgets.newSyncDevice.deviceNameEntry.Text)

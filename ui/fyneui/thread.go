@@ -3,9 +3,13 @@ package fyneui
 import (
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
@@ -56,9 +60,16 @@ func (threads sortableThreads) Less(i, j int) bool {
 		jTime = threads[j].getLastOpenTime()
 	}
 
-	// Reverse order, highest timestamp on top
-	return iTime > jTime
-
+	// Reverse order, highest timestamp on top; deterministic tie-breakers so equal timestamps never shuffle
+	if iTime != jTime {
+		return iTime > jTime
+	}
+	iName := strings.ToLower(threads[i].getName())
+	jName := strings.ToLower(threads[j].getName())
+	if iName != jName {
+		return iName < jName
+	}
+	return threads[i].getID().String() < threads[j].getID().String()
 }
 
 func (ui *ui) populateInitialItems(t thread, items threadItems) {
@@ -161,10 +172,22 @@ func (ui *ui) CatchUpMessages(bu chat.BulkUpdate, initialSync bool) {
 	for userID, dms := range bu.DirectMessages {
 		t, ok := ui.threads.getDM(userID)
 		if !ok {
-			log.WithFields(log.Fields{
-				"user_id": userID,
-			}).Debug("open direct message thread not found during bulk update")
-			continue
+			if !initialSync {
+				if u, exists := ui.users.get(userID); exists {
+					fyne.DoAndWait(func() {
+						t = ui.openDMView(u)
+						ui.bounce.SetOpenDM(userID, true, ui.onActionError("", nil))
+						ui.refreshThreadListEmptyState()
+					})
+					ok = t != nil
+				}
+			}
+			if !ok {
+				log.WithFields(log.Fields{
+					"user_id": userID,
+				}).Debug("open direct message thread not found during bulk update")
+				continue
+			}
 		}
 
 		items := threadItems{}
@@ -386,25 +409,32 @@ func (ui *ui) ReceivedReadReceipt(rr chat.ReadReceipt) {
 }
 
 func (ui *ui) DeleteItem(id chat.ID) {
-	t, ok := ui.threads.withItem(id)
-	if !ok {
+	threads := ui.threads.withItems(id)
+	if len(threads) == 0 {
 		log.WithFields(log.Fields{
 			"message_id": id,
 		}).Warn("attempt to expire message that was not found in any thread")
+		ui.messages.remove(id)
 		return
 	}
 
 	fyne.DoAndWait(func() {
-		deleted := t.chatHistoryScroll().deleteItem(id)
-
-		if deleted {
-			ui.threads.removeItem(id)
-		} else {
-			log.WithFields(log.Fields{
-				"message_id": id,
-				"thread_id":  t.getID(),
-			}).Warn("attempt to delete thread item that was not in chat history widget but was in thread storemap")
+		for _, t := range threads {
+			if _, isInvite := t.(*invite); isInvite {
+				continue
+			}
+			ch := t.chatHistoryScroll()
+			if ch == nil {
+				continue
+			}
+			if !ch.deleteItem(id) {
+				log.WithFields(log.Fields{
+					"message_id": id,
+					"thread_id":  t.getID(),
+				}).Warn("attempt to delete thread item that was not in chat history widget but was in thread store map")
+			}
 		}
+		ui.threads.removeItem(id)
 	})
 
 	ui.messages.remove(id)
@@ -427,9 +457,15 @@ func (ui *ui) displayThread(t thread) {
 	ui.containers.chat.Refresh()
 
 	if fyne.CurrentDevice().IsMobile() {
-		ui.setContent(viewTypeThread, ui.containers.chat)
+		ui.pushView(view{viewType: viewTypeThread, context: t.getID()}, ui.containers.chat)
 		ui.containers.chat.Show()
 	} else {
+		ui.state.openDesktopThread = t.getID()
+		ui.state.viewStack = []view{{viewType: viewTypeAllThreads}}
+		if ui.state.currentView != viewTypeAllThreads {
+			ui.setContent(viewTypeAllThreads, ui.views.main)
+		}
+		ui.containers.threads.Refresh()
 		if !isInvite {
 			ui.window.Canvas().Focus(t.getEntry())
 		}
@@ -445,6 +481,111 @@ func (ui *ui) displayThread(t thread) {
 		t.getEntry().TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
 		t.chatHistoryScroll().maybePrefetchOnOpen()
 	}
+}
+
+func (ui *ui) isThreadMuted(mutedUntil int64) bool {
+	if mutedUntil == chat.MutedForever {
+		return true
+	}
+	return mutedUntil > time.Now().Unix()
+}
+
+func (ui *ui) showMuteDurationDialog(onSet func(int64)) {
+	var muteMenu dialog.Dialog
+	dismiss := func() {
+		if fyne.CurrentDevice().IsMobile() {
+			ui.mobileBack()
+		} else if muteMenu != nil {
+			muteMenu.Dismiss()
+		}
+	}
+	muteFor := func(until int64) {
+		onSet(until)
+		dismiss()
+	}
+	content := container.NewVBox(
+		widget.NewButton(i18n.Mute5Minutes(), func() { muteFor(time.Now().Unix() + 60*5) }),
+		widget.NewButton(i18n.Mute1Hour(), func() { muteFor(time.Now().Unix() + 60*60) }),
+		widget.NewButton(i18n.Mute1Day(), func() { muteFor(time.Now().Unix() + 60*60*24) }),
+		widget.NewButton(i18n.Mute1Week(), func() { muteFor(time.Now().Unix() + 60*60*24*7) }),
+		widget.NewButton(i18n.MuteForever(), func() { muteFor(chat.MutedForever) }),
+		widget.NewButton(i18n.ActionCancel(), dismiss),
+	)
+	muteMenu = dialog.NewCustomWithoutButtons(i18n.MuteTitle(), content, ui.window)
+	ui.showDialog(muteMenu, nil)
+}
+
+func (ui *ui) showDMContextMenu(dm *directMessage, pos fyne.Position) {
+	isNoteToSelf := ui.state.profile != nil && dm.user.id == ui.state.profile.id
+	var items []*fyne.MenuItem
+
+	if !isNoteToSelf {
+		if ui.isThreadMuted(dm.notificationsMutedUntil) {
+			items = append(items, fyne.NewMenuItem(i18n.ThreadActionUnmute(), func() {
+				ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("", nil))
+			}))
+		} else {
+			items = append(items, fyne.NewMenuItem(i18n.ThreadActionMute(), func() {
+				ui.showMuteDurationDialog(func(until int64) {
+					ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("", nil))
+				})
+			}))
+		}
+	}
+
+	items = append(items, fyne.NewMenuItem(i18n.ThreadActionClearHistory(), func() {
+		ui.confirmClearDMHistory(dm)
+	}))
+
+	items = append(items, fyne.NewMenuItem(i18n.ThreadActionHide(), func() {
+		ui.hideDMThread(dm)
+	}))
+
+	if !isNoteToSelf {
+		if dm.user.blocked {
+			items = append(items, fyne.NewMenuItem(i18n.ThreadActionUnblockUser(), func() {
+				ui.confirmUnblockUser(dm)
+			}))
+		} else {
+			items = append(items, fyne.NewMenuItem(i18n.ThreadActionBlockUser(), func() {
+				ui.confirmBlockUser(dm)
+			}))
+		}
+	}
+
+	pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), ui.window.Canvas())
+	pop.ShowAtPosition(pos)
+}
+
+func (ui *ui) showGroupContextMenu(g *group, pos fyne.Position) {
+	var items []*fyne.MenuItem
+
+	if ui.isThreadMuted(g.notificationsMutedUntil) {
+		items = append(items, fyne.NewMenuItem(i18n.ThreadActionUnmute(), func() {
+			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
+		}))
+	} else {
+		items = append(items, fyne.NewMenuItem(i18n.ThreadActionMute(), func() {
+			ui.showMuteDurationDialog(func(until int64) {
+				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
+			})
+		}))
+	}
+
+	clearItem := fyne.NewMenuItem(i18n.ThreadActionClearHistory(), func() {
+		ui.confirmClearGroupHistory(g)
+	})
+	if g.restrictGroupEdits && !g.isAdmin(ui.state.profile.id) {
+		clearItem.Disabled = true
+	}
+	items = append(items, clearItem)
+
+	items = append(items, fyne.NewMenuItem(i18n.ThreadActionLeave(), func() {
+		ui.confirmLeaveGroup(g)
+	}))
+
+	pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), ui.window.Canvas())
+	pop.ShowAtPosition(pos)
 }
 
 func (ui *ui) applyThreadHistoryPage(page chat.ThreadHistoryPage) {
@@ -741,7 +882,7 @@ func (ui *ui) UpdateDraft(d chat.Draft) {
 	})
 }
 
-// timestampString renders a time relative to now, for message timestamps and for "muted until" alike: the clock
+// timestampString renders a time relative to now, for message timestamps: the clock
 // alone on the same calendar day, the weekday within a week in either direction, the date beyond that, and the year
 // only when it differs.  Days are compared as calendar days, so yesterday evening is never shown as a bare clock
 // and a date a year ago is never mistaken for today.
@@ -750,9 +891,9 @@ func timestampString(timestamp int64, now time.Time) string {
 		return i18n.TimeNow()
 	}
 
-	t := time.Unix(timestamp, 0).In(now.Location())
-	clock := t.Format(time.Kitchen)
-	if t.Year() == now.Year() && t.YearDay() == now.YearDay() {
+	t := safeUnixTime(timestamp).In(now.Location())
+	clock := t.Format("3:04 PM")
+	if sameLocalDay(t, now) {
 		return clock
 	}
 
@@ -761,10 +902,10 @@ func timestampString(timestamp int64, now time.Time) string {
 	}
 	days := math.Abs(math.Round(startOfDay(now).Sub(startOfDay(t)).Hours() / 24))
 	if days < 7 {
-		return t.Weekday().String()[:3] + " " + clock
+		return t.Format("Mon") + " " + clock
 	}
 	if t.Year() == now.Year() {
-		return t.Format("Jan 2") + " " + clock
+		return t.Format("Jan 2") + ", " + clock
 	}
-	return t.Format("Jan 2 2006") + " " + clock
+	return t.Format("Jan 2, 2006") + " " + clock
 }

@@ -21,8 +21,11 @@ var threadButtonHeight = float32(64)
 
 type threadButton struct {
 	widget.BaseWidget
+	rowBackground             *canvas.Rectangle
+	selected                  bool
 	threadImage               *defaultImage
 	threadName                *widget.RichText
+	mutedIcon                 *widget.Icon
 	lastMessage               *widget.RichText
 	draft                     *widget.RichText
 	lastMessageHasStatus      bool
@@ -45,6 +48,7 @@ type threadButton struct {
 	errorIcon                 *themedImage
 	unreadCount               int
 	clicked                   func()
+	secondaryClicked          func(fyne.Position)
 }
 
 func newThreadButtonTemplate(fileGetter func(chat.ID) ([]byte, error)) *threadButton {
@@ -93,14 +97,33 @@ func newThreadButtonTemplate(fileGetter func(chat.ID) ([]byte, error)) *threadBu
 	errorIcon.image.Translucency = 0.4
 	errorIcon.Hide()
 
+	rowBg := canvas.NewRectangle(color.Transparent)
+	rowBg.CornerRadius = theme.InputRadiusSize()
+	mutedIcon := widget.NewIcon(theme.VolumeMuteIcon())
+	mutedIcon.Hide()
+
 	tb := &threadButton{
-		threadImage: newDefaultImage(chat.NilID, []chat.ID{}, "", 64, fileGetter, nil),
-		threadName: widget.NewRichText(&widget.TextSegment{
-			Style: widget.RichTextStyle{
-				SizeName: theme.SizeNameSubHeadingText,
+		rowBackground: rowBg,
+		threadImage:   newDefaultImage(chat.NilID, []chat.ID{}, "", 64, fileGetter, nil),
+		mutedIcon:     mutedIcon,
+		threadName: widget.NewRichText(
+			&widget.TextSegment{
+				Style: widget.RichTextStyle{
+					Inline:   true,
+					SizeName: theme.SizeNameSubHeadingText,
+				},
+				Text: "",
 			},
-			Text: "",
-		}),
+			&widget.TextSegment{
+				Style: widget.RichTextStyle{
+					Inline:    true,
+					SizeName:  theme.SizeNameCaptionText,
+					ColorName: theme.ColorNamePlaceHolder,
+					TextStyle: fyne.TextStyle{Italic: true},
+				},
+				Text: "",
+			},
+		),
 		lastMessage: widget.NewRichText(
 			&widget.TextSegment{
 				Style: widget.RichTextStyle{
@@ -190,11 +213,24 @@ func newThreadButtonTemplate(fileGetter func(chat.ID) ([]byte, error)) *threadBu
 	return tb
 }
 
+func (tb *threadButton) setSelected(selected bool) {
+	if tb.selected != selected {
+		tb.selected = selected
+		tb.setTheme()
+	}
+}
+
 func (tb *threadButton) setContent(tbd *threadButtonData) {
 	tb.threadName.Segments[0].(*widget.TextSegment).Text = tbd.name
+	if tbd.isNoteToSelf {
+		tb.threadName.Segments[1].(*widget.TextSegment).Text = "  " + i18n.ContactsNoteToSelf()
+	} else {
+		tb.threadName.Segments[1].(*widget.TextSegment).Text = ""
+	}
 	tb.threadName.Refresh()
 
 	tb.clicked = tbd.clicked
+	tb.secondaryClicked = tbd.secondaryClicked
 
 	previousID := tb.threadImage.id
 	if tbd.id != previousID || !sameImages(tbd.images, tb.threadImage.images) {
@@ -204,6 +240,13 @@ func (tb *threadButton) setContent(tbd *threadButtonData) {
 	}
 	tb.threadImage.clicked = tbd.clicked
 	tb.threadImage.setString(tbd.initials)
+	tb.threadImage.setOnline(tbd.online && !tbd.isNoteToSelf)
+
+	if tbd.muted {
+		tb.mutedIcon.Show()
+	} else {
+		tb.mutedIcon.Hide()
+	}
 
 	if tbd.draft == "" {
 		tb.draft.Segments[1].(*widget.TextSegment).Text = ""
@@ -292,29 +335,41 @@ func (tb *threadButton) setContent(tbd *threadButtonData) {
 	tb.setTheme()
 }
 
-func (tb *threadButton) updateLastMessageTimeText() { //TODO: use the same time string as thread items?
-	elapsed := time.Since(tb.lastMessageTime)
+func (tb *threadButton) updateLastMessageTimeText() {
+	if tb.lastMessageTime.IsZero() || tb.lastMessageTime.Unix() <= 0 {
+		tb.lastMessageTimeText.Segments[0].(*widget.TextSegment).Text = ""
+		tb.lastMessageTimeText.Hide()
+		tb.lastMessageTimeBackground.Hide()
+		tb.lastMessageTimeFadeOut.Hide()
+		return
+	}
+	t := safeUnixTime(tb.lastMessageTime.Unix())
+	now := time.Now()
+	elapsed := now.Sub(t)
+	if elapsed < 0 {
+		elapsed = 0
+	}
 	displayTime := ""
 
-	if elapsed.Seconds() < 60 {
+	switch {
+	case elapsed < time.Minute:
 		displayTime = i18n.TimeNow()
-	} else if elapsed.Minutes() < 60 {
+	case elapsed < time.Hour:
 		displayTime = i18n.TimeMinutesShort(int(elapsed.Minutes()))
-	} else if elapsed.Hours() < 24 {
+	case elapsed < 24*time.Hour && sameLocalDay(t, now):
 		displayTime = i18n.TimeHoursShort(int(elapsed.Hours()))
-	} else if elapsed.Hours() < 24*7 {
-		displayTime = tb.lastMessageTime.Weekday().String()[0:3]
-	} else if elapsed.Hours() < 24*365 { // TODO: bad time assumption but whatever
-		displayTime = tb.lastMessageTime.Month().String()[0:3] + " " + strconv.Itoa(tb.lastMessageTime.Day())
-	} else {
-		displayTime = tb.lastMessageTime.Month().String()[0:3] + " " + strconv.Itoa(tb.lastMessageTime.Day()) + " " + strconv.Itoa(tb.lastMessageTime.Year())
+	case elapsed < 7*24*time.Hour:
+		displayTime = t.Format("Mon")
+	case t.Year() == now.Year():
+		displayTime = t.Format("Jan 2")
+	default:
+		displayTime = t.Format("Jan 2, 2006")
 	}
 
 	tb.lastMessageTimeText.Segments[0].(*widget.TextSegment).Text = displayTime
 	tb.lastMessageTimeBackground.Show()
 	tb.lastMessageTimeFadeOut.Show()
 	tb.lastMessageTimeText.Show()
-	// TODO: hide the default fade out here since it isn't needed?
 	tb.lastMessageTimeText.Refresh()
 }
 
@@ -351,6 +406,12 @@ func (tb *threadButton) Tapped(*fyne.PointEvent) {
 	}
 }
 
+func (tb *threadButton) TappedSecondary(pe *fyne.PointEvent) {
+	if tb.secondaryClicked != nil {
+		tb.secondaryClicked(pe.AbsolutePosition)
+	}
+}
+
 func (tb *threadButton) MouseIn(*desktop.MouseEvent) {
 }
 
@@ -360,23 +421,40 @@ func (tb *threadButton) MouseMoved(*desktop.MouseEvent) {
 func (tb *threadButton) MouseOut() {
 }
 
+func (tb *threadButton) rowBgColor() color.Color {
+	bg := theme.Color(theme.ColorNameBackground)
+	if tb.selected {
+		return blendColor(bg, theme.Color(theme.ColorNameHover))
+	}
+	return bg
+}
+
 func (tb *threadButton) setTheme() {
-	tb.threadNameFadeOut.EndColor = theme.Color(theme.ColorNameBackground)
+	if tb.selected {
+		tb.rowBackground.FillColor = tb.rowBgColor()
+	} else {
+		tb.rowBackground.FillColor = color.Transparent
+	}
+	tb.rowBackground.CornerRadius = theme.InputRadiusSize()
+	tb.rowBackground.Refresh()
+
+	fadeBg := tb.rowBgColor()
+	tb.threadNameFadeOut.EndColor = fadeBg
 	tb.threadNameFadeOut.Refresh()
 
-	tb.lastMessageTimeBackground.FillColor = theme.Color(theme.ColorNameBackground)
+	tb.lastMessageTimeBackground.FillColor = fadeBg
 	tb.lastMessageTimeBackground.Refresh()
 
-	tb.lastMessageTimeFadeOut.EndColor = theme.Color(theme.ColorNameBackground)
+	tb.lastMessageTimeFadeOut.EndColor = fadeBg
 	tb.lastMessageTimeFadeOut.Refresh()
 
-	tb.defaultTextFadeOut.EndColor = theme.Color(theme.ColorNameBackground)
+	tb.defaultTextFadeOut.EndColor = fadeBg
 	tb.defaultTextFadeOut.Refresh()
 
-	tb.unreadCounterTextFadeOut.EndColor = theme.Color(theme.ColorNameBackground)
+	tb.unreadCounterTextFadeOut.EndColor = fadeBg
 	tb.unreadCounterTextFadeOut.Refresh()
 
-	tb.unreadCounterBackground.FillColor = theme.Color(theme.ColorNameBackground)
+	tb.unreadCounterBackground.FillColor = fadeBg
 	tb.unreadCounterBackground.Refresh()
 }
 
@@ -386,6 +464,7 @@ func (tb *threadButton) CreateRenderer() fyne.WidgetRenderer {
 	tbr := &threadButtonRenderer{
 		threadButton: tb,
 		objects: []fyne.CanvasObject{
+			tb.rowBackground,
 			tb.threadImage,
 			tb.threadName,
 			tb.lastMessage,
@@ -399,6 +478,7 @@ func (tb *threadButton) CreateRenderer() fyne.WidgetRenderer {
 			tb.unreadCounterBackground,
 			tb.unreadCounterCircle,
 			tb.unreadCounterText,
+			tb.mutedIcon,
 			tb.lastMessageTimeText,
 			tb.statusIcons,
 		},
@@ -415,6 +495,8 @@ type threadButtonRenderer struct {
 func (tbr *threadButtonRenderer) Destroy() {}
 
 func (tbr *threadButtonRenderer) Layout(size fyne.Size) {
+	tbr.threadButton.rowBackground.Resize(size)
+	tbr.threadButton.rowBackground.Move(fyne.Position{})
 	tbr.threadButton.threadImage.Resize(fyne.Size{Width: threadButtonHeight, Height: threadButtonHeight})
 	tbr.threadButton.threadImage.Move(fyne.Position{
 		X: 0,
@@ -492,18 +574,33 @@ func (tbr *threadButtonRenderer) Layout(size fyne.Size) {
 		})
 	}
 
+	timeMin := tbr.threadButton.lastMessageTimeText.MinSize()
+	timeX := size.Width - timeMin.Width + theme.Padding()
 	tbr.threadButton.lastMessageTimeText.Move(fyne.Position{
-		X: size.Width - tbr.threadButton.lastMessageTimeText.MinSize().Width + theme.Padding(),
+		X: timeX,
 		Y: 0,
 	})
-	tbr.threadButton.lastMessageTimeBackground.Resize(tbr.threadButton.lastMessageTimeText.MinSize())
+	rightBlockX := timeX
+	rightBlockW := timeMin.Width
+	if tbr.threadButton.mutedIcon.Visible() {
+		muteSz := theme.IconInlineSize() * 0.8
+		muteX := timeX - muteSz
+		if !tbr.threadButton.lastMessageTimeText.Visible() {
+			muteX = size.Width - muteSz - theme.Padding()
+		}
+		tbr.threadButton.mutedIcon.Resize(fyne.NewSize(muteSz, muteSz))
+		tbr.threadButton.mutedIcon.Move(fyne.NewPos(muteX, theme.Padding()))
+		rightBlockX = muteX
+		rightBlockW = size.Width - muteX
+	}
+	tbr.threadButton.lastMessageTimeBackground.Resize(fyne.NewSize(rightBlockW, timeMin.Height))
 	tbr.threadButton.lastMessageTimeBackground.Move(fyne.Position{
-		X: size.Width - tbr.threadButton.lastMessageTimeText.MinSize().Width + theme.Padding(),
+		X: rightBlockX,
 		Y: 0,
 	})
 	tbr.threadButton.lastMessageTimeFadeOut.Resize(fyne.Size{Width: threadButtonHeight / 4, Height: threadButtonHeight / 2})
 	tbr.threadButton.lastMessageTimeFadeOut.Move(fyne.Position{
-		X: size.Width - tbr.threadButton.lastMessageTimeText.MinSize().Width + theme.Padding() - threadButtonHeight/4,
+		X: rightBlockX - threadButtonHeight/4,
 		Y: 0,
 	})
 }
@@ -545,6 +642,10 @@ type threadButtonData struct {
 	initials                    string
 	images                      []chat.ID
 	clicked                     func()
+	secondaryClicked            func(fyne.Position)
+	online                      bool
+	muted                       bool
+	isNoteToSelf                bool
 	lastMessageSegmentOne       string
 	lastMessageSegmentOneItalic bool
 	lastMessageSegmentOneBold   bool

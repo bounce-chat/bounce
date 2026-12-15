@@ -36,13 +36,19 @@ func newThemedImage(dark, light fyne.Resource, width, height float32) *themedIma
 func (ti *themedImage) Refresh() {
 	fv, ok := theme.Current().(*forcedVariant)
 	if !ok {
-		log.Warn("cannot use themedImage when not using the forcedVarient theme")
+		log.Warn("cannot use themedImage when not using the forcedVariant theme")
 		return
 	}
-	if fv.variant == theme.VariantDark && ti.image.Resource != ti.dark {
+	variant := fv.variant
+	if !fv.force {
+		if a := fyne.CurrentApp(); a != nil {
+			variant = a.Settings().ThemeVariant()
+		}
+	}
+	if variant == theme.VariantDark && ti.image.Resource != ti.dark {
 		ti.image.Resource = ti.dark
 		ti.image.Refresh()
-	} else if fv.variant == theme.VariantLight && ti.image.Resource != ti.light {
+	} else if variant == theme.VariantLight && ti.image.Resource != ti.light {
 		ti.image.Resource = ti.light
 		ti.image.Refresh()
 	}
