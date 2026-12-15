@@ -59,7 +59,7 @@ The `make.ps1` script provides functions to build bounce for Windows.  Run the f
 ```
 .\make.ps1 doctor   # Verify toolchains and submodule exists
 .\make.ps1 arti     # Build arti
-.\make.ps1 test     # Run chat engine, i18n, and UI tests
+.\make.ps1 test     # Run binding, i18n, and UI tests
 .\make.ps1 build    # Build debug version in ui\windows\Bounce\bin\
 .\make.ps1 run      # Build debug version and immediately run it
 .\make.ps1 release  # Build an installer executable in releases\

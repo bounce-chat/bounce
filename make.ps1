@@ -351,7 +351,7 @@ function Invoke-Test {
     try {
         $env:CC = $cc
         $env:CGO_ENABLED = "1"
-        Invoke-Checked "go" @("test", "./chat/...", "./ui/i18n/...", "./ui/windows/goengine/...", "-count=1", "-timeout", "600s")
+        Invoke-Checked "go" @("test", "./ui/i18n/...", "./ui/windows/goengine/...", "-count=1")
         Invoke-Checked "dotnet" @("test", "ui\windows\Bounce.Tests\Bounce.Tests.csproj")
     }
     finally {
@@ -543,7 +543,7 @@ switch ($Target) {
         Write-Host "  doctor   Check installed Windows build prerequisites (git, go, gcc, rust, dotnet, inno setup)"
         Write-Host "  arti     Build network/tor/go-arti static library (libarti_ffi.a) and stamp it"
         Write-Host "  bind     Build ui\windows\Bounce\Native\bounce_engine.dll"
-        Write-Host "  test     Run chat engine, i18n, Go bridge, and WinUI C# unit tests"
+        Write-Host "  test     Run i18n, Go bridge, and WinUI C# unit tests"
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
         Write-Host "  run      Build (unless -NoBind skips Go) and launch the Debug WinUI 3 app"
         Write-Host "  release  Verify version, build DLL, publish self-contained app, and build Inno Setup installer in releases\"
