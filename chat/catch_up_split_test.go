@@ -899,3 +899,76 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 	referenceRequestMutex.Unlock()
 	assert.Equal(t, 0, activeAfterRead, "activeCatchUpPeers must clear after catch-up frame read completes")
 }
+
+func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *testing.T) {
+	alice, bob := connectUsers(t)
+	alice.networkOffline()
+	bob.networkOffline()
+
+	const totalFrames = 12
+	for i := 0; i < totalFrames; i++ {
+		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("overlap sync %02d", i), nil, NilID))
+	}
+	var dms []directMessage
+	assert.NoError(t, alice.database.Where("text LIKE ?", "overlap sync%").Order("saved_at asc").Find(&dms).Error)
+	assert.Equal(t, totalFrames, len(dms))
+	source := alice.network.Address()
+	otherPeer := "other-synced-device.onion"
+
+	bob.setWaitingForInitialSyncFrom(source)
+	bob.noteInitialSyncOffered(totalFrames)
+
+	rec := recorderFor(bob)
+	rec.reset()
+
+	makeOfferRefs := func(items []directMessage) []frameReference {
+		refs := make([]frameReference, len(items))
+		for i, dm := range items {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return refs
+	}
+	makeCatchUp := func(items []directMessage, incomplete bool) []byte {
+		frames := make([]frame, len(items))
+		for i := range items {
+			frames[i] = frame{ID: items[i].ID, Type: typeDirectMessage, Payload: items[i].getPayload()}
+		}
+		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
+		assert.NoError(t, err)
+		return raw
+	}
+
+	// Both the initial-sync source (alice) and another online peer offer the same 12 frames.
+	offerRaw, err := msgpack.Marshal(referenceOffer{ID: NewID(), References: makeOfferRefs(dms), Incomplete: false})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, offerRaw, false)
+	bob.handleReferenceOffer(otherPeer, offerRaw, false)
+
+	// Stage 1 (4 frames) from alice: loadCatchUp deletes 4 rows for alice AND 4 rows for otherPeer.
+	bob.handleCatchUp(source, makeCatchUp(dms[0:4], true), false)
+
+	// Simulate a retry offer from alice containing the remaining 8 frames before Stage 2 arrives.
+	retryOfferRaw, err := msgpack.Marshal(referenceOffer{ID: NewID(), References: makeOfferRefs(dms[4:12]), Incomplete: false})
+	assert.NoError(t, err)
+	bob.handleReferenceOffer(source, retryOfferRaw, false)
+
+	// Stages 2 & 3 (4 frames each) complete the sync.
+	bob.handleCatchUp(source, makeCatchUp(dms[4:8], true), false)
+	bob.handleCatchUp(source, makeCatchUp(dms[8:12], false), false)
+
+	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
+
+	var progresses []InitialSyncProgress
+	for _, ev := range rec.snapshot() {
+		if p, ok := ev.(InitialSyncProgress); ok {
+			progresses = append(progresses, p)
+		}
+	}
+	assert.True(t, len(progresses) > 0)
+	for _, p := range progresses {
+		assert.Equal(t, totalFrames, p.Total, "initial-sync total must stay at %d, got %d/%d", totalFrames, p.Completed, p.Total)
+	}
+	last := progresses[len(progresses)-1]
+	assert.Equal(t, totalFrames, last.Completed)
+	assert.Equal(t, totalFrames, last.Total)
+}

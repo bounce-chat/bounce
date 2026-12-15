@@ -395,6 +395,19 @@ static void on_sync_retry(GtkButton *btn, gpointer data) {
     goBounceOnboardingRetrySync();
 }
 
+static gboolean on_pulse_progress_bar(gpointer data) {
+    gtk_progress_bar_pulse(GTK_PROGRESS_BAR(data));
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_pulse_progress_bar_destroy(GtkWidget *w, gpointer data) {
+    (void)w;
+    guint id = GPOINTER_TO_UINT(data);
+    if (id != 0) {
+        g_source_remove(id);
+    }
+}
+
 void bounce_onboarding_show_link_progress(const char *title, const char *status_text,
                                           const char *progress_text,
                                           const char *keep_open_text, double fraction,
@@ -441,18 +454,16 @@ void bounce_onboarding_show_link_progress(const char *title, const char *status_
     bounce_a11y_announce(g_bounce.window, status_text, failed);
 
     if (!failed) {
+        GtkWidget *bar = gtk_progress_bar_new();
         if (determinate) {
-            GtkWidget *bar = gtk_progress_bar_new();
             gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), fraction < 0 ? 0 : (fraction > 1 ? 1 : fraction));
-            gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(bar), !(progress_text && progress_text[0]));
-            gtk_box_append(GTK_BOX(col), bar);
+            gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(bar), FALSE);
         } else {
-            GtkWidget *sp = gtk_spinner_new();
-            gtk_spinner_start(GTK_SPINNER(sp));
-            gtk_widget_set_size_request(sp, 32, 32);
-            gtk_widget_set_halign(sp, GTK_ALIGN_CENTER);
-            gtk_box_append(GTK_BOX(col), sp);
+            gtk_progress_bar_pulse(GTK_PROGRESS_BAR(bar));
+            guint tid = g_timeout_add(120, on_pulse_progress_bar, bar);
+            g_signal_connect(bar, "destroy", G_CALLBACK(on_pulse_progress_bar_destroy), GUINT_TO_POINTER(tid));
         }
+        gtk_box_append(GTK_BOX(col), bar);
         if (keep_open_text && keep_open_text[0]) {
             GtkWidget *ko = gtk_label_new(keep_open_text);
             gtk_widget_add_css_class(ko, "dim-label");

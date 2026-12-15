@@ -1683,7 +1683,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	}
 
 	if b.waitingForInitialSyncFrom() == peer && len(references) > 0 {
-		b.noteInitialSyncOffered(len(references))
+		b.noteInitialSyncOffered(int(b.outstandingReferencesFrom(peer)))
 		b.announceInitialSync(peer)
 	}
 

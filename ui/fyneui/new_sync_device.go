@@ -3,6 +3,7 @@ package fyneui
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"strings"
@@ -31,6 +32,9 @@ var newSyncDeviceScanned atomic.Bool
 
 type newSyncDevice struct {
 	currentStep         *widget.Label
+	progressLabel       *widget.Label
+	keepOpenLabel       *widget.Label
+	progressRow         *fyne.Container
 	progressBars        *fyne.Container
 	progressBar         *widget.ProgressBar
 	infiniteProgressBar *widget.ProgressBarInfinite
@@ -43,14 +47,26 @@ type newSyncDevice struct {
 
 func (ui *ui) buildNewSyncDeviceWidgets() {
 	progressBar := widget.NewProgressBar()
+	progressBar.TextFormatter = func() string { return "" }
 	infiniteProgressBar := widget.NewProgressBarInfinite()
 	progressBars := container.NewStack(
 		infiniteProgressBar,
 		progressBar,
 	)
+	currentStep := widget.NewLabel("")
+	currentStep.Alignment = fyne.TextAlignLeading
+	progressLabel := widget.NewLabel("")
+	progressLabel.Alignment = fyne.TextAlignTrailing
+	progressRow := container.NewBorder(nil, nil, currentStep, progressLabel)
+	keepOpenLabel := widget.NewLabel(i18n.OnboardingKeepAppOpen())
+	keepOpenLabel.Alignment = fyne.TextAlignCenter
+	keepOpenLabel.Wrapping = fyne.TextWrapWord
 
 	ui.widgets.newSyncDevice = &newSyncDevice{
-		currentStep:         widget.NewLabel(""),
+		currentStep:         currentStep,
+		progressLabel:       progressLabel,
+		keepOpenLabel:       keepOpenLabel,
+		progressRow:         progressRow,
 		progressBars:        progressBars,
 		progressBar:         progressBar,
 		infiniteProgressBar: infiniteProgressBar,
@@ -60,12 +76,7 @@ func (ui *ui) buildNewSyncDeviceWidgets() {
 			if !ui.bounce.CancelSyncRequest() {
 				return
 			}
-			ui.widgets.newSyncDevice.infiniteProgressBar.Hide()
-			ui.widgets.newSyncDevice.currentStep.Text = ""
-			ui.widgets.newSyncDevice.currentStep.Hide()
-			ui.widgets.newSyncDevice.syncStringEntry.Text = ""
-			ui.widgets.newSyncDevice.syncStringEntry.Refresh()
-			ui.widgets.newSyncDevice.syncStringInput.Show()
+			ui.resetNewSyncDeviceRequest()
 			if fyne.CurrentDevice().IsMobile() {
 				ui.mobileBack()
 			} else {
@@ -75,7 +86,6 @@ func (ui *ui) buildNewSyncDeviceWidgets() {
 		deviceNameEntry: widget.NewEntry(),
 		syncStringEntry: widget.NewEntry(),
 	}
-	ui.widgets.newSyncDevice.currentStep.Alignment = fyne.TextAlignCenter
 
 	syncStringEntryLabel := widget.NewLabel(i18n.OnboardingLinkInstructions())
 	syncStringEntryLabel.Alignment = fyne.TextAlignCenter
@@ -227,8 +237,15 @@ func (ui *ui) showNewSyncDevice() {
 
 	ui.widgets.newSyncDevice.syncStringInput.Show()
 	ui.widgets.newSyncDevice.infiniteProgressBar.Hide()
+	ui.widgets.newSyncDevice.progressBar.Hide()
+	ui.widgets.newSyncDevice.progressRow.Hide()
+	ui.widgets.newSyncDevice.keepOpenLabel.Hide()
 	ui.widgets.newSyncDevice.currentStep.Text = ""
 	ui.widgets.newSyncDevice.currentStep.Refresh()
+	ui.widgets.newSyncDevice.progressLabel.Text = ""
+	ui.widgets.newSyncDevice.progressLabel.Refresh()
+	ui.widgets.newSyncDevice.backButton.Enable()
+	ui.widgets.newSyncDevice.backButton.Show()
 
 	ui.scanForNewSyncDevice()
 }
@@ -240,7 +257,12 @@ func (ui *ui) resetNewSyncDeviceRequest() {
 	ui.widgets.newSyncDevice.progressBar.Hide()
 	ui.widgets.newSyncDevice.currentStep.Text = ""
 	ui.widgets.newSyncDevice.currentStep.Refresh()
-	ui.widgets.newSyncDevice.currentStep.Hide()
+	ui.widgets.newSyncDevice.progressLabel.Text = ""
+	ui.widgets.newSyncDevice.progressLabel.Refresh()
+	ui.widgets.newSyncDevice.progressRow.Hide()
+	ui.widgets.newSyncDevice.keepOpenLabel.Hide()
+	ui.widgets.newSyncDevice.backButton.Enable()
+	ui.widgets.newSyncDevice.backButton.Show()
 	ui.widgets.newSyncDevice.syncStringEntry.Text = ""
 	ui.widgets.newSyncDevice.syncStringEntry.Refresh()
 	ui.widgets.newSyncDevice.syncStringInput.Show()
@@ -275,7 +297,8 @@ func (ui *ui) buildNewSyncDevice() {
 		ui.widgets.newSyncDevice.backButton,
 	)
 
-	ui.widgets.newSyncDevice.currentStep.Hide()
+	ui.widgets.newSyncDevice.progressRow.Hide()
+	ui.widgets.newSyncDevice.keepOpenLabel.Hide()
 	ui.widgets.newSyncDevice.infiniteProgressBar.Hide()
 	ui.widgets.newSyncDevice.progressBar.Hide()
 
@@ -283,7 +306,10 @@ func (ui *ui) buildNewSyncDevice() {
 		ui.widgets.newSyncDevice.syncStringInput.Hide()
 		ui.state.initialSyncIncomplete = true
 		// TODO: change logo to loading version
-		ui.widgets.newSyncDevice.currentStep.Show()
+		ui.widgets.newSyncDevice.progressLabel.Text = ""
+		ui.widgets.newSyncDevice.progressLabel.Refresh()
+		ui.widgets.newSyncDevice.progressRow.Show()
+		ui.widgets.newSyncDevice.keepOpenLabel.Show()
 		left := ui.untilViewChanges()
 		go func() {
 			if !ui.state.networkState.online() {
@@ -329,8 +355,9 @@ func (ui *ui) buildNewSyncDevice() {
 		container.New(
 			newPaddedCenterLayout(logo),
 			container.NewVBox(
-				container.NewCenter(ui.widgets.newSyncDevice.currentStep),
+				ui.widgets.newSyncDevice.progressRow,
 				ui.widgets.newSyncDevice.progressBars,
+				ui.widgets.newSyncDevice.keepOpenLabel,
 			),
 		),
 	)
@@ -349,6 +376,17 @@ func (ui *ui) SyncDeviceRequestAccepted(profile chat.User, devices []chat.Device
 	fyne.DoAndWait(func() {
 		// Both devices have each other from here, so there is no request left to back out of
 		ui.widgets.newSyncDevice.backButton.Disable()
+		ui.widgets.newSyncDevice.backButton.Hide()
+		if references {
+			ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncImporting()
+			ui.widgets.newSyncDevice.currentStep.Refresh()
+			ui.widgets.newSyncDevice.progressLabel.Text = ""
+			ui.widgets.newSyncDevice.progressLabel.Refresh()
+			ui.widgets.newSyncDevice.progressRow.Show()
+			ui.widgets.newSyncDevice.keepOpenLabel.Show()
+			ui.widgets.newSyncDevice.progressBar.Hide()
+			ui.widgets.newSyncDevice.infiniteProgressBar.Show()
+		}
 		ui.updateDeviceStatus()
 	})
 
@@ -381,19 +419,49 @@ func (ui *ui) InitialSyncStarting() {
 	fyne.DoAndWait(func() {
 		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncImporting()
 		ui.widgets.newSyncDevice.currentStep.Refresh()
-		ui.widgets.newSyncDevice.infiniteProgressBar.Hide()
-		ui.widgets.newSyncDevice.progressBar.Show()
+		ui.widgets.newSyncDevice.progressLabel.Text = ""
+		ui.widgets.newSyncDevice.progressLabel.Refresh()
+		ui.widgets.newSyncDevice.progressRow.Show()
+		ui.widgets.newSyncDevice.keepOpenLabel.Show()
+		ui.widgets.newSyncDevice.progressBar.Hide()
+		ui.widgets.newSyncDevice.infiniteProgressBar.Show()
 	})
 }
 
-func (ui *ui) InitialSyncProgress(p float64) {
-	fyne.DoAndWait(func() { ui.widgets.newSyncDevice.progressBar.SetValue(p) })
+func (ui *ui) InitialSyncProgress(completed, total int) {
+	progress := 0.0
+	if total > 0 {
+		progress = float64(completed) / float64(total)
+		if progress < 0 {
+			progress = 0
+		} else if progress > 1 {
+			progress = 1
+		}
+	}
+	fyne.DoAndWait(func() {
+		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncImporting()
+		ui.widgets.newSyncDevice.currentStep.Refresh()
+		if total > 0 {
+			ui.widgets.newSyncDevice.progressLabel.Text = fmt.Sprintf("%.1f%% (%d/%d)", progress*100, completed, total)
+			ui.widgets.newSyncDevice.progressLabel.Refresh()
+			ui.widgets.newSyncDevice.infiniteProgressBar.Hide()
+			ui.widgets.newSyncDevice.progressBar.Show()
+			ui.widgets.newSyncDevice.progressBar.SetValue(progress)
+		} else {
+			ui.widgets.newSyncDevice.progressLabel.Text = ""
+			ui.widgets.newSyncDevice.progressLabel.Refresh()
+			ui.widgets.newSyncDevice.progressBar.Hide()
+			ui.widgets.newSyncDevice.infiniteProgressBar.Show()
+		}
+	})
 }
 
 func (ui *ui) InitialSyncPreparing() {
 	fyne.DoAndWait(func() {
 		ui.widgets.newSyncDevice.currentStep.Text = i18n.OnboardingSyncPreparing()
 		ui.widgets.newSyncDevice.currentStep.Refresh()
+		ui.widgets.newSyncDevice.progressLabel.Text = ""
+		ui.widgets.newSyncDevice.progressLabel.Refresh()
 		ui.widgets.newSyncDevice.infiniteProgressBar.Show()
 		ui.widgets.newSyncDevice.progressBar.Hide()
 	})

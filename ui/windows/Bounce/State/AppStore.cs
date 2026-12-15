@@ -385,6 +385,15 @@ public sealed class AppStore
                 {
                     foreach (var d in acc.Devices) Devices[d.ID] = d;
                 }
+                if (acc?.References == true)
+                {
+                    InitialSyncActive = true;
+                    InitialSyncPreparing = false;
+                    InitialSyncCompleted = 0;
+                    InitialSyncTotal = 0;
+                    changes.SyncProgressChanged = true;
+                    changes.BannersChanged = true;
+                }
                 changes.PairingSignals.Add(("SyncDeviceRequestAccepted", acc?.References == true ? "refs" : ""));
                 changes.ProfileChanged = true;
                 changes.DevicesChanged = true;
@@ -419,6 +428,7 @@ public sealed class AppStore
                 if (prog is not null)
                 {
                     InitialSyncActive = true;
+                    InitialSyncPreparing = false;
                     InitialSyncCompleted = prog.Completed;
                     InitialSyncTotal = prog.Total;
                     changes.SyncProgressChanged = true;

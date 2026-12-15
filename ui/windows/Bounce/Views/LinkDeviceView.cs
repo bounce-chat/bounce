@@ -106,19 +106,21 @@ public sealed class LinkDeviceView : Grid, IDisposable
             },
         };
 
-        var pivot = new Pivot();
-        pivot.Items.Add(new PivotItem { Header = Strings.DevicesLinkTabStandard(), Content = new ScrollViewer { Content = stdPanel } });
-        pivot.Items.Add(new PivotItem { Header = Strings.DevicesLinkTabEncrypted(), Content = new ScrollViewer { Content = encPanel } });
-        pivot.SelectionChanged += (_, _) =>
-        {
-            if (pivot.SelectedIndex == 1) _scanner.StartCamera();
-            else _scanner.StopCamera();
-        };
+        var tabs = UiHelpers.BuildCenteredTabView(
+            Strings.DevicesLinkTabStandard(),
+            stdPanel,
+            Strings.DevicesLinkTabEncrypted(),
+            encPanel,
+            idx =>
+            {
+                if (idx == 1) _scanner.StartCamera();
+                else _scanner.StopCamera();
+            });
 
         Grid.SetRow(header, 0);
-        Grid.SetRow(pivot, 1);
+        Grid.SetRow(tabs, 1);
         Children.Add(header);
-        Children.Add(pivot);
+        Children.Add(tabs);
 
         RequestSyncCode();
     }

@@ -359,7 +359,11 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64)
 				if res.Error != nil {
 					return res.Error
 				}
-				drained += res.RowsAffected
+				// Only count rows belonging to the peer that sent this catch-up; counting rows deleted
+				// for other peers over-advances initial-sync progress and inflates its total estimate.
+				if peerDrained := res.RowsAffected - int64(len(references)); peerDrained > 0 {
+					drained += peerDrained
+				}
 			}
 		}
 		return nil
@@ -371,8 +375,12 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64)
 	}
 
 	completedPeers := []string{}
+	syncSource := b.waitingForInitialSyncFrom()
 	for otherPeer, refs := range acks {
 		go b.sendDirect(otherPeer, &ack{References: refs})
+		if syncSource != "" && otherPeer == syncSource && len(refs) > 0 {
+			b.advanceInitialSyncCompleted(len(refs))
+		}
 		if b.outstandingReferencesFrom(otherPeer) == 0 && !b.incompleteOfferFrom(otherPeer) {
 			completedPeers = append(completedPeers, otherPeer)
 		}

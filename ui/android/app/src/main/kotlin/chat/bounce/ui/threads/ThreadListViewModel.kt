@@ -83,6 +83,7 @@ data class ThreadListState(
     /** Supersedes [online]: this install has been cut off from the network. */
     val revoked: Boolean = false,
     val syncing: Boolean = false,
+    val syncPreparing: Boolean = false,
     /** Set only during the determinate phase of an initial sync. */
     val syncProgress: Float? = null,
     val syncCompleted: Int = 0,
@@ -156,6 +157,7 @@ class ThreadListViewModel : ViewModel() {
             hasBeenOnline = net.hasBeenOnline,
             revoked = net.revoked,
             syncing = sync.isRunning,
+            syncPreparing = sync is InitialSyncState.Preparing,
             syncProgress = (sync as? InitialSyncState.Progress)?.fraction?.toFloat(),
             syncCompleted = (sync as? InitialSyncState.Progress)?.completed ?: 0,
             syncTotal = (sync as? InitialSyncState.Progress)?.total ?: 0,

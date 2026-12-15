@@ -107,19 +107,21 @@ public sealed class AddContactView : Grid, IDisposable
             },
         };
 
-        var pivot = new Pivot();
-        pivot.Items.Add(new PivotItem { Header = Strings.AddContactTabMyCode(), Content = new ScrollViewer { Content = myCodePanel } });
-        pivot.Items.Add(new PivotItem { Header = Strings.AddContactTabScan(), Content = new ScrollViewer { Content = scanPanel } });
-        pivot.SelectionChanged += (_, _) =>
-        {
-            if (pivot.SelectedIndex == 1) _scanner.StartCamera();
-            else _scanner.StopCamera();
-        };
+        var tabs = UiHelpers.BuildCenteredTabView(
+            Strings.AddContactTabMyCode(),
+            myCodePanel,
+            Strings.AddContactTabScan(),
+            scanPanel,
+            idx =>
+            {
+                if (idx == 1) _scanner.StartCamera();
+                else _scanner.StopCamera();
+            });
 
         Grid.SetRow(header, 0);
-        Grid.SetRow(pivot, 1);
+        Grid.SetRow(tabs, 1);
         Children.Add(header);
-        Children.Add(pivot);
+        Children.Add(tabs);
 
         RequestCode();
     }

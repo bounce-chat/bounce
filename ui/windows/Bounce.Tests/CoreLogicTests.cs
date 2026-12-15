@@ -222,4 +222,34 @@ public sealed class CoreLogicTests
             System.Globalization.CultureInfo.CurrentCulture = origCulture;
         }
     }
+
+    [TestMethod]
+    public void AppStore_InitialSync_ActivatesImmediatelyOnAcceptedWithReferences()
+    {
+        var store = new AppStore();
+        var accChanges = store.ApplyEvent("SyncDeviceRequestAccepted", JsonSerializer.Serialize(new SyncDeviceRequestAcceptedDto
+        {
+            User = new UserDto { ID = "u1", Name = "Me" },
+            Devices = [new DeviceDto { ID = "d1", Local = true }],
+            References = true,
+        }));
+        Assert.IsTrue(store.InitialSyncActive);
+        Assert.IsFalse(store.InitialSyncPreparing);
+        Assert.AreEqual(0, store.InitialSyncTotal);
+        Assert.IsTrue(accChanges.SyncProgressChanged);
+        Assert.IsTrue(accChanges.BannersChanged);
+
+        store.ApplyEvent("InitialSyncPreparing", "{}");
+        Assert.IsTrue(store.InitialSyncPreparing);
+
+        store.ApplyEvent("InitialSyncProgress", JsonSerializer.Serialize(new InitialSyncProgressDto { Completed = 25, Total = 100 }));
+        Assert.IsTrue(store.InitialSyncActive);
+        Assert.IsFalse(store.InitialSyncPreparing);
+        Assert.AreEqual(25, store.InitialSyncCompleted);
+        Assert.AreEqual(100, store.InitialSyncTotal);
+
+        store.ApplyEvent("InitialSyncComplete", "{}");
+        Assert.IsFalse(store.InitialSyncActive);
+        Assert.IsFalse(store.InitialSyncPreparing);
+    }
 }

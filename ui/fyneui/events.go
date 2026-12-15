@@ -172,16 +172,7 @@ func (ui *ui) handleEvent(ev chat.Event) {
 	case chat.InitialSyncStarting:
 		ui.InitialSyncStarting()
 	case chat.InitialSyncProgress:
-		progress := 0.0
-		if e.Total > 0 {
-			progress = float64(e.Completed) / float64(e.Total)
-			if progress < 0 {
-				progress = 0
-			} else if progress > 1 {
-				progress = 1
-			}
-		}
-		ui.InitialSyncProgress(progress)
+		ui.InitialSyncProgress(e.Completed, e.Total)
 	case chat.InitialSyncPreparing:
 		ui.InitialSyncPreparing()
 	case chat.InitialSyncComplete:

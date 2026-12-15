@@ -313,6 +313,19 @@ void bounce_shell_update_chrome(const char *search_hint, const char *more_label,
     }
 }
 
+static gboolean on_shell_sync_bar_pulse(gpointer data) {
+    gtk_progress_bar_pulse(GTK_PROGRESS_BAR(data));
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_shell_sync_bar_destroy(GtkWidget *w, gpointer data) {
+    (void)w;
+    guint id = GPOINTER_TO_UINT(data);
+    if (id != 0) {
+        g_source_remove(id);
+    }
+}
+
 void bounce_shell_update_banners(gboolean revoked, const char *revoked_text,
                                  gboolean show_network, const char *network_text,
                                  gboolean syncing, const char *sync_text, const char *sync_detail, double sync_prog,
@@ -345,7 +358,13 @@ void bounce_shell_update_banners(gboolean revoked, const char *revoked_text,
             gtk_box_append(GTK_BOX(row), dlbl);
         }
         GtkWidget *bar = gtk_progress_bar_new();
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), sync_prog < 0 ? 0 : (sync_prog > 1 ? 1 : sync_prog));
+        if (sync_prog < 0) {
+            gtk_progress_bar_pulse(GTK_PROGRESS_BAR(bar));
+            guint tid = g_timeout_add(120, on_shell_sync_bar_pulse, bar);
+            g_signal_connect(bar, "destroy", G_CALLBACK(on_shell_sync_bar_destroy), GUINT_TO_POINTER(tid));
+        } else {
+            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), sync_prog > 1 ? 1 : sync_prog);
+        }
         gtk_box_append(GTK_BOX(sb), row);
         gtk_box_append(GTK_BOX(sb), bar);
         gtk_box_append(GTK_BOX(g_bounce.banner_box), sb);

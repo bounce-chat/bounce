@@ -598,6 +598,13 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 		}
 		u := e.User
 		c.store.Profile = &u
+		if e.References {
+			c.store.InitialSyncing = true
+			c.store.InitialSyncProgress = 0
+			c.store.InitialSyncCompleted = 0
+			c.store.InitialSyncTotal = 0
+			c.store.InitialSyncPreparing = false
+		}
 		if c.onboardingView == "link_progress" {
 			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), "", 0, false, false, false)
 		}
@@ -656,7 +663,7 @@ func (c *controller) applyEngineEvent(ev chat.Event, merged *EventEffect, fileDo
 		}
 	case chat.InitialSyncStarting:
 		if c.onboardingView == "link_progress" {
-			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), "", 0, true, false, false)
+			c.renderOnboardingLinkProgress(i18n.OnboardingSyncImporting(), "", 0, false, false, false)
 		}
 	case chat.InitialSyncProgress:
 		if c.onboardingView == "link_progress" {

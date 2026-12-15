@@ -558,10 +558,7 @@ public sealed partial class MainWindow : Window
 
         if (_ctrl.Store.InitialSyncActive)
         {
-            string msg = _ctrl.Store.InitialSyncTotal > 0
-                ? $"{Strings.ThreadsSyncing()} ({_ctrl.Store.InitialSyncCompleted}/{_ctrl.Store.InitialSyncTotal})"
-                : Strings.ThreadsSyncing();
-            target.Children.Add(BuildBanner(msg, Color.FromArgb(255, 0, 102, 180), Colors.White));
+            target.Children.Add(BuildSyncBanner());
         }
 
         if (_ctrl.Store.ShouldShowRecoveryBanner(_ctrl.Prefs.RecoveryBannerDismissed))
@@ -571,6 +568,64 @@ public sealed partial class MainWindow : Window
                 : Strings.RecoveryBannerKeystore();
             target.Children.Add(BuildRecoveryBanner(msg));
         }
+    }
+
+    private Border BuildSyncBanner()
+    {
+        bool preparing = _ctrl.Store.InitialSyncPreparing;
+        int done = _ctrl.Store.InitialSyncCompleted;
+        int total = _ctrl.Store.InitialSyncTotal;
+        bool determinate = !preparing && total > 0;
+        double frac = determinate ? Math.Clamp((double)done / total, 0.0, 1.0) : 0.0;
+
+        var headerRow = new Grid();
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var label = new TextBlock
+        {
+            Text = preparing ? Strings.OnboardingSyncPreparing() : Strings.ThreadsSyncing(),
+            Foreground = new SolidColorBrush(Colors.White),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        Grid.SetColumn(label, 0);
+        headerRow.Children.Add(label);
+
+        if (determinate)
+        {
+            var counter = new TextBlock
+            {
+                Text = $"{frac * 100.0:0.0}% ({done}/{total})",
+                Foreground = new SolidColorBrush(Colors.White),
+                Opacity = 0.9,
+                FontSize = 12,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(counter, 1);
+            headerRow.Children.Add(counter);
+        }
+
+        var bar = new ProgressBar
+        {
+            IsIndeterminate = !determinate,
+            Minimum = 0,
+            Maximum = 100,
+            Value = frac * 100.0,
+            Foreground = new SolidColorBrush(Colors.White),
+        };
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 0, 102, 180)),
+            Padding = new Thickness(16, 8, 16, 10),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { headerRow, bar },
+            },
+        };
     }
 
     private static Border BuildBanner(string text, Color bg, Color fg) => new()

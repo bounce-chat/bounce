@@ -348,15 +348,22 @@ func (c *controller) renderBanners() {
 		recText = i18n.RecoveryBannerPassword()
 	}
 
+	syncLabel := i18n.ThreadsSyncing()
 	syncDetail := ""
-	if c.store.InitialSyncing && (c.store.InitialSyncTotal > 0 || c.store.InitialSyncProgress > 0) {
-		syncDetail = formatSyncProgressText(c.store.InitialSyncProgress, c.store.InitialSyncCompleted, c.store.InitialSyncTotal)
+	syncProg := -1.0
+	if c.store.InitialSyncing {
+		if c.store.InitialSyncPreparing {
+			syncLabel = i18n.OnboardingSyncPreparing()
+		} else if c.store.InitialSyncTotal > 0 {
+			syncDetail = formatSyncProgressText(c.store.InitialSyncProgress, c.store.InitialSyncCompleted, c.store.InitialSyncTotal)
+			syncProg = c.store.InitialSyncProgress
+		}
 	}
 
 	C.bounce_shell_update_banners(
 		boolToC(c.store.DeviceRevoked), a.str(i18n.ThreadsDeviceRevoked()),
 		boolToC(showNet), a.str(netText),
-		boolToC(c.store.InitialSyncing), a.str(i18n.ThreadsSyncing()), a.str(syncDetail), C.double(c.store.InitialSyncProgress),
+		boolToC(c.store.InitialSyncing), a.str(syncLabel), a.str(syncDetail), C.double(syncProg),
 		boolToC(showRec), a.str(recText), a.str(i18n.SecurityCreateCode()), a.str(i18n.ActionDismiss()),
 	)
 }

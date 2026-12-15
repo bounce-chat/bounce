@@ -259,7 +259,7 @@ fun BounceNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = if (profile == null) Routes.ONBOARDING else Routes.THREADS,
+        startDestination = if (profile == null || initialSync.isRunning) Routes.ONBOARDING else Routes.THREADS,
         modifier = modifier,
     ) {
         composable(Routes.ONBOARDING) {

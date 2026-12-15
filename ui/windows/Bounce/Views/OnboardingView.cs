@@ -90,7 +90,16 @@ public sealed class OnboardingView : Grid
                 case "SyncDeviceRequestAccepted":
                     _syncAccepted = true;
                     if (_syncCancelBtn is not null) _syncCancelBtn.Visibility = Visibility.Collapsed;
-                    if (_syncPhaseText is not null) _syncPhaseText.Text = Strings.OnboardingSyncImporting();
+                    if (detail != "refs")
+                    {
+                        ApplyPostSyncDeviceName();
+                    }
+                    else
+                    {
+                        if (_syncPhaseText is not null) _syncPhaseText.Text = Strings.OnboardingSyncImporting();
+                        if (_syncBar is not null) _syncBar.IsIndeterminate = true;
+                        if (_syncPercentText is not null) _syncPercentText.Text = string.Empty;
+                    }
                     break;
                 case "SyncDeviceRequestRejected":
                     ShowSyncFailure(Strings.OnboardingSyncRejected());
@@ -124,6 +133,12 @@ public sealed class OnboardingView : Grid
                 {
                     _syncPercentText.Text = $"{frac * 100.0:0.0}% ({done}/{total})";
                 }
+            }
+            else if (_ctrl.Store.InitialSyncActive)
+            {
+                _syncPhaseText.Text = Strings.OnboardingSyncImporting();
+                _syncBar.IsIndeterminate = true;
+                if (_syncPercentText is not null) _syncPercentText.Text = string.Empty;
             }
         }
     }

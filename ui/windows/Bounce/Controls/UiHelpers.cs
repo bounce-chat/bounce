@@ -291,4 +291,44 @@ public static class UiHelpers
         };
         return combo;
     }
+
+    public static Grid BuildCenteredTabView(
+        string tab1Label,
+        UIElement tab1Content,
+        string tab2Label,
+        UIElement tab2Content,
+        Action<int> onTabChanged)
+    {
+        var tab1 = new SelectorBarItem { Text = tab1Label, IsSelected = true };
+        var tab2 = new SelectorBarItem { Text = tab2Label };
+        var bar = new SelectorBar
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 4),
+            Items = { tab1, tab2 },
+            SelectedItem = tab1,
+        };
+
+        var pane1 = new ScrollViewer { Content = tab1Content, Visibility = Visibility.Visible };
+        var pane2 = new ScrollViewer { Content = tab2Content, Visibility = Visibility.Collapsed };
+
+        bar.SelectionChanged += (_, _) =>
+        {
+            int idx = ReferenceEquals(bar.SelectedItem, tab2) ? 1 : 0;
+            pane1.Visibility = idx == 0 ? Visibility.Visible : Visibility.Collapsed;
+            pane2.Visibility = idx == 1 ? Visibility.Visible : Visibility.Collapsed;
+            onTabChanged(idx);
+        };
+
+        var container = new Grid();
+        container.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        container.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(bar, 0);
+        Grid.SetRow(pane1, 1);
+        Grid.SetRow(pane2, 1);
+        container.Children.Add(bar);
+        container.Children.Add(pane1);
+        container.Children.Add(pane2);
+        return container;
+    }
 }
