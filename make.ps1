@@ -142,7 +142,12 @@ function Invoke-Doctor {
     try {
         $cc = Resolve-MinGWCC
         $ccVer = (& $cc --version 2>&1 | Select-Object -First 1)
-        Write-Host ("  [OK]      {0,-14} {1} ({2})" -f "mingw gcc", $ccVer, $cc)
+        if ($ccVer -match 'tdm') {
+            Write-Host ("  [ERROR]   {0,-14} {1} (TDM-GCC omits libgcc_eh.a; install BrechtSanders.WinLibs.POSIX.MSVCRT)" -f "mingw gcc", $ccVer) -ForegroundColor Red
+            $ok = $false
+        } else {
+            Write-Host ("  [OK]      {0,-14} {1} ({2})" -f "mingw gcc", $ccVer, $cc)
+        }
     } catch {
         Write-Host ("  [MISSING] {0,-14} {1}" -f "mingw gcc", $_.Exception.Message) -ForegroundColor Red
         $ok = $false
