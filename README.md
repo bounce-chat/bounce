@@ -38,7 +38,7 @@ Bounce is under active development, and some breaking changes are still expected
 
 * Visit the [Releases](https://github.com/bounce-chat/bounce/releases/) page to download the latest binaries.
 * Arch users can install [bounce](https://aur.archlinux.org/packages/bounce) or [bounce-bin](https://aur.archlinux.org/packages/bounce-bin) from the AUR.
-* The best way to install Bounce on Android is with [Obtanium](https://github.com/ImranR98/Obtainium).
+* The best way to install Bounce on Android is with [Obtainium](https://github.com/ImranR98/Obtainium).
 
 ### Building from source
 
@@ -64,6 +64,8 @@ The `make.ps1` script provides functions to build bounce for Windows.  Run the f
 .\make.ps1 run      # Build debug version and immediately run it
 .\make.ps1 release  # Build an installer executable in releases\
 ```
+
+_Using `make.ps1` might first require running `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` on some systems._
 
 #### Android
 
