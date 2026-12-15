@@ -3,9 +3,6 @@ package fyneui
 import (
 	"errors"
 	"io"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -75,7 +72,7 @@ func refreshLocalizedGlobals() {
 }
 
 type settings struct {
-	profileNameEntry                      *widget.Entry
+	profileNameRow                        *inlineEditRow
 	profileIcon                           *defaultImage
 	sendReadReceiptsByDefault             *widget.Check
 	sendTypingIndicatorsByDefault         *widget.Check
@@ -104,9 +101,7 @@ func (ui *ui) refreshSettingsWidgets() {
 		ui.widgets.settings.profileIcon.setBackground()
 		ui.widgets.settings.profileIcon.Refresh()
 
-		ui.widgets.settings.profileNameEntry.Text = ui.state.profile.getDisplayName()
-		ui.widgets.settings.profileNameEntry.Refresh()
-		ui.widgets.settings.profileNameEntry.FocusLost()
+		ui.widgets.settings.profileNameRow.resetValue(ui.state.profile.getDisplayName())
 	}
 
 	ui.widgets.settings.sendReadReceiptsByDefault.Checked = ui.state.settings.DefaultSendReadReceipts
@@ -137,11 +132,7 @@ func (ui *ui) refreshSettingsWidgets() {
 
 func (ui *ui) showSettings() {
 	ui.refreshSettingsWidgets()
-
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeSettings})
-	}
-	ui.setContent(viewTypeSettings, ui.views.settings)
+	ui.pushView(view{viewType: viewTypeSettings}, ui.views.settings)
 }
 
 func (ui *ui) buildSettings() {
@@ -150,17 +141,14 @@ func (ui *ui) buildSettings() {
 	groupSettingsLabel := newSectionHeader(i18n.SettingsNewGroupDefaults())
 	securitySettingsLabel := newSectionHeader(i18n.SecurityTitle())
 	appearanceLabel := newSectionHeader(i18n.SettingsAppearance())
+	desktopLabel := newSectionHeader(i18n.SettingsDesktop())
 	aboutLabel := newSectionHeader(i18n.SettingsAbout())
 
 	closeBar := newScreenHeader(i18n.SettingsTitle(), func() {
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showMainContainer()
-		}
+		ui.navigateBack()
 	})
 
-	profileIcon := newDefaultImage(chat.NilID, []chat.ID{}, "", 96, ui.bounce.GetFileData, func() {
+	profileIcon := newDefaultImage(chat.NilID, []chat.ID{}, "", heroAvatarSize(), ui.bounce.GetFileData, func() {
 		dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 			if reader == nil {
 				return
@@ -172,7 +160,9 @@ func (ui *ui) buildSettings() {
 			size, reader, err := fileSizeInReader(reader)
 			if err != nil {
 				log.WithFields(log.Fields{"error": err.Error()}).Error("error getting file size")
-				reader.Close()
+				if reader != nil {
+					reader.Close()
+				}
 				return
 			}
 			if size > chat.EmbeddedFileLimit {
@@ -180,46 +170,32 @@ func (ui *ui) buildSettings() {
 				reader.Close()
 				return
 			}
-			data, err := io.ReadAll(reader)
+			data, err := io.ReadAll(io.LimitReader(reader, chat.EmbeddedFileLimit+1))
 			reader.Close()
 			if err != nil {
 				log.WithFields(log.Fields{"error": err.Error()}).Debug("error reading new profile image")
 				return
 			}
-			ui.bounce.UpdateProfileImage(data, chat.NilID)
+			if int64(len(data)) > chat.EmbeddedFileLimit {
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
+				return
+			}
+			if _, _, err := decodeBoundedImage(data); err != nil {
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvInvalidImage()), ui.window), nil)
+				return
+			}
+			ui.bounce.UpdateProfileImage(data, ui.onActionError("", nil))
 		}, ui.window).Show()
 	})
+	profileIcon.setEditable(true)
 
-	profileNameEntry := widget.NewEntry()
-	profileNameEntry.SetPlaceHolder(i18n.SettingsYourName())
-	profileNameEntry.OnChanged = func(str string) {
-		if trimmed := strings.TrimLeftFunc(str, unicode.IsSpace); trimmed != str {
-			str = trimmed
-			profileNameEntry.CursorRow = 0
-			profileNameEntry.CursorColumn = 0
-		}
-		profileNameEntry.Text = str
-		if utf8.RuneCountInString(str) > chat.MaximumNameLength {
-			runes := []rune(str)
-			profileNameEntry.Text = string(runes[0:chat.MaximumNameLength])
-		}
-		profileNameEntry.Refresh()
-	}
-
-	saveName := func() {
-		trimmed := strings.TrimSpace(profileNameEntry.Text)
-		if trimmed == "" {
-			return
-		}
-		ui.bounce.UpdateProfileName(trimmed, ui.onActionError("", nil))
-	}
-	profileNameEntry.OnSubmitted = func(string) { saveName() }
-	saveProfileButton := widget.NewButton(i18n.ActionSave(), saveName)
-	saveProfileButton.Importance = widget.HighImportance
+	profileNameRow := newInlineEditRow("", i18n.SettingsYourName(), chat.MaximumNameLength, false, true, func(name string) {
+		ui.bounce.UpdateProfileName(name, ui.onActionError("", nil))
+	})
 
 	ui.widgets.settings = &settings{
 		profileIcon:                           profileIcon,
-		profileNameEntry:                      profileNameEntry,
+		profileNameRow:                        profileNameRow,
 		sendReadReceiptsByDefault:             widget.NewCheck(i18n.SettingsReadReceipts(), func(v bool) { ui.bounce.SetReadReceiptsByDefault(v) }),
 		sendTypingIndicatorsByDefault:         widget.NewCheck(i18n.SettingsTypingIndicators(), func(v bool) { ui.bounce.SetTypingIndicatorsByDefault(v) }),
 		defaultNewDMRetention:                 widget.NewSelect(retentionSelections, ui.sendDefaultDMRetentionSelection),
@@ -235,32 +211,28 @@ func (ui *ui) buildSettings() {
 	ui.buildSecurity()
 
 	disappearingHelp := newHelpLabel(i18n.SettingsDisappearingHelp())
+	readReceiptsHelp := newHelpLabel(i18n.SettingsReadReceiptsHelp())
+	typingHelp := newHelpLabel(i18n.SettingsTypingIndicatorsHelp())
 	deviceOnlyHelp := newHelpLabel(i18n.SettingsDeviceOnlyHelp())
 
 	versionText := ui.bounce.VersionString()
 
 	allSettings := container.NewVBox(
 		container.NewCenter(profileIcon),
-		container.NewBorder(nil, nil, nil, saveProfileButton, profileNameEntry),
+		widget.NewLabel(i18n.SettingsYourName()),
+		profileNameRow.object(),
 		widget.NewSeparator(),
 		disappearingLabel,
 		disappearingHelp,
-		container.NewHBox(
-			widget.NewLabel(i18n.SettingsDefaultDmRetention()),
-			ui.widgets.settings.defaultNewDMRetention,
-		),
-		container.NewHBox(
-			widget.NewLabel(i18n.SettingsDefaultGroupRetention()),
-			ui.widgets.settings.defaultNewGroupRetention,
-		),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsDefaultDmRetention()), ui.widgets.settings.defaultNewDMRetention),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsDefaultGroupRetention()), ui.widgets.settings.defaultNewGroupRetention),
 		widget.NewSeparator(),
 		privacyLabel,
 		ui.widgets.settings.sendReadReceiptsByDefault,
+		readReceiptsHelp,
 		ui.widgets.settings.sendTypingIndicatorsByDefault,
-		container.NewHBox(
-			widget.NewLabel(i18n.SettingsAutoJoin()),
-			ui.widgets.settings.autoAcceptGroupInvites,
-		),
+		typingHelp,
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsAutoJoin()), ui.widgets.settings.autoAcceptGroupInvites),
 		widget.NewSeparator(),
 		groupSettingsLabel,
 		ui.widgets.settings.defaultNewGroupRestrictUserManagement,
@@ -274,23 +246,16 @@ func (ui *ui) buildSettings() {
 			ui.widgets.settings.setPassword,
 			ui.widgets.settings.removePassword,
 		),
-		container.NewHBox(
-			ui.widgets.settings.recoveryCodeStatus,
-			ui.widgets.settings.createRecoveryCode,
-		),
+		container.NewBorder(nil, nil, nil, ui.widgets.settings.createRecoveryCode, ui.widgets.settings.recoveryCodeStatus),
 		widget.NewSeparator(),
 		appearanceLabel,
-		container.NewHBox(
-			widget.NewLabel(i18n.SettingsTheme()),
-			ui.widgets.settings.themeSelect,
-		),
-		container.NewHBox(
-			widget.NewLabel(i18n.SettingsLanguage()),
-			ui.widgets.settings.languageSelect,
-		),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsTheme()), ui.widgets.settings.themeSelect),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsLanguage()), ui.widgets.settings.languageSelect),
 		deviceOnlyHelp,
 	)
 	if !fyne.CurrentDevice().IsMobile() {
+		allSettings.Add(widget.NewSeparator())
+		allSettings.Add(desktopLabel)
 		allSettings.Add(ui.widgets.settings.sysTray)
 	}
 	allSettings.Add(widget.NewSeparator())
@@ -300,7 +265,7 @@ func (ui *ui) buildSettings() {
 	ui.views.settings = container.New(
 		layout.NewBorderLayout(closeBar, nil, nil, nil),
 		closeBar,
-		container.NewVScroll(container.NewPadded(allSettings)),
+		newCenteredColumnScroll(allSettings),
 	)
 }
 
@@ -435,21 +400,34 @@ func (ui *ui) setThemeSelection(selection string) {
 	}
 	ui.app.Preferences().SetString(themeModePref, mode)
 	ui.applyThemeMode(mode)
-	if fyne.CurrentDevice().IsMobile() {
-		ui.views.main.Refresh()
-		ui.views.newInstall.Refresh()
-		ui.views.newSyncDevice.Refresh()
-		ui.views.addSyncDevice.Refresh()
-		ui.views.nameNewDevice.Refresh()
-		ui.views.addUser.Refresh()
-		ui.views.newProfileCreator.Refresh()
-		ui.views.databaseLoading.Refresh()
-		ui.views.devices.Refresh()
-		ui.views.settings.Refresh()
-		ui.views.newGroup.Refresh()
-		ui.views.newDM.Refresh()
-		ui.views.mobileMenu.Refresh()
-		ui.containers.threads.Refresh()
+	ui.refreshAllViewsForTheme()
+}
+
+func (ui *ui) refreshAllViewsForTheme() {
+	refresh := func(o fyne.CanvasObject) {
+		if o != nil {
+			o.Refresh()
+		}
+	}
+	refresh(ui.containers.rootShell)
+	refresh(ui.views.main)
+	refresh(ui.views.newInstall)
+	refresh(ui.views.newSyncDevice)
+	refresh(ui.views.addSyncDevice)
+	refresh(ui.views.nameNewDevice)
+	refresh(ui.views.addUser)
+	refresh(ui.views.newProfileCreator)
+	refresh(ui.views.databaseLoading)
+	refresh(ui.views.devices)
+	refresh(ui.views.settings)
+	refresh(ui.views.newGroup)
+	refresh(ui.views.newDM)
+	refresh(ui.views.mobileMenu)
+	refresh(ui.containers.threads)
+	if ui.state.openDesktopThread != chat.NilID {
+		if t, ok := ui.threads.get(ui.state.openDesktopThread); ok && t.chatHistoryScroll() != nil {
+			t.chatHistoryScroll().Refresh()
+		}
 	}
 }
 
@@ -457,6 +435,7 @@ func (ui *ui) setSysTray(value bool) {
 	ui.app.Preferences().SetBool(sysTray, value)
 	ui.widgets.settings.sysTray.Checked = value
 	ui.widgets.settings.sysTray.Refresh()
+	ui.applySystemTraySetting()
 }
 
 func (ui *ui) currentLocaleTag() string {
@@ -515,7 +494,8 @@ func (ui *ui) rebuildLocalizedViews() {
 		return
 	}
 	current := ui.state.currentView
-	ui.buildMenu()
+	openThread := ui.state.openDesktopThread
+	ui.applySystemTraySetting()
 	ui.buildNewSyncDeviceWidgets()
 	ui.buildNewInstall()
 	ui.buildNewSyncDevice()
@@ -526,9 +506,36 @@ func (ui *ui) rebuildLocalizedViews() {
 	ui.buildDevices()
 	ui.buildDisplaySyncString()
 	ui.buildSettings()
+	ui.buildTopBanners()
 	ui.buildNewGroup()
 	ui.buildNewDM()
+	ui.buildMainContainer()
 	ui.buildMobileMenu()
+
+	// Refresh open threads' localized select options, subtitles, and chat history.
+	rrOpts := ui.readReceiptOverrideSelectionOptions()
+	tiOpts := ui.typingIndicatorOverrideSelectionOptions()
+	ui.threads.rangeFunc(func(t thread) {
+		t.refreshReadReceiptSettingSelection(rrOpts)
+		t.refreshTypingIndicatorSettingSelection(tiOpts)
+		if dm, ok := t.(*directMessage); ok {
+			dm.retentionSelection.Options = retentionSelections
+			dm.retentionSelection.Selected = getRetentionName(dm.retention)
+			dm.retentionSelection.Refresh()
+			ui.refreshDMHeaderSubtitle(dm)
+		}
+		if g, ok := t.(*group); ok {
+			g.retentionSelection.Options = retentionSelections
+			g.retentionSelection.Selected = getRetentionName(g.retention)
+			g.retentionSelection.Refresh()
+		}
+	})
+	if openThread != chat.NilID {
+		if t, ok := ui.threads.get(openThread); ok {
+			ui.containers.chat.Objects = []fyne.CanvasObject{t.getView()}
+			ui.containers.chat.Refresh()
+		}
+	}
 
 	switch current {
 	case viewTypeNewInstall:
@@ -536,6 +543,9 @@ func (ui *ui) rebuildLocalizedViews() {
 	case viewTypeSettings:
 		ui.refreshSettingsWidgets()
 		ui.setContent(viewTypeSettings, ui.views.settings)
+	case viewTypeAllThreads:
+		ui.setContent(viewTypeAllThreads, ui.views.main)
+		ui.refreshThreadListEmptyState()
 	}
 }
 

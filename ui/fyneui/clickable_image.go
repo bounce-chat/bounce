@@ -36,6 +36,7 @@ func newClickableImage(text string, img *canvas.Image, width, height float32, an
 			Alignment: fyne.TextAlignCenter,
 			Text:      text,
 			TextSize:  theme.TextHeadingSize(),
+			Color:     theme.Color(theme.ColorNameForeground),
 		},
 		animateHover: animateHover,
 		clicked:      onClicked,
@@ -162,6 +163,7 @@ func (cir *clickableImageRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (cir *clickableImageRenderer) Refresh() {
+	cir.ci.text.Color = theme.Color(theme.ColorNameForeground)
 	for _, obj := range cir.Objects() {
 		obj.Refresh()
 	}

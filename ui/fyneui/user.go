@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -20,6 +21,7 @@ type user struct {
 	notes            string
 	introductionTime int64
 	blocked          bool
+	online           bool
 }
 
 func makeUser(chatUser chat.User) *user {
@@ -46,12 +48,10 @@ func (u *user) getDisplayName() string {
 }
 
 func (u *user) setInitials() {
-	split := strings.Split(u.getDisplayName(), " ")
-	parts := []string{}
-	for _, s := range split {
-		if s != "" {
-			parts = append(parts, s)
-		}
+	parts := strings.Fields(u.getDisplayName())
+	if len(parts) == 0 {
+		u.initials = "?"
+		return
 	}
 	if len(parts) == 1 {
 		r, n := utf8.DecodeRuneInString(parts[0])
@@ -60,9 +60,10 @@ func (u *user) setInitials() {
 				"rune_error": r,
 				"size":       n,
 			}).Error("error setting user initials")
+			u.initials = "?"
 			return
 		}
-		u.initials = string(r)
+		u.initials = strings.ToUpper(string(r))
 	} else {
 		firstRune, n := utf8.DecodeRuneInString(parts[0])
 		if firstRune == utf8.RuneError {
@@ -70,6 +71,7 @@ func (u *user) setInitials() {
 				"rune_error": firstRune,
 				"size":       n,
 			}).Error("error setting user initials")
+			u.initials = "?"
 			return
 		}
 
@@ -79,13 +81,14 @@ func (u *user) setInitials() {
 				"rune_error": lastRune,
 				"size":       n,
 			}).Error("error setting user initials")
+			u.initials = strings.ToUpper(string(firstRune))
 			return
 		}
 
 		if unicode.IsLetter(lastRune) {
-			u.initials = string(firstRune) + string(lastRune)
+			u.initials = strings.ToUpper(string(firstRune) + string(lastRune))
 		} else {
-			u.initials = string(firstRune)
+			u.initials = strings.ToUpper(string(firstRune))
 		}
 	}
 }
@@ -123,52 +126,89 @@ func (ui *ui) SetUserState(chatUser chat.User) {
 		}
 		allUserStoresMutex.Unlock()
 
-		if dm, ok := ui.threads.getDM(chatUser.ID); ok {
+		updateDMWidgets := func(dm *directMessage, inThreads bool) {
 			dm.user.images = chatUser.Images
-			dm.editIcon.images = chatUser.Images
-			dm.editIcon.setBackground()
-			dm.editIcon.Refresh()
-			dm.headerIcon.images = chatUser.Images
-			dm.headerIcon.setBackground()
-			dm.headerIcon.Refresh()
-			dm.buttonData.images = chatUser.Images
-
-			dm.username.Text = u.getDisplayName()
-			dm.username.Refresh()
-			dm.headerUserbutton.name.Segments[0].(*widget.TextSegment).Text = u.getDisplayName()
-			dm.headerUserbutton.Refresh()
-
-			if len(u.alias) > 0 && u.alias != u.name {
-				dm.realName.Show()
-			} else {
-				dm.realName.Hide()
+			if dm.editIcon != nil {
+				dm.editIcon.images = chatUser.Images
+				dm.editIcon.setString(u.initials)
+				dm.editIcon.setBackground()
+				dm.editIcon.Refresh()
 			}
-
-			dm.notesEntry.SetText(chatUser.Notes)
-
-			dm.headerIcon.setString(u.initials)
-			dm.editIcon.setString(u.initials)
-			dm.buttonData.setName(u.getDisplayName(), u.initials)
-
-			if u.blocked {
-				dm.entry.Disable()
-			} else {
-				dm.entry.Enable()
+			if dm.headerIcon != nil {
+				dm.headerIcon.images = chatUser.Images
+				dm.headerIcon.setString(u.initials)
+				dm.headerIcon.setBackground()
+				dm.headerIcon.Refresh()
 			}
+			if dm.buttonData != nil {
+				dm.buttonData.images = chatUser.Images
+				dm.buttonData.setName(u.getDisplayName(), u.initials)
+			}
+			if dm.username != nil {
+				dm.username.SetText(u.getDisplayName())
+			}
+			if dm.headerUserbutton != nil {
+				dm.headerUserbutton.name.Segments[0].(*widget.TextSegment).Text = u.getDisplayName()
+				dm.headerUserbutton.Refresh()
+			}
+			if dm.aliasRow != nil {
+				dm.aliasRow.setValue(u.alias)
+			}
+			if dm.realName != nil {
+				if len(u.alias) > 0 && u.alias != u.name {
+					dm.realName.Segments[0].(*widget.TextSegment).Text = i18n.ContactHeaderAliasFor(u.name)
+					dm.realName.Refresh()
+					dm.realName.Show()
+				} else {
+					dm.realName.Hide()
+				}
+			}
+			if dm.notesEntry != nil && !dm.notesDirty {
+				dm.notesUpdating = true
+				dm.notesEntry.SetText(chatUser.Notes)
+				dm.notesUpdating = false
+			}
+			if dm.composerRow != nil && dm.composerBanner != nil {
+				if u.blocked {
+					dm.composerRow.Hide()
+					dm.composerBanner.Show()
+				} else {
+					dm.composerBanner.Hide()
+					dm.composerRow.Show()
+				}
+			} else if dm.entry != nil {
+				if u.blocked {
+					dm.entry.Disable()
+				} else {
+					dm.entry.Enable()
+				}
+			}
+			ui.refreshDMProfileView(dm)
+			if inThreads {
+				dm.chatHistoryScroll().Refresh()
+				// Redo the thread's search tokens under its new name
+				items := ui.threads.associatedItems(chatUser.ID)
+				ui.threads.remove(chatUser.ID)
+				ui.threads.add(chatUser.ID, dm)
+				ui.threads.bulkAssociate(dm, items)
+			}
+		}
 
-			dm.chatHistoryScroll().Refresh()
-
-			// Redo the thread's search tokens under its new name
-			items := ui.threads.associatedItems(chatUser.ID)
-			ui.threads.remove(chatUser.ID)
-			ui.threads.add(chatUser.ID, dm)
-			ui.threads.bulkAssociate(dm, items)
+		if dm, ok := ui.threads.getDM(chatUser.ID); ok {
+			updateDMWidgets(dm, true)
+		}
+		if dm, ok := ui.contactProfiles[chatUser.ID]; ok {
+			updateDMWidgets(dm, false)
 		}
 
 		if chatUser.ID == ui.state.profile.id {
 			ui.widgets.settings.profileIcon.images = u.images
+			ui.widgets.settings.profileIcon.setString(u.initials)
 			ui.widgets.settings.profileIcon.setBackground()
 			ui.widgets.settings.profileIcon.Refresh()
+			if ui.widgets.settings.profileNameRow != nil {
+				ui.widgets.settings.profileNameRow.setValue(u.getDisplayName())
+			}
 		}
 
 		// Every bubble of theirs in a group shows the name and icon
@@ -185,6 +225,9 @@ func (ui *ui) SetUserState(chatUser chat.User) {
 func (ui *ui) UserNameUpdated(uuun chat.UpdateUserUpdateName) {
 	if uuun.User == ui.state.profile.id {
 		ui.threads.rangeFunc(func(t thread) {
+			if _, isInvite := t.(*invite); isInvite {
+				return
+			}
 			ti, err := ui.userChangedName(uuun.ID, uuun.User, uuun.OldName, uuun.Name, uuun.Timestamp)
 			if err != nil {
 				log.WithFields(log.Fields{
@@ -227,6 +270,9 @@ func (ui *ui) UserNameUpdated(uuun chat.UpdateUserUpdateName) {
 func (ui *ui) UserImageUpdated(uuui chat.UpdateUserUpdateImage) {
 	if uuui.User == ui.state.profile.id {
 		ui.threads.rangeFunc(func(t thread) {
+			if _, isInvite := t.(*invite); isInvite {
+				return
+			}
 			ti, err := ui.userChangedImage(uuui.ID, uuui.User, uuui.Timestamp)
 			if err != nil {
 				log.WithFields(log.Fields{
@@ -268,16 +314,45 @@ func (ui *ui) UserImageUpdated(uuui chat.UpdateUserUpdateImage) {
 
 func (ui *ui) UserOnline(userID chat.ID) {
 	fyne.DoAndWait(func() {
-		log.WithFields(log.Fields{
-			"user_id": userID,
-		}).Debug("user is online")
+		if u, ok := ui.users.get(userID); ok {
+			u.online = true
+		}
+		if dm, ok := ui.threads.getDM(userID); ok {
+			isSelf := ui.state.profile != nil && userID == ui.state.profile.id
+			dm.buttonData.online = !isSelf
+			if dm.headerIcon != nil {
+				dm.headerIcon.setOnline(!isSelf)
+			}
+			if dm.editIcon != nil {
+				dm.editIcon.setOnline(!isSelf)
+			}
+			ui.refreshDMHeaderSubtitle(dm)
+		}
+		ui.containers.threads.Refresh()
+		if ui.state.currentView == viewTypeNewDM && ui.widgets.newDM != nil {
+			ui.refreshAllUsersDMLinks()
+		}
 	})
 }
 
 func (ui *ui) UserOffline(userID chat.ID) {
 	fyne.DoAndWait(func() {
-		log.WithFields(log.Fields{
-			"user_id": userID,
-		}).Debug("user is offline")
+		if u, ok := ui.users.get(userID); ok {
+			u.online = false
+		}
+		if dm, ok := ui.threads.getDM(userID); ok {
+			dm.buttonData.online = false
+			if dm.headerIcon != nil {
+				dm.headerIcon.setOnline(false)
+			}
+			if dm.editIcon != nil {
+				dm.editIcon.setOnline(false)
+			}
+			ui.refreshDMHeaderSubtitle(dm)
+		}
+		ui.containers.threads.Refresh()
+		if ui.state.currentView == viewTypeNewDM && ui.widgets.newDM != nil {
+			ui.refreshAllUsersDMLinks()
+		}
 	})
 }

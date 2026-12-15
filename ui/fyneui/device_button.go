@@ -67,6 +67,7 @@ func newDeviceButton(name, address string, deviceStatus int, encrypted, hosted b
 	db.features = &canvas.Text{
 		Text:     "",
 		TextSize: theme.TextSize() * 0.75,
+		Color:    theme.Color(theme.ColorNamePlaceHolder),
 		TextStyle: fyne.TextStyle{
 			Italic: true,
 		},
@@ -77,6 +78,13 @@ func newDeviceButton(name, address string, deviceStatus int, encrypted, hosted b
 		db.features.Text = i18n.DevicesEncrypted()
 	}
 
+	db.subtitle = &canvas.Text{
+		Text:     "",
+		TextSize: theme.TextSize() * 0.8,
+		Color:    theme.Color(theme.ColorNamePlaceHolder),
+	}
+	db.subtitle.Hide()
+
 	db.name.Truncation = fyne.TextTruncateEllipsis
 	db.background = canvas.NewRectangle(color.Transparent)
 	db.background.CornerRadius = theme.InputRadiusSize()
@@ -85,11 +93,22 @@ func newDeviceButton(name, address string, deviceStatus int, encrypted, hosted b
 	return db
 }
 
+func (db *deviceButton) setSubtitle(text string) {
+	db.subtitle.Text = text
+	if text == "" {
+		db.subtitle.Hide()
+	} else {
+		db.subtitle.Show()
+	}
+	db.Refresh()
+}
+
 type deviceButton struct {
 	widget.BaseWidget
 	icon       fyne.CanvasObject
 	size       float32
 	name       *widget.RichText
+	subtitle   *canvas.Text
 	features   *canvas.Text
 	background *canvas.Rectangle
 	hovered    bool
@@ -141,6 +160,7 @@ func (db *deviceButton) CreateRenderer() fyne.WidgetRenderer {
 			db.background,
 			db.icon,
 			db.name,
+			db.subtitle,
 			db.features,
 		},
 	}
@@ -166,10 +186,10 @@ func (dbr *deviceButtonRenderer) Layout(size fyne.Size) {
 	featuresSize := dbr.db.features.MinSize()
 
 	dbr.db.icon.Resize(iconSize)
-	dbr.db.name.Resize(fyne.Size{
-		Height: size.Height,
-		Width:  size.Width - theme.Padding() - iconSize.Width - featuresSize.Width - theme.Padding(),
-	})
+	nameWidth := size.Width - theme.Padding()*4 - iconSize.Width - featuresSize.Width
+	if nameWidth < 0 {
+		nameWidth = 0
+	}
 
 	leftoverIconHeight := size.Height - iconSize.Height
 	dbr.db.icon.Move(fyne.Position{
@@ -177,11 +197,23 @@ func (dbr *deviceButtonRenderer) Layout(size fyne.Size) {
 		Y: leftoverIconHeight / 2,
 	})
 
-	leftoverNameHeight := size.Height - nameSize.Height
-	dbr.db.name.Move(fyne.Position{
-		X: theme.Padding() + iconSize.Width + theme.Padding(),
-		Y: leftoverNameHeight / 2,
-	})
+	textX := theme.Padding() + iconSize.Width + theme.Padding()
+	if dbr.db.subtitle.Visible() {
+		subSize := dbr.db.subtitle.MinSize()
+		totalH := nameSize.Height + subSize.Height
+		startY := (size.Height - totalH) / 2
+		dbr.db.name.Resize(fyne.Size{Width: nameWidth, Height: nameSize.Height})
+		dbr.db.name.Move(fyne.Position{X: textX, Y: startY})
+		dbr.db.subtitle.Resize(fyne.Size{Width: nameWidth, Height: subSize.Height})
+		dbr.db.subtitle.Move(fyne.Position{X: textX + theme.Padding(), Y: startY + nameSize.Height - theme.Padding()/2})
+	} else {
+		dbr.db.name.Resize(fyne.Size{Width: nameWidth, Height: size.Height})
+		leftoverNameHeight := size.Height - nameSize.Height
+		dbr.db.name.Move(fyne.Position{
+			X: textX,
+			Y: leftoverNameHeight / 2,
+		})
+	}
 
 	leftoverFeaturesHeight := size.Height - featuresSize.Height
 	dbr.db.features.Move(fyne.Position{
@@ -191,9 +223,16 @@ func (dbr *deviceButtonRenderer) Layout(size fyne.Size) {
 }
 
 func (dbr *deviceButtonRenderer) MinSize() fyne.Size {
+	h := dbr.db.name.MinSize().Height
+	if dbr.db.subtitle.Visible() {
+		h += dbr.db.subtitle.MinSize().Height + theme.Padding()
+	}
+	if h < dbr.db.size+theme.Padding()*2 {
+		h = dbr.db.size + theme.Padding()*2
+	}
 	return fyne.Size{
-		Width:  theme.Padding() + dbr.db.size + theme.Padding() + dbr.db.name.MinSize().Width + theme.Padding()*5 + dbr.db.features.MinSize().Width,
-		Height: dbr.db.name.MinSize().Height,
+		Width:  theme.Padding()*4 + dbr.db.size + dbr.db.features.MinSize().Width + 80,
+		Height: h,
 	}
 }
 
@@ -202,6 +241,8 @@ func (dbr *deviceButtonRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (dbr *deviceButtonRenderer) Refresh() {
+	dbr.db.features.Color = theme.Color(theme.ColorNamePlaceHolder)
+	dbr.db.subtitle.Color = theme.Color(theme.ColorNamePlaceHolder)
 	for _, obj := range dbr.Objects() {
 		obj.Refresh()
 	}

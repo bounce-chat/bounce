@@ -55,7 +55,7 @@ func TestScaledHeightToleratesClaimedDimensions(t *testing.T) {
 	assert.Equal(t, 150, scaledHeight(300, 400, 200))
 	assert.Equal(t, 300, scaledHeight(300, 0, 0), "zero dimensions should fall back to a square")
 	assert.Equal(t, 300, scaledHeight(300, -1, 50), "negative dimensions should fall back to a square")
-	assert.Equal(t, 3000, scaledHeight(300, 1, 100000), "an absurd aspect ratio should be capped")
+	assert.Equal(t, 900, scaledHeight(300, 1, 100000), "an absurd aspect ratio should be capped at 3:1")
 	assert.Equal(t, 1, scaledHeight(300, 100000, 1), "a very wide image still gets a row of pixels")
 }
 
@@ -67,15 +67,14 @@ func opaque(width, height int) image.Image {
 	return img
 }
 
-func TestFitThumbnailKeepsProportionsAndLetterboxesTheVeryTall(t *testing.T) {
+func TestFitThumbnailKeepsProportionsAndCenterCropsExtremes(t *testing.T) {
 	landscape := fitThumbnail(opaque(400, 200), 300)
 	assert.Equal(t, image.Rect(0, 0, 300, 150), landscape.Bounds())
 	assert.Equal(t, uint8(0xff), landscape.Pix[3], "a picture that fits should fill its thumbnail")
 
-	// Fifty times taller than wide: the thumbnail is capped at ten times and the picture is centred in it
+	// Fifty times taller than wide: center-cropped to 1:3 aspect ratio so the thumbnail fills cleanly
 	tall := fitThumbnail(opaque(10, 500), 300)
-	assert.Equal(t, image.Rect(0, 0, 300, 3000), tall.Bounds())
-	assert.Equal(t, uint8(0), tall.RGBAAt(0, 1500).A, "the letterbox should be transparent")
-	assert.Equal(t, uint8(0), tall.RGBAAt(299, 1500).A, "the letterbox should be transparent")
-	assert.Equal(t, uint8(0xff), tall.RGBAAt(150, 1500).A, "the picture should be in the middle")
+	assert.Equal(t, image.Rect(0, 0, 300, 900), tall.Bounds())
+	assert.Equal(t, uint8(0xff), tall.RGBAAt(0, 450).A, "center-cropped thumbnail should fill edge to edge")
+	assert.Equal(t, uint8(0xff), tall.RGBAAt(150, 450).A, "center-cropped thumbnail should fill center")
 }

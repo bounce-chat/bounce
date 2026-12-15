@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/bounce-chat/bounce/chat"
@@ -36,15 +35,19 @@ type group struct {
 	readReceiptsEnabled              bool
 	overrideTypingIndicatorSetting   bool
 	typingIndicatorsEnabled          bool
+	syncingControls                  bool
 	pendingUsers                     *userStore
 	notificationsMutedUntil          int64
 	createdAt                        int64
+	createdBy                        chat.ID
 	editIcon                         *defaultImage
 	headerUserbutton                 *userButton
 	invitesLabel                     *widget.Label
 	headerIcon                       *defaultImage
 	editContainer                    *fyne.Container
-	editThreadNameEntry              *widget.Entry
+	nameRow                          *inlineEditRow
+	memberCountLabel                 *widget.Label
+	editsRestrictedNotice            *widget.Label
 	retentionSelection               *widget.Select
 	muteButton                       *widget.Button
 	muteSubtitle                     *widget.Label
@@ -62,11 +65,16 @@ type group struct {
 	readReceiptOverrideSelection     *widget.Select
 	typingIndicatorOverrideSelection *widget.Select
 	scroll                           *chatHistory
+	membersSearchEntry               *widget.Entry
+	membersHost                      *fyne.Container
+	invitesSearchEntry               *widget.Entry
+	invitesHost                      *fyne.Container
+	invitesSection                   *fyne.Container
 	newUserSearchEntry               *widget.Entry
-	availableNewUsersScroll          *container.Scroll
-	currentUsersContainer            *container.Scroll
-	currentInvitesContainer          *container.Scroll
-	pendingUsersContainer            *container.Scroll
+	availableHost                    *fyne.Container
+	pendingSearchEntry               *widget.Entry
+	pendingHost                      *fyne.Container
+	pendingSection                   *fyne.Container
 	adminChecks                      map[chat.ID]*widget.Check
 	adminChecksMutex                 sync.Mutex
 	removeUserButtons                map[chat.ID]*widget.Button
@@ -76,6 +84,10 @@ type group struct {
 	typingIndicator                  *typingIndicator
 	pendingMessageAttachments        *pendingMessageAttachments
 	entry                            *threadEntry
+	composerRow                      *fyne.Container
+	composerBanner                   *widget.Label
+	charCountLabel                   *widget.Label
+	draftTimer                       *time.Timer
 	lastMessage                      int64
 	lastOpened                       int64
 	opened                           bool
@@ -166,18 +178,28 @@ func (g *group) getAdminCheck(userID chat.ID) *widget.Check {
 }
 
 func (g *group) setInitial() {
-	r, n := utf8.DecodeRuneInString(g.name)
+	trimmed := strings.TrimSpace(g.name)
+	if trimmed == "" {
+		g.initial = "?"
+		return
+	}
+	r, n := utf8.DecodeRuneInString(trimmed)
 	if r == utf8.RuneError {
 		log.WithFields(log.Fields{
 			"rune_error": r,
 			"size":       n,
 		}).Warn("error setting group initial")
+		g.initial = "?"
 		return
 	}
-	g.initial = string(r)
+	g.initial = strings.ToUpper(string(r))
 }
 
 func (g *group) refreshReadReceiptSettingSelection(options []string) {
+	if g.readReceiptOverrideSelection == nil {
+		return
+	}
+	g.syncingControls = true
 	g.readReceiptOverrideSelection.Options = options
 	if !g.overrideReadReceiptSetting {
 		g.readReceiptOverrideSelection.Selected = options[0]
@@ -189,9 +211,14 @@ func (g *group) refreshReadReceiptSettingSelection(options []string) {
 		}
 	}
 	g.readReceiptOverrideSelection.Refresh()
+	g.syncingControls = false
 }
 
 func (g *group) refreshTypingIndicatorSettingSelection(options []string) {
+	if g.typingIndicatorOverrideSelection == nil {
+		return
+	}
+	g.syncingControls = true
 	g.typingIndicatorOverrideSelection.Options = options
 	if !g.overrideTypingIndicatorSetting {
 		g.typingIndicatorOverrideSelection.Selected = options[0]
@@ -203,6 +230,7 @@ func (g *group) refreshTypingIndicatorSettingSelection(options []string) {
 		}
 	}
 	g.typingIndicatorOverrideSelection.Refresh()
+	g.syncingControls = false
 }
 
 func (ui *ui) getRemoveUserButton(g *group, userID chat.ID) *widget.Button {
@@ -333,11 +361,6 @@ func (ui *ui) OpenNewGroupChat(bounceGroup chat.Group) { // TODO: rename "create
 
 		g, exists := ui.threads.getGroup(bounceGroup.ID)
 		if exists {
-			ui.showMainContainer()
-			if fyne.CurrentDevice().IsMobile() {
-				ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeThread, context: g.id})
-			}
-			ui.state.currentView = viewTypeThread
 			ui.displayThread(g)
 		} else {
 			log.Error("cannot open newly created group because the UI isn't aware of it")
@@ -352,7 +375,15 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 
 	invitedIDs := []chat.ID{}
 	for _, u := range bounceGroup.Invites {
+		if !ui.users.contains(u.ID) {
+			ui.users.add(makeUser(u))
+		}
 		invitedIDs = append(invitedIDs, u.ID)
+	}
+
+	lastActivity := max(bounceGroup.AcceptedAt, max(bounceGroup.InvitedAt, bounceGroup.CreatedAt))
+	if lastActivity == 0 {
+		lastActivity = bounceGroup.LastActivity
 	}
 
 	g := &group{
@@ -369,20 +400,23 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 		overrideTypingIndicatorSetting: bounceGroup.OverrideTypingIndicatorSetting,
 		typingIndicatorsEnabled:        bounceGroup.TypingIndicatorsEnabled,
 		createdAt:                      bounceGroup.CreatedAt,
-		editThreadNameEntry:            widget.NewEntry(),
+		createdBy:                      bounceGroup.CreatedBy,
 		restrictUserManagement:         bounceGroup.RestrictUserManagement,
 		restrictGroupEdits:             bounceGroup.RestrictGroupEdits,
 		restrictPosting:                bounceGroup.RestrictPosting,
 		notificationsMutedUntil:        bounceGroup.MutedUntil,
 		pendingUsers:                   newUserStore(),
-		availableNewUsersScroll:        container.NewVScroll(container.NewVBox()),
-		currentUsersContainer:          container.NewVScroll(container.NewVBox()),
-		currentInvitesContainer:        container.NewVScroll(container.NewVBox()),
-		pendingUsersContainer:          container.NewVScroll(container.NewVBox()),
+		membersSearchEntry:             widget.NewEntry(),
+		membersHost:                    container.NewVBox(),
+		invitesSearchEntry:             widget.NewEntry(),
+		invitesHost:                    container.NewVBox(),
+		pendingSearchEntry:             widget.NewEntry(),
+		pendingHost:                    container.NewVBox(),
+		availableHost:                  container.NewVBox(),
 		adminChecks:                    make(map[chat.ID]*widget.Check),
 		removeUserButtons:              make(map[chat.ID]*widget.Button),
 		editUserDialogs:                make(map[chat.ID]dialogWithCallback),
-		lastMessage:                    time.Now().Unix(),
+		lastMessage:                    lastActivity,
 		lastOpened:                     bounceGroup.LastOpened,
 	}
 	g.setInitial()
@@ -400,39 +434,49 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 		g.getAdminCheck(bu.ID)
 	}
 
-	g.editThreadNameEntry.OnChanged = func(str string) {
-		// Remove any leading whitespace
-		if trimmed := strings.TrimLeftFunc(str, unicode.IsSpace); trimmed != str {
-			str = trimmed
-			g.editThreadNameEntry.CursorRow = 0
-			g.editThreadNameEntry.CursorColumn = 0
-		}
-		g.editThreadNameEntry.Text = str
-
-		// Enforce length limit
-		if utf8.RuneCountInString(str) > chat.MaximumNameLength {
-			runes := []rune(str)
-			truncated := runes[0:chat.MaximumNameLength]
-			g.editThreadNameEntry.Text = string(truncated)
-
-		}
-		g.editThreadNameEntry.Refresh()
-	}
-
 	g.muteButton = widget.NewButton(i18n.ThreadActionMute(), func() {})
 	g.muteSubtitle = newHelpLabel(i18n.MuteUnmutedSubtitle())
 
-	g.restrictUserManagementCheck = widget.NewCheck(i18n.NewGroupRestrictUserManagement(), func(_ bool) {})
-	g.restrictGroupEditsCheck = widget.NewCheck(i18n.NewGroupRestrictGroupEdits(), func(_ bool) {})
-	g.restrictPostingCheck = widget.NewCheck(i18n.NewGroupRestrictPosting(), func(_ bool) {})
+	g.restrictUserManagementCheck = widget.NewCheck(i18n.NewGroupRestrictUserManagement(), func(checked bool) {
+		if g.syncingControls || checked == g.restrictUserManagement {
+			return
+		}
+		if checked {
+			ui.bounce.RestrictUserManagement(g.id, ui.onActionError("", nil))
+		} else {
+			ui.bounce.UnrestrictUserManagement(g.id, ui.onActionError("", nil))
+		}
+	})
+	g.restrictGroupEditsCheck = widget.NewCheck(i18n.NewGroupRestrictGroupEdits(), func(checked bool) {
+		if g.syncingControls || checked == g.restrictGroupEdits {
+			return
+		}
+		if checked {
+			ui.bounce.RestrictGroupEdits(g.id, ui.onActionError("", nil))
+		} else {
+			ui.bounce.UnrestrictGroupEdits(g.id, ui.onActionError("", nil))
+		}
+	})
+	g.restrictPostingCheck = widget.NewCheck(i18n.NewGroupRestrictPosting(), func(checked bool) {
+		if g.syncingControls || checked == g.restrictPosting {
+			return
+		}
+		if checked {
+			ui.bounce.RestrictPosting(g.id, ui.onActionError("", nil))
+		} else {
+			ui.bounce.UnrestrictPosting(g.id, ui.onActionError("", nil))
+		}
+	})
+	g.syncingControls = true
 	g.restrictUserManagementCheck.SetChecked(g.restrictUserManagement)
 	g.restrictGroupEditsCheck.SetChecked(g.restrictGroupEdits)
 	g.restrictPostingCheck.SetChecked(g.restrictPosting)
+	g.syncingControls = false
 
 	ui.buildEditGroupContainer(g)
-	editButton := widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
-		ui.refreshUserSelections(g)
-		ui.showEditGroupContainer(g)
+	var editButton *widget.Button
+	editButton = widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
+		ui.showGroupHeaderMenu(g, editButton)
 	})
 	editButton.Importance = widget.LowImportance
 
@@ -463,34 +507,60 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 	}
 
 	g.headerUserbutton.name.Segments[0].(*widget.TextSegment).Style.TextStyle = fyne.TextStyle{Bold: true}
-	g.header = container.New(
-		layout.NewBorderLayout(nil, nil, nil, editButton),
-		editButton,
-		gLabel,
+	g.header = container.NewVBox(
+		container.New(
+			layout.NewBorderLayout(nil, nil, nil, editButton),
+			editButton,
+			gLabel,
+		),
+		widget.NewSeparator(),
 	)
+
+	g.charCountLabel = widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{})
+	g.charCountLabel.Hide()
 
 	entry := newThreadEntry(5, func() bool { return len(g.pendingMessageAttachments.files) > 0 })
 	g.entry = entry
 	entry.OnChanged = func(str string) {
 		ui.bounce.TypingInGroup(g.id)
-		if utf8.RuneCountInString(str) > chat.MaximumMessageCharacters {
-			runes := []rune(str)
-			truncated := runes[0:chat.MaximumMessageCharacters]
-			entry.Text = string(truncated)
-			str = string(truncated)
+		count := utf8.RuneCountInString(str)
+		if count > chat.MaximumMessageCharacters {
+			str = limitRunes(str, chat.MaximumMessageCharacters)
+			entry.Text = str
+			count = chat.MaximumMessageCharacters
 		}
 		entry.Refresh()
-		ui.bounce.UpdateDraft(g.id, str)
+		if count >= chat.MaximumMessageCharacters-1000 {
+			g.charCountLabel.SetText(i18n.ConvCharacterCount(count, chat.MaximumMessageCharacters))
+			g.charCountLabel.Show()
+		} else {
+			g.charCountLabel.Hide()
+		}
 		g.buttonData.setDraft(str)
 		ui.containers.threads.Refresh()
+		if g.draftTimer != nil {
+			g.draftTimer.Stop()
+		}
+		draftCopy := str
+		g.draftTimer = time.AfterFunc(400*time.Millisecond, func() {
+			ui.bounce.UpdateDraft(g.id, draftCopy)
+		})
 	}
 	entry.customFocusLost = func() { ui.containers.threads.Refresh() }
 	sendMessage := func() {
+		if g.restrictPosting && !g.isAdmin(ui.state.profile.id) {
+			return
+		}
+		if g.draftTimer != nil {
+			g.draftTimer.Stop()
+			g.draftTimer = nil
+		}
 		text := entry.Text
 		outgoing, images, files := outgoingAttachments(g.pendingMessageAttachments.extract())
 
 		entry.Text = ""
 		entry.Refresh()
+		g.charCountLabel.Hide()
 		ui.bounce.UpdateDraft(g.id, "")
 		g.buttonData.setDraft("")
 
@@ -511,7 +581,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 			if !res.OK {
 				log.WithFields(log.Fields{
 					"error": res.Error,
-				}).Error("message was not sent") // TODO: tell the user
+				}).Error("message was not sent")
 				ui.failPendingSend(pending)
 			}
 		})
@@ -522,19 +592,17 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 	openThread := func() {
 		ui.displayThread(g)
 		ui.bounce.GroupConnectionDesired(g.id)
-		if fyne.CurrentDevice().IsMobile() {
-			ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeThread, context: g.id})
-		}
-		ui.state.currentView = viewTypeThread
 		g.lastOpened = time.Now().Unix()
 		ui.bounce.SetGroupLastOpened(g.id, time.Now().Unix())
 	}
 	g.buttonData = &threadButtonData{
-		id:       g.id,
-		images:   g.images,
-		name:     g.name,
-		initials: g.initial,
-		clicked:  openThread,
+		id:               g.id,
+		images:           g.images,
+		name:             g.name,
+		initials:         g.initial,
+		muted:            ui.isThreadMuted(g.notificationsMutedUntil),
+		clicked:          openThread,
+		secondaryClicked: func(pos fyne.Position) { ui.showGroupContextMenu(g, pos) },
 	}
 	g.scroll = ui.newChatHistory(g)
 
@@ -584,14 +652,20 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 		)
 	}
 
+	g.composerRow = container.New(
+		layout.NewBorderLayout(nil, nil, nil, messageButtons),
+		messageButtons,
+		g.entry,
+	)
+	g.composerBanner = widget.NewLabelWithStyle(i18n.ConvComposerRestricted(), fyne.TextAlignCenter, fyne.TextStyle{Italic: true})
+	g.composerBanner.Wrapping = fyne.TextWrapWord
+	g.composerBanner.Hide()
+
 	footer := container.NewVBox(
 		g.typingIndicator,
 		g.pendingMessageAttachments,
-		container.New(
-			layout.NewBorderLayout(nil, nil, nil, messageButtons),
-			messageButtons,
-			g.entry,
-		),
+		g.charCountLabel,
+		container.NewStack(g.composerRow, container.NewPadded(g.composerBanner)),
 	)
 	g.view = container.New(
 		layout.NewBorderLayout(g.header, footer, nil, nil),
@@ -601,6 +675,7 @@ func (ui *ui) buildNewGroupChat(bounceGroup chat.Group) {
 	)
 	ui.threads.add(g.id, g)
 	ui.containers.threads.Refresh()
+	ui.refreshThreadListEmptyState()
 	ui.updateEnabledFeatures(g)
 
 	ti, err := ui.newGroupCreated(g.id, g.id, bounceGroup.CreatedBy, bounceGroup.CreatedAt)
@@ -803,20 +878,22 @@ func (ui *ui) SetGroupState(bounceGroup chat.Group) {
 		g.blockedUsers = bounceGroup.BlockedUsers
 
 		g.retention = bounceGroup.Retention
+		g.syncingControls = true
 		g.retentionSelection.Selected = getRetentionName(bounceGroup.Retention)
 		g.retentionSelection.Refresh()
 
 		g.notificationsMutedUntil = bounceGroup.MutedUntil
 		ui.setGroupMutedUntilButton(g)
 
-		g.restrictUserManagementCheck.SetChecked(bounceGroup.RestrictUserManagement)
 		g.restrictUserManagement = bounceGroup.RestrictUserManagement
+		g.restrictUserManagementCheck.SetChecked(bounceGroup.RestrictUserManagement)
 
-		g.restrictGroupEditsCheck.SetChecked(bounceGroup.RestrictGroupEdits)
 		g.restrictGroupEdits = bounceGroup.RestrictGroupEdits
+		g.restrictGroupEditsCheck.SetChecked(bounceGroup.RestrictGroupEdits)
 
-		g.restrictPostingCheck.SetChecked(bounceGroup.RestrictPosting)
 		g.restrictPosting = bounceGroup.RestrictPosting
+		g.restrictPostingCheck.SetChecked(bounceGroup.RestrictPosting)
+		g.syncingControls = false
 
 		ui.updateEnabledFeatures(g)
 		ui.refreshUserSelections(g)
@@ -828,8 +905,9 @@ func (ui *ui) SetGroupState(bounceGroup chat.Group) {
 		g.typingIndicatorsEnabled = bounceGroup.TypingIndicatorsEnabled
 		g.refreshTypingIndicatorSettingSelection(ui.typingIndicatorOverrideSelectionOptions())
 
-		g.editThreadNameEntry.Text = bounceGroup.Name
-		g.editThreadNameEntry.Refresh()
+		if g.nameRow != nil {
+			g.nameRow.setValue(bounceGroup.Name)
+		}
 
 		if wasAnInvite {
 			if ui.state.activeThread == g.id {
@@ -840,9 +918,110 @@ func (ui *ui) SetGroupState(bounceGroup chat.Group) {
 }
 
 func (ui *ui) setGroupMutedUntilButton(g *group) {
+	if g.buttonData != nil {
+		g.buttonData.muted = ui.isThreadMuted(g.notificationsMutedUntil)
+	}
+	ui.refreshGroupHeaderSubtitle(g)
 	ui.configureMuteControl(g.muteButton, g.muteSubtitle, g.notificationsMutedUntil, func(until int64) {
 		ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
 	})
+	if ui.containers.threads != nil {
+		ui.containers.threads.Refresh()
+	}
+}
+
+func (ui *ui) showGroupHeaderMenu(g *group, anchor fyne.CanvasObject) {
+	var items []*fyne.MenuItem
+	items = append(items, fyne.NewMenuItem(i18n.ConvViewInfo(), func() {
+		ui.refreshUserSelections(g)
+		ui.showEditGroupContainer(g)
+	}))
+	if ui.isThreadMuted(g.notificationsMutedUntil) {
+		items = append(items, fyne.NewMenuItem(i18n.ConvUnmute(), func() {
+			ui.bounce.SetGroupMutedUntil(g.id, 0, ui.onActionError("", nil))
+		}))
+	} else {
+		items = append(items, fyne.NewMenuItem(i18n.ConvMute(), func() {
+			ui.showMuteDurationDialog(func(until int64) {
+				ui.bounce.SetGroupMutedUntil(g.id, until, ui.onActionError("", nil))
+			})
+		}))
+	}
+	clearItem := fyne.NewMenuItem(i18n.ConvClearHistory(), func() {
+		ui.confirmClearGroupHistory(g)
+	})
+	if g.restrictGroupEdits && !g.isAdmin(ui.state.profile.id) {
+		clearItem.Disabled = true
+	}
+	items = append(items, clearItem)
+
+	pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), ui.window.Canvas())
+	pos := ui.app.Driver().AbsolutePositionForObject(anchor)
+	menuW := pop.MinSize().Width
+	x := pos.X + anchor.Size().Width - menuW
+	if x < theme.Padding() {
+		x = theme.Padding()
+	}
+	pop.ShowAtPosition(fyne.NewPos(x, pos.Y+anchor.Size().Height))
+}
+
+func (ui *ui) refreshGroupHeaderSubtitle(g *group) {
+	if g == nil || g.headerUserbutton == nil {
+		return
+	}
+	sub := i18n.ConvMemberCount(len(g.users.alphabetized()))
+	if ui.isThreadMuted(g.notificationsMutedUntil) {
+		sub += " · " + i18n.ThreadActionMute()
+	}
+	g.headerUserbutton.setSubtitle(sub)
+}
+
+func (ui *ui) closeGroupViewsIfOpen(groupID chat.ID) {
+	if ui.state.openDesktopThread == groupID {
+		ui.state.openDesktopThread = chat.NilID
+		ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
+		ui.containers.chat.Refresh()
+	}
+	if ui.state.activeThread == groupID {
+		ui.state.activeThread = chat.NilID
+		if fyne.CurrentDevice().IsMobile() {
+			ui.showMainContainer()
+		}
+	}
+	if ui.state.currentView == viewTypeGroupSettings && len(ui.state.viewStack) > 0 {
+		top := ui.state.viewStack[len(ui.state.viewStack)-1]
+		if top.viewType == viewTypeGroupSettings && top.context == groupID {
+			ui.navigateBack()
+		}
+	}
+}
+
+func (ui *ui) confirmClearGroupHistory(g *group) {
+	d := dialog.NewConfirm(
+		i18n.ConfirmClearHistoryTitle(),
+		i18n.ConfirmClearHistoryBody(),
+		func(confirmed bool) {
+			if confirmed {
+				ui.bounce.ClearGroupChatHistory(g.id, ui.onActionError("", nil))
+			}
+		},
+		ui.window,
+	)
+	ui.showDialog(d, nil)
+}
+
+func (ui *ui) confirmLeaveGroup(g *group) {
+	d := dialog.NewConfirm(
+		i18n.ConfirmLeaveTitle(),
+		i18n.ConfirmLeaveBody(),
+		func(confirmed bool) {
+			if confirmed {
+				ui.bounce.RemoveUserFromGroup(g.id, ui.state.profile.id, ui.onActionError("", nil))
+			}
+		},
+		ui.window,
+	)
+	ui.showDialog(d, nil)
 }
 
 func (ui *ui) DisplayGroupMessage(gm chat.GroupMessage) {
@@ -932,15 +1111,6 @@ func (ui *ui) RemoveUser(ugru chat.UpdateGroupRemoveUser) {
 
 func (ui *ui) RemovedFromGroup(rfg chat.RemovedFromGroup) {
 	fyne.DoAndWait(func() {
-		if ui.state.activeThread == rfg.Group {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.showMainContainer()
-			} else {
-				ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
-				ui.containers.chat.Refresh()
-				ui.state.activeThread = chat.NilID
-			}
-		}
 		if rfg.Actor != ui.state.profile.id {
 			var actorName string
 			actor, ok := ui.users.get(rfg.Actor)
@@ -979,22 +1149,14 @@ func (ui *ui) RemovedFromGroup(rfg chat.RemovedFromGroup) {
 			}
 		}
 		ui.threads.remove(rfg.Group)
+		ui.closeGroupViewsIfOpen(rfg.Group)
 		ui.containers.threads.Refresh()
+		ui.refreshThreadListEmptyState()
 	})
 }
 
 func (ui *ui) GroupDeleted(gd chat.GroupDeleted) {
 	fyne.DoAndWait(func() {
-		if ui.state.activeThread == gd.Group {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.showMainContainer()
-			} else {
-				ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
-				ui.containers.chat.Refresh()
-				ui.state.activeThread = chat.NilID
-			}
-		}
-
 		if gd.Actor != ui.state.profile.id {
 			var actorName string
 			actor, ok := ui.users.get(gd.Actor)
@@ -1028,7 +1190,9 @@ func (ui *ui) GroupDeleted(gd chat.GroupDeleted) {
 		}
 
 		ui.threads.remove(gd.Group)
+		ui.closeGroupViewsIfOpen(gd.Group)
 		ui.containers.threads.Refresh()
+		ui.refreshThreadListEmptyState()
 	})
 }
 
@@ -1364,23 +1528,22 @@ func (ui *ui) GroupInviteRejected(ugir chat.UpdateGroupInviteRejected) {
 
 func (ui *ui) RollbackGroup(groupID chat.ID) {
 	fyne.DoAndWait(func() {
-		// If the thread is open, show the default view in its place, as when we are removed from a group
-		if ui.state.activeThread == groupID {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.showMainContainer()
-			} else {
-				ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
-				ui.containers.chat.Refresh()
-				ui.state.activeThread = chat.NilID
-			}
-		}
 		ui.threads.remove(groupID)
+		ui.closeGroupViewsIfOpen(groupID)
 		ui.containers.threads.Refresh()
+		ui.refreshThreadListEmptyState()
 	})
 }
 
 func (ui *ui) updateEnabledFeatures(g *group) {
 	amAdmin := g.isAdmin(ui.state.profile.id)
+	canEdit := !g.restrictGroupEdits || amAdmin
+	canManageUsers := !g.restrictUserManagement || amAdmin
+
+	if g.memberCountLabel != nil {
+		g.memberCountLabel.SetText(i18n.ConvMemberCount(len(g.users.alphabetized())))
+	}
+	ui.refreshGroupHeaderSubtitle(g)
 
 	if amAdmin {
 		g.restrictUserManagementCheck.Enable()
@@ -1414,8 +1577,9 @@ func (ui *ui) updateEnabledFeatures(g *group) {
 		}
 	}
 
-	if g.restrictUserManagement && !amAdmin {
+	if !canManageUsers {
 		g.addUsersButton.Disable()
+		g.addUsersButton.Hide()
 
 		g.removeUserButtonsMutex.Lock()
 		for _, button := range g.removeUserButtons {
@@ -1424,6 +1588,7 @@ func (ui *ui) updateEnabledFeatures(g *group) {
 		g.removeUserButtonsMutex.Unlock()
 	} else {
 		g.addUsersButton.Enable()
+		g.addUsersButton.Show()
 
 		g.removeUserButtonsMutex.Lock()
 		for _, button := range g.removeUserButtons {
@@ -1432,19 +1597,40 @@ func (ui *ui) updateEnabledFeatures(g *group) {
 		g.removeUserButtonsMutex.Unlock()
 	}
 
-	if g.restrictGroupEdits && !amAdmin {
-		g.editThreadNameEntry.Disable()
+	if g.editIcon != nil {
+		g.editIcon.setEditable(canEdit)
+	}
+	if g.nameRow != nil {
+		g.nameRow.setEditable(canEdit)
+	}
+	if g.editsRestrictedNotice != nil {
+		if canEdit {
+			g.editsRestrictedNotice.Hide()
+		} else {
+			g.editsRestrictedNotice.Show()
+		}
+	}
+	if !canEdit {
 		g.retentionSelection.Disable()
 		g.clearHistoryButton.Disable()
 	} else {
-		g.editThreadNameEntry.Enable()
 		g.retentionSelection.Enable()
 		g.clearHistoryButton.Enable()
 	}
 
-	if g.restrictPosting && !amAdmin {
-		g.entry.Disable()
-	} else {
-		g.entry.Enable()
+	if g.composerRow != nil && g.composerBanner != nil {
+		if g.restrictPosting && !amAdmin {
+			g.composerRow.Hide()
+			g.composerBanner.Show()
+		} else {
+			g.composerBanner.Hide()
+			g.composerRow.Show()
+		}
+	} else if g.entry != nil {
+		if g.restrictPosting && !amAdmin {
+			g.entry.Disable()
+		} else {
+			g.entry.Enable()
+		}
 	}
 }

@@ -61,7 +61,7 @@ func (ui *ui) untilViewChanges() <-chan struct{} {
 	return ui.state.viewLeft
 }
 
-func (ui *ui) setContent(viewType int, view fyne.CanvasObject) {
+func (ui *ui) setContent(viewType int, content fyne.CanvasObject) {
 	if viewType != viewTypeAddUser {
 		stopScanningFor(viewTypeAddUser)
 	}
@@ -77,10 +77,61 @@ func (ui *ui) setContent(viewType int, view fyne.CanvasObject) {
 		ui.state.viewLeft = make(chan struct{})
 	}
 	ui.state.currentView = viewType
-	ui.window.SetContent(view)
+
+	// On desktop, entering any subview clears activeThread so notifications fire normally;
+	// returning to the Main Shell restores activeThread to whichever conversation is open.
+	if !fyne.CurrentDevice().IsMobile() && ui.bounce != nil {
+		if viewType == viewTypeAllThreads {
+			if ui.state.openDesktopThread != chat.NilID {
+				if _, ok := ui.threads.get(ui.state.openDesktopThread); ok {
+					if ui.state.activeThread != ui.state.openDesktopThread {
+						ui.state.activeThread = ui.state.openDesktopThread
+						ui.bounce.SetActiveThread(ui.state.openDesktopThread)
+					}
+				} else {
+					ui.state.openDesktopThread = chat.NilID
+					ui.state.activeThread = chat.NilID
+					ui.bounce.SetActiveThread(chat.NilID)
+				}
+			}
+		} else if ui.state.activeThread != chat.NilID {
+			ui.state.activeThread = chat.NilID
+			ui.bounce.SetActiveThread(chat.NilID)
+		}
+	}
+
+	if ui.containers.rootShell != nil && ui.containers.rootBody != nil {
+		ui.containers.rootBody.Objects = []fyne.CanvasObject{content}
+		ui.containers.rootBody.Refresh()
+		ui.updateTopBannersVisibility()
+		if ui.window.Content() != ui.containers.rootShell {
+			ui.window.SetContent(ui.containers.rootShell)
+		}
+	} else {
+		ui.window.SetContent(content)
+	}
 }
 
-func (ui *ui) mobileBack() {
+// pushView pushes a view onto the navigation stack (unwinding if the same viewType+context
+// is already on the stack to prevent navigation cycles) and displays content.
+func (ui *ui) pushView(v view, content fyne.CanvasObject) {
+	if len(ui.state.viewStack) == 0 {
+		ui.state.viewStack = []view{{viewType: viewTypeAllThreads}}
+	}
+	for i := len(ui.state.viewStack) - 1; i >= 0; i-- {
+		if ui.state.viewStack[i].viewType == v.viewType && ui.state.viewStack[i].context == v.context {
+			ui.state.viewStack = ui.state.viewStack[:i+1]
+			ui.setContent(v.viewType, content)
+			return
+		}
+	}
+	ui.state.viewStack = append(ui.state.viewStack, v)
+	ui.setContent(v.viewType, content)
+}
+
+// navigateBack pops the top view from the navigation stack and restores the previous valid screen,
+// skipping stale or revoked targets. Works identically on desktop and mobile.
+func (ui *ui) navigateBack() {
 	if cameraIsRunning {
 		if cameraSupported() {
 			stopCameraPreview()
@@ -88,68 +139,69 @@ func (ui *ui) mobileBack() {
 		}
 	}
 
-	// If there's only one view left in the history, we're at the beginning and should close the app
-	if len(ui.state.viewStack) == 1 {
-		if drv, ok := ui.app.Driver().(mobile.Driver); ok {
-			drv.GoBack()
+	if len(ui.state.viewStack) <= 1 {
+		if fyne.CurrentDevice().IsMobile() {
+			if drv, ok := ui.app.Driver().(mobile.Driver); ok {
+				drv.GoBack()
+			}
+			return
 		}
+		ui.showMainContainer()
 		return
 	}
 
-	// If the current view is a dialog, hide that dialog and run any cleanup tasks required
 	currentView := ui.state.viewStack[len(ui.state.viewStack)-1]
 	if currentView.viewType == viewTypeDialog {
 		if currentView.dialog != nil {
-			// view stack is popped and cleanup is ran in dialog closed callback
 			currentView.dialog.Hide()
 			return
-		} else {
-			log.Warn("view type dialog in view stack is missing dialog")
 		}
+		log.Warn("view type dialog in view stack is missing dialog")
+		ui.state.viewStack = ui.state.viewStack[:len(ui.state.viewStack)-1]
+		ui.navigateBack()
 		return
 	}
 
-	// Grab the view that occurred before the current one as the one we want to display
-	displayView := ui.state.viewStack[len(ui.state.viewStack)-2]
+	// Pop current view and display the previous valid entry.
+	ui.state.viewStack = ui.state.viewStack[:len(ui.state.viewStack)-1]
+	displayView := ui.state.viewStack[len(ui.state.viewStack)-1]
 
-	// Remove the current view from history
-	ui.state.viewStack = ui.state.viewStack[0 : len(ui.state.viewStack)-1]
+	// Skip screens disabled by local device revocation.
+	if ui.state.deviceRevoked {
+		switch displayView.viewType {
+		case viewTypeAddUser, viewTypeDevices, viewTypeDisplaySyncString:
+			ui.navigateBack()
+			return
+		}
+	}
 
-	// Set the UI to the view we want to display
 	switch displayView.viewType {
 	case viewTypeAllThreads:
+		ui.refreshSecurity()
 		ui.setContent(displayView.viewType, ui.views.main)
+		ui.containers.threads.Refresh()
+		ui.refreshThreadListEmptyState()
 	case viewTypeThread:
 		t, ok := ui.threads.get(displayView.context)
 		if !ok {
 			log.WithFields(log.Fields{
 				"type": displayView.viewType,
-			}).Warn("cannot display unknown thread when handling mobile back button")
-			ui.setContent(displayView.viewType, ui.views.main)
-			ui.views.main.Show()
+			}).Warn("cannot display unknown thread when navigating back")
+			ui.showMainContainer()
 		} else {
 			ui.displayThread(t)
 		}
 	case viewTypeDMSettings:
 		dm, ok := ui.threads.getDM(displayView.context)
-		if ok {
-			ui.setDMMutedUntilButton(dm)
-			if dm.user.blocked {
-				dm.blockUserButton.Hide()
-				dm.unblockUserButton.Show()
-			} else {
-				dm.blockUserButton.Show()
-				dm.unblockUserButton.Hide()
-			}
-			if dm.user.id == ui.state.profile.id {
-				dm.blockUserButton.Hide()
-				dm.unblockUserButton.Hide()
-			}
-
+		if !ok {
+			dm, ok = ui.contactProfiles[displayView.context]
+		}
+		if ok && (ui.state.profile == nil || dm.user.id != ui.state.profile.id) {
+			ui.refreshDMProfileView(dm)
 			ui.setContent(displayView.viewType, dm.editContainer)
 		} else {
-			log.Error("cannot go back to edit DM settings view for unknown DM")
-			ui.mobileBack()
+			ui.navigateBack()
+			return
 		}
 	case viewTypeGroupSettings:
 		g, ok := ui.threads.getGroup(displayView.context)
@@ -157,8 +209,8 @@ func (ui *ui) mobileBack() {
 			ui.setGroupMutedUntilButton(g)
 			ui.setContent(displayView.viewType, g.editContainer)
 		} else {
-			log.Error("cannot go back to edit group settings view for unknown group")
-			ui.mobileBack()
+			ui.navigateBack()
+			return
 		}
 	case viewTypeSettings:
 		ui.setContent(displayView.viewType, ui.views.settings)
@@ -173,8 +225,7 @@ func (ui *ui) mobileBack() {
 		ui.clearNewGroupSelectors()
 		ui.setContent(displayView.viewType, ui.views.newGroup)
 	case viewTypeNewDM:
-		ui.widgets.newDM.searchEntry.Text = ""
-		ui.widgets.newDM.searchEntry.Refresh()
+		ui.widgets.newDM.searchEntry.SetText("")
 		ui.refreshAllUsersDMLinks()
 		ui.setContent(displayView.viewType, ui.views.newDM)
 	case viewTypeMenu:
@@ -183,8 +234,8 @@ func (ui *ui) mobileBack() {
 		ui.refreshSyncString()
 		ui.setContent(displayView.viewType, ui.views.addSyncDevice)
 	case viewTypeAddUser:
-		ui.refreshAddUserString()
 		ui.setContent(displayView.viewType, ui.views.addUser)
+		ui.refreshAddUserString()
 	case viewTypeDevices:
 		ui.updateDeviceStatus()
 		ui.setContent(displayView.viewType, ui.views.devices)
@@ -195,15 +246,19 @@ func (ui *ui) mobileBack() {
 	default:
 		log.WithFields(log.Fields{
 			"type": displayView.viewType,
-		}).Warn("cannot display unknown view type when handling mobile back button")
-		ui.mobileBack()
+		}).Warn("cannot display unknown view type when navigating back")
+		ui.navigateBack()
+		return
 	}
 
-	// If we're not looking at a thread, unset the active thread
-	if displayView.viewType != viewTypeThread {
+	if fyne.CurrentDevice().IsMobile() && displayView.viewType != viewTypeThread {
 		ui.state.activeThread = chat.NilID
 		ui.bounce.SetActiveThread(chat.NilID)
 	}
+}
+
+func (ui *ui) mobileBack() {
+	ui.navigateBack()
 }
 
 func (ui *ui) showDialog(d dialog.Dialog, cleanup func()) {

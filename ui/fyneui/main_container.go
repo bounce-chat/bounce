@@ -29,18 +29,16 @@ type newInstall struct {
 }
 
 func (ui *ui) showMainContainer() {
+	ui.window.SetMainMenu(nil)
 	if !ui.state.initialStateSet { // TODO: rename?
-		ui.window.SetMainMenu(nil)
 		ui.setContent(viewTypeDatabaseLoading, ui.views.databaseLoading)
 	} else if ui.state.profile == nil {
 		// The database has been loaded but this is a new install with no profile setup.
 		// Display the screen that the user is on for walking through new device setup.
 		if ui.state.setupStep == setupStepInit {
-			ui.window.SetMainMenu(nil)
 			ui.setContent(viewTypeNewInstall, ui.views.newInstall)
-			ui.state.viewStack = []view{view{viewType: viewTypeNewInstall}}
+			ui.state.viewStack = []view{{viewType: viewTypeNewInstall}}
 		} else if ui.state.setupStep == setupStepProfile {
-			ui.window.SetMainMenu(nil)
 			ui.showNewProfileCreator()
 		} else {
 			log.WithFields(log.Fields{
@@ -48,10 +46,67 @@ func (ui *ui) showMainContainer() {
 			}).Fatal("unconfigured user interface is in unknown setup step")
 		}
 	} else {
-		ui.state.viewStack = []view{view{viewType: viewTypeAllThreads}}
-		ui.window.SetMainMenu(ui.containers.mainMenu)
+		ui.state.viewStack = []view{{viewType: viewTypeAllThreads}}
 		ui.refreshSecurity()
 		ui.setContent(viewTypeAllThreads, ui.views.main)
+		ui.refreshThreadListEmptyState()
+	}
+}
+
+func (ui *ui) openThreadSearch() {
+	if ui.widgets.threadSearchEntry == nil {
+		return
+	}
+	if ui.widgets.threadSearchIcon != nil {
+		ui.widgets.threadSearchIcon.Hide()
+	}
+	ui.widgets.threadSearchEntry.Show()
+	if ui.widgets.threadSearchClear != nil {
+		if ui.widgets.threadSearchEntry.Text != "" {
+			ui.widgets.threadSearchClear.Show()
+		} else {
+			ui.widgets.threadSearchClear.Hide()
+		}
+	}
+	ui.window.Canvas().Focus(ui.widgets.threadSearchEntry)
+}
+
+func (ui *ui) closeThreadSearch() {
+	if ui.widgets.threadSearchEntry == nil {
+		return
+	}
+	ui.state.threadSearch = ""
+	ui.widgets.threadSearchEntry.SetText("")
+	ui.widgets.threadSearchEntry.Hide()
+	if ui.widgets.threadSearchClear != nil {
+		ui.widgets.threadSearchClear.Hide()
+	}
+	if ui.widgets.threadSearchIcon != nil {
+		ui.widgets.threadSearchIcon.Show()
+	}
+	ui.containers.threads.Refresh()
+	ui.refreshThreadListEmptyState()
+}
+
+func (ui *ui) refreshThreadListEmptyState() {
+	if ui.containers.threads == nil || ui.widgets.threadEmptyBox == nil || ui.widgets.threadNoResultsBox == nil {
+		return
+	}
+	total := len(ui.threads.sorted())
+	matched := len(ui.threads.search(ui.state.threadSearch))
+	switch {
+	case total == 0:
+		ui.containers.threads.Hide()
+		ui.widgets.threadNoResultsBox.Hide()
+		ui.widgets.threadEmptyBox.Show()
+	case matched == 0 && ui.state.threadSearch != "":
+		ui.containers.threads.Hide()
+		ui.widgets.threadEmptyBox.Hide()
+		ui.widgets.threadNoResultsBox.Show()
+	default:
+		ui.widgets.threadEmptyBox.Hide()
+		ui.widgets.threadNoResultsBox.Hide()
+		ui.containers.threads.Show()
 	}
 }
 
@@ -65,7 +120,7 @@ func (ui *ui) buildMainContainer() {
 			layout.NewCenterLayout(),
 			container.NewVBox(
 				makeLogo(228, 167),
-				widget.NewLabel(i18n.ThreadsSelectPrompt()),
+				widget.NewLabelWithStyle(i18n.ThreadsSelectPrompt(), fyne.TextAlignCenter, fyne.TextStyle{}),
 			),
 		),
 	)
@@ -88,6 +143,7 @@ func (ui *ui) buildMainContainer() {
 					return
 				}
 				data := ts[int(id)].getButtonData()
+				b.setSelected(!fyne.CurrentDevice().IsMobile() && data.id == ui.state.openDesktopThread && ui.state.openDesktopThread != chat.NilID)
 				b.setContent(data)
 				b.threadImage.setBackground()
 			} else {
@@ -96,6 +152,26 @@ func (ui *ui) buildMainContainer() {
 		},
 	)
 	ui.containers.threads.HideSeparators = true
+
+	emptyTitle := widget.NewLabelWithStyle(i18n.ThreadsEmptyTitle(), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	emptyBody := widget.NewLabel(i18n.ThreadsEmptyBody())
+	emptyBody.Alignment = fyne.TextAlignCenter
+	emptyBody.Wrapping = fyne.TextWrapWord
+	ui.widgets.threadEmptyBox = container.NewCenter(container.NewPadded(container.NewVBox(emptyTitle, emptyBody)))
+	ui.widgets.threadEmptyBox.Hide()
+
+	noResultsLabel := widget.NewLabel(i18n.ThreadsNoResults())
+	noResultsLabel.Alignment = fyne.TextAlignCenter
+	noResultsLabel.Wrapping = fyne.TextWrapWord
+	ui.widgets.threadNoResultsBox = container.NewCenter(container.NewPadded(noResultsLabel))
+	ui.widgets.threadNoResultsBox.Hide()
+
+	ui.containers.threadListStack = container.NewStack(
+		ui.containers.threads,
+		ui.widgets.threadEmptyBox,
+		ui.widgets.threadNoResultsBox,
+	)
+
 	// Keep the relative times on the thread buttons and on the chat bubbles of the open thread current.  Only the
 	// open thread needs this: a thread is refreshed when it is displayed, so one that is not showing can go stale.
 	// This is the one such loop in the app, living as long as the process does.
@@ -114,33 +190,54 @@ func (ui *ui) buildMainContainer() {
 	icon := canvas.NewImageFromResource(newEmbeddedResource("icon.png"))
 	icon.FillMode = canvas.ImageFillContain
 	icon.SetMinSize(fyne.NewSize(theme.TextHeadingSize(), theme.TextHeadingSize()))
+	ui.widgets.threadSearchIcon = icon
 
 	var searchEntry *autohideEntry
 	searchEntry = newAutohideEntry(
 		func() {
-			icon.Show()
-			if len(ui.threads.search(ui.state.threadSearch)) == 0 {
-				ui.state.threadSearch = ""
-				ui.containers.threads.Refresh()
+			if ui.widgets.threadSearchClear != nil {
+				ui.widgets.threadSearchClear.Hide()
 			}
+			icon.Show()
 		},
 		func() bool {
-			return searchEntry.Text != "" && len(ui.threads.search(ui.state.threadSearch)) > 0
+			return searchEntry.Text != ""
 		},
 	)
+	searchEntry.SetPlaceHolder(i18n.ThreadsSearchHint())
 	searchEntry.Hide()
+	searchEntry.onEscape = func() {
+		ui.closeThreadSearch()
+	}
+	ui.widgets.threadSearchEntry = searchEntry
+
+	clearSearchBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		ui.closeThreadSearch()
+	})
+	clearSearchBtn.Importance = widget.LowImportance
+	clearSearchBtn.Hide()
+	ui.widgets.threadSearchClear = clearSearchBtn
+
 	searchEntry.OnChanged = func(str string) {
 		ui.state.threadSearch = str
+		if str != "" {
+			clearSearchBtn.Show()
+		} else {
+			clearSearchBtn.Hide()
+		}
 		ui.containers.threads.Refresh()
+		ui.refreshThreadListEmptyState()
 	}
+
 	threadSearch := widget.NewButtonWithIcon("", theme.SearchIcon(), func() {
-		icon.Hide()
-		searchEntry.Show()
-		ui.window.Canvas().Focus(searchEntry)
+		if searchEntry.Visible() && searchEntry.Text == "" {
+			ui.closeThreadSearch()
+			return
+		}
+		ui.openThreadSearch()
 	})
 	threadSearch.Importance = widget.LowImportance
-
-	topButtons := container.NewHBox(threadSearch)
+	ui.widgets.threadSearchBtn = threadSearch
 
 	if fyne.CurrentDevice().IsMobile() {
 		logoWithText := container.NewHBox(
@@ -153,47 +250,63 @@ func (ui *ui) buildMainContainer() {
 			}),
 		)
 		threadSearch.OnTapped = func() {
+			if searchEntry.Visible() && searchEntry.Text == "" {
+				searchEntry.Hide()
+				clearSearchBtn.Hide()
+				logoWithText.Show()
+				return
+			}
 			logoWithText.Hide()
 			searchEntry.Show()
 			ui.window.Canvas().Focus(searchEntry)
 		}
 		searchEntry.hideAction = func() {
+			clearSearchBtn.Hide()
 			logoWithText.Show()
-			if len(ui.threads.search(ui.state.threadSearch)) == 0 {
-				ui.state.threadSearch = ""
-				searchEntry.Text = ""
-				searchEntry.Refresh()
-				ui.containers.threads.Refresh()
-			}
 		}
+		searchEntry.onEscape = func() {
+			ui.state.threadSearch = ""
+			searchEntry.SetText("")
+			searchEntry.Hide()
+			clearSearchBtn.Hide()
+			logoWithText.Show()
+			ui.containers.threads.Refresh()
+			ui.refreshThreadListEmptyState()
+		}
+
+		settingsBtn := widget.NewButtonWithIcon("", theme.MenuIcon(), func() {
+			ui.showMobileMenu()
+		})
+		settingsBtn.Importance = widget.LowImportance
+		topButtons := container.NewHBox(clearSearchBtn, threadSearch, settingsBtn)
 
 		logoSearchAndMenu := container.New(
 			layout.NewBorderLayout(nil, nil, logoWithText, topButtons),
 			logoWithText,
 			topButtons,
-			ui.widgets.networkOfflineWarning,
 			searchEntry,
 		)
-
-		settings := widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
-			ui.showMobileMenu()
-		})
-		settings.Importance = widget.LowImportance
-		topButtons.Objects = append(topButtons.Objects, settings)
 
 		ui.views.main = container.New(
 			layout.NewBorderLayout(logoSearchAndMenu, nil, nil, nil),
 			logoSearchAndMenu,
-			container.NewVScroll(ui.containers.threads),
+			ui.containers.threadListStack,
 		)
 	} else {
-		logoSearchAndMenu := container.New(
-			layout.NewBorderLayout(nil, nil, nil, topButtons),
-			topButtons,
+		var menuBtn *widget.Button
+		menuBtn = widget.NewButtonWithIcon("", theme.MenuIcon(), func() {
+			ui.showDesktopAppMenu(menuBtn)
+		})
+		menuBtn.Importance = widget.LowImportance
+		ui.widgets.threadMenuBtn = menuBtn
+
+		bottomButtons := container.NewHBox(clearSearchBtn, threadSearch, menuBtn)
+		logoSearchAndMenu := container.NewVBox(
+			widget.NewSeparator(),
 			container.New(
-				layout.NewBorderLayout(nil, nil, icon, nil),
+				layout.NewBorderLayout(nil, nil, icon, bottomButtons),
 				icon,
-				ui.widgets.networkOfflineWarning,
+				bottomButtons,
 				searchEntry,
 			),
 		)
@@ -204,14 +317,13 @@ func (ui *ui) buildMainContainer() {
 				logoSearchAndMenu,
 				container.New(
 					newMinWidthLayout(threadButtonHeight*5),
-					container.NewVScroll(ui.containers.threads),
+					ui.containers.threadListStack,
 				),
 			),
 			widget.NewSeparator(),
 		)
 		ui.views.main = container.New(
-			layout.NewBorderLayout(ui.containers.recoveryBanner, nil, threads, nil),
-			ui.containers.recoveryBanner,
+			layout.NewBorderLayout(nil, nil, threads, nil),
 			threads,
 			ui.containers.chat,
 		)
@@ -221,13 +333,15 @@ func (ui *ui) buildMainContainer() {
 func (ui *ui) buildDatabaseLoading() {
 	loading := widget.NewLabel(i18n.StartupLoading())
 	loading.Alignment = fyne.TextAlignCenter
+	bar := widget.NewProgressBarInfinite()
 
 	ui.views.databaseLoading = container.NewMax(
 		container.New(
 			layout.NewCenterLayout(),
 			container.NewVBox(
-				makeLogo(228, 167),
+				container.NewCenter(makeLogo(228, 167)),
 				loading,
+				container.New(newMinWidthLayout(260), bar),
 			),
 		),
 	)
@@ -325,7 +439,7 @@ func (ui *ui) buildNewProfileCreator() {
 	fileGetter := func(id chat.ID) ([]byte, error) {
 		return ui.widgets.newInstall.newProfileImageData, nil
 	}
-	ui.widgets.newInstall.newProfileImage = newDefaultImage(chat.NilID, []chat.ID{}, "", 128, fileGetter, func() {
+	ui.widgets.newInstall.newProfileImage = newDefaultImage(chat.NilID, []chat.ID{}, "", heroAvatarSize(), fileGetter, func() {
 		dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 			if reader == nil {
 				return
@@ -338,7 +452,8 @@ func (ui *ui) buildNewProfileCreator() {
 				return
 			}
 
-			data, err := io.ReadAll(reader)
+			limited := io.LimitReader(reader, chat.EmbeddedFileLimit+1)
+			data, err := io.ReadAll(limited)
 			reader.Close()
 			if err != nil {
 				log.WithFields(log.Fields{
@@ -346,8 +461,14 @@ func (ui *ui) buildNewProfileCreator() {
 				}).Debug("error reading new profile image")
 				return
 			}
-
-			// TODO: make sure data is a valid image, allow for editing, etc
+			if int64(len(data)) > chat.EmbeddedFileLimit {
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
+				return
+			}
+			if _, _, err := decodeBoundedImage(data); err != nil {
+				ui.showDialog(dialog.NewError(errors.New(i18n.ConvInvalidImage()), ui.window), nil)
+				return
+			}
 
 			ui.widgets.newInstall.newProfileImageData = data
 			ui.widgets.newInstall.newProfileImage.images = []chat.ID{chat.NewID()}
@@ -356,6 +477,7 @@ func (ui *ui) buildNewProfileCreator() {
 			ui.views.newProfileCreator.Refresh()
 		}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
 	})
+	ui.widgets.newInstall.newProfileImage.setEditable(true)
 
 	deviceNameEntry := widget.NewEntry()
 	hostname, err := os.Hostname()
@@ -443,7 +565,7 @@ func (ui *ui) buildNewProfileCreator() {
 	ui.views.newProfileCreator = container.New(
 		layout.NewBorderLayout(nil, actionButtons, nil, nil),
 		actionButtons,
-		container.NewMax(profileDetails),
+		newCenteredColumnScroll(profileDetails),
 	)
 }
 

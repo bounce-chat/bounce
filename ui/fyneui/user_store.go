@@ -42,8 +42,9 @@ func (store *userStore) add(u *user) {
 
 	store.userMap[u.id] = u
 	smaller := 0
+	newKey := strings.ToLower(u.getDisplayName())
 	for _, existingUser := range store.userList {
-		if existingUser.getDisplayName() < u.getDisplayName() {
+		if strings.ToLower(existingUser.getDisplayName()) < newKey {
 			smaller++
 		}
 	}
@@ -51,10 +52,22 @@ func (store *userStore) add(u *user) {
 	largerUsers := store.userList[smaller:]
 	store.userList = append(smallerUsers, append([]*user{u}, largerUsers...)...)
 
-	grams := makeNgrams(strings.ToLower(u.getDisplayName()))
-	for _, gram := range grams {
-		store.ngrams[gram] = append(store.ngrams[gram], u)
+	seen := make(map[string]struct{})
+	addTerms := func(s string) {
+		if s == "" {
+			return
+		}
+		for _, gram := range makeNgrams(strings.ToLower(s)) {
+			if _, ok := seen[gram]; ok {
+				continue
+			}
+			seen[gram] = struct{}{}
+			store.ngrams[gram] = append(store.ngrams[gram], u)
+		}
 	}
+	addTerms(u.getDisplayName())
+	addTerms(u.name)
+	addTerms(u.alias)
 }
 
 func (store *userStore) contains(userID chat.ID) bool {

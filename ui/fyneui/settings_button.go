@@ -135,7 +135,7 @@ func (sbr *settingsButtonRenderer) MinSize() fyne.Size {
 	}
 
 	return fyne.Size{
-		Width:  theme.Padding() + sbr.sb.icon.MinSize().Width + sbr.sb.text.MinSize().Width + theme.Padding()*4,
+		Width:  theme.Padding() + sbr.sb.icon.MinSize().Width + theme.Padding()*4,
 		Height: minHeight,
 	}
 }

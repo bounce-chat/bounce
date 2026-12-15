@@ -15,7 +15,6 @@ func bareChatHistory() *chatHistory {
 			messages:                 map[chat.ID]threadable{},
 			messagesByAuthor:         map[chat.ID]map[chat.ID]threadable{},
 			messagesByFileAttachment: map[chat.ID]threadable{},
-			cache:                    map[chat.ID]cachedData{},
 		},
 		added:               map[chat.ID]bool{},
 		seenTracking:        map[chat.ID]bool{},

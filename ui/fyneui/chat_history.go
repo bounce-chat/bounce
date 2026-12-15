@@ -1,17 +1,19 @@
 package fyneui
 
 import (
+	"image/color"
 	"sort"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
-
-	"fyne.io/fyne/v2/theme"
 )
 
 const jumpToBottomIconSize = 46
@@ -25,8 +27,9 @@ type chatHistory struct {
 	messages *messageStore
 	added    map[chat.ID]bool
 
-	ids     []chat.ID
-	heights []float32
+	ids           []chat.ID
+	heights       []float32
+	measuredWidth float32
 
 	disableSeenTracking bool
 	unread              int
@@ -37,8 +40,12 @@ type chatHistory struct {
 	loadingOlder        bool
 
 	jumpToBottomIcon *clickableImage
+	jumpBadgeBg      *canvas.Rectangle
+	jumpBadgeText    *canvas.Text
+	emptyState       *fyne.Container
 
 	template func() fyne.CanvasObject
+	sizer    fyne.CanvasObject
 
 	scroller      *container.Scroll
 	offsetY       float32
@@ -84,12 +91,40 @@ func (ui *ui) newChatHistory(t thread) *chatHistory {
 		},
 		seenTracking: make(map[chat.ID]bool),
 		template: func() fyne.CanvasObject {
-			return container.NewStack(
+			pillBg := canvas.NewRectangle(theme.Color(colorNameIncomingChatBubble))
+			pillBg.CornerRadius = 12
+			pillText := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
+			pillText.TextSize = theme.Size(theme.SizeNameCaptionText)
+			pillText.TextStyle = fyne.TextStyle{Bold: true}
+			pillText.Alignment = fyne.TextAlignCenter
+			pill := container.NewCenter(container.NewPadded(container.NewStack(
+				pillBg,
+				container.NewPadded(pillText),
+			)))
+			pill.Hide()
+			itemStack := container.NewStack(
 				ui.newChatBubbleTemplate(),
 				newStatusChangeTemplate(),
 			)
+			return container.NewVBox(pill, itemStack)
 		},
 	}
+
+	ch.jumpBadgeBg = canvas.NewRectangle(color.RGBA{R: 0x21, G: 0x7e, B: 0xff, A: 0xff})
+	ch.jumpBadgeBg.CornerRadius = 10
+	ch.jumpBadgeBg.Hide()
+	ch.jumpBadgeText = canvas.NewText("", color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
+	ch.jumpBadgeText.TextSize = theme.Size(theme.SizeNameCaptionText)
+	ch.jumpBadgeText.TextStyle = fyne.TextStyle{Bold: true}
+	ch.jumpBadgeText.Alignment = fyne.TextAlignCenter
+	ch.jumpBadgeText.Hide()
+
+	emptyTitle := widget.NewLabelWithStyle(i18n.ConvEmptyTitle(), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	emptySub := widget.NewLabel(i18n.ConvEmptySubtitle())
+	emptySub.Alignment = fyne.TextAlignCenter
+	emptySub.Wrapping = fyne.TextWrapWord
+	ch.emptyState = container.NewCenter(container.NewPadded(container.NewVBox(emptyTitle, emptySub)))
+	ch.emptyState.Hide()
 
 	ch.jumpToBottomIcon = newClickableImage(
 		"",
@@ -114,15 +149,66 @@ func (ui *ui) newChatHistory(t thread) *chatHistory {
 		},
 	)
 	ch.jumpToBottomIcon.Hide()
+	ch.updateEmptyState()
 
 	ch.ExtendBaseWidget(ch)
 	return ch
 }
 
-func (ch *chatHistory) setItems(items []threadable, initialSize fyne.Size) {
-	sizer := ch.template()
+func (ch *chatHistory) needsDateSeparator(index int) bool {
+	if index < 0 || index >= len(ch.ids) {
+		return false
+	}
+	if index == 0 {
+		return true
+	}
+	prevTS := ch.getItem(index - 1).getTimestamp()
+	currTS := ch.getItem(index).getTimestamp()
+	return !sameLocalDay(safeUnixTime(prevTS), safeUnixTime(currTS))
+}
 
-	ch.ids = []chat.ID{}
+func (ch *chatHistory) populateRow(row fyne.CanvasObject, index int) {
+	vbox, ok := row.(*fyne.Container)
+	if !ok || len(vbox.Objects) < 2 {
+		ch.getItem(index).populateTemplate(row)
+		return
+	}
+	pillCenter := vbox.Objects[0].(*fyne.Container)
+	itemStack := vbox.Objects[1]
+	item := ch.getItem(index)
+	item.populateTemplate(itemStack)
+
+	if ch.needsDateSeparator(index) && item.getTimestamp() > 0 {
+		padded := pillCenter.Objects[0].(*fyne.Container)
+		stack := padded.Objects[0].(*fyne.Container)
+		bg := stack.Objects[0].(*canvas.Rectangle)
+		txtPadded := stack.Objects[1].(*fyne.Container)
+		txt := txtPadded.Objects[0].(*canvas.Text)
+		bg.FillColor = theme.Color(colorNameIncomingChatBubble)
+		txt.Color = theme.Color(theme.ColorNamePlaceHolder)
+		txt.Text = formatDateSeparator(item.getTimestamp(), time.Now())
+		bg.Refresh()
+		txt.Refresh()
+		pillCenter.Show()
+	} else {
+		pillCenter.Hide()
+	}
+}
+
+func (ch *chatHistory) updateEmptyState() {
+	if ch.emptyState == nil {
+		return
+	}
+	if len(ch.ids) == 0 && !ch.hasMore {
+		ch.emptyState.Show()
+	} else {
+		ch.emptyState.Hide()
+	}
+}
+
+func (ch *chatHistory) setItems(items []threadable, initialSize fyne.Size) {
+	ch.ids = make([]chat.ID, 0, len(items))
+	ch.heights = ch.heights[:0]
 	for _, item := range items {
 		if item == nil {
 			log.Warn("skipping nil threadable item")
@@ -148,34 +234,14 @@ func (ch *chatHistory) setItems(items []threadable, initialSize fyne.Size) {
 			ch.unread += 1
 		}
 
-		cd, ok := ch.messages.queryCache(item.getID())
-		if ok && cd.Width == initialSize.Width && cd.Height != 0 {
-			ch.SetItemHeight(i, cd.Height)
-			if cd.Merges {
-				cbd, ok := item.(*chatBubbleData)
-				if !ok {
-					log.WithFields(log.Fields{
-						"id": item.getID(),
-					}).Warn("cached mergable item is not chat bubble data")
-					continue
-				} else {
-					cbd.mergeMode = cd.MergeMode
-				}
-			}
-		} else {
-			ch.setMergeMode(i, false)
-
-			ch.getItem(i).populateTemplate(sizer)
-			sizer.Refresh() // Unclear why this is required for smooth scrolling, widget should be updated already
-			sizer.Resize(initialSize)
-			height := sizer.MinSize().Height
-			ch.SetItemHeight(i, height)
-			ch.messages.cacheHeight(item.getID(), initialSize.Width, height)
-		}
+		ch.setMergeMode(i, false)
 	}
 
+	ch.updateEmptyState()
 	ch.updateUnreadCounter()
-	ch.Refresh()
+	if ch.scroller != nil {
+		ch.Refresh()
+	}
 }
 
 func (ch *chatHistory) insertItem(item threadable, appendingToEnd bool) {
@@ -217,6 +283,7 @@ func (ch *chatHistory) insertItem(item threadable, appendingToEnd bool) {
 	if item.countsAsUnread() && !item.isSeen() && !(item.getAuthor() == ch.myID) {
 		ch.unread += 1
 	}
+	ch.updateEmptyState()
 	ch.updateUnreadCounter()
 }
 
@@ -239,14 +306,14 @@ func (ch *chatHistory) deleteItem(id chat.ID) bool {
 		}
 	}
 	if location == -1 {
-		ch.messages.remove(id)
 		return false
 	}
 
-	item := ch.getItem(location)
-	if item.countsAsUnread() && !item.isSeen() && item.getAuthor() != ch.myID && ch.unread > 0 {
-		ch.unread -= 1
-		ch.updateUnreadCounter()
+	if item, ok := ch.messages.get(id); ok {
+		if item.countsAsUnread() && !item.isSeen() && item.getAuthor() != ch.myID && ch.unread > 0 {
+			ch.unread -= 1
+			ch.updateUnreadCounter()
+		}
 	}
 
 	ch.ids = append(ch.ids[:location], ch.ids[location+1:]...)
@@ -255,7 +322,6 @@ func (ch *chatHistory) deleteItem(id chat.ID) bool {
 	}
 	delete(ch.added, id)
 	delete(ch.seenTracking, id)
-	ch.messages.remove(id)
 
 	// The bubbles either side may have been merged with the one removed
 	if location > 0 {
@@ -263,8 +329,12 @@ func (ch *chatHistory) deleteItem(id chat.ID) bool {
 	}
 	if location < len(ch.ids) {
 		ch.setMergeMode(location, true)
+		if location < len(ch.heights) {
+			ch.heights[location] = 0
+		}
 	}
 
+	ch.updateEmptyState()
 	ch.Refresh()
 	return true
 }
@@ -311,7 +381,10 @@ func (ch *chatHistory) setMergeMode(index int, neighbors bool) {
 		aboveType := above.getType()
 		aboveAuthor := above.getAuthor()
 		aboveTimestamp := above.getTimestamp()
-		if (aboveType == chat.TypeGroupMessage || aboveType == chat.TypeDirectMessage) && aboveAuthor == myAuthor && aboveTimestamp > myTimestamp-mergeSeconds {
+		if (aboveType == chat.TypeGroupMessage || aboveType == chat.TypeDirectMessage) &&
+			aboveAuthor == myAuthor &&
+			aboveTimestamp > myTimestamp-mergeSeconds &&
+			sameLocalDay(safeUnixTime(aboveTimestamp), safeUnixTime(myTimestamp)) {
 			mergeUp = true
 		}
 	}
@@ -321,7 +394,10 @@ func (ch *chatHistory) setMergeMode(index int, neighbors bool) {
 		belowType := below.getType()
 		belowAuthor := below.getAuthor()
 		belowTimestamp := below.getTimestamp()
-		if (belowType == chat.TypeGroupMessage || belowType == chat.TypeDirectMessage) && belowAuthor == myAuthor && belowTimestamp < myTimestamp+mergeSeconds {
+		if (belowType == chat.TypeGroupMessage || belowType == chat.TypeDirectMessage) &&
+			belowAuthor == myAuthor &&
+			belowTimestamp < myTimestamp+mergeSeconds &&
+			sameLocalDay(safeUnixTime(myTimestamp), safeUnixTime(belowTimestamp)) {
 			mergeDown = true
 		}
 	}
@@ -342,7 +418,6 @@ func (ch *chatHistory) setMergeMode(index int, neighbors bool) {
 	} else if !mergeUp && !mergeDown {
 		cbd.mergeMode = mergeModeStandalone
 	}
-	ch.messages.cacheMergeMode(cbd.id, cbd.mergeMode)
 
 	if neighbors {
 		if mergeUp {
@@ -442,7 +517,19 @@ func (ch *chatHistory) totalUnread() int {
 }
 
 func (ch *chatHistory) updateUnreadCounter() {
-	ch.unreadCountCallback(ch.totalUnread())
+	total := ch.totalUnread()
+	ch.unreadCountCallback(total)
+	if ch.jumpBadgeText != nil && ch.jumpBadgeBg != nil {
+		if total > 0 && ch.jumpToBottomIcon != nil && ch.jumpToBottomIcon.Visible() {
+			ch.jumpBadgeText.Text = formatUnreadBadge(total)
+			ch.jumpBadgeText.Refresh()
+			ch.jumpBadgeBg.Show()
+			ch.jumpBadgeText.Show()
+		} else {
+			ch.jumpBadgeBg.Hide()
+			ch.jumpBadgeText.Hide()
+		}
+	}
 }
 
 func (ch *chatHistory) applyThreadState(st chat.ThreadHistoryState) {
@@ -458,6 +545,7 @@ func (ch *chatHistory) applyThreadState(st chat.ThreadHistoryState) {
 		unloaded = 0
 	}
 	ch.unloadedUnread = unloaded
+	ch.updateEmptyState()
 	ch.updateUnreadCounter()
 }
 
@@ -590,39 +678,26 @@ func (ch *chatHistory) prependItems(items []threadable, hasMore bool, nextCursor
 			if measureSize.Width <= 0 {
 				measureSize = chatContainerSizeAtStartup()
 			}
-			var sizer fyne.CanvasObject
-			measureItem := func(idx int, item threadable) float32 {
-				if sizer == nil {
-					sizer = ch.template()
+			ch.measuredWidth = measureSize.Width
+			measureItem := func(idx int) float32 {
+				if ch.sizer == nil {
+					ch.sizer = ch.template()
 				}
-				item.populateTemplate(sizer)
-				sizer.Refresh()
-				sizer.Resize(measureSize)
-				h := sizer.MinSize().Height
+				ch.populateRow(ch.sizer, idx)
+				ch.sizer.Refresh()
+				ch.sizer.Resize(measureSize)
+				h := ch.sizer.MinSize().Height
 				ch.heights[idx] = h
-				ch.messages.cacheHeight(item.getID(), measureSize.Width, h)
 				return h
 			}
 
 			for i := 0; i < added; i++ {
-				item := ch.getItem(i)
-				cd, ok := ch.messages.queryCache(item.getID())
-				if ok && cd.Width == measureSize.Width && cd.Height != 0 {
-					sameMerge := true
-					if cbd, isBubble := item.(*chatBubbleData); isBubble && cd.Merges && cbd.mergeMode != cd.MergeMode {
-						sameMerge = false
-					}
-					if sameMerge {
-						ch.heights[i] = cd.Height
-						continue
-					}
-				}
-				measureItem(i, item)
+				measureItem(i)
 			}
 
 			if oldLen > 0 && hasBoundaryBubble {
 				if cbd, ok := ch.getItem(added).(*chatBubbleData); ok && cbd.mergeMode != oldBoundaryMode {
-					newBoundaryHeight := measureItem(added, cbd)
+					newBoundaryHeight := measureItem(added)
 					if hadBoundaryHeight {
 						boundaryDelta = newBoundaryHeight - oldBoundaryHeight
 					}
@@ -726,6 +801,14 @@ func (ch *chatHistory) RefreshItem(index int) {
 	}
 }
 
+func (ch *chatHistory) storeItemHeight(index int, height float32) {
+	if !(len(ch.heights) > index) {
+		missing := index + 1 - len(ch.heights)
+		ch.heights = append(ch.heights, make([]float32, missing)...)
+	}
+	ch.heights[index] = height
+}
+
 func (ch *chatHistory) SetItemHeight(index int, height float32) {
 	if !(len(ch.heights) > index) {
 		missing := index + 1 - len(ch.heights)
@@ -764,7 +847,10 @@ func (ch *chatHistory) offsetFor(index int) float32 {
 	}
 	y -= separatorThickness
 
-	h := ch.scroller.Size().Height
+	var h float32
+	if ch.scroller != nil {
+		h = ch.scroller.Size().Height
+	}
 	if h == 0 && !fyne.CurrentDevice().IsMobile() {
 		h = chatContainerSizeAtStartup().Height
 	}
@@ -780,6 +866,10 @@ func (ch *chatHistory) Resize(s fyne.Size) {
 	ch.BaseWidget.Resize(s)
 	if ch.scroller == nil {
 		return
+	}
+	if s.Width > 0 && ch.measuredWidth > 0 && s.Width != ch.measuredWidth {
+		ch.heights = ch.heights[:0]
+		ch.measuredWidth = s.Width
 	}
 
 	ch.offsetUpdated(ch.scroller.Offset)
@@ -798,6 +888,12 @@ func (ch *chatHistory) ScrollToBottom() {
 	if ch.scroller == nil {
 		return
 	}
+	if c, ok := ch.scroller.Content.(*fyne.Container); ok {
+		min := ch.contentMinSize()
+		if c.Size().Height != min.Height {
+			c.Resize(fyne.NewSize(c.Size().Width, min.Height))
+		}
+	}
 	ch.scroller.ScrollToBottom()
 	ch.offsetUpdated(ch.scroller.Offset)
 }
@@ -811,6 +907,9 @@ func (ch *chatHistory) ScrollToTop() {
 }
 
 func (ch *chatHistory) scrollToLastRead() {
+	if ch.scroller == nil {
+		return
+	}
 	for i, _ := range ch.ids {
 		item := ch.getItem(i)
 
@@ -860,10 +959,21 @@ func (ch *chatHistory) displayJumpToBottomIfNeeded() {
 	if scrollerHeight <= 0 {
 		scrollerHeight = chatContainerSizeAtStartup().Height
 	}
-	if ch.contentHeight() > scrollerHeight*2.5 && ch.offsetY < ch.contentHeight()-scrollerHeight*2.5 {
+	distanceFromBottom := ch.contentHeight() - scrollerHeight - ch.offsetY
+	if distanceFromBottom > scrollerHeight {
 		ch.jumpToBottomIcon.Show()
+		if ch.totalUnread() > 0 && ch.jumpBadgeBg != nil && ch.jumpBadgeText != nil {
+			ch.jumpBadgeText.Text = formatUnreadBadge(ch.totalUnread())
+			ch.jumpBadgeText.Refresh()
+			ch.jumpBadgeBg.Show()
+			ch.jumpBadgeText.Show()
+		}
 	} else {
 		ch.jumpToBottomIcon.Hide()
+		if ch.jumpBadgeBg != nil && ch.jumpBadgeText != nil {
+			ch.jumpBadgeBg.Hide()
+			ch.jumpBadgeText.Hide()
+		}
 	}
 }
 
@@ -886,15 +996,18 @@ func (ch *chatHistory) contentHeight() float32 {
 }
 
 func (ch *chatHistory) calculateAndSetItemHeight(index int, containerSize fyne.Size) float32 {
-	sizer := ch.template()
-	ch.getItem(index).populateTemplate(sizer)
-	sizer.Refresh() // Unclear why this is required for smooth scrolling, widget should be updated already
-	sizer.Resize(containerSize)
-	height := sizer.MinSize().Height
-	ch.SetItemHeight(index, height)
-	if len(ch.ids) > index {
-		ch.messages.cacheHeight(ch.ids[index], containerSize.Width, height)
+	if containerSize.Width <= 0 {
+		containerSize = chatContainerSizeAtStartup()
 	}
+	ch.measuredWidth = containerSize.Width
+	if ch.sizer == nil {
+		ch.sizer = ch.template()
+	}
+	ch.populateRow(ch.sizer, index)
+	ch.sizer.Refresh() // Unclear why this is required for smooth scrolling, widget should be updated already
+	ch.sizer.Resize(containerSize)
+	height := ch.sizer.MinSize().Height
+	ch.storeItemHeight(index, height)
 	return height
 }
 
@@ -917,12 +1030,13 @@ type chatHistoryRenderer struct {
 
 func newChatHistoryRenderer(ch *chatHistory) *chatHistoryRenderer {
 	chr := &chatHistoryRenderer{
-		//cachedWidth:  float32(fyne.CurrentApp().Preferences().Float("chat-width")),
-		//cachedHeight: float32(fyne.CurrentApp().Preferences().Float("chat-height")),
 		ch: ch,
 		objects: []fyne.CanvasObject{
 			ch.scroller,
+			ch.emptyState,
 			ch.jumpToBottomIcon,
+			ch.jumpBadgeBg,
+			ch.jumpBadgeText,
 		},
 	}
 
@@ -931,12 +1045,34 @@ func newChatHistoryRenderer(ch *chatHistory) *chatHistoryRenderer {
 
 func (chr *chatHistoryRenderer) Layout(size fyne.Size) {
 	chr.ch.scroller.Resize(size)
+	if chr.ch.emptyState != nil {
+		chr.ch.emptyState.Resize(size)
+		chr.ch.emptyState.Move(fyne.Position{})
+	}
 	if chr.ch.jumpToBottomIcon.Visible() {
-		chr.ch.jumpToBottomIcon.Resize(fyne.Size{Width: jumpToBottomIconSize, Height: jumpToBottomIconSize})
-		chr.ch.jumpToBottomIcon.Move(fyne.Position{
+		jPos := fyne.Position{
 			X: size.Width - jumpToBottomIconSize - theme.Padding()*3,
 			Y: size.Height - jumpToBottomIconSize - theme.Padding()*3,
-		})
+		}
+		chr.ch.jumpToBottomIcon.Resize(fyne.Size{Width: jumpToBottomIconSize, Height: jumpToBottomIconSize})
+		chr.ch.jumpToBottomIcon.Move(jPos)
+		if chr.ch.jumpBadgeBg != nil && chr.ch.jumpBadgeBg.Visible() {
+			tMin := chr.ch.jumpBadgeText.MinSize()
+			badgeW := tMin.Width + theme.Padding()*2
+			if badgeW < 20 {
+				badgeW = 20
+			}
+			badgeH := tMin.Height + theme.Padding()
+			if badgeH < 20 {
+				badgeH = 20
+			}
+			bx := jPos.X + jumpToBottomIconSize - badgeW/2
+			by := jPos.Y - badgeH/3
+			chr.ch.jumpBadgeBg.Resize(fyne.NewSize(badgeW, badgeH))
+			chr.ch.jumpBadgeBg.Move(fyne.NewPos(bx, by))
+			chr.ch.jumpBadgeText.Resize(tMin)
+			chr.ch.jumpBadgeText.Move(fyne.NewPos(bx+(badgeW-tMin.Width)/2, by+(badgeH-tMin.Height)/2))
+		}
 	}
 }
 
@@ -1084,11 +1220,8 @@ func (chl *chatHistoryLayout) offsetUpdated(pos fyne.Position) {
 }
 
 func (chl *chatHistoryLayout) setupItem(item fyne.CanvasObject, index int) {
-	chl.ch.getItem(index).populateTemplate(item)
+	chl.ch.populateRow(item, index)
 	chl.ch.SetItemHeight(index, item.MinSize().Height)
-	if len(chl.ch.ids) > index {
-		chl.ch.messages.cacheHeight(chl.ch.ids[index], chl.ch.Size().Width, item.MinSize().Height)
-	}
 }
 
 func (chl *chatHistoryLayout) updateList(newOnly bool) {

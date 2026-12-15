@@ -1,13 +1,6 @@
 package fyneui
 
 import (
-	"bytes"
-	"errors"
-	_ "image/gif"
-	_ "image/jpeg"
-	"image/png"
-	_ "image/png"
-	"io"
 	"time"
 	"unicode/utf8"
 
@@ -17,7 +10,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -32,12 +24,24 @@ type directMessage struct {
 	readReceiptsEnabled              bool
 	overrideTypingIndicatorSetting   bool
 	typingIndicatorsEnabled          bool
+	syncingControls                  bool
 	editIcon                         *defaultImage
 	headerUserbutton                 *userButton
 	headerIcon                       *defaultImage
 	username                         *widget.Label
 	realName                         *widget.RichText
+	onlineStatusLabel                *widget.Label
+	blockedBanner                    *widget.Label
+	aliasRow                         *inlineEditRow
 	notesEntry                       *customTapEntry
+	notesSaveBtn                     *widget.Button
+	notesDirty                       bool
+	notesUpdating                    bool
+	notesTimer                       *time.Timer
+	groupsInCommonBox                *fyne.Container
+	hideThreadButton                 *widget.Button
+	showThreadButton                 *widget.Button
+	hideHelpLabel                    *widget.Label
 	editContainer                    *fyne.Container
 	view                             *fyne.Container
 	header                           *fyne.Container
@@ -52,6 +56,10 @@ type directMessage struct {
 	typingIndicatorOverrideSelection *widget.Select
 	scroll                           *chatHistory // TODO: rename
 	entry                            *threadEntry
+	composerRow                      *fyne.Container
+	composerBanner                   *widget.Label
+	charCountLabel                   *widget.Label
+	draftTimer                       *time.Timer
 	retentionSelection               *widget.Select
 	lastMessage                      int64
 	lastOpened                       int64
@@ -63,7 +71,7 @@ func (dm *directMessage) getID() chat.ID {
 }
 
 func (dm *directMessage) getName() string {
-	return dm.user.name
+	return dm.user.getDisplayName()
 }
 
 func (dm *directMessage) getView() *fyne.Container {
@@ -118,6 +126,10 @@ func (dm *directMessage) hasDraft() bool {
 }
 
 func (dm *directMessage) refreshReadReceiptSettingSelection(options []string) {
+	if dm.readReceiptOverrideSelection == nil {
+		return
+	}
+	dm.syncingControls = true
 	dm.readReceiptOverrideSelection.Options = options
 	if !dm.overrideReadReceiptSetting {
 		dm.readReceiptOverrideSelection.Selected = options[0]
@@ -129,9 +141,14 @@ func (dm *directMessage) refreshReadReceiptSettingSelection(options []string) {
 		}
 	}
 	dm.readReceiptOverrideSelection.Refresh()
+	dm.syncingControls = false
 }
 
 func (dm *directMessage) refreshTypingIndicatorSettingSelection(options []string) {
+	if dm.typingIndicatorOverrideSelection == nil {
+		return
+	}
+	dm.syncingControls = true
 	dm.typingIndicatorOverrideSelection.Options = options
 	if !dm.overrideTypingIndicatorSetting {
 		dm.typingIndicatorOverrideSelection.Selected = options[0]
@@ -143,6 +160,7 @@ func (dm *directMessage) refreshTypingIndicatorSettingSelection(options []string
 		}
 	}
 	dm.typingIndicatorOverrideSelection.Refresh()
+	dm.syncingControls = false
 }
 
 func (ui *ui) NewDirectMessage(bounceUser chat.User) {
@@ -160,9 +178,9 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 		return
 	}
 
-	lastTimestamp := bounceUser.State.LastActivity
+	lastTimestamp := bounceUser.IntroductionTime
 	if lastTimestamp == 0 {
-		lastTimestamp = bounceUser.IntroductionTime
+		lastTimestamp = bounceUser.State.LastActivity
 	}
 	dm := &directMessage{
 		user:                           user,
@@ -176,16 +194,27 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 		lastOpened:                     bounceUser.State.LastOpened,
 	}
 
+	isNoteToSelf := ui.state.profile != nil && user.id == ui.state.profile.id
+
 	ui.buildEditDMContainer(dm)
-	editButton := widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
-		ui.showEditDMContainer(dm)
+
+	var editButton *widget.Button
+	editButton = widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
+		ui.showDMHeaderMenu(dm, editButton)
 	})
 	editButton.Importance = widget.LowImportance
 
 	dm.headerIcon = newDefaultImage(user.id, bounceUser.Images, user.initials, 32, ui.bounce.GetFileData, nil) // TODO: get size from theme
 
-	dm.headerUserbutton = newUserButton(dm.headerIcon, user.getDisplayName(), false, func() { ui.showEditDMContainer(dm) })
+	var headerTap func()
+	if !isNoteToSelf {
+		headerTap = func() { ui.showEditDMContainer(dm) }
+	}
+	dm.headerUserbutton = newUserButton(dm.headerIcon, user.getDisplayName(), false, headerTap)
 	dm.headerUserbutton.noHover = true
+	if isNoteToSelf {
+		dm.headerUserbutton.setBadge(i18n.ContactsNoteToSelf())
+	}
 
 	var userLabel *fyne.Container
 	if fyne.CurrentDevice().IsMobile() {
@@ -207,37 +236,63 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	}
 
 	dm.headerUserbutton.name.Segments[0].(*widget.TextSegment).Style.TextStyle = fyne.TextStyle{Bold: true}
-	dm.header = container.New(
-		layout.NewBorderLayout(nil, nil, nil, editButton),
-		editButton,
-		userLabel,
+	dm.header = container.NewVBox(
+		container.New(
+			layout.NewBorderLayout(nil, nil, nil, editButton),
+			editButton,
+			userLabel,
+		),
+		widget.NewSeparator(),
 	)
 
 	//
 	// Build the entry bar
 	//
+	dm.charCountLabel = widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{})
+	dm.charCountLabel.Hide()
+
 	entry := newThreadEntry(5, func() bool { return len(dm.pendingMessageAttachments.files) > 0 })
 	dm.entry = entry
 	entry.OnChanged = func(str string) {
 		ui.bounce.TypingInDirectMessage(dm.user.id)
-		if utf8.RuneCountInString(str) > chat.MaximumMessageCharacters {
-			runes := []rune(str)
-			truncated := runes[0:chat.MaximumMessageCharacters]
-			entry.Text = string(truncated)
-			str = string(truncated)
+		count := utf8.RuneCountInString(str)
+		if count > chat.MaximumMessageCharacters {
+			str = limitRunes(str, chat.MaximumMessageCharacters)
+			entry.Text = str
+			count = chat.MaximumMessageCharacters
 		}
 		entry.Refresh()
-		ui.bounce.UpdateDraft(dm.user.id, str)
+		if count >= chat.MaximumMessageCharacters-1000 {
+			dm.charCountLabel.SetText(i18n.ConvCharacterCount(count, chat.MaximumMessageCharacters))
+			dm.charCountLabel.Show()
+		} else {
+			dm.charCountLabel.Hide()
+		}
 		dm.buttonData.setDraft(str)
 		ui.containers.threads.Refresh()
+		if dm.draftTimer != nil {
+			dm.draftTimer.Stop()
+		}
+		draftCopy := str
+		dm.draftTimer = time.AfterFunc(400*time.Millisecond, func() {
+			ui.bounce.UpdateDraft(dm.user.id, draftCopy)
+		})
 	}
 	entry.customFocusLost = func() { ui.containers.threads.Refresh() }
 	sendMessage := func() {
+		if dm.user.blocked {
+			return
+		}
+		if dm.draftTimer != nil {
+			dm.draftTimer.Stop()
+			dm.draftTimer = nil
+		}
 		text := entry.Text
 		outgoing, images, files := outgoingAttachments(dm.pendingMessageAttachments.extract())
 
 		entry.Text = ""
 		entry.Refresh()
+		dm.charCountLabel.Hide()
 		ui.bounce.UpdateDraft(dm.user.id, "")
 		dm.buttonData.setDraft("")
 
@@ -258,7 +313,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 			if !res.OK {
 				log.WithFields(log.Fields{
 					"error": res.Error,
-				}).Error("message was not sent") // TODO: tell the user
+				}).Error("message was not sent")
 				ui.failPendingSend(pending)
 			}
 		})
@@ -269,19 +324,26 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	openThread := func() {
 		ui.displayThread(dm)
 		ui.bounce.UserConnectionDesired(user.id)
-		if fyne.CurrentDevice().IsMobile() {
-			ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeThread, context: dm.user.id})
-		}
-		ui.state.currentView = viewTypeThread
 		dm.lastOpened = time.Now().Unix()
 		ui.bounce.SetDMLastOpened(dm.user.id, time.Now().Unix())
 	}
 	dm.buttonData = &threadButtonData{
-		id:       user.id,
-		images:   bounceUser.Images,
-		name:     user.getDisplayName(),
-		initials: user.initials,
-		clicked:  openThread,
+		id:               user.id,
+		images:           bounceUser.Images,
+		name:             user.getDisplayName(),
+		initials:         user.initials,
+		online:           user.online && !isNoteToSelf,
+		muted:            !isNoteToSelf && ui.isThreadMuted(dm.notificationsMutedUntil),
+		isNoteToSelf:     isNoteToSelf,
+		clicked:          openThread,
+		secondaryClicked: func(pos fyne.Position) { ui.showDMContextMenu(dm, pos) },
+	}
+	if lastTimestamp > 0 {
+		dm.buttonData.setLastMessageTime(safeUnixTime(lastTimestamp))
+	}
+	dm.headerIcon.setOnline(user.online && !isNoteToSelf)
+	if dm.editIcon != nil {
+		dm.editIcon.setOnline(user.online && !isNoteToSelf)
 	}
 	dm.scroll = ui.newChatHistory(dm)
 
@@ -331,14 +393,25 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 		)
 	}
 
+	dm.composerRow = container.New(
+		layout.NewBorderLayout(nil, nil, nil, messageButtons),
+		messageButtons,
+		dm.entry,
+	)
+	dm.composerBanner = widget.NewLabelWithStyle(i18n.ConvComposerBlocked(), fyne.TextAlignCenter, fyne.TextStyle{Italic: true})
+	dm.composerBanner.Wrapping = fyne.TextWrapWord
+	if user.blocked {
+		dm.composerRow.Hide()
+		dm.composerBanner.Show()
+	} else {
+		dm.composerBanner.Hide()
+	}
+
 	footer := container.NewVBox(
 		dm.typingIndicator,
 		dm.pendingMessageAttachments,
-		container.New(
-			layout.NewBorderLayout(nil, nil, nil, messageButtons),
-			messageButtons,
-			dm.entry,
-		),
+		dm.charCountLabel,
+		container.NewStack(dm.composerRow, container.NewPadded(dm.composerBanner)),
 	)
 
 	dm.view = container.New(
@@ -349,8 +422,236 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	)
 	ui.threads.add(bounceUser.ID, dm)
 	dm.setLastMessageTime(dm.lastMessage)
-	dm.buttonData.setLastMessageTime(time.Unix(dm.lastMessage, 0))
+	if dm.lastMessage > 0 {
+		dm.buttonData.setLastMessageTime(safeUnixTime(dm.lastMessage))
+	}
+	ui.refreshDMHeaderSubtitle(dm)
 	ui.containers.threads.Refresh()
+	ui.refreshThreadListEmptyState()
+}
+
+func (ui *ui) showDMHeaderMenu(dm *directMessage, anchor fyne.CanvasObject) {
+	isNoteToSelf := ui.state.profile != nil && dm.user.id == ui.state.profile.id
+	var items []*fyne.MenuItem
+
+	if isNoteToSelf {
+		items = append(items, fyne.NewMenuItem(i18n.ConvDisappearingMessages(), func() {
+			sel := widget.NewSelect(retentionSelections, nil)
+			sel.Selected = getRetentionName(dm.retention)
+			d := dialog.NewCustomConfirm(
+				i18n.ConvDisappearingMessages(),
+				i18n.ActionSave(),
+				i18n.ActionCancel(),
+				container.New(newMinWidthLayout(300), container.NewVBox(
+					widget.NewLabel(i18n.ContactRetentionLabel()),
+					sel,
+				)),
+				func(confirmed bool) {
+					if !confirmed {
+						return
+					}
+					if val, ok := retentionValues[sel.Selected]; ok && val != dm.retention {
+						ui.bounce.SetDMRetention(dm.user.id, val, ui.onActionError("", nil))
+					}
+				},
+				ui.window,
+			)
+			ui.showDialog(d, nil)
+		}))
+		items = append(items, fyne.NewMenuItem(i18n.ConvClearHistory(), func() {
+			ui.confirmClearDMHistory(dm)
+		}))
+		items = append(items, fyne.NewMenuItem(i18n.ThreadActionHide(), func() {
+			confirmHide := dialog.NewConfirm(
+				i18n.ConfirmHideTitle(),
+				i18n.ConfirmHideNoteToSelfBody(),
+				func(confirmed bool) {
+					if confirmed {
+						ui.hideDMThread(dm)
+					}
+				},
+				ui.window,
+			)
+			ui.showDialog(confirmHide, nil)
+		}))
+	} else {
+		items = append(items, fyne.NewMenuItem(i18n.ConvViewInfo(), func() {
+			ui.showEditDMContainer(dm)
+		}))
+		if ui.isThreadMuted(dm.notificationsMutedUntil) {
+			items = append(items, fyne.NewMenuItem(i18n.ConvUnmute(), func() {
+				ui.bounce.SetDMMutedUntil(dm.user.id, 0, ui.onActionError("", nil))
+			}))
+		} else {
+			items = append(items, fyne.NewMenuItem(i18n.ConvMute(), func() {
+				ui.showMuteDurationDialog(func(until int64) {
+					ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("", nil))
+				})
+			}))
+		}
+		items = append(items, fyne.NewMenuItem(i18n.ConvClearHistory(), func() {
+			ui.confirmClearDMHistory(dm)
+		}))
+	}
+
+	pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), ui.window.Canvas())
+	pos := ui.app.Driver().AbsolutePositionForObject(anchor)
+	menuW := pop.MinSize().Width
+	x := pos.X + anchor.Size().Width - menuW
+	if x < theme.Padding() {
+		x = theme.Padding()
+	}
+	pop.ShowAtPosition(fyne.NewPos(x, pos.Y+anchor.Size().Height))
+}
+
+func (ui *ui) refreshDMHeaderSubtitle(dm *directMessage) {
+	if dm == nil || dm.headerUserbutton == nil {
+		return
+	}
+	isNoteToSelf := ui.state.profile != nil && dm.user.id == ui.state.profile.id
+	if isNoteToSelf {
+		dm.headerUserbutton.setSubtitle(i18n.ContactsNoteToSelfSubtitle())
+		return
+	}
+	status := i18n.ContactOffline()
+	if dm.user.online {
+		status = i18n.ContactOnline()
+	}
+	if ui.isThreadMuted(dm.notificationsMutedUntil) {
+		status += " · " + i18n.ThreadActionMute()
+	}
+	dm.headerUserbutton.setSubtitle(status)
+}
+
+func (ui *ui) refreshDMProfileView(dm *directMessage) {
+	if dm == nil || dm.editContainer == nil {
+		return
+	}
+	ui.setDMMutedUntilButton(dm)
+	if dm.editIcon != nil {
+		dm.editIcon.setOnline(dm.user.online && !dm.user.blocked)
+	}
+	if dm.onlineStatusLabel != nil {
+		if dm.user.online {
+			dm.onlineStatusLabel.SetText(i18n.ContactOnline())
+		} else {
+			dm.onlineStatusLabel.SetText(i18n.ContactOffline())
+		}
+	}
+	if dm.blockedBanner != nil {
+		if dm.user.blocked {
+			dm.blockedBanner.Show()
+		} else {
+			dm.blockedBanner.Hide()
+		}
+	}
+	if dm.blockUserButton != nil && dm.unblockUserButton != nil {
+		if dm.user.blocked {
+			dm.blockUserButton.Hide()
+			dm.unblockUserButton.Show()
+		} else {
+			dm.blockUserButton.Show()
+			dm.unblockUserButton.Hide()
+		}
+	}
+	if dm.hideThreadButton != nil && dm.showThreadButton != nil {
+		_, isOpen := ui.threads.getDM(dm.user.id)
+		if isOpen {
+			dm.hideThreadButton.Show()
+			dm.showThreadButton.Hide()
+			if dm.hideHelpLabel != nil {
+				dm.hideHelpLabel.SetText(i18n.ContactHideHelp())
+			}
+		} else {
+			dm.hideThreadButton.Hide()
+			dm.showThreadButton.Show()
+			if dm.hideHelpLabel != nil {
+				dm.hideHelpLabel.SetText(i18n.ContactShowHelp())
+			}
+		}
+	}
+	if dm.groupsInCommonBox != nil {
+		dm.groupsInCommonBox.Objects = nil
+		shared := ui.threads.groupsContainingUser(dm.user.id)
+		if len(shared) == 0 {
+			dm.groupsInCommonBox.Add(newHelpLabel(i18n.ContactGroupsNone()))
+		} else {
+			for _, g := range shared {
+				grp := g
+				gIcon := newDefaultImage(grp.id, grp.images, grp.initial, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
+				gBtn := newUserButton(gIcon, grp.name, false, func() {
+					ui.refreshUserSelections(grp)
+					ui.showEditGroupContainer(grp)
+				})
+				dm.groupsInCommonBox.Add(gBtn)
+			}
+		}
+		dm.groupsInCommonBox.Refresh()
+	}
+}
+
+func (ui *ui) showContactProfile(u *user) {
+	if u == nil || (ui.state.profile != nil && u.id == ui.state.profile.id) {
+		return
+	}
+	dm, ok := ui.threads.getDM(u.id)
+	if !ok {
+		dm, ok = ui.contactProfiles[u.id]
+		if !ok {
+			dm = &directMessage{
+				user: u,
+			}
+			ui.buildEditDMContainer(dm)
+			ui.contactProfiles[u.id] = dm
+		}
+	}
+	ui.showEditDMContainer(dm)
+}
+
+func (ui *ui) confirmClearDMHistory(dm *directMessage) {
+	clearDialog := dialog.NewConfirm(
+		i18n.ConfirmClearHistoryTitle(),
+		i18n.ConfirmClearHistoryBody(),
+		func(confirmed bool) {
+			if confirmed {
+				ui.bounce.ClearDMChatHistory(dm.user.id, ui.onActionError("", nil))
+			}
+		},
+		ui.window,
+	)
+	ui.showDialog(clearDialog, nil)
+}
+
+func (ui *ui) hideDMThread(dm *directMessage) {
+	ui.bounce.SetOpenDM(dm.user.id, false, ui.onActionError("", nil))
+}
+
+func (ui *ui) confirmBlockUser(dm *directMessage) {
+	d := dialog.NewConfirm(
+		i18n.ThreadActionBlockUser(),
+		i18n.ContactBlockHelp(),
+		func(confirmed bool) {
+			if confirmed {
+				ui.bounce.BlockUser(dm.user.id, ui.onActionError("", nil))
+			}
+		},
+		ui.window,
+	)
+	ui.showDialog(d, nil)
+}
+
+func (ui *ui) confirmUnblockUser(dm *directMessage) {
+	d := dialog.NewConfirm(
+		i18n.ContactConfirmUnblockTitle(),
+		i18n.ContactConfirmUnblockBody(),
+		func(confirmed bool) {
+			if confirmed {
+				ui.bounce.UnblockUser(dm.user.id, ui.onActionError("", nil))
+			}
+		},
+		ui.window,
+	)
+	ui.showDialog(d, nil)
 }
 
 func (ui *ui) DisplayDirectMessage(dm chat.DirectMessage) {
@@ -405,101 +706,46 @@ func (ui *ui) DisplaySentDirectMessage(dm chat.DirectMessage) {
 }
 
 func (ui *ui) showEditDMContainer(dm *directMessage) {
-	ui.setDMMutedUntilButton(dm)
-	if dm.user.blocked {
-		dm.blockUserButton.Hide()
-		dm.unblockUserButton.Show()
-	} else {
-		dm.blockUserButton.Show()
-		dm.unblockUserButton.Hide()
+	if dm == nil || (ui.state.profile != nil && dm.user.id == ui.state.profile.id) {
+		// Contact Profile is unreachable for Note to Self.
+		return
 	}
-	if dm.user.id == ui.state.profile.id {
-		dm.muteButton.Hide()
-		dm.blockUserButton.Hide()
-		dm.unblockUserButton.Hide()
-	}
-
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeDMSettings, context: dm.user.id})
-	}
-	ui.setContent(viewTypeDMSettings, dm.editContainer)
-	dm.editContainer.Show()
+	ui.refreshDMProfileView(dm)
+	ui.pushView(view{viewType: viewTypeDMSettings, context: dm.user.id}, dm.editContainer)
 }
 
 func (ui *ui) buildEditDMContainer(dm *directMessage) {
-	var selectImage func()
-	if dm.user.id == ui.state.profile.id {
-		selectImage = func() {
-			dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
-				if reader == nil {
-					return
-				}
+	if ui.state.profile != nil && dm.user.id == ui.state.profile.id {
+		// Note to Self has no Contact Profile screen; keep editIcon minimal for notification icon rendering.
+		dm.editIcon = newDefaultImage(dm.user.id, dm.user.images, dm.user.initials, 64, ui.bounce.GetFileData, nil)
+		dm.editIcon.setBackground()
+		return
+	}
 
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Debug("error selecting new profile image")
-					return
-				}
-
-				var size int64
-				size, reader, err = fileSizeInReader(reader)
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("error getting file size")
-					reader.Close()
-					return
-				}
-				if size > chat.EmbeddedFileLimit {
-					ui.showDialog(dialog.NewError(errors.New(i18n.ConvImageTooLarge()), ui.window), nil)
-					reader.Close()
-					return
-				}
-
-				data, err := io.ReadAll(reader)
-				reader.Close()
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Debug("error reading new profile image")
-					return
-				}
-
-				// TODO: make sure data is a valid image, allow for editing, etc
-				// TODO: don't actually set it until they hit save?
-
-				ui.bounce.UpdateProfileImage(data, chat.NilID)
-			}, ui.window).Show() // We do not use showDialog here because on mobile this uses a native intent
+	viewAvatar := func() {
+		if len(dm.user.images) == 0 {
+			return
 		}
-	} else {
-		if len(dm.user.images) > 0 {
-			imageID := dm.user.images[len(dm.user.images)-1]
-			if ui.bounce.FileDownloaded(imageID) {
-				selectImage = func() {
-					ui.showImageViewer([]*chat.ImageAttachment{{ID: imageID}}, 0)
-				}
-			}
+		imageID := dm.user.images[len(dm.user.images)-1]
+		if ui.bounce.FileDownloaded(imageID) {
+			ui.showImageViewer([]*chat.ImageAttachment{{ID: imageID}}, 0)
 		}
 	}
-	dm.editIcon = newDefaultImage(dm.user.id, dm.user.images, dm.user.initials, 128, ui.bounce.GetFileData, selectImage)
+	dm.editIcon = newDefaultImage(dm.user.id, dm.user.images, dm.user.initials, heroAvatarSize(), ui.bounce.GetFileData, viewAvatar)
+	dm.editIcon.setOnline(dm.user.online && !dm.user.blocked)
 	dm.editIcon.newBackgroundCallback = func() {
-		img := software.Render(dm.editIcon, theme.Current())
-		var buf bytes.Buffer
-		err := png.Encode(&buf, img)
-		if err == nil {
-			ui.bounce.SetNotificationIcon(dm.user.id.String(), buf.Bytes())
-		}
+		ui.updateNotificationIcon(dm.user.id, dm.editIcon)
 	}
 	dm.editIcon.setBackground()
 
-	dm.username = widget.NewLabel(dm.user.getDisplayName())
+	dm.username = widget.NewLabelWithStyle(dm.user.getDisplayName(), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
 	dm.username.Truncation = fyne.TextTruncateEllipsis
-	dm.username.Alignment = fyne.TextAlignCenter
-	dm.realName = widget.NewRichTextWithText("(" + dm.user.name + ")")
+
+	dm.realName = widget.NewRichTextWithText(i18n.ContactHeaderAliasFor(dm.user.name))
 	dm.realName.Truncation = fyne.TextTruncateEllipsis
 	dm.realName.Segments[0].(*widget.TextSegment).Style = widget.RichTextStyle{
 		SizeName:  theme.SizeNameCaptionText,
+		ColorName: theme.ColorNamePlaceHolder,
 		Alignment: fyne.TextAlignCenter,
 	}
 	if len(dm.user.alias) > 0 && dm.user.alias != dm.user.name {
@@ -507,454 +753,266 @@ func (ui *ui) buildEditDMContainer(dm *directMessage) {
 	} else {
 		dm.realName.Hide()
 	}
-	usernameEntry := widget.NewEntry()
-	usernameEntry.Hide()
-	nameEditStack := container.NewStack(
-		dm.username,
-		usernameEntry,
-	)
-	var nameSaveOrCancelButtons *fyne.Container
-	var nameEditButton *widget.Button
-	nameEditButton = widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
-		dm.username.Hide()
-		usernameEntry.Text = dm.user.getDisplayName()
-		usernameEntry.Show()
-		ui.window.Canvas().Focus(usernameEntry)
-		usernameEntry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
-		nameEditButton.Hide()
-		nameSaveOrCancelButtons.Show()
-	})
-	nameEditButton.Importance = widget.LowImportance
-	nameSaveButton := widget.NewButtonWithIcon("", theme.DocumentSaveIcon(), func() {
-		ui.bounce.AliasUser(dm.user.id, usernameEntry.Text, chat.NilID)
-		usernameEntry.Hide()
-		nameSaveOrCancelButtons.Hide()
-		dm.username.Show()
-		nameEditButton.Show()
-	})
-	nameCancelButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-		usernameEntry.Hide()
-		nameSaveOrCancelButtons.Hide()
-		dm.username.Show()
-		nameEditButton.Show()
-	})
-	nameSaveOrCancelButtons = container.NewHBox(
-		nameSaveButton,
-		nameCancelButton,
-	)
-	nameSaveOrCancelButtons.Hide()
-	buttonStack := container.NewStack(
-		nameEditButton,
-		nameSaveOrCancelButtons,
-	)
 
-	spacer := container.New(
-		newMinWidthLayout(buttonStack.MinSize().Width),
-		widget.NewLabel(""),
-	)
-	nameSection := container.NewVBox(
-		container.New(
-			layout.NewBorderLayout(nil, nil, spacer, buttonStack),
-			spacer,
-			buttonStack,
-			nameEditStack,
-		),
-		dm.realName,
-	)
+	statusText := i18n.ContactOffline()
+	if dm.user.online {
+		statusText = i18n.ContactOnline()
+	}
+	dm.onlineStatusLabel = widget.NewLabelWithStyle(statusText, fyne.TextAlignCenter, fyne.TextStyle{})
 
-	dm.muteButton = widget.NewButton(i18n.ThreadActionMute(), func() {})
-	dm.muteSubtitle = newHelpLabel(i18n.MuteUnmutedSubtitle())
-	if dm.user.id == ui.state.profile.id {
-		dm.muteButton.Hide()
-		dm.muteSubtitle.Hide()
+	dm.blockedBanner = widget.NewLabelWithStyle(i18n.ContactBlockedBanner(), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	dm.blockedBanner.Importance = widget.DangerImportance
+	dm.blockedBanner.Wrapping = fyne.TextWrapWord
+	if !dm.user.blocked {
+		dm.blockedBanner.Hide()
 	}
 
-	//
-	// Selection for message retention
-	//
-	dm.retentionSelection = widget.NewSelect(retentionSelections, nil)
-	dm.retentionSelection.Selected = getRetentionName(dm.retention)
-
-	// Overrides for read receipts and typing indicators
-	dm.readReceiptOverrideSelection = widget.NewSelect(ui.readReceiptOverrideSelectionOptions(), nil)
-	dm.refreshReadReceiptSettingSelection(ui.readReceiptOverrideSelectionOptions())
-	dm.typingIndicatorOverrideSelection = widget.NewSelect(ui.typingIndicatorOverrideSelectionOptions(), nil)
-	dm.refreshTypingIndicatorSettingSelection(ui.typingIndicatorOverrideSelectionOptions())
-
-	//
-	// Button to clear all message history, with confirm dialog
-	//
-	returnToThread := false
-	confirmClearHistory := dialog.NewConfirm(
-		i18n.ConfirmClearHistoryTitle(),
-		i18n.ConfirmClearHistoryBody(),
-		func(confirmed bool) {
-			returnToThread = confirmed
-			if confirmed {
-				ui.bounce.ClearDMChatHistory(dm.user.id, ui.onActionError("", nil))
+	messageBtn := widget.NewButton(i18n.ContactMessage(), func() {
+		openDM, ok := ui.threads.getDM(dm.user.id)
+		if !ok {
+			openDM = ui.openDM(dm.user)
+			if openDM == nil {
+				return
 			}
-		},
-		ui.window,
-	)
-	clearHistoryDialogCleanup := func() {
-		if returnToThread {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
+		}
+		ui.bounce.UserConnectionDesired(dm.user.id)
+		ui.displayThread(openDM)
+	})
+	messageBtn.Importance = widget.HighImportance
+
+	dm.aliasRow = newInlineEditRow(dm.user.alias, i18n.ContactAliasLabel(), chat.MaximumNameLength, true, true, func(alias string) {
+		ui.bounce.AliasUser(dm.user.id, alias, ui.onActionError("", nil))
+	})
+
+	// Private Notes: always editable, word-wrapped, with underneath-right dirty-gated checkmark + 2s auto-save debounce.
+	dm.notesEntry = newCustomTapEntry(nil)
+	dm.notesEntry.SetText(dm.user.notes)
+	dm.notesEntry.SetPlaceHolder(i18n.ContactNotesLabel())
+	dm.notesEntry.SetMinRowsVisible(3)
+
+	commitNotes := func() {
+		if dm.notesTimer != nil {
+			dm.notesTimer.Stop()
+			dm.notesTimer = nil
+		}
+		if !dm.notesDirty {
+			return
+		}
+		text := dm.notesEntry.Text
+		dm.notesDirty = false
+		dm.notesSaveBtn.Disable()
+		ui.bounce.SetUserNotes(dm.user.id, text, ui.onActionError("", nil))
+	}
+
+	dm.notesSaveBtn = widget.NewButtonWithIcon("", theme.ConfirmIcon(), commitNotes)
+	dm.notesSaveBtn.Importance = widget.HighImportance
+	dm.notesSaveBtn.Disable()
+
+	dm.notesEntry.OnChanged = func(val string) {
+		if dm.notesUpdating {
+			return
+		}
+		clamped := limitRunes(val, chat.MaximumNotesCharacters)
+		if clamped != val {
+			dm.notesUpdating = true
+			dm.notesEntry.SetText(clamped)
+			dm.notesUpdating = false
+			val = clamped
+		}
+		dm.notesDirty = val != dm.user.notes
+		if dm.notesDirty {
+			dm.notesSaveBtn.Enable()
+			if dm.notesTimer != nil {
+				dm.notesTimer.Stop()
 			}
-			ui.window.Canvas().Focus(dm.getEntry())
+			dm.notesTimer = time.AfterFunc(2*time.Second, func() {
+				fyne.Do(commitNotes)
+			})
+		} else {
+			dm.notesSaveBtn.Disable()
+			if dm.notesTimer != nil {
+				dm.notesTimer.Stop()
+				dm.notesTimer = nil
+			}
 		}
 	}
-	clearHistoryButton := widget.NewButton(i18n.ThreadActionClearHistory(), func() {
-		ui.showDialog(confirmClearHistory, clearHistoryDialogCleanup)
-	})
-	clearHistoryButton.Importance = widget.DangerImportance
 
-	hideBody := i18n.ConfirmHideBody()
-	if dm.user.id == ui.state.profile.id {
-		hideBody = i18n.ConfirmHideNoteToSelfBody()
+	notesSaveRow := container.NewBorder(nil, nil, nil, dm.notesSaveBtn)
+	notesSection := container.NewVBox(
+		newSectionHeader(i18n.ContactNotes()),
+		dm.notesEntry,
+		notesSaveRow,
+		newHelpLabel(i18n.ContactNotesHelp()),
+	)
+
+	// Disappearing messages (immediate write).
+	dm.retentionSelection = widget.NewSelect(retentionSelections, func(sel string) {
+		if dm.syncingControls {
+			return
+		}
+		val, ok := retentionValues[sel]
+		if !ok || val == dm.retention {
+			return
+		}
+		ui.bounce.SetDMRetention(dm.user.id, val, ui.onActionError("", nil))
+	})
+	dm.syncingControls = true
+	dm.retentionSelection.Selected = getRetentionName(dm.retention)
+	dm.syncingControls = false
+
+	// Notifications (unified Mute/Unmute row).
+	dm.muteButton = widget.NewButton(i18n.ThreadActionMute(), func() {})
+	dm.muteSubtitle = newHelpLabel(i18n.MuteUnmutedSubtitle())
+
+	// Privacy overrides (immediate write).
+	dm.readReceiptOverrideSelection = widget.NewSelect(ui.readReceiptOverrideSelectionOptions(), func(sel string) {
+		if dm.syncingControls {
+			return
+		}
+		if sel == defaultOn || sel == defaultOff {
+			ui.bounce.SetDMReadReceiptSettings(dm.user.id, false, true, ui.onActionError("", nil))
+		} else if sel == on {
+			ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, true, ui.onActionError("", nil))
+		} else if sel == off {
+			ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, false, ui.onActionError("", nil))
+		}
+	})
+	dm.refreshReadReceiptSettingSelection(ui.readReceiptOverrideSelectionOptions())
+
+	dm.typingIndicatorOverrideSelection = widget.NewSelect(ui.typingIndicatorOverrideSelectionOptions(), func(sel string) {
+		if dm.syncingControls {
+			return
+		}
+		if sel == defaultOn || sel == defaultOff {
+			ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, false, true, ui.onActionError("", nil))
+		} else if sel == on {
+			ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, true, ui.onActionError("", nil))
+		} else if sel == off {
+			ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, false, ui.onActionError("", nil))
+		}
+	})
+	dm.refreshTypingIndicatorSettingSelection(ui.typingIndicatorOverrideSelectionOptions())
+
+	// Groups in common (populated in refreshDMProfileView).
+	dm.groupsInCommonBox = container.NewVBox()
+
+	// Advanced (collapsible).
+	advancedDetails := container.NewVBox(
+		newCopyableIDRow(i18n.ContactUserId(), dm.user.id.String(), ui.window),
+	)
+	if dm.user.introductionTime > 0 {
+		advancedDetails.Add(widget.NewLabel(i18n.ContactIntroducedOn(formatDateOnly(dm.user.introductionTime))))
 	}
-	hideThreadButton := widget.NewButton(i18n.ThreadActionHide(), func() {
+
+	// Danger Zone actions.
+	dm.hideHelpLabel = newHelpLabel(i18n.ContactHideHelp())
+	dm.hideThreadButton = widget.NewButton(i18n.ThreadActionHide(), func() {
 		confirmHide := dialog.NewConfirm(
 			i18n.ConfirmHideTitle(),
-			hideBody,
+			i18n.ConfirmHideBody(),
 			func(confirmed bool) {
 				if !confirmed {
 					return
 				}
 				ui.threads.remove(dm.user.id)
-				ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
-				ui.containers.chat.Refresh()
-				ui.state.activeThread = chat.NilID
-				ui.containers.threads.Refresh()
-				dm.opened = false
-				if fyne.CurrentDevice().IsMobile() {
-					ui.mobileBack() // Exit the edit DM menu
-					ui.mobileBack() // Exit the thread back to all threads
-				} else {
-					ui.showMainContainer()
+				if ui.state.openDesktopThread == dm.user.id {
+					ui.state.openDesktopThread = chat.NilID
+					ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
+					ui.containers.chat.Refresh()
 				}
-				ui.bounce.SetOpenDM(dm.user.id, false, chat.NilID)
+				if ui.state.activeThread == dm.user.id {
+					ui.state.activeThread = chat.NilID
+				}
+				ui.containers.threads.Refresh()
+				ui.refreshThreadListEmptyState()
+				dm.opened = false
+				ui.bounce.SetOpenDM(dm.user.id, false, ui.onActionError("", nil))
+				ui.contactProfiles[dm.user.id] = dm
+				ui.refreshDMProfileView(dm)
 			},
 			ui.window,
 		)
 		ui.showDialog(confirmHide, nil)
 	})
 
-	blockUserDialogCleanup := func() {
-		if returnToThread {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
+	dm.showThreadButton = widget.NewButton(i18n.ContactShowChat(), func() {
+		if _, ok := ui.threads.getDM(dm.user.id); !ok {
+			ui.openDM(dm.user)
 		}
-	}
+		ui.refreshDMProfileView(dm)
+	})
+
+	clearHistoryButton := widget.NewButton(i18n.ThreadActionClearHistory(), func() {
+		ui.confirmClearDMHistory(dm)
+	})
+	clearHistoryButton.Importance = widget.DangerImportance
+
 	dm.blockUserButton = widget.NewButton(i18n.ThreadActionBlockUser(), func() {
-		confirmBlockUser := dialog.NewConfirm(
-			i18n.ConfirmBlockUserTitle(),
-			i18n.ConfirmBlockUserBody(),
-			func(confirmed bool) {
-				returnToThread = confirmed
-				if confirmed {
-					ui.bounce.BlockUser(dm.user.id, ui.onActionError("", nil))
-				}
-			},
-			ui.window,
-		)
-		ui.showDialog(confirmBlockUser, blockUserDialogCleanup)
+		ui.confirmBlockUser(dm)
 	})
 	dm.blockUserButton.Importance = widget.DangerImportance
-	unblockUserDialogCleanup := func() {
-		if returnToThread {
-			if fyne.CurrentDevice().IsMobile() {
-				ui.mobileBack()
-			} else {
-				ui.showMainContainer()
-			}
-			ui.window.Canvas().Focus(dm.getEntry())
-		}
-	}
+
 	dm.unblockUserButton = widget.NewButton(i18n.ThreadActionUnblockUser(), func() {
-		confirmUnblockUser := dialog.NewConfirm(
-			i18n.ContactConfirmUnblockTitle(),
-			i18n.ContactConfirmUnblockBody(),
-			func(confirmed bool) {
-				returnToThread = confirmed
-				if confirmed {
-					ui.bounce.UnblockUser(dm.user.id, ui.onActionError("", nil))
-				}
-			},
-			ui.window,
-		)
-		ui.showDialog(confirmUnblockUser, unblockUserDialogCleanup)
+		ui.confirmUnblockUser(dm)
 	})
-	if dm.user.blocked {
-		dm.blockUserButton.Hide()
-	} else {
-		dm.unblockUserButton.Hide()
-	}
-	if dm.user.id == ui.state.profile.id {
-		dm.muteButton.Hide()
-		dm.blockUserButton.Hide()
-		dm.unblockUserButton.Hide()
-	}
 
-	var editNotesButton *widget.Button
-	var saveOrCancelNotesButtons *fyne.Container
-	dm.notesEntry = newCustomTapEntry(func(_ *fyne.PointEvent) {
-		dm.notesEntry.Enable()
-		ui.window.Canvas().Focus(dm.notesEntry)
-		dm.notesEntry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
-		editNotesButton.Hide()
-		saveOrCancelNotesButtons.Show()
+	closeBar := newScreenHeader(i18n.ContactProfileTitle(), func() {
+		commitNotes()
+		ui.navigateBack()
 	})
-	dm.notesEntry.SetText(dm.user.notes)
-	dm.notesEntry.SetPlaceHolder(i18n.ContactNotesLabel())
-	dm.notesEntry.Disable()
-	editNotesButton = widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
-		dm.notesEntry.Enable()
-		ui.window.Canvas().Focus(dm.notesEntry)
-		dm.notesEntry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
-		editNotesButton.Hide()
-		saveOrCancelNotesButtons.Show()
-	})
-	editNotesButton.Importance = widget.LowImportance
-	saveNotesButton := widget.NewButtonWithIcon("", theme.DocumentSaveIcon(), func() {
-		ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text, chat.NilID)
-		dm.notesEntry.Disable()
-		saveOrCancelNotesButtons.Hide()
-		editNotesButton.Show()
-	})
-	cancelNotesButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-		dm.notesEntry.SetText(dm.user.notes)
-		dm.notesEntry.Disable()
-		saveOrCancelNotesButtons.Hide()
-		editNotesButton.Show()
-	})
-	saveOrCancelNotesButtons = container.NewHBox(
-		saveNotesButton,
-		cancelNotesButton,
-	)
-	saveOrCancelNotesButtons.Hide()
-	notesButtons := container.NewStack(
-		editNotesButton,
-		saveOrCancelNotesButtons,
-	)
-	notesHeader := container.New(
-		layout.NewBorderLayout(nil, nil, nil, notesButtons),
-		notesButtons,
-		newSectionHeader(i18n.ContactNotes()),
-	)
-	notes := container.NewVBox(
-		notesHeader,
-		dm.notesEntry,
-		newHelpLabel(i18n.ContactNotesHelp()),
-	)
-
-	//
-	// Save and Cancel buttons
-	//
-
-	saveButton := widget.NewButton(i18n.ActionSave(), func() {
-		// Update message retention if the selection doesn't line up with what we have for this user
-		selectedRetentionString := dm.retentionSelection.Selected
-		selectedRetentionValue, ok := retentionValues[selectedRetentionString]
-		if !ok {
-			log.WithFields(log.Fields{
-				"user_id":   dm.user.id,
-				"selection": selectedRetentionString,
-			}).Error("invalid retention selection")
-			return
-		} else {
-			if dm.retention != selectedRetentionValue {
-				ui.bounce.SetDMRetention(dm.user.id, selectedRetentionValue, chat.NilID)
-			}
-		}
-
-		// Capture read receipt selection state
-		readReceiptSelection := dm.readReceiptOverrideSelection.Selected
-		defaultReadReceiptSelected := readReceiptSelection == defaultOn || readReceiptSelection == defaultOff
-		switchedReadReceiptDefault := (defaultReadReceiptSelected && dm.overrideReadReceiptSetting) || (!defaultReadReceiptSelected && !dm.overrideReadReceiptSetting)
-		switchedReadReceiptEnabled := (readReceiptSelection == off && dm.readReceiptsEnabled) || (readReceiptSelection == on && !dm.readReceiptsEnabled)
-		// Capture typing indicator selection state
-		typingIndicatorSelection := dm.typingIndicatorOverrideSelection.Selected
-		defaultTypingIndicatorSelected := typingIndicatorSelection == defaultOn || typingIndicatorSelection == defaultOff
-		switchedTypingIndicatorDefault := (defaultTypingIndicatorSelected && dm.overrideTypingIndicatorSetting) || (!defaultTypingIndicatorSelected && !dm.overrideTypingIndicatorSetting)
-		switchedTypingIndicatorEnabled := (typingIndicatorSelection == off && dm.typingIndicatorsEnabled) || (typingIndicatorSelection == on && !dm.typingIndicatorsEnabled)
-		// Set values if needed
-		if switchedReadReceiptDefault || switchedReadReceiptEnabled {
-			if defaultReadReceiptSelected {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, false, true, chat.NilID)
-			} else if readReceiptSelection == on {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, true, chat.NilID)
-			} else if readReceiptSelection == off {
-				ui.bounce.SetDMReadReceiptSettings(dm.user.id, true, false, chat.NilID)
-			} else {
-				log.WithFields(log.Fields{
-					"user_id":   dm.user.id,
-					"selection": readReceiptSelection,
-				}).Error("invalid selection for read receipt override")
-			}
-		}
-		if switchedTypingIndicatorDefault || switchedTypingIndicatorEnabled {
-			if defaultTypingIndicatorSelected {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, false, true, chat.NilID)
-			} else if typingIndicatorSelection == on {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, true, chat.NilID)
-			} else if typingIndicatorSelection == off {
-				ui.bounce.SetDMTypingIndicatorSettings(dm.user.id, true, false, chat.NilID)
-			} else {
-				log.WithFields(log.Fields{
-					"user_id":   dm.user.id,
-					"selection": typingIndicatorSelection,
-				}).Error("invalid selection for typing indicator override")
-			}
-		}
-
-		// Do the alias saving, if it's being edited
-		if nameSaveOrCancelButtons.Visible() {
-			ui.bounce.AliasUser(dm.user.id, usernameEntry.Text, chat.NilID)
-			usernameEntry.Hide()
-			nameSaveOrCancelButtons.Hide()
-			dm.username.Show()
-			nameEditButton.Show()
-		}
-
-		if saveOrCancelNotesButtons.Visible() {
-			ui.bounce.SetUserNotes(dm.user.id, dm.notesEntry.Text, chat.NilID)
-			dm.notesEntry.Disable()
-			saveOrCancelNotesButtons.Hide()
-			editNotesButton.Show()
-		}
-
-		// Go back to the thread after settings updates are done
-		ui.showMainContainer()
-		if ui.isActive(dm) {
-			ui.window.Canvas().Focus(dm.getEntry())
-		}
-	})
-	saveButton.Importance = widget.HighImportance
-
-	cancelChanges := func() {
-		// Reset retention
-		dm.retentionSelection.Selected = getRetentionName(dm.retention)
-		dm.retentionSelection.Refresh()
-
-		// Reset the read receipt and typing indicator overrides
-		dm.refreshReadReceiptSettingSelection(ui.readReceiptOverrideSelectionOptions())
-		dm.refreshTypingIndicatorSettingSelection(ui.typingIndicatorOverrideSelectionOptions())
-
-		// Cancel alias and notes if they are being edited
-		if nameSaveOrCancelButtons.Visible() {
-			usernameEntry.Hide()
-			nameSaveOrCancelButtons.Hide()
-			dm.username.Show()
-			nameEditButton.Show()
-		}
-
-		if saveOrCancelNotesButtons.Visible() {
-			dm.notesEntry.SetText(dm.user.notes)
-			dm.notesEntry.Disable()
-			saveOrCancelNotesButtons.Hide()
-			editNotesButton.Show()
-		}
-
-		// Show main container
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showMainContainer()
-			if ui.isActive(dm) {
-				ui.window.Canvas().Focus(dm.getEntry())
-			}
-		}
-	}
-	cancelButton := widget.NewButton(i18n.ActionCancel(), cancelChanges)
-
-	actionButtons := container.New(
-		layout.NewBorderLayout(nil, nil, cancelButton, saveButton),
-		saveButton,
-		cancelButton,
-	)
-
-	isSelf := dm.user.id == ui.state.profile.id
-	headerTitle := i18n.ContactProfileTitle()
-	if isSelf {
-		headerTitle = i18n.ThreadNoteToSelfBadge()
-	}
-	closeBar := newScreenHeader(headerTitle, cancelChanges)
-
-	advancedDetails := container.NewVBox(
-		newCopyableIDRow(i18n.ContactUserId(), dm.user.id.String(), ui.window),
-	)
-	if dm.user.introductionTime > 0 {
-		advancedDetails.Add(widget.NewLabel(i18n.ContactIntroducedOn(time.Unix(dm.user.introductionTime, 0).Format(time.DateOnly))))
-	}
 
 	editDMFeatures := container.NewVBox(
 		container.NewCenter(dm.editIcon),
-		nameSection,
+		dm.username,
+		dm.realName,
+		dm.onlineStatusLabel,
+		dm.blockedBanner,
+		container.NewCenter(messageBtn),
+		widget.NewLabel(i18n.ContactAliasLabel()),
+		dm.aliasRow.object(),
+		newHelpLabel(i18n.ContactAliasHelp()),
 		widget.NewSeparator(),
-		notes,
+		notesSection,
 		widget.NewSeparator(),
 		newSectionHeader(i18n.SettingsDisappearing()),
-	)
-	if !isSelf {
-		editDMFeatures.Add(newHelpLabel(i18n.ContactRetentionHelp()))
-	}
-	editDMFeatures.Add(container.NewHBox(
-		widget.NewLabel(i18n.ContactRetentionLabel()),
-		dm.retentionSelection,
-	))
-
-	if !isSelf {
-		editDMFeatures.Add(widget.NewSeparator())
-		editDMFeatures.Add(newSectionHeader(i18n.ContactNotifications()))
-		editDMFeatures.Add(container.NewHBox(dm.muteButton))
-		editDMFeatures.Add(dm.muteSubtitle)
-
-		editDMFeatures.Add(widget.NewSeparator())
-		editDMFeatures.Add(newSectionHeader(i18n.SettingsPrivacy()))
-		editDMFeatures.Add(container.NewHBox(
-			widget.NewLabel(i18n.SettingsReadReceipts()),
-			dm.readReceiptOverrideSelection,
-		))
-		editDMFeatures.Add(container.NewHBox(
-			widget.NewLabel(i18n.SettingsTypingIndicators()),
-			dm.typingIndicatorOverrideSelection,
-		))
-	}
-
-	editDMFeatures.Add(widget.NewSeparator())
-	editDMFeatures.Add(widget.NewAccordion(
-		&widget.AccordionItem{
-			Title:  i18n.ContactAdvanced(),
-			Detail: advancedDetails,
-		},
-	))
-
-	editDMFeatures.Add(widget.NewSeparator())
-	editDMFeatures.Add(newSectionHeader(i18n.ContactDangerZone()))
-	dangerActions := container.New(
-		layout.NewRowWrapLayout(),
-		hideThreadButton,
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.ContactRetentionLabel()), dm.retentionSelection),
+		newHelpLabel(i18n.ContactRetentionHelp()),
+		widget.NewSeparator(),
+		newSectionHeader(i18n.ContactNotifications()),
+		container.NewHBox(dm.muteButton),
+		dm.muteSubtitle,
+		widget.NewSeparator(),
+		newSectionHeader(i18n.SettingsPrivacy()),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsReadReceipts()), dm.readReceiptOverrideSelection),
+		newHelpLabel(i18n.ContactReadReceiptsHelp()),
+		container.NewBorder(nil, nil, widget.NewLabel(i18n.SettingsTypingIndicators()), dm.typingIndicatorOverrideSelection),
+		newHelpLabel(i18n.ContactTypingIndicatorsHelp()),
+		widget.NewSeparator(),
+		newSectionHeader(i18n.ContactGroupsInCommon()),
+		dm.groupsInCommonBox,
+		widget.NewSeparator(),
+		widget.NewAccordion(
+			&widget.AccordionItem{
+				Title:  i18n.ContactAdvanced(),
+				Detail: advancedDetails,
+			},
+		),
+		widget.NewSeparator(),
+		newSectionHeader(i18n.ContactDangerZone()),
+		dm.hideThreadButton,
+		dm.showThreadButton,
+		dm.hideHelpLabel,
 		clearHistoryButton,
+		newHelpLabel(i18n.ContactClearHistoryHelp()),
+		dm.blockUserButton,
+		dm.unblockUserButton,
 	)
-	if !isSelf {
-		dangerActions.Add(dm.blockUserButton)
-		dangerActions.Add(dm.unblockUserButton)
-	}
-	editDMFeatures.Add(dangerActions)
 
 	dm.editContainer = container.NewMax(
 		container.New(
-			layout.NewBorderLayout(closeBar, actionButtons, nil, nil),
-			container.NewVScroll(container.NewPadded(editDMFeatures)),
+			layout.NewBorderLayout(closeBar, nil, nil, nil),
 			closeBar,
-			actionButtons,
+			newCenteredColumnScroll(editDMFeatures),
 		),
 	)
 }
@@ -978,16 +1036,22 @@ func (ui *ui) SetDMState(userID chat.ID, state chat.DMState) {
 
 	fyne.DoAndWait(func() {
 		if state.Open && !alreadyOpen {
+			delete(ui.contactProfiles, userID)
 			dm = ui.openDMView(u)
 			ui.containers.threads.Refresh()
+			ui.refreshThreadListEmptyState()
 		} else if !state.Open && alreadyOpen {
 			ui.threads.remove(dm.user.id)
-			if ui.state.activeThread == dm.user.id {
+			if ui.state.openDesktopThread == dm.user.id {
+				ui.state.openDesktopThread = chat.NilID
 				ui.containers.chat.Objects = []fyne.CanvasObject{ui.containers.defaultContainer}
 				ui.containers.chat.Refresh()
+			}
+			if ui.state.activeThread == dm.user.id {
 				ui.state.activeThread = chat.NilID
 			}
 			ui.containers.threads.Refresh()
+			ui.refreshThreadListEmptyState()
 			return
 		}
 
@@ -996,9 +1060,12 @@ func (ui *ui) SetDMState(userID chat.ID, state chat.DMState) {
 
 		// Update retention
 		dm.retention = state.Retention
-		newRetentionName := getRetentionName(dm.retention)
-		dm.retentionSelection.Selected = newRetentionName
-		dm.retentionSelection.Refresh()
+		if dm.retentionSelection != nil {
+			dm.syncingControls = true
+			dm.retentionSelection.Selected = getRetentionName(dm.retention)
+			dm.retentionSelection.Refresh()
+			dm.syncingControls = false
+		}
 
 		// Update read receipt and typing indicator selections
 		dm.overrideReadReceiptSetting = state.OverrideReadReceiptSetting
@@ -1011,9 +1078,19 @@ func (ui *ui) SetDMState(userID chat.ID, state chat.DMState) {
 }
 
 func (ui *ui) setDMMutedUntilButton(dm *directMessage) {
-	ui.configureMuteControl(dm.muteButton, dm.muteSubtitle, dm.notificationsMutedUntil, func(until int64) {
-		ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("", nil))
-	})
+	if dm.buttonData != nil {
+		isNoteToSelf := ui.state.profile != nil && dm.user.id == ui.state.profile.id
+		dm.buttonData.muted = !isNoteToSelf && ui.isThreadMuted(dm.notificationsMutedUntil)
+	}
+	ui.refreshDMHeaderSubtitle(dm)
+	if dm.muteButton != nil {
+		ui.configureMuteControl(dm.muteButton, dm.muteSubtitle, dm.notificationsMutedUntil, func(until int64) {
+			ui.bounce.SetDMMutedUntil(dm.user.id, until, ui.onActionError("", nil))
+		})
+	}
+	if ui.containers.threads != nil {
+		ui.containers.threads.Refresh()
+	}
 }
 
 func (ui *ui) DMChatHistoryCleared(udch chat.UpdateDMClearHistory) {

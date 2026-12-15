@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 	"github.com/alecthomas/assert/v2"
@@ -85,4 +86,34 @@ func TestEachSetBackgroundStartsANewGeneration(t *testing.T) {
 	di.setBackground()
 	di.setBackground()
 	assert.Equal(t, uint64(2), di.generation)
+}
+
+func TestDefaultImageRendererHasNoNilObjects(t *testing.T) {
+	test.NewApp()
+	for _, di := range []*defaultImage{
+		bareDefaultImage(chat.NewID()),
+		newDefaultImage(chat.NewID(), nil, "A", 32, nil, nil),
+	} {
+		r := di.CreateRenderer()
+		r.Layout(fyne.NewSize(32, 32))
+		r.Refresh()
+		for _, obj := range r.Objects() {
+			assert.NotEqual(t, nil, obj)
+			// Calling Visible() reproduces the walkObjectTree call that panicked on typed-nil *canvas.Circle.
+			_ = obj.Visible()
+		}
+	}
+}
+
+func TestRenderNotificationImageDoesNotMoveLiveWidget(t *testing.T) {
+	test.NewApp()
+	di := newDefaultImage(chat.NewID(), nil, "AB", 180, nil, nil)
+	di.setOnline(true)
+	di.setEditable(true)
+	wantPos := fyne.NewPos(190, 24)
+	di.Move(wantPos)
+
+	img := di.renderNotificationImage()
+	assert.NotEqual(t, nil, img)
+	assert.Equal(t, wantPos, di.Position(), "rendering a notification icon must not reposition the live avatar")
 }

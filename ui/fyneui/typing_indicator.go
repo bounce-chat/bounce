@@ -194,34 +194,12 @@ func (tir *typingIndicatorRenderer) Layout(size fyne.Size) {
 	animationLeft := theme.Padding()
 
 	if tir.ti.mode == typingIndicatorModeIcons {
-		for i, icon := range tir.ti.icons {
-			if i+1 >= maxTypingUsers {
-				icon.Hide()
-				continue
-			} else {
-				icon.Show()
-			}
-
-			icon.Resize(fyne.Size{
-				Width:  theme.IconInlineSize(),
-				Height: theme.IconInlineSize(),
-			})
-
-			left := theme.Padding()
-			if i > 0 {
-				left += theme.IconInlineSize() * float32(i)
-				left -= theme.IconInlineSize() / 2
-			}
-
-			icon.Move(fyne.Position{
-				X: left,
-				Y: theme.Padding(),
-			})
-
-			animationLeft = left + theme.IconInlineSize() + theme.Padding()
-		}
+		tir.ti.currentlyTypingUser.Move(fyne.Position{
+			X: theme.Padding(),
+			Y: size.Height/2 - tir.ti.currentlyTypingUser.MinSize().Height/2,
+		})
+		animationLeft = theme.Padding() + tir.ti.currentlyTypingUser.MinSize().Width
 	} else {
-		// TODO: resize it to the available space and truncate the username
 		tir.ti.currentlyTypingUser.Move(fyne.Position{
 			X: 0,
 			Y: size.Height/2 - tir.ti.currentlyTypingUser.MinSize().Height/2,
@@ -249,18 +227,10 @@ func (tir *typingIndicatorRenderer) Layout(size fyne.Size) {
 }
 
 func (tir *typingIndicatorRenderer) MinSize() fyne.Size {
-	var width float32
-	var height float32
-
-	if tir.ti.mode == typingIndicatorModeIcons {
-		width = theme.IconInlineSize()*float32(len(tir.ti.icons)) + dotSize*3 + theme.Padding()*3
-		if len(tir.ti.icons) > 1 {
-			width -= theme.IconInlineSize() / 2
-		}
-		height = theme.IconInlineSize() + theme.Padding()*2
-	} else {
-		width = tir.ti.currentlyTypingUser.MinSize().Width + theme.Padding()*2 + dotSize*3 + theme.Padding()*3
-		height = tir.ti.currentlyTypingUser.MinSize().Height
+	width := tir.ti.currentlyTypingUser.MinSize().Width + theme.Padding()*2 + dotSize*3 + theme.Padding()*3
+	height := tir.ti.currentlyTypingUser.MinSize().Height
+	if height < theme.IconInlineSize() {
+		height = theme.IconInlineSize()
 	}
 
 	return fyne.Size{
@@ -274,21 +244,26 @@ func (tir *typingIndicatorRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (tir *typingIndicatorRenderer) Refresh() {
-	if tir.ti.mode == typingIndicatorModeIcons {
-		for _, icon := range tir.ti.icons {
-			icon.Show()
-		}
-		tir.ti.currentlyTypingUser.Hide()
-	} else {
-		for _, icon := range tir.ti.icons {
-			icon.Hide()
-		}
-		if len(tir.ti.users) > 0 {
-			u := tir.ti.users[len(tir.ti.users)-1]
-			tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Text = u.getDisplayName() + ":"
-		}
-		tir.ti.currentlyTypingUser.Show()
+	for _, icon := range tir.ti.icons {
+		icon.Hide()
 	}
+	names := make([]string, 0, len(tir.ti.users))
+	for _, u := range tir.ti.users {
+		names = append(names, u.getDisplayName())
+	}
+	if tir.ti.mode == typingIndicatorModeIcons {
+		tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Text = formatTypingLine(names)
+		tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Style.TextStyle = fyne.TextStyle{Italic: true}
+		tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Style.ColorName = theme.ColorNamePlaceHolder
+	} else {
+		if len(names) > 0 {
+			tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Text = formatTypingLine(names)
+			tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Style.TextStyle = fyne.TextStyle{Italic: true}
+		} else {
+			tir.ti.currentlyTypingUser.Segments[0].(*widget.TextSegment).Text = ""
+		}
+	}
+	tir.ti.currentlyTypingUser.Show()
 
 	for _, obj := range tir.Objects() {
 		obj.Refresh()

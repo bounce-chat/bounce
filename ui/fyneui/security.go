@@ -3,7 +3,6 @@ package fyneui
 import (
 	"errors"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -23,19 +22,7 @@ const securityDialogWidth = float32(420)
 
 // securityErrorText is what the user is told when a change to how the install is protected was refused
 func securityErrorText(res chat.ActionResult) string {
-	switch res.ErrorCode {
-	case chat.ErrorWrongPassword:
-		return i18n.SecurityErrorWrongPassword()
-	case chat.ErrorPasswordRequired:
-		return i18n.SecurityErrorPasswordRequired()
-	case chat.ErrorKeystoreUnavailable:
-		return i18n.SecurityErrorKeystoreUnavailable()
-	case chat.ErrorKeystoreSecretMissing:
-		return i18n.SecurityErrorKeystoreMissing()
-	case chat.ErrorRollUnfinished:
-		return i18n.SecurityErrorRestartFirst()
-	}
-	return i18n.SecurityErrorOther(res.Error)
+	return formatActionError(res.ErrorCode, res.Error)
 }
 
 // buildSecurity makes the security section of the settings and the recovery code banner of the main view.  Both
@@ -108,7 +95,7 @@ func (ui *ui) applySecurityStatus(status chat.SecurityStatus) {
 		ui.widgets.settings.createRecoveryCode.SetText(i18n.SecurityCreateCode())
 		ui.widgets.settings.createRecoveryCode.Show()
 	default:
-		created := time.Unix(status.RecoveryCodeCreatedAt, 0).Format("2 Jan 2006")
+		created := formatDateOnly(status.RecoveryCodeCreatedAt)
 		ui.widgets.settings.recoveryCodeStatus.SetText(i18n.SecurityRecoveryCreated(created))
 		ui.widgets.settings.createRecoveryCode.SetText(i18n.SecurityCreateNewCode())
 		ui.widgets.settings.createRecoveryCode.Show()
@@ -347,24 +334,19 @@ func (ui *ui) showCreateRecoveryCode() {
 	ui.showDialog(createDialog, nil)
 }
 
-// showRecoveryCode shows a recovery code the one time it can be shown, as two rows of four groups
+// showRecoveryCode shows a recovery code the one time it can be shown, as two rows of four groups.
+// The code is selectable for manual copy, but focus is placed on Done so it is not pre-selected on open.
 func (ui *ui) showRecoveryCode(code string) {
 	var codeDialog dialog.Dialog
 
-	rows := container.NewVBox()
+	var lines []string
 	groups := strings.Split(code, "-")
 	for len(groups) > 0 {
 		row := groups[:min(4, len(groups))]
 		groups = groups[len(row):]
-		rows.Add(widget.NewRichText(&widget.TextSegment{
-			Text: strings.Join(row, "-"),
-			Style: widget.RichTextStyle{
-				Alignment: fyne.TextAlignCenter,
-				SizeName:  theme.SizeNameSubHeadingText,
-				TextStyle: fyne.TextStyle{Monospace: true},
-			},
-		}))
+		lines = append(lines, strings.Join(row, "-"))
 	}
+	codeEntry := newReadOnlyEntry(strings.Join(lines, "\n"), true, true)
 	copyButton := widget.NewButtonWithIcon(i18n.ActionCopy(), theme.ContentCopyIcon(), func() {
 		ui.app.Clipboard().SetContent(code)
 	})
@@ -377,10 +359,11 @@ func (ui *ui) showRecoveryCode(code string) {
 		i18n.SecurityCodeTitle(),
 		securityDialog(
 			lockedText(i18n.SecurityCodeInstructions()),
-			rows,
+			codeEntry,
 			container.NewGridWithColumns(2, copyButton, doneButton),
 		),
 		ui.window,
 	)
 	ui.showDialog(codeDialog, nil)
+	ui.window.Canvas().Focus(doneButton)
 }

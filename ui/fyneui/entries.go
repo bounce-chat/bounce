@@ -9,6 +9,7 @@ type autohideEntry struct {
 	widget.Entry
 	hideAction func()
 	dontHide   func() bool
+	onEscape   func()
 }
 
 func newAutohideEntry(hideAction func(), dontHide func() bool) *autohideEntry {
@@ -30,6 +31,22 @@ func (e *autohideEntry) FocusLost() {
 	}
 }
 
+func (e *autohideEntry) TypedKey(ev *fyne.KeyEvent) {
+	if ev.Name == fyne.KeyEscape {
+		if e.onEscape != nil {
+			e.onEscape()
+			return
+		}
+		e.SetText("")
+		e.Hide()
+		if e.hideAction != nil {
+			e.hideAction()
+		}
+		return
+	}
+	e.Entry.TypedKey(ev)
+}
+
 type customTapEntry struct {
 	widget.Entry
 	customTapped func(*fyne.PointEvent)
@@ -38,7 +55,7 @@ type customTapEntry struct {
 func newCustomTapEntry(customTap func(pe *fyne.PointEvent)) *customTapEntry {
 	e := &customTapEntry{customTapped: customTap}
 	e.MultiLine = true
-	e.Wrapping = fyne.TextWrap(fyne.TextTruncateClip)
+	e.Wrapping = fyne.TextWrapWord
 
 	e.ExtendBaseWidget(e)
 	return e

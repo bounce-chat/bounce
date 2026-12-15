@@ -1,7 +1,6 @@
 package fyneui
 
 import (
-	"bytes"
 	"image"
 
 	"fyne.io/fyne/v2"
@@ -13,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/bbrks/go-blurhash"
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -25,6 +25,7 @@ var imageViewerPlaceholderWidth = float32(32)
 type imageViewer struct {
 	viewer     *fyne.Container
 	imageArea  *fyne.Container
+	countLabel *widget.Label
 	download   *widget.Button
 	left       *widget.Button
 	right      *widget.Button
@@ -34,7 +35,7 @@ type imageViewer struct {
 }
 
 func (ui *ui) showImageViewer(images []*chat.ImageAttachment, index int) {
-	if index > len(images)-1 {
+	if index < 0 || index > len(images)-1 {
 		log.WithFields(log.Fields{
 			"index":  index,
 			"images": len(images),
@@ -47,10 +48,7 @@ func (ui *ui) showImageViewer(images []*chat.ImageAttachment, index int) {
 
 	ui.refreshImageViewer()
 
-	if fyne.CurrentDevice().IsMobile() {
-		ui.state.viewStack = append(ui.state.viewStack, view{viewType: viewTypeImageViewer})
-	}
-	ui.setContent(viewTypeImageViewer, ui.widgets.imageViewer.viewer)
+	ui.pushView(view{viewType: viewTypeImageViewer}, ui.widgets.imageViewer.viewer)
 	ui.widgets.imageViewer.viewer.Show()
 }
 
@@ -73,6 +71,8 @@ func (v *imageViewer) show(img image.Image) {
 }
 
 func (ui *ui) buildImageViewer() {
+	countLabel := widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+
 	download := widget.NewButtonWithIcon("", theme.DownloadIcon(), func() {
 		attachment, ok := ui.widgets.imageViewer.current()
 		if !ok {
@@ -87,29 +87,25 @@ func (ui *ui) buildImageViewer() {
 			return
 		}
 
+		filename := sanitizeFilename(attachment.Name)
+		if attachment.Name == "" || filename == "attachment" {
+			filename = "photo" + detectImageExtension(data)
+		}
+
 		d := dialog.NewFileSave(func(writer fyne.URIWriteCloser, err error) {
-			if err != nil {
+			if err != nil || writer == nil {
 				return
 			}
-
-			if writer == nil {
-				return
-			}
-
 			writer.Write(data)
 			writer.Close()
 		}, ui.window)
-		d.SetFileName(attachment.Name)
+		d.SetFileName(filename)
 		d.Show()
 	})
 	download.Importance = widget.LowImportance
 
 	closeButton := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
-		if fyne.CurrentDevice().IsMobile() {
-			ui.mobileBack()
-		} else {
-			ui.showMainContainer()
-		}
+		ui.navigateBack()
 	})
 	closeButton.Importance = widget.LowImportance
 
@@ -117,6 +113,7 @@ func (ui *ui) buildImageViewer() {
 	downloadAndClose := container.New(
 		layout.NewBorderLayout(nil, nil, nil, buttons),
 		buttons,
+		countLabel,
 	)
 
 	left := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
@@ -135,9 +132,10 @@ func (ui *ui) buildImageViewer() {
 	right.Importance = widget.LowImportance
 
 	ui.widgets.imageViewer = &imageViewer{
-		download: download,
-		left:     left,
-		right:    right,
+		countLabel: countLabel,
+		download:   download,
+		left:       left,
+		right:      right,
 	}
 	ui.widgets.imageViewer.imageArea = container.NewStack()
 	ui.widgets.imageViewer.viewer = container.New(
@@ -147,7 +145,6 @@ func (ui *ui) buildImageViewer() {
 		right,
 		ui.widgets.imageViewer.imageArea,
 	)
-
 }
 
 // refreshImageViewer shows the selected attachment.  Its blurhash goes up at once and the file is read and decoded
@@ -161,6 +158,14 @@ func (ui *ui) refreshImageViewer() {
 	}
 	v.generation++
 	generation := v.generation
+
+	if len(v.images) > 1 {
+		v.countLabel.SetText(i18n.ConvPhotoCount(v.index+1, len(v.images)))
+		v.countLabel.Show()
+	} else {
+		v.countLabel.SetText("")
+		v.countLabel.Hide()
+	}
 
 	placeholderHeight := scaledHeight(imageViewerPlaceholderWidth, attachment.Width, attachment.Height)
 	if placeholder, err := blurhash.Decode(attachment.BlurHash, int(imageViewerPlaceholderWidth), placeholderHeight, 1); err == nil {
@@ -188,7 +193,7 @@ func (ui *ui) refreshImageViewer() {
 			// Not downloaded yet, so the blurhash stays
 			return
 		}
-		decoded, _, err := image.Decode(bytes.NewReader(data))
+		decoded, _, err := decodeBoundedImage(data)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
