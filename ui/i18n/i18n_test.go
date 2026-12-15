@@ -101,28 +101,27 @@ func TestGeneratedFilesUpToDate(t *testing.T) {
 		t.Fatalf("go run gen.go failed: %v\n%s", err, out)
 	}
 
-	afterGo, err := os.ReadFile("catalog_gen.go")
-	if err != nil {
-		t.Fatalf("re-read catalog_gen.go: %v", err)
+	normalizeLF := func(b []byte) []byte {
+		return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 	}
-	if !bytes.Equal(beforeGo, afterGo) {
-		t.Fatal("ui/i18n/catalog_gen.go is out of date; run `go generate ./ui/i18n`")
-	}
-	afterCS, err := os.ReadFile(csPath)
-	if err != nil {
-		t.Fatalf("re-read Windows %s: %v", csPath, err)
-	}
-	if !bytes.Equal(beforeCS, afterCS) {
-		t.Fatalf("%s is out of date; run `go generate ./ui/i18n`", csPath)
-	}
-	for tag, p := range androidPaths {
-		after, err := os.ReadFile(p)
+	checkFile := func(path string, before []byte, msg string) {
+		after, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatalf("re-read Android %s: %v", p, err)
+			t.Fatalf("re-read %s: %v", path, err)
 		}
-		if !bytes.Equal(beforeAndroid[tag], after) {
-			t.Fatalf("%s is out of date; run `go generate ./ui/i18n`", p)
+		if !bytes.Equal(normalizeLF(before), normalizeLF(after)) {
+			t.Fatal(msg)
 		}
+		// Preserve original checkout line endings (e.g. CRLF on Windows) so running tests doesn't dirty git status.
+		if !bytes.Equal(before, after) {
+			_ = os.WriteFile(path, before, 0o644)
+		}
+	}
+
+	checkFile("catalog_gen.go", beforeGo, "ui/i18n/catalog_gen.go is out of date; run `go generate ./ui/i18n`")
+	checkFile(csPath, beforeCS, csPath+" is out of date; run `go generate ./ui/i18n`")
+	for tag, p := range androidPaths {
+		checkFile(p, beforeAndroid[tag], p+" is out of date; run `go generate ./ui/i18n`")
 	}
 }
 
