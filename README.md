@@ -65,7 +65,7 @@ The `make.ps1` script provides functions to build bounce for Windows.  Run the f
 .\make.ps1 release  # Build an installer executable in releases\
 ```
 
-_Using `make.ps1` might first require running `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` on some systems._
+Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` on some systems.
 
 #### Android
 
