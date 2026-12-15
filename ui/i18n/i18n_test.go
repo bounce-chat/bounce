@@ -57,6 +57,11 @@ func TestGeneratedFilesUpToDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read catalog_gen.go: %v", err)
 	}
+	csPath := filepath.Join("..", "windows", "Bounce", "I18n", "Strings.g.cs")
+	beforeCS, err := os.ReadFile(csPath)
+	if err != nil {
+		t.Fatalf("read Windows %s: %v", csPath, err)
+	}
 	localeFiles, err := filepath.Glob("locales/*.json")
 	if err != nil {
 		t.Fatalf("glob locales: %v", err)
@@ -102,6 +107,13 @@ func TestGeneratedFilesUpToDate(t *testing.T) {
 	}
 	if !bytes.Equal(beforeGo, afterGo) {
 		t.Fatal("ui/i18n/catalog_gen.go is out of date; run `go generate ./ui/i18n`")
+	}
+	afterCS, err := os.ReadFile(csPath)
+	if err != nil {
+		t.Fatalf("re-read Windows %s: %v", csPath, err)
+	}
+	if !bytes.Equal(beforeCS, afterCS) {
+		t.Fatalf("%s is out of date; run `go generate ./ui/i18n`", csPath)
 	}
 	for tag, p := range androidPaths {
 		after, err := os.ReadFile(p)
