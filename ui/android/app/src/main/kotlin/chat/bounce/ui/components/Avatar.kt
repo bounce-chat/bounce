@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,6 +122,30 @@ fun Avatar(
         modifier = modifier,
     )
 }
+
+/**
+ * Dedicated Note-to-Self circular avatar matching GTK's solid #3685E3 badge
+ * with a centered white pencil icon (never the user's photo, initials, or online dot).
+ */
+@Composable
+fun NoteToSelfAvatar(size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(NoteToSelfColor),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Edit,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.52f),
+        )
+    }
+}
+
+private val NoteToSelfColor = Color(0xFF3685E3)
 
 @Composable
 private fun InitialsAvatar(id: String, name: String, size: Dp, modifier: Modifier = Modifier) {

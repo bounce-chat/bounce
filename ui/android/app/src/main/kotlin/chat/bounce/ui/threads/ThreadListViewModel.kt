@@ -108,6 +108,7 @@ enum class MuteDuration(@get:StringRes val label: Int, private val seconds: Long
 class ThreadListViewModel : ViewModel() {
 
     private val _query = MutableStateFlow("")
+    private val _noteToSelfLabel = MutableStateFlow("")
 
     /**
      * Relative labels ("12m", "3h") go stale on their own, so the list is
@@ -143,16 +144,23 @@ class ThreadListViewModel : ViewModel() {
             Connectivity(online = online, hasBeenOnline = hasBeenOnline, revoked = revoked)
         }
 
+    private val searchInputs: Flow<SearchQuery> =
+        combine(_query, _noteToSelfLabel) { query, noteToSelfLabel ->
+            SearchQuery(query = query, noteToSelfLabel = noteToSelfLabel)
+        }
+
     val state: StateFlow<ThreadListState> = combine(
         rowInputs,
         connectivity,
         ChatRepository.initialSync,
-        _query,
+        searchInputs,
         minuteTick,
-    ) { input, net, sync, query, now ->
+    ) { input, net, sync, search, now ->
         ThreadListState(
-            rows = input.threads.filter { it.matches(query) }.map { it.toRow(input, now) },
-            query = query,
+            rows = input.threads
+                .filter { it.matches(search.query, search.noteToSelfLabel) }
+                .map { it.toRow(input, now) },
+            query = search.query,
             online = net.online,
             hasBeenOnline = net.hasBeenOnline,
             revoked = net.revoked,
@@ -176,6 +184,10 @@ class ThreadListViewModel : ViewModel() {
 
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    fun setNoteToSelfLabel(value: String) {
+        _noteToSelfLabel.value = value
     }
 
     fun acceptInvite(threadId: String) = onEngine { it.acceptInvite(threadId) }
@@ -253,10 +265,16 @@ private data class RowInputs(
     val typing: Map<String, Set<String>>,
 )
 
+private data class SearchQuery(val query: String, val noteToSelfLabel: String)
+
 private data class Connectivity(val online: Boolean, val hasBeenOnline: Boolean, val revoked: Boolean)
 
-private fun ThreadSummary.matches(query: String): Boolean =
-    query.isBlank() || name.contains(query.trim(), ignoreCase = true)
+private fun ThreadSummary.matches(query: String, noteToSelfLabel: String): Boolean {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return true
+    if (name.contains(trimmed, ignoreCase = true)) return true
+    return isSelf && noteToSelfLabel.contains(trimmed, ignoreCase = true)
+}
 
 private fun ThreadSummary.toRow(input: RowInputs, nowMillis: Long) = ThreadRow(
     id = id,

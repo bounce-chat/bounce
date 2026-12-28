@@ -53,7 +53,7 @@ public sealed class AvatarControl : Grid
 
         _noteIcon = new FontIcon
         {
-            Glyph = "\uE70B", // QuickNote / Bookmark style icon
+            Glyph = "\uE70F", // Edit pencil (matches GTK canonical Note to Self badge)
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = new SolidColorBrush(Colors.White),
@@ -129,7 +129,7 @@ public sealed class AvatarControl : Grid
 
         if (isNoteToSelf)
         {
-            _circle.Fill = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            _circle.Fill = new SolidColorBrush(Color.FromArgb(255, 54, 133, 227));
             _initialText.Visibility = Visibility.Collapsed;
             _noteIcon.Visibility = Visibility.Visible;
             return;

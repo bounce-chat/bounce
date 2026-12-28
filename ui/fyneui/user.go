@@ -134,21 +134,25 @@ func (ui *ui) SetUserState(chatUser chat.User) {
 				dm.editIcon.setBackground()
 				dm.editIcon.Refresh()
 			}
-			if dm.headerIcon != nil {
+			if dm.headerIcon != nil && !dm.isNoteToSelf {
 				dm.headerIcon.images = chatUser.Images
 				dm.headerIcon.setString(u.initials)
 				dm.headerIcon.setBackground()
 				dm.headerIcon.Refresh()
 			}
+			displayName := u.getDisplayName()
+			if dm.isNoteToSelf {
+				displayName = i18n.ContactsNoteToSelf()
+			}
 			if dm.buttonData != nil {
 				dm.buttonData.images = chatUser.Images
-				dm.buttonData.setName(u.getDisplayName(), u.initials)
+				dm.buttonData.setName(displayName, u.initials)
 			}
 			if dm.username != nil {
-				dm.username.SetText(u.getDisplayName())
+				dm.username.SetText(displayName)
 			}
 			if dm.headerUserbutton != nil {
-				dm.headerUserbutton.name.Segments[0].(*widget.TextSegment).Text = u.getDisplayName()
+				dm.headerUserbutton.name.Segments[0].(*widget.TextSegment).Text = displayName
 				dm.headerUserbutton.Refresh()
 			}
 			if dm.aliasRow != nil {

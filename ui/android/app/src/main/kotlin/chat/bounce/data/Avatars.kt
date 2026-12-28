@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import chat.bounce.engine.EngineClient
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,52 @@ object Avatars {
             if (ImageCache.load(client, fileId, sizePx.coerceAtLeast(1)) != null) return fileId
         }
         return null
+    }
+
+    /**
+     * Dedicated Note-to-Self circular badge (#3685E3 with centered white pencil)
+     * for shortcuts and notification icons, matching [chat.bounce.ui.components.NoteToSelfAvatar].
+     */
+    fun noteToSelfBitmap(sizePx: Int): Bitmap {
+        val size = sizePx.coerceAtLeast(1)
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val radius = size / 2f
+
+        canvas.drawCircle(radius, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF3685E3.toInt()
+            style = Paint.Style.FILL
+        })
+
+        // Centered white Material Edit pencil geometry scaled from a 24x24 viewBox.
+        val iconSize = size * 0.52f
+        val scale = iconSize / 24f
+        val offset = (size - iconSize) / 2f
+        val pencil = Path().apply {
+            moveTo(3f, 17.25f)
+            lineTo(3f, 21f)
+            lineTo(6.75f, 21f)
+            lineTo(17.81f, 9.94f)
+            lineTo(14.06f, 6.19f)
+            close()
+
+            moveTo(20.71f, 7.04f)
+            cubicTo(21.10f, 6.65f, 21.10f, 6.02f, 20.71f, 5.63f)
+            lineTo(18.37f, 3.29f)
+            cubicTo(17.98f, 2.90f, 17.35f, 2.90f, 16.96f, 3.29f)
+            lineTo(15.13f, 5.12f)
+            lineTo(18.88f, 8.87f)
+            close()
+        }
+        pencil.transform(Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(offset, offset)
+        })
+        canvas.drawPath(pencil, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        })
+        return output
     }
 
     private fun circularCrop(source: Bitmap, size: Int): Bitmap {

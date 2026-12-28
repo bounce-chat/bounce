@@ -64,6 +64,7 @@ type directMessage struct {
 	lastMessage                      int64
 	lastOpened                       int64
 	opened                           bool
+	isNoteToSelf                     bool
 }
 
 func (dm *directMessage) getID() chat.ID {
@@ -71,6 +72,9 @@ func (dm *directMessage) getID() chat.ID {
 }
 
 func (dm *directMessage) getName() string {
+	if dm.isNoteToSelf {
+		return i18n.ContactsNoteToSelf()
+	}
 	return dm.user.getDisplayName()
 }
 
@@ -195,6 +199,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	}
 
 	isNoteToSelf := ui.state.profile != nil && user.id == ui.state.profile.id
+	dm.isNoteToSelf = isNoteToSelf
 
 	ui.buildEditDMContainer(dm)
 
@@ -205,16 +210,17 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	editButton.Importance = widget.LowImportance
 
 	dm.headerIcon = newDefaultImage(user.id, bounceUser.Images, user.initials, 32, ui.bounce.GetFileData, nil) // TODO: get size from theme
+	dm.headerIcon.setNoteToSelf(isNoteToSelf)
 
 	var headerTap func()
-	if !isNoteToSelf {
+	headerTitle := user.getDisplayName()
+	if isNoteToSelf {
+		headerTitle = i18n.ContactsNoteToSelf()
+	} else {
 		headerTap = func() { ui.showEditDMContainer(dm) }
 	}
-	dm.headerUserbutton = newUserButton(dm.headerIcon, user.getDisplayName(), false, headerTap)
+	dm.headerUserbutton = newUserButton(dm.headerIcon, headerTitle, false, headerTap)
 	dm.headerUserbutton.noHover = true
-	if isNoteToSelf {
-		dm.headerUserbutton.setBadge(i18n.ContactsNoteToSelf())
-	}
 
 	var userLabel *fyne.Container
 	if fyne.CurrentDevice().IsMobile() {
@@ -330,7 +336,7 @@ func (ui *ui) NewDirectMessage(bounceUser chat.User) {
 	dm.buttonData = &threadButtonData{
 		id:               user.id,
 		images:           bounceUser.Images,
-		name:             user.getDisplayName(),
+		name:             headerTitle,
 		initials:         user.initials,
 		online:           user.online && !isNoteToSelf,
 		muted:            !isNoteToSelf && ui.isThreadMuted(dm.notificationsMutedUntil),

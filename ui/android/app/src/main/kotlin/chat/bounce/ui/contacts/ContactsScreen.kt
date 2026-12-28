@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.NoteToSelfAvatar
 import chat.bounce.ui.components.EmptyState
 
 /**
@@ -73,6 +75,10 @@ fun ContactsScreen(
     viewModel: ContactsViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val noteToSelfLabel = stringResource(R.string.contacts_note_to_self)
+    LaunchedEffect(noteToSelfLabel) {
+        viewModel.setNoteToSelfLabel(noteToSelfLabel)
+    }
     // A revoked device can never complete the pairing handshake that adding a
     // contact requires, so the entry points to it are disabled rather than
     // left to fail three minutes later in awaitNetworkOnline.
@@ -244,14 +250,17 @@ private fun ContactRowItem(
                 .weight(1f)
                 .alpha(if (contact.blocked) BLOCKED_ALPHA else 1f),
         ) {
-            Avatar(
-                fileIds = contact.imageIds,
-                fallbackId = contact.id,
-                fallbackName = contact.displayName,
-                size = 44.dp,
-                // A presence dot on your own row would only ever say "online".
-                online = if (contact.self) null else contact.online,
-            )
+            if (contact.self) {
+                NoteToSelfAvatar(size = 44.dp)
+            } else {
+                Avatar(
+                    fileIds = contact.imageIds,
+                    fallbackId = contact.id,
+                    fallbackName = contact.displayName,
+                    size = 44.dp,
+                    online = contact.online,
+                )
+            }
 
             Spacer(Modifier.width(12.dp))
 

@@ -34,6 +34,7 @@ import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.PendingShare
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.NoteToSelfAvatar
 import chat.bounce.ui.components.EmptyState
 
 /**
@@ -118,15 +119,19 @@ fun ShareTargetScreen(
                         .clickable { onPick(thread.id) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    Avatar(
-                        fileIds = listOfNotNull(thread.avatarFileId),
-                        fallbackId = thread.id,
-                        fallbackName = thread.name,
-                        size = 44.dp,
-                    )
+                    if (thread.isSelf) {
+                        NoteToSelfAvatar(size = 44.dp)
+                    } else {
+                        Avatar(
+                            fileIds = listOfNotNull(thread.avatarFileId),
+                            fallbackId = thread.id,
+                            fallbackName = thread.name,
+                            size = 44.dp,
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = thread.name,
+                        text = if (thread.isSelf) stringResource(R.string.contacts_note_to_self) else thread.name,
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

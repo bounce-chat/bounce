@@ -132,8 +132,8 @@ func (ui *ui) refreshAllUsersDMLinks() {
 			strings.Contains(strings.ToLower(i18n.ContactsNoteToSelf()), queryLower)
 		if matchesSelf {
 			icon := newDefaultImage(self.id, self.images, self.initials, theme.IconInlineSize()*2, ui.bounce.GetFileData, nil)
-			row := newUserButton(icon, self.getDisplayName(), false, func() { openUserDM(self) })
-			row.setBadge(i18n.ContactsNoteToSelf())
+			icon.setNoteToSelf(true)
+			row := newUserButton(icon, i18n.ContactsNoteToSelf(), false, func() { openUserDM(self) })
 			row.setSubtitle(i18n.ContactsNoteToSelfSubtitle())
 			box.Add(row)
 			box.Add(widget.NewSeparator())

@@ -69,18 +69,24 @@ data class ContactsUiState(
 class ContactsViewModel : ViewModel() {
 
     private val _query = MutableStateFlow("")
+    private val _noteToSelfLabel = MutableStateFlow("")
 
     val state: StateFlow<ContactsUiState> = combine(
         ChatRepository.users,
         ChatRepository.profile,
         ChatRepository.onlineUsers,
         _query,
-    ) { users, profile, online, query ->
-        build(users, profile, online, query)
+        _noteToSelfLabel,
+    ) { users, profile, online, query, noteToSelfLabel ->
+        build(users, profile, online, query, noteToSelfLabel)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ContactsUiState())
 
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    fun setNoteToSelfLabel(value: String) {
+        _noteToSelfLabel.value = value
     }
 
     /**
@@ -111,6 +117,7 @@ class ContactsViewModel : ViewModel() {
         profile: User?,
         online: Set<String>,
         query: String,
+        noteToSelfLabel: String,
     ): ContactsUiState {
         val trimmed = query.trim()
         val myId = profile?.id.orEmpty()
@@ -140,8 +147,9 @@ class ContactsViewModel : ViewModel() {
             sections = sections,
             // Filtered like everyone else: with a query typed, a row that does not
             // match reads as a bug rather than as a convenience.
-            noteToSelf = profile?.takeIf { it.matches(trimmed) }
-                ?.toEntry(online = false, self = true),
+            noteToSelf = profile?.takeIf {
+                it.matches(trimmed) || (trimmed.isNotEmpty() && noteToSelfLabel.contains(trimmed, ignoreCase = true))
+            }?.toEntry(online = false, self = true),
             hasAnyContacts = users.keys.any { it != myId },
         )
     }

@@ -101,6 +101,7 @@ import chat.bounce.engine.ImageAttachment
 import chat.bounce.engine.User
 import chat.bounce.goengine.Goengine
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.NoteToSelfAvatar
 import chat.bounce.ui.components.ImageViewerDialog
 import chat.bounce.ui.components.MuteDurationDialog
 import chat.bounce.ui.components.Retention
@@ -548,16 +549,20 @@ private fun ConversationTopBar(
                         else Modifier.clickable(onClick = onOpenInfo),
                     ),
             ) {
-                Avatar(
-                    id = state.threadId,
-                    name = state.title,
-                    images = state.avatarImages,
-                    size = 36.dp,
-                )
+                if (state.isSelfThread) {
+                    NoteToSelfAvatar(size = 36.dp)
+                } else {
+                    Avatar(
+                        id = state.threadId,
+                        name = state.title,
+                        images = state.avatarImages,
+                        size = 36.dp,
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = state.title,
+                        text = if (state.isSelfThread) stringResource(R.string.contacts_note_to_self) else state.title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -221,22 +221,25 @@ func (tb *threadButton) setSelected(selected bool) {
 }
 
 func (tb *threadButton) setContent(tbd *threadButtonData) {
-	tb.threadName.Segments[0].(*widget.TextSegment).Text = tbd.name
 	if tbd.isNoteToSelf {
-		tb.threadName.Segments[1].(*widget.TextSegment).Text = "  " + i18n.ContactsNoteToSelf()
+		tb.threadName.Segments[0].(*widget.TextSegment).Text = i18n.ContactsNoteToSelf()
 	} else {
-		tb.threadName.Segments[1].(*widget.TextSegment).Text = ""
+		tb.threadName.Segments[0].(*widget.TextSegment).Text = tbd.name
 	}
+	tb.threadName.Segments[1].(*widget.TextSegment).Text = ""
 	tb.threadName.Refresh()
 
 	tb.clicked = tbd.clicked
 	tb.secondaryClicked = tbd.secondaryClicked
 
 	previousID := tb.threadImage.id
-	if tbd.id != previousID || !sameImages(tbd.images, tb.threadImage.images) {
-		tb.threadImage.id = tbd.id
-		tb.threadImage.images = tbd.images
-		tb.Refresh()
+	previousNote := tb.threadImage.noteToSelf
+	tb.threadImage.id = tbd.id
+	tb.threadImage.images = tbd.images
+	if tbd.isNoteToSelf != previousNote {
+		tb.threadImage.setNoteToSelf(tbd.isNoteToSelf)
+	} else if !tbd.isNoteToSelf && (tbd.id != previousID || !sameImages(tbd.images, tb.threadImage.images)) {
+		tb.threadImage.Refresh()
 	}
 	tb.threadImage.clicked = tbd.clicked
 	tb.threadImage.setString(tbd.initials)

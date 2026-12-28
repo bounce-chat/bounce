@@ -10,12 +10,14 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import chat.bounce.R
 import chat.bounce.data.Avatars
 import chat.bounce.data.ChatRepository
 import chat.bounce.data.ThreadSummary
 import chat.bounce.engine.EngineClient
 import chat.bounce.engine.User
 import chat.bounce.ui.MainActivity
+import chat.bounce.ui.i18n.LanguagePreference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -99,11 +101,16 @@ object Conversations {
         // ShortcutInfoCompat.Builder.build() throws on an empty label. A thread
         // with no name is not worth crashing the notification path over - it just
         // does not get a shortcut, and the notification posts without one.
-        if (thread.name.isBlank()) return false
+        val label = if (thread.isSelf) {
+            LanguagePreference.wrapContext(context).getString(R.string.contacts_note_to_self)
+        } else {
+            thread.name
+        }
+        if (label.isBlank()) return false
 
         val participants = participantsOf(repo, thread)
 
-        val signature = signatureOf(thread, participants, rank)
+        val signature = signatureOf(thread, label, participants, rank)
         if (!force && published[thread.id] == signature) return true
 
         val appContext = context.applicationContext
@@ -122,12 +129,16 @@ object Conversations {
                     .build()
             }
 
-        val icon = avatarIcon(client, thread.id, thread.name, listOfNotNull(thread.avatarFileId))
+        val icon = if (thread.isSelf) {
+            runCatching { adaptiveIconOf(Avatars.noteToSelfBitmap(AVATAR_PX)) }.getOrNull()
+        } else {
+            avatarIcon(client, thread.id, thread.name, listOfNotNull(thread.avatarFileId))
+        }
 
         return runCatching {
             val shortcut = ShortcutInfoCompat.Builder(appContext, thread.id)
-                .setShortLabel(thread.name)
-                .setLongLabel(thread.name)
+                .setShortLabel(label)
+                .setLongLabel(label)
                 .setIcon(icon)
                 .setIntent(openThreadIntent(appContext, thread.id))
                 .setLongLived(true)
@@ -187,10 +198,11 @@ object Conversations {
 
     private fun signatureOf(
         thread: ThreadSummary,
+        label: String,
         participants: List<User>,
         rank: Int,
     ): String = buildString {
-        append(thread.name).append(' ')
+        append(label).append(' ')
         append(thread.isGroup).append(' ')
         append(rank).append(' ')
         append(thread.avatarFileId).append(' ')

@@ -31,6 +31,7 @@ type defaultImage struct {
 	backgroundColor       *canvas.Image
 	onlineDot             *canvas.Circle
 	online                bool
+	noteToSelf            bool
 	editBadgeBg           *canvas.Circle
 	editBadgeIcon         *widget.Icon
 	editable              bool
@@ -97,12 +98,26 @@ func (di *defaultImage) ensureOverlayWidgets() {
 func (di *defaultImage) setOnline(online bool) {
 	di.online = online
 	di.ensureOverlayWidgets()
-	if online {
+	if online && !di.noteToSelf {
 		di.onlineDot.Show()
 	} else {
 		di.onlineDot.Hide()
 	}
 	di.Refresh()
+}
+
+func (di *defaultImage) setNoteToSelf(noteToSelf bool) {
+	if di.noteToSelf == noteToSelf {
+		return
+	}
+	di.noteToSelf = noteToSelf
+	di.ensureOverlayWidgets()
+	if noteToSelf {
+		di.onlineDot.Hide()
+	} else if di.online {
+		di.onlineDot.Show()
+	}
+	di.setBackground()
 }
 
 func (di *defaultImage) setEditable(editable bool) {
@@ -119,6 +134,11 @@ func (di *defaultImage) setEditable(editable bool) {
 }
 
 func (di *defaultImage) setString(str string) {
+	if di.noteToSelf {
+		di.foregroundText.Text = "\u270E"
+		di.foregroundText.Refresh()
+		return
+	}
 	di.foregroundText.Text = str
 	di.foregroundText.Refresh()
 }
@@ -151,6 +171,11 @@ func (di *defaultImage) CreateRenderer() fyne.WidgetRenderer {
 // be called on the UI thread, which is what lets generation be read and written without a lock.
 func (di *defaultImage) setBackground() {
 	di.generation++
+
+	if di.noteToSelf {
+		di.setNoteToSelfBackground()
+		return
+	}
 
 	// If this image should have a non-default image, try to load it from cache
 	if len(di.images) > 0 {
@@ -205,6 +230,45 @@ func (di *defaultImage) renderNotificationImage() image.Image {
 	offscreen.ensureOverlayWidgets()
 	offscreen.ExtendBaseWidget(offscreen)
 	return software.Render(offscreen, theme.Current())
+}
+
+func (di *defaultImage) setNoteToSelfBackground() {
+	di.foregroundText.Text = "\u270E"
+	di.foregroundText.Show()
+
+	diameter := int(di.size) * 2
+	if diameter < 64 {
+		diameter = 64
+	}
+	if diameter > 256 {
+		diameter = 256
+	}
+
+	imageCacheMutex.Lock()
+	cacheKey := "note-to-self-" + strconv.Itoa(diameter)
+	cachedImage, ok := imageCache[cacheKey]
+	imageCacheMutex.Unlock()
+	if ok {
+		di.backgroundColor.Image = cachedImage
+		di.Refresh()
+		if di.newBackgroundCallback != nil {
+			di.newBackgroundCallback()
+		}
+		return
+	}
+	di.backgroundColor.Image = makeCircle(&colorRectangle{
+		rect:  image.Rect(0, 0, diameter, diameter),
+		color: color.RGBA{R: 54, G: 133, B: 227, A: 0xff},
+	})
+
+	imageCacheMutex.Lock()
+	imageCache[cacheKey] = di.backgroundColor.Image
+	imageCacheMutex.Unlock()
+
+	di.Refresh()
+	if di.newBackgroundCallback != nil {
+		di.newBackgroundCallback()
+	}
 }
 
 func (di *defaultImage) setDefaultBackground() {

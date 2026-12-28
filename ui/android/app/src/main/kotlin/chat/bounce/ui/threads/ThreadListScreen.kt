@@ -6,14 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -99,6 +96,7 @@ import chat.bounce.R
 import chat.bounce.data.ChatRepository
 import chat.bounce.ui.conversation.systemEventText
 import chat.bounce.ui.components.Avatar
+import chat.bounce.ui.components.NoteToSelfAvatar
 import chat.bounce.ui.components.DeliveryStatusIcon
 import chat.bounce.ui.components.EmptyState
 import chat.bounce.ui.components.MuteDurationDialog
@@ -127,6 +125,10 @@ fun ThreadListScreen(
     viewModel: ThreadListViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val noteToSelfLabel = stringResource(R.string.contacts_note_to_self)
+    LaunchedEffect(noteToSelfLabel) {
+        viewModel.setNoteToSelfLabel(noteToSelfLabel)
+    }
 
     var searching by rememberSaveable { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<ThreadRow?>(null) }
@@ -426,7 +428,7 @@ private fun ThreadRowItem(
             modifier = Modifier.heightIn(min = 56.dp),
         ) {
             if (row.isSelf) {
-                NoteToSelfAvatar(row)
+                NoteToSelfAvatar(size = 52.dp)
             } else {
                 Avatar(
                     fileIds = row.imageIds,
@@ -442,7 +444,7 @@ private fun ThreadRowItem(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = row.name,
+                        text = if (row.isSelf) stringResource(R.string.contacts_note_to_self) else row.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -492,47 +494,6 @@ private fun ThreadRowItem(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Your own avatar with a note badge overhanging the circle.
- *
- * A note-to-self thread is your own name and your own picture, which is
- * indistinguishable from a contact at a glance. The badge deliberately breaks
- * the avatar's outline - sitting fully inside it would read as part of the
- * photo rather than as a marker on it.
- */
-@Composable
-private fun NoteToSelfAvatar(row: ThreadRow) {
-    val badge = 22.dp
-    Box(
-        // Room for the overhang, so the badge is not clipped by the row and the
-        // avatar still lines up with every other row's.
-        modifier = Modifier.size(52.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Avatar(
-            fileIds = row.imageIds,
-            fallbackId = row.id,
-            fallbackName = row.name,
-            size = 52.dp,
-        )
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 5.dp, y = 5.dp)
-                .size(badge)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
-        ) {
-            Text(
-                text = stringResource(R.string.thread_note_to_self_badge),
-                style = MaterialTheme.typography.labelSmall,
-            )
         }
     }
 }
@@ -726,7 +687,7 @@ private fun ThreadActionsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.navigationBarsPadding()) {
             Text(
-                text = row.name,
+                text = if (row.isSelf) stringResource(R.string.contacts_note_to_self) else row.name,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
