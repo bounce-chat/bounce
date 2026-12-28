@@ -250,7 +250,12 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	if err != nil {
 		return errors.New("could not connect to device")
 	}
-	b.insertConnectionIntoDevicePool(conn)
+	if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+		if errors.Is(err, ErrIncompatibleProtocol) {
+			return ErrIncompatibleProtocol
+		}
+		return errors.New("could not connect to device")
+	}
 
 	// The dial cannot be interrupted, so a request that was cancelled while it ran ends here with nothing sent.  The
 	// connection stays in the pool, where the connection of any request goes.

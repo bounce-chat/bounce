@@ -323,7 +323,7 @@ func (b *Bounce) updateSettingsState() {
 
 		switch us.Type {
 		case updateSettingsTypeSetDefaultGroupRetention:
-			defaultGroupRetention = int64(binary.LittleEndian.Uint64(us.Data))
+			defaultGroupRetention = int64(binary.BigEndian.Uint64(us.Data))
 		case updateSettingsTypeSetDefaultReadReceipts:
 			defaultSendReadReceipts = us.Data[0] == enabled
 		case updateSettingsTypeSetDefaultTypingIndicators:
@@ -337,7 +337,7 @@ func (b *Bounce) updateSettingsState() {
 		case updateSettingsTypeSetAutoJoinGroups:
 			autoJoinGroups = int(us.Data[0])
 		case updateSettingsTypeSetDefaultDMRetention:
-			defaultDMRetention = int64(binary.LittleEndian.Uint64(us.Data))
+			defaultDMRetention = int64(binary.BigEndian.Uint64(us.Data))
 		default:
 			log.WithFields(log.Fields{
 				"type": us.Type,
@@ -384,7 +384,7 @@ func (b *Bounce) updateSettingsState() {
 func (b *Bounce) SetNewGroupRetention(value int64) {
 	b.enqueueAction(func() {
 		payload := make([]byte, 8)
-		binary.LittleEndian.PutUint64(payload, uint64(value))
+		binary.BigEndian.PutUint64(payload, uint64(value))
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
@@ -499,7 +499,7 @@ func (b *Bounce) SetAutoJoinGroups(value int) {
 func (b *Bounce) SetNewDMRetention(value int64) {
 	b.enqueueAction(func() {
 		payload := make([]byte, 8)
-		binary.LittleEndian.PutUint64(payload, uint64(value))
+		binary.BigEndian.PutUint64(payload, uint64(value))
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),

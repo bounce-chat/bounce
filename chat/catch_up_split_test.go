@@ -698,7 +698,7 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 		closer:     make(chan struct{}),
 	}
 	rd := newRemoteDevice()
-	rd.addSocket(sock)
+	rd.sockets = append(rd.sockets, sock)
 
 	done := make(chan error, 1)
 	var gotType uint16

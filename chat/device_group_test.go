@@ -1288,9 +1288,7 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	// Stranger is an unknown peer with its own onion identity, connected directly to Me
 	stranger := newBounceUser("Stranger")
 	t.Cleanup(stranger.Shutdown)
-	strangerConn, err := stranger.network.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { strangerConn.Close() })
+	strangerConn := dialTestPeer(t, stranger.network, me.network.Address())
 	go func() {
 		for {
 			if _, _, err := readFrame(strangerConn, true); err != nil {

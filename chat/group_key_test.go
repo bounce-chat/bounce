@@ -742,7 +742,7 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 	bob.handleUpdateGroup(me.network.Address(), demoteFrame, false)
 	conn, err := me.network.Dial(bob.network.Address())
 	assert.NoError(t, err)
-	me.insertConnectionIntoDevicePool(conn)
+	assert.NoError(t, me.insertConnectionIntoDevicePool(conn))
 	go me.sendReferences(bob.network.Address())
 
 	// Bob revives the group and recreates the exact same 2-key chain

@@ -1322,8 +1322,7 @@ func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (
 				return nil, false
 			}
 
-			indexBytes := make([]byte, gcm.NonceSize())
-			binary.LittleEndian.PutUint32(indexBytes, uint32(c.Index))
+			indexBytes := encryptedChunkNonce(gcm.NonceSize(), c.Index)
 			encryptedData := gcm.Seal(nil, indexBytes, plaintextData, nil)
 
 			b.sendDirect(peer, &chunk{Data: encryptedData})
@@ -1594,8 +1593,7 @@ func (b *Bounce) handleChunk(peer string, payload []byte, catchUp bool) (broadca
 			return nil, false
 		}
 
-		indexBytes := make([]byte, gcm.NonceSize())
-		binary.LittleEndian.PutUint32(indexBytes, uint32(encryptedChunk.Index))
+		indexBytes := encryptedChunkNonce(gcm.NonceSize(), encryptedChunk.Index)
 
 		decrypted, err := gcm.Open(nil, indexBytes, payload, nil)
 		if err != nil {
@@ -2916,8 +2914,7 @@ func makeChunk(fileID ID, index int, data, key []byte) chunk {
 		}).Error("error encrypting chunk")
 	}
 
-	indexBytes := make([]byte, gcm.NonceSize())
-	binary.LittleEndian.PutUint32(indexBytes, uint32(index))
+	indexBytes := encryptedChunkNonce(gcm.NonceSize(), index)
 	ciphertext := gcm.Seal(nil, indexBytes, data, nil)
 	encryptedHash := blake3.Sum256(ciphertext)
 
@@ -2928,6 +2925,12 @@ func makeChunk(fileID ID, index int, data, key []byte) chunk {
 		Index:         index,
 		Downloaded:    true,
 	}
+}
+
+func encryptedChunkNonce(nonceSize, index int) []byte {
+	nonce := make([]byte, nonceSize)
+	binary.BigEndian.PutUint32(nonce[len(nonce)-4:], uint32(index))
+	return nonce
 }
 
 func hashString(hash [32]byte) string {

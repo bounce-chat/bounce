@@ -1071,9 +1071,7 @@ func TestAFrameForEveryoneWeKnowIsSealedToOurGroupsAndToTheUsersOutsideThem(t *t
 func TestAFrameFromAnEncryptedDeviceIsNeverAckedByItsOwnID(t *testing.T) {
 	me, _, _, _ := createUsersAndGroups(t)
 	host := fakeEncryptedDeviceOf(t, me.currentUserID())
-	conn, err := host.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, host, me.network.Address())
 
 	// I am typing in a thread, and my encrypted device serves me an older draft of it, which the draft handler turns
 	// away with an ack to whoever sent it

@@ -43,6 +43,11 @@ func dialAndCount(t *testing.T, node *testnet, b *Bounce) int {
 	conn, err := node.Dial(b.network.Address())
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
+	if err := exchangeProtocolGeneration(conn, protocolGeneration); err != nil {
+		// Peer closed the connection immediately (e.g. blocked peer rejected before handshake)
+		time.Sleep(25 * time.Millisecond)
+		return b.getRemoteDevice(node.Address()).connectedSockets()
+	}
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)
@@ -149,7 +154,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	target := xor(alice.currentUserID(), me.currentUserID())
 	retention := func(seconds uint64) []byte {
 		data := make([]byte, 8)
-		binary.LittleEndian.PutUint64(data, seconds)
+		binary.BigEndian.PutUint64(data, seconds)
 		return data
 	}
 	extra := 30
@@ -248,7 +253,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	freshPeer := bnc01NewOnion().addr()
 	now := time.Now().Unix()
 	retentionBytes := make([]byte, 8)
-	binary.LittleEndian.PutUint64(retentionBytes, 77777)
+	binary.BigEndian.PutUint64(retentionBytes, 77777)
 
 	attempts := []updateDM{
 		{

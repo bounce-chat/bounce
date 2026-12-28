@@ -1,0 +1,374 @@
+package chat
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/alecthomas/assert/v2"
+)
+
+func TestProtocolHandshakeEncodingBigEndian(t *testing.T) {
+	encoded := encodeProtocolHandshake(0x01020304)
+	assert.Equal(t, []byte{'b', 'o', 'u', 'n', 'c', 'e', 0x01, 0x02, 0x03, 0x04}, encoded)
+
+	gen, err := decodeProtocolHandshake(encoded)
+	assert.NoError(t, err)
+	assert.Equal(t, uint32(0x01020304), gen)
+
+	// Pre-generation frame headers and truncated or wrong-magic inputs must be rejected
+	legacyDMHeader := make([]byte, protocolHandshakeSize)
+	binary.BigEndian.PutUint16(legacyDMHeader[:2], typeDirectMessage)
+	binary.BigEndian.PutUint32(legacyDMHeader[2:6], 1)
+
+	legacyOfferHeader := make([]byte, protocolHandshakeSize)
+	binary.BigEndian.PutUint16(legacyOfferHeader[:2], typeReferenceOffer)
+	binary.BigEndian.PutUint32(legacyOfferHeader[2:6], 128)
+
+	for _, bad := range [][]byte{
+		{},
+		[]byte("bounce"),
+		[]byte("BOUNCE\x00\x00\x00\x01"),
+		legacyDMHeader,
+		legacyOfferHeader,
+	} {
+		_, err := decodeProtocolHandshake(bad)
+		assert.True(t, errors.Is(err, errInvalidHandshake))
+	}
+}
+
+func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
+	left := newRemoteDevice()
+	right := newRemoteDevice()
+	t.Cleanup(left.shutdown)
+	t.Cleanup(right.shutdown)
+
+	c1, c2 := net.Pipe()
+	t.Cleanup(func() {
+		c1.Close()
+		c2.Close()
+	})
+
+	type result struct {
+		sock            *socket
+		wasDisconnected bool
+		err             error
+	}
+	resCh := make(chan result, 1)
+	go func() {
+		s, wasDisconnected, err := right.addConnection(c2)
+		resCh <- result{sock: s, wasDisconnected: wasDisconnected, err: err}
+	}()
+
+	s1, wasDisc1, err := left.addConnection(c1)
+	assert.NoError(t, err)
+	assert.True(t, wasDisc1)
+	assert.True(t, s1 != nil)
+
+	r2 := <-resCh
+	assert.NoError(t, r2.err)
+	assert.True(t, r2.wasDisconnected)
+	assert.True(t, r2.sock != nil)
+
+	assert.Equal(t, 1, left.connectedSockets())
+	assert.Equal(t, 1, right.connectedSockets())
+
+	// Frames flow cleanly once the handshake completes
+	writeDone := make(chan error, 1)
+	go func() {
+		writeDone <- writeFrame(s1.underlying, typeKeepAlive, []byte("ping"))
+	}()
+	frameType, payload, err := readFrame(r2.sock.underlying, true)
+	assert.NoError(t, err)
+	assert.NoError(t, <-writeDone)
+	assert.Equal(t, typeKeepAlive, frameType)
+	assert.Equal(t, []byte("ping"), payload)
+
+	// A second socket on the same remoteDevice reports wasDisconnected == false
+	c3, c4 := net.Pipe()
+	t.Cleanup(func() {
+		c3.Close()
+		c4.Close()
+	})
+	go func() {
+		s, wasDisconnected, err := right.addConnection(c4)
+		resCh <- result{sock: s, wasDisconnected: wasDisconnected, err: err}
+	}()
+	s3, wasDisc3, err := left.addConnection(c3)
+	assert.NoError(t, err)
+	assert.False(t, wasDisc3)
+	assert.True(t, s3 != nil)
+	r4 := <-resCh
+	assert.NoError(t, r4.err)
+	assert.False(t, r4.wasDisconnected)
+	assert.Equal(t, 2, left.connectedSockets())
+	assert.Equal(t, 2, right.connectedSockets())
+}
+
+func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) {
+	cases := []struct {
+		name      string
+		localGen  uint32
+		remoteGen uint32
+	}{
+		{name: "older_peer", localGen: protocolGeneration, remoteGen: protocolGeneration - 1},
+		{name: "newer_peer", localGen: protocolGeneration, remoteGen: protocolGeneration + 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			left := newRemoteDevice()
+			right := newRemoteDevice()
+			c1, c2 := net.Pipe()
+			t.Cleanup(func() {
+				c1.Close()
+				c2.Close()
+			})
+
+			rightErrCh := make(chan error, 1)
+			go func() {
+				_, _, err := right.addConnectionWithGeneration(c2, tc.remoteGen)
+				rightErrCh <- err
+			}()
+
+			s1, _, leftErr := left.addConnectionWithGeneration(c1, tc.localGen)
+			rightErr := <-rightErrCh
+
+			assert.True(t, s1 == nil)
+			assert.True(t, errors.Is(leftErr, ErrIncompatibleProtocol))
+			assert.True(t, errors.Is(rightErr, ErrIncompatibleProtocol))
+			assert.Equal(t, 0, left.connectedSockets())
+			assert.Equal(t, 0, right.connectedSockets())
+		})
+	}
+}
+
+func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testing.T) {
+	t.Run("legacy_frame_header", func(t *testing.T) {
+		rd := newRemoteDevice()
+		server, client := net.Pipe()
+		t.Cleanup(func() {
+			server.Close()
+			client.Close()
+		})
+
+		go func() {
+			// Read server's banner while sending a raw pre-generation frame header
+			go io.Copy(io.Discard, client)
+			_ = writeFrame(client, typeKeepAlive, []byte("legacy"))
+		}()
+
+		s, _, err := rd.addConnection(server)
+		assert.True(t, s == nil)
+		assert.True(t, errors.Is(err, errInvalidHandshake))
+		assert.Equal(t, 0, rd.connectedSockets())
+	})
+
+	t.Run("truncated_eof", func(t *testing.T) {
+		rd := newRemoteDevice()
+		server, client := net.Pipe()
+		t.Cleanup(func() {
+			server.Close()
+			client.Close()
+		})
+
+		go func() {
+			go io.Copy(io.Discard, client)
+			_, _ = client.Write([]byte("bou"))
+			client.Close()
+		}()
+
+		s, _, err := rd.addConnection(server)
+		assert.True(t, s == nil)
+		assert.True(t, err != nil)
+		assert.Equal(t, 0, rd.connectedSockets())
+	})
+}
+
+func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
+	originalTimeout := protocolHandshakeTimeout
+	protocolHandshakeTimeout = 100 * time.Millisecond
+	t.Cleanup(func() {
+		protocolHandshakeTimeout = originalTimeout
+	})
+
+	rd := newRemoteDevice()
+	server, client := net.Pipe()
+	t.Cleanup(func() {
+		server.Close()
+		client.Close()
+	})
+
+	start := time.Now()
+	s, _, err := rd.addConnection(server)
+	elapsed := time.Since(start)
+
+	assert.True(t, s == nil)
+	assert.True(t, err != nil)
+	assert.True(t, elapsed < 2*time.Second, "handshake should time out promptly")
+	assert.Equal(t, 0, rd.connectedSockets())
+}
+
+func TestRemoteDeviceShutdownCancelsInFlightHandshake(t *testing.T) {
+	rd := newRemoteDevice()
+	server, client := net.Pipe()
+	t.Cleanup(func() {
+		server.Close()
+		client.Close()
+	})
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, _, err := rd.addConnection(server)
+		errCh <- err
+	}()
+
+	// Wait until the connection is registered as pending
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		rd.Lock()
+		pending := len(rd.pendingConns)
+		rd.Unlock()
+		if pending > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	rd.shutdown()
+
+	select {
+	case err := <-errCh:
+		assert.True(t, err != nil)
+	case <-time.After(2 * time.Second):
+		t.Fatal("rd.shutdown did not cancel in-flight protocol handshake")
+	}
+	assert.Equal(t, 0, rd.connectedSockets())
+}
+
+func startIncompatibleTestPeer(t *testing.T, remoteGen uint32) *testnet {
+	t.Helper()
+	peer := newTestnet()
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		close(done)
+	})
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case conn := <-peer.incoming:
+				go func(c net.Conn) {
+					_ = exchangeProtocolGeneration(c, remoteGen)
+					c.Close()
+				}(conn)
+			}
+		}
+	}()
+	return peer
+}
+
+func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
+	t.Run("inbound_mismatch_closes_without_sending_frames", func(t *testing.T) {
+		me := newBounceUser("Me")
+		t.Cleanup(me.Shutdown)
+
+		peer := newTestnet()
+		conn, err := peer.Dial(me.network.Address())
+		assert.NoError(t, err)
+		t.Cleanup(func() { conn.Close() })
+
+		// Send newer protocol generation and read server's response
+		err = exchangeProtocolGeneration(conn, protocolGeneration+1)
+		assert.True(t, err != nil)
+
+		// Give the accept goroutine a moment to settle and confirm no socket was admitted
+		time.Sleep(50 * time.Millisecond)
+		assert.Equal(t, 0, me.getRemoteDevice(peer.Address()).connectedSockets())
+
+		// No frames should follow on the closed connection
+		buf := make([]byte, 16)
+		_, readErr := conn.Read(buf)
+		assert.True(t, readErr != nil)
+	})
+
+	t.Run("outbound_tryDialing_mismatch_records_failed_dial_cooldown", func(t *testing.T) {
+		me := newBounceUser("Me")
+		t.Cleanup(me.Shutdown)
+
+		incompatible := startIncompatibleTestPeer(t, protocolGeneration+1)
+		ok := me.tryDialing(incompatible.Address())
+		assert.False(t, ok)
+		assert.Equal(t, 0, me.getRemoteDevice(incompatible.Address()).connectedSockets())
+		assert.True(t, me.shouldCooldownDial(incompatible.Address()), "incompatible peer must enter failed dial cooldown")
+	})
+
+	t.Run("pairing_and_add_user_requests_surface_incompatible_protocol", func(t *testing.T) {
+		me := newBounceUser("Me")
+		t.Cleanup(me.Shutdown)
+		noProfile := newBounce()
+		t.Cleanup(noProfile.Shutdown)
+
+		incompatible := startIncompatibleTestPeer(t, protocolGeneration+1)
+		syncString := fmt.Sprintf("%s://%s:secret", incompatible.Name(), incompatible.Address())
+
+		err := me.requestToAddUser(syncString)
+		assert.True(t, errors.Is(err, ErrIncompatibleProtocol))
+
+		err = me.requestToManageEncryptedDevice(syncString)
+		assert.True(t, errors.Is(err, ErrIncompatibleProtocol))
+
+		err = noProfile.requestToSync(syncString)
+		assert.True(t, errors.Is(err, ErrIncompatibleProtocol))
+	})
+}
+
+func TestWireIntegersAreBigEndian(t *testing.T) {
+	me, alice, _, groupID := createUsersAndGroups(t)
+
+	// DM retention & mute payloads
+	assert.NoError(t, me.setDMRetention(alice.currentUserID(), 0x0102030405060708))
+	assert.NoError(t, me.setDMMutedUntil(alice.currentUserID(), 0x0807060504030201))
+
+	var dmRet updateDM
+	assert.NoError(t, me.database.Where("type = ? AND actor = ?", updateDMTypeChangeRetention, me.currentUserID()).Order("timestamp DESC").First(&dmRet).Error)
+	assert.Equal(t, []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}, dmRet.Data)
+
+	var dmMute updateDM
+	assert.NoError(t, me.database.Where("type = ? AND actor = ?", updateDMTypeChangeMutedUntil, me.currentUserID()).Order("timestamp DESC").First(&dmMute).Error)
+	assert.Equal(t, []byte{0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01}, dmMute.Data)
+
+	// Group retention & mute payloads
+	assert.NoError(t, me.setGroupRetention(groupID, 0x1122334455667788))
+	assert.NoError(t, me.setGroupMutedUntil(groupID, 0x2233445566778899))
+
+	var grpRet updateGroup
+	assert.NoError(t, me.database.Where("type = ? AND target = ?", updateGroupTypeChangeRetention, groupID).Order("timestamp DESC").First(&grpRet).Error)
+	assert.Equal(t, []byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}, grpRet.Data)
+
+	var grpMute updateGroup
+	assert.NoError(t, me.database.Where("type = ? AND target = ?", updateGroupTypeChangeMutedUntil, groupID).Order("timestamp DESC").First(&grpMute).Error)
+	assert.Equal(t, []byte{0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99}, grpMute.Data)
+
+	// Settings default retention payloads
+	me.SetNewGroupRetention(0x01020304)
+	me.SetNewDMRetention(0x05060708)
+	drainActions(t, me)
+
+	var setGrpRet updateSettings
+	assert.NoError(t, me.database.Where("type = ?", updateSettingsTypeSetDefaultGroupRetention).Order("timestamp DESC").First(&setGrpRet).Error)
+	assert.Equal(t, []byte{0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04}, setGrpRet.Data)
+
+	var setDMRet updateSettings
+	assert.NoError(t, me.database.Where("type = ?", updateSettingsTypeSetDefaultDMRetention).Order("timestamp DESC").First(&setDMRet).Error)
+	assert.Equal(t, []byte{0x00, 0x00, 0x00, 0x00, 0x05, 0x06, 0x07, 0x08}, setDMRet.Data)
+
+	// Encrypted chunk AES-GCM nonce encodes chunk index in big-endian
+	nonce := encryptedChunkNonce(12, 0x01020304)
+	assert.Equal(t, []byte{0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02, 0x03, 0x04}, nonce)
+}

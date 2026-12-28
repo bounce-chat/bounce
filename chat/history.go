@@ -530,7 +530,7 @@ func exportUpdateDMs(selfID ID, udms []updateDM) ([]UpdateDMRetention, []UpdateD
 				Actor:     udm.Actor,
 				Timestamp: udm.Timestamp,
 				Seen:      udm.Seen,
-				Retention: int64(binary.LittleEndian.Uint64(udm.Data)),
+				Retention: int64(binary.BigEndian.Uint64(udm.Data)),
 			})
 		case updateDMTypeSetClearBefore:
 			clears = append(clears, UpdateDMClearHistory{
@@ -612,7 +612,7 @@ func exportUpdateGroups(ugs []updateGroup) exportedGroupUpdates {
 				Actor:     ug.Actor,
 				Timestamp: ug.Timestamp,
 				Seen:      ug.Seen,
-				Retention: int64(binary.LittleEndian.Uint64(ug.Data)),
+				Retention: int64(binary.BigEndian.Uint64(ug.Data)),
 			})
 		case updateGroupTypeInviteUser:
 			var u user

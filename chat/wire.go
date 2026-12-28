@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"time"
@@ -11,6 +12,101 @@ import (
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 )
+
+const (
+	protocolHandshakeMagic        = "bounce"
+	protocolGeneration     uint32 = 1
+	protocolHandshakeSize         = len(protocolHandshakeMagic) + 4
+)
+
+// protocolHandshakeTimeout bounds the protocol generation exchange on a newly established connection.
+// var rather than const so tests can shorten it.
+var protocolHandshakeTimeout = 15 * time.Second
+
+var (
+	ErrIncompatibleProtocol = errors.New("device is running an incompatible protocol generation")
+	errInvalidHandshake     = errors.New("invalid protocol handshake")
+)
+
+func encodeProtocolHandshake(generation uint32) []byte {
+	buf := make([]byte, protocolHandshakeSize)
+	copy(buf, protocolHandshakeMagic)
+	binary.BigEndian.PutUint32(buf[len(protocolHandshakeMagic):], generation)
+	return buf
+}
+
+func decodeProtocolHandshake(data []byte) (uint32, error) {
+	if len(data) != protocolHandshakeSize || string(data[:len(protocolHandshakeMagic)]) != protocolHandshakeMagic {
+		return 0, errInvalidHandshake
+	}
+	return binary.BigEndian.Uint32(data[len(protocolHandshakeMagic):]), nil
+}
+
+func writeAll(conn net.Conn, data []byte) error {
+	written := 0
+	for written < len(data) {
+		n, err := conn.Write(data[written:])
+		if err != nil {
+			return err
+		}
+		written += n
+	}
+	return nil
+}
+
+// exchangeProtocolGeneration exchanges the protocol generation banner symmetrically over conn and verifies that the
+// peer matches expected.  Both sides write and read concurrently so the exchange completes in a single flight without
+// needing a dialer/listener role and without deadlocking on unbuffered pipes.  Any failure closes conn.
+func exchangeProtocolGeneration(conn net.Conn, expected uint32) error {
+	if err := conn.SetDeadline(time.Now().Add(protocolHandshakeTimeout)); err != nil {
+		conn.Close()
+		return err
+	}
+
+	outgoing := encodeProtocolHandshake(expected)
+	writeErrCh := make(chan error, 1)
+	go func() {
+		err := writeAll(conn, outgoing)
+		if err != nil {
+			conn.Close()
+		}
+		writeErrCh <- err
+	}()
+
+	incoming := make([]byte, protocolHandshakeSize)
+	_, readErr := io.ReadFull(conn, incoming)
+	if readErr != nil {
+		conn.Close()
+		<-writeErrCh
+		return readErr
+	}
+
+	peerGeneration, err := decodeProtocolHandshake(incoming)
+	if err != nil {
+		conn.Close()
+		<-writeErrCh
+		return err
+	}
+	if peerGeneration != expected {
+		// Allow our banner write to finish so the peer also observes the generation mismatch,
+		// bounded tightly in case a misbehaving peer is not reading.
+		_ = conn.SetWriteDeadline(time.Now().Add(min(time.Second, protocolHandshakeTimeout)))
+		<-writeErrCh
+		conn.Close()
+		return fmt.Errorf("%w: local %d, remote %d", ErrIncompatibleProtocol, expected, peerGeneration)
+	}
+
+	if writeErr := <-writeErrCh; writeErr != nil {
+		conn.Close()
+		return writeErr
+	}
+
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		conn.Close()
+		return err
+	}
+	return nil
+}
 
 var headerSize = 6
 
@@ -187,17 +283,8 @@ func writeFrame(conn net.Conn, frameType uint16, payload []byte) error {
 
 	frame = append(frame, payload...)
 
-	bytesToWrite := headerSize + length
-	bytesWritten := 0
-	conn.SetWriteDeadline(writeDeadline(bytesToWrite))
-	for bytesWritten < bytesToWrite {
-		n, err := conn.Write(frame[bytesWritten:])
-		if err != nil {
-			return err
-		}
-		bytesWritten += n
-	}
-	return nil
+	conn.SetWriteDeadline(writeDeadline(headerSize + length))
+	return writeAll(conn, frame)
 }
 
 func writeDeadline(size int) time.Time {
