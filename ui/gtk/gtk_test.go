@@ -745,3 +745,57 @@ func TestStoreWindowedHistoryAndUnloadedUnread(t *testing.T) {
 	assert.Equal(t, 0, s.unreadCount(dmKey))
 	assert.Equal(t, 0, s.ThreadUnloadedUnread[dmKey])
 }
+
+func TestNoteToSelfStaysOpenWhenProfileAbsentFromInitialStateUsers(t *testing.T) {
+	s := newStore()
+	selfID := chat.NewID()
+	aliceID := chat.NewID()
+
+	// The engine queries InitialState.Users with "profile = false", so Profile is never in InitialState.Users.
+	s.ApplyInitialState(chat.InitialState{
+		Profile: &chat.User{
+			ID:    selfID,
+			Name:  "Me",
+			State: chat.DMState{Open: true, LastActivity: 200},
+		},
+		Users: []chat.User{
+			{ID: aliceID, Name: "Alice", IntroductionTime: 100, State: chat.DMState{Open: true, LastActivity: 100}},
+		},
+	})
+
+	rows := s.ThreadList("", time.Now())
+	assert.Equal(t, 2, len(rows))
+	assert.Equal(t, ThreadKey{Kind: ThreadDM, ID: selfID}, rows[0].Key)
+	assert.True(t, rows[0].IsNoteToSelf)
+
+	// Self must appear as noteToSelf only, not duplicated in active contacts.
+	noteToSelf, active, blocked := s.ContactsList("")
+	assert.True(t, noteToSelf != nil && noteToSelf.ID == selfID)
+	assert.Equal(t, 1, len(active))
+	assert.Equal(t, aliceID, active[0].ID)
+	assert.Equal(t, 0, len(blocked))
+
+	// Hiding and reopening via SetDMState updates both Users[self] and Profile.State.
+	s.ApplyEvent(chat.SetDMState{ID: selfID, State: chat.DMState{Open: false, LastActivity: 200}})
+	assert.False(t, s.Profile.State.Open)
+	assert.Equal(t, 1, len(s.ThreadList("", time.Now())))
+
+	// Sending a note while hidden requests reopening Note to Self.
+	eff := s.ApplyEvent(chat.DisplaySentDirectMessage{
+		DirectMessage: chat.DirectMessage{
+			ID:        chat.NewID(),
+			Thread:    selfID,
+			Author:    selfID,
+			WrittenAt: 300,
+			Text:      "remember this",
+			Seen:      true,
+		},
+	})
+	assert.Equal(t, []chat.ID{selfID}, eff.ReopenDM)
+
+	s.ApplyEvent(chat.SetDMState{ID: selfID, State: chat.DMState{Open: true, LastActivity: 300}})
+	assert.True(t, s.Profile.State.Open)
+	rows = s.ThreadList("", time.Now())
+	assert.Equal(t, 2, len(rows))
+	assert.Equal(t, ThreadKey{Kind: ThreadDM, ID: selfID}, rows[0].Key)
+}

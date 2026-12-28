@@ -364,10 +364,16 @@ func (s *Store) ApplyInitialState(st chat.InitialState) {
 	}
 	s.Settings = st.Settings
 
-	s.Users = make(map[chat.ID]*chat.User, len(st.Users))
+	s.Users = make(map[chat.ID]*chat.User, len(st.Users)+1)
 	for i := range st.Users {
 		u := st.Users[i]
 		s.Users[u.ID] = &u
+	}
+	if s.Profile != nil {
+		if _, exists := s.Users[s.Profile.ID]; !exists {
+			u := *s.Profile
+			s.Users[u.ID] = &u
+		}
 	}
 	s.Groups = make(map[chat.ID]*chat.Group, len(st.Groups))
 	for i := range st.Groups {
@@ -1170,6 +1176,9 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 	case chat.SetDMState:
 		if u, ok := s.Users[e.ID]; ok {
 			u.State = e.State
+		}
+		if s.Profile != nil && e.ID == s.Profile.ID {
+			s.Profile.State = e.State
 		}
 		eff.RefreshThreads = true
 		eff.addConv(ThreadKey{Kind: ThreadDM, ID: e.ID})
