@@ -4,7 +4,7 @@ This document will build Bounce up from basic components.  It's a high-level ove
 
 ## The Network
 
-Bounce instances communicate with each other via an embedded mixnet.  Tor is used currently, but clients may be migrated to other networks in the future.  The network keys constitute the identity of a device, and must be persistent.  When connecting to a peer, the public key of the dialing device must be known by the peer.  Put another way, when someone dials you, you have to be able to obtain the public key of the device who dialed you.
+Bounce instances communicate with each other via an embedded mixnet.  Tor is used currently, but clients may be migrated to other networks in the future.  Network addresses must be persistent, as they are a stored part of a device's identity.  When dialing, bounce clients exchange a small handshake to confirm they are on compatible versions, regardless of which network they connect over.
 
 ## User Identities
 
@@ -34,9 +34,7 @@ Losing control over device keys can destroy a device group.  If a bad actor stea
 
 ## Frames
 
-Before any frames are exchanged on a connection, both peers symmetrically send and verify a fixed 10-byte protocol generation banner consisting of the ASCII prefix `"bounce"` followed by a 4-byte big-endian unsigned integer identifying the client's protocol generation.  If the peer's banner is malformed or carries a different generation, both sides immediately close the connection.
-
-All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack, and sent on the wire via a simple Type-Length-Value binary protocol consisting of the frame type, size of payload, and msgpack payload.  All fixed-width integers on the wire use big-endian byte order.
+All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack, and sent on the wire via a simple Type-Length-Value binary protocol consisting of the frame type, size of payload, and msgpack payload.
 
 ## Scopes
 
