@@ -54,7 +54,7 @@ Development builds of the desktop app can be built with `go build`.  Pass `-tags
 
 #### Windows
 
-The `make.ps1` script provides functions to build bounce for Windows.  Run the following to build from source:
+The `make.ps1` script provides functions to build bounce on Windows.
 
 ```
 .\make.ps1 doctor   # Verify toolchains and submodule exists
