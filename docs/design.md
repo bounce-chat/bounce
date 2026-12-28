@@ -4,7 +4,7 @@ This document will build Bounce up from basic components.  It's a high-level ove
 
 ## The Network
 
-Bounce instances communicate with each other via an embedded mixnet.  Tor is used currently, but clients may be migrated to other networks in the future.  The network keys constitute the identity of a device, and must be persistent.  When connecting to a peer, the public key of the dialing device must be known by the peer.  Put another way, when someone dials you, you have to be able to obtain the public key of the device who dialed you.
+Bounce instances communicate with each other via an embedded mixnet.  Tor is used currently, but clients may be migrated to other networks in the future.  Network addresses must be persistent, as they are a stored part of a device's identity.  When dialing, bounce clients exchange a small handshake to confirm they are on compatible versions, regardless of which network they connect over.
 
 ## User Identities
 

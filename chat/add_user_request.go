@@ -248,7 +248,12 @@ func (b *Bounce) requestToAddUser(offer string) error {
 	if err != nil {
 		return errors.New("could not connect to device")
 	}
-	b.insertConnectionIntoDevicePool(conn)
+	if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+		if errors.Is(err, ErrIncompatibleProtocol) {
+			return ErrIncompatibleProtocol
+		}
+		return errors.New("could not connect to device")
+	}
 
 	// Get our user and marshal it
 	requesterUser, ok := b.currentUser()

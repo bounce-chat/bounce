@@ -969,7 +969,7 @@ func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64, actionID ID) {
 
 func (b *Bounce) setGroupMutedUntil(groupID ID, mutedUntil int64) error {
 	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(mutedUntil))
+	binary.BigEndian.PutUint64(payload, uint64(mutedUntil))
 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
@@ -988,7 +988,7 @@ func (b *Bounce) SetGroupRetention(groupID ID, retention int64, actionID ID) {
 
 func (b *Bounce) setGroupRetention(groupID ID, retention int64) error {
 	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(retention))
+	binary.BigEndian.PutUint64(payload, uint64(retention))
 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
@@ -1786,7 +1786,7 @@ func updateGroupChangeRetentionEvent(ug updateGroup) (Event, bool) {
 		Actor:     ug.Actor,
 		Timestamp: ug.Timestamp,
 		Seen:      ug.Seen,
-		Retention: int64(binary.LittleEndian.Uint64(ug.Data)),
+		Retention: int64(binary.BigEndian.Uint64(ug.Data)),
 	}, true
 }
 

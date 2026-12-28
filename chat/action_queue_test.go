@@ -271,7 +271,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	}
 	assert.NoError(t, me.database.Create(&bobBatch).Error)
 	retPayload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(retPayload, 3600)
+	binary.BigEndian.PutUint64(retPayload, 3600)
 	bobNewerStatus := updateDM{
 		SignedFrame: SignedFrame{
 			OriginalPayload: []byte("payload"),

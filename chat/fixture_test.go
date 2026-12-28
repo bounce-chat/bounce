@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"runtime"
@@ -83,6 +84,9 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 
 	go func() {
 		defer listenerIntercept.Close()
+		if _, err := io.CopyN(listenerIntercept, dialerIntercept, int64(protocolHandshakeSize)); err != nil {
+			return
+		}
 		for {
 			frameType, payload, err := readFrame(dialerIntercept, true)
 			if err != nil {
@@ -97,6 +101,9 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 	}()
 	go func() {
 		defer dialerIntercept.Close()
+		if _, err := io.CopyN(dialerIntercept, listenerIntercept, int64(protocolHandshakeSize)); err != nil {
+			return
+		}
 		for {
 			frameType, payload, err := readFrame(listenerIntercept, true)
 			if err != nil {
@@ -149,6 +156,16 @@ func (t *testnet) VerifySignature(address string, data []byte, signature []byte)
 }
 
 func (t testnet) Shutdown() {}
+
+// dialTestPeer dials address on from, completes the protocol generation handshake, and registers conn cleanup.
+func dialTestPeer(t *testing.T, from Network, address string) net.Conn {
+	t.Helper()
+	conn, err := from.Dial(address)
+	assert.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	assert.NoError(t, exchangeProtocolGeneration(conn, protocolGeneration))
+	return conn
+}
 
 type testnetConnection struct {
 	underlying    net.Conn

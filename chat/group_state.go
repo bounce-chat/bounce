@@ -773,7 +773,7 @@ func applyUpdateGroupChangeMutedUntilToState(gs groupState, ug updateGroup) (gro
 		return gs, errInvalidPayloadLength
 	}
 
-	gs.mutedUntil = int64(binary.LittleEndian.Uint64(ug.Data))
+	gs.mutedUntil = int64(binary.BigEndian.Uint64(ug.Data))
 
 	return gs, nil
 }
@@ -783,7 +783,7 @@ func applyUpdateGroupChangeRetentionToState(gs groupState, ug updateGroup) (grou
 		return gs, errInvalidPayloadLength
 	}
 
-	gs.retention = int64(binary.LittleEndian.Uint64(ug.Data))
+	gs.retention = int64(binary.BigEndian.Uint64(ug.Data))
 
 	return gs, nil
 }

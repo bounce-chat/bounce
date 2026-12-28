@@ -37,9 +37,7 @@ func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
 	meUser := mustCurrentUser(me)
 
 	stranger := newTestnet()
-	conn, err := stranger.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, stranger, me.network.Address())
 
 	chosen := make([]byte, 32)
 	rand.Read(chosen)
@@ -374,9 +372,7 @@ func TestAHostBoundsWhatAPeerCanMakeItStoreOrLookUp(t *testing.T) {
 func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	host, setup := newEncryptedDevice(t)
 	manager := newTestnet()
-	conn, err := manager.Dial(host.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, manager, host.network.Address())
 
 	signingPublic, signingPrivate, err := generateSigningKey()
 	assert.NoError(t, err)
@@ -639,9 +635,7 @@ func TestAnEncryptedChunkOfferIsAckedOnceAndItsSenderIsRecorded(t *testing.T) {
 
 	// A device relays the offer to us
 	relay := newTestnet()
-	conn, err := relay.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, relay, me.network.Address())
 	acksOfTheOffer := func() int {
 		acks := 0
 		conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
@@ -686,9 +680,7 @@ func TestAHostFetchesAPeersChunksOneAfterAnother(t *testing.T) {
 
 	// A contact's device leaves three chunks for Bob
 	source := newTestnet()
-	conn, err := source.Dial(host.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, source, host.network.Address())
 	chunks := map[string][]byte{}
 	for _, data := range [][]byte{[]byte("the first chunk"), []byte("the second chunk"), []byte("the third chunk")} {
 		hash := hashString(blake3.Sum256(data))
@@ -966,9 +958,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 func TestAnEncryptedDeviceCannotProbeInnerFramesViaReferenceOffer(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	host := fakeEncryptedDeviceOf(t, me.currentUserID())
-	conn, err := host.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, host, me.network.Address())
 
 	dm := signedDM(me, alice.currentUserID(), "secret dm")
 	assert.NoError(t, me.database.Create(dm).Error)
@@ -1046,9 +1036,7 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 
 	// A stranger who does not know any owner label probes with the exact existing copy ID and tag, and gets no ack
 	stranger := newTestnet()
-	conn, err := stranger.Dial(host.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, stranger, host.network.Address())
 	probe := &encryptedFrame{
 		ID:      untrustedCopy.ID,
 		Payload: []byte("probe"),
@@ -1119,9 +1107,7 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 
 	// Unauthorized peer (did not present label) asks for eco.ID directly -> must not receive it
 	unauthorized := newTestnet()
-	conn, err := unauthorized.Dial(host.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, unauthorized, host.network.Address())
 	req := encryptedStorageReferenceRequest{ECORequests: []ID{eco.ID}}
 	assert.NoError(t, writeFrame(conn, typeEncryptedStorageReferenceRequest, req.getPayload()))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
@@ -1153,9 +1139,7 @@ func TestReKeyingAHostRevokesOwnerPrivilegesOfConnectedDevicesHoldingTheOldKey(t
 	// Simulate a second connected device (e.g. a stolen phone) that previously proved ownership with Alice's old key
 	oldUser := mustCurrentUser(legit)
 	revokedPeer := newTestnet()
-	conn, err := revokedPeer.Dial(host.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	_ = dialTestPeer(t, revokedPeer, host.network.Address())
 	peerUserKeyMutex.Lock()
 	peerUserKeys[revokedPeer.Address()] = oldUser.PublicSigningKey
 	peerUserKeyMutex.Unlock()
@@ -1275,9 +1259,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 	assert.NoError(t, me.database.Create(dm).Error)
 
 	host := fakeEncryptedDeviceOf(t, me.currentUserID())
-	conn, err := host.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, host, me.network.Address())
 
 	// On connect, Me sends a mailboxRequest first and waits for the host's offer before uploading.
 	// Answer with an empty offer (as a real host with nothing queued does) and verify Me uploads a sealed catchUp

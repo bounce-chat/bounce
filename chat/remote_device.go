@@ -71,6 +71,7 @@ type remoteDevice struct {
 	messages        chan sendable
 	chunks          chan sendable
 	sockets         []*socket
+	pendingConns    map[net.Conn]struct{}
 	handlerSlots    chan struct{}
 	catchUpMutex    sync.Mutex
 	catchUpInFlight bool
@@ -123,6 +124,7 @@ func newRemoteDevice() *remoteDevice {
 		messages:     make(chan sendable, 50),
 		chunks:       make(chan sendable, 10),
 		sockets:      make([]*socket, 0),
+		pendingConns: make(map[net.Conn]struct{}),
 		handlerSlots: make(chan struct{}, maximumRunningHandlersPerDevice),
 	}
 
@@ -184,18 +186,69 @@ func (rd *remoteDevice) pruneSockets() {
 	}
 }
 
-func (rd *remoteDevice) addSocket(s *socket) {
-	rd.Lock()
-	defer rd.Unlock()
+func (rd *remoteDevice) addConnection(conn net.Conn) (*socket, bool, error) {
+	return rd.addConnectionWithGeneration(conn, protocolGeneration)
+}
 
+func (rd *remoteDevice) addConnectionWithGeneration(conn net.Conn, expectedGeneration uint32) (*socket, bool, error) {
+	rd.Lock()
+	if rd.pendingConns == nil {
+		rd.pendingConns = make(map[net.Conn]struct{})
+	}
+	rd.pendingConns[conn] = struct{}{}
+	rd.Unlock()
+
+	err := exchangeProtocolGeneration(conn, expectedGeneration)
+
+	rd.Lock()
+	delete(rd.pendingConns, conn)
+	if err != nil {
+		rd.Unlock()
+		return nil, false, err
+	}
+
+	// Record which overlay network this peer connected over, so a device we later introduce for them is stamped
+	// with their network rather than ours.
+	rd.network = conn.RemoteAddr().Network()
+
+	wasDisconnected := true
+	for _, existing := range rd.sockets {
+		existing.Lock()
+		alive := existing.alive && time.Since(existing.lastRead) < 60*time.Second
+		existing.Unlock()
+		if alive {
+			wasDisconnected = false
+			break
+		}
+	}
+
+	s := &socket{
+		underlying: conn,
+		alive:      true,
+		lastRead:   time.Now(),
+		closer:     make(chan struct{}),
+	}
 	rd.sockets = append(rd.sockets, s)
+	rd.Unlock()
+
+	rd.pruneSockets()
+	return s, wasDisconnected, nil
 }
 
 func (rd *remoteDevice) shutdown() {
 	rd.Lock()
-	defer rd.Unlock()
-	for _, s := range rd.sockets {
+	sockets := append([]*socket(nil), rd.sockets...)
+	pending := make([]net.Conn, 0, len(rd.pendingConns))
+	for conn := range rd.pendingConns {
+		pending = append(pending, conn)
+	}
+	rd.Unlock()
+
+	for _, s := range sockets {
 		s.close()
+	}
+	for _, conn := range pending {
+		conn.Close()
 	}
 }
 
@@ -318,31 +371,48 @@ func (b *Bounce) peerNetwork(peer string) string {
 	return network
 }
 
-func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
-	if b.shutdownStarted.Load() || b.peerIsBlocked(conn.RemoteAddr().String()) {
+func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) error {
+	if b.shutdownStarted.Load() {
 		conn.Close()
-		return
+		return errors.New("engine shutting down")
 	}
 
 	// Get the remote device
 	peer := conn.RemoteAddr().String()
-	rd := b.getRemoteDevice(peer)
-
-	// Record which overlay network this peer connected over, so a device we later introduce for them is stamped
-	// with their network rather than ours.
-	rd.Lock()
-	rd.network = conn.RemoteAddr().Network()
-	rd.Unlock()
-
-	s := &socket{
-		underlying: conn,
-		alive:      true,
-		lastRead:   time.Now(),
-		closer:     make(chan struct{}),
+	if b.peerIsBlocked(peer) {
+		conn.Close()
+		return errUserBlocked
 	}
-	wasDisconnected := rd.connectedSockets() == 0
-	rd.addSocket(s)
-	rd.pruneSockets()
+
+	rd := b.getRemoteDevice(peer)
+	s, wasDisconnected, err := rd.addConnection(conn)
+	if err != nil {
+		if errors.Is(err, ErrIncompatibleProtocol) {
+			log.WithFields(log.Fields{
+				"peer":  peer,
+				"error": err.Error(),
+			}).Warn("closing connection from peer with incompatible protocol generation")
+		} else {
+			log.WithFields(log.Fields{
+				"peer":  peer,
+				"error": err.Error(),
+			}).Debug("protocol generation handshake failed")
+		}
+		return err
+	}
+
+	if b.shutdownStarted.Load() || b.peerIsBlocked(peer) {
+		s.close()
+		rd.pruneSockets()
+		return errors.New("connection closed during handshake")
+	}
+
+	s.Lock()
+	alive := s.alive
+	s.Unlock()
+	if !alive {
+		return nil
+	}
 
 	// If this peer had no live sockets before this connection, any references still sitting in
 	// referenceDatabase for it belonged to a dead connection and would otherwise suppress new
@@ -377,8 +447,10 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) {
 			b.sendReferences(peer)
 		}
 	} else {
-		b.challengeUnencryptedPeerForReferenceOffer(conn.RemoteAddr().String())
+		b.challengeUnencryptedPeerForReferenceOffer(peer)
 	}
+
+	return nil
 }
 
 func frameAllowedWithoutProfile(frameType uint16) bool {

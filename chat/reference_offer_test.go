@@ -28,9 +28,7 @@ func rawReferenceOfferPeer(t *testing.T) (*Bounce, *Bounce, net.Conn) {
 	assert.NoError(t, msgpack.Unmarshal(raw, &contact))
 	assert.NoError(t, me.database.Create(&contact).Error)
 
-	conn, err := peer.network.Dial(me.network.Address())
-	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
+	conn := dialTestPeer(t, peer.network, me.network.Address())
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

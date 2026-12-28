@@ -673,7 +673,10 @@ func (b *Bounce) tryDialing(address string) bool {
 		log.WithFields(log.Fields{
 			"peer": address,
 		}).Debug("dialed")
-		b.insertConnectionIntoDevicePool(conn)
+		if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+			b.devicePool.updateLastFailedDial(address)
+			return false
+		}
 		return true
 	}
 

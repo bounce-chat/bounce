@@ -489,9 +489,9 @@ func (b *Bounce) updateDMState(userID ID) {
 
 		switch ud.Type {
 		case updateDMTypeChangeMutedUntil:
-			mutedUntil = int64(binary.LittleEndian.Uint64(ud.Data))
+			mutedUntil = int64(binary.BigEndian.Uint64(ud.Data))
 		case updateDMTypeChangeRetention:
-			retention = int64(binary.LittleEndian.Uint64(ud.Data))
+			retention = int64(binary.BigEndian.Uint64(ud.Data))
 			anyoneEverSetRetention = true
 		case updateDMTypeSetClearBefore:
 			clearBefore = ud.Timestamp
@@ -514,12 +514,12 @@ func (b *Bounce) updateDMState(userID ID) {
 			if ud.Actor == profile.ID {
 				if !profileOfferedRetention {
 					profileOfferedRetention = true
-					profileDefaultRetention = int64(binary.LittleEndian.Uint64(ud.Data))
+					profileDefaultRetention = int64(binary.BigEndian.Uint64(ud.Data))
 				}
 			} else {
 				if !counterpartyOfferedRetention {
 					counterpartyOfferedRetention = true
-					counterpartyDefaultRetention = int64(binary.LittleEndian.Uint64(ud.Data))
+					counterpartyDefaultRetention = int64(binary.BigEndian.Uint64(ud.Data))
 				}
 			}
 		case updateDMTypeSetDMSecret:
@@ -551,7 +551,7 @@ func (b *Bounce) updateDMState(userID ID) {
 				if myDefault < theirDefault {
 					// Set the retention to my default
 					payload := make([]byte, 8)
-					binary.LittleEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
+					binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 					set := &updateDM{
 						SignedFrame: SignedFrame{Signer: b.network.Address()},
@@ -592,7 +592,7 @@ func (b *Bounce) updateDMState(userID ID) {
 			if !profileOfferedRetention {
 				// Offer my retention
 				payload := make([]byte, 8)
-				binary.LittleEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
+				binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 				offer := &updateDM{
 					SignedFrame: SignedFrame{Signer: b.network.Address()},
@@ -802,7 +802,7 @@ func (b *Bounce) informUIOfUpdateDM(ud *updateDM) {
 
 func (b *Bounce) informUIUpdateDMChangeRetention(u user, ud *updateDM) {
 	// Decode the new retention value
-	retention := int64(binary.LittleEndian.Uint64(ud.Data))
+	retention := int64(binary.BigEndian.Uint64(ud.Data))
 
 	// Inform the UI
 	b.emit(UpdateDMRetention{
@@ -853,7 +853,7 @@ func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64, actionID ID) {
 
 func (b *Bounce) setDMMutedUntil(userID ID, mutedUntil int64) error {
 	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(mutedUntil))
+	binary.BigEndian.PutUint64(payload, uint64(mutedUntil))
 
 	return b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
@@ -873,7 +873,7 @@ func (b *Bounce) SetDMRetention(userID ID, retention int64, actionID ID) {
 
 func (b *Bounce) setDMRetention(userID ID, retention int64) error {
 	payload := make([]byte, 8)
-	binary.LittleEndian.PutUint64(payload, uint64(retention))
+	binary.BigEndian.PutUint64(payload, uint64(retention))
 
 	return b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
