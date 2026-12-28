@@ -738,7 +738,20 @@ public sealed class OverlayHost : Grid
         edit.SaveRequested += newName => onRename(newName);
         panel.Children.Add(edit);
 
-        panel.Children.Add(new TextBlock { Text = $"{Strings.DevicesAddressLabel()}: {device.Address}", IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+        if (device.Listeners is { Count: > 0 })
+        {
+            foreach (var listener in device.Listeners)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"{Strings.DevicesAddressLabel()} ({listener.Network}): {listener.Address}",
+                    IsTextSelectionEnabled = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12,
+                    Opacity = 0.8,
+                });
+            }
+        }
         panel.Children.Add(new TextBlock { Text = $"{Strings.DevicesLastSeenLabel()}: {DateFormatting.FormatDeviceLastSeen(device.LastSeen, DateTimeOffset.Now)}", FontSize = 12, Opacity = 0.8 });
         panel.Children.Add(new TextBlock { Text = $"{Strings.DevicesCreatedLabel()}: {DateFormatting.FormatFullTimestamp(device.CreatedAt)}", FontSize = 12, Opacity = 0.8 });
 

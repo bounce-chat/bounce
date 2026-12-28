@@ -34,12 +34,12 @@ func (gc *groupCreation) generateID() ID {
 	hasher := newContentHasher(typeGroupCreation, gc.Nonce).
 		int64(gc.Timestamp).
 		bytes(gc.Data).
-		bytes([]byte(gc.Signer))
+		id(gc.Signer)
 	return hashGroupKeyMaterial(hasher, gc.KeyWraps, gc.KeySecretHash).generate()
 }
 
 func (gc *groupCreation) BeforeCreate(tx *gorm.DB) error {
-	if gc.Signer == "" || !idMatchesContent(gc) {
+	if gc.Signer == NilID || !idMatchesContent(gc) {
 		return errors.New("group creation ID is not generated from its content")
 	}
 	if err := validGroupKeyMaterial(gc.KeyWraps, gc.KeySecretHash); err != nil {
@@ -101,7 +101,7 @@ func (gc *groupCreation) getSavedAt() int64 {
 	return gc.SavedAt
 }
 
-func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupCreation(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if !catchUp {
 		catchUpMutex.Lock()
 		defer catchUpMutex.Unlock()
@@ -109,12 +109,14 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
-	// Verify and unpack the signed container
-	sc, err := b.unpackSignedContainer(typeGroupCreation, payload)
+	// Unmarshal the signed container first; the creator's device public key travels inside gc.Data so even a
+	// stranger's groupCreation can be cryptographically verified before their user row exists in our DB.
+	var sc signedContainer
+	err := unmarshalMsgpack(payload, &sc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Error("error unpacking signed container for group creation")
+		}).Error("error unmarshalling signed container for group creation")
 		return nil, false
 	}
 	var gc groupCreation
@@ -219,12 +221,15 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		return nil, false
 	}
 
-	// Make sure that one of the devices in this group signed the creation of this group, and check if we're in the group
+	// Make sure that one of the devices in this group signed the creation of this group, and verify its ML-DSA-87 signature
+	var signerDev device
 	signingDeviceInGroup := false
 	for _, u := range g.Users {
 		for _, dev := range u.Devices {
-			if dev.Address == gc.Signer {
+			if dev.ID == gc.Signer {
+				signerDev = dev
 				signingDeviceInGroup = true
+				break
 			}
 		}
 	}
@@ -232,6 +237,14 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 		log.WithFields(log.Fields{
 			"signing_device": gc.Signer,
 		}).Warn("rejecting group creation not signed by any of the original devices")
+		return nil, false
+	}
+	if !validDeviceSigningPublicKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) ||
+		deviceIDFromSigningKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) != gc.Signer ||
+		!verifyWithDeviceKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey, signedContainerHash(typeGroupCreation, sc.Payload), sc.Signature, deviceSignedContainerContext) {
+		log.WithFields(log.Fields{
+			"signing_device": gc.Signer,
+		}).Warn("rejecting group creation with invalid signed container signature")
 		return nil, false
 	}
 
@@ -265,8 +278,8 @@ func (b *Bounce) handleGroupCreation(peer string, payload []byte, catchUp bool) 
 
 	// Do not accept a newly arriving group creation signed by an already-revoked device unless an
 	// unrevoked, non-blocked known peer (or known encrypted device of an unblocked user) is sharing an existing group with us.
-	if signerDev, ok := b.getDeviceFromAddress(gc.Signer); ok && signerDev.RevokedAt != 0 {
-		peerDev, peerKnown := b.getDeviceFromAddress(peer)
+	if signerDev, ok := b.getDeviceByID(gc.Signer); ok && signerDev.RevokedAt != 0 {
+		peerDev, peerKnown := b.getDeviceByID(peer)
 		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID)
 		if !peerAllowed {
 			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {

@@ -18,7 +18,7 @@ type groupState struct {
 	confirmedUsers             []ID
 	confirmedInvites           []ID
 	blockedUsers               []ID
-	devices                    map[ID][]string
+	devices                    map[ID][]ID
 	mutedUntil                 int64
 	retention                  int64
 	clearBefore                int64
@@ -43,7 +43,7 @@ type groupState struct {
 	keyStale  bool
 }
 
-func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID, map[string]int64, error) {
+func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[ID]ID, map[ID]int64, error) {
 	// Create the group state
 	gs := groupState{
 		users:                      []ID{},
@@ -53,7 +53,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 		confirmedUsers:             []ID{},
 		confirmedInvites:           []ID{},
 		blockedUsers:               []ID{},
-		devices:                    make(map[ID][]string),
+		devices:                    make(map[ID][]ID),
 		postingRestricted:          true,
 		editingRestricted:          true,
 		userManagementRestricted:   true,
@@ -62,8 +62,8 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 		typingIndicatorsOverridden: false,
 		typingIndicatorsEnabled:    true,
 	}
-	initialDeviceMap := map[string]ID{}
-	revokedTimeMap := map[string]int64{}
+	initialDeviceMap := map[ID]ID{}
+	revokedTimeMap := map[ID]int64{}
 
 	// Look up the group creation and unpack the original group
 	var gc groupCreation
@@ -137,17 +137,17 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[string]ID,
 			devs = u.Devices
 		}
 
-		addrs := []string{}
+		devIDs := []ID{}
 		for _, dev := range devs {
-			addrs = append(addrs, dev.Address)
-			initialDeviceMap[dev.Address] = u.ID
+			devIDs = append(devIDs, dev.ID)
+			initialDeviceMap[dev.ID] = u.ID
 			if fromDB {
-				revokedTimeMap[dev.Address] = dev.RevokedAt
+				revokedTimeMap[dev.ID] = dev.RevokedAt
 			} else {
-				revokedTimeMap[dev.Address] = 0
+				revokedTimeMap[dev.ID] = 0
 			}
 		}
-		gs.devices[u.ID] = addrs
+		gs.devices[u.ID] = devIDs
 	}
 
 	// Set the values for the original admins
@@ -383,7 +383,9 @@ func (gs groupState) scope() []string {
 			continue
 		}
 
-		scope = append(scope, devs...)
+		for _, devID := range devs {
+			scope = append(scope, devID.String())
+		}
 	}
 
 	for _, id := range gs.invites {
@@ -395,7 +397,9 @@ func (gs groupState) scope() []string {
 			continue
 		}
 
-		scope = append(scope, devs...)
+		for _, devID := range devs {
+			scope = append(scope, devID.String())
+		}
 	}
 
 	return scope
@@ -720,15 +724,15 @@ func applyUpdateGroupInviteUserToState(gs groupState, ug updateGroup, myID ID) (
 		gs.invitedAt = ug.Timestamp
 	}
 
-	addrs := []string{}
+	devIDs := []ID{}
 	for _, dev := range u.Devices {
-		addrs = append(addrs, dev.Address)
+		devIDs = append(devIDs, dev.ID)
 	}
 	gs.devices = maps.Clone(gs.devices)
 	if gs.devices == nil {
-		gs.devices = make(map[ID][]string)
+		gs.devices = make(map[ID][]ID)
 	}
-	gs.devices[u.ID] = addrs
+	gs.devices[u.ID] = devIDs
 
 	return gs, nil
 }

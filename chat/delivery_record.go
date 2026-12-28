@@ -17,7 +17,7 @@ var deliveryRecordMutex sync.Mutex
 type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`
 	CreatedAt   int64
-	Destination string `gorm:"uniqueIndex:idx_destination_frame_id_frame_type"`
+	Destination ID     `gorm:"uniqueIndex:idx_destination_frame_id_frame_type"`
 	FrameID     ID     `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:1"`
 	FrameType   uint16 `gorm:"uniqueIndex:idx_destination_frame_id_frame_type;index:idx_delivery_records_frame_id_type,priority:2"`
 }
@@ -31,7 +31,7 @@ func (dr *deliveryRecord) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-func (b *Bounce) markDeliveredTo(br broadcastable, destination string) {
+func (b *Bounce) markDeliveredTo(br broadcastable, destination ID) {
 	if br.getID() == NilID {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
@@ -74,11 +74,11 @@ func (b *Bounce) markMessagesDelivered(db *gorm.DB, frameType uint16, ids []ID) 
 	}
 }
 
-func (b *Bounce) isDeliveredTo(br broadcastable, destination string) bool {
+func (b *Bounce) isDeliveredTo(br broadcastable, destination ID) bool {
 	return b.frameIsDeliveredTo(br.getID(), br.getType(), destination)
 }
 
-func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer string) bool {
+func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer ID) bool {
 	var count int64
 	err := b.database.Model(&deliveryRecord{}).Where("destination = ? AND frame_id = ? AND frame_type = ?", peer, frameID, frameType).Count(&count).Error
 	if err != nil {
@@ -89,7 +89,7 @@ func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer string) b
 	return count > 0
 }
 
-func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) map[frameReference]bool {
+func (b *Bounce) framesDeliveredTo(refs []frameReference, destination ID) map[frameReference]bool {
 	delivered := make(map[frameReference]bool, len(refs))
 	if len(refs) == 0 {
 		return delivered
@@ -118,18 +118,18 @@ func (b *Bounce) framesDeliveredTo(refs []frameReference, destination string) ma
 	return delivered
 }
 
-func (b *Bounce) allPeerOwners() map[string]ID {
-	owners := map[string]ID{}
+func (b *Bounce) allPeerOwners() map[ID]ID {
+	owners := map[ID]ID{}
 	if b.encrypted {
 		return owners
 	}
 	encryptedDeviceCacheMutex.Lock()
-	for addr, uid := range encryptedDeviceCache {
-		owners[addr] = uid
+	for id, uid := range encryptedDeviceCache {
+		owners[id] = uid
 	}
 	encryptedDeviceCacheMutex.Unlock()
 
-	rows, err := b.database.Table("devices").Select("address", "user_id").Rows()
+	rows, err := b.database.Table("devices").Select("id", "user_id").Rows()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -138,15 +138,15 @@ func (b *Bounce) allPeerOwners() map[string]ID {
 	defer rows.Close()
 
 	for rows.Next() {
-		var addr string
+		var devID ID
 		var userID ID
-		if err := rows.Scan(&addr, &userID); err != nil {
+		if err := rows.Scan(&devID, &userID); err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error scanning device owner")
 		}
 		// Verified devices win over encryptedDeviceCache claims (matching peerOwner)
-		owners[addr] = userID
+		owners[devID] = userID
 	}
 	if err := rows.Err(); err != nil {
 		log.WithFields(log.Fields{
@@ -174,7 +174,7 @@ func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
 
 		for rows.Next() {
 			var frameID ID
-			var destination string
+			var destination ID
 			if err := rows.Scan(&frameID, &destination); err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -237,7 +237,7 @@ func (b *Bounce) frameIDsWithDeliveryRecords(frameType uint16, frameIDs []ID) ma
 	return present
 }
 
-func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string) {
+func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination ID) {
 	if id == NilID {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
@@ -255,7 +255,7 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination string)
 	b.markMessagesDelivered(b.database, frameType, []ID{id})
 }
 
-func (b *Bounce) markFramesDelivered(refs []frameReference, destination string) {
+func (b *Bounce) markFramesDelivered(refs []frameReference, destination ID) {
 	if len(refs) == 0 {
 		return
 	}

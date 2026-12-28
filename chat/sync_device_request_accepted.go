@@ -5,6 +5,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 )
 
 // A sync device request accepted frame is sent from an offer device to a requester device when it is approving the requester
@@ -36,11 +37,11 @@ func (sdra *syncDeviceRequestAccepted) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Make sure we've sent a sync request to this peer before, and note how many requests have been cancelled as of
 	// that moment, so that one cancelled while this answer is being checked is seen before the profile is saved
 	syncRequestCancelMutex.Lock()
-	expected := pendingSyncRequests.isExpectedFrom(peer)
+	expected := pendingSyncRequests.isExpectedFrom(peer.String())
 	cancelled := syncRequestsCancelled
 	syncRequestCancelMutex.Unlock()
 	if !expected {
@@ -104,7 +105,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	localDeviceIndex := -1
 	for i := range sdra.Profile.Devices {
 		dev := &sdra.Profile.Devices[i]
-		if dev.Address != b.network.Address() {
+		if dev.ID != b.currentDeviceID() {
 			continue
 		}
 		if localDeviceIndex != -1 || !idMatchesContent(dev) || dev.Signature == nil || dev.Signature.PreexistingDevice != peer {
@@ -115,6 +116,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			return nil, false
 		}
 		localDeviceIndex = i
+		dev.PrivateSigningKey = b.localPrivateSignKey
 		b.signDevice(dev)
 	}
 	if localDeviceIndex == -1 {
@@ -133,7 +135,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	// The offer device must be in the group as our introducer
 	peerFound := false
 	for _, dev := range sdra.Profile.Devices {
-		if dev.Address == peer {
+		if dev.ID == peer {
 			peerFound = true
 		}
 	}
@@ -143,6 +145,29 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		}).Warn("rejecting sync device request accepted that does not contain the peer in the device group")
 		b.emit(SyncDeviceProfileRefused{Reason: "its profile does not include the device that answered"})
 		return nil, false
+	}
+
+	// Pre-extract verified listeners for every device so we can persist them atomically with the profile.
+	type verifiedDeviceListeners struct {
+		updates   []updateDevice
+		listeners []listener
+	}
+	allListeners := make([]verifiedDeviceListeners, 0, len(sdra.Profile.Devices))
+	for _, dev := range sdra.Profile.Devices {
+		updates, listeners, err := b.extractVerifiedCarriedListeners(dev.ID, dev.SignatureGeneration, dev.PublicSigningKey, dev.CarriedAddListeners)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"peer":   peer,
+				"device": dev.ID,
+				"error":  err.Error(),
+			}).Warn("rejecting sync device request accepted with invalid carried listeners")
+			b.emit(SyncDeviceProfileRefused{Reason: "a device in its profile has invalid listeners"})
+			return nil, false
+		}
+		for i := range updates {
+			updates[i].Author = sdra.Profile.ID
+		}
+		allListeners = append(allListeners, verifiedDeviceListeners{updates: updates, listeners: listeners})
 	}
 
 	// Save the new profile
@@ -168,13 +193,26 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 		}).Info("ignoring the answer to a sync device request that was cancelled while the answer was being checked")
 		return nil, false
 	}
-	err = b.database.Create(&sdra.Profile).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		for _, vl := range allListeners {
+			if err := b.persistCarriedListeners(tx, vl.updates, vl.listeners); err != nil {
+				return err
+			}
+		}
+		return tx.Create(&sdra.Profile).Error
+	})
 	syncRequestCancelMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error saving new sync profile")
 	}
+
+	// Stamp our profile ID as the Author on any local addListener updateDevice row(s) created before syncing.
+	_ = b.database.Table("update_devices").
+		Where("target = ? AND type = ? AND author = ?", b.currentDeviceID(), updateDeviceTypeAddListener, NilID).
+		Update("author", sdra.Profile.ID).Error
+
 	for _, imageID := range sdra.Profile.images() {
 		b.activateReferencedFile(imageID)
 	}
@@ -191,12 +229,14 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 	}
 	b.applyCarriedDeviceRevocations(peer, sdra.Profile)
 	b.applyCarriedUserUpdates(peer, sdra.Profile)
-	b.broadcast(&sdra.Profile.Devices[localDeviceIndex])
+	localDevice := sdra.Profile.Devices[localDeviceIndex]
+	b.attachDeviceListeners(&localDevice)
+	b.broadcast(&localDevice)
 	b.createAndShareDeviceKEMKey()
 
 	// Collect the sync devices for the UI from the database so any carried revocations are reflected
 	var storedDevices []device
-	err = b.database.Where("user_id = ?", sdra.Profile.ID).Find(&storedDevices).Error
+	err = b.database.Preload("Listeners").Where("user_id = ?", sdra.Profile.ID).Find(&storedDevices).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -208,18 +248,18 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer string, payload []byte, ca
 			syncDev := Device{
 				ID:        dev.ID,
 				Name:      dev.Name,
-				Address:   dev.Address,
+				Listeners: listenersToUI(dev.Listeners),
 				CreatedAt: dev.Timestamp,
-				Local:     dev.Address == b.network.Address(),
-				Online:    dev.Address == peer,
+				Local:     dev.ID == b.currentDeviceID(),
+				Online:    dev.ID == peer,
 			}
-			if peer == dev.Address {
+			if peer == dev.ID {
 				syncDev.LastSeen = time.Now().Unix()
 			}
 			devices = append(devices, syncDev)
 		} else {
 			b.devicePool.revokedMutex.Lock()
-			b.devicePool.revokedDevices[dev.Address] = true
+			b.devicePool.revokedDevices[dev.ID] = true
 			b.devicePool.revokedMutex.Unlock()
 		}
 	}

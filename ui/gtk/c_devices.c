@@ -17,7 +17,10 @@ static void on_dev_link_clicked(GtkButton *b, gpointer data) {
 typedef struct {
     char *id;
     char *name;
-    char *address;
+    char *fallback_label;
+    char **listener_labels;
+    char **listener_addresses;
+    int listener_count;
     char *last_seen;
     char *created;
     gboolean is_local;
@@ -28,7 +31,13 @@ static void dev_ctx_free(gpointer p) {
     if (!c) return;
     g_free(c->id);
     g_free(c->name);
-    g_free(c->address);
+    g_free(c->fallback_label);
+    for (int i = 0; i < c->listener_count; i++) {
+        g_free(c->listener_labels[i]);
+        g_free(c->listener_addresses[i]);
+    }
+    g_free(c->listener_labels);
+    g_free(c->listener_addresses);
     g_free(c->last_seen);
     g_free(c->created);
     g_free(c);
@@ -39,6 +48,7 @@ typedef struct {
     char *name;
     GtkWidget *entry;
     GtkWidget *win;
+    GtkWidget *listeners_lb;
     GtkWidget *last_seen_row;
     GtkWidget *created_row;
 } EditDevCtx;
@@ -61,7 +71,23 @@ const char *bounce_devices_get_edit_id(void) {
     return g_active_edit_dev->id;
 }
 
+static void populate_device_listeners_listbox(GtkWidget *lb, const char **labels, const char **addresses, int count) {
+    if (!lb || !GTK_IS_LIST_BOX(lb)) return;
+    GtkWidget *child = gtk_widget_get_first_child(lb);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        gtk_list_box_remove(GTK_LIST_BOX(lb), child);
+        child = next;
+    }
+    for (int i = 0; i < count; i++) {
+        const char *lbl = (labels && labels[i]) ? labels[i] : "";
+        const char *addr = (addresses && addresses[i]) ? addresses[i] : "";
+        gtk_list_box_append(GTK_LIST_BOX(lb), bounce_action_row_new(lbl, addr, NULL, FALSE));
+    }
+}
+
 void bounce_devices_update_edit_modal(gboolean exists, const char *name,
+                                      const char **listener_labels, const char **listener_addresses, int listener_count,
                                       const char *last_seen, const char *created) {
     EditDevCtx *c = g_active_edit_dev;
     if (!c || !c->win) return;
@@ -70,6 +96,9 @@ void bounce_devices_update_edit_modal(gboolean exists, const char *name,
         g_active_edit_dev = NULL;
         bounce_modal_close(win);
         return;
+    }
+    if (c->listeners_lb) {
+        populate_device_listeners_listbox(c->listeners_lb, listener_labels, listener_addresses, listener_count);
     }
     if (c->last_seen_row && last_seen) {
         GtkWidget *sub = g_object_get_data(G_OBJECT(c->last_seen_row), "subtitle-label");
@@ -158,7 +187,7 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
 
     EditDevCtx *ec = g_new0(EditDevCtx, 1);
     ec->id = g_strdup(d->id);
-    ec->name = g_strdup(d->name ? d->name : d->address);
+    ec->name = g_strdup((d->name && d->name[0]) ? d->name : d->fallback_label);
     ec->entry = entry;
     ec->win = win;
     g_active_edit_dev = ec;
@@ -172,11 +201,16 @@ static void on_device_row_activated(GtkListBox *lb, GtkListBoxRow *row, gpointer
                                       cn, G_CALLBACK(on_edit_dev_cancel), entry);
     gtk_box_append(GTK_BOX(vbox), nrow);
 
+    if (d->listener_count > 0) {
+        GtkWidget *llb = bounce_listbox_new();
+        populate_device_listeners_listbox(llb, (const char **)d->listener_labels, (const char **)d->listener_addresses, d->listener_count);
+        ec->listeners_lb = llb;
+        gtk_box_append(GTK_BOX(vbox), llb);
+    }
+
     GtkWidget *ilb = bounce_listbox_new();
-    g_autofree char *al = bounce_tr("devices_address_label");
     g_autofree char *lsl = bounce_tr("devices_last_seen_label");
     g_autofree char *crl = bounce_tr("devices_created_label");
-    gtk_list_box_append(GTK_LIST_BOX(ilb), bounce_action_row_new(al, d->address, NULL, FALSE));
     ec->last_seen_row = bounce_action_row_new(lsl, d->last_seen, NULL, FALSE);
     ec->created_row = bounce_action_row_new(crl, d->created, NULL, FALSE);
     gtk_list_box_append(GTK_LIST_BOX(ilb), ec->last_seen_row);
@@ -223,12 +257,21 @@ void bounce_devices_show(const BounceDeviceRowData *devices, int count) {
                 trailing = gtk_label_new(enc_lbl);
                 gtk_widget_add_css_class(trailing, "bounce-badge-muted");
             }
-            const char *disp = (d->name && d->name[0]) ? d->name : d->address;
+            const char *disp = (d->name && d->name[0]) ? d->name : d->fallback_label;
             GtkWidget *row = bounce_action_row_new(disp, d->subtitle, trailing, TRUE);
             DeviceRowCtx *ctx = g_new0(DeviceRowCtx, 1);
             ctx->id = g_strdup(d->id);
             ctx->name = g_strdup(d->name ? d->name : "");
-            ctx->address = g_strdup(d->address ? d->address : "");
+            ctx->fallback_label = g_strdup(d->fallback_label ? d->fallback_label : "");
+            if (d->listener_count > 0 && d->listener_labels && d->listener_addresses) {
+                ctx->listener_count = d->listener_count;
+                ctx->listener_labels = g_new0(char *, d->listener_count);
+                ctx->listener_addresses = g_new0(char *, d->listener_count);
+                for (int j = 0; j < d->listener_count; j++) {
+                    ctx->listener_labels[j] = g_strdup(d->listener_labels[j] ? d->listener_labels[j] : "");
+                    ctx->listener_addresses[j] = g_strdup(d->listener_addresses[j] ? d->listener_addresses[j] : "");
+                }
+            }
             ctx->last_seen = g_strdup(d->last_seen_str ? d->last_seen_str : "");
             ctx->created = g_strdup(d->created_str ? d->created_str : "");
             ctx->is_local = d->is_local;

@@ -81,7 +81,7 @@ func (b *Bounce) recheckUntrustedEncryptedFrameStorage() {
 
 // makeRoomForUntrustedEncryptedFrame reports whether an untrusted frame may be stored, evicting old untrusted frames
 // to make room for it if needed
-func (b *Bounce) makeRoomForUntrustedEncryptedFrame(ef *encryptedFrame, peer string) bool {
+func (b *Bounce) makeRoomForUntrustedEncryptedFrame(ef *encryptedFrame, peer ID) bool {
 	payloadSize := int64(len(ef.Payload))
 	if payloadSize > untrustedEncryptedFramePayloadLimit {
 		log.WithFields(log.Fields{

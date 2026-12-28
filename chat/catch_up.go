@@ -128,16 +128,16 @@ func loadCatchUpFrameMetadata(db *gorm.DB, table string, ids []ID) []catchUpFram
 type initialSyncState struct {
 	handleMutex  sync.Mutex // serializes handleCatchUp while importing initial history
 	mutex        sync.Mutex // guards all fields below
-	source       string
+	source       ID
 	announced    bool
 	total        int
 	completed    int
 	maxCompleted int
 }
 
-func (b *Bounce) waitingForInitialSyncFrom() string {
+func (b *Bounce) waitingForInitialSyncFrom() ID {
 	if b.referenceState == nil {
-		return ""
+		return NilID
 	}
 	state := &b.referenceState.initialSync
 	state.mutex.Lock()
@@ -146,7 +146,7 @@ func (b *Bounce) waitingForInitialSyncFrom() string {
 	return source
 }
 
-func (b *Bounce) setWaitingForInitialSyncFrom(peer string) {
+func (b *Bounce) setWaitingForInitialSyncFrom(peer ID) {
 	state := &b.referenceState.initialSync
 	state.mutex.Lock()
 	state.source = peer
@@ -157,7 +157,7 @@ func (b *Bounce) setWaitingForInitialSyncFrom(peer string) {
 	state.mutex.Unlock()
 }
 
-func (b *Bounce) announceInitialSync(peer string) {
+func (b *Bounce) announceInitialSync(peer ID) {
 	state := &b.referenceState.initialSync
 	state.mutex.Lock()
 	if state.source != peer || state.announced {
@@ -193,7 +193,7 @@ func (b *Bounce) emitInitialSyncProgress(done, total int) {
 	})
 }
 
-func (b *Bounce) endActiveCatchUp(peer string) {
+func (b *Bounce) endActiveCatchUp(peer ID) {
 	referenceRequestMutex.Lock()
 	if b.referenceState.activeCatchUpPeers[peer] <= 1 {
 		delete(b.referenceState.activeCatchUpPeers, peer)
@@ -228,7 +228,7 @@ func (b *Bounce) advanceInitialSyncCompleted(delta int) {
 	}
 }
 
-func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleCatchUp(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	if b.waitingForInitialSyncFrom() == peer {
 		b.announceInitialSync(peer)
 
@@ -263,13 +263,13 @@ func (b *Bounce) handleCatchUp(peer string, payload []byte, _ bool) (broadcastab
 // here like any other, with hostCopies naming, by position, the ID the host knows each frame's copy by.  Those copy
 // IDs are what the host is acked with and what the reference engine tracks for it, so the IDs and types of the
 // frames inside are never sent back to the host.
-func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
+func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	fromHost := hostCopies != nil
 
 	// Check if we're aware of the peer identity before processing this catch up.  If we don't know
 	// who this device belongs to, we should be able to learn after handling all of the frames inside
 	// it and we'll want to check to make sure that happened.
-	dev, deviceExists := b.getDeviceFromAddress(peer)
+	dev, deviceExists := b.getDeviceByID(peer)
 	encryptedDeviceCacheMutex.Lock()
 	_, encrypted := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
@@ -284,7 +284,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	groupFramesToReference := map[ID][]broadcastable{}
 	usersToUpdate := map[ID]bool{}
 	dmsToUpdate := map[ID]bool{}
-	devicesToReference := map[string]bool{}
+	devicesToReference := map[ID]bool{}
 	settingsUpdated := false
 	draftsUpdated := false
 	devicesToUpdate := map[ID]bool{}
@@ -430,7 +430,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 		catchUpPhaseCount
 	)
 	var deferredIdentityFrames []orderedCatchUpItem
-	newDeviceAddresses := []string{}
+	newDeviceIDs := []ID{}
 	confirmationGroups := map[ID]bool{}
 	for phase := 0; phase < catchUpPhaseCount; phase++ {
 		var phaseItems []orderedCatchUpItem
@@ -511,7 +511,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 				}
 				if fr.Type == typeDevice {
 					if savedDev, ok := br.(*device); ok {
-						newDeviceAddresses = append(newDeviceAddresses, savedDev.Address)
+						newDeviceIDs = append(newDeviceIDs, savedDev.ID)
 					}
 				}
 			}
@@ -612,11 +612,11 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 			}
 			b.settleCatchUpGroupConsensus(groupsToUpdateConsensus, true)
 		case phaseDeferredIdentity:
-			if len(newDeviceAddresses) > 0 {
+			if len(newDeviceIDs) > 0 {
 				var affectedGroups []ID
 				err := b.database.Table("update_groups").
 					Distinct("target").
-					Where("signer IN ?", newDeviceAddresses).
+					Where("signer IN ?", newDeviceIDs).
 					Find(&affectedGroups).Error
 				if err != nil {
 					log.WithFields(log.Fields{
@@ -758,7 +758,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	// If we didn't know who this device belonged to at first, check to make sure we know who it belongs to
 	// after handling all of the frames
 	if !encrypted && !deviceExists {
-		if dev, deviceExists = b.getDeviceFromAddress(peer); deviceExists {
+		if dev, deviceExists = b.getDeviceByID(peer); deviceExists {
 			// An unknown device sent a catch up that included frames that prove we should add the device.
 			// Promote any remaining references from it to known, offer our own references now that we
 			// have context on what this device is, and ask it for a fresh reference offer in case part
@@ -1017,7 +1017,7 @@ func (b *Bounce) applyCatchUp(peer string, cu catchUp, hostCopies []ID) {
 	}
 
 	if b.waitingForInitialSyncFrom() == peer && !cu.Incomplete && !offerIncomplete {
-		b.setWaitingForInitialSyncFrom("")
+		b.setWaitingForInitialSyncFrom(NilID)
 		b.emit(InitialSyncComplete{})
 	}
 
@@ -1086,19 +1086,19 @@ func (b *Bounce) settleCatchUpGroupConsensus(groups map[ID]bool, reload bool) {
 				if id == b.currentUserID() {
 					continue
 				}
-				var addresses []string
+				var deviceIDs []ID
 				err := b.database.Table("devices").
-					Select("address").
+					Select("id").
 					Where("user_id = ?", id).
-					Find(&addresses).
+					Find(&deviceIDs).
 					Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
-					}).Fatal("database error getting addresses from devices")
+					}).Fatal("database error getting IDs from devices")
 				}
-				for _, address := range addresses {
-					go b.sendReferences(address)
+				for _, devID := range deviceIDs {
+					go b.sendReferences(devID)
 				}
 			}
 		}
@@ -1111,7 +1111,7 @@ type pendingCatchUpNotificationSet struct {
 }
 
 func (b *Bounce) mergeCatchUpNotifications(
-	peer string,
+	peer ID,
 	dms map[ID]*directMessage,
 	gms map[ID]*groupMessage,
 	seenIDs []ID,
@@ -1133,7 +1133,7 @@ func (b *Bounce) mergeCatchUpNotifications(
 			gms: make(map[ID]*groupMessage),
 		}
 		if b.pendingCatchUpNotifications == nil {
-			b.pendingCatchUpNotifications = make(map[string]*pendingCatchUpNotificationSet)
+			b.pendingCatchUpNotifications = make(map[ID]*pendingCatchUpNotificationSet)
 		}
 		b.pendingCatchUpNotifications[peer] = pending
 	}
@@ -1169,7 +1169,7 @@ func (b *Bounce) mergeCatchUpNotifications(
 	return pending.dms, pending.gms
 }
 
-func (b *Bounce) flushCatchUpNotifications(peer string) {
+func (b *Bounce) flushCatchUpNotifications(peer ID) {
 	b.pendingCatchUpNotificationsMutex.Lock()
 	pending := b.pendingCatchUpNotifications[peer]
 	delete(b.pendingCatchUpNotifications, peer)

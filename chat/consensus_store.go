@@ -71,7 +71,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
 	err = b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer", "unverified_signature").
 		Preload("Confirmations").
 		Where("target = ? AND custom_scope IN ?", groupID, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -139,7 +139,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
 	var ugs []updateGroup
 	err := b.database.
-		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer").
+		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer", "unverified_signature").
 		Preload("Confirmations").
 		Where("target = ? AND timestamp >= ? AND custom_scope IN ?", groupID, ts, []ID{NilID, groupID}).
 		Order("timestamp asc, id").
@@ -213,8 +213,8 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	// Apply carried device revocations and signed user updates outside the consensus lock (updateDeviceState can
 	// reload consensus) and before requesting connections so newly learned revoked devices are never dialed.
 	for _, u := range followUp.carriedUsers {
-		b.applyCarriedDeviceRevocations("", u)
-		b.applyCarriedUserUpdates("", u)
+		b.applyCarriedDeviceRevocations(NilID, u)
+		b.applyCarriedUserUpdates(NilID, u)
 	}
 	for _, id := range followUp.newUserIDs {
 		updateDMMutex.Lock()
@@ -566,15 +566,15 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 						}).Fatal("database error querying for custom scope")
 					}
 				} else {
-					addrs := cs.addresses()
+					devIDs := cs.deviceIDs()
 
 					for _, ug := range ugsWithAdminStatusSideEffects {
 						allDelivered := true
-						for _, addr := range addrs {
-							if b.devicePool.isRevoked(addr) {
+						for _, devID := range devIDs {
+							if b.devicePool.isRevoked(devID) {
 								continue
 							}
-							if !b.isDeliveredTo(&ug, addr) {
+							if !b.isDeliveredTo(&ug, devID) {
 								allDelivered = false
 							}
 						}
@@ -845,8 +845,8 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		}
 		// Create a custom scope since we are not going to keep this group on disk
 		scope := customScope{
-			ID:        groupID,
-			Addresses: strings.Join(finalState.scope(), ","),
+			ID:      groupID,
+			Devices: strings.Join(finalState.scope(), ","),
 		}
 		err = b.database.Create(&scope).Error
 		if err != nil {
@@ -857,7 +857,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		injectedUpdate.CustomScope = scope.ID
 
 		// Derive the ID from the content (including the signer), as every update group's is, then sign it
-		injectedUpdate.Signer = b.network.Address()
+		injectedUpdate.Signer = b.currentDeviceID()
 		injectedUpdate.ID = injectedUpdate.generateID()
 		injectedUpdate.OriginalPayload, err = msgpack.Marshal(injectedUpdate)
 		if err != nil {
@@ -930,7 +930,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
-				accept.Signer = b.network.Address()
+				accept.Signer = b.currentDeviceID()
 				accept.ID = accept.generateID()
 				accept.OriginalPayload, err = msgpack.Marshal(accept)
 				if err != nil {
@@ -1034,7 +1034,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			selfCreated := initialGroup.CreatedBy == b.currentUserID() && (gs.invitedBy == NilID || gs.invitedBy == b.currentUserID())
 			if !selfCreated {
 				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
-				if !deferToAnotherDevice && b.waitingForInitialSyncFrom() == "" {
+				if !deferToAnotherDevice && b.waitingForInitialSyncFrom() == NilID {
 					if gs.isMember(b.currentUserID()) {
 						b.emit(PostNotification{
 							ID:         initialGroup.ID.String(),
@@ -1398,8 +1398,8 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID, introducedAt int64) b
 		return false
 	}
 
-	b.applyCarriedDeviceRevocations("", u)
-	b.applyCarriedUserUpdates("", u)
+	b.applyCarriedDeviceRevocations(NilID, u)
+	b.applyCarriedUserUpdates(NilID, u)
 
 	// Attempt to make a connection to the user
 	b.userConnectionDesired(u.ID)
@@ -1466,7 +1466,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 			}).Fatal("database error looking up all group messages for a group")
 		}
 		for _, gm := range gms {
-			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeGroupMessage, gm.ID).Error
+			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeGroupMessage, gm.ID).Error
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error":    err.Error(),
@@ -1494,7 +1494,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 					}).Fatal("database error deleting delivery records")
 				}
 				for _, offer := range offers {
-					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeChunkOffer, offer.ID).Error
+					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error":    err.Error(),
@@ -1504,7 +1504,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 					}
 				}
 
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeFile, fa.FileID).Error
+				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeFile, fa.FileID).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error":    err.Error(),
@@ -1532,7 +1532,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 					}).Fatal("database error deleting delivery records")
 				}
 				for _, offer := range offers {
-					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeChunkOffer, offer.ID).Error
+					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error":    err.Error(),
@@ -1542,7 +1542,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 					}
 				}
 
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeFile, ia.FileID).Error
+				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeFile, ia.FileID).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error":    err.Error(),
@@ -1573,7 +1573,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 				}).Fatal("database error looking up all confirmations for an update group")
 			}
 			for _, c := range confirmations {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeConfirmation, c.ID).Error
+				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeConfirmation, c.ID).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error":    err.Error(),
@@ -1584,7 +1584,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 			}
 
 			// Delete the delivery records for the update group
-			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeUpdateGroup, ugToDelete.ID).Error
+			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeUpdateGroup, ugToDelete.ID).Error
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error":    err.Error(),
@@ -1595,7 +1595,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 		}
 
 		// Delete the delivery records for the original group creation
-		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeGroupCreation, groupID).Error
+		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeGroupCreation, groupID).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":    err.Error(),
@@ -1605,7 +1605,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 		}
 
 		// Clear delivery records for any files or file related frames for this group
-		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id IN (?)", dev.Address, typeFile, imageHistory).Error
+		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id IN (?)", dev.ID, typeFile, imageHistory).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":    err.Error(),
@@ -1625,7 +1625,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 				}).Fatal("database error deleting delivery records")
 			}
 			for _, offer := range offers {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.Address, typeChunkOffer, offer.ID).Error
+				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error":    err.Error(),
@@ -1888,30 +1888,30 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 	userIDs = append(userIDs, gs.invites...)
 	b.consensusStore.Unlock()
 
-	// Get all the addresses for all these users devices, excluding this device
-	var addresses []string
+	// Get all the device IDs for all these users' devices, excluding this device
+	var deviceIDs []ID
 	err = b.database.Table("devices").
-		Select("address").
-		Where("address != ? AND user_id IN (?)", b.network.Address(), userIDs).
-		Find(&addresses).
+		Select("id").
+		Where("id != ? AND user_id IN (?)", b.currentDeviceID(), userIDs).
+		Find(&deviceIDs).
 		Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("database error getting user IDs in group")
+		}).Fatal("database error getting device IDs in group")
 	}
 
 	// Send references to any online devices
-	for _, addr := range addresses {
+	for _, devID := range deviceIDs {
 		// TODO: check if blocked / revoked?
-		rd := b.getRemoteDevice(addr)
+		rd := b.getRemoteDevice(devID)
 		if rd.connectedSockets() >= 1 {
-			go b.sendReferences(addr)
+			go b.sendReferences(devID)
 		}
 	}
 
-	for _, addr := range b.onlineEncryptedDevicesInGroup(groupID) {
-		go b.sendReferences(addr)
+	for _, devID := range b.onlineEncryptedDevicesInGroup(groupID) {
+		go b.sendReferences(devID)
 	}
 }
 
@@ -1959,8 +1959,8 @@ func (b *Bounce) cleanupRolledBackInvite(groupID ID) {
 	}
 }
 
-func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []string {
-	addrs := []string{}
+func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []ID {
+	ids := []ID{}
 
 	var g group
 	err := b.database.Preload(clause.Associations).Take(&g, "id = ?", groupID).Error
@@ -1968,7 +1968,7 @@ func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []string {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error getting group when collecting encrypted devices")
-		return []string{}
+		return []ID{}
 	}
 	userIDs := []ID{}
 	for _, u := range g.Users {
@@ -1997,15 +1997,13 @@ func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []string {
 				}).Fatal("database error getting encrypted devices from user")
 			}
 		}
-		if len(u.EncryptedDevices) > 0 {
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				rd := b.getRemoteDevice(addr)
-				if rd.connectedSockets() >= 1 {
-					addrs = append(addrs, addr)
-				}
+		for _, devID := range u.encryptedDeviceIDs() {
+			rd := b.getRemoteDevice(devID)
+			if rd.connectedSockets() >= 1 {
+				ids = append(ids, devID)
 			}
 		}
 	}
 
-	return addrs
+	return ids
 }

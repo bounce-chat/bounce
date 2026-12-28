@@ -2,6 +2,7 @@ package chat
 
 import (
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -18,10 +19,11 @@ import (
 	"github.com/cretz/bine/torutil"
 	"github.com/cretz/bine/torutil/ed25519"
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 )
 
 var hostsMutex sync.Mutex
-var hosts = map[string]*testnet{}
+var hostsByNetwork = map[string]map[string]*testnet{}
 
 var networkTracking sync.Mutex
 var networkWaiting = map[string]chan bool{}
@@ -29,23 +31,131 @@ var broadcast = map[string][]frameReference{}
 var acked = map[string][]frameReference{}
 
 type testnet struct {
-	publicKey  ed25519.PublicKey
-	privateKey ed25519.PrivateKey
-	incoming   chan net.Conn
+	name        string
+	publicKey   ed25519.PublicKey
+	privateKey  ed25519.PrivateKey
+	incoming    chan net.Conn
+	offlineMu   sync.Mutex
+	offline     bool
+	sigGen      uint32
+	pubSignKey  []byte
+	privSignKey []byte
+	deviceID    ID
 }
 
 func newTestnet() *testnet {
+	return newNamedTestnet("testnet")
+}
+
+func newNamedTestnet(name string) *testnet {
 	keypair, _ := ed25519.GenerateKey(rand.Reader)
+	pubSign, privSign, err := generateSigningKey()
+	if err != nil {
+		panic("failed to generate testnet ML-DSA key: " + err.Error())
+	}
 	t := &testnet{
-		publicKey:  keypair.PublicKey(),
-		privateKey: keypair.PrivateKey(),
-		incoming:   make(chan net.Conn),
+		name:        name,
+		publicKey:   keypair.PublicKey(),
+		privateKey:  keypair.PrivateKey(),
+		incoming:    make(chan net.Conn),
+		sigGen:      signatureGenerationMLDSA87,
+		pubSignKey:  pubSign,
+		privSignKey: privSign,
+		deviceID:    deviceIDFromSigningKey(signatureGenerationMLDSA87, pubSign),
 	}
 	hostsMutex.Lock()
-	hosts[t.Address()] = t
+	if hostsByNetwork[name] == nil {
+		hostsByNetwork[name] = map[string]*testnet{}
+	}
+	hostsByNetwork[name][t.Address()] = t
 	hostsMutex.Unlock()
 
 	return t
+}
+
+func (t *testnet) setOffline(off bool) {
+	t.offlineMu.Lock()
+	t.offline = off
+	t.offlineMu.Unlock()
+}
+
+func (t *testnet) isOffline() bool {
+	t.offlineMu.Lock()
+	defer t.offlineMu.Unlock()
+	return t.offline
+}
+
+func (t *testnet) signAsDevice(message []byte, context string) []byte {
+	sig, err := signWithDeviceKey(t.sigGen, t.privSignKey, message, context)
+	if err != nil {
+		panic("failed to sign with testnet device key: " + err.Error())
+	}
+	return sig
+}
+
+func (t *testnet) carriedAddListener() []byte {
+	ts := nowUnix()
+	consent := t.Sign(listenerNetworkConsentHash(t.deviceID, t.Name(), t.Address(), ts))
+	payloadBytes, err := msgpack.Marshal(addListenerPayload{
+		Network:          t.Name(),
+		Address:          t.Address(),
+		NetworkSignature: consent,
+	})
+	if err != nil {
+		panic(err)
+	}
+	ud := updateDevice{
+		Nonce:     newNonce(),
+		Target:    t.deviceID,
+		Type:      updateDeviceTypeAddListener,
+		Data:      payloadBytes,
+		Timestamp: ts,
+	}
+	ud.Signer = t.deviceID
+	ud.ID = ud.generateID()
+	orig, err := msgpack.Marshal(&ud)
+	if err != nil {
+		panic(err)
+	}
+	sig := t.signAsDevice(signedContainerHash(typeUpdateDevice, orig), deviceSignedContainerContext)
+	scBytes, err := msgpack.Marshal(signedContainer{
+		Payload:   orig,
+		Signature: sig,
+		Signer:    t.deviceID,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return scBytes
+}
+
+func copyHandshakeMessage(dst io.Writer, src io.Reader, maxSize uint32) error {
+	var lenBuf [4]byte
+	if _, err := io.ReadFull(src, lenBuf[:]); err != nil {
+		return err
+	}
+	size := binary.BigEndian.Uint32(lenBuf[:])
+	if size == 0 || size > maxSize {
+		return errInvalidDeviceHandshake
+	}
+	if err := writeAll(dst.(net.Conn), lenBuf[:]); err != nil {
+		return err
+	}
+	_, err := io.CopyN(dst, src, int64(size))
+	return err
+}
+
+func copyDeviceHandshake(dst, src net.Conn) error {
+	if _, err := io.CopyN(dst, src, int64(protocolHandshakeSize)); err != nil {
+		return err
+	}
+	if err := copyHandshakeMessage(dst, src, maxDeviceHandshakeHelloSize); err != nil {
+		return err
+	}
+	if err := copyHandshakeMessage(dst, src, maxDeviceHandshakeProofSize); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (t *testnet) Load(_ string, _ []byte) {}
@@ -62,7 +172,10 @@ func (t *testnet) Address() string {
 }
 
 func (t *testnet) Name() string {
-	return "testnet"
+	if t.name == "" {
+		return "testnet"
+	}
+	return t.name
 }
 
 func (t *testnet) Accept() (conn net.Conn, err error, fatal bool) {
@@ -71,12 +184,22 @@ func (t *testnet) Accept() (conn net.Conn, err error, fatal bool) {
 }
 
 func (t *testnet) Dial(address string) (net.Conn, error) {
+	if t.isOffline() {
+		return nil, errors.New("local testnet is offline")
+	}
 	hostsMutex.Lock()
-	host, ok := hosts[address]
+	var host *testnet
+	var ok bool
+	if netHosts := hostsByNetwork[t.Name()]; netHosts != nil {
+		host, ok = netHosts[address]
+	}
 	hostsMutex.Unlock()
 
 	if !ok {
 		return nil, errors.New("address not found in testnet")
+	}
+	if host.isOffline() {
+		return nil, errors.New("remote testnet is offline")
 	}
 
 	dialerUnderlying, dialerIntercept := net.Pipe()
@@ -84,7 +207,7 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 
 	go func() {
 		defer listenerIntercept.Close()
-		if _, err := io.CopyN(listenerIntercept, dialerIntercept, int64(protocolHandshakeSize)); err != nil {
+		if err := copyDeviceHandshake(listenerIntercept, dialerIntercept); err != nil {
 			return
 		}
 		for {
@@ -101,7 +224,7 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 	}()
 	go func() {
 		defer dialerIntercept.Close()
-		if _, err := io.CopyN(dialerIntercept, listenerIntercept, int64(protocolHandshakeSize)); err != nil {
+		if err := copyDeviceHandshake(dialerIntercept, listenerIntercept); err != nil {
 			return
 		}
 		for {
@@ -120,18 +243,22 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 	dialer := &testnetConnection{
 		underlying: dialerUnderlying,
 		localAddress: &testnetAddress{
+			network: t.Name(),
 			address: t.Address(),
 		},
 		remoteAddress: &testnetAddress{
+			network: t.Name(),
 			address: address,
 		},
 	}
 	listener := &testnetConnection{
 		underlying: listenerUnderlying,
 		localAddress: &testnetAddress{
+			network: t.Name(),
 			address: address,
 		},
 		remoteAddress: &testnetAddress{
+			network: t.Name(),
 			address: t.Address(),
 		},
 	}
@@ -155,16 +282,48 @@ func (t *testnet) VerifySignature(address string, data []byte, signature []byte)
 	return ed25519.Verify(publicKey, data, signature)
 }
 
-func (t testnet) Shutdown() {}
+func (t *testnet) Shutdown() {}
 
-// dialTestPeer dials address on from, completes the protocol generation handshake, and registers conn cleanup.
-func dialTestPeer(t *testing.T, from Network, address string) net.Conn {
+// dialTestPeer dials address on a bare *testnet peer, completes the bidirectional device handshake using from's
+// ML-DSA-87 identity, and registers connection cleanup.
+func dialTestPeer(t *testing.T, from *testnet, address string) *deviceTunnel {
 	t.Helper()
 	conn, err := from.Dial(address)
 	assert.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	assert.NoError(t, exchangeProtocolGeneration(conn, protocolGeneration))
-	return conn
+	tunnel, err := performDeviceHandshake(
+		conn,
+		protocolGeneration,
+		handshakeRoleDialer,
+		from.deviceID,
+		from.sigGen,
+		from.pubSignKey,
+		from.privSignKey,
+		NilID,
+	)
+	assert.NoError(t, err)
+	t.Cleanup(func() { tunnel.Close() })
+	return tunnel
+}
+
+// dialTestEngine dials target from a real *Bounce engine, completing the bidirectional device handshake under
+// from's own ML-DSA-87 identity and pinning target's device ID.
+func dialTestEngine(t *testing.T, from *Bounce, target *Bounce) *deviceTunnel {
+	t.Helper()
+	conn, err := from.network.Dial(target.network.Address())
+	assert.NoError(t, err)
+	tunnel, err := performDeviceHandshake(
+		conn,
+		protocolGeneration,
+		handshakeRoleDialer,
+		from.currentDeviceID(),
+		from.localSigGen,
+		from.localPublicSignKey,
+		from.localPrivateSignKey,
+		target.currentDeviceID(),
+	)
+	assert.NoError(t, err)
+	t.Cleanup(func() { tunnel.Close() })
+	return tunnel
 }
 
 type testnetConnection struct {
@@ -206,11 +365,15 @@ func (conn *testnetConnection) SetWriteDeadline(t time.Time) error {
 }
 
 type testnetAddress struct {
+	network string
 	address string
 }
 
 func (ta *testnetAddress) Network() string {
-	return "testnet"
+	if ta.network == "" {
+		return "testnet"
+	}
+	return ta.network
 }
 
 func (ta *testnetAddress) String() string {
@@ -580,9 +743,32 @@ func drainActions(t *testing.T, b *Bounce) {
 	}
 }
 
-func firstAddress(b *Bounce) string {
+func firstDeviceID(b *Bounce) ID {
 	u, _ := b.currentUser()
-	return u.Devices[0].Address
+	return u.Devices[0].ID
+}
+
+func seedCarriedUser(t *testing.T, dst *Bounce, u user) {
+	t.Helper()
+	assert.NoError(t, dst.database.Transaction(func(tx *gorm.DB) error {
+		for i := range u.Devices {
+			updates, listeners, err := dst.extractVerifiedCarriedListeners(
+				u.Devices[i].ID,
+				u.Devices[i].SignatureGeneration,
+				u.Devices[i].PublicSigningKey,
+				u.Devices[i].CarriedAddListeners,
+			)
+			if err != nil {
+				return err
+			}
+			if err := dst.persistCarriedListeners(tx, updates, listeners); err != nil {
+				return err
+			}
+			u.Devices[i].Listeners = nil
+		}
+		return tx.Create(&u).Error
+	}))
+	dst.applyCarriedUserUpdates(NilID, u)
 }
 
 func newBounce() *Bounce {
@@ -785,8 +971,11 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	bobUser, ok := bob.currentUser()
 	assert.True(t, ok)
 
+	me.attachUserDeviceListeners(&meUser)
 	me.attachUserUpdates(&meUser)
+	alice.attachUserDeviceListeners(&aliceUser)
 	alice.attachUserUpdates(&aliceUser)
+	bob.attachUserDeviceListeners(&bobUser)
 	bob.attachUserUpdates(&bobUser)
 
 	var mu user
@@ -799,18 +988,12 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	bb, _ := msgpack.Marshal(bobUser)
 	msgpack.Unmarshal(bb, &bu)
 
-	assert.NoError(t, me.database.Create(&au).Error)
-	assert.NoError(t, me.database.Create(&bu).Error)
-	me.applyCarriedUserUpdates("", au)
-	me.applyCarriedUserUpdates("", bu)
-	assert.NoError(t, alice.database.Create(&mu).Error)
-	assert.NoError(t, alice.database.Create(&bu).Error)
-	alice.applyCarriedUserUpdates("", mu)
-	alice.applyCarriedUserUpdates("", bu)
-	assert.NoError(t, bob.database.Create(&mu).Error)
-	assert.NoError(t, bob.database.Create(&au).Error)
-	bob.applyCarriedUserUpdates("", mu)
-	bob.applyCarriedUserUpdates("", au)
+	seedCarriedUser(t, me, au)
+	seedCarriedUser(t, me, bu)
+	seedCarriedUser(t, alice, mu)
+	seedCarriedUser(t, alice, bu)
+	seedCarriedUser(t, bob, mu)
+	seedCarriedUser(t, bob, au)
 
 	// Seed initial shared DM keys between each pair of fixture users (as an addUser handshake would establish)
 	seedPairDMKey := func(a, b *Bounce) {
@@ -842,7 +1025,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
-	addAlice.Signer = me.network.Address()
+	addAlice.Signer = me.currentDeviceID()
 	addAlice.ID = addAlice.generateID()
 	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
 	assert.NoError(t, err)
@@ -858,7 +1041,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      bb,
 	}
-	addBob.Signer = me.network.Address()
+	addBob.Signer = me.currentDeviceID()
 	addBob.ID = addBob.generateID()
 	addBob.OriginalPayload, err = msgpack.Marshal(addBob)
 	assert.NoError(t, err)
@@ -874,7 +1057,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	aliceAccepts.Signer = alice.network.Address()
+	aliceAccepts.Signer = alice.currentDeviceID()
 	aliceAccepts.ID = aliceAccepts.generateID()
 	aliceAccepts.OriginalPayload, err = msgpack.Marshal(aliceAccepts)
 	assert.NoError(t, err)
@@ -890,7 +1073,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	bobAccepts.Signer = bob.network.Address()
+	bobAccepts.Signer = bob.currentDeviceID()
 	bobAccepts.ID = bobAccepts.generateID()
 	bobAccepts.OriginalPayload, err = msgpack.Marshal(bobAccepts)
 	assert.NoError(t, err)
@@ -920,7 +1103,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 			}
 			for _, f := range seeded {
 				records = append(records, deliveryRecord{
-					Destination: dst.network.Address(),
+					Destination: dst.currentDeviceID(),
 					FrameID:     f.id,
 					FrameType:   f.frameType,
 				})
@@ -978,6 +1161,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 
 func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	profile, _ := b.currentUser()
+	b.attachUserDeviceListeners(&profile)
+	b.attachUserUpdates(&profile)
 	creationTime := nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
@@ -1002,7 +1187,7 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	}
 
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
 		Nonce:       newNonce(),
 		Timestamp:   creationTime,
 		Data:        groupData,

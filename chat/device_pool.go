@@ -3,7 +3,7 @@ package chat
 import (
 	"errors"
 	"math/rand/v2"
-	"strings"
+	"net"
 	"sync"
 	"time"
 
@@ -34,23 +34,68 @@ type devicePool struct {
 	poolMutex          sync.Mutex
 	deviceMutex        sync.Mutex
 	onlineMutex        sync.Mutex
-	devices            map[string]*remoteDevice
+	devices            map[ID]*remoteDevice
 	groupPools         map[ID][]*remoteDevice
 	userPools          map[ID][]*remoteDevice
 	userOnlineStatus   map[ID]bool
 	deviceOnlineStatus map[ID]bool
 	lastDialMutex      sync.Mutex
-	lastDial           map[string]time.Time
-	lastFailedDial     map[string]time.Time
-	revokedDevices     map[string]bool
+	lastDial           map[ID]time.Time
+	lastFailedDial     map[ID]time.Time
+	revokedDevices     map[ID]bool
 	revokedMutex       sync.Mutex
+	pendingMutex       sync.Mutex
+	pendingHandshakes  map[net.Conn]struct{}
 }
 
-func (dp *devicePool) isRevoked(address string) bool {
+func newDevicePool() *devicePool {
+	return &devicePool{
+		devices:            make(map[ID]*remoteDevice),
+		groupPools:         make(map[ID][]*remoteDevice),
+		userPools:          make(map[ID][]*remoteDevice),
+		userOnlineStatus:   make(map[ID]bool),
+		deviceOnlineStatus: make(map[ID]bool),
+		lastDial:           make(map[ID]time.Time),
+		lastFailedDial:     make(map[ID]time.Time),
+		revokedDevices:     make(map[ID]bool),
+		pendingHandshakes:  make(map[net.Conn]struct{}),
+	}
+}
+
+func (dp *devicePool) trackPendingHandshake(conn net.Conn) {
+	dp.pendingMutex.Lock()
+	if dp.pendingHandshakes == nil {
+		dp.pendingHandshakes = make(map[net.Conn]struct{})
+	}
+	dp.pendingHandshakes[conn] = struct{}{}
+	dp.pendingMutex.Unlock()
+}
+
+func (dp *devicePool) untrackPendingHandshake(conn net.Conn) {
+	dp.pendingMutex.Lock()
+	delete(dp.pendingHandshakes, conn)
+	dp.pendingMutex.Unlock()
+}
+
+func (dp *devicePool) closePendingHandshakes() {
+	dp.pendingMutex.Lock()
+	pending := make([]net.Conn, 0, len(dp.pendingHandshakes))
+	for conn := range dp.pendingHandshakes {
+		pending = append(pending, conn)
+	}
+	dp.pendingHandshakes = make(map[net.Conn]struct{})
+	dp.pendingMutex.Unlock()
+
+	for _, conn := range pending {
+		conn.Close()
+	}
+}
+
+func (dp *devicePool) isRevoked(deviceID ID) bool {
 	dp.revokedMutex.Lock()
 	defer dp.revokedMutex.Unlock()
 
-	_, revoked := dp.revokedDevices[address]
+	_, revoked := dp.revokedDevices[deviceID]
 	return revoked
 }
 
@@ -99,9 +144,6 @@ func (b *Bounce) keepRemoteDevicesPruned() {
 	}
 }
 
-// Arti seems to have trouble reconnecting after extended periods offline.  Restart the network if
-// it used to be healthy, but we haven't had a connection in some time
-
 func (b *Bounce) populateRevokedDevices() {
 	var revokedDevices []device
 	err := b.database.Not("revoked_at = 0").Find(&revokedDevices).Error
@@ -112,7 +154,7 @@ func (b *Bounce) populateRevokedDevices() {
 	}
 	b.devicePool.revokedMutex.Lock()
 	for _, dev := range revokedDevices {
-		b.devicePool.revokedDevices[dev.Address] = true
+		b.devicePool.revokedDevices[dev.ID] = true
 	}
 	b.devicePool.revokedMutex.Unlock()
 }
@@ -161,17 +203,18 @@ func (b *Bounce) connectToSyncDevices() {
 	if !exists {
 		return
 	}
+	pref := b.defaultNetworkPreference()
 
 	for _, dev := range currentUser.Devices {
-		if dev.Address == b.network.Address() {
+		if dev.ID == b.currentDeviceID() {
 			continue
 		}
-		if b.devicePool.isRevoked(dev.Address) {
+		if b.devicePool.isRevoked(dev.ID) {
 			continue
 		}
-		rd := b.getRemoteDevice(dev.Address)
+		rd := b.getRemoteDevice(dev.ID)
 		if rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(dev.Address)
+			go b.tryDialing(dev.ID, pref)
 		}
 	}
 
@@ -183,9 +226,9 @@ func (b *Bounce) connectToSyncDevices() {
 		}).Fatal("database error getting all encrypted sync devices")
 	}
 	for _, esd := range allEncryptedSyncDevices {
-		rd := b.getRemoteDevice(esd.Address)
+		rd := b.getRemoteDevice(esd.ID)
 		if rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(esd.Address)
+			go b.tryDialing(esd.ID, pref)
 		}
 	}
 }
@@ -200,6 +243,7 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 			"error": err.Error(),
 		}).Fatal("error loading groups to peer with")
 	}
+	pref := b.defaultNetworkPreference()
 
 	for _, g := range activeGroups {
 		// Prune the pool of closed connections and record which devices are already in it
@@ -218,21 +262,21 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 		}
 
 		// Collect all regular and encrypted devices associated with this group equally
-		groupAddresses := []string{}
-		seen := map[string]bool{}
-		addCandidate := func(addr string) {
-			if addr == "" || addr == b.network.Address() || seen[addr] {
+		groupDeviceIDs := []ID{}
+		seen := map[ID]bool{}
+		addCandidate := func(id ID) {
+			if id == NilID || id == b.currentDeviceID() || seen[id] {
 				return
 			}
-			rd := b.getRemoteDevice(addr)
+			rd := b.getRemoteDevice(id)
 			if inPool[rd] {
 				return
 			}
-			if rd.connectedSockets() == 0 && b.shouldCooldownDial(addr) {
+			if rd.connectedSockets() == 0 && b.shouldCooldownDial(id) {
 				return
 			}
-			seen[addr] = true
-			groupAddresses = append(groupAddresses, addr)
+			seen[id] = true
+			groupDeviceIDs = append(groupDeviceIDs, id)
 		}
 		for _, u := range g.Users {
 			if u.Blocked {
@@ -243,30 +287,28 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 				continue
 			}
 			for _, dev := range u.Devices {
-				if b.devicePool.isRevoked(dev.Address) {
+				if b.devicePool.isRevoked(dev.ID) {
 					continue
 				}
-				addCandidate(dev.Address)
+				addCandidate(dev.ID)
 			}
-			if len(u.EncryptedDevices) > 0 {
-				for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-					addCandidate(addr)
-				}
+			for _, encID := range u.encryptedDeviceIDs() {
+				addCandidate(encID)
 			}
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		addressesToDial := chooseN(groupAddresses, needed)
+		devicesToDial := chooseN(groupDeviceIDs, needed)
 
 		// Attempt to dial them
-		for _, address := range addressesToDial {
-			rd := b.getRemoteDevice(address)
+		for _, deviceID := range devicesToDial {
+			rd := b.getRemoteDevice(deviceID)
 			if rd.connectedSockets() > 0 {
 				// If we're already connected to this device, we can just associate the existing connection with this group
-				b.insertRemoteDeviceIntoPool(address, poolTypeGroup, g.ID)
+				b.insertRemoteDeviceIntoPool(deviceID, poolTypeGroup, g.ID)
 			} else {
 				// If we have no connections to this device, try to dial it and associate the connection with the group
-				go b.tryDialingAndAssociateWithGroup(address, g.ID)
+				go b.tryDialingAndAssociateWithGroup(deviceID, g.ID, pref)
 			}
 		}
 	}
@@ -282,6 +324,7 @@ func (b *Bounce) connectToUsers(desiredConnections int) {
 			"error": err.Error(),
 		}).Fatal("error loading users to peer with")
 	}
+	pref := b.defaultNetworkPreference()
 
 	for _, u := range activeUsers {
 		// Prune the pool of closed connections
@@ -295,36 +338,34 @@ func (b *Bounce) connectToUsers(desiredConnections int) {
 		}
 
 		// Collect all regular and encrypted devices associated with this user that are not connected or on dial cooldown
-		unconnectedUserAddresses := []string{}
-		seen := map[string]bool{}
-		addCandidate := func(addr string) {
-			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+		unconnectedUserDevices := []ID{}
+		seen := map[ID]bool{}
+		addCandidate := func(id ID) {
+			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
-			if b.getRemoteDevice(addr).connectedSockets() > 0 {
+			if b.getRemoteDevice(id).connectedSockets() > 0 {
 				return
 			}
-			seen[addr] = true
-			unconnectedUserAddresses = append(unconnectedUserAddresses, addr)
+			seen[id] = true
+			unconnectedUserDevices = append(unconnectedUserDevices, id)
 		}
 		for _, dev := range u.Devices {
-			if b.devicePool.isRevoked(dev.Address) {
+			if b.devicePool.isRevoked(dev.ID) {
 				continue
 			}
-			addCandidate(dev.Address)
+			addCandidate(dev.ID)
 		}
-		if len(u.EncryptedDevices) > 0 {
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				addCandidate(addr)
-			}
+		for _, encID := range u.encryptedDeviceIDs() {
+			addCandidate(encID)
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		addressesToDial := chooseN(unconnectedUserAddresses, needed)
+		devicesToDial := chooseN(unconnectedUserDevices, needed)
 
 		// Attempt to dial them
-		for _, address := range addressesToDial {
-			go b.tryDialing(address)
+		for _, deviceID := range devicesToDial {
+			go b.tryDialing(deviceID, pref)
 		}
 	}
 
@@ -337,33 +378,31 @@ func (b *Bounce) connectToUsers(desiredConnections int) {
 		}).Fatal("error loading inactive users")
 	}
 	for _, u := range inactiveUsers {
-		addresses := []string{}
+		deviceIDs := []ID{}
 		for _, dev := range u.Devices {
-			if !b.devicePool.isRevoked(dev.Address) {
-				addresses = append(addresses, dev.Address)
+			if !b.devicePool.isRevoked(dev.ID) {
+				deviceIDs = append(deviceIDs, dev.ID)
 			}
 		}
-		if len(u.EncryptedDevices) > 0 {
-			addresses = append(addresses, strings.Split(u.EncryptedDevices, ",")...)
-		}
-		for _, address := range addresses {
-			if b.getRemoteDevice(address).connectedSockets() > 0 || b.shouldCooldownDial(address) {
+		deviceIDs = append(deviceIDs, u.encryptedDeviceIDs()...)
+		for _, deviceID := range deviceIDs {
+			if b.getRemoteDevice(deviceID).connectedSockets() > 0 || b.shouldCooldownDial(deviceID) {
 				continue
 			}
-			if b.hasUndeliveredDirectContentFor(address, u.ID) {
-				go b.tryDialing(address)
+			if b.hasUndeliveredDirectContentFor(deviceID, u.ID) {
+				go b.tryDialing(deviceID, pref)
 			}
 		}
 	}
 }
 
-func (b *Bounce) hasUndeliveredDirectContentFor(address string, userID ID) bool {
+func (b *Bounce) hasUndeliveredDirectContentFor(deviceID ID, userID ID) bool {
 	thread := xor(userID, b.currentUserID())
 
 	var undelivered int64
 	err := b.database.
 		Model(&directMessage{}).
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
+		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", deviceID, typeDirectMessage).
 		Where(
 			"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
 			time.Now().Add(-undeliverableAfter).Unix(),
@@ -373,7 +412,7 @@ func (b *Bounce) hasUndeliveredDirectContentFor(address string, userID ID) bool 
 		Count(&undelivered).Error
 	if err != nil {
 		log.WithFields(log.Fields{
-			"peer":  address,
+			"peer":  deviceID,
 			"error": err.Error(),
 		}).Fatal("error checking for undelivered direct messages")
 	}
@@ -384,7 +423,7 @@ func (b *Bounce) hasUndeliveredDirectContentFor(address string, userID ID) bool 
 	// Only the update DMs that are user scoped travel to the other user; the rest are for our own sync devices
 	err = b.database.
 		Model(&updateDM{}).
-		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_dms.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDM).
+		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_dms.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", deviceID, typeUpdateDM).
 		Where(
 			"delivery_records.id IS NULL AND update_dms.target = ? AND update_dms.type IN (?)",
 			thread,
@@ -394,7 +433,7 @@ func (b *Bounce) hasUndeliveredDirectContentFor(address string, userID ID) bool 
 		Count(&undelivered).Error
 	if err != nil {
 		log.WithFields(log.Fields{
-			"peer":  address,
+			"peer":  deviceID,
 			"error": err.Error(),
 		}).Fatal("error checking for undelivered update DMs")
 	}
@@ -412,6 +451,7 @@ func (b *Bounce) connectToCustomScopes(desiredConnections int) {
 			"error": err.Error(),
 		}).Fatal("error loading custom scopes to peer with")
 	}
+	pref := b.defaultNetworkPreference()
 
 	for _, cs := range customScopes {
 		// Prune the pool of closed connections
@@ -420,30 +460,30 @@ func (b *Bounce) connectToCustomScopes(desiredConnections int) {
 		b.devicePool.poolMutex.Unlock()
 
 		// Collect all the devices associated with this custom scope that are not on dial cooldown
-		scopeAddresses := []string{}
-		for _, address := range cs.addresses() {
-			if b.devicePool.isRevoked(address) {
+		scopeDeviceIDs := []ID{}
+		for _, deviceID := range cs.deviceIDs() {
+			if b.devicePool.isRevoked(deviceID) {
 				continue
 			}
-			if !b.shouldCooldownDial(address) && address != b.network.Address() {
-				scopeAddresses = append(scopeAddresses, address)
+			if !b.shouldCooldownDial(deviceID) && deviceID != b.currentDeviceID() {
+				scopeDeviceIDs = append(scopeDeviceIDs, deviceID)
 			}
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
 		b.devicePool.poolMutex.Lock()
-		addressesToDial := chooseN(scopeAddresses, desiredConnections-len(b.devicePool.groupPools[cs.ID]))
+		devicesToDial := chooseN(scopeDeviceIDs, desiredConnections-len(b.devicePool.groupPools[cs.ID]))
 		b.devicePool.poolMutex.Unlock()
 
 		// Attempt to dial them
-		for _, address := range addressesToDial {
-			rd := b.getRemoteDevice(address)
+		for _, deviceID := range devicesToDial {
+			rd := b.getRemoteDevice(deviceID)
 			if rd.connectedSockets() > 0 {
 				// If we're already connected to this device, we can just associate the existing connection with this group
-				b.insertRemoteDeviceIntoPool(address, poolTypeGroup, cs.ID)
+				b.insertRemoteDeviceIntoPool(deviceID, poolTypeGroup, cs.ID)
 			} else {
 				// If we have no connections to this device, try to dial it and associate the connection with the group
-				go b.tryDialingAndAssociateWithGroup(address, cs.ID)
+				go b.tryDialingAndAssociateWithGroup(deviceID, cs.ID, pref)
 			}
 		}
 	}
@@ -454,14 +494,14 @@ func (b *Bounce) closeUnusedConnections() {
 	defer b.devicePool.poolMutex.Unlock()
 
 	// Close any extra connections to any groups
-	for groupID, _ := range b.devicePool.groupPools {
+	for groupID := range b.devicePool.groupPools {
 		// Prune the pool
 		b.prunePool(poolTypeGroup, groupID)
 	}
 
 	// Close any extra connections to any users
 	myUser, profileExists := b.currentUser()
-	for userID, _ := range b.devicePool.userPools {
+	for userID := range b.devicePool.userPools {
 		// Don't close connections to sync devices
 		if profileExists && userID == myUser.ID {
 			continue
@@ -476,12 +516,13 @@ func (b *Bounce) dialMissingSockets() {
 	b.devicePool.deviceMutex.Lock()
 	defer b.devicePool.deviceMutex.Unlock()
 
-	for address, rd := range b.devicePool.devices {
-		if b.devicePool.isRevoked(address) {
+	pref := b.defaultNetworkPreference()
+	for deviceID, rd := range b.devicePool.devices {
+		if b.devicePool.isRevoked(deviceID) {
 			continue
 		}
 		if rd.connectedSockets() > 0 && rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(address)
+			go b.tryDialing(deviceID, pref)
 		}
 	}
 }
@@ -533,34 +574,32 @@ func (b *Bounce) userConnectionDesired(id ID) {
 	connectedCount := len(b.devicePool.userPools[u.ID])
 	b.devicePool.poolMutex.Unlock()
 	if connectedCount == 0 {
-		// Collect all regular and encrypted devices associated with this user that are not on dial cooldown
-		userAddresses := []string{}
-		seen := map[string]bool{}
-		addCandidate := func(addr string) {
-			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+		pref := b.defaultNetworkPreference()
+		userDevices := []ID{}
+		seen := map[ID]bool{}
+		addCandidate := func(id ID) {
+			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
-			seen[addr] = true
-			userAddresses = append(userAddresses, addr)
+			seen[id] = true
+			userDevices = append(userDevices, id)
 		}
 		for _, dev := range u.Devices {
-			if b.devicePool.isRevoked(dev.Address) {
+			if b.devicePool.isRevoked(dev.ID) {
 				continue
 			}
-			addCandidate(dev.Address)
+			addCandidate(dev.ID)
 		}
-		if len(u.EncryptedDevices) > 0 {
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				addCandidate(addr)
-			}
+		for _, encID := range u.encryptedDeviceIDs() {
+			addCandidate(encID)
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		addressesToDial := chooseN(userAddresses, startupDialsPerThread)
+		devicesToDial := chooseN(userDevices, startupDialsPerThread)
 
 		// Attempt to dial them
-		for _, address := range addressesToDial {
-			go b.tryDialing(address)
+		for _, deviceID := range devicesToDial {
+			go b.tryDialing(deviceID, pref)
 		}
 	}
 }
@@ -598,15 +637,15 @@ func (b *Bounce) groupConnectionDesired(id ID) {
 	connectedCount := len(b.devicePool.groupPools[g.ID])
 	b.devicePool.poolMutex.Unlock()
 	if connectedCount == 0 {
-		// Collect all regular and encrypted devices associated with this group that are not on dial cooldown
-		groupAddresses := []string{}
-		seen := map[string]bool{}
-		addCandidate := func(addr string) {
-			if addr == "" || addr == b.network.Address() || seen[addr] || b.shouldCooldownDial(addr) {
+		pref := b.defaultNetworkPreference()
+		groupDevices := []ID{}
+		seen := map[ID]bool{}
+		addCandidate := func(id ID) {
+			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
-			seen[addr] = true
-			groupAddresses = append(groupAddresses, addr)
+			seen[id] = true
+			groupDevices = append(groupDevices, id)
 		}
 		for _, u := range g.Users {
 			// A blocked user's devices are never dialled, their encrypted ones included
@@ -618,76 +657,117 @@ func (b *Bounce) groupConnectionDesired(id ID) {
 				continue
 			}
 			for _, dev := range u.Devices {
-				if b.devicePool.isRevoked(dev.Address) {
+				if b.devicePool.isRevoked(dev.ID) {
 					continue
 				}
-				addCandidate(dev.Address)
+				addCandidate(dev.ID)
 			}
-			if len(u.EncryptedDevices) > 0 {
-				for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-					addCandidate(addr)
-				}
+			for _, encID := range u.encryptedDeviceIDs() {
+				addCandidate(encID)
 			}
 		}
 
 		// Choose a random selection of those devices in order to fill the pool
-		addressesToDial := chooseN(groupAddresses, startupDialsPerThread)
+		devicesToDial := chooseN(groupDevices, startupDialsPerThread)
 
 		// Attempt to dial them
-		for _, address := range addressesToDial {
-			go b.tryDialingAndAssociateWithGroup(address, id)
+		for _, deviceID := range devicesToDial {
+			go b.tryDialingAndAssociateWithGroup(deviceID, id, pref)
 		}
 	}
 }
 
-func (b *Bounce) tryDialingAndAssociateWithGroup(address string, groupID ID) {
-	if b.tryDialing(address) {
-		b.insertRemoteDeviceIntoPool(address, poolTypeGroup, groupID)
+func (b *Bounce) tryDialingAndAssociateWithGroup(deviceID ID, groupID ID, networkPreference []string) {
+	if b.tryDialing(deviceID, networkPreference) {
+		b.insertRemoteDeviceIntoPool(deviceID, poolTypeGroup, groupID)
 	}
 }
 
-func (b *Bounce) tryDialing(address string) bool {
+// tryDialing dials deviceID by loading its listeners, ordering them by networkPreference, and trying each
+// listener in order until one completes the bidirectional device handshake for deviceID.
+func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 	if !b.networkIsOnline.Load() {
 		return false
 	}
-	if b.shouldCooldownDial(address) {
+	if deviceID == NilID || b.shouldCooldownDial(deviceID) {
 		return false
 	}
-	if address == b.network.Address() {
+	if deviceID == b.currentDeviceID() {
 		log.Warn("ignoring request to dial self")
 		return false
 	}
+	if b.devicePool.isRevoked(deviceID) || b.peerIsBlocked(deviceID) {
+		return false
+	}
 
-	b.devicePool.updateLastDial(address)
-	log.WithFields(log.Fields{
-		"peer": address,
-	}).Debug("attempting to dial")
-	conn, err := b.network.Dial(address)
-	if err != nil {
-		b.devicePool.updateLastFailedDial(address)
+	if len(networkPreference) == 0 {
+		networkPreference = b.defaultNetworkPreference()
+	}
+
+	listeners := sortListenersByPreference(b.deviceListeners(deviceID), networkPreference)
+	if len(listeners) == 0 {
 		log.WithFields(log.Fields{
-			"peer":  address,
-			"error": err.Error(),
-		}).Debug("error dialing")
-	} else {
+			"peer": deviceID,
+		}).Debug("no dialable listeners for device")
+		b.devicePool.updateLastFailedDial(deviceID)
+		return false
+	}
+
+	b.devicePool.updateLastDial(deviceID)
+	for _, l := range listeners {
+		netProvider, ok := b.networkFor(l.Network)
+		if !ok {
+			continue
+		}
 		log.WithFields(log.Fields{
-			"peer": address,
-		}).Debug("dialed")
-		if err := b.insertConnectionIntoDevicePool(conn); err != nil {
-			b.devicePool.updateLastFailedDial(address)
-			return false
+			"peer":    deviceID,
+			"network": l.Network,
+			"address": l.Address,
+		}).Debug("attempting to dial listener")
+		conn, err := netProvider.Dial(l.Address)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"peer":    deviceID,
+				"network": l.Network,
+				"address": l.Address,
+				"error":   err.Error(),
+			}).Debug("error dialing listener")
+			continue
+		}
+		log.WithFields(log.Fields{
+			"peer":    deviceID,
+			"network": l.Network,
+			"address": l.Address,
+		}).Debug("dialed listener")
+		if _, err := b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, deviceID); err != nil {
+			continue
 		}
 		return true
 	}
 
+	b.devicePool.updateLastFailedDial(deviceID)
 	return false
 }
 
-func (b *Bounce) insertRemoteDeviceIntoPool(address string, poolType int, id ID) {
+// dialListenerAddress dials an explicit (network, address) pair for first-contact pairing flows where the
+// remote device is not yet in the database, pinning expectedDeviceID in the device handshake.
+func (b *Bounce) dialListenerAddress(networkName, address string, expectedDeviceID ID) (*deviceTunnel, error) {
+	netProvider, ok := b.networkFor(networkName)
+	if !ok {
+		return nil, errUnsupportedListenerNet
+	}
+	conn, err := netProvider.Dial(address)
+	if err != nil {
+		return nil, err
+	}
+	return b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, expectedDeviceID)
+}
+
+func (b *Bounce) insertRemoteDeviceIntoPool(deviceID ID, poolType int, id ID) {
 	b.devicePool.poolMutex.Lock()
 	defer b.devicePool.poolMutex.Unlock()
 
-	rd := b.getRemoteDevice(address)
+	rd := b.getRemoteDevice(deviceID)
 	if poolType == poolTypeUser {
 		currentPool, ok := b.devicePool.userPools[id]
 		if !ok {
@@ -759,74 +839,71 @@ func (b *Bounce) prunePool(poolType int, id ID) {
 	}
 }
 
-func (dp *devicePool) getLastDial(address string) time.Time {
+func (dp *devicePool) getLastDial(deviceID ID) time.Time {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	t, ok := dp.lastDial[address]
+	t, ok := dp.lastDial[deviceID]
 	if !ok {
 		t = time.Time{}
-		dp.lastDial[address] = t
+		dp.lastDial[deviceID] = t
 	}
 	return t
 }
 
-func (dp *devicePool) getLastFailedDial(address string) time.Time {
+func (dp *devicePool) getLastFailedDial(deviceID ID) time.Time {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	t, ok := dp.lastFailedDial[address]
+	t, ok := dp.lastFailedDial[deviceID]
 	if !ok {
 		t = time.Time{}
-		dp.lastFailedDial[address] = t
+		dp.lastFailedDial[deviceID] = t
 	}
 	return t
 }
 
-func (dp *devicePool) updateLastDial(address string) {
+func (dp *devicePool) updateLastDial(deviceID ID) {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	dp.lastDial[address] = time.Now()
+	dp.lastDial[deviceID] = time.Now()
 }
 
-func (dp *devicePool) updateLastFailedDial(address string) {
+func (dp *devicePool) updateLastFailedDial(deviceID ID) {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	dp.lastFailedDial[address] = time.Now()
+	dp.lastFailedDial[deviceID] = time.Now()
 }
 
-func (b *Bounce) shouldCooldownDial(address string) bool {
-	lastDial := b.devicePool.getLastDial(address)
-	lastFailedDial := b.devicePool.getLastFailedDial(address)
+func (b *Bounce) shouldCooldownDial(deviceID ID) bool {
+	lastDial := b.devicePool.getLastDial(deviceID)
+	lastFailedDial := b.devicePool.getLastFailedDial(deviceID)
 	if time.Now().After(lastDial.Add(dialCooldown)) && time.Now().After(lastFailedDial.Add(failedDialCooldown)) {
 		return false
 	}
 	return true
 }
 
-func (b *Bounce) updateUserOnlineStatus(address string) {
+func (b *Bounce) updateUserOnlineStatus(deviceID ID) {
 	if b.encrypted {
 		return
 	}
 	b.devicePool.onlineMutex.Lock()
 	defer b.devicePool.onlineMutex.Unlock()
 
-	var deviceID ID
 	var deviceOwner ID
 	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "address = ?", address).Error
+	err := b.database.First(&esd, "id = ?", deviceID).Error
 	if err == nil {
-		deviceID = esd.ID
 		deviceOwner = b.currentUserID()
 	} else {
-		dev, exists := b.getDeviceFromAddress(address)
+		dev, exists := b.getDeviceByID(deviceID)
 		if !exists {
 			// Ignore unknown devices
 			return
 		}
-		deviceID = dev.ID
 		deviceOwner = dev.UserID
 	}
 
@@ -837,7 +914,7 @@ func (b *Bounce) updateUserOnlineStatus(address string) {
 	}
 
 	// Get the remote device
-	rd := b.getRemoteDevice(address)
+	rd := b.getRemoteDevice(deviceID)
 
 	// Check if the user is currently online
 	online := rd.connectedSockets() > 0
@@ -878,16 +955,16 @@ func (b *Bounce) updateUserOnlineStatus(address string) {
 	}
 }
 
-func chooseN(set []string, n int) []string {
+func chooseN[T any](set []T, n int) []T {
 	if n <= 0 {
-		return []string{}
+		return []T{}
 	}
 	if len(set) < n {
 		return set
 	}
 	order := rand.Perm(len(set))
 	picks := order[0:n]
-	results := []string{}
+	results := make([]T, 0, n)
 	for _, pick := range picks {
 		results = append(results, set[pick])
 	}

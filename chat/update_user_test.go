@@ -35,7 +35,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 
 	// A contact must not be able to push sync-scoped updateUser types (ReplaceKeys, SetEncryptedDeviceName).
 	replaceKeys := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),
@@ -43,20 +43,20 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 		Data:        makeValidWrappedKeySet(t, alice, make([]byte, 32)),
 	}
 	replaceKeys.ID = replaceKeys.generateID()
-	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, replaceKeys), false)
+	br, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, replaceKeys), false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
 	setDeviceName := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),
 		Type:        updateUserTypeSetEncryptedDeviceName,
-		Data:        []byte(alice.network.Address() + ":phone"),
+		Data:        []byte(alice.currentDeviceID().String() + ":phone"),
 	}
 	setDeviceName.ID = setDeviceName.generateID()
-	br, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, setDeviceName), false)
+	br, accepted = me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, setDeviceName), false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -77,7 +77,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	hugeKek := updateUser{
-		SignedFrame: SignedFrame{Signer: me.network.Address()},
+		SignedFrame: SignedFrame{Signer: me.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      me.currentUserID(),
 		Timestamp:   time.Now().Unix(),
@@ -86,7 +86,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	}
 	hugeKek.ID = hugeKek.generateID()
 	assert.True(t, errors.Is(hugeKek.validPayload(), errInvalidKeyMaterial))
-	br, accepted = me.handleUpdateUser(me.network.Address(), signedFrame(t, me, typeUpdateUser, hugeKek), false)
+	br, accepted = me.handleUpdateUser(me.currentDeviceID(), signedFrame(t, me, typeUpdateUser, hugeKek), false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -111,7 +111,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	sent := make([]ID, 0, maximumUpdateUserHistoryPerType+extra)
 	for i := 0; i < maximumUpdateUserHistoryPerType+extra; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 			Nonce:       newNonce(),
 			Target:      alice.currentUserID(),
 			Timestamp:   int64(1_000_000 + i),
@@ -120,7 +120,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		}
 		uu.ID = uu.generateID()
 		sent = append(sent, uu.ID)
-		_, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, uu), true)
+		_, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, uu), true)
 		assert.True(t, accepted)
 	}
 	me.updateUserState(alice.currentUserID())
@@ -141,7 +141,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 
 	// A stale/backdated frame older than the oldest kept entry is skipped up front.
 	stale := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   999_999,
@@ -149,7 +149,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		Data:        []byte("OldAlice"),
 	}
 	stale.ID = stale.generateID()
-	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, stale), true)
+	br, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, stale), true)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -158,10 +158,10 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	assert.NoError(t, me.database.Create(&deliveryRecord{
 		FrameID:     oldestKeptID,
 		FrameType:   typeUpdateUser,
-		Destination: "peer-delivery-check",
+		Destination: NewID(),
 	}).Error)
 	newest := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
@@ -169,7 +169,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		Data:        []byte("Alice-newest"),
 	}
 	newest.ID = newest.generateID()
-	_, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, newest), true)
+	_, accepted = me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, newest), true)
 	assert.True(t, accepted)
 
 	var remainingDRs int64
@@ -181,7 +181,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	// Another update type (UpdateImage) has its own independent 100-row budget.
 	imgID := NewID()
 	imgUpdate := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),
@@ -189,7 +189,7 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		Data:        imgID[:],
 	}
 	imgUpdate.ID = imgUpdate.generateID()
-	_, accepted = me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, imgUpdate), true)
+	_, accepted = me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, imgUpdate), true)
 	assert.True(t, accepted)
 }
 
@@ -208,7 +208,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// First 5 live updates succeed; subsequent live updates within the window are rate-limited.
 	for i := 0; i < 8; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 			Nonce:       newNonce(),
 			Target:      alice.currentUserID(),
 			Timestamp:   int64(2_000_000 + i),
@@ -216,7 +216,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 			Data:        []byte(fmt.Sprintf("Live-%d", i)),
 		}
 		uu.ID = uu.generateID()
-		br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, uu), false)
+		br, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, uu), false)
 		if i < 5 {
 			assert.True(t, accepted)
 			assert.True(t, br != nil)
@@ -229,7 +229,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Catch-up updates bypass the live rate limit so offline devices can process history quickly.
 	for i := 0; i < 3; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 			Nonce:       newNonce(),
 			Target:      alice.currentUserID(),
 			Timestamp:   int64(2_000_100 + i),
@@ -237,7 +237,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 			Data:        []byte(fmt.Sprintf("CatchUp-%d", i)),
 		}
 		uu.ID = uu.generateID()
-		br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, uu), true)
+		br, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, uu), true)
 		assert.True(t, accepted)
 		assert.True(t, br != nil)
 	}
@@ -245,7 +245,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Once the rate-limit window elapses, live updates are accepted again.
 	time.Sleep(150 * time.Millisecond)
 	after := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   2_000_200,
@@ -253,7 +253,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 		Data:        []byte("Live-After"),
 	}
 	after.ID = after.generateID()
-	br, accepted := me.handleUpdateUser(alice.network.Address(), signedFrame(t, alice, typeUpdateUser, after), false)
+	br, accepted := me.handleUpdateUser(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateUser, after), false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 }
@@ -276,12 +276,13 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 	t.Cleanup(carol.Shutdown)
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
+	carol.attachUserDeviceListeners(&carolUser)
 
 	// Alice (malicious group inviter) crafts a carried user record for Carol with an attacker KEM public key
-	// and a squatted encrypted device address, without any signed updateUser from Carol.
+	// and a squatted encrypted device ID, without any signed updateUser from Carol.
 	attackerPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
-	squattedHost := bnc01NewOnion().addr()
+	squattedHost := bnc01NewOnion().id().String()
 
 	tamperedBytes, err := msgpack.Marshal(map[string]interface{}{
 		"ID":               carolUser.ID,
@@ -295,7 +296,7 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 
 	waitForTheNextSecond(t)
 	invite := bnc01BuildUG(alice, alice.currentUserID(), groupID, nowUnix(), updateGroupTypeInviteUser, tamperedBytes)
-	me.handleUpdateGroup(alice.network.Address(), invite.getPayload(), false)
+	me.handleUpdateGroup(alice.currentDeviceID(), invite.getPayload(), false)
 
 	var storedCarol user
 	assert.NoError(t, me.database.First(&storedCarol, "id = ?", carolUser.ID).Error)
@@ -347,15 +348,15 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		a2Dev, a1KnowsA2 := alice1.getDeviceFromAddress(alice2.network.Address())
+		a2Dev, a1KnowsA2 := alice1.getDeviceByID(alice2.currentDeviceID())
 		var esd encryptedSyncDevice
-		a2KnowsHost := alice2.database.First(&esd, "address = ?", alicesHost.network.Address()).Error == nil
-		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == "" {
+		a2KnowsHost := alice2.database.First(&esd, "id = ?", alicesHost.currentDeviceID()).Error == nil
+		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	a2Dev, ok := alice1.getDeviceFromAddress(alice2.network.Address())
+	a2Dev, ok := alice1.getDeviceByID(alice2.currentDeviceID())
 	assert.True(t, ok)
 	assert.True(t, validKEMPublicKey(a2Dev.KEMPublicKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
 
@@ -367,13 +368,13 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, a1KnowsA3 := alice1.getDeviceFromAddress(alice3.network.Address())
-		if a1KnowsA3 && alice3.waitingForInitialSyncFrom() == "" {
+		_, a1KnowsA3 := alice1.getDeviceByID(alice3.currentDeviceID())
+		if a1KnowsA3 && alice3.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	a3Dev, ok := alice1.getDeviceFromAddress(alice3.network.Address())
+	a3Dev, ok := alice1.getDeviceByID(alice3.currentDeviceID())
 	assert.True(t, ok)
 
 	// Take honest alice2 offline and disconnect alice3
@@ -401,12 +402,12 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	// Wait until ReplaceKeys is delivered to alicesHost (sealed in the historical sync mailbox)
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.network.Address()) {
+		if alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.currentDeviceID()) {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	assert.True(t, alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.network.Address()), "ReplaceKeys must be uploaded to Alice's encrypted sync device")
+	assert.True(t, alice1.frameIsDeliveredTo(replaceUpdate.ID, typeUpdateUser, alicesHost.currentDeviceID()), "ReplaceKeys must be uploaded to Alice's encrypted sync device")
 
 	// Take alice1 offline and bring alice2 back online: alice2 can only pull ReplaceKeys from alicesHost
 	alice1Down = true

@@ -148,7 +148,7 @@ func unwrapKeySetForDevice(data []byte, deviceID ID, devicePrivateKEMKey []byte)
 }
 
 func (b *Bounce) unwrapKeySet(data []byte) (keySet, bool) {
-	myDevice, ok := b.getDeviceFromAddress(b.network.Address())
+	myDevice, ok := b.getDeviceByID(b.currentDeviceID())
 	if !ok {
 		return keySet{}, false
 	}

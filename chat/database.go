@@ -137,8 +137,11 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 
 	// Migrate
 	err = b.database.AutoMigrate(
+		&localDeviceIdentity{},
 		&user{},
 		&device{},
+		&listener{},
+		&encryptedDeviceRecord{},
 		&introductionSignature{},
 		&directMessage{},
 		&syncDeviceOffer{},
@@ -204,6 +207,9 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		}
 	}
 
+	// Ensure this install's local ML-DSA-87 signing identity exists
+	b.ensureLocalDeviceIdentity()
+
 	// Load revoked devices into the in-memory map
 	b.populateRevokedDevices()
 }
@@ -225,7 +231,7 @@ func (b *Bounce) requireEncryptedDatabase() {
 }
 
 func (b *Bounce) deviceIsRevoked() bool {
-	dev, ok := b.getDeviceFromAddress(b.network.Address())
+	dev, ok := b.getDeviceByID(b.currentDeviceID())
 	if !ok {
 		return false
 	}
@@ -522,7 +528,7 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 		// unapplied updates authored by current members or invitees (e.g. updates rolled back by consensus);
 		// prune updates authored by non-participants or post-revocation signers.
 		if haveCreation {
-			if signerDev, signerKnown := b.getDeviceFromAddress(ug.Signer); signerKnown && !(signerDev.RevokedAt != 0 && signerDev.RevokedAt < ug.Timestamp) {
+			if signerDev, signerKnown := b.getDeviceByID(ug.Signer); signerKnown && !(signerDev.RevokedAt != 0 && signerDev.RevokedAt < ug.Timestamp) {
 				topState, stateCached := stateCache[ug.Target]
 				if !stateCached {
 					if gs, gsErr := b.currentGroupState(ug.Target); gsErr == nil {
@@ -690,7 +696,7 @@ func (b *Bounce) getInitialState() InitialState {
 	var settings Settings
 	syncDevices := []Device{}
 	var dbProfile user
-	err := b.database.Preload(clause.Associations).Where("profile = ?", true).First(&dbProfile).Error
+	err := b.database.Preload("Devices.Listeners").Preload(clause.Associations).Where("profile = ?", true).First(&dbProfile).Error
 	if err == nil {
 		exportedProfile := dbProfile.exportedUser()
 		profile = &exportedProfile
@@ -710,10 +716,10 @@ func (b *Bounce) getInitialState() InitialState {
 				Device{
 					ID:        dev.ID,
 					Name:      dev.Name,
-					Address:   dev.Address,
+					Listeners: listenersToUI(dev.Listeners),
 					CreatedAt: dev.Timestamp,
 					LastSeen:  dev.LastSeen,
-					Local:     dev.Address == b.network.Address(),
+					Local:     dev.ID == b.currentDeviceID(),
 					Encrypted: false,
 					Online:    false,
 				},
@@ -729,7 +735,7 @@ func (b *Bounce) getInitialState() InitialState {
 		}
 		for _, esd := range allEncryptedSyncDevices {
 			encryptedDeviceCacheMutex.Lock()
-			encryptedDeviceCache[esd.Address] = dbProfile.ID
+			encryptedDeviceCache[esd.ID] = dbProfile.ID
 			encryptedDeviceCacheMutex.Unlock()
 			peerIdentitiesChanged()
 			syncDevices = append(
@@ -737,7 +743,7 @@ func (b *Bounce) getInitialState() InitialState {
 				Device{
 					ID:        esd.ID,
 					Name:      esd.Name,
-					Address:   esd.Address,
+					Listeners: listenersToUI(b.deviceListeners(esd.ID)),
 					CreatedAt: esd.CreatedAt,
 					LastSeen:  esd.LastSeen,
 					Local:     false,
@@ -768,34 +774,32 @@ func (b *Bounce) getInitialState() InitialState {
 			cacheBlockedUser(u.ID)
 		}
 
-		if len(u.EncryptedDevices) > 0 {
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				// A verified device always wins over a claim that the same address is an encrypted device
-				if _, isDevice := b.getDeviceFromAddress(addr); isDevice {
+		for _, encID := range u.encryptedDeviceIDs() {
+			// A verified device always wins over a claim that the same device ID is an encrypted device
+			if _, isDevice := b.getDeviceByID(encID); isDevice {
+				log.WithFields(log.Fields{
+					"device": encID,
+					"user":   u.ID,
+				}).Warn("ignoring encrypted device claim for a device ID that is a verified device")
+				continue
+			}
+
+			encryptedDeviceCacheMutex.Lock()
+			assigned, ok := encryptedDeviceCache[encID]
+			if ok {
+				if assigned != u.ID {
 					log.WithFields(log.Fields{
-						"address": addr,
-						"user":    u.ID,
-					}).Warn("ignoring encrypted device claim for an address that is a verified device")
+						"assigned_to": assigned,
+						"claiming":    u.ID,
+						"device":      encID,
+					}).Error("encrypted device already assigned to different user")
+					encryptedDeviceCacheMutex.Unlock()
 					continue
 				}
-
-				encryptedDeviceCacheMutex.Lock()
-				assigned, ok := encryptedDeviceCache[addr]
-				if ok {
-					if assigned != u.ID {
-						log.WithFields(log.Fields{
-							"assigned_to": assigned,
-							"claiming":    u.ID,
-							"address":     addr,
-						}).Error("encrypted device already assigned to different user")
-						encryptedDeviceCacheMutex.Unlock()
-						continue
-					}
-				}
-				encryptedDeviceCache[addr] = u.ID
-				encryptedDeviceCacheMutex.Unlock()
-				peerIdentitiesChanged()
 			}
+			encryptedDeviceCache[encID] = u.ID
+			encryptedDeviceCacheMutex.Unlock()
+			peerIdentitiesChanged()
 		}
 	}
 

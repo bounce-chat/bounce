@@ -138,6 +138,13 @@ type DeviceLastSeen struct {
 
 func (DeviceLastSeen) EventType() string { return "DeviceLastSeen" }
 
+type DeviceListenerAdded struct {
+	DeviceID ID
+	Listener Listener
+}
+
+func (DeviceListenerAdded) EventType() string { return "DeviceListenerAdded" }
+
 type EncryptedDeviceAdded struct{}
 
 func (EncryptedDeviceAdded) EventType() string { return "EncryptedDeviceAdded" }

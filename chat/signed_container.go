@@ -11,7 +11,7 @@ import (
 var errSignedContainerHasInvalidSignature = errors.New("signed container has invalid signature")
 
 type signedContainer struct {
-	Signer    string
+	Signer    ID
 	Payload   []byte
 	Signature []byte
 }
@@ -28,18 +28,21 @@ func signedContainerHash(frameType uint16, payload []byte) []byte {
 
 func (b *Bounce) createSignedContainer(frameType uint16, payload []byte) *signedContainer {
 	return &signedContainer{
-		Signer:    b.network.Address(),
+		Signer:    b.currentDeviceID(),
 		Payload:   payload,
-		Signature: b.network.Sign(signedContainerHash(frameType, payload)),
+		Signature: b.signAsLocalDevice(signedContainerHash(frameType, payload), deviceSignedContainerContext),
 	}
 }
 
 func (b *Bounce) validSignedContainer(frameType uint16, sc signedContainer) bool {
-	return b.network.VerifySignature(sc.Signer, signedContainerHash(frameType, sc.Payload), sc.Signature)
+	if sc.Signer == NilID {
+		return false
+	}
+	return b.verifyDeviceSignatureByID(sc.Signer, signedContainerHash(frameType, sc.Payload), sc.Signature, deviceSignedContainerContext)
 }
 
 func (b *Bounce) signedByUser(sc *signedContainer, userID ID) bool {
-	signerDevice, exists := b.getDeviceFromAddress(sc.Signer)
+	signerDevice, exists := b.getDeviceByID(sc.Signer)
 	if !exists {
 		log.WithFields(log.Fields{
 			"signer": sc.Signer,

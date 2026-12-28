@@ -15,8 +15,12 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 	carol := newBounceUser("Carol")
 
 	meUser, _ := me.currentUser()
+	me.attachUserDeviceListeners(&meUser)
+	me.attachUserUpdates(&meUser)
 	meBytes, _ := msgpack.Marshal(meUser)
 	carolUser, _ := carol.currentUser()
+	carol.attachUserDeviceListeners(&carolUser)
+	carol.attachUserUpdates(&carolUser)
 	carolBytes, _ := msgpack.Marshal(carolUser)
 
 	au := addUser{
@@ -25,22 +29,22 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       meBytes,
 		RequesterUser:   carolBytes,
-		OfferDevice:     me.network.Address(),
-		RequesterDevice: carol.network.Address(),
+		OfferDevice:     me.currentDeviceID(),
+		RequesterDevice: carol.currentDeviceID(),
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
-	au.OfferSignature = me.network.Sign(digest)
-	au.RequesterSignature = carol.network.Sign(digest)
+	au.OfferSignature = me.signAsLocalDevice(digest, deviceAddUserContext)
+	au.RequesterSignature = carol.signAsLocalDevice(digest, deviceAddUserContext)
 	au.ID = au.generateID()
 	auBytes, _ := msgpack.Marshal(&au)
-	myBr, _ := me.handleAddUser(carol.network.Address(), auBytes, false)
+	myBr, _ := me.handleAddUser(carol.currentDeviceID(), auBytes, false)
 	assert.True(t, myBr != nil)
-	carolBr, _ := carol.handleAddUser(me.network.Address(), auBytes, false)
+	carolBr, _ := carol.handleAddUser(me.currentDeviceID(), auBytes, false)
 	assert.True(t, carolBr != nil)
 
 	// Make a global update from Alice
 	aliceRename := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),

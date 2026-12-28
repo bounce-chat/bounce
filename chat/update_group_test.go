@@ -32,6 +32,8 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 	stranger := bnc01NewOnion()
 	meRecord, ok := me.currentUser()
 	assert.True(t, ok)
+	me.attachUserDeviceListeners(&meRecord)
+	me.attachUserUpdates(&meRecord)
 	meBytes, err := msgpack.Marshal(meRecord)
 	assert.NoError(t, err)
 
@@ -60,7 +62,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 			{ID: strangerForgedInvite.ID, Type: typeUpdateGroup, Payload: bnc01OnionFrame(stranger, strangerForgedInvite)},
 		},
 	}
-	me.handleCatchUp(stranger.addr(), cu.getPayload(), false)
+	me.handleCatchUp(stranger.id(), cu.getPayload(), false)
 
 	var strangerStored int64
 	assert.NoError(t, me.database.Model(&updateGroup{}).
@@ -82,7 +84,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		}
 		wire := bnc01OnionFrame(throwaway, ug)
 		aliceIDs = append(aliceIDs, ug.ID)
-		me.handleUpdateGroup(alice.network.Address(), wire, true)
+		me.handleUpdateGroup(alice.currentDeviceID(), wire, true)
 	}
 
 	var aliceUnverified int64
@@ -104,7 +106,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		}
 		wire := bnc01OnionFrame(throwaway, ug)
 		bobIDs = append(bobIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), wire, true)
+		me.handleUpdateGroup(bob.currentDeviceID(), wire, true)
 	}
 
 	var bobStored, aliceRemaining int64
@@ -124,7 +126,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		Data:      meBytes,
 	}
 	realInviteWire := bnc01BounceFrame(alice, realInvite)
-	me.handleUpdateGroup(alice.network.Address(), realInviteWire, true)
+	me.handleUpdateGroup(alice.currentDeviceID(), realInviteWire, true)
 
 	allTestIDs := append(append([]ID{}, aliceIDs...), bobIDs...)
 	allTestIDs = append(allTestIDs, realInvite.ID)
@@ -145,7 +147,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	origMaxRows := maximumUnappliedUpdateGroupsPerActor
 	origMaxBytes := maximumUnappliedUpdateGroupBytesPerActor
 	maximumUnappliedUpdateGroupsPerActor = 4
-	maximumUnappliedUpdateGroupBytesPerActor = 4 * 1024
+	maximumUnappliedUpdateGroupBytesPerActor = 40 * 1024
 	t.Cleanup(func() {
 		maximumUnappliedUpdateGroupsPerActor = origMaxRows
 		maximumUnappliedUpdateGroupBytesPerActor = origMaxBytes
@@ -185,7 +187,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		Data:      badUserBytes,
 	}
 	badInvite.ID = badInvite.generateID()
-	br, accepted := me.handleUpdateGroup(bob.network.Address(), bnc01BounceFrame(bob, badInvite), false)
+	br, accepted := me.handleUpdateGroup(bob.currentDeviceID(), bnc01BounceFrame(bob, badInvite), false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 	var badCount int64
@@ -205,7 +207,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		}
 		wire := bnc01BounceFrame(bob, ug)
 		bobUpdateIDs = append(bobUpdateIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), wire, false)
+		me.handleUpdateGroup(bob.currentDeviceID(), wire, false)
 	}
 
 	var bobStored int64
@@ -215,8 +217,8 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	// 3. Also verify the byte cap on valid InviteUser records from Bob.
 	assert.NoError(t, deleteEach[updateGroup](me.database, "id IN ?", bobUpdateIDs))
 	validInviteTarget := bnc01SyntheticUser("ValidInvitee", bnc01NewOnion(), now)
-	// Pad Images up to the valid limit (20 IDs ~1.3 KiB) so 2 invites (~3 KiB with OriginalPayload) fit under 4 KiB
-	// while the 3rd exceeds the 4 KiB byte cap before hitting the 4-row cap.
+	// Pad Images up to the valid limit (20 IDs) so 1-2 invites fit under the 40 KiB byte cap
+	// while the next exceeds it before hitting the 4-row cap.
 	imgList := make([]string, 20)
 	for i := range imgList {
 		imgList[i] = NewID().String()
@@ -237,7 +239,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		}
 		wire := bnc01BounceFrame(bob, ug)
 		bobInviteIDs = append(bobInviteIDs, ug.ID)
-		me.handleUpdateGroup(bob.network.Address(), wire, false)
+		me.handleUpdateGroup(bob.currentDeviceID(), wire, false)
 	}
 	var bobInviteStored int64
 	assert.NoError(t, me.database.Model(&updateGroup{}).Where("id IN ?", bobInviteIDs).Count(&bobInviteStored).Error)
@@ -249,7 +251,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		SignedFrame: SignedFrame{
 			OriginalPayload: []byte("alice-unapplied"),
 			Signature:       []byte("sig"),
-			Signer:          alice.network.Address(),
+			Signer:          alice.currentDeviceID(),
 		},
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
@@ -286,10 +288,14 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 
 	aliceUser, ok := alice.currentUser()
 	assert.True(t, ok)
+	alice.attachUserDeviceListeners(&aliceUser)
+	alice.attachUserUpdates(&aliceUser)
 	aliceBytes, err := msgpack.Marshal(aliceUser)
 	assert.NoError(t, err)
 	meUser, ok := me.currentUser()
 	assert.True(t, ok)
+	me.attachUserDeviceListeners(&meUser)
+	me.attachUserUpdates(&meUser)
 	meBytes, err := msgpack.Marshal(meUser)
 	assert.NoError(t, err)
 
@@ -334,7 +340,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 			{ID: addMe.ID, Type: typeUpdateGroup, Payload: addMeWire},
 		},
 	}
-	me.handleCatchUp(carol.network.Address(), history.getPayload(), false)
+	me.handleCatchUp(carol.currentDeviceID(), history.getPayload(), false)
 
 	var g group
 	var carolRow user
@@ -386,12 +392,12 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	me.runningHandlers.Wait()
 	now := time.Now().Unix()
 
-	// Build a large valid 150-device sockpuppet user record (1 original + 149 introduced = 448 ed25519 signatures).
+	// Build a large valid 150-device sockpuppet user record (1 original + 149 introduced).
 	rootKey := bnc01NewOnion()
 	sock := bnc01SyntheticUser("Sock", rootKey, now-1000)
 	for i := 0; i < 149; i++ {
 		childKey := bnc01NewOnion()
-		child := introducedBy(sock.ID, rootKey.addr(), rootKey, childKey, now-900+int64(i))
+		child := introducedBy(sock.ID, rootKey.id(), rootKey, childKey, now-900+int64(i))
 		sock.Devices = append(sock.Devices, child)
 	}
 	sockBytes, err := msgpack.Marshal(sock)
@@ -407,11 +413,11 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 		Data:      sockBytes,
 	}
 	inviteSock.ID = inviteSock.generateID()
-	_, accepted := me.handleUpdateGroup(alice.network.Address(), bnc01BounceFrame(alice, inviteSock), false)
+	_, accepted := me.handleUpdateGroup(alice.currentDeviceID(), bnc01BounceFrame(alice, inviteSock), false)
 	assert.True(t, accepted)
 
 	// Reset signature verification counter and send 20 tiny group renames from Alice.
-	// Without caching/avoiding redundant recomputeDeviceMaps, each rename re-verifies all 448 signatures twice (>17,000 calls).
+	// Without caching/avoiding redundant recomputeDeviceMaps, each rename re-verifies every device and listener.
 	net.verifyCalls.Store(0)
 	for i := 0; i < 20; i++ {
 		rename := &updateGroup{
@@ -423,24 +429,24 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 			Data:      []byte(fmt.Sprintf("Renamed-%d", i)),
 		}
 		rename.ID = rename.generateID()
-		_, accepted = me.handleUpdateGroup(alice.network.Address(), bnc01BounceFrame(alice, rename), false)
+		_, accepted = me.handleUpdateGroup(alice.currentDeviceID(), bnc01BounceFrame(alice, rename), false)
 		assert.True(t, accepted)
 	}
 	liveCalls := net.verifyCalls.Load()
 	assert.True(t, liveCalls <= 40, "expected <= 40 VerifySignature calls across 20 renames, got %d", liveCalls)
 
-	// A full cold reload (dropping the in-memory stack and inviteCache) must also avoid re-running ed25519
-	// on already-verified device signatures.
+	// A full cold reload (dropping the in-memory stack and inviteCache) must also avoid re-running
+	// listener/device verification on already-verified signatures.
 	net.verifyCalls.Store(0)
 	assert.NoError(t, me.reloadGroupConsensus(groupID))
 	coldReloadCalls := net.verifyCalls.Load()
-	assert.Equal(t, int64(0), coldReloadCalls, "cold reload should hit the verified device signature cache")
+	assert.Equal(t, int64(0), coldReloadCalls, "cold reload should hit the verified signature caches")
 
 	// Dynamic checks still apply: adding a new device for Sock in DB is picked up on reload, and revoking a
 	// device of Sock still causes updates signed after revocation to be rejected.
 	newSockKey := bnc01NewOnion()
-	newSockDev := introducedBy(sock.ID, rootKey.addr(), rootKey, newSockKey, now+50)
-	_, accepted = me.handleDevice(alice.network.Address(), newSockDev.getPayload(), false)
+	newSockDev := introducedBy(sock.ID, rootKey.id(), rootKey, newSockKey, now+50)
+	_, accepted = me.handleDevice(alice.currentDeviceID(), newSockDev.getPayload(), false)
 	assert.True(t, accepted)
 
 	sockAccept := &updateGroup{
@@ -452,7 +458,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 		Data:      []byte{acceptInvite},
 	}
 	sockAccept.ID = sockAccept.generateID()
-	_, accepted = me.handleUpdateGroup(newSockKey.addr(), bnc01OnionFrame(newSockKey, sockAccept), false)
+	_, accepted = me.handleUpdateGroup(newSockKey.id(), bnc01OnionFrame(newSockKey, sockAccept), false)
 	assert.True(t, accepted, "a newly added device for an invited user must still be recognized via live DB refresh")
 
 	// Revoke newSockDev and ensure a post-revocation rename by it is rejected by consensus.
@@ -466,7 +472,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 		Data:      []byte("AfterRevoke"),
 	}
 	postRevokeRename.ID = postRevokeRename.generateID()
-	_, accepted = me.handleUpdateGroup(newSockKey.addr(), bnc01OnionFrame(newSockKey, postRevokeRename), false)
+	_, accepted = me.handleUpdateGroup(newSockKey.id(), bnc01OnionFrame(newSockKey, postRevokeRename), false)
 	assert.False(t, accepted, "revoking a device must still reject post-revocation updates")
 }
 
@@ -505,16 +511,22 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 
 	daveUser, ok := dave.currentUser()
 	assert.True(t, ok)
+	dave.attachUserDeviceListeners(&daveUser)
+	dave.attachUserUpdates(&daveUser)
 	daveBytes, err := msgpack.Marshal(daveUser)
 	assert.NoError(t, err)
 
 	aliceUser, ok := alice.currentUser()
 	assert.True(t, ok)
+	alice.attachUserDeviceListeners(&aliceUser)
+	alice.attachUserUpdates(&aliceUser)
 	aliceBytes, err := msgpack.Marshal(aliceUser)
 	assert.NoError(t, err)
 
 	meUser, ok := me.currentUser()
 	assert.True(t, ok)
+	me.attachUserDeviceListeners(&meUser)
+	me.attachUserUpdates(&meUser)
 	meBytes, err := msgpack.Marshal(meUser)
 	assert.NoError(t, err)
 
@@ -557,7 +569,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	log.AddHook(hook)
 	t.Cleanup(func() { hook.active.Store(false) })
 
-	me.handleCatchUp(carol.network.Address(), history.getPayload(), false)
+	me.handleCatchUp(carol.currentDeviceID(), history.getPayload(), false)
 	hook.active.Store(false)
 
 	assert.Equal(t, int64(0), hook.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
@@ -580,6 +592,8 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	ts2 := gc2.Timestamp + 1
 	eveUser, ok := eve.currentUser()
 	assert.True(t, ok)
+	eve.attachUserDeviceListeners(&eveUser)
+	eve.attachUserUpdates(&eveUser)
 	eveBytes, err := msgpack.Marshal(eveUser)
 	assert.NoError(t, err)
 	makeUG2 := func(signer *Bounce, actor ID, typ uint16, data []byte) (*updateGroup, []byte) {
@@ -611,7 +625,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	}
 	hook.count.Store(0)
 	hook.active.Store(true)
-	me.handleCatchUp(alice.network.Address(), syncHistory.getPayload(), false)
+	me.handleCatchUp(alice.currentDeviceID(), syncHistory.getPayload(), false)
 	hook.active.Store(false)
 	assert.Equal(t, int64(0), hook.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
 
@@ -635,12 +649,12 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 			{ID: orphanUG.ID, Type: typeUpdateGroup, Payload: orphanWire},
 		},
 	}
-	me.handleCatchUp(alice.network.Address(), orphanCatchUp.getPayload(), false)
+	me.handleCatchUp(alice.currentDeviceID(), orphanCatchUp.getPayload(), false)
 
 	var savedOrphan updateGroup
 	assert.NoError(t, me.database.First(&savedOrphan, "id = ?", orphanUG.ID).Error)
 	assert.False(t, savedOrphan.Applied)
 	var deliveryCount int64
-	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.network.Address()).Count(&deliveryCount).Error)
+	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.currentDeviceID()).Count(&deliveryCount).Error)
 	assert.Equal(t, int64(0), deliveryCount, "orphan updateGroup without groupCreation must not be marked delivered")
 }

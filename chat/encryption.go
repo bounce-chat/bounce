@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
-	"strings"
 	"sync"
 
 	log "github.com/sirupsen/logrus"
@@ -138,12 +137,20 @@ func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, in
 	return plaintext, true
 }
 
-var encryptedDeviceCache = map[string]ID{}
+var encryptedDeviceCache = map[ID]ID{}
 var encryptedDeviceCacheMutex sync.Mutex
 
+// encryptedDeviceRecord caches the verified ML-DSA-87 signing key of any known encrypted device (ours or a contact's)
+// so frames and listener updates signed by that encrypted device can be verified locally.
+type encryptedDeviceRecord struct {
+	ID                  ID `gorm:"primary_key;"`
+	UserID              ID `gorm:"index"`
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+}
+
 type encryptedSyncDevice struct {
-	ID        ID     `gorm:"primary_key;"`
-	Address   string `gorm:"uniqueIndex"`
+	ID        ID `gorm:"primary_key;"`
 	Name      string
 	CreatedAt int64
 	LastSeen  int64
@@ -163,7 +170,7 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 	}
 
 	// A re-key goes to our own encrypted devices; everything else to those of every user in scope
-	var hosts map[string]*remoteDevice
+	var hosts map[ID]*remoteDevice
 	if reKey {
 		hosts = b.onlineEncryptedSyncDevices()
 	} else {
@@ -172,11 +179,11 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 
 	// Each host gets its own copy, sealed to the mailboxes its owner can read.  A host we know to hold the frame
 	// already, because it is where we got it, is not sent another.
-	for addr, rd := range hosts {
-		if b.isDeliveredTo(br, addr) {
+	for hostID, rd := range hosts {
+		if b.isDeliveredTo(br, hostID) {
 			continue
 		}
-		ef := b.sealForHost(br, addr)
+		ef := b.sealForHost(br, hostID)
 		if ef == nil {
 			continue
 		}
@@ -210,16 +217,13 @@ func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
 }
 
 // onlineEncryptedDevicesOf returns the connected encrypted devices belonging to any of the given users
-func (b *Bounce) onlineEncryptedDevicesOf(users []user) map[string]*remoteDevice {
-	available := map[string]*remoteDevice{}
+func (b *Bounce) onlineEncryptedDevicesOf(users []user) map[ID]*remoteDevice {
+	available := map[ID]*remoteDevice{}
 	for _, u := range users {
-		if len(u.EncryptedDevices) == 0 {
-			continue
-		}
-		for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-			rd := b.getRemoteDevice(addr)
+		for _, devID := range u.encryptedDeviceIDs() {
+			rd := b.getRemoteDevice(devID)
 			if rd.connectedSockets() > 0 {
-				available[addr] = rd
+				available[devID] = rd
 			}
 		}
 	}
@@ -227,7 +231,7 @@ func (b *Bounce) onlineEncryptedDevicesOf(users []user) map[string]*remoteDevice
 }
 
 // onlineEncryptedSyncDevices returns our own connected encrypted devices
-func (b *Bounce) onlineEncryptedSyncDevices() map[string]*remoteDevice {
+func (b *Bounce) onlineEncryptedSyncDevices() map[ID]*remoteDevice {
 	var allESDs []encryptedSyncDevice
 	err := b.database.Find(&allESDs).Error
 	if err != nil {
@@ -236,11 +240,11 @@ func (b *Bounce) onlineEncryptedSyncDevices() map[string]*remoteDevice {
 		}).Fatal("database error loading all encrypted sync devices")
 	}
 
-	available := map[string]*remoteDevice{}
+	available := map[ID]*remoteDevice{}
 	for _, esd := range allESDs {
-		rd := b.getRemoteDevice(esd.Address)
+		rd := b.getRemoteDevice(esd.ID)
 		if rd.connectedSockets() > 0 {
-			available[esd.Address] = rd
+			available[esd.ID] = rd
 		}
 	}
 	return available
@@ -249,7 +253,7 @@ func (b *Bounce) onlineEncryptedSyncDevices() map[string]*remoteDevice {
 // sealForHost seals one copy of a frame for one encrypted device.  It is the only way a frame is sealed, for a live
 // broadcast and for a catch up alike, so the two cannot disagree about which mailboxes a frame belongs in.  Every
 // host gets a copy of its own, with its own ID and key, so hosts cannot recognise each other's copies.
-func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
+func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 	reKey, err := b.replacesUserKeys(br)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -261,12 +265,12 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 
 	var secrets [][]byte
 	if reKey {
-		owner := b.encryptedDeviceOwner(addr)
+		owner := b.encryptedDeviceOwner(hostID)
 		if owner != b.currentUserID() {
 			log.WithFields(log.Fields{
 				"id":   br.getID(),
 				"type": br.getType(),
-				"host": addr,
+				"host": hostID,
 			}).Debug("skipping re-key frame for encrypted device owned by another user")
 			return nil
 		}
@@ -276,17 +280,17 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 			log.WithFields(log.Fields{
 				"id":   br.getID(),
 				"type": br.getType(),
-				"host": addr,
+				"host": hostID,
 			}).Debug("skipping re-key frame because no other device needs it")
 			return nil
 		}
 	} else {
-		secrets, err = b.hostSecretsFor(br, addr)
+		secrets, err = b.hostSecretsFor(br, hostID)
 		if err != nil {
 			entry := log.WithFields(log.Fields{
 				"id":    br.getID(),
 				"type":  br.getType(),
-				"host":  addr,
+				"host":  hostID,
 				"error": err.Error(),
 			})
 			if errors.Is(err, errNothingToSealTo) {
@@ -306,7 +310,7 @@ func (b *Bounce) sealForHost(br broadcastable, addr string) *encryptedFrame {
 		}).Error("error sealing frame for encrypted device")
 		return nil
 	}
-	recordSealedCopy(ef.ID, addr, br)
+	recordSealedCopy(ef.ID, hostID, br)
 	return ef
 }
 
@@ -322,8 +326,8 @@ func (b *Bounce) reKeySecrets(br broadcastable) [][]byte {
 	}
 
 	needsDelivery := false
-	for _, addr := range b.getBroadcastScope(br, true) {
-		recipientDevice, ok := b.getDeviceFromAddress(addr)
+	for _, devID := range b.getBroadcastScope(br, true) {
+		recipientDevice, ok := b.getDeviceByID(devID)
 		if !ok {
 			continue
 		}
@@ -575,11 +579,11 @@ func (b *Bounce) getUsersInCustomScope(br broadcastable) []user {
 	}
 
 	userIDs := map[ID]bool{}
-	for _, addr := range cs.addresses() {
-		if b.devicePool.isRevoked(addr) {
+	for _, devID := range cs.deviceIDs() {
+		if b.devicePool.isRevoked(devID) {
 			continue
 		}
-		dev, ok := b.getDeviceFromAddress(addr)
+		dev, ok := b.getDeviceByID(devID)
 		if ok {
 			userIDs[dev.UserID] = true
 		}

@@ -10,7 +10,7 @@ import (
 
 var lastActiveReport = atomic.Int64{}
 var anotherDeviceIsActive = atomic.Bool{}
-var mostRecentActiveReports = map[string]int64{}
+var mostRecentActiveReports = map[ID]int64{}
 var mostRecentActiveReportsMutex sync.Mutex
 
 const minimumSecondsBetweenActiveReports = 10
@@ -26,8 +26,8 @@ func (ad activeDevice) getPayload() []byte {
 	return []byte("active")
 }
 
-func (b *Bounce) handleActiveDevice(peer string, _ []byte, _ bool) (broadcastable, bool) {
-	peerDevice, ok := b.getDeviceFromAddress(peer)
+func (b *Bounce) handleActiveDevice(peer ID, _ []byte, _ bool) (broadcastable, bool) {
+	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -73,13 +73,13 @@ func (b *Bounce) currentDeviceActive() {
 	}
 
 	for _, dev := range currentUser.Devices {
-		if dev.Address == b.network.Address() {
+		if dev.ID == b.currentDeviceID() {
 			continue
 		}
 		if dev.RevokedAt > 0 {
 			continue
 		}
-		rd := b.getRemoteDevice(dev.Address)
+		rd := b.getRemoteDevice(dev.ID)
 		if rd.connectedSockets() > 0 {
 			go rd.send(activeDevice{})
 		}
@@ -107,6 +107,6 @@ func resetActiveDevices() {
 	lastActiveReport.Store(0)
 	anotherDeviceIsActive.Store(false)
 	mostRecentActiveReportsMutex.Lock()
-	mostRecentActiveReports = map[string]int64{}
+	mostRecentActiveReports = map[ID]int64{}
 	mostRecentActiveReportsMutex.Unlock()
 }

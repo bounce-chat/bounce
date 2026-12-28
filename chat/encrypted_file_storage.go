@@ -25,7 +25,7 @@ type encryptedChunkOffer struct {
 	SignedFrame
 	ID              ID     `gorm:"primary_key;"`
 	Hash            string `gorm:"index;uniqueIndex:idx_hash_location"`
-	Location        string `gorm:"index;uniqueIndex:idx_hash_location"`
+	Location        ID     `gorm:"index;uniqueIndex:idx_hash_location"`
 	Timestamp       int64
 	Author          ID    `msgpack:"-"`
 	FileID          ID    `msgpack:"-"`
@@ -89,7 +89,7 @@ func (eco *encryptedChunkOffer) getSavedAt() int64 {
 	return eco.SavedAt
 }
 
-func (b *Bounce) handleEncryptedChunkOffer(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -247,8 +247,8 @@ func (b *Bounce) makeNextEncryptedChunkRequests() {
 		return
 	}
 
-	neededChunks := map[string][]string{}
-	alreadyHitPeer := map[string]bool{}
+	neededChunks := map[string][]ID{}
+	alreadyHitPeer := map[ID]bool{}
 	for _, sr := range srs {
 		if sr.LastAttemptedAt > time.Now().Unix()-expectedChunkDeliverySeconds {
 			alreadyHitPeer[sr.Source] = true
@@ -297,10 +297,10 @@ func (esro encryptedStorageReferenceOffer) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) sendEncryptedStorageReferenceOffer(address string) encryptedStorageReferenceOffer {
+func (b *Bounce) sendEncryptedStorageReferenceOffer(peer ID) encryptedStorageReferenceOffer {
 	esro := encryptedStorageReferenceOffer{}
 
-	labels := b.peerLabels(address)
+	labels := b.peerLabels(peer)
 	if len(labels) == 0 {
 		return esro
 	}
@@ -314,7 +314,7 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(address string) encryptedSto
 		batch := labelList[start:min(start+mailboxLabelQueryBatch, len(labelList))]
 		var ecos []encryptedChunkOffer
 		err := b.database.Distinct("encrypted_chunk_offers.id").
-			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_chunk_offers.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeEncryptedChunkOffer).
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_chunk_offers.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", peer, typeEncryptedChunkOffer).
 			Joins("LEFT JOIN encrypted_chunk_recipients ON encrypted_chunk_recipients.hash == encrypted_chunk_offers.hash AND encrypted_chunk_recipients.label IN ?", batch).
 			Where("delivery_records.id IS NULL AND encrypted_chunk_recipients.id IS NOT NULL").
 			Find(&ecos).
@@ -333,12 +333,12 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(address string) encryptedSto
 		}
 	}
 
-	b.sendDirect(address, esro)
+	b.sendDirect(peer, esro)
 
 	return esro
 }
 
-func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -346,7 +346,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer string, payload []byt
 	ownerID := b.encryptedDeviceOwner(peer)
 	if ownerID == NilID || blockedUser(ownerID) {
 		log.WithFields(log.Fields{
-			"address": peer,
+			"peer": peer,
 		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
 		return nil, false
 	}
@@ -469,7 +469,7 @@ func (esrr encryptedStorageReferenceRequest) getPayload() []byte {
 	}
 	return bytes
 }
-func (b *Bounce) handleEncryptedStorageReferenceRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedStorageReferenceRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	var esrr encryptedStorageReferenceRequest
 	err := unmarshalMsgpack(payload, &esrr)
 	if err != nil {
@@ -543,7 +543,7 @@ type encryptedChunkStorageRequest struct {
 	Labels          [][]byte                  `gorm:"-"` // The mailboxes (see mailbox.go) whose readers may fetch this chunk
 	Timestamp       int64                     `msgpack:"-"`
 	RecipientUsers  []encryptedChunkRecipient `msgpack:"-"`
-	Source          string                    `msgpack:"-"`
+	Source          ID                        `msgpack:"-"`
 	Downloaded      bool                      `msgpack:"-"`
 	DownloadedAt    int64                     `msgpack:"-"`
 	LastAttemptedAt int64                     `msgpack:"-"`
@@ -606,7 +606,7 @@ func (ecsr encryptedChunkStorageRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedChunkStorageRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunkStorageRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	var sr encryptedChunkStorageRequest
 	err := unmarshalMsgpack(payload, &sr)
 	if err != nil {
@@ -629,7 +629,7 @@ var encryptedChunkHashFormat = regexp.MustCompile("^[a-f0-9]{64}$")
 // readers of some mailboxes, and reports whether there is now something new to fetch.  A request arrives on its own
 // or inside a storage reference request; both come through here, so a chunk is taken on the same terms either way:
 // the owner may store anything, and anyone else only chunks addressed to one of the owner's mailboxes.
-func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageRequest, peer string) bool {
+func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageRequest, peer ID) bool {
 	if !encryptedChunkHashFormat.MatchString(sr.Hash) {
 		log.WithFields(log.Fields{
 			"hash": sr.Hash,
@@ -818,7 +818,7 @@ func (recro requestECRO) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleRequestECRO(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleRequestECRO(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	go b.sendEncryptedStorageReferenceOffer(peer)
 	return nil, false
 }

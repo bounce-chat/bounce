@@ -47,11 +47,11 @@ func (dm *directMessage) generateID() ID {
 		bytes([]byte(dm.Text))
 	packImageAttachments(ch, dm.ImageAttachments)
 	packFileAttachments(ch, dm.FileAttachments)
-	return ch.bytes([]byte(dm.Signer)).generate()
+	return ch.id(dm.Signer).generate()
 }
 
 func (dm *directMessage) BeforeCreate(tx *gorm.DB) error {
-	if dm.Signer == "" || !idMatchesContent(dm) {
+	if dm.Signer == NilID || !idMatchesContent(dm) {
 		return errors.New("direct message ID is not generated from its content")
 	}
 	if err := validMessageAttachments(dm.ImageAttachments, dm.FileAttachments); err != nil {
@@ -131,7 +131,7 @@ func (dm *directMessage) empty() bool {
 	return strings.TrimSpace(dm.Text) == "" && len(dm.ImageAttachments) == 0 && len(dm.FileAttachments) == 0
 }
 
-func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDirectMessage(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	directMessageMutex.Lock()
 	defer directMessageMutex.Unlock()
 	readReceiptMutex.Lock()
@@ -169,17 +169,17 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 
 	// Make sure the signing device was not revoked before creating this
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", dm.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", dm.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": dm.Signer,
+				"signer": dm.Signer,
 			}).Error("signer device not found for direct message")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": dm.Signer,
-				"error":   err.Error(),
+				"signer": dm.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -218,7 +218,7 @@ func (b *Bounce) handleDirectMessage(peer string, payload []byte, catchUp bool) 
 			"author": dm.getAuthor(),
 		}).Warn("ignoring direct message from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				b.rejectMessage(peer, typeDirectMessage, dm.ID)
 			}
@@ -389,7 +389,7 @@ func (b *Bounce) shouldNotifyDM(dm *directMessage) bool {
 		return false
 	}
 
-	if b.waitingForInitialSyncFrom() != "" {
+	if b.waitingForInitialSyncFrom() != NilID {
 		return false
 	}
 
@@ -498,7 +498,7 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		return errMessageEmpty
 	}
 
-	dm.Signer = b.network.Address()
+	dm.Signer = b.currentDeviceID()
 	dm.ID = dm.generateID()
 	attached.stampMessageID(dm.ID)
 	err := b.publishMessageAttachments(attached, destination, dm.ID)

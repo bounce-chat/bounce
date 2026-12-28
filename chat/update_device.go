@@ -17,6 +17,7 @@ var updateDeviceMutex sync.Mutex
 var updateDeviceTypeUpdateName = uint16(0)
 var updateDeviceTypeRevoke = uint16(1)
 var updateDeviceTypeSetPublicKey = uint16(2)
+var updateDeviceTypeAddListener = uint16(3)
 
 var errInvalidDeviceName = errors.New("invalid name")
 var errInvalidDeviceRevokePayload = errors.New("invalid device revoke payload")
@@ -47,12 +48,12 @@ func (ud *updateDevice) generateID() ID {
 		int64(ud.Timestamp).
 		uint16(ud.Type).
 		bytes(ud.Data).
-		bytes([]byte(ud.Signer)).
+		id(ud.Signer).
 		generate()
 }
 
 func (ud *updateDevice) BeforeCreate(tx *gorm.DB) error {
-	if ud.Signer == "" || !idMatchesContent(ud) {
+	if ud.Signer == NilID || !idMatchesContent(ud) {
 		return errors.New("update device ID is not generated from its content")
 	}
 	ud.SavedAt = time.Now().Unix()
@@ -65,7 +66,7 @@ func (ud *updateDevice) getID() ID {
 }
 
 func (ud *updateDevice) getScope(myID ID) int {
-	if ud.Type == updateDeviceTypeRevoke {
+	if ud.Type == updateDeviceTypeRevoke || ud.Type == updateDeviceTypeAddListener {
 		return scopeGlobal
 	}
 
@@ -134,6 +135,9 @@ func (ud *updateDevice) validPayload() error {
 	case updateDeviceTypeRevoke:
 		_, err := introducedDevicesToKeep(*ud)
 		return err
+	case updateDeviceTypeAddListener:
+		_, err := parseAddListenerPayload(ud.Data)
+		return err
 	default:
 		return errUnsupportedUpdateDeviceType
 	}
@@ -141,7 +145,7 @@ func (ud *updateDevice) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -182,12 +186,34 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 
 	updateDeviceMutex.Lock()
 
-	// Look up the device
+	// Look up the target device (falling back to encrypted_device_records for addListener updates).
 	var d device
+	isEncryptedTarget := false
 	err = b.database.Where("id = ?", ud.Target).First(&d).Error
 	if err != nil {
-		updateDeviceMutex.Unlock()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) && ud.Type == updateDeviceTypeAddListener {
+			var encDev encryptedDeviceRecord
+			encErr := b.database.Where("id = ?", ud.Target).First(&encDev).Error
+			if encErr == nil {
+				isEncryptedTarget = true
+				ud.Author = encDev.UserID
+			} else if errors.Is(encErr, gorm.ErrRecordNotFound) {
+				updateDeviceMutex.Unlock()
+				log.WithFields(log.Fields{
+					"id":        ud.ID,
+					"device_id": ud.Target,
+					"error":     err.Error(),
+				}).Error("target device not found in update device")
+				return nil, false
+			} else {
+				updateDeviceMutex.Unlock()
+				log.WithFields(log.Fields{
+					"device_id": ud.Target,
+					"error":     encErr.Error(),
+				}).Fatal("database error looking up encrypted device")
+			}
+		} else if errors.Is(err, gorm.ErrRecordNotFound) {
+			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
 				"id":        ud.ID,
 				"device_id": ud.Target,
@@ -195,34 +221,49 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 			}).Error("target device not found in update device")
 			return nil, false
 		} else {
+			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
 				"device_id": ud.Target,
 				"error":     err.Error(),
 			}).Fatal("database error looking up device")
 		}
-	}
-	ud.Author = d.UserID
-
-	// Make sure the user that signed this update owns the device before checking block status
-	if !b.signedByUser(sc, d.UserID) {
-		updateDeviceMutex.Unlock()
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"target": ud.Target,
-			"signer": ud.Signer,
-		}).Warn("ignoring update device not signed by user who owns device")
-		return nil, false
+	} else {
+		ud.Author = d.UserID
 	}
 
-	// Only the target device itself may set or rotate its own KEM public key
-	if ud.Type == updateDeviceTypeSetPublicKey && ud.Signer != d.Address {
-		updateDeviceMutex.Unlock()
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"target": ud.Target,
-			"signer": ud.Signer,
-		}).Warn("ignoring device public key update not signed by the target device")
-		return nil, false
+	if isEncryptedTarget {
+		if ud.Signer != ud.Target {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"id":     ud.ID,
+				"target": ud.Target,
+				"signer": ud.Signer,
+			}).Warn("ignoring encrypted device addListener update not signed by the target device")
+			return nil, false
+		}
+	} else {
+		// Make sure the user that signed this update owns the device before checking block status
+		if !b.signedByUser(sc, d.UserID) {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"id":     ud.ID,
+				"target": ud.Target,
+				"signer": ud.Signer,
+			}).Warn("ignoring update device not signed by user who owns device")
+			return nil, false
+		}
+
+		// Only the target device itself may set or rotate its KEM public key or add a listener
+		if (ud.Type == updateDeviceTypeSetPublicKey || ud.Type == updateDeviceTypeAddListener) && ud.Signer != d.ID {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"id":     ud.ID,
+				"target": ud.Target,
+				"signer": ud.Signer,
+				"type":   ud.Type,
+			}).Warn("ignoring self-only device update not signed by the target device")
+			return nil, false
+		}
 	}
 
 	// Ignore anything from a blocked user
@@ -233,7 +274,7 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 			"author": ud.getAuthor(),
 		}).Warn("ignoring update device from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeUpdateDevice, ud.ID)
 			}
@@ -250,35 +291,37 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		return nil, false
 	}
 
-	// Make sure the signing device was not revoked
-	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", ud.Signer).First(&signerDevice).Error
-	if err != nil {
-		updateDeviceMutex.Unlock()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"address": ud.Signer,
-			}).Error("signer device not found for update device")
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"address": ud.Signer,
-				"error":   err.Error(),
-			}).Fatal("database error looking up signing device")
+	// Make sure the signing device was not revoked (encrypted devices are removed at the user level, not revoked)
+	if !isEncryptedTarget {
+		var signerDevice device
+		err = b.database.Select("revoked_at").Where("id = ?", ud.Signer).First(&signerDevice).Error
+		if err != nil {
+			updateDeviceMutex.Unlock()
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				log.WithFields(log.Fields{
+					"signer": ud.Signer,
+				}).Error("signer device not found for update device")
+				return nil, false
+			} else {
+				log.WithFields(log.Fields{
+					"signer": ud.Signer,
+					"error":  err.Error(),
+				}).Fatal("database error looking up signing device")
+			}
 		}
-	}
 
-	// Do not allow frames from revoked devices
-	if b.rejectRevokedSigner(peer, signerDevice, ud.Timestamp) {
-		updateDeviceMutex.Unlock()
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"signer": ud.Signer,
-		}).Warn("ignoring update device signed by revoked device")
-		if peer != "" && peer != b.network.Address() {
-			go b.sendAck(peer, typeUpdateDevice, ud.ID)
+		// Do not allow frames from revoked devices
+		if b.rejectRevokedSigner(peer, signerDevice, ud.Timestamp) {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"id":     ud.ID,
+				"signer": ud.Signer,
+			}).Warn("ignoring update device signed by revoked device")
+			if peer != NilID && peer != b.currentDeviceID() {
+				go b.sendAck(peer, typeUpdateDevice, ud.ID)
+			}
+			return nil, false
 		}
-		return nil, false
 	}
 
 	// If we already have this update, we just mark that this peer has it too and return
@@ -294,8 +337,90 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 		}).Fatal("database error looking up update device")
 	}
 
-	// Save this update, apply the change to the database, and inform the UI
-	err = b.database.Create(&ud).Error
+	// For addListener updates, verify the network consent signature and enforce append-only uniqueness per network
+	var newListener *listener
+	if ud.Type == updateDeviceTypeAddListener {
+		p, err := parseAddListenerPayload(ud.Data)
+		if err != nil {
+			updateDeviceMutex.Unlock()
+			return nil, false
+		}
+		netProvider, ok := b.networkFor(p.Network)
+		if !ok {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"peer":    peer,
+				"target":  ud.Target,
+				"network": p.Network,
+			}).Warn("ignoring add listener update for unsupported network")
+			return nil, false
+		}
+		if !netProvider.VerifySignature(p.Address, listenerNetworkConsentHash(ud.Target, p.Network, p.Address, ud.Timestamp), p.NetworkSignature) {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"peer":    peer,
+				"target":  ud.Target,
+				"network": p.Network,
+				"address": p.Address,
+			}).Warn("ignoring add listener update with invalid network consent signature")
+			return nil, false
+		}
+
+		var existingListener listener
+		lErr := b.database.Where("device_id = ? AND network = ?", ud.Target, p.Network).First(&existingListener).Error
+		if lErr == nil {
+			// Listeners are append-only and unique per (device, network): never replace or remove an existing listener.
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"peer":    peer,
+				"target":  ud.Target,
+				"network": p.Network,
+			}).Warn("ignoring add listener update because device already has a listener on this network")
+			return nil, false
+		} else if !errors.Is(lErr, gorm.ErrRecordNotFound) {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"error": lErr.Error(),
+			}).Fatal("database error checking existing listener for device")
+		}
+
+		var listenerCount int64
+		if err := b.database.Model(&listener{}).Where("device_id = ?", ud.Target).Count(&listenerCount).Error; err != nil {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error counting listeners for device")
+		}
+		if listenerCount >= maximumListenersPerDevice {
+			updateDeviceMutex.Unlock()
+			log.WithFields(log.Fields{
+				"peer":   peer,
+				"target": ud.Target,
+			}).Warn("ignoring add listener update because device already has the maximum number of listeners")
+			return nil, false
+		}
+
+		newListener = &listener{
+			ID:        NewID(),
+			DeviceID:  ud.Target,
+			Timestamp: ud.Timestamp,
+			Network:   p.Network,
+			Address:   p.Address,
+		}
+	}
+
+	// Save this update (and any new listener atomically)
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&ud).Error; err != nil {
+			return err
+		}
+		if newListener != nil {
+			if err := tx.Create(newListener).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		updateDeviceMutex.Unlock()
 		log.WithFields(log.Fields{
@@ -304,9 +429,20 @@ func (b *Bounce) handleUpdateDevice(peer string, payload []byte, catchUp bool) (
 	}
 	updateDeviceMutex.Unlock()
 
+	if newListener != nil && ud.Author == b.currentUserID() {
+		b.emit(DeviceListenerAdded{
+			DeviceID: ud.Target,
+			Listener: Listener{
+				Network:   newListener.Network,
+				Address:   newListener.Address,
+				Timestamp: newListener.Timestamp,
+			},
+		})
+	}
+
 	// If we're not in a catchup, set the state now (outside updateDeviceMutex so consensus follow-ups can apply
 	// carried revocations without re-entering the lock).
-	if !catchUp {
+	if !catchUp && !isEncryptedTarget {
 		b.updateDeviceState(ud.Target)
 	}
 
@@ -373,7 +509,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 				}
 			}
 		case updateDeviceTypeSetPublicKey:
-			if ud.Signer == d.Address {
+			if ud.Signer == d.ID {
 				publicKey = ud.Data
 			}
 		}
@@ -394,10 +530,10 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 
 	groupsToUpdate := map[ID]int64{}
 	usersToUpdate := map[ID]bool{}
-	sendDirectTo := ""
+	sendDirectTo := NilID
 
 	if revokedAt != 0 && (d.RevokedAt == 0 || revokedAt < d.RevokedAt) {
-		if d.Address == b.network.Address() {
+		if d.ID == b.currentDeviceID() {
 			log.Info("this device has been revoked")
 			err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"revoked_at": revokedAt}).Error
 			if err != nil {
@@ -428,22 +564,22 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 				}).Fatal("database error updating device revoked at")
 			}
 			b.devicePool.revokedMutex.Lock()
-			b.devicePool.revokedDevices[d.Address] = true
+			b.devicePool.revokedDevices[d.ID] = true
 			b.devicePool.revokedMutex.Unlock()
 
-			b.revokeUnauthorizedDeviceActions(d.Address, revokedAt, devicesToKeep, groupsToUpdate, usersToUpdate)
+			b.revokeUnauthorizedDeviceActions(d.ID, revokedAt, devicesToKeep, groupsToUpdate, usersToUpdate)
 
 			if d.UserID == b.currentUserID() {
 				b.emit(DeviceRevoked{ID: deviceID})
 			}
 
 			if sendDirect {
-				sendDirectTo = d.Address
+				sendDirectTo = d.ID
 			}
 		}
 	}
 
-	if len(publicKey) > 0 && d.Address != b.network.Address() {
+	if len(publicKey) > 0 && d.ID != b.currentDeviceID() {
 		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"kem_public_key": publicKey}).Error
 		if err != nil {
 			updateDeviceMutex.Unlock()
@@ -456,7 +592,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 
 	updateDeviceMutex.Unlock()
 
-	if sendDirectTo != "" {
+	if sendDirectTo != NilID {
 		rd := b.getRemoteDevice(sendDirectTo)
 		rd.send(&revokeFrame)
 	}
@@ -469,10 +605,10 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	}
 }
 
-func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64, devicesToKeep []ID, groupsToUpdate map[ID]int64, usersToUpdate map[ID]bool) {
+func (b *Bounce) revokeUnauthorizedDeviceActions(deviceID ID, revokedAt int64, devicesToKeep []ID, groupsToUpdate map[ID]int64, usersToUpdate map[ID]bool) {
 	// Find any group messages signed by this device after it was revoked and delete those messages
 	var unauthorizedGroupMessages []groupMessage
-	err := b.database.Where("signer = ? AND written_at > ?", address, revokedAt).Find(&unauthorizedGroupMessages).Error
+	err := b.database.Where("signer = ? AND written_at > ?", deviceID, revokedAt).Find(&unauthorizedGroupMessages).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -492,7 +628,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 	// Find any update groups signed by this device after it was revoked so consensus can be reloaded once
 	// updateDeviceMutex is released.
 	var unauthorizedUpdateGroups []updateGroup
-	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedUpdateGroups).Error
+	err = b.database.Where("signer = ? AND timestamp > ?", deviceID, revokedAt).Find(&unauthorizedUpdateGroups).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -506,7 +642,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 
 	// Delete any confirmations signed by this device after it was revoked and reload their groups
 	var unauthorizedConfirmations []confirmation
-	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedConfirmations).Error
+	err = b.database.Where("signer = ? AND timestamp > ?", deviceID, revokedAt).Find(&unauthorizedConfirmations).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -528,7 +664,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 
 	// Find any update users signed by this device after it was revoked, then reset the user state after unlocking
 	var unauthorizedUpdateUsers []updateUser
-	err = b.database.Where("signer = ? AND timestamp > ?", address, revokedAt).Find(&unauthorizedUpdateUsers).Error
+	err = b.database.Where("signer = ? AND timestamp > ?", deviceID, revokedAt).Find(&unauthorizedUpdateUsers).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -550,7 +686,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 	var unauthorizedDevices []device
 	query := b.database.
 		Joins("JOIN introduction_signatures ON introduction_signatures.device_id = devices.id").
-		Where("introduction_signatures.preexisting_device = ?", address)
+		Where("introduction_signatures.preexisting_device = ?", deviceID)
 	if len(devicesToKeep) > 0 {
 		query = query.Where("devices.id NOT IN ?", devicesToKeep)
 	}
@@ -562,9 +698,9 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 	}
 	for _, dev := range unauthorizedDevices {
 		b.devicePool.revokedMutex.Lock()
-		b.devicePool.revokedDevices[dev.Address] = true
+		b.devicePool.revokedDevices[dev.ID] = true
 		b.devicePool.revokedMutex.Unlock()
-		b.getRemoteDevice(dev.Address).shutdown()
+		b.getRemoteDevice(dev.ID).shutdown()
 
 		err = b.database.Delete(&dev).Error
 		if err != nil {
@@ -577,7 +713,7 @@ func (b *Bounce) revokeUnauthorizedDeviceActions(address string, revokedAt int64
 			b.emit(DeviceRevoked{ID: dev.ID})
 		}
 
-		b.revokeUnauthorizedDeviceActions(dev.Address, 0, nil, groupsToUpdate, usersToUpdate)
+		b.revokeUnauthorizedDeviceActions(dev.ID, 0, nil, groupsToUpdate, usersToUpdate)
 	}
 }
 
@@ -596,7 +732,7 @@ func (b *Bounce) renameDevice(deviceID ID, name string) error {
 			Target:    b.currentUserID(),
 			Timestamp: time.Now().Unix(),
 			Type:      updateUserTypeSetEncryptedDeviceName,
-			Data:      []byte(esd.Address + ":" + name),
+			Data:      []byte(esd.ID.String() + ":" + name),
 		})
 	}
 
@@ -614,13 +750,14 @@ func (b *Bounce) renameDevice(deviceID ID, name string) error {
 
 func (b *Bounce) goOfflineAfterRevocation() {
 	b.networkIsOnline.Store(false)
+	b.devicePool.closePendingHandshakes()
 
 	b.devicePool.deviceMutex.Lock()
 	devices := make([]*remoteDevice, 0, len(b.devicePool.devices))
 	for _, rd := range b.devicePool.devices {
 		devices = append(devices, rd)
 	}
-	b.devicePool.devices = make(map[string]*remoteDevice)
+	b.devicePool.devices = make(map[ID]*remoteDevice)
 	b.devicePool.deviceMutex.Unlock()
 
 	for _, rd := range devices {
@@ -628,7 +765,9 @@ func (b *Bounce) goOfflineAfterRevocation() {
 	}
 
 	if b.networkStopped.CompareAndSwap(false, true) {
-		b.network.Shutdown()
+		for _, netProvider := range b.localNetworks() {
+			netProvider.Shutdown()
+		}
 	}
 }
 
@@ -647,7 +786,7 @@ func (b *Bounce) revokeDevice(deviceID ID) error {
 			Target:    b.currentUserID(),
 			Timestamp: time.Now().Unix(),
 			Type:      updateUserTypeRemoveEncryptedDevice,
-			Data:      []byte(esd.Address),
+			Data:      esd.ID[:],
 		})
 	}
 
@@ -689,7 +828,7 @@ func (b *Bounce) revokeDevice(deviceID ID) error {
 
 	devicesToKeep := []ID{}
 	for _, d := range profile.Devices {
-		if d.Signature != nil && d.Signature.PreexistingDevice == dev.Address {
+		if d.Signature != nil && d.Signature.PreexistingDevice == dev.ID {
 			devicesToKeep = append(devicesToKeep, d.ID)
 		}
 	}
@@ -750,7 +889,7 @@ func (b *Bounce) shareDeviceKEMKey(deviceID ID, publicKeyBytes []byte) {
 }
 
 func (b *Bounce) createAndShareDeviceKEMKey() {
-	d, ok := b.getDeviceFromAddress(b.network.Address())
+	d, ok := b.getDeviceByID(b.currentDeviceID())
 	if !ok {
 		log.Error("cannot set device KEM key before device exists")
 		return
@@ -763,7 +902,7 @@ func (b *Bounce) createAndShareDeviceKEMKey() {
 		}).Fatal("error generating device ML-KEM keypair")
 	}
 
-	err = b.database.Table("devices").Where("address = ?", b.network.Address()).Updates(map[string]interface{}{"kem_public_key": publicKeyBytes, "kem_private_key": privateKeyBytes}).Error
+	err = b.database.Table("devices").Where("id = ?", b.currentDeviceID()).Updates(map[string]interface{}{"kem_public_key": publicKeyBytes, "kem_private_key": privateKeyBytes}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -778,7 +917,7 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
-	ud.Signer = b.network.Address()
+	ud.Signer = b.currentDeviceID()
 	ud.ID = ud.generateID()
 
 	var err error
@@ -868,7 +1007,7 @@ type carriedDeviceRevocation struct {
 
 // applyCarriedDeviceRevocations verifies and applies signed device revocations bundled with a carried user record.
 // Must not be called while holding b.consensusStore's lock, because updateDeviceState can reload group consensus.
-func (b *Bounce) applyCarriedDeviceRevocations(peer string, u user) {
+func (b *Bounce) applyCarriedDeviceRevocations(peer ID, u user) {
 	if len(u.DeviceRevocations) == 0 {
 		return
 	}
@@ -930,7 +1069,7 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer string, u user) {
 		return bytes.Compare(revocations[i].id[:], revocations[j].id[:]) < 0
 	})
 
-	fromPeer := peer != "" && peer != b.network.Address()
+	fromPeer := peer != NilID && peer != b.currentDeviceID()
 	for _, rev := range revocations {
 		br, firstTimeSeeing := b.handleUpdateDevice(peer, rev.payload, false)
 		if br == nil {

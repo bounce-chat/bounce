@@ -17,7 +17,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
 	first := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Actor:       alice.currentUserID(),
 		Target:      sent.ID,
@@ -25,7 +25,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 		Timestamp:   time.Now().Unix(),
 	}
 	first.ID = first.generateID()
-	br, accepted := me.handleReadReceipt(alice.network.Address(), signedFrame(t, alice, typeReadReceipt, first), false)
+	br, accepted := me.handleReadReceipt(alice.currentDeviceID(), signedFrame(t, alice, typeReadReceipt, first), false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 
@@ -33,7 +33,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	// ignored (no additional rows, no broadcast) rather than accumulating unboundedly.
 	for i := 0; i < 5; i++ {
 		dup := readReceipt{
-			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 			Nonce:       newNonce(),
 			Actor:       alice.currentUserID(),
 			Target:      sent.ID,
@@ -41,7 +41,7 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 			Timestamp:   time.Now().Unix() + int64(i+1),
 		}
 		dup.ID = dup.generateID()
-		br, accepted = me.handleReadReceipt(alice.network.Address(), signedFrame(t, alice, typeReadReceipt, dup), false)
+		br, accepted = me.handleReadReceipt(alice.currentDeviceID(), signedFrame(t, alice, typeReadReceipt, dup), false)
 		assert.False(t, accepted)
 		assert.True(t, br == nil)
 	}
@@ -91,7 +91,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 			repeatedTarget = target
 		}
 		rr := readReceipt{
-			SignedFrame: SignedFrame{Signer: alice.network.Address()},
+			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 			Nonce:       newNonce(),
 			Actor:       alice.currentUserID(),
 			Target:      target,
@@ -99,12 +99,12 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 			Timestamp:   time.Now().Unix(),
 		}
 		rr.ID = rr.generateID()
-		me.handleReadReceipt(alice.network.Address(), signedFrame(t, alice, typeReadReceipt, rr), false)
+		me.handleReadReceipt(alice.currentDeviceID(), signedFrame(t, alice, typeReadReceipt, rr), false)
 	}
 
 	// A duplicate early receipt for an already-stored early target must not add another row.
 	dupEarly := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.network.Address()},
+		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
 		Nonce:       newNonce(),
 		Actor:       alice.currentUserID(),
 		Target:      repeatedTarget,
@@ -112,7 +112,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 		Timestamp:   time.Now().Unix() + 1,
 	}
 	dupEarly.ID = dupEarly.generateID()
-	me.handleReadReceipt(alice.network.Address(), signedFrame(t, alice, typeReadReceipt, dupEarly), false)
+	me.handleReadReceipt(alice.currentDeviceID(), signedFrame(t, alice, typeReadReceipt, dupEarly), false)
 
 	var aliceEarly int64
 	assert.NoError(t, me.database.Model(&readReceipt{}).
@@ -123,7 +123,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	// Bob can only store 2 more before hitting the global cap of 5.
 	for i := 0; i < 4; i++ {
 		rr := readReceipt{
-			SignedFrame: SignedFrame{Signer: bob.network.Address()},
+			SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
 			Nonce:       newNonce(),
 			Actor:       bob.currentUserID(),
 			Target:      NewID(),
@@ -131,7 +131,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 			Timestamp:   time.Now().Unix(),
 		}
 		rr.ID = rr.generateID()
-		me.handleReadReceipt(bob.network.Address(), signedFrame(t, bob, typeReadReceipt, rr), false)
+		me.handleReadReceipt(bob.currentDeviceID(), signedFrame(t, bob, typeReadReceipt, rr), false)
 	}
 
 	var bobEarly, totalEarly int64
@@ -145,7 +145,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	assert.Equal(t, int64(5), totalEarly)
 
 	// Unresolved early receipts must not be offered to our own sync devices.
-	refs := me.getReadReceiptsToOffer("sync-peer-placeholder", me.currentUserID(), 0)
+	refs := me.getReadReceiptsToOffer(NewID(), me.currentUserID(), 0)
 	for _, ref := range refs {
 		var rr readReceipt
 		assert.NoError(t, me.database.Select("destination").Where("id = ?", ref.FrameID).First(&rr).Error)
@@ -257,7 +257,7 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		}
 		cuPayload, err := msgpack.Marshal(cu)
 		assert.NoError(t, err)
-		meSync.handleCatchUp(me.network.Address(), cuPayload, false)
+		meSync.handleCatchUp(me.currentDeviceID(), cuPayload, false)
 
 		var syncRR readReceipt
 		assert.NoError(t, meSync.database.Where("id = ?", meRR.ID).First(&syncRR).Error)
@@ -265,7 +265,7 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		assert.Equal(t, scopeSync, syncRR.Scope, "sync device must keep private receipt at scopeSync even with stale ON settings")
 
 		// Neither meSync's reference offers nor live delivery may leak the private receipt to the counterparty/group.
-		for _, ref := range meSync.getReferenceOfferFor(peerToCheck.network.Address()).References {
+		for _, ref := range meSync.getReferenceOfferFor(peerToCheck.currentDeviceID()).References {
 			assert.NotEqual(t, meRR.ID, ref.FrameID, "sync device must never offer a private read receipt to %s", mode)
 		}
 		time.Sleep(100 * time.Millisecond)

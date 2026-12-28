@@ -37,7 +37,7 @@ var maximumUnknownReferenceAttempts = 3
 var unknownReferenceLifetime = 5 * time.Minute
 
 type pendingOfferKey struct {
-	peer    string
+	peer    ID
 	offerID ID
 }
 
@@ -50,32 +50,32 @@ type pendingOfferAck struct {
 
 type referenceState struct {
 	referenceOfferStatesMutex sync.Mutex
-	referenceOfferStates      map[string]*referenceOfferState
+	referenceOfferStates      map[ID]*referenceOfferState
 	incompleteOffersMutex     sync.Mutex
-	incompleteOffers          map[string]bool
+	incompleteOffers          map[ID]bool
 	pendingOfferAcksMutex     sync.Mutex
 	pendingOfferAcks          map[pendingOfferKey]*pendingOfferAck
 	syncProgressMutex         sync.Mutex
-	syncProgress              map[string]*peerSyncState
+	syncProgress              map[ID]*peerSyncState
 	syncCompleted             bool
 	syncDone                  chan struct{}
-	referenceRetryScheduled   bool           // guarded by referenceRequestMutex
-	activeCatchUpPeers        map[string]int // guarded by referenceRequestMutex
+	referenceRetryScheduled   bool       // guarded by referenceRequestMutex
+	activeCatchUpPeers        map[ID]int // guarded by referenceRequestMutex
 	initialSync               initialSyncState
 }
 
 func newReferenceState() *referenceState {
 	return &referenceState{
-		referenceOfferStates: map[string]*referenceOfferState{},
-		incompleteOffers:     map[string]bool{},
+		referenceOfferStates: map[ID]*referenceOfferState{},
+		incompleteOffers:     map[ID]bool{},
 		pendingOfferAcks:     map[pendingOfferKey]*pendingOfferAck{},
-		syncProgress:         map[string]*peerSyncState{},
+		syncProgress:         map[ID]*peerSyncState{},
 		syncDone:             make(chan struct{}),
-		activeCatchUpPeers:   map[string]int{},
+		activeCatchUpPeers:   map[ID]int{},
 	}
 }
 
-func (b *Bounce) registerPendingReferenceOffer(peer string, offerID ID) <-chan struct{} {
+func (b *Bounce) registerPendingReferenceOffer(peer ID, offerID ID) <-chan struct{} {
 	entry := &pendingOfferAck{done: make(chan struct{})}
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	b.referenceState.pendingOfferAcks[pendingOfferKey{peer: peer, offerID: offerID}] = entry
@@ -83,7 +83,7 @@ func (b *Bounce) registerPendingReferenceOffer(peer string, offerID ID) <-chan s
 	return entry.done
 }
 
-func (b *Bounce) ackPendingReferenceOffer(peer string, offerID ID) {
+func (b *Bounce) ackPendingReferenceOffer(peer ID, offerID ID) {
 	key := pendingOfferKey{peer: peer, offerID: offerID}
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	if entry, pending := b.referenceState.pendingOfferAcks[key]; pending {
@@ -101,7 +101,7 @@ func (b *Bounce) ackPendingReferenceOffer(peer string, offerID ID) {
 	b.referenceState.pendingOfferAcksMutex.Unlock()
 }
 
-func (b *Bounce) cancelPendingReferenceOffers(peer string) {
+func (b *Bounce) cancelPendingReferenceOffers(peer ID) {
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	for key, entry := range b.referenceState.pendingOfferAcks {
 		if key.peer == peer && !entry.closed {
@@ -113,7 +113,7 @@ func (b *Bounce) cancelPendingReferenceOffers(peer string) {
 	b.referenceState.pendingOfferAcksMutex.Unlock()
 }
 
-func (b *Bounce) consumePendingReferenceOfferAck(peer string, offerID ID) bool {
+func (b *Bounce) consumePendingReferenceOfferAck(peer ID, offerID ID) bool {
 	key := pendingOfferKey{peer: peer, offerID: offerID}
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	entry, pending := b.referenceState.pendingOfferAcks[key]
@@ -125,7 +125,7 @@ func (b *Bounce) consumePendingReferenceOfferAck(peer string, offerID ID) bool {
 	return acked
 }
 
-func (b *Bounce) clearAndCheckCancelledReferenceOffer(peer string, offerID ID) bool {
+func (b *Bounce) clearAndCheckCancelledReferenceOffer(peer ID, offerID ID) bool {
 	key := pendingOfferKey{peer: peer, offerID: offerID}
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	entry, pending := b.referenceState.pendingOfferAcks[key]
@@ -137,13 +137,13 @@ func (b *Bounce) clearAndCheckCancelledReferenceOffer(peer string, offerID ID) b
 	return cancelled
 }
 
-func (b *Bounce) clearPendingReferenceOffer(peer string, offerID ID) {
+func (b *Bounce) clearPendingReferenceOffer(peer ID, offerID ID) {
 	b.referenceState.pendingOfferAcksMutex.Lock()
 	delete(b.referenceState.pendingOfferAcks, pendingOfferKey{peer: peer, offerID: offerID})
 	b.referenceState.pendingOfferAcksMutex.Unlock()
 }
 
-func (b *Bounce) isKnownReferencePeer(peer string) bool {
+func (b *Bounce) isKnownReferencePeer(peer ID) bool {
 	if b.encrypted {
 		peerUserKeyMutex.Lock()
 		_, known := peerUserKeys[peer]
@@ -154,13 +154,13 @@ func (b *Bounce) isKnownReferencePeer(peer string) bool {
 	return known
 }
 
-func (b *Bounce) incompleteOfferFrom(peer string) bool {
+func (b *Bounce) incompleteOfferFrom(peer ID) bool {
 	b.referenceState.incompleteOffersMutex.Lock()
 	defer b.referenceState.incompleteOffersMutex.Unlock()
 	return b.referenceState.incompleteOffers[peer]
 }
 
-func (b *Bounce) setIncompleteOfferFrom(peer string, incomplete bool) {
+func (b *Bounce) setIncompleteOfferFrom(peer ID, incomplete bool) {
 	b.referenceState.incompleteOffersMutex.Lock()
 	defer b.referenceState.incompleteOffersMutex.Unlock()
 	if incomplete {
@@ -198,7 +198,7 @@ func (rro requestReferenceOffer) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleRequestReferenceOffer(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleRequestReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if b.encrypted {
 		// An encrypted device's offers are of what it holds in the mailboxes the peer asked for
 		go b.sendDirect(peer, b.hostOfferFor(peer))
@@ -222,7 +222,7 @@ func (ro *referenceOffer) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) getReferenceOfferStateForPeer(peer string) *referenceOfferState {
+func (b *Bounce) getReferenceOfferStateForPeer(peer ID) *referenceOfferState {
 	b.referenceState.referenceOfferStatesMutex.Lock()
 	defer b.referenceState.referenceOfferStatesMutex.Unlock()
 
@@ -237,7 +237,7 @@ func (b *Bounce) getReferenceOfferStateForPeer(peer string) *referenceOfferState
 
 // sendReferences coalesces every trigger into one active run and at most one pending follow-up per peer. Calls made
 // while a run is active return immediately instead of accumulating behind its retry loop.
-func (b *Bounce) sendReferences(peer string) {
+func (b *Bounce) sendReferences(peer ID) {
 	state := b.getReferenceOfferStateForPeer(peer)
 	state.Lock()
 	if state.running {
@@ -271,7 +271,7 @@ func (b *Bounce) sendReferences(peer string) {
 	}
 }
 
-func (b *Bounce) sendReferenceOffer(peer string) {
+func (b *Bounce) sendReferenceOffer(peer ID) {
 	if b.shutdownStarted.Load() {
 		return
 	}
@@ -290,7 +290,7 @@ func (b *Bounce) sendReferenceOffer(peer string) {
 		return
 	}
 
-	_, exists := b.getDeviceFromAddress(b.network.Address())
+	_, exists := b.getDeviceByID(b.currentDeviceID())
 	if !exists {
 		// Our own device doesn't exist yet, we're probably going to be added as a new sync
 		// device now.  In the meantime there's nothing to do.
@@ -369,7 +369,7 @@ func (b *Bounce) sendReferenceOffer(peer string) {
 	}
 }
 
-func (b *Bounce) hasAnyReferencesFor(address string) bool {
+func (b *Bounce) hasAnyReferencesFor(address ID) bool {
 	userID, ok := b.peerOwner(address)
 	if !ok {
 		log.WithFields(log.Fields{
@@ -380,7 +380,7 @@ func (b *Bounce) hasAnyReferencesFor(address string) bool {
 	return b.hasAnyReferencesForUser(address, userID)
 }
 
-func (b *Bounce) hasAnyReferencesForUser(address string, userID ID) bool {
+func (b *Bounce) hasAnyReferencesForUser(address ID, userID ID) bool {
 	// Make sure we don't generate references while we're in the middle of handling a catch up,
 	// in order to not generate incomplete references of update group histories
 	catchUpMutex.Lock()
@@ -404,7 +404,7 @@ func (b *Bounce) hasAnyReferencesForUser(address string, userID ID) bool {
 // countReferencesForSyncDevice counts all undelivered frames a newly paired or re-syncing
 // sync device will receive, using SQL COUNT(*) queries so syncDeviceRequestAccepted can
 // report the upfront progress denominator without loading every ID into memory.
-func (b *Bounce) countReferencesForSyncDevice(address string, userID ID) int {
+func (b *Bounce) countReferencesForSyncDevice(address ID, userID ID) int {
 	catchUpMutex.Lock()
 	defer catchUpMutex.Unlock()
 	deliveryRecordMutex.Lock()
@@ -451,7 +451,7 @@ func (b *Bounce) countReferencesForSyncDevice(address string, userID ID) int {
 	return int(total)
 }
 
-func (b *Bounce) getReferenceOfferFor(address string) *referenceOffer {
+func (b *Bounce) getReferenceOfferFor(address ID) *referenceOffer {
 	// Make sure we don't generate references while we're in the middle of handling a catch up,
 	// in order to not generate incomplete references of update group histories
 	catchUpMutex.Lock()
@@ -504,7 +504,7 @@ func applyOfferLimit(q *gorm.DB, limit int) *gorm.DB {
 	return q
 }
 
-func (b *Bounce) getDirectMessagesToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getDirectMessagesToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -551,7 +551,7 @@ func (b *Bounce) getDirectMessagesToOffer(address string, userID ID, limit int) 
 	return references
 }
 
-func (b *Bounce) getGroupMessagesToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getGroupMessagesToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -592,7 +592,7 @@ func (b *Bounce) getGroupMessagesToOffer(address string, userID ID, limit int) [
 	return references
 }
 
-func (b *Bounce) getUpdateDMsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getUpdateDMsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -640,7 +640,7 @@ func (b *Bounce) getUpdateDMsToOffer(address string, userID ID, limit int) []fra
 	return references
 }
 
-func (b *Bounce) getDevicesToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getDevicesToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -665,7 +665,7 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID, limit int) []frame
 			Distinct("devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDevice).
 			Where(
-				"devices.address != ? AND (devices.user_id = ? OR devices.user_id = ? OR devices.user_id IN (?)) AND delivery_records.id IS NULL",
+				"devices.id != ? AND (devices.user_id = ? OR devices.user_id = ? OR devices.user_id IN (?)) AND delivery_records.id IS NULL",
 				address,
 				b.currentUserID(),
 				userID,
@@ -700,7 +700,7 @@ func (b *Bounce) getDevicesToOffer(address string, userID ID, limit int) []frame
 	return references
 }
 
-func (b *Bounce) getAddUsersToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getAddUsersToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -739,7 +739,7 @@ func (b *Bounce) getAddUsersToOffer(address string, userID ID, limit int) []fram
 	return references
 }
 
-func (b *Bounce) getGroupCreationsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getGroupCreationsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -783,7 +783,7 @@ func (b *Bounce) getGroupCreationsToOffer(address string, userID ID, limit int) 
 	return references
 }
 
-func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getUpdateGroupsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -819,7 +819,7 @@ func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID, limit int) []
 					Model(&customScope{}).
 					Distinct().
 					Select("id").
-					Where("addresses LIKE ?", "%"+address+"%"),
+					Where("devices LIKE ?", "%"+address.String()+"%"),
 			).
 			Find(&unsentUpdateGroups).Error
 		if err != nil {
@@ -958,7 +958,7 @@ func (b *Bounce) getUpdateGroupsToOffer(address string, userID ID, limit int) []
 	return references
 }
 
-func (b *Bounce) getConfirmationsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getConfirmationsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -990,7 +990,7 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID, limit int) [
 					Model(&customScope{}).
 					Distinct().
 					Select("id").
-					Where("addresses LIKE ?", "%"+address+"%"),
+					Where("devices LIKE ?", "%"+address.String()+"%"),
 			)
 		err := applyOfferLimit(q, limit).Find(&unsentConfirmations).Error
 		if err != nil {
@@ -1008,7 +1008,7 @@ func (b *Bounce) getConfirmationsToOffer(address string, userID ID, limit int) [
 	return references
 }
 
-func (b *Bounce) getUpdateUsersToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getUpdateUsersToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1066,9 +1066,9 @@ func (b *Bounce) getUpdateUsersToOffer(address string, userID ID, limit int) []f
 	return references
 }
 
-func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getUpdateDevicesToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
-		dev, ok := b.getDeviceFromAddress(address)
+		dev, ok := b.getDeviceByID(address)
 		if ok {
 			var revoke updateDevice
 			err := b.database.Where("target = ? AND type = ?", dev.ID, updateDeviceTypeRevoke).First(&revoke).Error
@@ -1100,13 +1100,14 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID, limit int) [
 			}).Fatal("error selecting unsent update devices in reference offer")
 		}
 	} else {
-		// Only get updates that revoke a device, using overlap scope
+		// Get global-scoped device updates (revocations and listener additions) using overlap scope
 		q := b.database.
 			Distinct("update_devices.id").
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == update_devices.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeUpdateDevice).
 			Where(
-				"update_devices.type = ? AND (update_devices.author = ? OR update_devices.author = ? OR update_devices.author IN (?)) AND delivery_records.id IS NULL",
+				"update_devices.type IN (?, ?) AND (update_devices.author = ? OR update_devices.author = ? OR update_devices.author IN (?)) AND delivery_records.id IS NULL",
 				updateDeviceTypeRevoke,
+				updateDeviceTypeAddListener,
 				userID,
 				b.currentUserID(),
 				b.database.
@@ -1140,7 +1141,7 @@ func (b *Bounce) getUpdateDevicesToOffer(address string, userID ID, limit int) [
 	return references
 }
 
-func (b *Bounce) getReadReceiptsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getReadReceiptsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1195,7 +1196,7 @@ func (b *Bounce) getReadReceiptsToOffer(address string, userID ID, limit int) []
 	return references
 }
 
-func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getUpdateSettingsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1225,7 +1226,7 @@ func (b *Bounce) getUpdateSettingsToOffer(address string, userID ID, limit int) 
 	return references
 }
 
-func (b *Bounce) getFilesToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getFilesToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1329,7 +1330,7 @@ func (b *Bounce) getFilesToOffer(address string, userID ID, limit int) []frameRe
 	return references
 }
 
-func (b *Bounce) getChunkOffersToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getChunkOffersToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1367,10 +1368,10 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID, limit int) []f
 		// All groups that the user has metadata access to
 		allAccessibleGroupIDs := append(groupIDs, groupInviteIDs...)
 
-		var myDevices []string
+		var myDevices []ID
 		b.database.Model(&device{}).
 			Where("user_id = ?", b.currentUserID()).
-			Pluck("address", &myDevices)
+			Pluck("id", &myDevices)
 
 		// Get all of the chunk offers for my profile images
 		var globalProfileScoped []chunkOffer
@@ -1437,7 +1438,7 @@ func (b *Bounce) getChunkOffersToOffer(address string, userID ID, limit int) []f
 	return references
 }
 
-func (b *Bounce) getDraftsToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getDraftsToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1467,7 +1468,7 @@ func (b *Bounce) getDraftsToOffer(address string, userID ID, limit int) []frameR
 	return references
 }
 
-func (b *Bounce) getEncryptedChunkOffersToOffer(address string, userID ID, limit int) []frameReference {
+func (b *Bounce) getEncryptedChunkOffersToOffer(address ID, userID ID, limit int) []frameReference {
 	if b.devicePool.isRevoked(address) {
 		return []frameReference{}
 	}
@@ -1597,7 +1598,7 @@ func (b *Bounce) getEncryptedChunkOffersToOffer(address string, userID ID, limit
 	return references
 }
 
-func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if b.devicePool.isRevoked(peer) {
 		return nil, false
 	}
@@ -1722,7 +1723,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
 			if b.waitingForInitialSyncFrom() == peer {
-				b.setWaitingForInitialSyncFrom("")
+				b.setWaitingForInitialSyncFrom(NilID)
 				b.emit(InitialSyncComplete{})
 			}
 		}
@@ -1734,7 +1735,7 @@ func (b *Bounce) handleReferenceOffer(peer string, payload []byte, catchUp bool)
 	return nil, false
 }
 
-func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([]frameReference, []frameReference) {
+func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]frameReference, []frameReference) {
 	requests := []frameReference{}
 	acks := []frameReference{}
 	typesToIDs := referencedIDs(offered)
@@ -1773,7 +1774,7 @@ func (b *Bounce) processReferenceOffer(peer string, offered []frameReference) ([
 		return requests, acks
 	}
 
-	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
+	peerDev, hasPeerDev := b.getDeviceByID(peer)
 
 	// Make sure that anything we ack to a contact is something this peer was allowed to offer us.
 	// If not, they might be trying to figure out what we have.  First batch-check delivery_records

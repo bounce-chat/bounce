@@ -44,6 +44,11 @@ type Bounce struct {
 	database             *gorm.DB
 	referenceDatabase    *gorm.DB
 	network              Network
+	extraNetworks        []Network
+	localDeviceID        ID
+	localSigGen          uint32
+	localPublicSignKey   []byte
+	localPrivateSignKey  []byte
 	referenceState       *referenceState
 	devicePool           *devicePool
 	consensusStore       *consensusStore
@@ -91,18 +96,18 @@ type Bounce struct {
 	messageTimerWake chan struct{}
 
 	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
-	peerMailboxLabels      map[string]map[string]bool
-	peerMailboxGeneration  map[string]uint64
+	peerMailboxLabels      map[ID]map[string]bool
+	peerMailboxGeneration  map[ID]uint64
 	peerMailboxLabelsMutex sync.Mutex
 
 	// encryptedUploadBatches tracks in-flight sealed upload catch-up batches per encrypted device peer so
 	// sendEncryptedUploadCatchUp can stream the next batch as soon as the host acks the current one.
-	encryptedUploadBatches      map[string]*encryptedUploadBatch
+	encryptedUploadBatches      map[ID]*encryptedUploadBatch
 	encryptedUploadBatchesMutex sync.Mutex
 
 	// pendingCatchUpNotifications buffers the newest unseen DM/GM per thread across multi-stage
 	// catch-ups (cu.Incomplete == true) so each thread notifies once when the peer's catch-up finishes.
-	pendingCatchUpNotifications      map[string]*pendingCatchUpNotificationSet
+	pendingCatchUpNotifications      map[ID]*pendingCatchUpNotificationSet
 	pendingCatchUpNotificationsMutex sync.Mutex
 }
 
@@ -229,16 +234,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 		platform:       platform,
 		network:        network,
 		referenceState: newReferenceState(),
-		devicePool: &devicePool{
-			devices:            make(map[string]*remoteDevice),
-			groupPools:         make(map[ID][]*remoteDevice),
-			userPools:          make(map[ID][]*remoteDevice),
-			userOnlineStatus:   make(map[ID]bool),
-			deviceOnlineStatus: make(map[ID]bool),
-			lastDial:           make(map[string]time.Time),
-			lastFailedDial:     make(map[string]time.Time),
-			revokedDevices:     make(map[string]bool),
-		},
+		devicePool:     newDevicePool(),
 		consensusStore: &consensusStore{
 			groups:       make(map[ID]*canonicalStack),
 			invitesDirty: make(map[ID]bool),
@@ -281,6 +277,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	b.openReferenceDatabase()
 	b.removeUnfinishedCopies()
 	b.network.Load(b.platform.ConfigDirectory, networkKey)
+	b.ensureLocalListeners()
 	b.loadChunkEngine()
 
 	// Snapshot initial state and enqueue it as the first event on the stream before starting the network or
@@ -442,6 +439,7 @@ func (b *Bounce) Shutdown() {
 	log.Info("closing all remote connections")
 	connectionsClosed := make(chan bool, 1)
 	go func() {
+		b.devicePool.closePendingHandshakes()
 		b.devicePool.deviceMutex.Lock()
 		defer b.devicePool.deviceMutex.Unlock()
 

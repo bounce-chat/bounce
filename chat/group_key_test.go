@@ -17,7 +17,7 @@ import (
 // deliver the same frame to several engines in whatever order it likes
 func signUpdateGroup(b *Bounce, ug *updateGroup) []byte {
 	ug.Nonce = newNonce()
-	ug.Signer = b.network.Address()
+	ug.Signer = b.currentDeviceID()
 	ug.ID = ug.generateID()
 	payload, _ := msgpack.Marshal(ug)
 	ug.OriginalPayload = payload
@@ -97,17 +97,17 @@ func introduce(t *testing.T, a, b *Bounce) {
 	t.Helper()
 	aUser, _ := a.currentUser()
 	bUser, _ := b.currentUser()
+	a.attachUserDeviceListeners(&aUser)
 	a.attachUserUpdates(&aUser)
+	b.attachUserDeviceListeners(&bUser)
 	b.attachUserUpdates(&bUser)
 	var aCopy, bCopy user
 	ab, _ := msgpack.Marshal(aUser)
 	msgpack.Unmarshal(ab, &aCopy)
 	bb, _ := msgpack.Marshal(bUser)
 	msgpack.Unmarshal(bb, &bCopy)
-	assert.NoError(t, a.database.Create(&bCopy).Error)
-	assert.NoError(t, b.database.Create(&aCopy).Error)
-	a.applyCarriedUserUpdates("", bCopy)
-	b.applyCarriedUserUpdates("", aCopy)
+	seedCarriedUser(t, a, bCopy)
+	seedCarriedUser(t, b, aCopy)
 	secret, _ := newDMSecret()
 	epoch := NewID()
 	ts := nowUnix() - 4
@@ -121,12 +121,12 @@ func introduce(t *testing.T, a, b *Bounce) {
 	// creation that follows it) lands on a live socket rather than racing the dial
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.network.Address()).connectedSockets() > 0 && b.getRemoteDevice(a.network.Address()).connectedSockets() > 0 {
+		if a.getRemoteDevice(b.currentDeviceID()).connectedSockets() > 0 && b.getRemoteDevice(a.currentDeviceID()).connectedSockets() > 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s and %s never connected", a.network.Address()[:8], b.network.Address()[:8])
+	t.Fatalf("%s and %s never connected", a.currentDeviceID().String()[:8], b.currentDeviceID().String()[:8])
 }
 
 func TestGroupCreatorHoldsTheInitialKey(t *testing.T) {
@@ -258,15 +258,15 @@ func TestConcurrentRemovalsComposeUnderConsensus(t *testing.T) {
 	aliceFrame := signUpdateGroup(alice, aliceRemovesCarol)
 
 	// Deliver them in opposite orders to the two remaining members
-	me.handleUpdateGroup(alice.network.Address(), aliceFrame, false)
-	me.handleUpdateGroup(me.network.Address(), meFrame, false)
-	alice.handleUpdateGroup(me.network.Address(), meFrame, false)
-	alice.handleUpdateGroup(alice.network.Address(), aliceFrame, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), aliceFrame, false)
+	me.handleUpdateGroup(me.currentDeviceID(), meFrame, false)
+	alice.handleUpdateGroup(me.currentDeviceID(), meFrame, false)
+	alice.handleUpdateGroup(alice.currentDeviceID(), aliceFrame, false)
 
 	// And both to each removed user
 	for _, removed := range []*Bounce{bob, carol} {
-		removed.handleUpdateGroup(me.network.Address(), meFrame, false)
-		removed.handleUpdateGroup(alice.network.Address(), aliceFrame, false)
+		removed.handleUpdateGroup(me.currentDeviceID(), meFrame, false)
+		removed.handleUpdateGroup(alice.currentDeviceID(), aliceFrame, false)
 	}
 
 	mine := me.groupKeyChain(groupID)
@@ -388,14 +388,14 @@ func TestConcurrentRotationsKeepEveryIntermediateKeyReachable(t *testing.T) {
 	aliceFrame := signUpdateGroup(alice, aliceRotates)
 
 	// Alice applies only her own rotation and seals something under the result
-	alice.handleUpdateGroup(alice.network.Address(), aliceFrame, false)
+	alice.handleUpdateGroup(alice.currentDeviceID(), aliceFrame, false)
 	aliceIntermediate, ok := alice.currentGroupKey(groupID)
 	assert.True(t, ok)
 
 	// Me learns of both; the canonical order puts Me's rotation first, so Alice's intermediate key is not on
 	// Me's chain
-	me.handleUpdateGroup(me.network.Address(), meFrame, false)
-	me.handleUpdateGroup(alice.network.Address(), aliceFrame, false)
+	me.handleUpdateGroup(me.currentDeviceID(), meFrame, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), aliceFrame, false)
 	mine := me.groupKeyChain(groupID)
 	assert.Equal(t, 3, len(mine))
 	for _, gk := range mine {
@@ -406,7 +406,7 @@ func TestConcurrentRotationsKeepEveryIntermediateKeyReachable(t *testing.T) {
 	assert.True(t, canDeriveGroupKey(me, groupID, aliceIntermediate.Key))
 
 	// Once Alice learns of Me's rotation, both agree on the canonical chain
-	alice.handleUpdateGroup(me.network.Address(), meFrame, false)
+	alice.handleUpdateGroup(me.currentDeviceID(), meFrame, false)
 	assert.True(t, sameKeys(mine, alice.groupKeyChain(groupID)))
 }
 
@@ -434,8 +434,8 @@ func TestAMemberGivenADifferentSecretDetectsTheFork(t *testing.T) {
 		KeyWraps: append(meWraps, aliceWraps...), KeySecretHash: hash}
 	frame := signUpdateGroup(me, rotation)
 
-	me.handleUpdateGroup(me.network.Address(), frame, false)
-	alice.handleUpdateGroup(me.network.Address(), frame, false)
+	me.handleUpdateGroup(me.currentDeviceID(), frame, false)
+	alice.handleUpdateGroup(me.currentDeviceID(), frame, false)
 
 	assert.Equal(t, 2, len(me.groupKeyChain(groupID)))
 	assert.Equal(t, 1, len(alice.groupKeyChain(groupID)))
@@ -496,7 +496,7 @@ func TestAGroupKeyResponseCannotOverwriteExistingKeysOrInjectEpochs(t *testing.T
 	wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, groupID, []user{meRow})
 	assert.NoError(t, err)
 	response := groupKeyResponse{GroupID: groupID, Wrap: wraps[0]}
-	me.handleGroupKeyResponse(alice.network.Address(), response.getPayload(), false)
+	me.handleGroupKeyResponse(alice.currentDeviceID(), response.getPayload(), false)
 
 	after := me.groupKeyChain(groupID)
 	assert.True(t, sameKeys(before, after), "a group key response must not overwrite existing keys or store non-canonical epochs")
@@ -552,7 +552,7 @@ func TestCurrentGroupKeyFollowsConsensusAfterARollback(t *testing.T) {
 	removeFrame := signUpdateGroup(alice, aliceRemovesBob)
 
 	// Me applies Alice's removal first and advances to epoch 1
-	me.handleUpdateGroup(alice.network.Address(), removeFrame, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), removeFrame, false)
 	rotated, ok := me.currentGroupKey(groupID)
 	assert.True(t, ok)
 	assert.Equal(t, aliceRemovesBob.ID, rotated.Epoch)
@@ -560,7 +560,7 @@ func TestCurrentGroupKeyFollowsConsensusAfterARollback(t *testing.T) {
 	// Now an earlier demotion of Alice arrives, rolling back Alice's removal
 	meDemotesAlice := &updateGroup{Actor: me.currentUserID(), Target: groupID, Timestamp: baseTime, Type: updateGroupTypeDemoteAdmin, Data: aliceID[:]}
 	demoteFrame := signUpdateGroup(me, meDemotesAlice)
-	me.handleUpdateGroup(me.network.Address(), demoteFrame, false)
+	me.handleUpdateGroup(me.currentDeviceID(), demoteFrame, false)
 
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -607,6 +607,7 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	assert.NoError(t, me.database.Where("target = ? AND type = ?", groupID, updateGroupTypeRemoveUser).First(&removal).Error)
 	var bobUser user
 	assert.NoError(t, me.database.Preload("Devices").First(&bobUser, "id = ?", bob.currentUserID()).Error)
+	me.attachUserDeviceListeners(&bobUser)
 	me.attachDeviceRevocations(&bobUser)
 	me.attachUserUpdates(&bobUser)
 	bobBytes, err := msgpack.Marshal(bobUser)
@@ -625,11 +626,11 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	// group_keys, so the re-invite must be stored before consensus runs on the creation).
 	var priorUpdates []updateGroup
 	assert.NoError(t, me.database.Where("target = ?", groupID).Order("timestamp asc, id asc").Find(&priorUpdates).Error)
-	bob.handleGroupCreation(me.network.Address(), gc.getPayload(), true)
+	bob.handleGroupCreation(me.currentDeviceID(), gc.getPayload(), true)
 	for _, ug := range priorUpdates {
-		bob.handleUpdateGroup(me.network.Address(), ug.getPayload(), true)
+		bob.handleUpdateGroup(me.currentDeviceID(), ug.getPayload(), true)
 	}
-	bob.handleUpdateGroup(me.network.Address(), reinviteFrame, true)
+	bob.handleUpdateGroup(me.currentDeviceID(), reinviteFrame, true)
 	assert.NoError(t, bob.reloadGroupConsensus(groupID))
 	assert.NoError(t, bob.writeGroupConsensus(groupID))
 
@@ -665,8 +666,8 @@ func TestGroupKeysStillUnwrapAfterRollingUserKEMKey(t *testing.T) {
 	assert.NotEqual(t, beforeKey, mustCurrentUser(me).PrivateKEMKey)
 
 	// Applying the rotation wrapped for Me's previous key still derives the new epoch
-	me.handleUpdateGroup(alice.network.Address(), rotationFrame, false)
-	alice.handleUpdateGroup(alice.network.Address(), rotationFrame, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), rotationFrame, false)
+	alice.handleUpdateGroup(alice.currentDeviceID(), rotationFrame, false)
 	assert.Equal(t, 2, len(me.groupKeyChain(groupID)))
 	assert.True(t, sameKeys(alice.groupKeyChain(groupID), me.groupKeyChain(groupID)))
 }
@@ -725,7 +726,7 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 	deleteFrame := signUpdateGroup(alice, aliceDeletes)
 
 	// Bob applies Alice's delete: group_keys must be cleared and its mailboxes dropped
-	bob.handleUpdateGroup(alice.network.Address(), deleteFrame, false)
+	bob.handleUpdateGroup(alice.currentDeviceID(), deleteFrame, false)
 	assert.Equal(t, 0, len(bob.groupKeyChain(groupID)), "deleting a group must clear its group_keys rows")
 	bobIndex := bob.mailboxIndex()
 	for _, gk := range mine {
@@ -734,16 +735,17 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 	}
 
 	// Me applies her earlier demotion first (so Alice's later delete is invalid on Me) and reconnects to Bob
-	me.handleUpdateGroup(me.network.Address(), demoteFrame, false)
-	me.handleUpdateGroup(alice.network.Address(), deleteFrame, false)
+	me.handleUpdateGroup(me.currentDeviceID(), demoteFrame, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), deleteFrame, false)
 	assert.True(t, me.haveGroupCreation(groupID))
 
 	// Deliver Me's earlier demotion to Bob (triggering tombstone revival) and reconnect Me and Bob so Me restores the group
-	bob.handleUpdateGroup(me.network.Address(), demoteFrame, false)
+	bob.handleUpdateGroup(me.currentDeviceID(), demoteFrame, false)
 	conn, err := me.network.Dial(bob.network.Address())
 	assert.NoError(t, err)
-	assert.NoError(t, me.insertConnectionIntoDevicePool(conn))
-	go me.sendReferences(bob.network.Address())
+	_, err = me.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, bob.currentDeviceID())
+	assert.NoError(t, err)
+	go me.sendReferences(bob.currentDeviceID())
 
 	// Bob revives the group and recreates the exact same 2-key chain
 	bobs := waitForGroupKeys(t, bob, groupID, 2)
@@ -781,9 +783,9 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 			KeySecretHash: poisonHash,
 		}
 		poisonFrame := signUpdateGroup(bob, poison)
-		me.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
-		alice.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
-		bob.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+		me.handleUpdateGroup(bob.currentDeviceID(), poisonFrame, false)
+		alice.handleUpdateGroup(bob.currentDeviceID(), poisonFrame, false)
+		bob.handleUpdateGroup(bob.currentDeviceID(), poisonFrame, false)
 
 		// Honest members must NOT confirm an un-unwrappable rotation.
 		var meConfCount, aliceConfCount int64
@@ -851,8 +853,8 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		waitForGroupKeys(t, alice, groupID, 2)
 
 		// Now Bob's backdated poisoned rotation arrives before the removal epoch.
-		me.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
-		alice.handleUpdateGroup(bob.network.Address(), poisonFrame, false)
+		me.handleUpdateGroup(bob.currentDeviceID(), poisonFrame, false)
+		alice.handleUpdateGroup(bob.currentDeviceID(), poisonFrame, false)
 
 		// Neither Me nor Alice may treat the invalidated pre-poison derivation as the current head key,
 		// nor silently fall back to K_0 (which Bob holds); ensureGroupKeyFresh must recover.
@@ -922,7 +924,7 @@ func TestGroupKeyWrapCannotBeReplayedAcrossGroups(t *testing.T) {
 		KeyWraps:      rotA.KeyWraps,
 		KeySecretHash: rotA.KeySecretHash,
 	}
-	me.handleUpdateGroup(alice.network.Address(), signUpdateGroup(alice, replayed), false)
+	me.handleUpdateGroup(alice.currentDeviceID(), signUpdateGroup(alice, replayed), false)
 
 	// Group A's wrap AAD is bound to Group A, so Me must fail to unwrap it in Group B and refuse to advance Group B's chain.
 	assert.Equal(t, 1, len(me.groupKeyChain(groupB)), "key wraps from Group A must not decrypt when replayed into Group B")

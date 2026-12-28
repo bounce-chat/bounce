@@ -107,16 +107,28 @@ public sealed class UserDto
     public string LatestImageId => Images is { Count: > 0 } ? Images[^1] : string.Empty;
 }
 
+public sealed class ListenerDto
+{
+    public string Network { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public long Timestamp { get; set; }
+}
+
 public sealed class DeviceDto
 {
     public string ID { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string Address { get; set; } = string.Empty;
+    public List<ListenerDto>? Listeners { get; set; }
     public long LastSeen { get; set; }
     public long CreatedAt { get; set; }
     public bool Local { get; set; }
     public bool Encrypted { get; set; }
     public bool Online { get; set; }
+
+    public string PrimaryAddress =>
+        Listeners is { Count: > 0 } && !string.IsNullOrWhiteSpace(Listeners[0].Address)
+            ? Listeners[0].Address
+            : ID;
 }
 
 public sealed class FileAttachmentDto
@@ -384,6 +396,7 @@ public sealed class InitialSyncProgressDto { public int Completed { get; set; } 
 public sealed class IdEventDto { public string ID { get; set; } = string.Empty; }
 public sealed class DeviceRenamedDto { public string ID { get; set; } = string.Empty; public string Name { get; set; } = string.Empty; }
 public sealed class DeviceLastSeenDto { public string ID { get; set; } = string.Empty; public long LastSeen { get; set; } }
+public sealed class DeviceListenerAddedDto { public string DeviceID { get; set; } = string.Empty; public ListenerDto? Listener { get; set; } }
 public sealed class SetDMStateDto { public string ID { get; set; } = string.Empty; public DMStateDto? State { get; set; } }
 public sealed class GroupActorEventDto { public string Group { get; set; } = string.Empty; public string Actor { get; set; } = string.Empty; }
 public sealed class MessageDeliveredDto { public string MessageID { get; set; } = string.Empty; public string UserID { get; set; } = string.Empty; }

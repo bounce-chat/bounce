@@ -68,7 +68,7 @@ func (b *Bounce) WaitForSync(ctx context.Context) bool {
 	}
 }
 
-func (b *Bounce) peerSyncStateLocked(peer string) *peerSyncState {
+func (b *Bounce) peerSyncStateLocked(peer ID) *peerSyncState {
 	ps, ok := b.referenceState.syncProgress[peer]
 	if !ok {
 		ps = &peerSyncState{}
@@ -87,8 +87,8 @@ func (b *Bounce) checkSyncCompleteLocked(ps *peerSyncState) {
 	}
 }
 
-func (b *Bounce) isSyncDeviceAddress(peer string) bool {
-	if b.encrypted || peer == "" || peer == b.network.Address() {
+func (b *Bounce) isSyncDeviceID(peer ID) bool {
+	if b.encrypted || peer == NilID || peer == b.currentDeviceID() {
 		return false
 	}
 	if b.devicePool.isRevoked(peer) {
@@ -98,11 +98,11 @@ func (b *Bounce) isSyncDeviceAddress(peer string) bool {
 	if !exists {
 		return false
 	}
-	if dev, ok := b.getDeviceFromAddress(peer); ok {
+	if dev, ok := b.getDeviceByID(peer); ok {
 		return dev.UserID == u.ID && dev.RevokedAt == 0
 	}
 	var count int64
-	if err := b.database.Model(&encryptedSyncDevice{}).Where("address = ?", peer).Count(&count).Error; err != nil {
+	if err := b.database.Model(&encryptedSyncDevice{}).Where("id = ?", peer).Count(&count).Error; err != nil {
 		log.WithFields(log.Fields{
 			"peer":  peer,
 			"error": err.Error(),
@@ -114,7 +114,7 @@ func (b *Bounce) isSyncDeviceAddress(peer string) bool {
 
 // noteMailboxRequestSent records the mailbox digest sent to an encrypted host so inbound sync does not complete
 // before the host answers our latest set of mailboxes.
-func (b *Bounce) noteMailboxRequestSent(peer string, digest [32]byte) uint64 {
+func (b *Bounce) noteMailboxRequestSent(peer ID, digest [32]byte) uint64 {
 	b.referenceState.syncProgressMutex.Lock()
 	defer b.referenceState.syncProgressMutex.Unlock()
 
@@ -140,7 +140,7 @@ func (b *Bounce) noteMailboxRequestSent(peer string, digest [32]byte) uint64 {
 }
 
 // noteSyncOfferReceived captures which mailboxRequest generation a host's referenceOffer is answering.
-func (b *Bounce) noteSyncOfferReceived(peer string, mailboxGen uint64) {
+func (b *Bounce) noteSyncOfferReceived(peer ID, mailboxGen uint64) {
 	b.referenceState.syncProgressMutex.Lock()
 	defer b.referenceState.syncProgressMutex.Unlock()
 
@@ -156,11 +156,11 @@ func (b *Bounce) noteSyncOfferReceived(peer string, mailboxGen uint64) {
 // noteSyncInboundComplete records that we have processed everything peer offered (or an empty offer) with nothing
 // remaining to request.  For an encrypted sync device, completion waits if newly received frames changed our
 // mailbox set and require another mailboxRequest round-trip.
-func (b *Bounce) noteSyncInboundComplete(peer string) {
+func (b *Bounce) noteSyncInboundComplete(peer ID) {
 	b.referenceState.syncProgressMutex.Lock()
 	alreadyCompleted := b.referenceState.syncCompleted
 	b.referenceState.syncProgressMutex.Unlock()
-	if alreadyCompleted || !b.isSyncDeviceAddress(peer) {
+	if alreadyCompleted || !b.isSyncDeviceID(peer) {
 		return
 	}
 
@@ -221,11 +221,11 @@ func (b *Bounce) noteSyncInboundComplete(peer string) {
 // noteSyncOutboundComplete records that we have finished uploading everything we owe peer (either an empty
 // referenceOffer was acked, all frames we offered a regular sync device have been acked, or an encrypted host's
 // upload catch-up finished cleanly).
-func (b *Bounce) noteSyncOutboundComplete(peer string) {
+func (b *Bounce) noteSyncOutboundComplete(peer ID) {
 	b.referenceState.syncProgressMutex.Lock()
 	alreadyCompleted := b.referenceState.syncCompleted
 	b.referenceState.syncProgressMutex.Unlock()
-	if alreadyCompleted || !b.isSyncDeviceAddress(peer) {
+	if alreadyCompleted || !b.isSyncDeviceID(peer) {
 		return
 	}
 
@@ -240,11 +240,11 @@ func (b *Bounce) noteSyncOutboundComplete(peer string) {
 
 // noteSyncOfferAcked records that a regular sync device acknowledged our non-empty referenceOffer, and completes
 // outbound sync immediately if it has already acknowledged every frame we had to offer.
-func (b *Bounce) noteSyncOfferAcked(peer string) {
+func (b *Bounce) noteSyncOfferAcked(peer ID) {
 	b.referenceState.syncProgressMutex.Lock()
 	alreadyCompleted := b.referenceState.syncCompleted
 	b.referenceState.syncProgressMutex.Unlock()
-	if alreadyCompleted || !b.isSyncDeviceAddress(peer) {
+	if alreadyCompleted || !b.isSyncDeviceID(peer) {
 		return
 	}
 
@@ -261,7 +261,7 @@ func (b *Bounce) noteSyncOfferAcked(peer string) {
 
 // checkSyncOutboundAfterAck checks whether acks just received from a regular sync device have drained everything
 // we owed it.
-func (b *Bounce) checkSyncOutboundAfterAck(peer string) {
+func (b *Bounce) checkSyncOutboundAfterAck(peer ID) {
 	b.referenceState.syncProgressMutex.Lock()
 	if b.referenceState.syncCompleted {
 		b.referenceState.syncProgressMutex.Unlock()

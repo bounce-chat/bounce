@@ -46,11 +46,11 @@ func (gm *groupMessage) generateID() ID {
 		bytes([]byte(gm.Text))
 	packImageAttachments(ch, gm.ImageAttachments)
 	packFileAttachments(ch, gm.FileAttachments)
-	return ch.bytes([]byte(gm.Signer)).generate()
+	return ch.id(gm.Signer).generate()
 }
 
 func (gm *groupMessage) BeforeCreate(tx *gorm.DB) error {
-	if gm.Signer == "" || !idMatchesContent(gm) {
+	if gm.Signer == NilID || !idMatchesContent(gm) {
 		return errors.New("group message ID is not generated from its content")
 	}
 	if err := validMessageAttachments(gm.ImageAttachments, gm.FileAttachments); err != nil {
@@ -126,7 +126,7 @@ func (gm *groupMessage) empty() bool {
 	return strings.TrimSpace(gm.Text) == "" && len(gm.ImageAttachments) == 0 && len(gm.FileAttachments) == 0
 }
 
-func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupMessage(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 	readReceiptMutex.Lock()
@@ -191,17 +191,17 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 
 	// Make sure the signing device was not revoked before creating this
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", gm.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", gm.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": gm.Signer,
+				"signer": gm.Signer,
 			}).Error("signer device not found for group message")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": gm.Signer,
-				"error":   err.Error(),
+				"signer": gm.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -232,7 +232,7 @@ func (b *Bounce) handleGroupMessage(peer string, payload []byte, catchUp bool) (
 			"author": gm.getAuthor(),
 		}).Warn("ignoring group message from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				b.rejectMessage(peer, typeGroupMessage, gm.ID)
 			}
@@ -412,7 +412,7 @@ func (b *Bounce) shouldNotifyGM(gm *groupMessage) bool {
 		return false
 	}
 
-	if b.waitingForInitialSyncFrom() != "" {
+	if b.waitingForInitialSyncFrom() != NilID {
 		return false
 	}
 
@@ -538,7 +538,7 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 		return errMessageEmpty
 	}
 
-	gm.Signer = b.network.Address()
+	gm.Signer = b.currentDeviceID()
 	gm.ID = gm.generateID()
 	attached.stampMessageID(gm.ID)
 	err = b.publishMessageAttachments(attached, destination, gm.ID)

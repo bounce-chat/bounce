@@ -22,11 +22,14 @@ var ErrSyncRequestCancelled = errors.New("the request to sync was cancelled")
 var syncRequestCancelMutex sync.Mutex
 var syncRequestsCancelled int
 
-// A sync device request is our request to join an existing profile.  We do this by sending the secret that was present in an offer,
-// as well as our signature of the address of the device that made the offer.
+// A sync device request is our request to join an existing profile.  We send the offered secret, our signing key,
+// our carried addListener update(s), and our signature of the offer device's ID.
 type syncDeviceRequest struct {
-	Signature []byte
-	Secret    string
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+	CarriedAddListeners [][]byte
+	Signature           []byte
+	Secret              string
 }
 
 func (sdr *syncDeviceRequest) getType() uint16 {
@@ -73,7 +76,7 @@ func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, fou
 	return offer, true, false
 }
 
-func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the payload
 	var sdr syncDeviceRequest
 	err := unmarshalMsgpack(payload, &sdr)
@@ -104,11 +107,29 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		return nil, false
 	}
 
-	// Validate the signature is the peer signing this device
-	if !b.network.VerifySignature(peer, deviceIntroductionRequestHash(peer, b.network.Address()), sdr.Signature) {
+	// Verify the declared signing key matches the authenticated peer ID and signed our device ID
+	if !validDeviceSigningPublicKey(sdr.SignatureGeneration, sdr.PublicSigningKey) ||
+		deviceIDFromSigningKey(sdr.SignatureGeneration, sdr.PublicSigningKey) != peer {
+		log.WithFields(log.Fields{
+			"peer": peer,
+		}).Warn("peer sent a sync device request whose public key does not match its authenticated device ID")
+		b.sendDirect(peer, &syncDeviceRequestRejected{})
+		return nil, false
+	}
+	if !verifyWithDeviceKey(sdr.SignatureGeneration, sdr.PublicSigningKey, deviceIntroductionRequestHash(peer, b.currentDeviceID()), sdr.Signature, deviceIntroductionContext) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("peer sent a sync device request with a valid secret but invalid signature")
+		b.sendDirect(peer, &syncDeviceRequestRejected{})
+		return nil, false
+	}
+
+	// Verify the requester carries at least one valid signed listener
+	if _, _, err := b.extractVerifiedCarriedListeners(peer, sdr.SignatureGeneration, sdr.PublicSigningKey, sdr.CarriedAddListeners); err != nil {
+		log.WithFields(log.Fields{
+			"peer":  peer,
+			"error": err.Error(),
+		}).Warn("peer sent a sync device request without valid carried listeners")
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
@@ -120,11 +141,12 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
+	b.attachUserDeviceListeners(&profile)
 	b.attachDeviceRevocations(&profile)
 	b.attachUserUpdates(&profile)
 
 	// Make sure we don't already know this device belongs to another user
-	dev, exists := b.getDeviceFromAddress(peer)
+	dev, exists := b.getDeviceByID(peer)
 	if exists && dev.UserID != profile.ID {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -146,7 +168,6 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 			}).Error("error deleting old delivery records for sync device that is re-syncing")
 		}
 
-		// TODO: re-send in loop until they make a reference request
 		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
 			Profile:        profile,
@@ -165,24 +186,25 @@ func (b *Bounce) handleSyncDeviceRequest(peer string, payload []byte, catchUp bo
 			return nil, false
 		}
 
-		// Give the requester a complete record to self-sign. The offer device does not save it until the signed
-		// device frame comes back through the normal device handler.
+		// Give the requester a complete provisional record to self-sign. The offer device does not save it until
+		// the self-signed device frame comes back through handleDevice.
 		newDevice := device{
-			Nonce:     newNonce(),
-			UserID:    b.currentUserID(),
-			Address:   peer,
-			Network:   b.peerNetwork(peer),
-			Timestamp: time.Now().Unix(),
-			LastSeen:  time.Now().Unix(),
+			Nonce:               newNonce(),
+			UserID:              b.currentUserID(),
+			SignatureGeneration: sdr.SignatureGeneration,
+			PublicSigningKey:    sdr.PublicSigningKey,
+			CarriedAddListeners: sdr.CarriedAddListeners,
+			Timestamp:           time.Now().Unix(),
+			LastSeen:            time.Now().Unix(),
 			Signature: &introductionSignature{
-				PreexistingDevice:            b.network.Address(),
+				PreexistingDevice:            b.currentDeviceID(),
 				SignatureOfPreexistingDevice: sdr.Signature,
 			},
 		}
-		newDevice.Signature.SignatureOfNewDevice = b.network.Sign(deviceIntroductionHash(newDevice))
+		newDevice.Signature.SignatureOfNewDevice = b.signAsLocalDevice(deviceIntroductionHash(newDevice), deviceIntroductionContext)
 		newDevice.ID = newDevice.generateID()
 		profile.Devices = append(profile.Devices, newDevice)
-		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.network.Address(), peer))
+		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.currentDeviceID(), peer))
 
 		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
@@ -240,17 +262,13 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	}
 
 	// Parse the offer, which may have been pasted with surrounding whitespace
-	address, secret, err := b.parseSyncString(data)
+	networkName, address, offerDeviceID, secret, err := b.parseSyncString(data)
 	if err != nil {
 		return err
 	}
 
-	// Dial the offer device
-	conn, err := b.network.Dial(address)
-	if err != nil {
-		return errors.New("could not connect to device")
-	}
-	if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+	// Dial the offer device and verify its signing identity in the device handshake
+	if _, err := b.dialListenerAddress(networkName, address, offerDeviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}
@@ -266,25 +284,24 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	}
 
 	// Track who we are willing to accept an answer from, and for how long
-	pendingSyncRequests.expectFrom(address)
+	pendingSyncRequests.expectFrom(offerDeviceID.String())
 	syncRequestCancelMutex.Unlock()
 
+	b.ensureLocalListeners()
+
 	// Send our request
-	b.sendDirect(address, &syncDeviceRequest{
-		Signature: b.network.Sign(deviceIntroductionRequestHash(b.network.Address(), address)),
-		Secret:    secret,
+	b.sendDirect(offerDeviceID, &syncDeviceRequest{
+		SignatureGeneration: b.localSigGen,
+		PublicSigningKey:    b.localPublicSignKey,
+		CarriedAddListeners: b.carriedAddListenersFor(b.currentDeviceID()),
+		Signature:           b.signAsLocalDevice(deviceIntroductionRequestHash(b.currentDeviceID(), offerDeviceID), deviceIntroductionContext),
+		Secret:              secret,
 	})
 
 	return nil
 }
 
-// CancelSyncRequest gives up on the request this device made to become a sync device.  A request that is still
-// dialling sends nothing when the dial returns, and the answer to one that was sent is ignored when it arrives.
-// Nothing needs undoing on the device that was asked: it saves the new device only once this one has accepted its
-// answer, and all it has spent is the secret in its offer, so asking again takes a new offer from it.
-//
-// It reports whether the request was given up.  False means the answer was accepted first, and this device has the
-// profile now: there is nothing left to cancel, and the import that follows is not something to back out of.
+// CancelSyncRequest gives up on the request this device made to become a sync device.
 func (b *Bounce) CancelSyncRequest() bool {
 	syncRequestCancelMutex.Lock()
 	defer syncRequestCancelMutex.Unlock()

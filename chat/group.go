@@ -196,6 +196,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	if !ok {
 		return errors.New("cannot create group when profile does not exist")
 	}
+	b.attachUserDeviceListeners(&profile)
 	b.attachDeviceRevocations(&profile)
 	b.attachUserUpdates(&profile)
 
@@ -241,7 +242,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	// the secret that establishes the group's first key.  That is the group's ID too, so the original state of a
 	// group cannot be modified during replication.
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
 		Nonce:       newNonce(),
 		Timestamp:   creationTime,
 		Data:        groupData,

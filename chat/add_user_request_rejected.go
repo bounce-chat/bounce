@@ -18,13 +18,13 @@ func (aurr *addUserRequestRejected) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleAddUserRequestRejected(peer string, payload []byte, _ bool) (broadcastable, bool) {
-	if !pendingAddUserRequests.isExpectedFrom(peer) {
+func (b *Bounce) handleAddUserRequestRejected(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+	if !pendingAddUserRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("ignoring add user request rejected from a peer we did not recently send a request to")
 		return nil, false
 	}
-	b.emit(AddUserRequestRejected{Peer: peer})
+	b.emit(AddUserRequestRejected{Peer: peer.String()})
 	return nil, false
 }

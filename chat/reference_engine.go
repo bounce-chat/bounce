@@ -39,7 +39,7 @@ type frameReference struct {
 	ID         ID     `gorm:"primary_key;" msgpack:"-"`
 	FrameID    ID     `gorm:"index;uniqueIndex:idx_frame_id_type_peer"`
 	Type       uint16 `gorm:"index;uniqueIndex:idx_frame_id_type_peer"`
-	Peer       string `gorm:"index;uniqueIndex:idx_frame_id_type_peer" msgpack:"-"`
+	Peer       ID     `gorm:"index;uniqueIndex:idx_frame_id_type_peer" msgpack:"-"`
 	KnownPeer  bool   `gorm:"index" msgpack:"-"`
 	State      int    `msgpack:"-"`
 	Attempts   int    `msgpack:"-"`
@@ -135,7 +135,7 @@ func (b *Bounce) expireUnknownReferences() {
 // Known peers that are still connected have no time limit so a sync of any size keeps its references until the
 // frames arrive or its sockets go.
 func (b *Bounce) pruneReferences() {
-	var peers []string
+	var peers []ID
 	err := b.referenceDatabase.Model(&frameReference{}).Distinct("peer").Pluck("peer", &peers).Error
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -167,7 +167,7 @@ func (b *Bounce) pruneReferences() {
 // only load things from the reference offer that we don't have, the ones
 // that we do have we ack while handling the offer.  Returns how many offered
 // references were dropped for lack of room.
-func (b *Bounce) loadReferenceOffer(peer string, ro []frameReference) int {
+func (b *Bounce) loadReferenceOffer(peer ID, ro []frameReference) int {
 	referenceRequestMutex.Lock()
 
 	log.WithFields(log.Fields{
@@ -315,13 +315,13 @@ func (b *Bounce) scheduleReferenceRetry() {
 
 // Inform any devices that offered us a frame that we just handled that we no longer need that frame, and remove those references from the database.
 // Returns any other peers whose offered references were completely drained by this catch up, and how many reference rows were removed.
-func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64) {
+func (b *Bounce) loadCatchUp(peer ID, cu []frameReference) ([]ID, int64) {
 	log.WithFields(log.Fields{
 		"peer": peer,
 		"len":  len(cu),
 	}).Debug("reference engine learning about a catch up")
 	if len(cu) == 0 {
-		return []string{}, 0
+		return []ID{}, 0
 	}
 
 	idsByType := map[uint16][]ID{}
@@ -335,7 +335,7 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64)
 		idsByType[fr.Type] = append(idsByType[fr.Type], fr.FrameID)
 	}
 
-	acks := map[string][]frameReference{}
+	acks := map[ID][]frameReference{}
 	var drained int64
 	err := b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
 		for frameType, ids := range idsByType {
@@ -374,11 +374,11 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64)
 		}).Fatal("error updating reference database for catch up")
 	}
 
-	completedPeers := []string{}
+	completedPeers := []ID{}
 	syncSource := b.waitingForInitialSyncFrom()
 	for otherPeer, refs := range acks {
 		go b.sendDirect(otherPeer, &ack{References: refs})
-		if syncSource != "" && otherPeer == syncSource && len(refs) > 0 {
+		if syncSource != NilID && otherPeer == syncSource && len(refs) > 0 {
 			b.advanceInitialSyncCompleted(len(refs))
 		}
 		if b.outstandingReferencesFrom(otherPeer) == 0 && !b.incompleteOfferFrom(otherPeer) {
@@ -390,7 +390,7 @@ func (b *Bounce) loadCatchUp(peer string, cu []frameReference) ([]string, int64)
 
 // requestOutstandingReferencesFrom is called when an incomplete catchup is finished, and is used to request the
 // next batch of data from the peer.
-func (b *Bounce) requestOutstandingReferencesFrom(peer string) {
+func (b *Bounce) requestOutstandingReferencesFrom(peer ID) {
 	referenceRequestMutex.Lock()
 	defer referenceRequestMutex.Unlock()
 
@@ -426,7 +426,7 @@ func (b *Bounce) requestOutstandingReferencesFrom(peer string) {
 }
 
 // forgetReferencesFrom drops everything a peer has offered us
-func (b *Bounce) forgetReferencesFrom(peer string) {
+func (b *Bounce) forgetReferencesFrom(peer ID) {
 	referenceRequestMutex.Lock()
 	defer referenceRequestMutex.Unlock()
 
@@ -439,7 +439,7 @@ func (b *Bounce) forgetReferencesFrom(peer string) {
 }
 
 // outstandingReferencesFrom counts the frames a peer has offered that we still want from them
-func (b *Bounce) outstandingReferencesFrom(peer string) int64 {
+func (b *Bounce) outstandingReferencesFrom(peer ID) int64 {
 	var outstanding int64
 	err := b.referenceDatabase.Model(&frameReference{}).Where("peer = ? AND state != ?", peer, referenceStateRefused).Count(&outstanding).Error
 	if err != nil {
@@ -453,7 +453,7 @@ func (b *Bounce) outstandingReferencesFrom(peer string) int64 {
 // refuseReference records that a peer served us a frame we would not take, so that we never ask them for it again.
 // It is not acked: a client that learns to take the frame later can still be offered it by the peer.
 // Returns how many previously non-refused reference rows were transitioned to refused.
-func (b *Bounce) refuseReference(peer string, frameID ID, frameType uint16) int64 {
+func (b *Bounce) refuseReference(peer ID, frameID ID, frameType uint16) int64 {
 	res := b.referenceDatabase.
 		Table("frame_references").
 		Where("frame_id = ? AND type = ? AND peer = ? AND state != ?", frameID, frameType, peer, referenceStateRefused).
@@ -535,7 +535,7 @@ func (b *Bounce) makeReferenceRequests() {
 	catchUpMutex.Unlock()
 
 	// Prepare reference requests for each device that is in the list of references to request
-	referenceRequests := map[string][]frameReference{}
+	referenceRequests := map[ID][]frameReference{}
 	for _, reference := range references {
 		if b.referenceState.activeCatchUpPeers[reference.Peer] > 0 {
 			continue

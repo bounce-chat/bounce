@@ -51,11 +51,12 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		database:          observedDB,
 		referenceDatabase: me.referenceDatabase,
 		network:           me.network,
+		localDeviceID:     me.localDeviceID,
 		referenceState:    newReferenceState(),
 		consensusStore:    me.consensusStore,
 		devicePool:        me.devicePool,
 	}
-	cu := observer.generateCatchUpFor(alice.network.Address(), referenceRequest{References: references})
+	cu := observer.generateCatchUpFor(alice.currentDeviceID(), referenceRequest{References: references})
 	assert.Equal(t, 5, len(cu.Frames))
 	assert.True(t, cu.Incomplete)
 	assert.Equal(t, int64(8), loaded.Load(), "loading must stop at the batch that fills the budget without loading later batches")
@@ -69,10 +70,10 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	t.Cleanup(func() { database.Close() })
 
 	// The peer has asked for one mailbox, and every stored copy is in it
-	peer := newTestnet().Address()
+	peer := newTestnet().deviceID
 	label := randomTestBytes(mailboxLabelSize)
 	b.peerMailboxLabelsMutex.Lock()
-	b.peerMailboxLabels = map[string]map[string]bool{
+	b.peerMailboxLabels = map[ID]map[string]bool{
 		peer: {string(label): true},
 	}
 	b.peerMailboxLabelsMutex.Unlock()
@@ -118,21 +119,21 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 
 func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
 	me, peer, _ := rawReferenceOfferPeer(t)
-	address := peer.network.Address()
-	rd := me.getRemoteDevice(address)
+	peerID := peer.currentDeviceID()
+	rd := me.getRemoteDevice(peerID)
 	assert.True(t, rd.beginCatchUp())
 	t.Cleanup(rd.finishCatchUp)
 
-	offer := me.getReferenceOfferFor(address)
+	offer := me.getReferenceOfferFor(peerID)
 	payload, err := msgpack.Marshal(&referenceRequest{References: offer.References})
 	assert.NoError(t, err)
 	queued := len(rd.messages)
-	me.handleReferenceRequest(address, payload, false)
+	me.handleReferenceRequest(peerID, payload, false)
 	assert.Equal(t, queued, len(rd.messages))
 }
 
 func TestBackedUpQueueDropsCatchUpAndReleasesSlot(t *testing.T) {
-	rd := newRemoteDevice()
+	rd := newRemoteDevice(NewID())
 	rd.messages = make(chan sendable, 1)
 	rd.messages <- &keepAlive{}
 	rd.sockets = []*socket{{alive: true, lastRead: time.Now()}}
@@ -146,7 +147,7 @@ func TestBackedUpQueueDropsCatchUpAndReleasesSlot(t *testing.T) {
 }
 
 func TestDisconnectReleasesQueuedCatchUp(t *testing.T) {
-	rd := newRemoteDevice()
+	rd := newRemoteDevice(NewID())
 	assert.True(t, rd.beginCatchUp())
 	rd.messages <- &catchUp{onComplete: rd.finishCatchUp}
 
@@ -164,14 +165,21 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	t.Cleanup(meSync.Shutdown)
 	now := time.Now().Unix()
 	syncDev := device{
-		Nonce:         newNonce(),
-		UserID:        me.currentUserID(),
-		Address:       meSync.network.Address(),
-		Network:       me.network.Name(),
-		Timestamp:     now,
-		SelfSignature: []byte("sig"),
+		ID:                  meSync.currentDeviceID(),
+		Nonce:               newNonce(),
+		UserID:              me.currentUserID(),
+		SignatureGeneration: meSync.localSigGen,
+		PublicSigningKey:    meSync.localPublicSignKey,
+		Timestamp:           now,
+		SelfSignature:       []byte("sig"),
+		Listeners: []listener{{
+			ID:        NewID(),
+			DeviceID:  meSync.currentDeviceID(),
+			Timestamp: now,
+			Network:   meSync.network.Name(),
+			Address:   meSync.network.Address(),
+		}},
 	}
-	syncDev.ID = syncDev.generateID()
 	assert.NoError(t, me.database.Create(&syncDev).Error)
 
 	for i := 0; i < 6; i++ {
@@ -200,16 +208,16 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	}
 
 	// Mark 1 Alice DM already delivered to meSync; sync fast-path should serve the remaining 7.
-	syncAddr := meSync.network.Address()
-	me.markFrameDelivered(aliceDMs[0].ID, typeDirectMessage, syncAddr)
-	syncCU := me.generateCatchUpFor(syncAddr, referenceRequest{References: allRefs})
+	syncID := meSync.currentDeviceID()
+	me.markFrameDelivered(aliceDMs[0].ID, typeDirectMessage, syncID)
+	syncCU := me.generateCatchUpFor(syncID, referenceRequest{References: allRefs})
 	assert.Equal(t, 7, len(syncCU.Frames), "sync peer should receive all requested undelivered frames beyond offer cap")
 	for _, fr := range syncCU.Frames {
 		assert.NotEqual(t, aliceDMs[0].ID, fr.ID, "already-delivered frame must be skipped")
 	}
 
 	// Contact Alice asks for all 6 of her DMs plus Bob's 2 DMs -> receives all 6 of hers and 0 of Bob's.
-	aliceCU := me.generateCatchUpFor(alice.network.Address(), referenceRequest{References: allRefs})
+	aliceCU := me.generateCatchUpFor(alice.currentDeviceID(), referenceRequest{References: allRefs})
 	assert.Equal(t, 6, len(aliceCU.Frames), "contact should receive all authorized frames beyond offer cap")
 	served := map[ID]bool{}
 	for _, fr := range aliceCU.Frames {
@@ -225,13 +233,13 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	// Revoked device can still request its own revocation frame and nothing else.
 	assert.NoError(t, me.database.Model(&device{}).Where("id = ?", syncDev.ID).Update("revoked_at", now+1).Error)
 	me.devicePool.revokedMutex.Lock()
-	me.devicePool.revokedDevices[syncAddr] = true
+	me.devicePool.revokedDevices[syncID] = true
 	me.devicePool.revokedMutex.Unlock()
 	revoke := updateDevice{
 		SignedFrame: SignedFrame{
 			OriginalPayload: []byte("revoke-payload"),
 			Signature:       []byte("sig"),
-			Signer:          me.network.Address(),
+			Signer:          me.currentDeviceID(),
 		},
 		Nonce:     newNonce(),
 		Author:    me.currentUserID(),
@@ -243,7 +251,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	assert.NoError(t, me.database.Create(&revoke).Error)
 
 	revokedReqs := append([]frameReference{{FrameID: revoke.ID, Type: typeUpdateDevice}}, allRefs...)
-	revokedCU := me.generateCatchUpFor(syncAddr, referenceRequest{References: revokedReqs})
+	revokedCU := me.generateCatchUpFor(syncID, referenceRequest{References: revokedReqs})
 	assert.Equal(t, 1, len(revokedCU.Frames), "revoked device must receive only its own revocation frame")
 	assert.Equal(t, revoke.ID, revokedCU.Frames[0].ID)
 }

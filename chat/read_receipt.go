@@ -69,12 +69,12 @@ func (rr *readReceipt) generateID() ID {
 		uint16(rr.TargetType).
 		int64(rr.Timestamp).
 		uint16(private).
-		bytes([]byte(rr.Signer)).
+		id(rr.Signer).
 		generate()
 }
 
 func (rr *readReceipt) BeforeCreate(tx *gorm.DB) error {
-	if rr.Signer == "" || !idMatchesContent(rr) {
+	if rr.Signer == NilID || !idMatchesContent(rr) {
 		return errors.New("read receipt ID is not generated from its content")
 	}
 	rr.SavedAt = time.Now().Unix()
@@ -132,7 +132,7 @@ func (rr *readReceipt) getSavedAt() int64 {
 	return rr.SavedAt
 }
 
-func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	readReceiptMutex.Lock()
 	defer readReceiptMutex.Unlock()
 
@@ -158,17 +158,17 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 
 	// Make sure the signing device has not been revoked
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", rr.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", rr.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": rr.Signer,
+				"signer": rr.Signer,
 			}).Error("signer device not found for read receipt")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": rr.Signer,
-				"error":   err.Error(),
+				"signer": rr.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -177,7 +177,7 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 			"id":     rr.ID,
 			"signer": rr.Signer,
 		}).Warn("ignoring read receipt signed by revoked device")
-		if peer != "" && peer != b.network.Address() {
+		if peer != NilID && peer != b.currentDeviceID() {
 			go b.sendAck(peer, typeReadReceipt, rr.ID)
 		}
 		return nil, false
@@ -210,7 +210,7 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 			"author": rr.getAuthor(),
 		}).Warn("ignoring read receipt from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeReadReceipt, rr.ID)
 			}
@@ -361,7 +361,7 @@ func (b *Bounce) handleReadReceipt(peer string, payload []byte, catchUp bool) (b
 	}
 }
 
-func (b *Bounce) rejectMessage(peer string, messageType uint16, messageID ID) {
+func (b *Bounce) rejectMessage(peer ID, messageType uint16, messageID ID) {
 	go b.sendAck(peer, messageType, messageID)
 	b.discardEarlyReadReceiptsFor(messageID, messageType)
 }
@@ -626,7 +626,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	}
 
 	rr := readReceipt{
-		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
 		Nonce:       newNonce(),
 		Actor:       b.currentUserID(),
 		Destination: destination,

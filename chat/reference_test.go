@@ -61,7 +61,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    b.network.Address(),
+		Location:    b.currentDeviceID(),
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,
@@ -88,7 +88,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Author:      alice.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    alice.network.Address(),
+		Location:    alice.currentDeviceID(),
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,
@@ -113,14 +113,16 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 	carol := newBounceUser("Carol")
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
+	carol.attachUserDeviceListeners(&carolUser)
+	carol.attachUserUpdates(&carolUser)
 	var cu user
 	cb, _ := msgpack.Marshal(carolUser)
 	msgpack.Unmarshal(cb, &cu)
-	assert.NoError(t, b.database.Create(&cu).Error)
+	seedCarriedUser(t, b, cu)
 
 	// Create a reference offer for Carol.  This should offer my profile picture via my chunk offers, but it should
 	// not include Alice's chunk offers, since Carol and Alice do not know each other as far as I know.
-	ro := b.getReferenceOfferFor(carol.network.Address())
+	ro := b.getReferenceOfferFor(carol.currentDeviceID())
 	hasMyChunkOffer := false
 	hasAliceChunkOffer := false
 	for _, fr := range ro.References {
@@ -154,11 +156,11 @@ func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
 	assert.NoError(t, me.database.Preload("FileAttachments").First(&gm, "text = ?", "group attachment").Error)
 	assert.Equal(t, 1, len(gm.FileAttachments))
 	var co chunkOffer
-	assert.NoError(t, me.database.First(&co, "file_id = ? AND location = ?", gm.FileAttachments[0].FileID, me.network.Address()).Error)
+	assert.NoError(t, me.database.First(&co, "file_id = ? AND location = ?", gm.FileAttachments[0].FileID, me.currentDeviceID()).Error)
 	assert.Equal(t, scopeGroup, co.Scope)
 
-	offered := func(address string, userID ID) bool {
-		for _, ref := range me.getChunkOffersToOffer(address, userID, 0) {
+	offered := func(peer ID, userID ID) bool {
+		for _, ref := range me.getChunkOffersToOffer(peer, userID, 0) {
 			if ref.FrameID == co.ID {
 				return true
 			}
@@ -168,13 +170,13 @@ func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
 
 	// A co-member's device that missed the live broadcast is offered it, and not once it has been delivered there.
 	// Alice's connected device already has it (the live broadcast was acked), so use another device of hers.
-	aliceOffline := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	aliceOffline := NewID()
 	assert.True(t, offered(aliceOffline, alice.currentUserID()))
 	me.markDeliveredTo(&co, aliceOffline)
 	assert.False(t, offered(aliceOffline, alice.currentUserID()))
 
 	// Our own sync device is offered it too, including when nothing has been delivered to that device yet
-	syncDevice := "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+	syncDevice := NewID()
 	assert.True(t, offered(syncDevice, me.currentUserID()))
 	me.markDeliveredTo(&co, syncDevice)
 	assert.False(t, offered(syncDevice, me.currentUserID()))

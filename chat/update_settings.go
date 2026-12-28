@@ -47,12 +47,12 @@ func (us *updateSettings) generateID() ID {
 		int64(us.Timestamp).
 		uint16(us.Type).
 		bytes(us.Data).
-		bytes([]byte(us.Signer)).
+		id(us.Signer).
 		generate()
 }
 
 func (us *updateSettings) BeforeCreate(tx *gorm.DB) error {
-	if us.Signer == "" || !idMatchesContent(us) {
+	if us.Signer == NilID || !idMatchesContent(us) {
 		return errors.New("update settings ID is not generated from its content")
 	}
 	us.SavedAt = time.Now().Unix()
@@ -170,7 +170,7 @@ func (us *updateSettings) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateSettings(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -225,17 +225,17 @@ func (b *Bounce) handleUpdateSettings(peer string, payload []byte, catchUp bool)
 
 	// Make sure the signing device was not revoked before creating this
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", us.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", us.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": us.Signer,
+				"signer": us.Signer,
 			}).Error("signer device not found for update settings")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": us.Signer,
-				"error":   err.Error(),
+				"signer": us.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -515,7 +515,7 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 	if us.Nonce == noNonce {
 		us.Nonce = newNonce()
 	}
-	us.Signer = b.network.Address()
+	us.Signer = b.currentDeviceID()
 	us.ID = us.generateID()
 
 	// Validate payload

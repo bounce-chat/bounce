@@ -1083,6 +1083,21 @@ func (s *Store) ApplyEvent(ev chat.Event) EventEffect {
 		}
 		eff.RefreshDevices = true
 
+	case chat.DeviceListenerAdded:
+		if d, ok := s.Devices[e.DeviceID]; ok {
+			exists := false
+			for _, l := range d.Listeners {
+				if l.Network == e.Listener.Network {
+					exists = true
+					break
+				}
+			}
+			if !exists {
+				d.Listeners = append(d.Listeners, e.Listener)
+			}
+		}
+		eff.RefreshDevices = true
+
 	case chat.EncryptedDeviceUnmanageable:
 		if !s.UnmanageableDevices[e.ID] {
 			s.UnmanageableDevices[e.ID] = true

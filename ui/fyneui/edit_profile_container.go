@@ -1,6 +1,7 @@
 package fyneui
 
 import (
+	"fmt"
 	"time"
 
 	"fyne.io/fyne/v2/container"
@@ -45,7 +46,7 @@ func (ui *ui) updateDeviceStatus() {
 				ui.bounce.RenameDevice(dev.ID, newName, ui.onActionError("", nil))
 			})
 
-			addressRow := newCopyableIDRow(i18n.DevicesAddressLabel(), dev.Address, ui.window)
+			fallbackLabel := deviceFallbackLabel(&dev)
 
 			var lastSeenString string
 			if !dev.Local {
@@ -62,7 +63,7 @@ func (ui *ui) updateDeviceStatus() {
 			var editDeviceDialog dialog.Dialog
 			deviceDisplayName := dev.Name
 			if deviceDisplayName == "" {
-				deviceDisplayName = dev.Address
+				deviceDisplayName = fallbackLabel
 			}
 			revokeBody := newHelpLabel(i18n.DevicesRevokeBody())
 			confirmRevokeDialog := dialog.NewCustomConfirm(
@@ -88,8 +89,11 @@ func (ui *ui) updateDeviceStatus() {
 			editDeviceContainer := container.NewVBox(
 				widget.NewLabel(i18n.DevicesDeviceName()),
 				nameRow.object(),
-				addressRow,
 			)
+			for _, l := range dev.Listeners {
+				label := fmt.Sprintf("%s (%s)", i18n.DevicesAddressLabel(), l.Network)
+				editDeviceContainer.Add(newCopyableIDRow(label, l.Address, ui.window))
+			}
 			if !dev.Local {
 				editDeviceContainer.Add(container.NewBorder(nil, nil, widget.NewLabel(i18n.DevicesLastSeenLabel()), widget.NewLabel(lastSeenString)))
 			}
@@ -110,7 +114,7 @@ func (ui *ui) updateDeviceStatus() {
 			ui.showDialog(editDeviceDialog, nil)
 		}
 
-		btn := newDeviceButton(dev.Name, dev.Address, status, dev.Encrypted, false, openDeviceDialog)
+		btn := newDeviceButton(dev.Name, deviceFallbackLabel(&dev), status, dev.Encrypted, false, openDeviceDialog)
 		btn.setSubtitle(subtitle)
 		currentDevicesList.Add(btn)
 	}

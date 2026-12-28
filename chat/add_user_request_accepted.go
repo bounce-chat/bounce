@@ -33,7 +33,7 @@ func (aura *addUserRequestAccepted) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -43,7 +43,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 	}
 
 	// Make sure we sent a request to this peer recently
-	if !pendingAddUserRequests.isExpectedFrom(peer) {
+	if !pendingAddUserRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("ignoring add user request accepted from a peer we did not recently send a request to")
@@ -99,9 +99,11 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 	}
 
 	// Ensure that the offer user owns the device that is responding
+	var offerDev device
 	peerFound := false
 	for _, d := range offerUser.Devices {
-		if d.Address == peer {
+		if d.ID == peer {
+			offerDev = d
 			peerFound = true
 			break
 		}
@@ -125,12 +127,11 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 	}
 	for _, d := range offerUser.Devices {
 		var existingDevice device
-		err = b.database.Take(&existingDevice, "id= ? OR address = ?", d.ID, d.Address).Error
+		err = b.database.Take(&existingDevice, "id = ?", d.ID).Error
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
 				"peer":      peer,
 				"device_id": d.ID,
-				"address":   d.Address,
 			}).Warn("ignoring add user request accepted with conflicting offer user device")
 			return nil, false
 		}
@@ -142,6 +143,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 		log.Error("cannot handle add user request accepted when no profile exists")
 		return nil, false
 	}
+	b.attachUserDeviceListeners(&requesterUser)
 	b.attachDeviceRevocations(&requesterUser)
 	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
@@ -158,9 +160,8 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 		}
 	}
 	// Make sure the offer signature covers the full mutual addUser digest
-	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.network.Address(), aura.DMKeyData)
-	ok = b.network.VerifySignature(peer, signatureDigest, aura.OfferSignature)
-	if !ok {
+	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.currentDeviceID(), aura.DMKeyData)
+	if !verifyWithDeviceKey(offerDev.SignatureGeneration, offerDev.PublicSigningKey, signatureDigest, aura.OfferSignature, deviceAddUserContext) {
 		log.Warn("ignoring add user request accepted that contains invalid offer signature")
 		return nil, false
 	}
@@ -173,9 +174,9 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 		OfferUser:          aura.OfferUser,
 		RequesterUser:      requesterBytes,
 		OfferDevice:        peer,
-		RequesterDevice:    b.network.Address(),
+		RequesterDevice:    b.currentDeviceID(),
 		OfferSignature:     aura.OfferSignature,
-		RequesterSignature: b.network.Sign(signatureDigest),
+		RequesterSignature: b.signAsLocalDevice(signatureDigest, deviceAddUserContext),
 		DMKeyData:          aura.DMKeyData,
 	}
 	newUser.ID = newUser.generateID()
@@ -188,7 +189,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer string, payload []byte, catch
 	}
 
 	// Use the add user handler to save and broadcast
-	au, _ := b.handleAddUser(b.network.Address(), newUserBytes, false)
+	au, _ := b.handleAddUser(b.currentDeviceID(), newUserBytes, false)
 	if au == nil {
 		log.Error("failed to create add user frame from add user request accepted")
 	}

@@ -364,7 +364,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	}
 
 	ud := &updateDM{
-		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
 		Nonce:       newNonce(),
 		Actor:       me.ID,
 		Target:      thread,
@@ -514,17 +514,24 @@ func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
 	if len(u.UserUpdates) == 0 {
 		return nil
 	}
-	userDevices := make(map[string]bool, len(u.Devices))
+	userDevices := make(map[ID]device, len(u.Devices))
 	for _, d := range u.Devices {
-		userDevices[d.Address] = true
+		userDevices[d.ID] = d
 	}
 	limit := min(len(u.UserUpdates), maximumCarriedUserUpdates)
 	var bestTimestamp int64
 	var bestID ID
 	var bestKey []byte
 	for _, raw := range u.UserUpdates[:limit] {
-		sc, err := b.unpackSignedContainer(typeUpdateUser, raw)
-		if err != nil || !userDevices[sc.Signer] {
+		var sc signedContainer
+		if err := unmarshalMsgpack(raw, &sc); err != nil {
+			continue
+		}
+		dev, ok := userDevices[sc.Signer]
+		if !ok || !validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) {
+			continue
+		}
+		if !verifyWithDeviceKey(dev.SignatureGeneration, dev.PublicSigningKey, signedContainerHash(typeUpdateUser, sc.Payload), sc.Signature, deviceSignedContainerContext) {
 			continue
 		}
 		var uu updateUser

@@ -30,7 +30,7 @@ func messagesFrom(author *Bounce, counterparty ID, n int) []*directMessage {
 	dms := []*directMessage{}
 	base := time.Now().Unix() - int64(n)
 	for i := 0; i < n; i++ {
-		dm := &directMessage{SignedFrame: SignedFrame{Signer: author.network.Address()}, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i), SavedAt: base + int64(i)}
+		dm := &directMessage{SignedFrame: SignedFrame{Signer: author.currentDeviceID()}, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i), SavedAt: base + int64(i)}
 		dm.ID = dm.generateID()
 		dm.OriginalPayload, _ = msgpack.Marshal(dm)
 		sc := author.createSignedContainer(typeDirectMessage, dm.OriginalPayload)
@@ -92,8 +92,8 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 	for _, dm := range dms {
 		offered = append(offered, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
 	}
-	alice.loadReferenceOffer(me.network.Address(), offered)
-	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.network.Address()).Updates(map[string]interface{}{"state": referenceStateRequested, "last_action": 1})
+	alice.loadReferenceOffer(me.currentDeviceID(), offered)
+	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.currentDeviceID()).Updates(map[string]interface{}{"state": referenceStateRequested, "last_action": 1})
 
 	// The first stage carries three and says more is coming
 	stage := catchUp{Incomplete: true}
@@ -101,7 +101,7 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 		stage.Frames = append(stage.Frames, frame{ID: dm.ID, Type: typeDirectMessage, Payload: dm.getPayload()})
 	}
 	payload, _ := msgpack.Marshal(stage)
-	alice.handleCatchUp(me.network.Address(), payload, false)
+	alice.handleCatchUp(me.currentDeviceID(), payload, false)
 
 	// Alice holds the three, has forgotten their references, and has just re-requested the other three from me
 	for _, dm := range dms[:3] {
@@ -112,7 +112,7 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 	// (The live fixture may have offered Alice other frames of mine meanwhile; those are swept into the same request,
 	// so the check is on the six we know about rather than on the total.)
 	var left []frameReference
-	alice.referenceDatabase.Where("peer = ?", me.network.Address()).Find(&left)
+	alice.referenceDatabase.Where("peer = ?", me.currentDeviceID()).Find(&left)
 	remaining := map[ID]frameReference{}
 	for _, fr := range left {
 		remaining[fr.FrameID] = fr
@@ -132,7 +132,7 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 	_, alice, _, _ := createUsersAndGroups(t)
 	// A source that is not a live peer, so no real catch up from it can arrive mid-test and end the sync for us
-	source := newTestnet().Address()
+	source := newTestnet().deviceID
 	alice.setWaitingForInitialSyncFrom(source)
 
 	incomplete, _ := msgpack.Marshal(catchUp{Incomplete: true})
@@ -141,17 +141,17 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 
 	complete, _ := msgpack.Marshal(catchUp{})
 	alice.handleCatchUp(source, complete, false)
-	assert.Equal(t, "", alice.waitingForInitialSyncFrom())
+	assert.Equal(t, NilID, alice.waitingForInitialSyncFrom())
 }
 
 // sever closes every socket between two peers and waits until both sides agree
 func sever(t *testing.T, a, b *Bounce) {
 	t.Helper()
-	a.getRemoteDevice(b.network.Address()).shutdown()
-	b.getRemoteDevice(a.network.Address()).shutdown()
+	a.getRemoteDevice(b.currentDeviceID()).shutdown()
+	b.getRemoteDevice(a.currentDeviceID()).shutdown()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.network.Address()).connectedSockets() == 0 && b.getRemoteDevice(a.network.Address()).connectedSockets() == 0 {
+		if a.getRemoteDevice(b.currentDeviceID()).connectedSockets() == 0 && b.getRemoteDevice(a.currentDeviceID()).connectedSockets() == 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -163,13 +163,13 @@ func sever(t *testing.T, a, b *Bounce) {
 func redial(t *testing.T, a, b *Bounce) {
 	t.Helper()
 	a.devicePool.lastDialMutex.Lock()
-	delete(a.devicePool.lastDial, b.network.Address())
-	delete(a.devicePool.lastFailedDial, b.network.Address())
+	delete(a.devicePool.lastDial, b.currentDeviceID())
+	delete(a.devicePool.lastFailedDial, b.currentDeviceID())
 	a.devicePool.lastDialMutex.Unlock()
-	go a.tryDialing(b.network.Address())
+	go a.tryDialing(b.currentDeviceID(), a.defaultNetworkPreference())
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.network.Address()).connectedSockets() > 0 {
+		if a.getRemoteDevice(b.currentDeviceID()).connectedSockets() > 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -219,14 +219,14 @@ func TestAHostServesTheEarliestCopiesThatFitAndSaysThereIsMore(t *testing.T) {
 	for _, dm := range messagesFrom(bob, alice.currentUserID(), 12) {
 		ef := sealForHost(t, bob, dm, host)
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(bob.network.Address(), payload, false)
+		host.handleEncryptedFrame(bob.currentDeviceID(), payload, false)
 		copies = append(copies, ef)
 		// Asked for newest first, to show the answer does not follow the order of the request
 		requested.References = append([]frameReference{{FrameID: ef.ID, Type: typeEncryptedFrame}}, requested.References...)
 	}
 	smallBudget(t, 5*len(copies[0].Payload))
 
-	stage := host.generateEncryptedCatchUpFor(bob.network.Address(), requested)
+	stage := host.generateEncryptedCatchUpFor(bob.currentDeviceID(), requested)
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, 5, len(stage.Frames))
 	for i, er := range stage.Frames {
@@ -238,19 +238,19 @@ func TestAHostServesTheEarliestCopiesThatFitAndSaysThereIsMore(t *testing.T) {
 	for _, ef := range copies[5:] {
 		rest.References = append(rest.References, frameReference{FrameID: ef.ID, Type: typeEncryptedFrame})
 	}
-	stage = host.generateEncryptedCatchUpFor(bob.network.Address(), rest)
+	stage = host.generateEncryptedCatchUpFor(bob.currentDeviceID(), rest)
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, copies[5].ID, stage.Frames[0].ID)
 	last := referenceRequest{}
 	for _, ef := range copies[10:] {
 		last.References = append(last.References, frameReference{FrameID: ef.ID, Type: typeEncryptedFrame})
 	}
-	stage = host.generateEncryptedCatchUpFor(bob.network.Address(), last)
+	stage = host.generateEncryptedCatchUpFor(bob.currentDeviceID(), last)
 	assert.False(t, stage.Incomplete)
 	assert.Equal(t, 2, len(stage.Frames))
 
 	// A peer that never asked for the mailbox is served nothing, however it asks
-	stage = host.generateEncryptedCatchUpFor(newTestnet().Address(), requested)
+	stage = host.generateEncryptedCatchUpFor(newTestnet().deviceID, requested)
 	assert.Equal(t, 0, len(stage.Frames))
 }
 
@@ -260,8 +260,8 @@ func TestABacklogOnAHostReachesItsOwnerInStages(t *testing.T) {
 	host, key := newEncryptedDevice(t)
 	claimEncryptedDevice(t, bob, host, key)
 	waitForOwnerMailboxes(t, host)
-	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), host.network.Address())
-	connectTo(t, alice, host.network.Address())
+	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), host.currentDeviceID())
+	connectTo(t, alice, host.currentDeviceID())
 
 	// Bob drops off the network and Alice writes him twenty messages, which only his host can take
 	disconnectFrom(t, bob, alice)
@@ -279,7 +279,7 @@ func TestABacklogOnAHostReachesItsOwnerInStages(t *testing.T) {
 
 	// He comes back to his host alone, with catch ups small enough that the backlog takes several
 	smallBudget(t, 4*len(stored.Payload))
-	connectTo(t, bob, host.network.Address())
+	connectTo(t, bob, host.currentDeviceID())
 	deadline := time.Now().Add(15 * time.Second)
 	var n int64
 	for time.Now().Before(deadline) {
@@ -296,14 +296,14 @@ func TestABacklogOnAHostReachesItsOwnerInStages(t *testing.T) {
 		copy := waitForStoredCopyOf(t, host, alice, dm.ID)
 		delivered := false
 		for time.Now().Before(deadline) && !delivered {
-			delivered = host.frameIsDeliveredTo(copy.ID, typeEncryptedFrame, bob.network.Address())
+			delivered = host.frameIsDeliveredTo(copy.ID, typeEncryptedFrame, bob.currentDeviceID())
 			if !delivered {
 				time.Sleep(25 * time.Millisecond)
 			}
 		}
 		assert.True(t, delivered, "the host was never told its copy of a message arrived")
 	}
-	assert.Equal(t, int64(0), bob.outstandingReferencesFrom(host.network.Address()))
+	assert.Equal(t, int64(0), bob.outstandingReferencesFrom(host.currentDeviceID()))
 }
 
 func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
@@ -363,11 +363,11 @@ func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
 	rows := make([]directMessage, total)
 	ids := make([]ID, total)
 	now := time.Now().Unix()
-	addr := alice.network.Address()
+	devID := alice.currentDeviceID()
 	uid := alice.currentUserID()
 	for i := 0; i < total; i++ {
 		dm := directMessage{
-			SignedFrame: SignedFrame{Signer: addr, OriginalPayload: []byte{1}, Signature: []byte{1}},
+			SignedFrame: SignedFrame{Signer: devID, OriginalPayload: []byte{1}, Signature: []byte{1}},
 			Nonce:       newNonce(),
 			SavedAt:     now + int64(i),
 			WrittenAt:   now + int64(i),
@@ -403,7 +403,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("offer total %02d", i), nil, NilID))
 	}
 
-	offer := alice.getReferenceOfferFor(bob.network.Address())
+	offer := alice.getReferenceOfferFor(bob.currentDeviceID())
 	assert.True(t, offer.Incomplete)
 	assert.Equal(t, 8, len(offer.References))
 
@@ -412,7 +412,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	assert.NoError(t, alice.database.Where("text LIKE ?", "offer total%").Order("saved_at asc").Find(&sent).Error)
 	assert.Equal(t, 12, len(sent))
 
-	source := alice.network.Address()
+	source := alice.currentDeviceID()
 	bob.setWaitingForInitialSyncFrom(source)
 	bob.noteInitialSyncOffered(12) // matches sdra.ReferenceCount set in handleSyncDeviceRequestAccepted
 
@@ -531,7 +531,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 
 	// Hold me -> alice's catch-up slot so the immediate referenceRequest from
 	// requestOutstandingReferencesFrom is dropped.
-	rd := me.getRemoteDevice(alice.network.Address())
+	rd := me.getRemoteDevice(alice.currentDeviceID())
 	slotDeadline := time.Now().Add(5 * time.Second)
 	held := false
 	for time.Now().Before(slotDeadline) {
@@ -555,7 +555,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 		assert.NoError(t, alice.referenceDatabase.Create(&frameReference{
 			FrameID:    dm.ID,
 			Type:       typeDirectMessage,
-			Peer:       me.network.Address(),
+			Peer:       me.currentDeviceID(),
 			KnownPeer:  true,
 			State:      referenceStateRequested,
 			LastAction: 1,
@@ -569,7 +569,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 	}
 	payload, err := msgpack.Marshal(stage1)
 	assert.NoError(t, err)
-	alice.handleCatchUp(me.network.Address(), payload, false)
+	alice.handleCatchUp(me.currentDeviceID(), payload, false)
 
 	// Wait for the immediate stage-2 referenceRequest to reach me and be dropped while the slot is held.
 	time.Sleep(80 * time.Millisecond)
@@ -608,7 +608,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	assert.NoError(t, alice.database.Where("text LIKE ?", "raced sync%").Order("saved_at ASC, id ASC").Find(&sent).Error)
 	assert.Equal(t, 12, len(sent))
 
-	source := alice.network.Address()
+	source := alice.currentDeviceID()
 	t.Cleanup(func() {
 		bob.setIncompleteOfferFrom(source, false)
 	})
@@ -682,7 +682,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	assert.NoError(t, err)
 	bob.handleReferenceOffer(source, finalOfferBytes, false)
 	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
-	assert.Equal(t, "", bob.waitingForInitialSyncFrom())
+	assert.Equal(t, NilID, bob.waitingForInitialSyncFrom())
 }
 
 func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
@@ -692,12 +692,12 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 
 	stale := time.Now().Add(-2 * time.Minute)
 	sock := &socket{
-		underlying: server,
+		underlying: &deviceTunnel{Conn: server, localID: NewID(), remoteID: NewID()},
 		alive:      true,
 		lastRead:   stale,
 		closer:     make(chan struct{}),
 	}
-	rd := newRemoteDevice()
+	rd := newRemoteDevice(NewID())
 	rd.sockets = append(rd.sockets, sock)
 
 	done := make(chan error, 1)
@@ -741,7 +741,7 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 4)
-	peer := me.network.Address()
+	peer := me.currentDeviceID()
 
 	referenceRequestMutex.Lock()
 	for _, dm := range dms {
@@ -784,7 +784,7 @@ func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 	}
 
 	// emitInitialSyncProgress must never move backwards.
-	alice.setWaitingForInitialSyncFrom("")
+	alice.setWaitingForInitialSyncFrom(NilID)
 	rec := recorderFor(alice)
 	rec.reset()
 	alice.emitInitialSyncProgress(8, 10)
@@ -816,7 +816,7 @@ func TestRetryDoesNotReRequestActiveCatchUpPeer(t *testing.T) {
 func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 3)
-	peer := me.network.Address()
+	peer := me.currentDeviceID()
 
 	// Pre-store dms[0] and dms[1] on Alice, and leave dms[2] as a pending reference from peer.
 	// dms[0] and dms[1] have no rows in referenceDatabase (already drained by an earlier catch-up).
@@ -856,7 +856,7 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 		_ = server.Close()
 		_ = client.Close()
 	})
-	sock := &socket{underlying: server, lastRead: time.Now()}
+	sock := &socket{underlying: &deviceTunnel{Conn: server, localID: alice.currentDeviceID(), remoteID: peer}, lastRead: time.Now()}
 	tracked := &readTrackingConn{Conn: server, sock: sock, bounce: alice, peer: peer}
 
 	payload := bytes.Repeat([]byte("c"), 1024)
@@ -912,8 +912,8 @@ func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *tes
 	var dms []directMessage
 	assert.NoError(t, alice.database.Where("text LIKE ?", "overlap sync%").Order("saved_at asc").Find(&dms).Error)
 	assert.Equal(t, totalFrames, len(dms))
-	source := alice.network.Address()
-	otherPeer := "other-synced-device.onion"
+	source := alice.currentDeviceID()
+	otherPeer := NewID()
 
 	bob.setWaitingForInitialSyncFrom(source)
 	bob.noteInitialSyncOffered(totalFrames)
