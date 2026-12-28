@@ -306,14 +306,14 @@ func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
 	kf, keys, err = unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 	network := &rekeyTestnet{testnet: newTestnet()}
-	rollMasterKey(kf, platform, network, databaseFile, keys)
+	rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 	assertRollFinished(t, platform, keys, rows)
 
 	assert.NoError(t, Recover(platform, code, ""))
 	kf, recovered, err := unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 	assert.True(t, recovered.equal(keys))
-	databaseKey, networkKey := rollMasterKey(kf, platform, network, databaseFile, recovered)
+	databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, recovered)
 	assert.Equal(t, masterKeySet{master: keys.master}.databaseKey(), databaseKey)
 	assert.Equal(t, masterKeySet{master: keys.master}.networkKey(), networkKey)
 	assertRollFinished(t, platform, keys, rows)

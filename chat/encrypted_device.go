@@ -40,12 +40,18 @@ type authorizedUser struct {
 	SigningKey []byte
 }
 
-func StartEncryptedDevice(network Network, platform Platform) {
+func StartEncryptedDevice(networks []Network, networkPreference []string, platform Platform) {
 	if os.Getenv("DEBUG") == "true" {
 		log.SetLevel(log.DebugLevel)
 		log.SetReportCaller(true)
 	} else {
 		log.SetLevel(log.InfoLevel)
+	}
+	primaryNet, nets, prefs, err := validateNetworks(networks, networkPreference)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("invalid network configuration for encrypted device")
 	}
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
@@ -53,7 +59,9 @@ func StartEncryptedDevice(network Network, platform Platform) {
 	b := &Bounce{
 		encrypted:                 true,
 		platform:                  platform,
-		network:                   network,
+		network:                   primaryNet,
+		networks:                  nets,
+		networkPreference:         prefs,
 		referenceState:            newReferenceState(),
 		devicePool:                newDevicePool(),
 		done:                      make(chan struct{}),
@@ -83,7 +91,9 @@ func StartEncryptedDevice(network Network, platform Platform) {
 	go b.handleInterrupts()
 
 	b.openEncryptedDatabase(keys.databaseKey())
-	b.network.Load(b.platform.ConfigDirectory, keys.networkKey())
+	for _, netProvider := range b.networks {
+		netProvider.Load(b.platform.ConfigDirectory, keys.networkKey())
+	}
 	b.ensureLocalListeners()
 	b.openReferenceDatabase()
 
@@ -110,12 +120,17 @@ func StartEncryptedDevice(network Network, platform Platform) {
 	b.background(b.keepEncryptedDevicePruned)
 	b.background(b.keepEncryptedChunksRequested)
 
-	b.network.Start(
-		NetworkCallbacks{
-			NetworkOnline:  b.networkOnline,
-			NetworkOffline: b.networkOffline,
-		},
-	)
+	callbacks := NetworkCallbacks{
+		NetworkOnline:  b.networkOnline,
+		NetworkOffline: b.networkOffline,
+	}
+	for _, netProvider := range b.networks {
+		if netProvider == b.network {
+			continue
+		}
+		go netProvider.Start(callbacks)
+	}
+	b.network.Start(callbacks)
 }
 
 // keepEncryptedDevicePruned is the encrypted device's housekeeping: what has expired is deleted, and what is only

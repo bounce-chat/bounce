@@ -44,7 +44,8 @@ type Bounce struct {
 	database             *gorm.DB
 	referenceDatabase    *gorm.DB
 	network              Network
-	extraNetworks        []Network
+	networks             []Network
+	networkPreference    []string
 	localDeviceID        ID
 	localSigGen          uint32
 	localPublicSignKey   []byte
@@ -217,7 +218,12 @@ func unregisterFatalShutdown(b *Bounce) {
 // ErrKeystoreUnavailable, ErrKeyFileMissing and ErrKeyFileDamaged, matched with errors.Is.  When Open returns an
 // error nothing has been started and it can simply be called again, which is how a password is asked for: call it
 // with an empty password first, and again with what the user typed after ErrPasswordRequired.
-func Open(network Network, platform Platform, password string) (Engine, error) {
+func Open(networks []Network, networkPreference []string, platform Platform, password string) (Engine, error) {
+	primaryNet, nets, prefs, err := validateNetworks(networks, networkPreference)
+	if err != nil {
+		return nil, err
+	}
+
 	if os.Getenv("REPORT_CALLER") == "true" {
 		log.SetReportCaller(true)
 
@@ -231,10 +237,12 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	runningEngines.Add(1)
 
 	b := &Bounce{
-		platform:       platform,
-		network:        network,
-		referenceState: newReferenceState(),
-		devicePool:     newDevicePool(),
+		platform:          platform,
+		network:           primaryNet,
+		networks:          nets,
+		networkPreference: prefs,
+		referenceState:    newReferenceState(),
+		devicePool:        newDevicePool(),
 		consensusStore: &consensusStore{
 			groups:       make(map[ID]*canonicalStack),
 			invitesDirty: make(map[ID]bool),
@@ -267,7 +275,7 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	}
 	databaseKey, networkKey := keys.databaseKey(), keys.networkKey()
 	if keys.previous != nil {
-		databaseKey, networkKey = rollMasterKey(kf, platform, network, databaseFile, keys)
+		databaseKey, networkKey = rollMasterKey(kf, platform, b.networks, databaseFile, keys)
 	}
 
 	registerFatalShutdown(b)
@@ -276,7 +284,9 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	b.openDatabase(databaseKey)
 	b.openReferenceDatabase()
 	b.removeUnfinishedCopies()
-	b.network.Load(b.platform.ConfigDirectory, networkKey)
+	for _, netProvider := range b.networks {
+		netProvider.Load(b.platform.ConfigDirectory, networkKey)
+	}
 	b.ensureLocalListeners()
 	b.loadChunkEngine()
 
@@ -284,16 +294,16 @@ func Open(network Network, platform Platform, password string) (Engine, error) {
 	// background loops so consumers always receive InitialState first with no startup race.
 	b.events.emitInitial(b.getInitialState())
 
-	go func() {
-		if !b.deviceIsRevoked() {
-			b.network.Start(
+	if !b.deviceIsRevoked() {
+		for _, netProvider := range b.networks {
+			go netProvider.Start(
 				NetworkCallbacks{
 					NetworkOnline:  b.networkOnline,
 					NetworkOffline: b.networkOffline,
 				},
 			)
 		}
-	}()
+	}
 
 	b.background(b.keepDraftsSynced)
 	b.background(b.keepDatabasePruned)
@@ -484,12 +494,14 @@ func (b *Bounce) Shutdown() {
 		log.Warn("background tasks took more than 2 seconds to stop, giving up")
 	}
 
-	// Shutdown the network
+	// Shutdown all networks
 	if b.networkStopped.CompareAndSwap(false, true) {
 		log.Info("stopping the network")
 		networkShutdown := make(chan bool, 1)
 		go func() {
-			b.network.Shutdown()
+			for _, netProvider := range b.localNetworks() {
+				netProvider.Shutdown()
+			}
 			networkShutdown <- true
 		}()
 		select {

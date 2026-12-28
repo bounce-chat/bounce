@@ -82,7 +82,7 @@ func addKeystore(kf *keyFile, platform Platform, password string, keys masterKey
 // It returns the keys the database and the network identity are under when it is done.  A step that fails leaves the
 // roll unfinished, and whatever was not re-encrypted is still under the key derived from the previous master key, so
 // that is the key returned for it and the engine runs as it would have without the roll.
-func rollMasterKey(kf *keyFile, platform Platform, network Network, databaseFile string, keys masterKeySet) ([]byte, []byte) {
+func rollMasterKey(kf *keyFile, platform Platform, networks []Network, databaseFile string, keys masterKeySet) ([]byte, []byte) {
 	rolled := masterKeySet{master: keys.master}
 	previous := masterKeySet{master: keys.previous}
 
@@ -94,12 +94,14 @@ func rollMasterKey(kf *keyFile, platform Platform, network Network, databaseFile
 		return previous.databaseKey(), previous.networkKey()
 	}
 
-	err = network.Rekey(platform.ConfigDirectory, previous.networkKey(), rolled.networkKey())
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("the network identity could not be moved to the new master key, which will be tried again at the next start")
-		return rolled.databaseKey(), previous.networkKey()
+	for _, network := range networks {
+		err = network.Rekey(platform.ConfigDirectory, previous.networkKey(), rolled.networkKey())
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("the network identity could not be moved to the new master key, which will be tried again at the next start")
+			return rolled.databaseKey(), previous.networkKey()
+		}
 	}
 
 	// Nothing is under the previous master key any more, so it can go

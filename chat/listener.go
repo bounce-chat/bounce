@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 
@@ -65,6 +66,7 @@ var (
 	errDuplicateListenerNetwork  = errors.New("device already has a listener on this network")
 	errDeviceHasNoValidListeners = errors.New("device must carry at least one valid listener")
 	errTooManyListeners          = errors.New("device carries too many listeners")
+	errInvalidNetworkConfig      = errors.New("invalid network configuration")
 )
 
 // listener defines a network and address that can be dialed to reach a device.
@@ -123,36 +125,58 @@ func parseAddListenerPayload(data []byte) (addListenerPayload, error) {
 	return p, nil
 }
 
-var extraNetworksMutex sync.RWMutex
+// validateNetworks verifies that networks is non-empty with unique non-nil providers, networkPreference is
+// non-empty with unique entries, and every preferred network name matches a configured network.  Networks not
+// listed in networkPreference are allowed (they are started and advertised as listeners, but never dialed).
+func validateNetworks(networks []Network, networkPreference []string) (Network, []Network, []string, error) {
+	if len(networks) == 0 {
+		return nil, nil, nil, fmt.Errorf("%w: at least one network is required", errInvalidNetworkConfig)
+	}
+	if len(networkPreference) == 0 {
+		return nil, nil, nil, fmt.Errorf("%w: at least one preferred network is required", errInvalidNetworkConfig)
+	}
 
-func (b *Bounce) addExtraNetwork(n Network) {
-	extraNetworksMutex.Lock()
-	b.extraNetworks = append(b.extraNetworks, n)
-	extraNetworksMutex.Unlock()
+	byName := make(map[string]Network, len(networks))
+	nets := make([]Network, 0, len(networks))
+	for _, n := range networks {
+		if n == nil || n.Name() == "" {
+			return nil, nil, nil, fmt.Errorf("%w: network must be non-nil with a non-empty name", errInvalidNetworkConfig)
+		}
+		if _, dup := byName[n.Name()]; dup {
+			return nil, nil, nil, fmt.Errorf("%w: duplicate network %q", errInvalidNetworkConfig, n.Name())
+		}
+		byName[n.Name()] = n
+		nets = append(nets, n)
+	}
+
+	seenPref := make(map[string]bool, len(networkPreference))
+	prefs := make([]string, 0, len(networkPreference))
+	for _, name := range networkPreference {
+		if _, ok := byName[name]; !ok {
+			return nil, nil, nil, fmt.Errorf("%w: preferred network %q is not configured", errInvalidNetworkConfig, name)
+		}
+		if seenPref[name] {
+			return nil, nil, nil, fmt.Errorf("%w: duplicate preferred network %q", errInvalidNetworkConfig, name)
+		}
+		seenPref[name] = true
+		prefs = append(prefs, name)
+	}
+
+	return byName[prefs[0]], nets, prefs, nil
 }
 
 func (b *Bounce) localNetworks() []Network {
-	extraNetworksMutex.RLock()
-	defer extraNetworksMutex.RUnlock()
-	nets := make([]Network, 0, 1+len(b.extraNetworks))
+	if len(b.networks) > 0 {
+		return b.networks
+	}
 	if b.network != nil {
-		nets = append(nets, b.network)
+		return []Network{b.network}
 	}
-	for _, n := range b.extraNetworks {
-		if n != nil {
-			nets = append(nets, n)
-		}
-	}
-	return nets
+	return nil
 }
 
 func (b *Bounce) networkFor(name string) (Network, bool) {
-	if b.network != nil && b.network.Name() == name {
-		return b.network, true
-	}
-	extraNetworksMutex.RLock()
-	defer extraNetworksMutex.RUnlock()
-	for _, n := range b.extraNetworks {
+	for _, n := range b.localNetworks() {
 		if n != nil && n.Name() == name {
 			return n, true
 		}
@@ -161,12 +185,13 @@ func (b *Bounce) networkFor(name string) (Network, bool) {
 }
 
 func (b *Bounce) defaultNetworkPreference() []string {
-	nets := b.localNetworks()
-	prefs := make([]string, 0, len(nets))
-	for _, n := range nets {
-		prefs = append(prefs, n.Name())
+	if len(b.networkPreference) > 0 {
+		return b.networkPreference
 	}
-	return prefs
+	if b.network != nil {
+		return []string{b.network.Name()}
+	}
+	return nil
 }
 
 // verifyAddListenerUpdate verifies a raw signed-container updateDeviceTypeAddListener frame against the
@@ -244,6 +269,9 @@ func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pub
 	for _, raw := range carried {
 		ud, l, err := b.verifyAddListenerUpdate(targetID, sigGen, pubKey, raw)
 		if err != nil {
+			if errors.Is(err, errUnsupportedListenerNet) {
+				continue
+			}
 			return nil, nil, err
 		}
 		if seenNetwork[l.Network] {

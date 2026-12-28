@@ -259,7 +259,8 @@ func (c *controller) onGTKShutdown() {
 func (c *controller) openEngine(password string) {
 	c.showLockedOpening(i18n.StartupOpening())
 	go func() {
-		eng, err := chat.Open(&tor.Network{}, c.platform, password)
+		torNet := &tor.Network{}
+		eng, err := chat.Open([]chat.Network{torNet}, []string{torNet.Name()}, c.platform, password)
 		runOnUI(func() {
 			if err != nil {
 				c.handleOpenError(err, password)

@@ -13,7 +13,8 @@ func main() {
 	encrypted := flag.Bool("encrypted", false, "start an encrypted device")
 	flag.Parse()
 	if *encrypted {
-		chat.StartEncryptedDevice(&tor.Network{}, platform.GetEncrypted())
+		torNet := &tor.Network{}
+		chat.StartEncryptedDevice([]chat.Network{torNet}, []string{torNet.Name()}, platform.GetEncrypted())
 	} else {
 		ui.Main()
 	}

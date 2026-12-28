@@ -23,6 +23,8 @@ func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 		encrypted:                 true,
 		platform:                  platform,
 		network:                   network,
+		networks:                  []Network{network},
+		networkPreference:         []string{network.Name()},
 		referenceState:            newReferenceState(),
 		devicePool:                newDevicePool(),
 		done:                      make(chan struct{}),

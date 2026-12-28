@@ -65,7 +65,8 @@ func (b *Bridge) Open(password string, onEvent EventHandler) (string, string) {
 		return "", "event handler is required"
 	}
 
-	engine, err := chat.Open(&tor.Network{}, platform.Get(), password)
+	torNet := &tor.Network{}
+	engine, err := chat.Open([]chat.Network{torNet}, []string{torNet.Name()}, platform.Get(), password)
 	if err != nil {
 		return ErrorCodeFor(err), err.Error()
 	}
@@ -146,7 +147,8 @@ func (b *Bridge) Shutdown() {
 // StartEncryptedDevice runs the headless encrypted device loop on the Windows
 // encrypted config directory.
 func StartEncryptedDevice() {
-	chat.StartEncryptedDevice(&tor.Network{}, platform.GetEncrypted())
+	torNet := &tor.Network{}
+	chat.StartEncryptedDevice([]chat.Network{torNet}, []string{torNet.Name()}, platform.GetEncrypted())
 }
 
 // ConfigDirectory returns the active main install config directory.
