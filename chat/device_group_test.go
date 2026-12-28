@@ -1624,14 +1624,14 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	for time.Now().Before(deadline) {
 		_, hasSecond := alice.getDeviceByID(second.currentDeviceID())
 		td, hasThird := alice.getDeviceByID(third.currentDeviceID())
-		if hasSecond && hasThird && len(td.KEMPublicKey) > 0 {
+		if hasSecond && hasThird && len(td.PublicKEMKey) > 0 {
 			thirdDev = td
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.True(t, len(thirdDev.KEMPublicKey) > 0, "expected Alice to have Third's initial KEM public key")
-	origPubKey := append([]byte(nil), thirdDev.KEMPublicKey...)
+	assert.True(t, len(thirdDev.PublicKEMKey) > 0, "expected Alice to have Third's initial KEM public key")
+	origPubKey := append([]byte(nil), thirdDev.PublicKEMKey...)
 
 	// Second (a compromised sibling device of the same user) tries to overwrite Third's KEM public key.
 	attackerPub, _, err := generateKEMKey()
@@ -1664,14 +1664,14 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 
 	afterReject, ok := alice.getDeviceByID(third.currentDeviceID())
 	assert.True(t, ok)
-	assert.Equal(t, origPubKey, afterReject.KEMPublicKey)
+	assert.Equal(t, origPubKey, afterReject.PublicKEMKey)
 
 	// Defense-in-depth: even if such a row existed in update_devices, updateDeviceState must ignore it.
 	assert.NoError(t, alice.database.Create(&forged).Error)
 	alice.updateDeviceState(thirdDev.ID)
 	afterReplay, ok := alice.getDeviceByID(third.currentDeviceID())
 	assert.True(t, ok)
-	assert.Equal(t, origPubKey, afterReplay.KEMPublicKey)
+	assert.Equal(t, origPubKey, afterReplay.PublicKEMKey)
 
 	// Control: Third itself can still rotate its own KEM public key.
 	rotatedPub, _, err := generateKEMKey()
@@ -1696,5 +1696,5 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.True(t, accepted, "the target device must be able to update its own KEM public key")
 	afterRotate, ok := alice.getDeviceByID(third.currentDeviceID())
 	assert.True(t, ok)
-	assert.Equal(t, rotatedPub, afterRotate.KEMPublicKey)
+	assert.Equal(t, rotatedPub, afterRotate.PublicKEMKey)
 }

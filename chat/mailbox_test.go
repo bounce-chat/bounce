@@ -858,19 +858,19 @@ func TestAReKeyFrameIsWrappedPerDeviceAndSealedToSyncMailboxes(t *testing.T) {
 	siblingPub, siblingPriv, err := generateKEMKey()
 	assert.NoError(t, err)
 	sibling := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
-	sibling.KEMPublicKey = siblingPub
+	sibling.PublicKEMKey = siblingPub
 	assert.NoError(t, me.database.Create(&sibling).Error)
 
 	revokedPub, revokedPriv, err := generateKEMKey()
 	assert.NoError(t, err)
 	revoked := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
-	revoked.KEMPublicKey = revokedPub
+	revoked.PublicKEMKey = revokedPub
 	assert.NoError(t, me.database.Create(&revoked).Error)
 	assert.NoError(t, me.database.Model(&revoked).Update("revoked_at", time.Now().Unix()).Error)
 
 	myDevice, ok := me.getDeviceByID(me.currentDeviceID())
 	assert.True(t, ok)
-	assert.True(t, len(myDevice.KEMPrivateKey) > 0)
+	assert.True(t, len(myDevice.PrivateKEMKey) > 0)
 
 	// Roll the keys in a later second than the profile got its first ones
 	waitForTheNextSecond(t)

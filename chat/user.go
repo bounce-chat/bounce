@@ -347,7 +347,6 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		Nonce:               newNonce(),
 		SignatureGeneration: b.localSigGen,
 		PublicSigningKey:    b.localPublicSignKey,
-		PrivateSigningKey:   b.localPrivateSignKey,
 		Timestamp:           nowUnix(),
 	}
 	d.ID = d.generateID()
@@ -372,8 +371,8 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 			"error": err.Error(),
 		}).Fatal("error generating device ML-KEM keypair")
 	}
-	d.KEMPublicKey = deviceKEMPublicKey
-	d.KEMPrivateKey = deviceKEMPrivateKey
+	d.PublicKEMKey = deviceKEMPublicKey
+	d.PrivateKEMKey = deviceKEMPrivateKey
 
 	publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
@@ -488,7 +487,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	go func() {
 		b.updateSettingsState()
 		b.renameDevice(d.ID, deviceName)
-		b.shareDeviceKEMKey(d.ID, d.KEMPublicKey)
+		b.shareDeviceKEMKey(d.ID, d.PublicKEMKey)
 
 		// Set the keys to their current values in an updateUser, wrapped for our own device, to keep a
 		// permanent copy in update_users as well

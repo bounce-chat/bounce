@@ -116,7 +116,6 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 			return nil, false
 		}
 		localDeviceIndex = i
-		dev.PrivateSigningKey = b.localPrivateSignKey
 		b.signDevice(dev)
 	}
 	if localDeviceIndex == -1 {

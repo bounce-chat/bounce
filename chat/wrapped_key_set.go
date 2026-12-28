@@ -86,11 +86,11 @@ func (b *Bounce) wrapKeySetForOwnDevices(ks keySet) ([]byte, error) {
 	}
 	wraps := make([]deviceKeyWrap, 0, len(devices))
 	for _, d := range devices {
-		if !validKEMPublicKey(d.KEMPublicKey) {
+		if !validKEMPublicKey(d.PublicKEMKey) {
 			continue
 		}
 		aad := append([]byte(replaceKeysDEKDomain), d.ID[:]...)
-		kemCT, ct, err := kemSeal(d.KEMPublicKey, dek, aad, replaceKeysWrapInfo)
+		kemCT, ct, err := kemSeal(d.PublicKEMKey, dek, aad, replaceKeysWrapInfo)
 		if err != nil {
 			continue
 		}
@@ -152,5 +152,5 @@ func (b *Bounce) unwrapKeySet(data []byte) (keySet, bool) {
 	if !ok {
 		return keySet{}, false
 	}
-	return unwrapKeySetForDevice(data, myDevice.ID, myDevice.KEMPrivateKey)
+	return unwrapKeySetForDevice(data, myDevice.ID, myDevice.PrivateKEMKey)
 }

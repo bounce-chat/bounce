@@ -25,15 +25,14 @@ type device struct {
 	UserID              ID
 	SignatureGeneration uint32
 	PublicSigningKey    []byte
-	PrivateSigningKey   []byte     `msgpack:"-"`
 	Listeners           []listener `msgpack:"-" gorm:"foreignKey:DeviceID"`
 	CarriedAddListeners [][]byte   `gorm:"-"`
 	Timestamp           int64
 	SavedAt             int64  `msgpack:"-"`
 	LastSeen            int64  `msgpack:"-"`
 	RevokedAt           int64  `msgpack:"-"`
-	KEMPublicKey        []byte `msgpack:"-"`
-	KEMPrivateKey       []byte `msgpack:"-"`
+	PublicKEMKey        []byte `msgpack:"-"`
+	PrivateKEMKey       []byte `msgpack:"-"`
 	Signature           *introductionSignature
 	SelfSignature       []byte
 }

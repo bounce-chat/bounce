@@ -351,14 +351,14 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 		a2Dev, a1KnowsA2 := alice1.getDeviceByID(alice2.currentDeviceID())
 		var esd encryptedSyncDevice
 		a2KnowsHost := alice2.database.First(&esd, "id = ?", alicesHost.currentDeviceID()).Error == nil
-		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMPublicKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
+		if a1KnowsA2 && validKEMPublicKey(a2Dev.PublicKEMKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
 	a2Dev, ok := alice1.getDeviceByID(alice2.currentDeviceID())
 	assert.True(t, ok)
-	assert.True(t, validKEMPublicKey(a2Dev.KEMPublicKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
+	assert.True(t, validKEMPublicKey(a2Dev.PublicKEMKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
 
 	// Pair alice3 (to be revoked)
 	alice3 := newBounce()

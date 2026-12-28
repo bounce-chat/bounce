@@ -580,7 +580,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	}
 
 	if len(publicKey) > 0 && d.ID != b.currentDeviceID() {
-		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"kem_public_key": publicKey}).Error
+		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"public_kem_key": publicKey}).Error
 		if err != nil {
 			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
@@ -902,7 +902,7 @@ func (b *Bounce) createAndShareDeviceKEMKey() {
 		}).Fatal("error generating device ML-KEM keypair")
 	}
 
-	err = b.database.Table("devices").Where("id = ?", b.currentDeviceID()).Updates(map[string]interface{}{"kem_public_key": publicKeyBytes, "kem_private_key": privateKeyBytes}).Error
+	err = b.database.Table("devices").Where("id = ?", b.currentDeviceID()).Updates(map[string]interface{}{"public_kem_key": publicKeyBytes, "private_kem_key": privateKeyBytes}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
