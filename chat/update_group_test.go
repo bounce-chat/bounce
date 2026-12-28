@@ -658,3 +658,126 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.currentDeviceID()).Count(&deliveryCount).Error)
 	assert.Equal(t, int64(0), deliveryCount, "orphan updateGroup without groupCreation must not be marked delivered")
 }
+
+func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) {
+	me, alice, _, groupID := createUsersAndGroups(t)
+	now := time.Now().Unix()
+
+	// Carol and Dave are unknown to Me (neither in Me's devices table nor in the group yet).
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+	dave := newBounceUser("Dave")
+	t.Cleanup(dave.Shutdown)
+
+	carolRec, ok := carol.currentUser()
+	assert.True(t, ok)
+	carol.attachUserDeviceListeners(&carolRec)
+	carol.attachUserUpdates(&carolRec)
+	carolBytes, err := msgpack.Marshal(carolRec)
+	assert.NoError(t, err)
+
+	daveRec, ok := dave.currentUser()
+	assert.True(t, ok)
+	dave.attachUserDeviceListeners(&daveRec)
+	dave.attachUserUpdates(&daveRec)
+	daveBytes, err := msgpack.Marshal(daveRec)
+	assert.NoError(t, err)
+
+	makeUG := func(signer *Bounce, actor ID, ts int64, typ uint16, data []byte) (*updateGroup, []byte) {
+		ug := &updateGroup{
+			Nonce:     newNonce(),
+			Actor:     actor,
+			Target:    groupID,
+			Timestamp: ts,
+			Type:      typ,
+			Data:      data,
+		}
+		wire := bnc01BounceFrame(signer, ug)
+		return ug, wire
+	}
+
+	// 1. Valid promotion: Carol's legitimately signed rename arrives via catch-up BEFORE InviteUser(Carol).
+	_, inviteCarolWire := makeUG(alice, alice.currentUserID(), now+10, updateGroupTypeInviteUser, carolBytes)
+	_, acceptCarolWire := makeUG(carol, carol.currentUserID(), now+11, updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	renameByCarol, renameByCarolWire := makeUG(carol, carol.currentUserID(), now+12, updateGroupTypeChangeName, []byte("Carol Valid Rename"))
+
+	me.handleUpdateGroup(alice.currentDeviceID(), renameByCarolWire, true)
+
+	var storedCarol updateGroup
+	assert.NoError(t, me.database.First(&storedCarol, "id = ?", renameByCarol.ID).Error)
+	assert.True(t, storedCarol.UnverifiedSignature, "unknown-signer catch-up update must be stored as UnverifiedSignature=true")
+	assert.False(t, storedCarol.Applied)
+
+	// Once Carol is invited and accepts, consensus replay verifies Carol's signature, applies the rename,
+	// and flips UnverifiedSignature to false.
+	me.handleUpdateGroup(alice.currentDeviceID(), inviteCarolWire, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), acceptCarolWire, false)
+
+	assert.NoError(t, me.database.First(&storedCarol, "id = ?", renameByCarol.ID).Error)
+	assert.False(t, storedCarol.UnverifiedSignature, "verified update must be promoted to UnverifiedSignature=false")
+	assert.True(t, storedCarol.Applied)
+	state, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.Equal(t, "Carol Valid Rename", state.name)
+
+	// 2. Forged rejection + 3. ID-squat replacement:
+	// Build two updates targeting Dave BEFORE Me learns Dave's public key:
+	//   - forgedByDave: bogus signature claiming Dave's Signer and Actor (must never apply).
+	//   - squattedByDave: same content & ID as realByDave, but with a corrupted signature (must never apply,
+	//     and must later be replaced when realByDave arrives after Dave's key is known).
+	_, inviteDaveWire := makeUG(alice, alice.currentUserID(), now+20, updateGroupTypeInviteUser, daveBytes)
+	_, acceptDaveWire := makeUG(dave, dave.currentUserID(), now+21, updateGroupTypeRespondToInvite, []byte{acceptInvite})
+
+	forgedByDave, forgedValidWire := makeUG(dave, dave.currentUserID(), now+22, updateGroupTypeChangeName, []byte("Dave Forged Rename"))
+	var forgedSC signedContainer
+	assert.NoError(t, msgpack.Unmarshal(forgedValidWire, &forgedSC))
+	forgedSC.Signature[0] ^= 0xff
+	forgedWire, err := msgpack.Marshal(forgedSC)
+	assert.NoError(t, err)
+
+	realByDave, realByDaveWire := makeUG(dave, dave.currentUserID(), now+23, updateGroupTypeChangeName, []byte("Dave Real Rename"))
+	var squattedSC signedContainer
+	assert.NoError(t, msgpack.Unmarshal(realByDaveWire, &squattedSC))
+	squattedSC.Signature[0] ^= 0xff
+	squattedWire, err := msgpack.Marshal(squattedSC)
+	assert.NoError(t, err)
+
+	// Deliver both forged frames via catch-up before Dave's key is known
+	me.handleUpdateGroup(alice.currentDeviceID(), forgedWire, true)
+	me.handleUpdateGroup(alice.currentDeviceID(), squattedWire, true)
+
+	var storedForged, storedSquatted updateGroup
+	assert.NoError(t, me.database.First(&storedForged, "id = ?", forgedByDave.ID).Error)
+	assert.NoError(t, me.database.First(&storedSquatted, "id = ?", realByDave.ID).Error)
+	assert.True(t, storedForged.UnverifiedSignature)
+	assert.True(t, storedSquatted.UnverifiedSignature)
+
+	// Now invite Dave and have Dave accept -> consensus replays with Dave's real key known.
+	// Neither forged frame may apply or be promoted.
+	me.handleUpdateGroup(alice.currentDeviceID(), inviteDaveWire, false)
+	me.handleUpdateGroup(alice.currentDeviceID(), acceptDaveWire, false)
+
+	assert.NoError(t, me.database.First(&storedForged, "id = ?", forgedByDave.ID).Error)
+	assert.NoError(t, me.database.First(&storedSquatted, "id = ?", realByDave.ID).Error)
+	assert.True(t, storedForged.UnverifiedSignature, "forged unverified update must never be promoted")
+	assert.False(t, storedForged.Applied, "forged unverified update must never enter canonical history")
+	assert.True(t, storedSquatted.UnverifiedSignature, "squatted unverified update must never be promoted")
+	assert.False(t, storedSquatted.Applied, "squatted unverified update must never enter canonical history")
+
+	state, err = me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.Equal(t, "Carol Valid Rename", state.name)
+
+	// 3. Delivering the genuine Dave-signed frame with the same ID replaces the squatted unverified row and applies.
+	br, first := me.handleUpdateGroup(alice.currentDeviceID(), realByDaveWire, false)
+	assert.True(t, br != nil && first, "genuine verified update must replace invalid unverified row occupying its ID")
+
+	var storedReal updateGroup
+	assert.NoError(t, me.database.First(&storedReal, "id = ?", realByDave.ID).Error)
+	assert.False(t, storedReal.UnverifiedSignature)
+	assert.True(t, storedReal.Applied)
+
+	state, err = me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	assert.Equal(t, "Dave Real Rename", state.name)
+}
