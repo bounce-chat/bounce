@@ -77,6 +77,7 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 
 	// Make an arbitrary update group
 	restrictEdits := updateGroup{
+		Signer:    b.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     b.currentUserID(),
 		Target:    groupID,
@@ -84,26 +85,20 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restrictEdits.Signer = b.localDeviceID
 	restrictEdits.ID = restrictEdits.generateID()
-	var err error
-	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
-	assert.NoError(t, err)
-	sc := b.createSignedContainer(typeUpdateGroup, restrictEdits.OriginalPayload)
-	restrictEdits.Signature = sc.Signature
-	restrictEdits.Signer = sc.Signer
+	restrictSig := testSignStruct(b, typeUpdateGroup, restrictEdits)
 
 	// Create a confirmation from Alice
-	aliceConfirmation := *bnc01Confirmation(alice, restrictEdits.ID, groupID)
+	aliceConfirmation := bnc01Confirmation(alice, restrictEdits.ID, groupID)
 
 	// Handle the confirmation, ensure it gets saved
-	fr, _ := b.handleConfirmation(alice.localDeviceID, aliceConfirmation.getPayload(), false)
+	fr, _ := deliverStored(b, alice.localDeviceID, alice, aliceConfirmation, false)
 	assert.True(t, fr == nil)
 	var c confirmation
 	assert.NoError(t, b.database.First(&c, "id = ?", aliceConfirmation.ID).Error)
 
 	// Handle the update group and ensure that it gets saved
-	fr, _ = b.handleUpdateGroup(alice.localDeviceID, restrictEdits.getPayload(), false)
+	fr, _ = deliverSigned(b, alice.localDeviceID, restrictSig.Payload, restrictSig, false)
 	assert.False(t, fr == nil)
 
 	// Load the update from the database and see that it already has a confirmation
@@ -124,31 +119,28 @@ func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *test
 	var ac confirmation
 	assert.NoError(t, alice.database.First(&ac, "update_group_id = ? AND author = ?", ug.ID, alice.currentUserID()).Error)
 
-	// Wire payload must be wrapped in a domain-separated signedContainer binding Nonce and Timestamp.
-	sc, err := bob.unpackSignedContainer(typeConfirmation, ac.getPayload())
-	assert.NoError(t, err, "confirmations must be wrapped in a signedContainer")
+	// Signature must verify over the wire payload binding Nonce and Timestamp.
+	acSig, hasSig := alice.loadSignature(ac.ID, typeConfirmation)
+	assert.True(t, hasSig, "confirmations must have a stored wire signature")
+	parsedSig, err := bob.parseSignature(typeConfirmation, acSig.Version, acSig.Payload, acSig.wireData())
+	assert.NoError(t, err)
+	assert.True(t, parsedSig.Verified)
 
 	var decoded confirmation
-	assert.NoError(t, unmarshalMsgpack(sc.Payload, &decoded))
+	assert.NoError(t, unmarshalMsgpack(acSig.Payload, &decoded))
 	mutated := decoded
 	mutated.Nonce = newNonce()
 	mutated.Timestamp = decoded.Timestamp + 123
 	mutated.ID = mutated.generateID()
 	mutatedBytes, err := msgpack.Marshal(&mutated)
 	assert.NoError(t, err)
-	replayedFrame, err := msgpack.Marshal(signedContainer{
-		Signer:    sc.Signer,
-		Payload:   mutatedBytes,
-		Signature: sc.Signature,
-	})
-	assert.NoError(t, err)
-	_, accepted := bob.handleConfirmation(alice.localDeviceID, replayedFrame, false)
+	_, accepted := testHandleSigned(bob, alice.localDeviceID, typeConfirmation, mutatedBytes, acSig.Version, acSig.wireData(), false)
 	assert.False(t, accepted, "reusing a confirmation signature over a different Nonce/Timestamp must be rejected")
 
 	// Flooding unresolved early confirmations must be capped per author and never offered to sync devices.
 	for i := 0; i < 210; i++ {
 		early := bnc01Confirmation(alice, NewID(), NilID)
-		me.handleConfirmation(alice.localDeviceID, early.getPayload(), false)
+		deliverStored(me, alice.localDeviceID, alice, early, false)
 	}
 	var earlyCount int64
 	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Count(&earlyCount).Error)

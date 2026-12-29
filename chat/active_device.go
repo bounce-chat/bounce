@@ -26,7 +26,7 @@ func (ad activeDevice) getPayload() []byte {
 	return []byte("active")
 }
 
-func (b *Bounce) handleActiveDevice(peer ID, _ []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleActiveDevice(peer ID, _ []byte, _ *signature, _ bool) (broadcastable, bool) {
 	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
 		log.WithFields(log.Fields{

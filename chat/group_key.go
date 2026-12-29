@@ -898,7 +898,7 @@ func (b *Bounce) requestGroupKey(groupID ID) {
 	})
 }
 
-func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var request groupKeyRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
@@ -961,7 +961,7 @@ func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ bool) (broadca
 	return nil, false
 }
 
-func (b *Bounce) handleGroupKeyResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupKeyResponse(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var response groupKeyResponse
 	err := unmarshalMsgpack(payload, &response)
 	if err != nil {

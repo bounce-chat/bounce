@@ -35,28 +35,30 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 
 	// A contact must not be able to push sync-scoped updateUser types (ReplaceKeys, SetEncryptedDeviceName).
 	replaceKeys := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeReplaceKeys,
-		Data:        makeValidWrappedKeySet(t, alice, make([]byte, 32)),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: time.Now().Unix(),
+		Type:      updateUserTypeReplaceKeys,
+		Data:      makeValidWrappedKeySet(t, alice, make([]byte, 32)),
 	}
 	replaceKeys.ID = replaceKeys.generateID()
-	br, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, replaceKeys), false)
+	rkPayload, rkSig := signedFrame(t, alice, typeUpdateUser, replaceKeys)
+	br, accepted := deliverSigned(me, alice.localDeviceID, rkPayload, rkSig, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
 	setDeviceName := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeSetEncryptedDeviceName,
-		Data:        []byte(alice.localDeviceID.String() + ":phone"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: time.Now().Unix(),
+		Type:      updateUserTypeSetEncryptedDeviceName,
+		Data:      []byte(alice.localDeviceID.String() + ":phone"),
 	}
 	setDeviceName.ID = setDeviceName.generateID()
-	br, accepted = me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, setDeviceName), false)
+	sdnPayload, sdnSig := signedFrame(t, alice, typeUpdateUser, setDeviceName)
+	br, accepted = deliverSigned(me, alice.localDeviceID, sdnPayload, sdnSig, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -77,16 +79,17 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	hugeKek := updateUser{
-		SignedFrame: SignedFrame{Signer: me.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      me.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeReplaceKeys,
-		Data:        bloatedPayload,
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    me.currentUserID(),
+		Timestamp: time.Now().Unix(),
+		Type:      updateUserTypeReplaceKeys,
+		Data:      bloatedPayload,
 	}
 	hugeKek.ID = hugeKek.generateID()
 	assert.True(t, errors.Is(hugeKek.validPayload(), errInvalidKeyMaterial))
-	br, accepted = me.handleUpdateUser(me.localDeviceID, signedFrame(t, me, typeUpdateUser, hugeKek), false)
+	hkPayload, hkSig := signedFrame(t, me, typeUpdateUser, hugeKek)
+	br, accepted = deliverSigned(me, me.localDeviceID, hkPayload, hkSig, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -96,11 +99,11 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	defer client.Close()
 	go func() {
 		header := make([]byte, headerSize)
-		binary.BigEndian.PutUint16(header[:typeSize], typeUpdateUser)
-		binary.BigEndian.PutUint32(header[typeSize:], maximumUpdateUserFramePayload+1)
+		binary.BigEndian.PutUint16(header[0:2], typeUpdateUser)
+		binary.BigEndian.PutUint32(header[2:6], maximumUpdateUserFramePayload+1)
 		_, _ = client.Write(header)
 	}()
-	_, _, err = readFrame(server, true)
+	_, _, _, _, err = readFrame(server, true)
 	assert.True(t, errors.Is(err, errFrameTypePayloadTooLarge))
 }
 
@@ -111,16 +114,17 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	sent := make([]ID, 0, maximumUpdateUserHistoryPerType+extra)
 	for i := 0; i < maximumUpdateUserHistoryPerType+extra; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Target:      alice.currentUserID(),
-			Timestamp:   int64(1_000_000 + i),
-			Type:        updateUserTypeUpdateName,
-			Data:        []byte(fmt.Sprintf("Alice-%d", i)),
+			Signer:    alice.localDeviceID,
+			Nonce:     newNonce(),
+			Target:    alice.currentUserID(),
+			Timestamp: int64(1_000_000 + i),
+			Type:      updateUserTypeUpdateName,
+			Data:      []byte(fmt.Sprintf("Alice-%d", i)),
 		}
 		uu.ID = uu.generateID()
 		sent = append(sent, uu.ID)
-		_, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, uu), true)
+		p, s := signedFrame(t, alice, typeUpdateUser, uu)
+		_, accepted := deliverSigned(me, alice.localDeviceID, p, s, true)
 		assert.True(t, accepted)
 	}
 	me.updateUserState(alice.currentUserID())
@@ -141,15 +145,16 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 
 	// A stale/backdated frame older than the oldest kept entry is skipped up front.
 	stale := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   999_999,
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("OldAlice"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: 999_999,
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("OldAlice"),
 	}
 	stale.ID = stale.generateID()
-	br, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, stale), true)
+	stalePayload, staleSig := signedFrame(t, alice, typeUpdateUser, stale)
+	br, accepted := deliverSigned(me, alice.localDeviceID, stalePayload, staleSig, true)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -161,15 +166,16 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		Destination: NewID(),
 	}).Error)
 	newest := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Alice-newest"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Alice-newest"),
 	}
 	newest.ID = newest.generateID()
-	_, accepted = me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, newest), true)
+	newestPayload, newestSig := signedFrame(t, alice, typeUpdateUser, newest)
+	_, accepted = deliverSigned(me, alice.localDeviceID, newestPayload, newestSig, true)
 	assert.True(t, accepted)
 
 	var remainingDRs int64
@@ -181,15 +187,16 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	// Another update type (UpdateImage) has its own independent 100-row budget.
 	imgID := NewID()
 	imgUpdate := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeUpdateImage,
-		Data:        imgID[:],
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: time.Now().Unix(),
+		Type:      updateUserTypeUpdateImage,
+		Data:      imgID[:],
 	}
 	imgUpdate.ID = imgUpdate.generateID()
-	_, accepted = me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, imgUpdate), true)
+	imgPayload, imgSig := signedFrame(t, alice, typeUpdateUser, imgUpdate)
+	_, accepted = deliverSigned(me, alice.localDeviceID, imgPayload, imgSig, true)
 	assert.True(t, accepted)
 }
 
@@ -208,15 +215,16 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// First 5 live updates succeed; subsequent live updates within the window are rate-limited.
 	for i := 0; i < 8; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Target:      alice.currentUserID(),
-			Timestamp:   int64(2_000_000 + i),
-			Type:        updateUserTypeUpdateName,
-			Data:        []byte(fmt.Sprintf("Live-%d", i)),
+			Signer:    alice.localDeviceID,
+			Nonce:     newNonce(),
+			Target:    alice.currentUserID(),
+			Timestamp: int64(2_000_000 + i),
+			Type:      updateUserTypeUpdateName,
+			Data:      []byte(fmt.Sprintf("Live-%d", i)),
 		}
 		uu.ID = uu.generateID()
-		br, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, uu), false)
+		p, s := signedFrame(t, alice, typeUpdateUser, uu)
+		br, accepted := deliverSigned(me, alice.localDeviceID, p, s, false)
 		if i < 5 {
 			assert.True(t, accepted)
 			assert.True(t, br != nil)
@@ -229,15 +237,16 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Catch-up updates bypass the live rate limit so offline devices can process history quickly.
 	for i := 0; i < 3; i++ {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Target:      alice.currentUserID(),
-			Timestamp:   int64(2_000_100 + i),
-			Type:        updateUserTypeUpdateName,
-			Data:        []byte(fmt.Sprintf("CatchUp-%d", i)),
+			Signer:    alice.localDeviceID,
+			Nonce:     newNonce(),
+			Target:    alice.currentUserID(),
+			Timestamp: int64(2_000_100 + i),
+			Type:      updateUserTypeUpdateName,
+			Data:      []byte(fmt.Sprintf("CatchUp-%d", i)),
 		}
 		uu.ID = uu.generateID()
-		br, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, uu), true)
+		p, s := signedFrame(t, alice, typeUpdateUser, uu)
+		br, accepted := deliverSigned(me, alice.localDeviceID, p, s, true)
 		assert.True(t, accepted)
 		assert.True(t, br != nil)
 	}
@@ -245,15 +254,16 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Once the rate-limit window elapses, live updates are accepted again.
 	time.Sleep(150 * time.Millisecond)
 	after := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   2_000_200,
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Live-After"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: 2_000_200,
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Live-After"),
 	}
 	after.ID = after.generateID()
-	br, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, after), false)
+	afterPayload, afterSig := signedFrame(t, alice, typeUpdateUser, after)
+	br, accepted := deliverSigned(me, alice.localDeviceID, afterPayload, afterSig, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 }
@@ -296,7 +306,7 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 
 	waitForTheNextSecond(t)
 	invite := bnc01BuildUG(alice, alice.currentUserID(), groupID, nowUnix(), updateGroupTypeInviteUser, tamperedBytes)
-	me.handleUpdateGroup(alice.localDeviceID, invite.getPayload(), false)
+	deliverStored(me, alice.localDeviceID, alice, invite, false)
 
 	var storedCarol user
 	assert.NoError(t, me.database.First(&storedCarol, "id = ?", carolUser.ID).Error)

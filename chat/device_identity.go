@@ -183,30 +183,38 @@ func (b *Bounce) signAsLocalDevice(message []byte, context string) []byte {
 	return sig
 }
 
-// lookupDeviceSigningKey returns the verified (SignatureGeneration, PublicSigningKey) for deviceID from:
-// 1. this local device,
-// 2. stored devices or encrypted devices in the database, or
-// 3. an active remoteDevice whose key was proven during the bidirectional device handshake.
-func (b *Bounce) lookupDeviceSigningKey(deviceID ID) (uint32, []byte, bool) {
+// lookupDeviceSigningKeyAndOwner returns the verified (SignatureGeneration, PublicSigningKey,
+// UserID, identityKnown, keyKnown) for deviceID.
+//
+// identityKnown is true only for regular user devices (the local non-encrypted device with a profile
+// or rows in the devices table). Encrypted devices and active handshake peers in devicePool return
+// keyKnown=true so their signatures verify cryptographically, but identityKnown=false / UserID=NilID
+// so they can never satisfy signedByUser checks.
+func (b *Bounce) lookupDeviceSigningKeyAndOwner(deviceID ID) (uint32, []byte, ID, bool, bool) {
 	if deviceID == NilID {
-		return 0, nil, false
+		return 0, nil, NilID, false, false
 	}
 	if deviceID == b.localDeviceID && len(b.localPublicSignKey) > 0 {
-		return b.localSigGen, b.localPublicSignKey, true
+		if !b.encrypted {
+			if u, ok := b.currentUser(); ok {
+				return b.localSigGen, b.localPublicSignKey, u.ID, true, true
+			}
+		}
+		return b.localSigGen, b.localPublicSignKey, NilID, false, true
 	}
 
 	if !b.encrypted && b.database != nil {
 		var dev device
-		if err := b.database.Select("signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&dev).Error; err == nil {
+		if err := b.database.Select("user_id", "signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&dev).Error; err == nil {
 			if validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) {
-				return dev.SignatureGeneration, dev.PublicSigningKey, true
+				return dev.SignatureGeneration, dev.PublicSigningKey, dev.UserID, true, true
 			}
 		}
 
 		var encDev encryptedDevice
 		if err := b.database.Select("signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&encDev).Error; err == nil {
 			if validDeviceSigningPublicKey(encDev.SignatureGeneration, encDev.PublicSigningKey) {
-				return encDev.SignatureGeneration, encDev.PublicSigningKey, true
+				return encDev.SignatureGeneration, encDev.PublicSigningKey, NilID, false, true
 			}
 		}
 	}
@@ -218,12 +226,21 @@ func (b *Bounce) lookupDeviceSigningKey(deviceID ID) (uint32, []byte, bool) {
 		if ok {
 			sigGen, pubKey := rd.signingKey()
 			if validDeviceSigningPublicKey(sigGen, pubKey) {
-				return sigGen, pubKey, true
+				return sigGen, pubKey, NilID, false, true
 			}
 		}
 	}
 
-	return 0, nil, false
+	return 0, nil, NilID, false, false
+}
+
+// lookupDeviceSigningKey returns the verified (SignatureGeneration, PublicSigningKey) for deviceID from:
+// 1. this local device,
+// 2. stored devices or encrypted devices in the database, or
+// 3. an active remoteDevice whose key was proven during the bidirectional device handshake.
+func (b *Bounce) lookupDeviceSigningKey(deviceID ID) (uint32, []byte, bool) {
+	sigGen, pubKey, _, _, ok := b.lookupDeviceSigningKeyAndOwner(deviceID)
+	return sigGen, pubKey, ok
 }
 
 func (b *Bounce) verifyDeviceSignatureByID(deviceID ID, message, signature []byte, context string) bool {

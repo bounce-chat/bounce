@@ -271,6 +271,7 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 		&encryptedChunkOffer{},
 		&encryptedChunkStorageRequest{},
 		&encryptedChunkRecipient{},
+		&signature{},
 	)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -377,7 +378,7 @@ func (edmr *encryptedDeviceManagementRequest) getPayload() []byte {
 	return payload
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	encryptedDeviceManagementMutex.Lock()
 	defer encryptedDeviceManagementMutex.Unlock()
 
@@ -500,7 +501,7 @@ func (edmr *encryptedDeviceManagementResponse) getPayload() []byte {
 	return payload
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
@@ -687,7 +688,7 @@ func (ef encryptedFrame) getPayload() []byte {
 
 var encryptedFrameMutex sync.Mutex
 
-func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	encryptedFrameMutex.Lock()
 	defer encryptedFrameMutex.Unlock()
 
@@ -922,7 +923,7 @@ func (ecb encryptedClearBefore) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var ecb encryptedClearBefore
 	err := unmarshalMsgpack(payload, &ecb)
 	if err != nil {
@@ -1139,7 +1140,7 @@ func referenceOfferChallengeMessage(challenge []byte, hostID ID, peerID ID) []by
 	return slices.Concat(challenge, hostID[:], peerID[:])
 }
 
-func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	currentUser, ok := b.currentUser()
 	if !ok {
 		log.Error("cannot handle encrypted reference offer challenge when no profile exists")
@@ -1255,7 +1256,7 @@ func (eroc *encryptedReferenceOfferResponse) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	lastERORTimeMutex.Lock()
 	lastERORTime[peer] = time.Now().Unix()
 	lastERORTimeMutex.Unlock()
@@ -1347,7 +1348,7 @@ func (med *manageEncryptedDevice) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var med manageEncryptedDevice
 	err := unmarshalMsgpack(payload, &med)
 	if err != nil {
@@ -1475,7 +1476,7 @@ func (edmar *encryptedDeviceManagementActionResponse) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementActionResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
@@ -1506,7 +1507,7 @@ func (gmkh *getManagementKeyHash) getType() uint16 {
 	return typeGetManagementKeyHash
 }
 
-func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var au authorizedUser
 	err := b.database.First(&au).Error
 	if err != nil {
@@ -1557,7 +1558,7 @@ func (mkhr *managementKeyHashResponse) getType() uint16 {
 	return typeManagementKeyHashResponse
 }
 
-func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	cu, ok := b.currentUser()
 	if !ok {
 		return nil, false

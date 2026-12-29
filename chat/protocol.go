@@ -92,49 +92,9 @@ type broadcastable interface {
 	getTimestamp() int64
 }
 
-type sortableCatchUpAbles []catchUpAble
-
-func (scua sortableCatchUpAbles) Len() int {
-	return len(scua)
-}
-func (scua sortableCatchUpAbles) Swap(i, j int) {
-	scua[i], scua[j] = scua[j], scua[i]
-}
-func (scua sortableCatchUpAbles) Less(i, j int) bool {
-	if scua[i].getSavedAt() == scua[j].getSavedAt() {
-		iType := scua[i].getType()
-		jType := scua[j].getType()
-
-		iOrder, ok := catchUpOrder[iType]
-		if !ok {
-			log.WithFields(log.Fields{
-				"type": iType,
-			}).Error("catch up type cannot be ordered")
-			return false
-		}
-		jOrder, ok := catchUpOrder[jType]
-		if !ok {
-			log.WithFields(log.Fields{
-				"type": jType,
-			}).Error("catch up type cannot be ordered")
-			return false
-		}
-
-		return iOrder < jOrder
-	}
-
-	return scua[i].getSavedAt() < scua[j].getSavedAt()
-}
-
-type SignedFrame struct {
-	Signer          ID     `msgpack:"-" gorm:"not null"`
-	OriginalPayload []byte `msgpack:"-" gorm:"not null"`
-	Signature       []byte `msgpack:"-" gorm:"not null"`
-}
-
-func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, bool) (broadcastable, bool) {
+func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool) {
 	if encrypted {
-		return map[uint16]func(ID, []byte, bool) (broadcastable, bool){
+		return map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool){
 			typeKeepAlive:                        b.handleKeepAlive,
 			typeReferenceRequest:                 b.handleReferenceRequest,
 			typeCatchUp:                          b.handleCatchUp,
@@ -156,7 +116,7 @@ func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, bool) (
 		}
 	}
 
-	return map[uint16]func(ID, []byte, bool) (broadcastable, bool){
+	return map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool){
 		typeDirectMessage:                     b.handleDirectMessage,
 		typeGroupMessage:                      b.handleGroupMessage,
 		typeReferenceOffer:                    b.handleReferenceOffer,
@@ -203,8 +163,10 @@ func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, bool) (
 }
 
 type encodedSendable struct {
-	frameType uint16
-	payload   []byte
+	frameType  uint16
+	payload    []byte
+	sigVersion uint32
+	sigData    []byte
 }
 
 func (es encodedSendable) getType() uint16 {
@@ -213,6 +175,10 @@ func (es encodedSendable) getType() uint16 {
 
 func (es encodedSendable) getPayload() []byte {
 	return es.payload
+}
+
+func (es encodedSendable) getWireSignature() (uint32, []byte) {
+	return es.sigVersion, es.sigData
 }
 
 func (b *Bounce) broadcast(br broadcastable) {
@@ -226,7 +192,16 @@ func (b *Bounce) broadcast(br broadcastable) {
 		b.attachDeviceListeners(dev)
 	}
 
-	es := encodedSendable{frameType: br.getType(), payload: br.getPayload()}
+	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
+	if !ok {
+		return
+	}
+	es := encodedSendable{
+		frameType:  frameType,
+		payload:    payload,
+		sigVersion: sigVersion,
+		sigData:    sigData,
+	}
 
 	for _, peer := range b.getBroadcastScope(br, true) {
 		rd := b.getRemoteDevice(peer)

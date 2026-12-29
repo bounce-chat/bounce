@@ -200,13 +200,8 @@ func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
 		return uu.Type == updateUserTypeReplaceKeys, nil
 	}
 
-	// An update user's payload is a signed container around the update, not the update itself
-	sc, err := b.unpackSignedContainer(typeUpdateUser, br.getPayload())
-	if err != nil {
-		return false, err
-	}
 	var uu updateUser
-	err = unmarshalMsgpack(sc.Payload, &uu)
+	err := unmarshalMsgpack(br.getPayload(), &uu)
 	if err != nil {
 		return false, err
 	}
@@ -303,7 +298,7 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 		}
 	}
 
-	ef, err := sealFrame(br, secrets, b.copySettingsFor(br))
+	ef, err := b.sealFrame(br, secrets, b.copySettingsFor(br))
 	if err != nil {
 		log.WithFields(log.Fields{
 			"id":    br.getID(),

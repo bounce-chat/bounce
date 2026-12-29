@@ -18,7 +18,7 @@ var (
 // This is used to establish which update groups are to be applied to a group in the case of a conflict
 // and reduce the risk of a malicious former admin manipulating the update history.
 type confirmation struct {
-	SignedFrame
+	Signer        ID `msgpack:"-" gorm:"not null"`
 	ID            ID `gorm:"primary_key;"`
 	Nonce         nonce
 	UpdateGroupID ID
@@ -55,7 +55,10 @@ func (c *confirmation) AfterDelete(tx *gorm.DB) error {
 	if c.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", c.ID, typeConfirmation).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", c.ID, typeConfirmation).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, c.ID, typeConfirmation)
 }
 
 func (c *confirmation) getID() ID {
@@ -83,15 +86,11 @@ func (c *confirmation) getType() uint16 {
 }
 
 func (c *confirmation) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   c.OriginalPayload,
-		Signature: c.Signature,
-		Signer:    c.Signer,
-	})
+	bytes, err := msgpack.Marshal(c)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling confirmation's signed container")
+		}).Fatal("error marshalling confirmation")
 	}
 
 	return bytes
@@ -109,7 +108,7 @@ func (c *confirmation) getSavedAt() int64 {
 	return c.SavedAt
 }
 
-func (b *Bounce) handleConfirmation(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleConfirmation(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -125,27 +124,20 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, catchUp bool) (broa
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
-	// Unpack and verify the signed container
-	sc, err := b.unpackSignedContainer(typeConfirmation, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for confirmation")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 
 	// Unmarshal the confirmation
 	var c confirmation
-	err = unmarshalMsgpack(sc.Payload, &c)
+	err := unmarshalMsgpack(payload, &c)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling confirmation")
 		return nil, false
 	}
-	c.OriginalPayload = sc.Payload
-	c.Signature = sc.Signature
-	c.Signer = sc.Signer
+	c.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&c) {
@@ -266,8 +258,13 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, catchUp bool) (broa
 			}
 
 			// We have a confirmation for an update group that we don't have yet, save the confirmation
-			// so that it can be taken into account whenever the update group shows up
-			err = b.database.Create(&c).Error
+			// and its signature atomically so that it can be taken into account whenever the update group shows up
+			err = b.database.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Create(&c).Error; err != nil {
+					return err
+				}
+				return saveSignature(tx, sig, c.ID)
+			})
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -286,8 +283,13 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, catchUp bool) (broa
 	c.Destination = ug.Target
 	c.CustomScope = ug.CustomScope
 
-	// Save it
-	err = b.database.Create(&c).Error
+	// Save it atomically with its signature
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&c).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, c.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -321,7 +323,7 @@ func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 
 	// Create a confirmation
 	c := confirmation{
-		SignedFrame:   SignedFrame{Signer: b.localDeviceID},
+		Signer:        b.localDeviceID,
 		Nonce:         newNonce(),
 		UpdateGroupID: ug.ID,
 		Destination:   ug.Target,
@@ -329,18 +331,21 @@ func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 		Timestamp:     time.Now().Unix(),
 	}
 	c.ID = c.generateID()
-	c.OriginalPayload, err = msgpack.Marshal(&c)
+	wirePayload, err := msgpack.Marshal(&c)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling confirmation")
 	}
-	sc := b.createSignedContainer(typeConfirmation, c.OriginalPayload)
-	c.Signature = sc.Signature
-	c.Signer = sc.Signer
+	sig := b.signFrame(typeConfirmation, wirePayload)
 
-	// Save it
-	err = b.database.Create(&c).Error
+	// Save it atomically with its signature
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&c).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, c.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

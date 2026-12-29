@@ -88,7 +88,7 @@ func (b *Bounce) recordHostDelivery(peer ID, hostID ID) {
 // handleEncryptedCatchUp opens the frames a host served and replays them through the normal catch up, which knows
 // them by the copy IDs the host does: those are what it acks, refuses and re-requests, so the host never sees the
 // ID or type of a frame it stored.
-func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -129,7 +129,7 @@ func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ bool) (broadc
 	return nil, false
 }
 
-func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -173,10 +173,15 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ bool) (broadc
 		return nil, false
 	}
 
+	sig, sigOK, _ := b.resolveIncomingSignature(decrypted.Type, decrypted.SignatureVersion, decrypted.Payload, decrypted.SignatureData, false)
+	if !sigOK {
+		return nil, false
+	}
+
 	// The host is acked by the ID of its copy, never the ID of the frame inside, which is why this is done here and
 	// the frame is not handed back to the read loop to ack.  Otherwise the frame is treated as one that arrived from
 	// any other device: the host is recorded as holding it, and the first time we see it, it is passed on.
-	br, firstTimeSeen := handler(peer, decrypted.Payload, false)
+	br, firstTimeSeen := handler(peer, decrypted.Payload, sig, false)
 	if br != nil {
 		go b.sendAck(peer, typeEncryptedFrame, er.ID)
 		b.recordHostDelivery(peer, er.ID)

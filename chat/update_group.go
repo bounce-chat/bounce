@@ -74,7 +74,7 @@ var errNonAdminCannotRemoveAdmin = errors.New("non-admin users cannot remove adm
 // Some settings, like retention and membership, must be observed by all participants of the group, where others like notification are only
 // sent to sync devices.  The data field of the structure contains different data depending on the type of update.
 type updateGroup struct {
-	SignedFrame
+	Signer        ID `msgpack:"-" gorm:"not null"`
 	ID            ID `gorm:"primary_key;"`
 	Nonce         nonce
 	Actor         ID
@@ -160,7 +160,10 @@ func (ug *updateGroup) AfterDelete(tx *gorm.DB) error {
 		}
 	}
 
-	return tx.Where("frame_id = ? AND frame_type = ?", ug.ID, typeUpdateGroup).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", ug.ID, typeUpdateGroup).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, ug.ID, typeUpdateGroup)
 }
 
 func (ug *updateGroup) getID() ID {
@@ -191,15 +194,11 @@ func (ug *updateGroup) getType() uint16 {
 }
 
 func (ug *updateGroup) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   ug.OriginalPayload,
-		Signature: ug.Signature,
-		Signer:    ug.Signer,
-	})
+	bytes, err := msgpack.Marshal(ug)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling update group's signed container")
+		}).Fatal("error marshalling update group")
 	}
 
 	return bytes
@@ -365,7 +364,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 	}
 }
 
-func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumUpdateGroupFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -381,50 +380,42 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
-	// Unmarshal the container and inner update so we know ug.Target before verifying; during catch-up
-	// a member's device key may live in groupCreation or an InviteUser before writeGroupConsensus saves it.
-	var sc signedContainer
-	err := unmarshalMsgpack(payload, &sc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling signed container for update group")
+	if sig == nil {
 		return nil, false
 	}
 	var ug updateGroup
-	err = unmarshalMsgpack(sc.Payload, &ug)
+	err := unmarshalMsgpack(payload, &ug)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling update group")
 		return nil, false
 	}
-	if sc.Signer == NilID || len(sc.Signature) == 0 {
-		log.Error("error unpacking signed container for update group: missing signer or signature")
-		return nil, false
-	}
-	sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(ug.Target, sc.Signer)
-	if keyKnown {
-		if !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, sc.Payload), sc.Signature, deviceSignedContainerContext) {
+
+	// During catch-up a member's device key may live in groupCreation or an InviteUser before writeGroupConsensus
+	// saves it; attempt verification against group keys if parseSignature could not yet resolve the signer.
+	if !sig.Verified {
+		sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(ug.Target, sig.DeviceID)
+		if keyKnown {
+			if !verifySignatureWithKey(sig, sigGen, pubKey) {
+				log.WithFields(log.Fields{
+					"error": errInvalidSignature.Error(),
+				}).Error("rejecting update group with invalid signature")
+				return nil, false
+			}
+		} else if !catchUp {
 			log.WithFields(log.Fields{
-				"error": errSignedContainerHasInvalidSignature.Error(),
-			}).Error("error unpacking signed container for update group")
+				"id":     ug.ID,
+				"actor":  ug.Actor,
+				"signer": sig.DeviceID,
+				"peer":   peer,
+			}).Debug("ignoring update group from a device we do not know")
 			return nil, false
 		}
-	} else if !catchUp {
-		log.WithFields(log.Fields{
-			"id":     ug.ID,
-			"actor":  ug.Actor,
-			"signer": sc.Signer,
-			"peer":   peer,
-		}).Debug("ignoring update group from a device we do not know")
-		return nil, false
 	}
-	ug.OriginalPayload = sc.Payload
-	ug.Signature = sc.Signature
-	ug.Signer = sc.Signer
+	ug.Signer = sig.DeviceID
 	ug.ServedBy = peer
-	ug.UnverifiedSignature = !keyKnown
+	ug.UnverifiedSignature = !sig.Verified
 
 	// Validate that the ID is generated from the content
 	if !idMatchesContent(&ug) {
@@ -437,7 +428,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 	}
 
 	// Make sure signer of the update is the actor
-	signerDevice, signerKnown := b.getDeviceByID(sc.Signer)
+	signerDevice, signerKnown := b.getDeviceByID(sig.DeviceID)
 	if signerKnown && signerDevice.UserID != ug.Actor {
 		log.WithFields(log.Fields{
 			"id":     ug.ID,
@@ -489,16 +480,19 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 
 	// If we already have this update, we just mark that this peer has it too and return.
 	// If an earlier unverified catch-up row occupied this ID with an invalid signature (before its signer's key
-	// was known), allow a newly verified frame to replace it.
+	// was known), allow a newly verified frame to replace its signature and clear UnverifiedSignature in place
+	// without cascading away any valid confirmations already held for this update ID.
+	replacingUnverified := false
 	var existingUG updateGroup
 	err = b.database.Where("id = ?", ug.ID).First(&existingUG).Error
 	if err == nil {
-		if keyKnown && existingUG.UnverifiedSignature &&
-			!verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, existingUG.OriginalPayload), existingUG.Signature, deviceSignedContainerContext) {
-			if delErr := b.database.Delete(&existingUG).Error; delErr != nil {
-				log.WithFields(log.Fields{
-					"error": delErr.Error(),
-				}).Fatal("database error replacing unverified update group")
+		if sig.Verified && existingUG.UnverifiedSignature {
+			existingSig, hasExistingSig := b.loadSignature(existingUG.ID, typeUpdateGroup)
+			existingSigGen, existingPubKey, existingKeyKnown := b.lookupGroupDeviceSigningKey(ug.Target, existingUG.Signer)
+			if !hasExistingSig || !existingKeyKnown || !verifySignatureWithKey(existingSig, existingSigGen, existingPubKey) {
+				replacingUnverified = true
+			} else {
+				return &existingUG, false
 			}
 		} else {
 			return &existingUG, false
@@ -520,7 +514,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 
 	// Gate and bound unverified / non-participant update groups to prevent resource exhaustion and quota pinning.
 	haveCreation := b.haveGroupCreation(ug.Target)
-	incomingBytes := int64(len(ug.Data) + len(ug.OriginalPayload))
+	incomingBytes := int64(len(ug.Data) + len(sig.Payload))
 
 	signerVerified := signerKnown
 	actorIsParticipant := false
@@ -612,7 +606,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 	// in that tombstone (e.g. our own departure echoed back by another member) so it does not linger as an
 	// orphaned unapplied row.
 	if !hasStack && !b.haveGroupCreation(ug.Target) {
-		if tombstoneFrames, dg := b.loadDepartedGroupFrames(ug.Target); dg != nil {
+		if tombstoneFrames, _, dg := b.loadDepartedGroupFrames(ug.Target); dg != nil {
 			for _, tf := range tombstoneFrames {
 				if tf.ID == ug.ID {
 					return nil, false
@@ -621,15 +615,48 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broad
 		}
 	}
 
-	// Save this update. A concurrent tombstone revival in rescopeIfReAddedToGroup may re-insert the same
-	// row between our existence check above and this insert, so treat a duplicate key as already saved.
-	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug)
-	if res.Error != nil {
+	// Save this update and its signature atomically. A concurrent tombstone revival in rescopeIfReAddedToGroup
+	// may re-insert the same row between our existence check above and this insert, so treat a duplicate key as already saved.
+	var rowsAffected int64
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if replacingUnverified {
+			res := tx.Model(&updateGroup{}).
+				Where("id = ? AND unverified_signature = ?", ug.ID, true).
+				Updates(map[string]interface{}{
+					"unverified_signature": false,
+					"served_by":            ug.ServedBy,
+					"saved_at":             time.Now().Unix(),
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				rowsAffected = res.RowsAffected
+				if err := deleteSignature(tx, ug.ID, typeUpdateGroup); err != nil {
+					return err
+				}
+				if err := saveSignature(tx, sig, ug.ID); err != nil {
+					return err
+				}
+				return tx.Where("frame_id = ? AND frame_type = ?", ug.ID, typeUpdateGroup).Delete(&deliveryRecord{}).Error
+			}
+		}
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug)
+		if res.Error != nil {
+			return res.Error
+		}
+		rowsAffected = res.RowsAffected
+		if res.RowsAffected > 0 {
+			return saveSignature(tx, sig, ug.ID)
+		}
+		return nil
+	})
+	if err != nil {
 		log.WithFields(log.Fields{
-			"error": res.Error.Error(),
+			"error": err.Error(),
 		}).Fatal("database error saving update group")
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		var existingUG updateGroup
 		if err := b.database.Where("id = ?", ug.ID).First(&existingUG).Error; err == nil {
 			return &existingUG, false
@@ -814,10 +841,12 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool {
 	unverifiedWhere := `custom_scope = ? AND (target NOT IN (SELECT id FROM group_creations) OR (applied = ? AND (signer NOT IN (SELECT id FROM devices) OR EXISTS (SELECT 1 FROM devices WHERE devices.id = update_groups.signer AND devices.revoked_at > 0 AND devices.revoked_at < update_groups.timestamp))))`
 
+	payloadLenExpr := "COALESCE((SELECT LENGTH(payload) FROM signatures WHERE signatures.frame_id = update_groups.id AND signatures.frame_type = ?), 0)"
+
 	var byPeer updateGroupUsage
 	err := b.database.
 		Model(&updateGroup{}).
-		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + LENGTH(original_payload)), 0) AS bytes").
+		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where(unverifiedWhere+" AND served_by = ?", NilID, false, peer).
 		Scan(&byPeer).Error
 	if err != nil {
@@ -832,7 +861,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 	var total updateGroupUsage
 	err = b.database.
 		Model(&updateGroup{}).
-		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + LENGTH(original_payload)), 0) AS bytes").
+		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where(unverifiedWhere, NilID, false).
 		Scan(&total).Error
 	if err != nil {
@@ -858,7 +887,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 	var candidates []evictCandidate
 	err = b.database.
 		Model(&updateGroup{}).
-		Select("id, actor, target, timestamp, type, data, signer, custom_scope, LENGTH(data) + LENGTH(original_payload) AS row_bytes").
+		Select("id, actor, target, timestamp, type, data, signer, custom_scope, LENGTH(data) + "+payloadLenExpr+" AS row_bytes", typeUpdateGroup).
 		Where(unverifiedWhere, NilID, false).
 		Order("CASE WHEN target NOT IN (SELECT id FROM group_creations) THEN 0 ELSE 1 END ASC, saved_at ASC, rowid ASC").
 		Find(&candidates).Error
@@ -880,7 +909,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 			creationCache[cand.Target] = haveCreation
 		}
 		ug := updateGroup{
-			SignedFrame: SignedFrame{Signer: cand.Signer},
+			Signer:      cand.Signer,
 			ID:          cand.ID,
 			Actor:       cand.Actor,
 			Target:      cand.Target,
@@ -909,10 +938,11 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 // nonParticipantUpdateGroupAllowed caps unapplied update groups stored for a known group from an actor who is not
 // currently a member or invitee (e.g. a removed member).
 func (b *Bounce) nonParticipantUpdateGroupAllowed(target ID, actor ID, incomingBytes int64) bool {
+	payloadLenExpr := "COALESCE((SELECT LENGTH(payload) FROM signatures WHERE signatures.frame_id = update_groups.id AND signatures.frame_type = ?), 0)"
 	var usage updateGroupUsage
 	err := b.database.
 		Model(&updateGroup{}).
-		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + LENGTH(original_payload)), 0) AS bytes").
+		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where("target = ? AND actor = ? AND applied = ? AND custom_scope = ?", target, actor, false, NilID).
 		Scan(&usage).Error
 	if err != nil {
@@ -1132,6 +1162,7 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 
 	seen := make(map[ID]bool, len(userIDs))
 	invites := make([]*updateGroup, 0, len(userIDs))
+	inviteSigs := make([]*signature, 0, len(userIDs))
 	users := make([]user, 0, len(userIDs))
 	var minTimestamp int64
 	for _, userID := range userIDs {
@@ -1149,7 +1180,8 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 			}).Error("error inviting user to new group")
 			continue
 		}
-		if err = b.signUpdateGroup(invite); err != nil {
+		sig, err := b.signUpdateGroup(invite)
+		if err != nil {
 			log.WithFields(log.Fields{
 				"error":    err.Error(),
 				"user_id":  userID,
@@ -1161,6 +1193,7 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 			minTimestamp = invite.Timestamp
 		}
 		invites = append(invites, invite)
+		inviteSigs = append(inviteSigs, sig)
 		users = append(users, newUser)
 	}
 	if len(invites) == 0 {
@@ -1168,8 +1201,11 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 	}
 
 	err := b.database.Transaction(func(tx *gorm.DB) error {
-		for _, invite := range invites {
+		for i, invite := range invites {
 			if err := tx.Create(invite).Error; err != nil {
+				return err
+			}
+			if err := saveSignature(tx, inviteSigs[i], invite.ID); err != nil {
 				return err
 			}
 		}
@@ -1614,7 +1650,7 @@ func (b *Bounce) rejectInvite(groupID ID) error {
 	})
 }
 
-func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
+func (b *Bounce) signUpdateGroup(ug *updateGroup) (*signature, error) {
 	// Give the update its nonce, bind the signer, and derive the ID from content
 	if ug.Nonce == noNonce {
 		ug.Nonce = newNonce()
@@ -1630,7 +1666,7 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
 			log.WithFields(log.Fields{
 				"group_id": ug.Target,
 			}).Error("error looking up group for update")
-			return errGroupNotFound
+			return nil, errGroupNotFound
 		} else {
 			log.WithFields(log.Fields{
 				"group_id": ug.Target,
@@ -1639,29 +1675,31 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
 	}
 
 	if err = stateChangeAllowed(g.state(), *ug, b.currentUserID()); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Create the signed container for this update
-	ug.OriginalPayload, err = msgpack.Marshal(ug)
+	wirePayload, err := msgpack.Marshal(ug)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling group update")
 	}
-	sc := b.createSignedContainer(typeUpdateGroup, ug.OriginalPayload)
-	ug.Signature = sc.Signature
-	ug.Signer = sc.Signer
-	return nil
+	return b.signFrame(typeUpdateGroup, wirePayload), nil
 }
 
 func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
-	if err := b.signUpdateGroup(ug); err != nil {
+	sig, err := b.signUpdateGroup(ug)
+	if err != nil {
 		return err
 	}
 
-	// Save this update
-	err := b.database.Create(ug).Error
+	// Save this update and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(ug).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, ug.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

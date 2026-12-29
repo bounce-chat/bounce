@@ -47,7 +47,7 @@ var errInvalidEncryptedDeviceSignature = errors.New("invalid encrypted device bi
 var onionAddressRegex = regexp.MustCompile(`^[a-z2-7]{56}$`)
 
 type updateUser struct {
-	SignedFrame
+	Signer       ID `msgpack:"-" gorm:"not null"`
 	ID           ID `gorm:"primary_key;"`
 	Nonce        nonce
 	Target       ID
@@ -86,7 +86,10 @@ func (uu *updateUser) AfterDelete(tx *gorm.DB) error {
 	if uu.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", uu.ID, typeUpdateUser).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", uu.ID, typeUpdateUser).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, uu.ID, typeUpdateUser)
 }
 
 func (uu *updateUser) getID() ID {
@@ -110,15 +113,11 @@ func (uu *updateUser) getType() uint16 {
 }
 
 func (uu *updateUser) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   uu.OriginalPayload,
-		Signature: uu.Signature,
-		Signer:    uu.Signer,
-	})
+	bytes, err := msgpack.Marshal(uu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling update user's signed container")
+		}).Fatal("error marshalling update user")
 	}
 
 	return bytes
@@ -175,7 +174,7 @@ func (uu *updateUser) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (ID, addEncryptedDevicePayload, []updateDevice, []listener, error) {
+func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (ID, addEncryptedDevicePayload, []carriedListenerUpdate, []listener, error) {
 	p, deviceID, err := parseAddEncryptedDevicePayload(uu.Data)
 	if err != nil {
 		return NilID, addEncryptedDevicePayload{}, nil, nil, err
@@ -190,7 +189,7 @@ func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (ID, addEncrypte
 	return deviceID, p, updates, listeners, nil
 }
 
-func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumUpdateUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -202,16 +201,11 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 	updateUserMutex.Lock()
 	defer updateUserMutex.Unlock()
 
-	// Unpack the signed container
-	sc, err := b.unpackSignedContainer(typeUpdateUser, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for update user")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var uu updateUser
-	err = unmarshalMsgpack(sc.Payload, &uu)
+	err := unmarshalMsgpack(payload, &uu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -230,9 +224,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 		}).Warn("ignoring update user larger than maximum allowed control frame size")
 		return nil, false
 	}
-	uu.OriginalPayload = sc.Payload
-	uu.Signature = sc.Signature
-	uu.Signer = sc.Signer
+	uu.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&uu) {
@@ -262,7 +254,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 	}
 
 	// Make sure this update was signed by the user who it applies to before checking block or revocation status
-	if !b.signedByUser(sc, uu.Target) {
+	if !sig.signedByUser(uu.Target) {
 		log.WithFields(log.Fields{
 			"target": uu.Target,
 			"signer": uu.Signer,
@@ -392,7 +384,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 	}
 
 	// Save this update, apply the change to the database, and inform the UI
-	err = b.saveAndDisplayUpdateUser(uu)
+	err = b.saveAndDisplayUpdateUser(uu, sig)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error":   err.Error(),
@@ -414,7 +406,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 	return &uu, true
 }
 
-func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
+func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser, sig *signature) error {
 	// Make sure this update has a valid payload
 	err := uu.validPayload()
 	if err != nil {
@@ -435,8 +427,13 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
 		uu.PreviousData = []byte(oldName)
 	}
 
-	// Save this update
-	err = b.database.Create(&uu).Error
+	// Save this update and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&uu).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, uu.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -587,7 +584,7 @@ func (b *Bounce) updateUserState(userID ID) {
 	type verifiedEncryptedDevice struct {
 		sigGen          uint32
 		pubKey          []byte
-		listenerUpdates []updateDevice
+		listenerUpdates []carriedListenerUpdate
 		listeners       []listener
 	}
 	encryptedDeviceDetails := map[ID]verifiedEncryptedDevice{}
@@ -748,22 +745,6 @@ func (b *Bounce) updateUserState(userID ID) {
 	sort.Slice(encryptedDeviceIDs, func(i, j int) bool {
 		return bytes.Compare(encryptedDeviceIDs[i][:], encryptedDeviceIDs[j][:]) < 0
 	})
-	encryptedDeviceList := make([]string, 0, len(encryptedDeviceIDs))
-	for _, devID := range encryptedDeviceIDs {
-		encryptedDeviceList = append(encryptedDeviceList, devID.String())
-	}
-	encryptedDeviceField := strings.Join(encryptedDeviceList, ",")
-	if u.EncryptedDevices != encryptedDeviceField {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"encrypted_devices": encryptedDeviceField}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error updating user encryptedDevices")
-		}
-
-		u.EncryptedDevices = encryptedDeviceField
-	}
 
 	cu, hasProfile := b.currentUser()
 	isOwnUser := hasProfile && userID == cu.ID
@@ -830,6 +811,23 @@ func (b *Bounce) updateUserState(userID ID) {
 				}).Fatal("database error updating encrypted device listeners")
 			}
 		}
+	}
+
+	encryptedDeviceList := make([]string, 0, len(encryptedDeviceIDs))
+	for _, devID := range encryptedDeviceIDs {
+		encryptedDeviceList = append(encryptedDeviceList, devID.String())
+	}
+	encryptedDeviceField := strings.Join(encryptedDeviceList, ",")
+	if u.EncryptedDevices != encryptedDeviceField {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"encrypted_devices": encryptedDeviceField}).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error":   err.Error(),
+				"user_id": userID,
+			}).Fatal("database error updating user encryptedDevices")
+		}
+
+		u.EncryptedDevices = encryptedDeviceField
 	}
 
 	var existingEncryptedDevices []encryptedDevice
@@ -1171,19 +1169,16 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	uu.Signer = b.localDeviceID
 	uu.ID = uu.generateID()
 
-	// Create the signed container for this update
-	var err error
-	uu.OriginalPayload, err = msgpack.Marshal(&uu)
+	// Sign this update
+	wirePayload, err := msgpack.Marshal(&uu)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling update user")
 	}
-	sc := b.createSignedContainer(typeUpdateUser, uu.OriginalPayload)
-	uu.Signature = sc.Signature
-	uu.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateUser, wirePayload)
 
-	err = b.saveAndDisplayUpdateUser(uu)
+	err = b.saveAndDisplayUpdateUser(uu, sig)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"id":    uu.ID,
@@ -1265,7 +1260,11 @@ func (b *Bounce) attachUserUpdates(u *user) {
 	}
 	attached := make([][]byte, 0, len(selected))
 	for i := range selected {
-		attached = append(attached, selected[i].getPayload())
+		sig, ok := b.loadSignature(selected[i].ID, typeUpdateUser)
+		if !ok {
+			continue
+		}
+		attached = append(attached, marshalSignedFrameBlob(sig))
 	}
 	u.UserUpdates = attached
 }
@@ -1273,7 +1272,7 @@ func (b *Bounce) attachUserUpdates(u *user) {
 type carriedUserUpdate struct {
 	timestamp int64
 	id        ID
-	payload   []byte
+	sig       *signature
 }
 
 // applyCarriedUserUpdates verifies and applies signed KEM public key and encrypted device updates bundled with a
@@ -1292,16 +1291,16 @@ func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 	seenID := make(map[ID]bool, limit)
 	updates := make([]carriedUserUpdate, 0, limit)
 	for _, rawPayload := range u.UserUpdates[:limit] {
-		sc, err := b.unpackSignedContainer(typeUpdateUser, rawPayload)
-		if err != nil {
+		sig, err := b.parseSignedFrameBlob(typeUpdateUser, rawPayload)
+		if err != nil || !sig.Verified {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
-				"error":   err.Error(),
-			}).Warn("ignoring carried user update with invalid signed container")
+				"error":   err,
+			}).Warn("ignoring carried user update with invalid signature")
 			continue
 		}
 		var uu updateUser
-		if err := unmarshalMsgpack(sc.Payload, &uu); err != nil {
+		if err := unmarshalMsgpack(sig.Payload, &uu); err != nil {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
 				"error":   err.Error(),
@@ -1323,7 +1322,7 @@ func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 		updates = append(updates, carriedUserUpdate{
 			timestamp: uu.Timestamp,
 			id:        uu.ID,
-			payload:   rawPayload,
+			sig:       sig,
 		})
 	}
 
@@ -1337,7 +1336,7 @@ func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 	fromPeer := peer != NilID && peer != b.localDeviceID
 	appliedAny := false
 	for _, item := range updates {
-		br, accepted := b.handleUpdateUser(peer, item.payload, true)
+		br, accepted := b.handleUpdateUser(peer, item.sig.Payload, item.sig, true)
 		if accepted {
 			appliedAny = true
 		}

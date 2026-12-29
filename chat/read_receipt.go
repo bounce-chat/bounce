@@ -41,7 +41,7 @@ var (
 var readReceiptMutex sync.Mutex
 
 type readReceipt struct {
-	SignedFrame
+	Signer      ID `msgpack:"-" gorm:"not null"`
 	ID          ID `gorm:"primary_key;"`
 	Nonce       nonce
 	Actor       ID  `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
@@ -86,7 +86,10 @@ func (rr *readReceipt) AfterDelete(tx *gorm.DB) error {
 	if rr.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", rr.ID, typeReadReceipt).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", rr.ID, typeReadReceipt).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, rr.ID, typeReadReceipt)
 }
 
 func (rr *readReceipt) getID() ID {
@@ -106,15 +109,11 @@ func (rr *readReceipt) getType() uint16 {
 }
 
 func (rr *readReceipt) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   rr.OriginalPayload,
-		Signature: rr.Signature,
-		Signer:    rr.Signer,
-	})
+	bytes, err := msgpack.Marshal(rr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling read receipt's signed container")
+		}).Fatal("error marshalling read receipt")
 	}
 
 	return bytes
@@ -132,29 +131,22 @@ func (rr *readReceipt) getSavedAt() int64 {
 	return rr.SavedAt
 }
 
-func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	readReceiptMutex.Lock()
 	defer readReceiptMutex.Unlock()
 
-	// Unpack the signed container
-	sc, err := b.unpackSignedContainer(typeReadReceipt, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for read receipt")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var rr readReceipt
-	err = unmarshalMsgpack(sc.Payload, &rr)
+	err := unmarshalMsgpack(payload, &rr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling read receipt")
 		return nil, false
 	}
-	rr.OriginalPayload = sc.Payload
-	rr.Signature = sc.Signature
-	rr.Signer = sc.Signer
+	rr.Signer = sig.DeviceID
 
 	// Make sure the signing device has not been revoked
 	var signerDevice device
@@ -193,12 +185,12 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broad
 		return nil, false
 	}
 
-	// Make sure that the user that created this signed container is the actor
-	if !b.signedByUser(sc, rr.Actor) {
+	// Make sure that the user that created this signed frame is the actor
+	if !sig.signedByUser(rr.Actor) {
 		log.WithFields(log.Fields{
 			"peer":           peer,
 			"actor":          rr.Actor,
-			"signing_device": sc.Signer,
+			"signing_device": sig.DeviceID,
 		}).Warn("ignoring read receipt that was not signed by the supposed actor")
 		return nil, false
 	}
@@ -264,14 +256,25 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broad
 		rr.Destination = destination
 		rr.Scope = scope
 
-		// Save to database
-		result := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
-		if result.Error != nil {
+		// Save to database atomically with signature
+		var rowsAffected int64
+		err = b.database.Transaction(func(tx *gorm.DB) error {
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
+			if res.Error != nil {
+				return res.Error
+			}
+			rowsAffected = res.RowsAffected
+			if res.RowsAffected > 0 {
+				return saveSignature(tx, sig, rr.ID)
+			}
+			return nil
+		})
+		if err != nil {
 			log.WithFields(log.Fields{
-				"error": result.Error.Error(),
+				"error": err.Error(),
 			}).Fatal("database error saving read receipt")
 		}
-		if result.RowsAffected == 0 {
+		if rowsAffected == 0 {
 			go b.sendAck(peer, typeReadReceipt, rr.ID)
 			return nil, false
 		}
@@ -336,10 +339,19 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broad
 
 		// A read receipt may have arrived before the message, just save it and ack but don't broadcast,
 		// additional details will be saved on this read receipt when the message arrives
-		result := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
-		if result.Error != nil {
+		err = b.database.Transaction(func(tx *gorm.DB) error {
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				return saveSignature(tx, sig, rr.ID)
+			}
+			return nil
+		})
+		if err != nil {
 			log.WithFields(log.Fields{
-				"error": result.Error.Error(),
+				"error": err.Error(),
 			}).Fatal("database error saving read receipt")
 		}
 		go b.sendAck(peer, typeReadReceipt, rr.ID)
@@ -626,7 +638,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	}
 
 	rr := readReceipt{
-		SignedFrame: SignedFrame{Signer: b.localDeviceID},
+		Signer:      b.localDeviceID,
 		Nonce:       newNonce(),
 		Actor:       b.currentUserID(),
 		Destination: destination,
@@ -639,24 +651,33 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	rr.ID = rr.generateID()
 
 	// Sign it
-	rr.OriginalPayload, err = msgpack.Marshal(rr)
+	wirePayload, err := msgpack.Marshal(rr)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling read receipt")
 	}
-	sc := b.createSignedContainer(typeReadReceipt, rr.OriginalPayload)
-	rr.Signature = sc.Signature
-	rr.Signer = sc.Signer
+	sig := b.signFrame(typeReadReceipt, wirePayload)
 
-	// Save to database
-	result := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
-	if result.Error != nil {
+	// Save to database atomically with signature
+	var rowsAffected int64
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
+		if res.Error != nil {
+			return res.Error
+		}
+		rowsAffected = res.RowsAffected
+		if res.RowsAffected > 0 {
+			return saveSignature(tx, sig, rr.ID)
+		}
+		return nil
+	})
+	if err != nil {
 		log.WithFields(log.Fields{
-			"error": result.Error.Error(),
+			"error": err.Error(),
 		}).Fatal("database error saving read receipt")
 	}
-	if result.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		return nil
 	}
 

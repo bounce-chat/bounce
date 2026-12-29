@@ -10,7 +10,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	log "github.com/sirupsen/logrus"
 	"github.com/zeebo/blake3"
 )
 
@@ -18,15 +17,14 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 	b, alice, _, _ := createUsersAndGroups(t)
 
 	// Create a new file for my profile picture
-	fileID := NewID()
 	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}
 	hash := blake3.Sum256(data)
 	key := make([]byte, 32)
 	crand.Read(key)
-	var err error
-	chunks, hashList, encryptedHashList := splitChunks(fileID, data, key)
+	_, hashList, encryptedHashList := splitChunks(NilID, data, key)
 	f := &file{
-		ID:                 fileID,
+		Signer:             b.localDeviceID,
+		Nonce:              newNonce(),
 		Type:               fileTypeUserImage,
 		AttachedTo:         b.currentUserID(),
 		Path:               os.TempDir() + "/bounce-file-" + NewID().String(),
@@ -40,24 +38,19 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Author:             b.currentUserID(),
 		HashList:           hashList,
 		EncryptedHashList:  encryptedHashList,
-		Chunks:             chunks,
 		EncryptedDeviceKey: key,
 	}
-	f.OriginalPayload, err = msgpack.Marshal(f)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling file")
-	}
-	sc := b.createSignedContainer(typeFile, f.OriginalPayload)
-	f.Signature = sc.Signature
-	f.Signer = sc.Signer
-	err = b.database.Create(f).Error
+	f.ID = f.generateID()
+	chunks, _, _ := splitChunks(f.ID, data, key)
+	f.Chunks = chunks
+	fSig := testSignStruct(b, typeFile, f)
+	testSaveSignedFrame(t, b, f, fSig)
 
 	// Create a chunk offer from myself for this new file
 	c := chunks[0]
 	bco := &chunkOffer{
 		ID:          NewID(),
+		Signer:      b.localDeviceID,
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
@@ -66,25 +59,13 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Scope:       f.Scope,
 		Destination: f.Destination,
 	}
-	bco.OriginalPayload, err = msgpack.Marshal(bco)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling chunk offer")
-	}
-	bsc := b.createSignedContainer(typeChunkOffer, bco.OriginalPayload)
-	bco.Signature = bsc.Signature
-	bco.Signer = bsc.Signer
-	err = b.database.Create(bco).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving new chunk offer")
-	}
+	bcoSig := testSignStruct(b, typeChunkOffer, bco)
+	testSaveSignedFrame(t, b, bco, bcoSig)
 
 	// Create a chunk offer from Alice, so that I know Alice has the chunk
 	aco := &chunkOffer{
 		ID:          NewID(),
+		Signer:      alice.localDeviceID,
 		Author:      alice.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
@@ -93,21 +74,8 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Scope:       f.Scope,
 		Destination: f.Destination,
 	}
-	aco.OriginalPayload, err = msgpack.Marshal(aco)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling chunk offer")
-	}
-	asc := alice.createSignedContainer(typeChunkOffer, aco.OriginalPayload)
-	aco.Signature = asc.Signature
-	aco.Signer = asc.Signer
-	err = b.database.Create(aco).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving new chunk offer")
-	}
+	acoSig := testSignStruct(alice, typeChunkOffer, aco)
+	testSaveSignedFrame(t, b, aco, acoSig)
 
 	// Add a new friend for just me, whose name is Carol
 	carol := newBounceUser("Carol")

@@ -148,10 +148,11 @@ func (b *Bounce) saveDepartedGroup(groupID ID, departureUG updateGroup, supporti
 
 	frames := make([][]byte, 0, len(fullUGs))
 	for _, ug := range fullUGs {
-		if len(ug.OriginalPayload) == 0 || len(ug.Signature) == 0 || ug.Signer == NilID {
+		sig, ok := b.loadSignature(ug.ID, typeUpdateGroup)
+		if !ok {
 			continue
 		}
-		frames = append(frames, ug.getPayload())
+		frames = append(frames, marshalSignedFrameBlob(sig))
 	}
 	if len(frames) == 0 {
 		return
@@ -181,12 +182,12 @@ func (b *Bounce) saveDepartedGroup(groupID ID, departureUG updateGroup, supporti
 }
 
 // loadDepartedGroupFrames unpacks the signed updateGroup frames stored in a departedGroup tombstone.
-func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, *departedGroup) {
+func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, []*signature, *departedGroup) {
 	var dg departedGroup
 	err := b.database.First(&dg, "group_id = ?", groupID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
+			return nil, nil, nil
 		}
 		log.WithFields(log.Fields{
 			"group_id": groupID,
@@ -200,43 +201,43 @@ func (b *Bounce) loadDepartedGroupFrames(groupID ID) ([]updateGroup, *departedGr
 			"group_id": groupID,
 			"error":    err.Error(),
 		}).Error("error unmarshalling departed group tombstone frames")
-		return nil, &dg
+		return nil, nil, &dg
 	}
 
 	result := make([]updateGroup, 0, len(rawFrames))
+	sigs := make([]*signature, 0, len(rawFrames))
 	for _, raw := range rawFrames {
-		sc, err := b.unpackSignedContainer(typeUpdateGroup, raw)
-		if err != nil {
+		sig, err := b.parseSignedFrameBlob(typeUpdateGroup, raw)
+		if err != nil || !sig.Verified {
 			log.WithFields(log.Fields{
 				"group_id": groupID,
-				"error":    err.Error(),
-			}).Warn("skipping invalid signed container in departed group tombstone")
+				"error":    err,
+			}).Warn("skipping invalid signed frame in departed group tombstone")
 			continue
 		}
 		var ug updateGroup
-		if err := unmarshalMsgpack(sc.Payload, &ug); err != nil {
+		if err := unmarshalMsgpack(sig.Payload, &ug); err != nil {
 			log.WithFields(log.Fields{
 				"group_id": groupID,
 				"error":    err.Error(),
 			}).Warn("skipping invalid update group in departed group tombstone")
 			continue
 		}
-		ug.OriginalPayload = sc.Payload
-		ug.Signature = sc.Signature
-		ug.Signer = sc.Signer
+		ug.Signer = sig.DeviceID
 		ug.CustomScope = NilID
 		if !idMatchesContent(&ug) {
 			continue
 		}
 		result = append(result, ug)
+		sigs = append(sigs, sig)
 	}
-	return result, &dg
+	return result, sigs, &dg
 }
 
 // mergeDepartedGroupFrames merges any tombstone updateGroups at or after minTimestamp into ugs
 // (deduplicated by ID and sorted in canonical timestamp asc, id asc order) without mutating the DB.
 func (b *Bounce) mergeDepartedGroupFrames(groupID ID, minTimestamp int64, ugs []updateGroup) []updateGroup {
-	tombstoneUGs, _ := b.loadDepartedGroupFrames(groupID)
+	tombstoneUGs, _, _ := b.loadDepartedGroupFrames(groupID)
 	if len(tombstoneUGs) == 0 {
 		return ugs
 	}
@@ -300,16 +301,26 @@ func (b *Bounce) rescopeIfReAddedToGroup(groupID ID, canonical map[ID]bool) erro
 
 	// Persist any canonical tombstone updates back into update_groups before clearing the tombstone so
 	// future cold reloads keep the complete history.
-	tombstoneUGs, dg := b.loadDepartedGroupFrames(groupID)
+	tombstoneUGs, tombstoneSigs, dg := b.loadDepartedGroupFrames(groupID)
 	if dg != nil {
-		for _, ug := range tombstoneUGs {
+		for i, ug := range tombstoneUGs {
 			if canonical != nil && !canonical[ug.ID] {
 				continue
 			}
 			ug.Applied = true
 			ug.Notified = true
 			ug.CustomScope = NilID
-			if err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug).Error; err != nil {
+			err := b.database.Transaction(func(tx *gorm.DB) error {
+				res := tx.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug)
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected > 0 {
+					return saveSignature(tx, tombstoneSigs[i], ug.ID)
+				}
+				return nil
+			})
+			if err != nil {
 				return err
 			}
 		}

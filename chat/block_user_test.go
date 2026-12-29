@@ -163,16 +163,17 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	sent := []ID{}
 	for i := 0; i < maximumUpdateDMHistoryPerType+extra; i++ {
 		ud := updateDM{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Actor:       alice.currentUserID(),
-			Target:      target,
-			Timestamp:   int64(1_000_000 + i),
-			Type:        updateDMTypeChangeRetention,
-			Data:        retention(uint64(3600 + i)),
+			Signer:    alice.localDeviceID,
+			Nonce:     newNonce(),
+			Actor:     alice.currentUserID(),
+			Target:    target,
+			Timestamp: int64(1_000_000 + i),
+			Type:      updateDMTypeChangeRetention,
+			Data:      retention(uint64(3600 + i)),
 		}
 		ud.ID = ud.generateID()
-		_, accepted := me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, ud), false)
+		udPayload, udSig := signedFrame(t, alice, typeUpdateDM, ud)
+		_, accepted := deliverSigned(me, alice.localDeviceID, udPayload, udSig, false)
 		assert.True(t, accepted)
 		sent = append(sent, ud.ID)
 	}
@@ -203,15 +204,16 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 
 	// The bound is per kind: a single clear from Alice sits alongside the hundred retention changes untouched
 	clear := updateDM{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      target,
-		Timestamp:   int64(2_000_000),
-		Type:        updateDMTypeSetClearBefore,
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     alice.currentUserID(),
+		Target:    target,
+		Timestamp: int64(2_000_000),
+		Type:      updateDMTypeSetClearBefore,
 	}
 	clear.ID = clear.generateID()
-	_, accepted := me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, clear), false)
+	clearPayload, clearSig := signedFrame(t, alice, typeUpdateDM, clear)
+	_, accepted := deliverSigned(me, alice.localDeviceID, clearPayload, clearSig, false)
 	assert.True(t, accepted)
 	var total int64
 	assert.NoError(t, me.database.Model(&updateDM{}).Where("actor = ?", alice.currentUserID()).Count(&total).Error)
@@ -284,7 +286,8 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	for _, ud := range attempts {
 		ud.Signer = mallory.localDeviceID
 		ud.ID = ud.generateID()
-		_, accepted := me.handleUpdateDM(freshPeer, signedFrame(t, mallory, typeUpdateDM, ud), false)
+		udPayload, udSig := signedFrame(t, mallory, typeUpdateDM, ud)
+		_, accepted := deliverSigned(me, freshPeer, udPayload, udSig, false)
 		assert.False(t, accepted, "blocked user's updateDM type %d must be rejected", ud.Type)
 
 		var stored int64
@@ -303,16 +306,17 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 
 	// Our own updates targeting the blocked thread must still apply (e.g., notes and unblock).
 	notes := updateDM{
-		SignedFrame: SignedFrame{Signer: me.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       me.currentUserID(),
-		Target:      target,
-		Timestamp:   now + 63,
-		Type:        updateDMTypeSetNotes,
-		Data:        []byte("blocked note"),
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     me.currentUserID(),
+		Target:    target,
+		Timestamp: now + 63,
+		Type:      updateDMTypeSetNotes,
+		Data:      []byte("blocked note"),
 	}
 	notes.ID = notes.generateID()
-	_, accepted := me.handleUpdateDM(me.localDeviceID, signedFrame(t, me, typeUpdateDM, notes), false)
+	notesPayload, notesSig := signedFrame(t, me, typeUpdateDM, notes)
+	_, accepted := deliverSigned(me, me.localDeviceID, notesPayload, notesSig, false)
 	assert.True(t, accepted)
 	assert.NoError(t, me.database.First(&afterUser, "id = ?", malloryID).Error)
 	assert.Equal(t, "blocked note", afterUser.Notes)
@@ -358,48 +362,39 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// 2. Forged updateUser probe signed by Alice targeting blocked Bob
 	forgedUU := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      bob.currentUserID(),
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("probe"),
-		Timestamp:   now,
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    bob.currentUserID(),
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("probe"),
+		Timestamp: now,
 	}
 	forgedUU.ID = forgedUU.generateID()
-	alice.sendDirect(me.localDeviceID, encodedSendable{
-		frameType: typeUpdateUser,
-		payload:   signedFrame(t, alice, typeUpdateUser, forgedUU),
-	})
+	alice.sendDirect(me.localDeviceID, testSignedSendable(t, alice, typeUpdateUser, forgedUU))
 
 	// 3. Forged updateDevice probe signed by Alice targeting blocked Bob's device
 	forgedUD := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      bobDev.ID,
-		Type:        updateDeviceTypeUpdateName,
-		Data:        []byte("probe"),
-		Timestamp:   now,
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    bobDev.ID,
+		Type:      updateDeviceTypeUpdateName,
+		Data:      []byte("probe"),
+		Timestamp: now,
 	}
 	forgedUD.ID = forgedUD.generateID()
-	alice.sendDirect(me.localDeviceID, encodedSendable{
-		frameType: typeUpdateDevice,
-		payload:   signedFrame(t, alice, typeUpdateDevice, forgedUD),
-	})
+	alice.sendDirect(me.localDeviceID, testSignedSendable(t, alice, typeUpdateDevice, forgedUD))
 
 	// Send a legitimate frame from Alice on the same connection so we know all three probes were processed
 	sentinel := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Alice Updated"),
-		Timestamp:   now + 1,
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Alice Updated"),
+		Timestamp: now + 1,
 	}
 	sentinel.ID = sentinel.generateID()
-	alice.sendDirect(me.localDeviceID, encodedSendable{
-		frameType: typeUpdateUser,
-		payload:   signedFrame(t, alice, typeUpdateUser, sentinel),
-	})
+	alice.sendDirect(me.localDeviceID, testSignedSendable(t, alice, typeUpdateUser, sentinel))
 	awaitAck(t, alice, me, typeUpdateUser, sentinel.ID)
 
 	time.Sleep(50 * time.Millisecond)
@@ -415,36 +410,30 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	assert.False(t, storedDev, "genuine device from blocked user must not be saved")
 
 	genuineUU := updateUser{
-		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      bob.currentUserID(),
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Bob New Name"),
-		Timestamp:   now + 3,
+		Signer:    bob.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    bob.currentUserID(),
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Bob New Name"),
+		Timestamp: now + 3,
 	}
 	genuineUU.ID = genuineUU.generateID()
-	alice.sendDirect(me.localDeviceID, encodedSendable{
-		frameType: typeUpdateUser,
-		payload:   signedFrame(t, bob, typeUpdateUser, genuineUU),
-	})
+	alice.sendDirect(me.localDeviceID, testSignedSendable(t, bob, typeUpdateUser, genuineUU))
 	awaitAck(t, alice, me, typeUpdateUser, genuineUU.ID)
 	var uuCount int64
 	assert.NoError(t, me.database.Model(&updateUser{}).Where("id = ?", genuineUU.ID).Count(&uuCount).Error)
 	assert.Equal(t, int64(0), uuCount, "genuine updateUser from blocked user must not be saved")
 
 	genuineUD := updateDevice{
-		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      bobDev.ID,
-		Type:        updateDeviceTypeUpdateName,
-		Data:        []byte("Bob New Device"),
-		Timestamp:   now + 4,
+		Signer:    bob.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    bobDev.ID,
+		Type:      updateDeviceTypeUpdateName,
+		Data:      []byte("Bob New Device"),
+		Timestamp: now + 4,
 	}
 	genuineUD.ID = genuineUD.generateID()
-	alice.sendDirect(me.localDeviceID, encodedSendable{
-		frameType: typeUpdateDevice,
-		payload:   signedFrame(t, bob, typeUpdateDevice, genuineUD),
-	})
+	alice.sendDirect(me.localDeviceID, testSignedSendable(t, bob, typeUpdateDevice, genuineUD))
 	awaitAck(t, alice, me, typeUpdateDevice, genuineUD.ID)
 	var udCount int64
 	assert.NoError(t, me.database.Model(&updateDevice{}).Where("id = ?", genuineUD.ID).Count(&udCount).Error)

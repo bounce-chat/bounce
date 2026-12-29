@@ -37,7 +37,7 @@ func (sdra *syncDeviceRequestAccepted) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	// Make sure we've sent a sync request to this peer before, and note how many requests have been cancelled as of
 	// that moment, so that one cancelled while this answer is being checked is seen before the profile is saved
 	syncRequestCancelMutex.Lock()
@@ -148,7 +148,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 
 	// Pre-extract verified listeners for every device so we can persist them atomically with the profile.
 	type verifiedDeviceListeners struct {
-		updates   []updateDevice
+		updates   []carriedListenerUpdate
 		listeners []listener
 	}
 	allListeners := make([]verifiedDeviceListeners, 0, len(sdra.Profile.Devices))
@@ -164,7 +164,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 			return nil, false
 		}
 		for i := range updates {
-			updates[i].Author = sdra.Profile.ID
+			updates[i].update.Author = sdra.Profile.ID
 		}
 		allListeners = append(allListeners, verifiedDeviceListeners{updates: updates, listeners: listeners})
 	}

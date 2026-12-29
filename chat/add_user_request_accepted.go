@@ -33,7 +33,7 @@ func (aura *addUserRequestAccepted) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -189,7 +189,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp b
 	}
 
 	// Use the add user handler to save and broadcast
-	au, _ := b.handleAddUser(b.localDeviceID, newUserBytes, false)
+	au, _ := b.handleAddUser(b.localDeviceID, newUserBytes, nil, false)
 	if au == nil {
 		log.Error("failed to create add user frame from add user request accepted")
 	}

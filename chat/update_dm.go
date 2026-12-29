@@ -59,7 +59,7 @@ var updateDMMutex sync.Mutex
 // settings are only sent to sync devices.  The data field of the structure contains different data depending on
 // the type of update.
 type updateDM struct {
-	SignedFrame
+	Signer    ID `msgpack:"-" gorm:"not null"`
 	ID        ID `gorm:"primary_key;"`
 	Nonce     nonce
 	Actor     ID
@@ -99,7 +99,10 @@ func (ud *updateDM) AfterDelete(tx *gorm.DB) error {
 	if ud.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", ud.ID, typeUpdateDM).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", ud.ID, typeUpdateDM).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, ud.ID, typeUpdateDM)
 }
 
 func (ud *updateDM) getID() ID {
@@ -123,15 +126,11 @@ func (ud *updateDM) getType() uint16 {
 }
 
 func (ud *updateDM) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   ud.OriginalPayload,
-		Signature: ud.Signature,
-		Signer:    ud.Signer,
-	})
+	bytes, err := msgpack.Marshal(ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling update direct message's signed container")
+		}).Fatal("error marshalling update direct message")
 	}
 
 	return bytes
@@ -219,7 +218,7 @@ func (ud *updateDM) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateDM(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateDM(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -231,25 +230,18 @@ func (b *Bounce) handleUpdateDM(peer ID, payload []byte, catchUp bool) (broadcas
 	updateDMMutex.Lock()
 	defer updateDMMutex.Unlock()
 
-	// Verify the signature
-	sc, err := b.unpackSignedContainer(typeUpdateDM, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for update DM")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var ud updateDM
-	err = unmarshalMsgpack(sc.Payload, &ud)
+	err := unmarshalMsgpack(payload, &ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling update dm")
 		return nil, false
 	}
-	ud.OriginalPayload = sc.Payload
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	ud.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&ud) {
@@ -293,10 +285,10 @@ func (b *Bounce) handleUpdateDM(peer ID, payload []byte, catchUp bool) (broadcas
 	}
 
 	// Make sure the device that signed this message belongs to the author
-	if !b.signedByUser(sc, ud.Actor) {
+	if !sig.signedByUser(ud.Actor) {
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 			"author": ud.Actor,
 		}).Warn("received update DM signed by a different user than the author, ignoring")
 		return nil, false
@@ -388,8 +380,13 @@ func (b *Bounce) handleUpdateDM(peer ID, payload []byte, catchUp bool) (broadcas
 		}).Fatal("database error looking up update DM")
 	}
 
-	// Save the update
-	err = b.database.Create(&ud).Error
+	// Save the update and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&ud).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, ud.ID)
+	})
 	if err == nil {
 		b.pruneUpdateDMHistory(&ud)
 	}
@@ -554,27 +551,30 @@ func (b *Bounce) updateDMState(userID ID) {
 					binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 					set := &updateDM{
-						SignedFrame: SignedFrame{Signer: b.localDeviceID},
-						Nonce:       newNonce(),
-						Actor:       b.currentUserID(),
-						Target:      xor(userID, b.currentUserID()),
-						Timestamp:   time.Now().Unix(),
-						Type:        updateDMTypeChangeRetention,
-						Data:        payload,
+						Signer:    b.localDeviceID,
+						Nonce:     newNonce(),
+						Actor:     b.currentUserID(),
+						Target:    xor(userID, b.currentUserID()),
+						Timestamp: time.Now().Unix(),
+						Type:      updateDMTypeChangeRetention,
+						Data:      payload,
 					}
 
 					set.ID = set.generateID()
-					set.OriginalPayload, err = msgpack.Marshal(&set)
+					wirePayload, err := msgpack.Marshal(&set)
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
 						}).Fatal("error marshalling update DM")
 					}
-					sc := b.createSignedContainer(typeUpdateDM, set.OriginalPayload)
-					set.Signature = sc.Signature
-					set.Signer = sc.Signer
+					sig := b.signFrame(typeUpdateDM, wirePayload)
 
-					err = b.database.Create(set).Error
+					err = b.database.Transaction(func(tx *gorm.DB) error {
+						if err := tx.Create(set).Error; err != nil {
+							return err
+						}
+						return saveSignature(tx, sig, set.ID)
+					})
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
@@ -595,27 +595,30 @@ func (b *Bounce) updateDMState(userID ID) {
 				binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 				offer := &updateDM{
-					SignedFrame: SignedFrame{Signer: b.localDeviceID},
-					Nonce:       newNonce(),
-					Actor:       b.currentUserID(),
-					Target:      xor(userID, b.currentUserID()),
-					Timestamp:   time.Now().Unix(),
-					Type:        updateDMTypeOfferRetention,
-					Data:        payload,
+					Signer:    b.localDeviceID,
+					Nonce:     newNonce(),
+					Actor:     b.currentUserID(),
+					Target:    xor(userID, b.currentUserID()),
+					Timestamp: time.Now().Unix(),
+					Type:      updateDMTypeOfferRetention,
+					Data:      payload,
 				}
 
 				offer.ID = offer.generateID()
-				offer.OriginalPayload, err = msgpack.Marshal(offer)
+				wirePayload, err := msgpack.Marshal(offer)
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
 					}).Fatal("error marshalling update DM")
 				}
-				sc := b.createSignedContainer(typeUpdateDM, offer.OriginalPayload)
-				offer.Signature = sc.Signature
-				offer.Signer = sc.Signer
+				sig := b.signFrame(typeUpdateDM, wirePayload)
 
-				err = b.database.Create(offer).Error
+				err = b.database.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Create(offer).Error; err != nil {
+						return err
+					}
+					return saveSignature(tx, sig, offer.ID)
+				})
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -715,18 +718,21 @@ func (b *Bounce) saveAndDisplayUpdateDM(ud *updateDM) error {
 		return err
 	}
 
-	ud.OriginalPayload, err = msgpack.Marshal(&ud)
+	wirePayload, err := msgpack.Marshal(&ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling update DM")
 	}
-	sc := b.createSignedContainer(typeUpdateDM, ud.OriginalPayload)
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateDM, wirePayload)
 
-	// Save the update DM
-	err = b.database.Create(ud).Error
+	// Save the update DM and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(ud).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, ud.ID)
+	})
 	if err == nil {
 		b.pruneUpdateDMHistory(ud)
 	}

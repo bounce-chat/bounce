@@ -17,7 +17,7 @@ var errPostingRestricted = errors.New("only admins may post in this group")
 
 // A group message is sent from a member of a group to a group
 type groupMessage struct {
-	SignedFrame
+	Signer           ID `msgpack:"-" gorm:"not null"`
 	ID               ID `gorm:"primary_key;"`
 	Nonce            nonce
 	SavedAt          int64 `gorm:"index" msgpack:"-"`
@@ -76,6 +76,10 @@ func (gm *groupMessage) AfterDelete(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
+	err = deleteSignature(tx, gm.ID, typeGroupMessage)
+	if err != nil {
+		return err
+	}
 	return deleteEach[readReceipt](tx, "target = ? AND target_type = ?", gm.ID, typeGroupMessage)
 }
 
@@ -96,15 +100,11 @@ func (gm *groupMessage) getType() uint16 {
 }
 
 func (gm *groupMessage) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   gm.OriginalPayload,
-		Signature: gm.Signature,
-		Signer:    gm.Signer,
-	})
+	bytes, err := msgpack.Marshal(gm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling group message's signed container")
+		}).Fatal("error marshalling group message")
 	}
 
 	return bytes
@@ -126,31 +126,24 @@ func (gm *groupMessage) empty() bool {
 	return strings.TrimSpace(gm.Text) == "" && len(gm.ImageAttachments) == 0 && len(gm.FileAttachments) == 0
 }
 
-func (b *Bounce) handleGroupMessage(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupMessage(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 	readReceiptMutex.Lock()
 	defer readReceiptMutex.Unlock()
 
-	// Verify and unpack the signed container
-	sc, err := b.unpackSignedContainer(typeGroupMessage, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for group message")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var gm groupMessage
-	err = unmarshalMsgpack(sc.Payload, &gm)
+	err := unmarshalMsgpack(payload, &gm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling group message")
 		return nil, false
 	}
-	gm.OriginalPayload = sc.Payload
-	gm.Signature = sc.Signature
-	gm.Signer = sc.Signer
+	gm.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&gm) {
@@ -215,11 +208,11 @@ func (b *Bounce) handleGroupMessage(peer ID, payload []byte, catchUp bool) (broa
 	}
 
 	// Make sure the device that signed this message belongs to the author
-	if !b.signedByUser(sc, gm.Author) {
+	if !sig.signedByUser(gm.Author) {
 		log.WithFields(log.Fields{
 			"id":     gm.ID,
 			"group":  gm.Destination,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 			"author": gm.Author,
 		}).Warn("received group message signed by a different user than the author, ignoring")
 		return nil, false
@@ -317,8 +310,17 @@ func (b *Bounce) handleGroupMessage(peer ID, payload []byte, catchUp bool) (broa
 	// Make sure the user interface isn't still displaying that the user is typing
 	b.clearUserTypingIndicator(gm.Author, gm.Destination, typeGroupMessage)
 
-	// Save the new group message
-	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&gm).Error
+	// Save the new group message and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&gm)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			return saveSignature(tx, sig, gm.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -547,17 +549,20 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 		return err
 	}
 
-	gm.OriginalPayload, err = msgpack.Marshal(gm)
+	wirePayload, err := msgpack.Marshal(gm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling group message")
 	}
-	sc := b.createSignedContainer(typeGroupMessage, gm.OriginalPayload)
-	gm.Signature = sc.Signature
-	gm.Signer = sc.Signer
+	sig := b.signFrame(typeGroupMessage, wirePayload)
 
-	err = b.database.Create(gm).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(gm).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, gm.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

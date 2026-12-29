@@ -29,7 +29,7 @@ func (a *ack) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleAck(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var a ack
 	err := unmarshalMsgpack(payload, &a)
 	if err != nil {

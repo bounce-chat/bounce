@@ -19,7 +19,7 @@ func readUntil(t *testing.T, conn net.Conn, wanted uint16) []byte {
 	t.Helper()
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		if err != nil {
 			t.Fatalf("no frame of type %d arrived: %v", wanted, err)
 		}
@@ -42,7 +42,7 @@ func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
 	chosen := make([]byte, 32)
 	rand.Read(chosen)
 	challenge := &encryptedReferenceOfferChallenge{Challenge: chosen}
-	assert.NoError(t, writeFrame(conn, typeEncryptedReferenceOfferChallenge, challenge.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeEncryptedReferenceOfferChallenge, challenge.getPayload(), 0, nil))
 
 	var response encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedReferenceOfferResponse), &response))
@@ -50,7 +50,7 @@ func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
 	// A stranger posing a challenge learns nothing else: our mailboxes are only told to encrypted devices we know of
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, _, err := readFrame(conn, true)
+		frameType, _, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -129,7 +129,7 @@ func TestDeletingStoredCopiesRemovesTheirMailboxEntriesAndDeliveryRecords(t *tes
 	// A cleared mailbox
 	clear := encryptedClearBefore{ID: NewID(), Timestamp: time.Now().Unix() + 10, Labels: [][]byte{kept.Mailboxes[0].Label}}
 	payload, _ := msgpack.Marshal(clear)
-	ed.handleEncryptedClearBefore(peer, payload, false)
+	ed.handleEncryptedClearBefore(peer, payload, nil, false)
 	assert.Equal(t, int64(0), rowsIn(t, ed, "encrypted_frames"))
 	assert.Equal(t, int64(0), rowsIn(t, ed, "mailbox_entries"))
 	assert.Equal(t, int64(0), rowsIn(t, ed, "delivery_records"))
@@ -156,13 +156,13 @@ func TestACopyThatCouldNotBeStoredIsNotAcked(t *testing.T) {
 	payload, _ := msgpack.Marshal(ef)
 
 	assert.NoError(t, host.database.Exec("CREATE TRIGGER refuse_copies BEFORE INSERT ON encrypted_frames BEGIN SELECT RAISE(ABORT, 'disk full'); END").Error)
-	host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+	host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 	assert.False(t, host.frameIsDeliveredTo(ef.ID, typeEncryptedFrame, bob.localDeviceID), "a copy that was never stored was recorded as held by its sender")
 	assert.Equal(t, int64(0), countWhere(t, host, &mailboxEntry{}, "tag = ?", ef.Mailboxes[0].Tag))
 
 	// Once the host can write again the same copy is taken
 	assert.NoError(t, host.database.Exec("DROP TRIGGER refuse_copies").Error)
-	host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+	host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 	assert.True(t, host.frameIsDeliveredTo(ef.ID, typeEncryptedFrame, bob.localDeviceID))
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", ef.ID))
 }
@@ -252,11 +252,11 @@ func TestAChunkStorageRequestIsCheckedTheSameOnBothPaths(t *testing.T) {
 
 	inside := func(peer ID, sr encryptedChunkStorageRequest) {
 		payload, _ := msgpack.Marshal(encryptedStorageReferenceRequest{StorageRequests: []encryptedChunkStorageRequest{sr}})
-		host.handleEncryptedStorageReferenceRequest(peer, payload, false)
+		host.handleEncryptedStorageReferenceRequest(peer, payload, nil, false)
 	}
 	alone := func(peer ID, sr encryptedChunkStorageRequest) {
 		payload, _ := msgpack.Marshal(sr)
-		host.handleEncryptedChunkStorageRequest(peer, payload, false)
+		host.handleEncryptedChunkStorageRequest(peer, payload, nil, false)
 	}
 	hashes := []string{
 		"1111111111111111111111111111111111111111111111111111111111111111",
@@ -328,17 +328,17 @@ func TestAHostBoundsWhatAPeerCanMakeItStoreOrLookUp(t *testing.T) {
 
 	// More mailboxes than a query can bind: the request is cut down, and answering it still works
 	request, _ := msgpack.Marshal(mailboxRequest{Labels: manyLabels(40000)})
-	host.handleMailboxRequest(stranger, request, false)
+	host.handleMailboxRequest(stranger, request, nil, false)
 	assert.Equal(t, maximumMailboxLabelsPerPeer, len(host.peerLabels(stranger)))
 	assert.Equal(t, 0, len(host.hostOfferFor(stranger).References))
 
 	// Clearing more mailboxes than a query can bind is done a batch at a time, and still clears what it names
 	good := sealForHost(t, bob, signedDM(bob, alice.currentUserID(), "to be cleared"), host)
 	payload, _ := msgpack.Marshal(good)
-	host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+	host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", good.ID))
 	clear, _ := msgpack.Marshal(encryptedClearBefore{ID: NewID(), Timestamp: time.Now().Unix() + 10, Labels: append(manyLabels(40000), good.Mailboxes[0].Label)})
-	host.handleEncryptedClearBefore(stranger, clear, false)
+	host.handleEncryptedClearBefore(stranger, clear, nil, false)
 	assert.Equal(t, int64(0), countWhere(t, host, &encryptedFrame{}, "id = ?", good.ID))
 
 	// A copy is refused when it is in more mailboxes than any frame belongs in, or carries a wrapped key that is
@@ -347,7 +347,7 @@ func TestAHostBoundsWhatAPeerCanMakeItStoreOrLookUp(t *testing.T) {
 		ef := sealForHost(t, bob, signedDM(bob, alice.currentUserID(), "malformed"), host)
 		change(ef)
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+		host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 		return countWhere(t, host, &encryptedFrame{}, "id = ?", ef.ID) == 0
 	}
 	assert.False(t, refused(func(ef *encryptedFrame) {}), "an untouched copy is stored")
@@ -380,7 +380,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	assert.NoError(t, err)
 
 	claim := func(request encryptedDeviceManagementRequest) encryptedDeviceManagementResponse {
-		assert.NoError(t, writeFrame(conn, typeEncryptedDeviceManagementRequest, request.getPayload()))
+		assert.NoError(t, writeFrame(conn, typeEncryptedDeviceManagementRequest, request.getPayload(), 0, nil))
 		var response encryptedDeviceManagementResponse
 		assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedDeviceManagementResponse), &response))
 		return response
@@ -398,7 +398,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 		sig, err := signWithSigningKey(signingPrivate, action, manageEncryptedDeviceContext)
 		assert.NoError(t, err)
 		med := manageEncryptedDevice{ID: NewID(), Action: action, Signature: sig}
-		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, med.getPayload()))
+		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, med.getPayload(), 0, nil))
 		var response encryptedDeviceManagementActionResponse
 		assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedDeviceManagementActionResponse), &response))
 		assert.Equal(t, med.ID, response.ID)
@@ -467,7 +467,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 	wantToManageMutex.Lock()
 	wantToManage[hostID] = time.Now().Add(-wantToManageWindow - time.Second)
 	wantToManageMutex.Unlock()
-	bob.handleEncryptedDeviceManagementResponse(hostID, accepted, false)
+	bob.handleEncryptedDeviceManagementResponse(hostID, accepted, nil, false)
 	assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_devices"), "an acceptance was taken from a device asked too long ago")
 
 	// Even within the window, an acceptance without a valid binding signature from the device is refused
@@ -487,7 +487,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 			CarriedAddListeners: hostCarriedListeners,
 			Signature:           badSig,
 		})
-		bob.handleEncryptedDeviceManagementResponse(hostID, badAccepted, false)
+		bob.handleEncryptedDeviceManagementResponse(hostID, badAccepted, nil, false)
 		assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_devices"), "an acceptance with an invalid binding signature must be refused")
 	}
 
@@ -574,7 +574,7 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 	plainHash := "1111111111111111111111111111111111111111111111111111111111111111"
 	encryptedHash := "2222222222222222222222222222222222222222222222222222222222222222"
 	f := &file{
-		SignedFrame:        SignedFrame{Signer: author.localDeviceID},
+		Signer:             author.localDeviceID,
 		Nonce:              newNonce(),
 		Name:               "holiday.jpg",
 		Type:               fileTypeMessageAttachment,
@@ -591,13 +591,8 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 	f.ID = f.generateID()
 	f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
 	f.LocalKey = newLocalKey()
-	var err error
-	f.OriginalPayload, err = msgpack.Marshal(f)
-	assert.NoError(t, err)
-	signedFile := author.createSignedContainer(typeFile, f.OriginalPayload)
-	f.Signature = signedFile.Signature
-	f.Signer = signedFile.Signer
-	assert.NoError(t, b.database.Create(f).Error)
+	fSig := testSignStruct(author, typeFile, f)
+	testSaveSignedFrame(t, b, f, fSig)
 	assert.NoError(t, b.database.Create(&chunk{ID: NewID(), FileID: f.ID, Hash: plainHash, EncryptedHash: encryptedHash}).Error)
 	assert.Equal(t, int64(0), countWhere(t, b, &chunkOffer{}, "hash = ?", plainHash))
 	return f, encryptedHash
@@ -605,7 +600,7 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 
 // encryptedChunkOfferFrom builds an offer signed by author's encrypted device (matching how a host signs its own ECO)
 // and seeds its public signing key record on receiver so receiver can verify its ML-DSA-87 signature.
-func encryptedChunkOfferFrom(t *testing.T, receiver *Bounce, author *Bounce, encryptedHash string) *encryptedChunkOffer {
+func encryptedChunkOfferFrom(t *testing.T, receiver *Bounce, author *Bounce, encryptedHash string) (*encryptedChunkOffer, frame) {
 	t.Helper()
 	host := fakeEncryptedDeviceOf(t, author.currentUserID())
 	assert.NoError(t, receiver.database.Create(&encryptedDevice{
@@ -616,16 +611,21 @@ func encryptedChunkOfferFrom(t *testing.T, receiver *Bounce, author *Bounce, enc
 	}).Error)
 	eco := &encryptedChunkOffer{
 		ID:        NewID(),
+		Signer:    host.deviceID,
 		Hash:      encryptedHash,
 		Location:  host.deviceID,
 		Timestamp: time.Now().Unix(),
 	}
-	var err error
-	eco.OriginalPayload, err = msgpack.Marshal(eco)
+	payload, err := msgpack.Marshal(eco)
 	assert.NoError(t, err)
-	eco.Signature = host.signAsDevice(signedContainerHash(typeEncryptedChunkOffer, eco.OriginalPayload), deviceSignedContainerContext)
-	eco.Signer = host.deviceID
-	return eco
+	ver, sigData := bnc01SignWireData(host.sigGen, host.privSignKey, host.deviceID, typeEncryptedChunkOffer, payload)
+	return eco, frame{
+		ID:               eco.ID,
+		Type:             typeEncryptedChunkOffer,
+		Payload:          payload,
+		SignatureVersion: ver,
+		SignatureData:    sigData,
+	}
 }
 
 // An encrypted device's offer of a chunk is kept on the strength of the file alone.  A plain offer for the same chunk
@@ -636,8 +636,8 @@ func TestAnEncryptedChunkOfferIsKeptWithoutAPlainOfferForItsChunk(t *testing.T) 
 	// A file Alice sent to the group, with one chunk that no device has offered us, and the news from Alice's device
 	// that her encrypted device holds the chunk
 	f, encryptedHash := fileWithAnUnofferedChunk(t, me, alice, groupID)
-	eco := encryptedChunkOfferFrom(t, me, alice, encryptedHash)
-	handled, firstTimeSeen := me.handleEncryptedChunkOffer(alice.localDeviceID, eco.getPayload(), false)
+	eco, ecoFrame := encryptedChunkOfferFrom(t, me, alice, encryptedHash)
+	handled, firstTimeSeen := deliverFrame(me, alice.localDeviceID, ecoFrame, false)
 
 	// It is kept, and handed back to be acked and passed on to whoever may have the file
 	var kept encryptedChunkOffer
@@ -655,7 +655,7 @@ func TestAnEncryptedChunkOfferIsKeptWithoutAPlainOfferForItsChunk(t *testing.T) 
 func TestAnEncryptedChunkOfferIsAckedOnceAndItsSenderIsRecorded(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	_, encryptedHash := fileWithAnUnofferedChunk(t, me, alice, groupID)
-	eco := encryptedChunkOfferFrom(t, me, alice, encryptedHash)
+	eco, ecoFrame := encryptedChunkOfferFrom(t, me, alice, encryptedHash)
 
 	// A device relays the offer to us
 	relay := newTestnet()
@@ -664,7 +664,7 @@ func TestAnEncryptedChunkOfferIsAckedOnceAndItsSenderIsRecorded(t *testing.T) {
 		acks := 0
 		conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 		for {
-			frameType, payload, err := readFrame(conn, true)
+			frameType, payload, _, _, err := readFrame(conn, true)
 			if err != nil {
 				return acks
 			}
@@ -681,13 +681,13 @@ func TestAnEncryptedChunkOfferIsAckedOnceAndItsSenderIsRecorded(t *testing.T) {
 		}
 	}
 
-	assert.NoError(t, writeFrame(conn, typeEncryptedChunkOffer, eco.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeEncryptedChunkOffer, ecoFrame.Payload, ecoFrame.SignatureVersion, ecoFrame.SignatureData))
 	assert.Equal(t, 1, acksOfTheOffer())
 	assert.Equal(t, int64(1), countWhere(t, me, &encryptedChunkOffer{}, "id = ?", eco.ID))
 	assert.True(t, me.frameIsDeliveredTo(eco.ID, typeEncryptedChunkOffer, relay.deviceID), "the device that sent the offer was not recorded as holding it")
 
 	// The same offer again is acked again, once
-	assert.NoError(t, writeFrame(conn, typeEncryptedChunkOffer, eco.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeEncryptedChunkOffer, ecoFrame.Payload, ecoFrame.SignatureVersion, ecoFrame.SignatureData))
 	assert.Equal(t, 1, acksOfTheOffer(), "an offer we already hold was acked more than once")
 }
 
@@ -711,7 +711,7 @@ func TestAHostFetchesAPeersChunksOneAfterAnother(t *testing.T) {
 		chunks[hash] = data
 		payload, err := msgpack.Marshal(encryptedChunkStorageRequest{Hash: hash, Labels: [][]byte{owners.Label}})
 		assert.NoError(t, err)
-		assert.NoError(t, writeFrame(conn, typeEncryptedChunkStorageRequest, payload))
+		assert.NoError(t, writeFrame(conn, typeEncryptedChunkStorageRequest, payload, 0, nil))
 	}
 	nextChunkAskedFor := func() []byte {
 		var asked chunkRequest
@@ -731,16 +731,16 @@ func TestAHostFetchesAPeersChunksOneAfterAnother(t *testing.T) {
 	assert.Equal(t, int64(3), countWhere(t, host, &encryptedChunkStorageRequest{}, "source = ?", source.deviceID))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, _, err := readFrame(conn, true)
+		frameType, _, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
 		assert.NotEqual(t, typeChunkRequest, frameType, "a second chunk was asked for before the first arrived")
 	}
 
-	assert.NoError(t, writeFrame(conn, typeChunk, first))
-	assert.NoError(t, writeFrame(conn, typeChunk, nextChunkAskedFor()))
-	assert.NoError(t, writeFrame(conn, typeChunk, nextChunkAskedFor()))
+	assert.NoError(t, writeFrame(conn, typeChunk, first, 0, nil))
+	assert.NoError(t, writeFrame(conn, typeChunk, nextChunkAskedFor(), 0, nil))
+	assert.NoError(t, writeFrame(conn, typeChunk, nextChunkAskedFor(), 0, nil))
 
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && countWhere(t, host, &encryptedChunkStorageRequest{}, "downloaded = ?", true) < 3 {
@@ -782,26 +782,26 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 		handle func()
 	}{
 		{"a clear before", func() {
-			host.handleEncryptedClearBefore(hostPeer, clear, false)
+			host.handleEncryptedClearBefore(hostPeer, clear, nil, false)
 		}},
 		{"a mailbox request", func() {
-			host.handleMailboxRequest(hostPeer, (&mailboxRequest{Labels: [][]byte{randomTestBytes(mailboxLabelSize)}}).getPayload(), false)
+			host.handleMailboxRequest(hostPeer, (&mailboxRequest{Labels: [][]byte{randomTestBytes(mailboxLabelSize)}}).getPayload(), nil, false)
 		}},
 		{"a request for a storage reference offer", func() {
-			host.handleRequestECRO(hostPeer, nil, false)
+			host.handleRequestECRO(hostPeer, nil, nil, false)
 		}},
 		{"a request for the management key hash", func() {
-			host.handleGetManagementKeyHash(hostPeer, nil, false)
+			host.handleGetManagementKeyHash(hostPeer, nil, nil, false)
 		}},
 		{"a reference offer challenge", func() {
-			bob.handleEncryptedReferenceOfferChallenge(bobPeer, (&encryptedReferenceOfferChallenge{Challenge: randomTestBytes(32)}).getPayload(), false)
+			bob.handleEncryptedReferenceOfferChallenge(bobPeer, (&encryptedReferenceOfferChallenge{Challenge: randomTestBytes(32)}).getPayload(), nil, false)
 		}},
 		{"an encrypted catch up", func() {
-			bob.handleEncryptedCatchUp(bobPeer, (&encryptedCatchUp{}).getPayload(), false)
+			bob.handleEncryptedCatchUp(bobPeer, (&encryptedCatchUp{}).getPayload(), nil, false)
 		}},
 		{"an encrypted chunk offer for a chunk we do not know", func() {
-			unknown := encryptedChunkOfferFrom(t, bob, bob, "4444444444444444444444444444444444444444444444444444444444444444")
-			bob.handleEncryptedChunkOffer(bobPeer, unknown.getPayload(), false)
+			_, unknownFrame := encryptedChunkOfferFrom(t, bob, bob, "4444444444444444444444444444444444444444444444444444444444444444")
+			deliverFrame(bob, bobPeer, unknownFrame, false)
 		}},
 	}
 	for _, handler := range handlers {
@@ -953,12 +953,13 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 		WrappedDEK: wrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
 	}
 
-	bob.handleEncryptedReceive(host.localDeviceID, er.getPayload(), false)
+	bob.handleEncryptedReceive(host.localDeviceID, er.getPayload(), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(hostID, typeEncryptedFrame, host.localDeviceID), "control frame in encryptedReceive must be rejected and not acked")
 
 	// Also verify a forged ack cannot mark an undelivered DM as delivered to the host
 	dm := signedDM(bob, alice.currentUserID(), "not delivered")
-	assert.NoError(t, bob.database.Create(dm).Error)
+	dmSig, _ := testCachedSig(dm.ID)
+	testSaveSignedFrame(t, bob, dm, dmSig)
 	forgedAckPayload, err := msgpack.Marshal(&ack{References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}}})
 	assert.NoError(t, err)
 	sealedAck, err := msgpack.Marshal(sealedFrame{Type: typeAck, ID: NewID(), Payload: forgedAckPayload})
@@ -972,7 +973,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 		Label:      label,
 		WrappedDEK: ackWrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
 	}
-	bob.handleEncryptedReceive(host.localDeviceID, erAck.getPayload(), false)
+	bob.handleEncryptedReceive(host.localDeviceID, erAck.getPayload(), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID), "forged ack inside encryptedReceive must never be executed")
 }
 
@@ -984,18 +985,19 @@ func TestAnEncryptedDeviceCannotProbeInnerFramesViaReferenceOffer(t *testing.T) 
 	conn := dialTestPeer(t, host, me.network.Address())
 
 	dm := signedDM(me, alice.currentUserID(), "secret dm")
-	assert.NoError(t, me.database.Create(dm).Error)
+	dmSig, _ := testCachedSig(dm.ID)
+	testSaveSignedFrame(t, me, dm, dmSig)
 
 	// Malicious host offers the real DM ID/type directly in a referenceOffer
 	offer := &referenceOffer{
 		ID:         NewID(),
 		References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}},
 	}
-	assert.NoError(t, writeFrame(conn, typeReferenceOffer, offer.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeReferenceOffer, offer.getPayload(), 0, nil))
 
 	conn.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1052,7 +1054,7 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 	}
 	untrustedPayload, _ := msgpack.Marshal(untrustedCopy)
 	contact := newTestnet().deviceID
-	host.handleEncryptedFrame(contact, untrustedPayload, false)
+	host.handleEncryptedFrame(contact, untrustedPayload, nil, false)
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ?", untrustedCopy.ID))
 	untrustedBytes, untrustedCount := host.untrustedEncryptedFrameStorage()
 	assert.Equal(t, int64(1), untrustedCount)
@@ -1072,10 +1074,10 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 		}},
 	}
 	probePayload, _ := msgpack.Marshal(probe)
-	assert.NoError(t, writeFrame(conn, typeEncryptedFrame, probePayload))
+	assert.NoError(t, writeFrame(conn, typeEncryptedFrame, probePayload, 0, nil))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1090,7 +1092,7 @@ func TestAnOwnerCopyReplacesAnUntrustedCopyWithTheSameTagAndStrangersCannotProbe
 
 	// Now Me (the owner) sends the real, full-mailbox copy: it replaces the untrusted copy and frees untrusted quota
 	ownerPayload, _ := msgpack.Marshal(ownerCopy)
-	host.handleEncryptedFrame(me.localDeviceID, ownerPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, ownerPayload, nil, false)
 	assert.Equal(t, int64(0), countWhere(t, host, &encryptedFrame{}, "id = ?", untrustedCopy.ID))
 	assert.Equal(t, int64(1), countWhere(t, host, &encryptedFrame{}, "id = ? AND from_owner = ?", ownerCopy.ID, true))
 	assert.Equal(t, int64(2), countWhere(t, host, &mailboxEntry{}, "encrypted_frame_id = ?", ownerCopy.ID))
@@ -1119,24 +1121,21 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 	assert.NoError(t, host.database.Create(&sr).Error)
 	eco := encryptedChunkOffer{
 		ID:       NewID(),
+		Signer:   host.localDeviceID,
 		Hash:     hash,
 		Location: host.localDeviceID,
 	}
-	eco.OriginalPayload, _ = msgpack.Marshal(&eco)
-	sc := host.createSignedContainer(typeEncryptedChunkOffer, eco.OriginalPayload)
-	eco.Signature = sc.Signature
-	eco.Signer = sc.Signer
-	assert.NoError(t, host.database.Create(&eco).Error)
+	testSaveSignedFrame(t, host, &eco, testSignStruct(host, typeEncryptedChunkOffer, &eco))
 	host.markFrameDelivered(eco.ID, typeEncryptedChunkOffer, NewID())
 
 	// Unauthorized peer (did not present label) asks for eco.ID directly -> must not receive it
 	unauthorized := newTestnet()
 	conn := dialTestPeer(t, unauthorized, host.network.Address())
 	req := encryptedStorageReferenceRequest{ECORequests: []ID{eco.ID}}
-	assert.NoError(t, writeFrame(conn, typeEncryptedStorageReferenceRequest, req.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeEncryptedStorageReferenceRequest, req.getPayload(), 0, nil))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, _, err := readFrame(conn, true)
+		frameType, _, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1225,20 +1224,18 @@ func TestAddEncryptedDeviceRequiresValidHostBindingSignature(t *testing.T) {
 	delete(encryptedDeviceCache, hostID)
 	encryptedDeviceCacheMutex.Unlock()
 
-	signUpdateFor := func(author *Bounce, data []byte) []byte {
+	signUpdateFor := func(author *Bounce, data []byte) ([]byte, *signature) {
 		uu := updateUser{
-			SignedFrame: SignedFrame{Signer: author.localDeviceID},
-			Nonce:       newNonce(),
-			Target:      author.currentUserID(),
-			Timestamp:   time.Now().Unix(),
-			Type:        updateUserTypeAddEncryptedDevice,
-			Data:        data,
+			Signer:    author.localDeviceID,
+			Nonce:     newNonce(),
+			Target:    author.currentUserID(),
+			Timestamp: time.Now().Unix(),
+			Type:      updateUserTypeAddEncryptedDevice,
+			Data:      data,
 		}
 		uu.ID = uu.generateID()
-		uu.OriginalPayload, _ = msgpack.Marshal(&uu)
-		sc := author.createSignedContainer(typeUpdateUser, uu.OriginalPayload)
-		uu.Signature, uu.Signer = sc.Signature, sc.Signer
-		return uu.getPayload()
+		sig := testSignStruct(author, typeUpdateUser, &uu)
+		return sig.Payload, sig
 	}
 
 	replayedPayload, _ := msgpack.Marshal(addEncryptedDevicePayload{
@@ -1260,7 +1257,8 @@ func TestAddEncryptedDeviceRequiresValidHostBindingSignature(t *testing.T) {
 		replayedPayload,
 		forgedPayload,
 	} {
-		br, _ := bob.handleUpdateUser(mallory.localDeviceID, signUpdateFor(mallory, attempt), false)
+		p, s := signUpdateFor(mallory, attempt)
+		br, _ := deliverSigned(bob, mallory.localDeviceID, p, s, false)
 		assert.True(t, br == nil, "forged or replayed addEncryptedDevice update must be rejected")
 	}
 
@@ -1270,7 +1268,7 @@ func TestAddEncryptedDeviceRequiresValidHostBindingSignature(t *testing.T) {
 	assert.False(t, squatted, "Mallory must not be able to squat on Alice's encrypted device ID")
 
 	// Alice's real update, carrying the host's signature for Alice's user ID, is accepted by Bob
-	br, _ := bob.handleUpdateUser(alice.localDeviceID, alicesUpdate.getPayload(), false)
+	br, _ := deliverStored(bob, alice.localDeviceID, alice, &alicesUpdate, false)
 	assert.True(t, br != nil)
 	encryptedDeviceCacheMutex.Lock()
 	owner, ok := encryptedDeviceCache[hostID]
@@ -1285,7 +1283,8 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 	quickReferenceRetries(t)
 	me, alice, _, _ := createUsersAndGroups(t)
 	dm := signedDM(me, alice.currentUserID(), "must never leak id or type")
-	assert.NoError(t, me.database.Create(dm).Error)
+	dmSig, _ := testCachedSig(dm.ID)
+	testSaveSignedFrame(t, me, dm, dmSig)
 
 	host := fakeEncryptedDeviceOf(t, me.currentUserID())
 	conn := dialTestPeer(t, host, me.network.Address())
@@ -1297,7 +1296,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 	sawCatchUp := false
 	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1305,7 +1304,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 		if frameType == typeMailboxRequest && !sawMailboxReq {
 			sawMailboxReq = true
 			emptyOffer := &referenceOffer{ID: NewID(), References: []frameReference{}}
-			assert.NoError(t, writeFrame(conn, typeReferenceOffer, emptyOffer.getPayload()))
+			assert.NoError(t, writeFrame(conn, typeReferenceOffer, emptyOffer.getPayload(), 0, nil))
 			continue
 		}
 		if frameType == typeCatchUp {
@@ -1321,7 +1320,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 			}
 			// Ack the upload batch so sendEncryptedUploadCatchUp finishes cleanly before testing forged referenceRequest
 			a := &ack{References: ackRefs}
-			assert.NoError(t, writeFrame(conn, typeAck, a.getPayload()))
+			assert.NoError(t, writeFrame(conn, typeAck, a.getPayload(), 0, nil))
 			sawCatchUp = true
 			break
 		}
@@ -1331,10 +1330,10 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 
 	// A compromised host sending a referenceRequest with a real frame ID must be ignored
 	req := &referenceRequest{References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}}}
-	assert.NoError(t, writeFrame(conn, typeReferenceRequest, req.getPayload()))
+	assert.NoError(t, writeFrame(conn, typeReferenceRequest, req.getPayload(), 0, nil))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, _, err := readFrame(conn, true)
+		frameType, _, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1352,17 +1351,13 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 	// 1. A forged encryptedChunkOffer signed by Alice but claiming another device as Location must be rejected
 	forged := &encryptedChunkOffer{
 		ID:        NewID(),
+		Signer:    alice.localDeviceID,
 		Hash:      encryptedHash,
 		Location:  fakeEncryptedDeviceOf(t, alice.currentUserID()).deviceID,
 		Timestamp: time.Now().Unix(),
 	}
-	var err error
-	forged.OriginalPayload, err = msgpack.Marshal(forged)
-	assert.NoError(t, err)
-	sc := alice.createSignedContainer(typeEncryptedChunkOffer, forged.OriginalPayload)
-	forged.Signature = sc.Signature
-	forged.Signer = sc.Signer
-	handled, _ := me.handleEncryptedChunkOffer(alice.localDeviceID, forged.getPayload(), false)
+	forgedSig := testSignStruct(alice, typeEncryptedChunkOffer, forged)
+	handled, _ := deliverSigned(me, alice.localDeviceID, forgedSig.Payload, forgedSig, false)
 	assert.True(t, handled == nil, "encrypted chunk offer not signed by its Location must be rejected")
 	assert.Equal(t, int64(0), countWhere(t, me, &encryptedChunkOffer{}, "id = ?", forged.ID))
 
@@ -1387,7 +1382,7 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 			{ID: NewID(), Hash: chunkHash, Label: labels[totalLabels-1]},
 		},
 	}).Error)
-	host.handleEncryptedChunk(peerA, chunkData, false)
+	host.handleEncryptedChunk(peerA, chunkData, nil, false)
 
 	var firstECO encryptedChunkOffer
 	assert.NoError(t, host.database.Where("hash = ? AND location = ?", chunkHash, host.localDeviceID).Take(&firstECO).Error)
@@ -1402,7 +1397,7 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 			{ID: NewID(), Hash: chunkHash, Label: labels[totalLabels-1]},
 		},
 	}).Error)
-	host.handleEncryptedChunk(peerB, chunkData, false)
+	host.handleEncryptedChunk(peerB, chunkData, nil, false)
 	var afterECO encryptedChunkOffer
 	assert.NoError(t, host.database.Where("hash = ? AND location = ?", chunkHash, host.localDeviceID).Take(&afterECO).Error)
 	assert.Equal(t, firstECO.ID, afterECO.ID)
@@ -1410,7 +1405,7 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 	// Reader requesting all labels across 3 batches gets the ECO exactly once
 	reader := newTestnet().deviceID
 	req, _ := msgpack.Marshal(mailboxRequest{Labels: labels})
-	host.handleMailboxRequest(reader, req, false)
+	host.handleMailboxRequest(reader, req, nil, false)
 	esro := host.sendEncryptedStorageReferenceOffer(reader)
 	assert.Equal(t, []ID{firstECO.ID}, esro.ECOs)
 }
@@ -1520,7 +1515,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 		Signature:  wrongContextSig,
 	})
 	assert.NoError(t, err)
-	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
 	assert.False(t, host.peerIsOwner(peer), "challenge response signed with management context must be rejected")
 
 	// 2. Signature bound to a different peer device ID must be rejected
@@ -1533,7 +1528,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 		Signature:  wrongPeerSig,
 	})
 	assert.NoError(t, err)
-	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
 	assert.False(t, host.peerIsOwner(peer), "challenge response bound to a different peer device ID must be rejected")
 
 	// 3. Signature from a non-owner ML-DSA key under the right context does not grant ownership
@@ -1547,7 +1542,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 		Signature:  strangerSig,
 	})
 	assert.NoError(t, err)
-	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
 	assert.False(t, host.peerIsOwner(peer), "challenge response from an unauthorized signing key must not grant ownership")
 
 	// 4. Control: valid ML-DSA signature from the owner under the challenge context succeeds
@@ -1559,7 +1554,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 		Signature:  validSig,
 	})
 	assert.NoError(t, err)
-	host.handleEncryptedReferenceOfferResponse(peer, respBytes, false)
+	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
 	assert.True(t, host.peerIsOwner(peer), "valid ML-DSA challenge response from owner must succeed")
 
 	// 5. Management action signed with the challenge context instead of the management context must be rejected
@@ -1578,7 +1573,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 	assert.NoError(t, err)
 	medBytes, err := msgpack.Marshal(&med)
 	assert.NoError(t, err)
-	host.handleManageEncryptedDevice(owner.localDeviceID, medBytes, false)
+	host.handleManageEncryptedDevice(owner.localDeviceID, medBytes, nil, false)
 
 	var au authorizedUser
 	assert.NoError(t, host.database.First(&au).Error)

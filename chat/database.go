@@ -172,6 +172,7 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&groupKey{},
 		&dmKey{},
 		&userKeyHistory{},
+		&signature{},
 	)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -574,6 +575,11 @@ func (b *Bounce) pruneEarlyConfirmations() {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error pruning early confirmation delivery records")
+		}
+		if err := deleteSignatures(b.database, ids, typeConfirmation); err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error pruning early confirmation signatures")
 		}
 		if err := b.database.Where("id IN ?", ids).Delete(&confirmation{}).Error; err != nil {
 			log.WithFields(log.Fields{
@@ -1115,15 +1121,13 @@ func (b *Bounce) getInitialState() InitialState {
 		exportedDrafts = append(exportedDrafts, Draft{Thread: d.Thread, Text: d.Text})
 		draftMutex.Lock()
 		dr := &draft{
+			Signer:    d.Signer,
 			ID:        d.ID,
 			Thread:    d.Thread,
 			Text:      d.Text,
 			Timestamp: d.Timestamp,
 			Saved:     true,
 		}
-		dr.OriginalPayload = d.OriginalPayload
-		dr.Signer = d.Signer
-		dr.Signature = d.Signature
 		draftCache[d.Thread] = dr
 		draftMutex.Unlock()
 	}

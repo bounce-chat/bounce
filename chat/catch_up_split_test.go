@@ -30,27 +30,49 @@ func messagesFrom(author *Bounce, counterparty ID, n int) []*directMessage {
 	dms := []*directMessage{}
 	base := time.Now().Unix() - int64(n)
 	for i := 0; i < n; i++ {
-		dm := &directMessage{SignedFrame: SignedFrame{Signer: author.localDeviceID}, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i), SavedAt: base + int64(i)}
+		dm := &directMessage{Signer: author.localDeviceID, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i), SavedAt: base + int64(i)}
 		dm.ID = dm.generateID()
-		dm.OriginalPayload, _ = msgpack.Marshal(dm)
-		sc := author.createSignedContainer(typeDirectMessage, dm.OriginalPayload)
-		dm.Signature, dm.Signer = sc.Signature, sc.Signer
+		sig := testSignStruct(author, typeDirectMessage, dm)
+		testCacheSig(dm.ID, sig)
 		dms = append(dms, dm)
 	}
 	return dms
 }
 
+func saveTestDirectMessages(t *testing.T, b *Bounce, dms []*directMessage) {
+	t.Helper()
+	for _, dm := range dms {
+		sig, ok := testCachedSig(dm.ID)
+		assert.True(t, ok)
+		testSaveSignedFrame(t, b, dm, sig)
+	}
+}
+
 func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 12)
-	oneFrame := len(dms[0].getPayload())
+	savedAts := make([]int64, len(dms))
+	for i, dm := range dms {
+		savedAts[i] = dm.SavedAt
+	}
+	saveTestDirectMessages(t, me, dms)
+	for i, dm := range dms {
+		assert.NoError(t, me.database.Model(&directMessage{}).Where("id = ?", dm.ID).Update("saved_at", savedAts[i]).Error)
+	}
+	sample := testFrameFor(me, dms[0])
+	oneFrame := len(sample.Payload) + len(sample.SignatureData)
 	smallBudget(t, 5*oneFrame)
 
-	// Stage one: the earliest five, and a flag
-	cu := &catchUp{}
-	for _, dm := range dms {
-		cu.sendables = append(cu.sendables, dm)
+	refsFor := func(msgs []*directMessage) referenceRequest {
+		refs := make([]frameReference, len(msgs))
+		for i, dm := range msgs {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return referenceRequest{References: refs}
 	}
+
+	// Stage one: the earliest five, and a flag
+	cu := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms))
 	var stage catchUp
 	assert.NoError(t, msgpack.Unmarshal(cu.getPayload(), &stage))
 	assert.True(t, stage.Incomplete)
@@ -60,24 +82,18 @@ func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	}
 
 	// Later stages: what was left, until it all fits
-	remaining := &catchUp{}
-	for _, dm := range dms[5:] {
-		remaining.sendables = append(remaining.sendables, dm)
-	}
+	remaining := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[5:]))
 	assert.NoError(t, msgpack.Unmarshal(remaining.getPayload(), &stage))
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, dms[5].ID, stage.Frames[0].ID)
-	last := &catchUp{}
-	for _, dm := range dms[10:] {
-		last.sendables = append(last.sendables, dm)
-	}
+	last := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[10:]))
 	assert.NoError(t, msgpack.Unmarshal(last.getPayload(), &stage))
 	assert.False(t, stage.Incomplete)
 	assert.Equal(t, 2, len(stage.Frames))
 
 	// A single frame larger than the whole budget still goes, alone, rather than never
 	smallBudget(t, oneFrame/2)
-	alone := &catchUp{sendables: sortableCatchUpAbles{dms[0], dms[1]}}
+	alone := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[:2]))
 	assert.NoError(t, msgpack.Unmarshal(alone.getPayload(), &stage))
 	assert.Equal(t, 1, len(stage.Frames))
 	assert.True(t, stage.Incomplete)
@@ -98,10 +114,10 @@ func TestAnIncompleteCatchUpIsFollowedAtOnceByARequestForTheRest(t *testing.T) {
 	// The first stage carries three and says more is coming
 	stage := catchUp{Incomplete: true}
 	for _, dm := range dms[:3] {
-		stage.Frames = append(stage.Frames, frame{ID: dm.ID, Type: typeDirectMessage, Payload: dm.getPayload()})
+		stage.Frames = append(stage.Frames, testFrameFor(me, dm))
 	}
 	payload, _ := msgpack.Marshal(stage)
-	alice.handleCatchUp(me.localDeviceID, payload, false)
+	alice.handleCatchUp(me.localDeviceID, payload, nil, false)
 
 	// Alice holds the three, has forgotten their references, and has just re-requested the other three from me
 	for _, dm := range dms[:3] {
@@ -136,11 +152,11 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 	alice.setWaitingForInitialSyncFrom(source)
 
 	incomplete, _ := msgpack.Marshal(catchUp{Incomplete: true})
-	alice.handleCatchUp(source, incomplete, false)
+	alice.handleCatchUp(source, incomplete, nil, false)
 	assert.Equal(t, source, alice.waitingForInitialSyncFrom(), "still syncing while stages remain")
 
 	complete, _ := msgpack.Marshal(catchUp{})
-	alice.handleCatchUp(source, complete, false)
+	alice.handleCatchUp(source, complete, nil, false)
 	assert.Equal(t, NilID, alice.waitingForInitialSyncFrom())
 }
 
@@ -180,7 +196,8 @@ func redial(t *testing.T, a, b *Bounce) {
 func TestABacklogSyncsInStagesOverTheNetwork(t *testing.T) {
 	quickReferenceRetries(t)
 	me, alice, _, _ := createUsersAndGroups(t)
-	oneFrame := len(messagesFrom(me, alice.currentUserID(), 1)[0].getPayload())
+	sample := testFrameFor(me, messagesFrom(me, alice.currentUserID(), 1)[0])
+	oneFrame := len(sample.Payload) + len(sample.SignatureData)
 	smallBudget(t, 4*oneFrame)
 
 	// Alice goes offline and I write her twenty messages
@@ -219,7 +236,7 @@ func TestAHostServesTheEarliestCopiesThatFitAndSaysThereIsMore(t *testing.T) {
 	for _, dm := range messagesFrom(bob, alice.currentUserID(), 12) {
 		ef := sealForHost(t, bob, dm, host)
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+		host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 		copies = append(copies, ef)
 		// Asked for newest first, to show the answer does not follow the order of the request
 		requested.References = append([]frameReference{{FrameID: ef.ID, Type: typeEncryptedFrame}}, requested.References...)
@@ -320,7 +337,7 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 
 	// He claims a host, and his history goes to it sealed, a few copies at a time, without waiting for him to
 	// connect to it again
-	sample, err := sealFrame(&sent[0], [][]byte{syncThreadSecret(mustCurrentUser(bob).PrivateKEMKey)}, copySettings{})
+	sample, err := bob.sealFrame(&sent[0], [][]byte{syncThreadSecret(mustCurrentUser(bob).PrivateKEMKey)}, copySettings{})
 	assert.NoError(t, err)
 	smallBudget(t, 4*len(sample.getPayload()))
 	host, key := newEncryptedDevice(t)
@@ -363,17 +380,16 @@ func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
 	rows := make([]directMessage, total)
 	ids := make([]ID, total)
 	now := time.Now().Unix()
-	devID := alice.localDeviceID
 	uid := alice.currentUserID()
 	for i := 0; i < total; i++ {
 		dm := directMessage{
-			SignedFrame: SignedFrame{Signer: devID, OriginalPayload: []byte{1}, Signature: []byte{1}},
-			Nonce:       newNonce(),
-			SavedAt:     now + int64(i),
-			WrittenAt:   now + int64(i),
-			Author:      uid,
-			Xor:         xor(uid, uid),
-			Text:        fmt.Sprintf("msg %d", i),
+			Signer:    alice.localDeviceID,
+			Nonce:     newNonce(),
+			SavedAt:   now + int64(i),
+			WrittenAt: now + int64(i),
+			Author:    uid,
+			Xor:       xor(uid, uid),
+			Text:      fmt.Sprintf("msg %d", i),
 		}
 		dm.ID = dm.generateID()
 		rows[i] = dm
@@ -429,7 +445,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
 		frames := make([]frame, len(dms))
 		for i := range dms {
-			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+			frames[i] = testFrameFor(alice, &dms[i])
 		}
 		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
 		assert.NoError(t, err)
@@ -472,10 +488,10 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 		Incomplete: true,
 	})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, offer1Bytes, false)
+	bob.handleReferenceOffer(source, offer1Bytes, nil, false)
 
 	// Stage 1 (4/12) and Stage 2 (8/12) of offer part 1
-	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), nil, false)
 	waitProgressCount(1)
 	time.Sleep(25 * time.Millisecond)
 	_, prepares, _, progresses := readStats()
@@ -483,7 +499,7 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	assert.Equal(t, 0, prepares)
 
 	afterStage1 := len(progresses)
-	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), nil, false)
 	waitProgressCount(afterStage1 + 1)
 	time.Sleep(25 * time.Millisecond)
 	_, prepares, _, progresses = readStats()
@@ -498,10 +514,10 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 		Incomplete: false,
 	})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, offer2Bytes, false)
+	bob.handleReferenceOffer(source, offer2Bytes, nil, false)
 
 	// Stage 3 (12/12): final catch-up of final offer
-	bob.handleCatchUp(source, makeCatchUp(sent[8:12], false), false)
+	bob.handleCatchUp(source, makeCatchUp(sent[8:12], false), nil, false)
 	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
 
 	starts, prepares, completes, progresses := readStats()
@@ -523,10 +539,9 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 
 	dms := messagesFrom(me, alice.currentUserID(), 8)
-	for _, dm := range dms {
-		assert.NoError(t, me.database.Create(dm).Error)
-	}
-	oneFrame := len(dms[0].getPayload())
+	saveTestDirectMessages(t, me, dms)
+	sample := testFrameFor(me, dms[0])
+	oneFrame := len(sample.Payload) + len(sample.SignatureData)
 	smallBudget(t, 3*oneFrame)
 
 	// Hold me -> alice's catch-up slot so the immediate referenceRequest from
@@ -565,11 +580,11 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 
 	stage1 := catchUp{Incomplete: true}
 	for _, dm := range dms[:3] {
-		stage1.Frames = append(stage1.Frames, frame{ID: dm.ID, Type: typeDirectMessage, Payload: dm.getPayload()})
+		stage1.Frames = append(stage1.Frames, testFrameFor(me, dm))
 	}
 	payload, err := msgpack.Marshal(stage1)
 	assert.NoError(t, err)
-	alice.handleCatchUp(me.localDeviceID, payload, false)
+	alice.handleCatchUp(me.localDeviceID, payload, nil, false)
 
 	// Wait for the immediate stage-2 referenceRequest to reach me and be dropped while the slot is held.
 	time.Sleep(80 * time.Millisecond)
@@ -623,7 +638,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	makeCatchUp := func(dms []directMessage, incomplete bool) []byte {
 		frames := make([]frame, len(dms))
 		for i := range dms {
-			frames[i] = frame{ID: dms[i].ID, Type: typeDirectMessage, Payload: dms[i].getPayload()}
+			frames[i] = testFrameFor(alice, &dms[i])
 		}
 		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
 		assert.NoError(t, err)
@@ -638,7 +653,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 		Incomplete: true,
 	})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, offer1Bytes, false)
+	bob.handleReferenceOffer(source, offer1Bytes, nil, false)
 
 	// Now SyncDeviceRequestAccepted sets waitingForInitialSyncFrom and the upfront ReferenceCount (12).
 	bob.setWaitingForInitialSyncFrom(source)
@@ -648,9 +663,9 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	rec.reset()
 
 	// Stage 1 (4/12): must NOT jump to 1.0, must stay ~4/12.
-	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), false)
+	bob.handleCatchUp(source, makeCatchUp(sent[0:4], true), nil, false)
 	// Stage 2 (8/12): must advance monotonically past stage 1, still < 1.0.
-	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), false)
+	bob.handleCatchUp(source, makeCatchUp(sent[4:8], false), nil, false)
 
 	// Wait briefly for events to settle and verify monotonic progress with no premature 1.0.
 	deadline := time.Now().Add(2 * time.Second)
@@ -680,7 +695,7 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 		Incomplete: false,
 	})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, finalOfferBytes, false)
+	bob.handleReferenceOffer(source, finalOfferBytes, nil, false)
 	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
 	assert.Equal(t, NilID, bob.waitingForInitialSyncFrom())
 }
@@ -705,7 +720,7 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 	var gotPayload []byte
 	go func() {
 		var err error
-		gotType, gotPayload, err = readFrameWithLimit(readTrackingConn{Conn: server, sock: sock}, 1024*1024)
+		gotType, gotPayload, _, _, err = readFrameWithLimit(readTrackingConn{Conn: server, sock: sock}, 1024*1024)
 		done <- err
 	}()
 
@@ -714,8 +729,8 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 		payload[i] = byte(i)
 	}
 	header := make([]byte, headerSize)
-	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
-	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+	binary.BigEndian.PutUint16(header[0:2], typeCatchUp)
+	binary.BigEndian.PutUint32(header[2:6], uint32(len(payload)))
 
 	// Send only the header and the first half of the payload (frame still in flight).
 	_, err := client.Write(header)
@@ -838,8 +853,8 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 	cu := catchUp{
 		Incomplete: true,
 		Frames: []frame{
-			{ID: dms[0].ID, Type: typeDirectMessage, Payload: dms[0].getPayload()},
-			{ID: dms[1].ID, Type: typeDirectMessage, Payload: dms[1].getPayload()},
+			testFrameFor(me, dms[0]),
+			testFrameFor(me, dms[1]),
 		},
 	}
 	alice.applyCatchUp(peer, cu, nil)
@@ -861,12 +876,12 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 
 	payload := bytes.Repeat([]byte("c"), 1024)
 	header := make([]byte, headerSize)
-	binary.BigEndian.PutUint16(header[:typeSize], typeCatchUp)
-	binary.BigEndian.PutUint32(header[typeSize:], uint32(len(payload)))
+	binary.BigEndian.PutUint16(header[0:2], typeCatchUp)
+	binary.BigEndian.PutUint32(header[2:6], uint32(len(payload)))
 
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := readFrameWithLimit(tracked, 64*1024)
+		_, _, _, _, err := readFrameWithLimit(tracked, 64*1024)
 		done <- err
 	}()
 
@@ -931,7 +946,7 @@ func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *tes
 	makeCatchUp := func(items []directMessage, incomplete bool) []byte {
 		frames := make([]frame, len(items))
 		for i := range items {
-			frames[i] = frame{ID: items[i].ID, Type: typeDirectMessage, Payload: items[i].getPayload()}
+			frames[i] = testFrameFor(alice, &items[i])
 		}
 		raw, err := msgpack.Marshal(catchUp{Frames: frames, Incomplete: incomplete})
 		assert.NoError(t, err)
@@ -941,20 +956,20 @@ func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *tes
 	// Both the initial-sync source (alice) and another online peer offer the same 12 frames.
 	offerRaw, err := msgpack.Marshal(referenceOffer{ID: NewID(), References: makeOfferRefs(dms), Incomplete: false})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, offerRaw, false)
-	bob.handleReferenceOffer(otherPeer, offerRaw, false)
+	bob.handleReferenceOffer(source, offerRaw, nil, false)
+	bob.handleReferenceOffer(otherPeer, offerRaw, nil, false)
 
 	// Stage 1 (4 frames) from alice: loadCatchUp deletes 4 rows for alice AND 4 rows for otherPeer.
-	bob.handleCatchUp(source, makeCatchUp(dms[0:4], true), false)
+	bob.handleCatchUp(source, makeCatchUp(dms[0:4], true), nil, false)
 
 	// Simulate a retry offer from alice containing the remaining 8 frames before Stage 2 arrives.
 	retryOfferRaw, err := msgpack.Marshal(referenceOffer{ID: NewID(), References: makeOfferRefs(dms[4:12]), Incomplete: false})
 	assert.NoError(t, err)
-	bob.handleReferenceOffer(source, retryOfferRaw, false)
+	bob.handleReferenceOffer(source, retryOfferRaw, nil, false)
 
 	// Stages 2 & 3 (4 frames each) complete the sync.
-	bob.handleCatchUp(source, makeCatchUp(dms[4:8], true), false)
-	bob.handleCatchUp(source, makeCatchUp(dms[8:12], false), false)
+	bob.handleCatchUp(source, makeCatchUp(dms[4:8], true), nil, false)
+	bob.handleCatchUp(source, makeCatchUp(dms[8:12], false), nil, false)
 
 	awaitEventOfType(t, bob, "InitialSyncComplete", 2*time.Second)
 

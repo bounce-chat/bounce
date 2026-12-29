@@ -28,15 +28,16 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 
 	now := time.Now().Unix()
 	carrier := groupMessage{
-		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
+		Signer: bob.localDeviceID,
+		Nonce:  newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
 		Text: "foreign file reference",
 		FileAttachments: []fileAttachment{{
 			FileID: fileID, Name: "original.txt", Size: int64(len(data)),
 		}},
 	}
 	carrier.ID = carrier.generateID()
-	_, accepted := me.handleGroupMessage(firstDeviceID(bob), signedFrame(t, bob, typeGroupMessage, carrier), false)
+	carrierPayload, carrierSig := signedFrame(t, bob, typeGroupMessage, carrier)
+	_, accepted := deliverSigned(me, firstDeviceID(bob), carrierPayload, carrierSig, false)
 	assert.True(t, accepted)
 
 	expireGroupMessage(t, me, carrier.ID)
@@ -70,15 +71,16 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 
 	now := time.Now().Unix()
 	carrier := directMessage{
-		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(),
+		Signer: bob.localDeviceID,
+		Nonce:  newNonce(), WrittenAt: now, Author: bob.currentUserID(),
 		Xor: xor(bob.currentUserID(), me.currentUserID()), Text: "foreign image reference",
 		ImageAttachments: []imageAttachment{{
 			FileID: fileID, Name: "original.png", Size: int64(len(data)), Width: 1, Height: 1, BlurHash: "placeholder",
 		}},
 	}
 	carrier.ID = carrier.generateID()
-	_, accepted := me.handleDirectMessage(firstDeviceID(bob), signedFrame(t, bob, typeDirectMessage, carrier), false)
+	carrierPayload, carrierSig := signedFrame(t, bob, typeDirectMessage, carrier)
+	_, accepted := deliverSigned(me, firstDeviceID(bob), carrierPayload, carrierSig, false)
 	assert.True(t, accepted)
 
 	expireDirectMessage(t, me, carrier.ID)
@@ -96,35 +98,33 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	invalid := fileAttachment{FileID: NewID(), Name: "invalid.txt", Size: -1}
 
 	dm := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+		Signer: alice.localDeviceID,
+		Nonce:  newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{invalid},
 	}
 	dm.ID = dm.generateID()
-	_, accepted := me.handleDirectMessage(firstDeviceID(alice), signedFrame(t, alice, typeDirectMessage, dm), false)
+	dmPayload, dmSig := signedFrame(t, alice, typeDirectMessage, dm)
+	_, accepted := deliverSigned(me, firstDeviceID(alice), dmPayload, dmSig, false)
 	assert.False(t, accepted)
 	assert.Error(t, me.database.First(&directMessage{}, "id = ?", dm.ID).Error)
 
 	gm := groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
+		Signer: alice.localDeviceID,
+		Nonce:  newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
 		Text: "invalid group attachment", FileAttachments: []fileAttachment{invalid},
 	}
 	gm.ID = gm.generateID()
-	_, accepted = me.handleGroupMessage(firstDeviceID(alice), signedFrame(t, alice, typeGroupMessage, gm), false)
+	gmPayload, gmSig := signedFrame(t, alice, typeGroupMessage, gm)
+	_, accepted = deliverSigned(me, firstDeviceID(alice), gmPayload, gmSig, false)
 	assert.False(t, accepted)
 	assert.Error(t, me.database.First(&groupMessage{}, "id = ?", gm.ID).Error)
 }
 
 func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
-	signed := SignedFrame{
-		Signer: alice.localDeviceID, OriginalPayload: []byte("payload"), Signature: []byte("signature"),
-	}
-
 	dm := directMessage{
-		SignedFrame: signed, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+		Signer: alice.localDeviceID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{{FileID: NewID(), Name: "invalid.txt", Size: -1}},
 	}
@@ -132,7 +132,7 @@ func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
 	assert.Error(t, me.database.Create(&dm).Error)
 
 	gm := groupMessage{
-		SignedFrame: signed, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+		Signer: alice.localDeviceID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Destination: groupID, Text: "invalid group attachment",
 		ImageAttachments: []imageAttachment{{
 			FileID: NewID(), Name: "invalid.png", Size: 1, Width: -1, Height: 1,

@@ -48,7 +48,7 @@ func readReferenceOfferFrom(t *testing.T, conn net.Conn) referenceOffer {
 	t.Helper()
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		assert.NoError(t, err)
 		if frameType != typeReferenceOffer {
 			continue
@@ -67,7 +67,7 @@ func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
 	before := runtime.NumGoroutine()
 	const requests = 2000
 	for range requests {
-		assert.NoError(t, writeFrame(conn, typeRequestReferenceOffer, []byte{}))
+		assert.NoError(t, writeFrame(conn, typeRequestReferenceOffer, []byte{}, 0, nil))
 	}
 	time.Sleep(300 * time.Millisecond)
 	after := runtime.NumGoroutine()
@@ -98,7 +98,7 @@ func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
 		Type:    typeReferenceOffer,
 	}}})
 	assert.NoError(t, err)
-	me.handleAck(peer.localDeviceID, acknowledgement, false)
+	me.handleAck(peer.localDeviceID, acknowledgement, nil, false)
 
 	second := readReferenceOfferFrom(t, conn)
 	assert.NotEqual(t, first.ID, second.ID, "the request made during the active send must not be lost")
@@ -126,11 +126,11 @@ func TestAlreadyHeldIncompleteOfferRequestsNextPart(t *testing.T) {
 		Incomplete: true,
 	})
 	assert.NoError(t, err)
-	assert.NoError(t, writeFrame(conn, typeReferenceOffer, payload))
+	assert.NoError(t, writeFrame(conn, typeReferenceOffer, payload, 0, nil))
 
 	assert.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 	for {
-		frameType, _, err := readFrame(conn, true)
+		frameType, _, _, _, err := readFrame(conn, true)
 		assert.NoError(t, err)
 		if frameType == typeRequestReferenceOffer {
 			assert.False(t, me.incompleteOfferFrom(peer.localDeviceID))
@@ -194,7 +194,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 		assert.False(t, offerContainsFrame(bobOffer, typeUpdateGroup, renameAfterBob.ID), "control: post-removal rename is not offered before forgery")
 
 		forgedReject := bnc01BuildUG(bob, bobID, groupID, int64(1)<<60, updateGroupTypeRespondToInvite, []byte{rejectInvite})
-		me.handleUpdateGroup(bobDevID, forgedReject.getPayload(), false)
+		deliverStored(me, bobDevID, bob, forgedReject, false)
 
 		bobOfferAfterForgery := me.getReferenceOfferFor(bobDevID)
 		assert.False(t, offerContainsFrame(bobOfferAfterForgery, typeUpdateGroup, renameAfterBob.ID),
@@ -203,7 +203,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 
 	t.Run("FutureDatedSelfRemoval", func(t *testing.T) {
 		futureLeave := bnc01BuildUG(alice, aliceID, groupID, int64(1)<<60, updateGroupTypeRemoveUser, aliceID[:])
-		me.handleUpdateGroup(aliceDevID, futureLeave.getPayload(), false)
+		deliverStored(me, aliceDevID, alice, futureLeave, false)
 		assert.False(t, me.userIsInGroup(groupID, aliceID))
 
 		assert.NoError(t, me.renameGroup(groupID, "After Alice Future Left"))
@@ -217,7 +217,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 
 	t.Run("ForgedDepartureByNeverMember", func(t *testing.T) {
 		daveReject := bnc01BuildUG(dave, dave.currentUserID(), groupID, int64(1)<<60, updateGroupTypeRespondToInvite, []byte{rejectInvite})
-		me.handleUpdateGroup(dave.localDeviceID, daveReject.getPayload(), false)
+		deliverStored(me, dave.localDeviceID, dave, daveReject, false)
 
 		daveOffer := me.getReferenceOfferFor(dave.localDeviceID)
 		assert.False(t, offerContainsFrame(daveOffer, typeUpdateGroup, renameAfterBob.ID),

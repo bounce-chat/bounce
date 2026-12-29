@@ -53,7 +53,7 @@ Losing control over device keys can destroy a device group.  If a bad actor stea
 
 ## Frames
 
-All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack, and sent on the wire via a simple Type-Length-Value binary protocol consisting of the frame type, size of payload, and msgpack payload.
+All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack and sent on the wire via a 14-byte Type-Length-Value-Signature header followed by the payload and optional signature bytes.
 
 ## Scopes
 

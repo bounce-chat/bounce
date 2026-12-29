@@ -156,12 +156,8 @@ func (b *Bounce) setDMSecretFrom(br broadcastable) (updateDM, bool) {
 	if ud, ok := br.(*updateDM); ok {
 		return *ud, ud.Type == updateDMTypeSetDMSecret
 	}
-	sc, err := b.unpackSignedContainer(typeUpdateDM, br.getPayload())
-	if err != nil {
-		return updateDM{}, false
-	}
 	var ud updateDM
-	if err := unmarshalMsgpack(sc.Payload, &ud); err != nil {
+	if err := unmarshalMsgpack(br.getPayload(), &ud); err != nil {
 		return updateDM{}, false
 	}
 	return ud, ud.Type == updateDMTypeSetDMSecret
@@ -629,9 +625,11 @@ func (b *Bounce) clearLabelsForThread(thread ID) [][]byte {
 
 // What is inside a sealed frame: everything a recipient needs to handle it, and nothing the host needs to see
 type sealedFrame struct {
-	Type    uint16
-	ID      ID
-	Payload []byte
+	Type             uint16
+	ID               ID
+	Payload          []byte
+	SignatureVersion uint32
+	SignatureData    []byte
 }
 
 func sealedFrameAdditionalData(hostID ID) []byte {
@@ -698,9 +696,19 @@ func randomSlot() []byte {
 
 // sealFrame produces the envelope a host stores for one copy of a frame: a fresh host ID, the frame sealed under a
 // fresh DEK, and that DEK wrapped once per mailbox under a per-copy key salted with the host ID
-func sealFrame(br broadcastable, secrets [][]byte, settings copySettings) (*encryptedFrame, error) {
+func (b *Bounce) sealFrame(br broadcastable, secrets [][]byte, settings copySettings) (*encryptedFrame, error) {
+	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
+	if !ok {
+		return nil, errMissingSignature
+	}
 	hostID := NewID()
-	plaintext, err := msgpack.Marshal(sealedFrame{Type: br.getType(), ID: br.getID(), Payload: br.getPayload()})
+	plaintext, err := msgpack.Marshal(sealedFrame{
+		Type:             frameType,
+		ID:               br.getID(),
+		Payload:          payload,
+		SignatureVersion: sigVersion,
+		SignatureData:    sigData,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -780,7 +788,13 @@ func (mi *mailboxIndex) open(er encryptedReceive) (frame, error) {
 	if err != nil {
 		return empty, err
 	}
-	return frame{ID: sf.ID, Type: sf.Type, Payload: sf.Payload}, nil
+	return frame{
+		ID:               sf.ID,
+		Type:             sf.Type,
+		Payload:          sf.Payload,
+		SignatureVersion: sf.SignatureVersion,
+		SignatureData:    sf.SignatureData,
+	}, nil
 }
 
 // Sealed copies
@@ -1056,7 +1070,7 @@ func (b *Bounce) registerOwnerMailboxes(peer ID) {
 	}
 }
 
-func (b *Bounce) handleMailboxRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleMailboxRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var request mailboxRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {

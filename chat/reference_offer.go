@@ -198,7 +198,7 @@ func (rro requestReferenceOffer) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleRequestReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleRequestReferenceOffer(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if b.encrypted {
 		// An encrypted device's offers are of what it holds in the mailboxes the peer asked for
 		go b.sendDirect(peer, b.hostOfferFor(peer))
@@ -1598,7 +1598,7 @@ func (b *Bounce) getEncryptedChunkOffersToOffer(address ID, userID ID, limit int
 	return references
 }
 
-func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if b.devicePool.isRevoked(peer) {
 		return nil, false
 	}

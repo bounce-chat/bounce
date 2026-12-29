@@ -20,7 +20,7 @@ func buildSignedAddListenerFrame(
 	address string,
 	timestamp int64,
 	consentSig []byte,
-) []byte {
+) ([]byte, *signature) {
 	t.Helper()
 	if consentSig == nil {
 		consentSig = netProvider.Sign(listenerNetworkConsentHash(deviceID, networkName, address, timestamp))
@@ -33,26 +33,45 @@ func buildSignedAddListenerFrame(
 	assert.NoError(t, err)
 
 	ud := updateDevice{
+		Signer:    deviceID,
 		Nonce:     newNonce(),
 		Target:    deviceID,
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: timestamp,
 	}
-	ud.Signer = deviceID
 	ud.ID = ud.generateID()
 	orig, err := msgpack.Marshal(&ud)
 	assert.NoError(t, err)
 
-	sig, err := signWithDeviceKey(sigGen, privKey, signedContainerHash(typeUpdateDevice, orig), deviceSignedContainerContext)
+	rawSig, err := signWithDeviceKey(sigGen, privKey, signedFrameHash(typeUpdateDevice, orig), deviceSignedContainerContext)
 	assert.NoError(t, err)
-	scBytes, err := msgpack.Marshal(signedContainer{
+	sig := &signature{
+		FrameID:   ud.ID,
+		FrameType: typeUpdateDevice,
+		Version:   sigGen,
+		DeviceID:  deviceID,
+		Data:      rawSig,
 		Payload:   orig,
-		Signature: sig,
-		Signer:    deviceID,
-	})
-	assert.NoError(t, err)
-	return scBytes
+		Verified:  true,
+	}
+	return orig, sig
+}
+
+func buildCarriedAddListenerBlob(
+	t *testing.T,
+	deviceID ID,
+	sigGen uint32,
+	privKey []byte,
+	netProvider Network,
+	networkName string,
+	address string,
+	timestamp int64,
+	consentSig []byte,
+) []byte {
+	t.Helper()
+	_, sig := buildSignedAddListenerFrame(t, deviceID, sigGen, privKey, netProvider, networkName, address, timestamp, consentSig)
+	return marshalSignedFrameBlob(sig)
 }
 
 func TestListenerConsentValidationRejectsTamperedFields(t *testing.T) {
@@ -63,7 +82,7 @@ func TestListenerConsentValidationRejectsTamperedFields(t *testing.T) {
 	now := time.Now().Unix()
 
 	// Valid baseline
-	validRaw := buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, nil)
+	validRaw := buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, nil)
 	_, l, err := me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, validRaw)
 	assert.NoError(t, err)
 	assert.Equal(t, peerNet.Name(), l.Network)
@@ -73,31 +92,31 @@ func TestListenerConsentValidationRejectsTamperedFields(t *testing.T) {
 	// 1. Tampered network signature
 	badConsent := append([]byte(nil), peerNet.Sign(listenerNetworkConsentHash(peerNet.deviceID, peerNet.Name(), peerNet.Address(), now))...)
 	badConsent[0] ^= 0xff
-	raw := buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, badConsent)
+	raw := buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, badConsent)
 	_, _, err = me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, raw)
 	assert.Error(t, err)
 
 	// 2. Network consent signed for a different device ID
 	wrongDevConsent := peerNet.Sign(listenerNetworkConsentHash(NewID(), peerNet.Name(), peerNet.Address(), now))
-	raw = buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, wrongDevConsent)
+	raw = buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, wrongDevConsent)
 	_, _, err = me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, raw)
 	assert.Error(t, err)
 
 	// 3. Network consent signed for a different timestamp
 	wrongTSConsent := peerNet.Sign(listenerNetworkConsentHash(peerNet.deviceID, peerNet.Name(), peerNet.Address(), now-10))
-	raw = buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, wrongTSConsent)
+	raw = buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, wrongTSConsent)
 	_, _, err = me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, raw)
 	assert.Error(t, err)
 
 	// 4. Network consent signed by a different network key than the claimed address
 	otherNet := newTestnet()
 	otherKeyConsent := otherNet.Sign(listenerNetworkConsentHash(peerNet.deviceID, peerNet.Name(), peerNet.Address(), now))
-	raw = buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, otherKeyConsent)
+	raw = buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, peerNet.Name(), peerNet.Address(), now, otherKeyConsent)
 	_, _, err = me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, raw)
 	assert.Error(t, err)
 
 	// 5. Unsupported network name
-	raw = buildSignedAddListenerFrame(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, "unknown-net", peerNet.Address(), now, nil)
+	raw = buildCarriedAddListenerBlob(t, peerNet.deviceID, peerNet.sigGen, peerNet.privSignKey, peerNet, "unknown-net", peerNet.Address(), now, nil)
 	_, _, err = me.verifyAddListenerUpdate(peerNet.deviceID, peerNet.sigGen, peerNet.pubSignKey, raw)
 	assert.Error(t, err)
 
@@ -127,7 +146,7 @@ func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
 	noListenerDev := introducedByBounce(alice.currentUserID(), alice, bnc01NewOnion(), now)
 	noListenerDev.Listeners = nil
 	noListenerDev.CarriedAddListeners = nil
-	_, accepted := me.handleDevice(alice.localDeviceID, noListenerDev.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, noListenerDev.getPayload(), nil, false)
 	assert.False(t, accepted)
 	_, exists := me.getDeviceByID(noListenerDev.ID)
 	assert.False(t, exists)
@@ -165,7 +184,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 
 	// 1. Attempting to replace Alice's existing "testnet" listener with a new address on "testnet" must be rejected
 	altTestnet := newTestnet()
-	replaceRaw := buildSignedAddListenerFrame(
+	replacePayload, replaceSig := buildSignedAddListenerFrame(
 		t,
 		alice.localDeviceID,
 		alice.localSigGen,
@@ -176,7 +195,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+1,
 		nil,
 	)
-	br, first := me.handleUpdateDevice(alice.localDeviceID, replaceRaw, false)
+	br, first := deliverSigned(me, alice.localDeviceID, replacePayload, replaceSig, false)
 	assert.True(t, br == nil)
 	assert.False(t, first)
 	afterReplace := me.deviceListeners(alice.localDeviceID)
@@ -184,7 +203,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	assert.Equal(t, origListeners[0].Address, afterReplace[0].Address)
 
 	// 2. Appending a listener on a new network ("testnet2") succeeds for Alice
-	addNet2Raw := buildSignedAddListenerFrame(
+	addNet2Payload, addNet2Sig := buildSignedAddListenerFrame(
 		t,
 		alice.localDeviceID,
 		alice.localSigGen,
@@ -195,7 +214,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+2,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(alice.localDeviceID, addNet2Raw, false)
+	br, first = deliverSigned(me, alice.localDeviceID, addNet2Payload, addNet2Sig, false)
 	assert.True(t, br != nil)
 	assert.True(t, first)
 
@@ -217,7 +236,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 
 	syncNet2 := newNamedTestnet("testnet2")
 	recorderFor(me).reset()
-	syncAddNet2Raw := buildSignedAddListenerFrame(
+	syncAddNet2Payload, syncAddNet2Sig := buildSignedAddListenerFrame(
 		t,
 		meSync.localDeviceID,
 		meSync.localSigGen,
@@ -228,7 +247,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+3,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(meSync.localDeviceID, syncAddNet2Raw, false)
+	br, first = deliverSigned(me, meSync.localDeviceID, syncAddNet2Payload, syncAddNet2Sig, false)
 	assert.True(t, br != nil && first)
 	ev := awaitEventOfType(t, me, "DeviceListenerAdded", 2*time.Second).(DeviceListenerAdded)
 	assert.Equal(t, meSync.localDeviceID, ev.DeviceID)
@@ -237,7 +256,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 
 	// 4. Attempting to add a second "testnet2" listener for Alice is also rejected (unique per network)
 	altNet2 := newNamedTestnet("testnet2")
-	dupNet2Raw := buildSignedAddListenerFrame(
+	dupNet2Payload, dupNet2Sig := buildSignedAddListenerFrame(
 		t,
 		alice.localDeviceID,
 		alice.localSigGen,
@@ -248,7 +267,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+3,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(alice.localDeviceID, dupNet2Raw, false)
+	br, first = deliverSigned(me, alice.localDeviceID, dupNet2Payload, dupNet2Sig, false)
 	assert.True(t, br == nil)
 	assert.False(t, first)
 	assert.Equal(t, 2, len(me.deviceListeners(alice.localDeviceID)))
@@ -267,8 +286,8 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 
 	// Alice generates a new "testnet2" addListener update and includes it in CarriedAddListeners on her device frame.
 	aliceNet2 := newNamedTestnet("testnet2")
-	ud, l := alice.createLocalAddListenerUpdate(aliceNet2)
-	assert.NoError(t, alice.database.Create(&ud).Error)
+	ud, udSig, l := alice.createLocalAddListenerUpdate(aliceNet2)
+	testSaveSignedFrame(t, alice, &ud, udSig)
 	assert.NoError(t, alice.database.Create(&l).Error)
 
 	aliceDev, ok := alice.getDeviceByID(alice.localDeviceID)
@@ -277,7 +296,7 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 	assert.Equal(t, 2, len(aliceDev.CarriedAddListeners))
 
 	// Deliver Alice's device frame (for an already-known device) to Me -> Me must learn "testnet2"
-	me.handleDevice(alice.localDeviceID, aliceDev.getPayload(), false)
+	me.handleDevice(alice.localDeviceID, aliceDev.getPayload(), nil, false)
 
 	gotListeners := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 2, len(gotListeners))

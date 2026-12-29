@@ -350,7 +350,7 @@ func (b *Bounce) saveCarriedDevices(carriedDevices []device) []device {
 	return saved
 }
 
-func (b *Bounce) handleDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	handleDevicesMutex.Lock()
 	defer handleDevicesMutex.Unlock()
 

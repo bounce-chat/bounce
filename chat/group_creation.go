@@ -14,7 +14,7 @@ import (
 // marshalled group that is contained in this structure.  This prevents any modification to the group during broadcast, as future frames
 // are referencing this group via a hash of its original state.
 type groupCreation struct {
-	SignedFrame
+	Signer    ID `msgpack:"-" gorm:"not null"`
 	ID        ID `gorm:"primary_key;"`
 	Nonce     nonce
 	Timestamp int64
@@ -53,7 +53,10 @@ func (gc *groupCreation) AfterDelete(tx *gorm.DB) error {
 	if gc.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", gc.ID, typeGroupCreation).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", gc.ID, typeGroupCreation).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, gc.ID, typeGroupCreation)
 }
 
 func (gc *groupCreation) getID() ID {
@@ -73,15 +76,11 @@ func (gc *groupCreation) getType() uint16 {
 }
 
 func (gc *groupCreation) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   gc.OriginalPayload,
-		Signature: gc.Signature,
-		Signer:    gc.Signer,
-	})
+	bytes, err := msgpack.Marshal(gc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling group creation's signed container")
+		}).Fatal("error marshalling group creation")
 	}
 
 	return bytes
@@ -101,7 +100,7 @@ func (gc *groupCreation) getSavedAt() int64 {
 	return gc.SavedAt
 }
 
-func (b *Bounce) handleGroupCreation(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if !catchUp {
 		catchUpMutex.Lock()
 		defer catchUpMutex.Unlock()
@@ -109,27 +108,18 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, catchUp bool) (bro
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
-	// Unmarshal the signed container first; the creator's device public key travels inside gc.Data so even a
-	// stranger's groupCreation can be cryptographically verified before their user row exists in our DB.
-	var sc signedContainer
-	err := unmarshalMsgpack(payload, &sc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling signed container for group creation")
+	if sig == nil {
 		return nil, false
 	}
 	var gc groupCreation
-	err = unmarshalMsgpack(sc.Payload, &gc)
+	err := unmarshalMsgpack(payload, &gc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling group creation")
 		return nil, false
 	}
-	gc.OriginalPayload = sc.Payload
-	gc.Signature = sc.Signature
-	gc.Signer = sc.Signer
+	gc.Signer = sig.DeviceID
 
 	// Ignore group creations for blocked groups
 	for _, blockedGroup := range b.blockedGroups() {
@@ -241,10 +231,10 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, catchUp bool) (bro
 	}
 	if !validDeviceSigningPublicKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) ||
 		deviceIDFromSigningKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) != gc.Signer ||
-		!verifyWithDeviceKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey, signedContainerHash(typeGroupCreation, sc.Payload), sc.Signature, deviceSignedContainerContext) {
+		(!sig.Verified && !verifySignatureWithKey(sig, signerDev.SignatureGeneration, signerDev.PublicSigningKey)) {
 		log.WithFields(log.Fields{
 			"signing_device": gc.Signer,
-		}).Warn("rejecting group creation with invalid signed container signature")
+		}).Warn("rejecting group creation with invalid signature")
 		return nil, false
 	}
 
@@ -296,8 +286,13 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, catchUp bool) (bro
 		}
 	}
 
-	// Save the group creation in the database
-	err = b.database.Create(&gc).Error
+	// Save the group creation and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&gc).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, gc.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

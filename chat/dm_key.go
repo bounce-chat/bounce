@@ -364,27 +364,30 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	}
 
 	ud := &updateDM{
-		SignedFrame: SignedFrame{Signer: b.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       me.ID,
-		Target:      thread,
-		Timestamp:   timestamp,
-		Type:        updateDMTypeSetDMSecret,
-		Data:        payload,
+		Signer:    b.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     me.ID,
+		Target:    thread,
+		Timestamp: timestamp,
+		Type:      updateDMTypeSetDMSecret,
+		Data:      payload,
 	}
 	ud.ID = ud.generateID()
-	ud.OriginalPayload, err = msgpack.Marshal(ud)
+	wirePayload, err := msgpack.Marshal(ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling setDMSecret update DM")
 	}
-	sc := b.createSignedContainer(typeUpdateDM, ud.OriginalPayload)
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateDM, wirePayload)
 
 	updateDMMutex.Lock()
-	err = b.database.Create(ud).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(ud).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, ud.ID)
+	})
 	if err == nil {
 		b.pruneUpdateDMHistory(ud)
 	}
@@ -523,24 +526,30 @@ func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
 	var bestID ID
 	var bestKey []byte
 	for _, raw := range u.UserUpdates[:limit] {
-		var sc signedContainer
-		if err := unmarshalMsgpack(raw, &sc); err != nil {
+		var blob signedFrameBlob
+		if err := unmarshalMsgpack(raw, &blob); err != nil {
 			continue
 		}
-		dev, ok := userDevices[sc.Signer]
-		if !ok || !validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) {
+		algo, ok := signatureAlgorithm(blob.SignatureVersion)
+		if !ok {
 			continue
 		}
-		if !verifyWithDeviceKey(dev.SignatureGeneration, dev.PublicSigningKey, signedContainerHash(typeUpdateUser, sc.Payload), sc.Signature, deviceSignedContainerContext) {
+		signerID, rawSig, err := algo.Parse(blob.SignatureData)
+		if err != nil {
+			continue
+		}
+		dev, ok := userDevices[signerID]
+		if !ok || dev.SignatureGeneration != blob.SignatureVersion || !validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) {
+			continue
+		}
+		if deviceIDFromSigningKey(dev.SignatureGeneration, dev.PublicSigningKey) != signerID || !algo.Verify(dev.PublicSigningKey, typeUpdateUser, blob.Payload, rawSig) {
 			continue
 		}
 		var uu updateUser
-		if err := unmarshalMsgpack(sc.Payload, &uu); err != nil {
+		if err := unmarshalMsgpack(blob.Payload, &uu); err != nil {
 			continue
 		}
-		uu.OriginalPayload = sc.Payload
-		uu.Signature = sc.Signature
-		uu.Signer = sc.Signer
+		uu.Signer = signerID
 		if uu.Target != u.ID || uu.Type != updateUserTypeReplaceKEMPublicKey || !idMatchesContent(&uu) {
 			continue
 		}
