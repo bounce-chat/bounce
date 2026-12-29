@@ -148,7 +148,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 		_, hashList, encryptedHashList := splitChunks(NewID(), data, key)
 		f.HashList = hashList
 		f.EncryptedHashList = encryptedHashList
-		f.Signer = author.currentDeviceID()
+		f.Signer = author.localDeviceID
 		f.ID = f.generateID()
 		f.OriginalPayload, err = msgpack.Marshal(f)
 		assert.NoError(t, err)
@@ -166,7 +166,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 			Author:      author.currentUserID(),
 			FileID:      fileID,
 			Hash:        chunkHash,
-			Location:    author.currentDeviceID(),
+			Location:    author.localDeviceID,
 			Timestamp:   time.Now().Unix(),
 		}
 		var err error
@@ -191,93 +191,93 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 
 	// 1. Removed member Bob cannot inject scopeGroup or scopeGroupWithInvites files or chunk offers
 	groupFile, groupFileWire := makeSignedFile(bob, scopeGroup, fileTypeMessageAttachment, groupID)
-	br, first := me.handleFile(bob.currentDeviceID(), groupFileWire, false)
+	br, first := me.handleFile(bob.localDeviceID, groupFileWire, false)
 	assert.True(t, br == nil && !first, "removed member's scopeGroup file must be rejected")
 	assertFileAbsent(groupFile.ID)
 
 	groupOffer, groupOfferWire := makeSignedChunkOffer(bob, scopeGroup, groupID, groupFile.ID, groupFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), groupOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, groupOfferWire, false)
 	assert.True(t, br == nil && !first, "removed member's scopeGroup chunkOffer must be rejected")
 	assertOfferAbsent(groupOffer.ID)
 
 	groupIconFile, groupIconFileWire := makeSignedFile(bob, scopeGroupWithInvites, fileTypeGroupImage, groupID)
-	br, first = me.handleFile(bob.currentDeviceID(), groupIconFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, groupIconFileWire, false)
 	assert.True(t, br == nil && !first, "removed member's unreferenced scopeGroupWithInvites file must be rejected")
 	assertFileAbsent(groupIconFile.ID)
 
 	groupIconOffer, groupIconOfferWire := makeSignedChunkOffer(bob, scopeGroupWithInvites, groupID, groupIconFile.ID, groupIconFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), groupIconOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, groupIconOfferWire, false)
 	assert.True(t, br == nil && !first, "removed member's scopeGroupWithInvites chunkOffer must be rejected")
 	assertOfferAbsent(groupIconOffer.ID)
 
 	// 2. Bob cannot inject a scopeUser file or chunkOffer targeting Me's DM thread with Alice
 	meAliceXor := xor(me.currentUserID(), alice.currentUserID())
 	thirdPartyFile, thirdPartyFileWire := makeSignedFile(bob, scopeUser, fileTypeMessageAttachment, meAliceXor)
-	br, first = me.handleFile(bob.currentDeviceID(), thirdPartyFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, thirdPartyFileWire, false)
 	assert.True(t, br == nil && !first, "third-party scopeUser file must be rejected")
 	assertFileAbsent(thirdPartyFile.ID)
 
 	thirdPartyOffer, thirdPartyOfferWire := makeSignedChunkOffer(bob, scopeUser, meAliceXor, thirdPartyFile.ID, thirdPartyFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), thirdPartyOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, thirdPartyOfferWire, false)
 	assert.True(t, br == nil && !first, "third-party scopeUser chunkOffer must be rejected")
 	assertOfferAbsent(thirdPartyOffer.ID)
 
 	// Bob's legitimate scopeUser file and chunkOffer to Me ARE accepted
 	meBobXor := xor(me.currentUserID(), bob.currentUserID())
 	validDMFile, validDMFileWire := makeSignedFile(bob, scopeUser, fileTypeMessageAttachment, meBobXor)
-	br, first = me.handleFile(bob.currentDeviceID(), validDMFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, validDMFileWire, false)
 	assert.True(t, br != nil && first, "counterparty's own scopeUser file must be accepted")
 
 	validDMOffer, validDMOfferWire := makeSignedChunkOffer(bob, scopeUser, meBobXor, validDMFile.ID, validDMFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), validDMOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, validDMOfferWire, false)
 	assert.True(t, br != nil && first, "counterparty's own scopeUser chunkOffer must be accepted")
 	assert.Equal(t, validDMOffer.ID, br.getID())
 
 	// 3. Another user cannot inject scopeSync files or chunk offers
 	syncFile, syncFileWire := makeSignedFile(bob, scopeSync, fileTypeMessageAttachment, NilID)
-	br, first = me.handleFile(bob.currentDeviceID(), syncFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, syncFileWire, false)
 	assert.True(t, br == nil && !first, "foreign scopeSync file must be rejected")
 	assertFileAbsent(syncFile.ID)
 
 	syncOffer, syncOfferWire := makeSignedChunkOffer(bob, scopeSync, NilID, syncFile.ID, syncFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), syncOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, syncOfferWire, false)
 	assert.True(t, br == nil && !first, "foreign scopeSync chunkOffer must be rejected")
 	assertOfferAbsent(syncOffer.ID)
 
 	// 4. scopeGlobal: Bob cannot publish a file with Destination != Bob or offer chunks for unrelated Alice
 	spoofGlobalFile, spoofGlobalFileWire := makeSignedFile(bob, scopeGlobal, fileTypeUserImage, alice.currentUserID())
-	br, first = me.handleFile(bob.currentDeviceID(), spoofGlobalFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, spoofGlobalFileWire, false)
 	assert.True(t, br == nil && !first, "scopeGlobal file targeting another user must be rejected")
 	assertFileAbsent(spoofGlobalFile.ID)
 
 	unrelatedGlobalOffer, unrelatedGlobalOfferWire := makeSignedChunkOffer(bob, scopeGlobal, alice.currentUserID(), spoofGlobalFile.ID, spoofGlobalFile.HashList)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), unrelatedGlobalOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, unrelatedGlobalOfferWire, false)
 	assert.True(t, br == nil && !first, "scopeGlobal chunkOffer for user not sharing a group must be rejected")
 	assertOfferAbsent(unrelatedGlobalOffer.ID)
 
 	// Alice (still in groupID with Me) can publish her own avatar and offer chunks of Me's avatar
 	aliceAvatar, aliceAvatarWire := makeSignedFile(alice, scopeGlobal, fileTypeUserImage, alice.currentUserID())
-	br, first = me.handleFile(alice.currentDeviceID(), aliceAvatarWire, false)
+	br, first = me.handleFile(alice.localDeviceID, aliceAvatarWire, false)
 	assert.True(t, br != nil && first, "user's own scopeGlobal avatar file must be accepted")
 
 	aliceMeAvatarOffer, aliceMeAvatarOfferWire := makeSignedChunkOffer(alice, scopeGlobal, me.currentUserID(), aliceAvatar.ID, aliceAvatar.HashList)
-	br, first = me.handleChunkOffer(alice.currentDeviceID(), aliceMeAvatarOfferWire, false)
+	br, first = me.handleChunkOffer(alice.localDeviceID, aliceMeAvatarOfferWire, false)
 	assert.True(t, br != nil && first, "contact re-seeding our own scopeGlobal avatar must be accepted")
 	assert.Equal(t, aliceMeAvatarOffer.ID, br.getID())
 
 	// 5. scopeCustom and mismatched fileType/Scope are rejected
 	customFile, customFileWire := makeSignedFile(alice, scopeCustom, fileTypeMessageAttachment, groupID)
-	br, first = me.handleFile(alice.currentDeviceID(), customFileWire, false)
+	br, first = me.handleFile(alice.localDeviceID, customFileWire, false)
 	assert.True(t, br == nil && !first, "scopeCustom file must be rejected")
 	assertFileAbsent(customFile.ID)
 
 	mismatchFile, mismatchFileWire := makeSignedFile(alice, scopeGroupWithInvites, fileTypeMessageAttachment, groupID)
-	br, first = me.handleFile(alice.currentDeviceID(), mismatchFileWire, false)
+	br, first = me.handleFile(alice.localDeviceID, mismatchFileWire, false)
 	assert.True(t, br == nil && !first, "message attachment with scopeGroupWithInvites must be rejected")
 	assertFileAbsent(mismatchFile.ID)
 
 	customOffer, customOfferWire := makeSignedChunkOffer(alice, scopeCustom, groupID, customFile.ID, customFile.HashList)
-	br, first = me.handleChunkOffer(alice.currentDeviceID(), customOfferWire, false)
+	br, first = me.handleChunkOffer(alice.localDeviceID, customOfferWire, false)
 	assert.True(t, br == nil && !first, "scopeCustom chunkOffer must be rejected")
 	assertOfferAbsent(customOffer.ID)
 }
@@ -321,10 +321,10 @@ func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
 	assert.NoError(t, me.database.Where("id = ?", iconOffer.ID).Delete(&chunkOffer{}).Error)
 	assert.NoError(t, me.database.Where("id = ?", iconFile.ID).Delete(&file{}).Error)
 
-	br, first := me.handleFile(alice.currentDeviceID(), iconFile.getPayload(), false)
+	br, first := me.handleFile(alice.localDeviceID, iconFile.getPayload(), false)
 	assert.True(t, br != nil && first, "canonical group icon from removed member must still be accepted")
 
-	br, first = me.handleChunkOffer(alice.currentDeviceID(), iconOffer.getPayload(), false)
+	br, first = me.handleChunkOffer(alice.localDeviceID, iconOffer.getPayload(), false)
 	assert.True(t, br == nil && !first, "chunk offer from removed member must be rejected even for a canonical group icon")
 
 	bobOffer := &chunkOffer{
@@ -334,7 +334,7 @@ func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
 		Author:      bob.currentUserID(),
 		FileID:      iconFile.ID,
 		Hash:        iconFile.HashList,
-		Location:    bob.currentDeviceID(),
+		Location:    bob.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 	}
 	bobOffer.OriginalPayload, err = msgpack.Marshal(bobOffer)
@@ -342,7 +342,7 @@ func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
 	bobSC := bob.createSignedContainer(typeChunkOffer, bobOffer.OriginalPayload)
 	bobOfferWire, err := msgpack.Marshal(bobSC)
 	assert.NoError(t, err)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), bobOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, bobOfferWire, false)
 	assert.True(t, br != nil && first, "chunk offer from current member for canonical group icon must be accepted")
 }
 
@@ -398,7 +398,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 			Timestamp:          time.Now().Unix(),
 			EncryptedDeviceKey: key,
 		}
-		f.Signer = author.currentDeviceID()
+		f.Signer = author.localDeviceID
 		f.ID = f.generateID()
 		f.OriginalPayload, err = msgpack.Marshal(f)
 		assert.NoError(t, err)
@@ -409,7 +409,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	}
 
 	aliceWrapper, aliceWrapperWire := makeWrapper(alice, xor(me.currentUserID(), alice.currentUserID()), secretHash, int64(len(secretData)))
-	br, first := me.handleFile(alice.currentDeviceID(), aliceWrapperWire, false)
+	br, first := me.handleFile(alice.localDeviceID, aliceWrapperWire, false)
 	assert.True(t, br != nil && first, "wrapper file in Alice-Me DM scope is structurally valid")
 
 	// Save the wrapper file and a planted offer on Alice so any chunk reply from Me would complete it,
@@ -421,7 +421,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	aliceLocal.Wanted = true
 	aliceLocal.Downloaded = false
 	aliceLocal.Signature = make([]byte, 64)
-	aliceLocal.Signer = alice.currentDeviceID()
+	aliceLocal.Signer = alice.localDeviceID
 	aliceLocal.Chunks = []chunk{{ID: xor(aliceLocal.ID, chunkID), FileID: aliceLocal.ID, Hash: secretHash, Index: 0}}
 	assert.NoError(t, alice.database.Create(&aliceLocal).Error)
 
@@ -432,19 +432,19 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 		Author:      me.currentUserID(),
 		FileID:      aliceLocal.ID,
 		Hash:        secretHash,
-		Location:    me.currentDeviceID(),
+		Location:    me.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 	}
 	plantedOffer.OriginalPayload, err = msgpack.Marshal(plantedOffer)
 	assert.NoError(t, err)
 	plantedOffer.Signature = make([]byte, 64)
-	plantedOffer.Signer = me.currentDeviceID()
+	plantedOffer.Signer = me.localDeviceID
 	assert.NoError(t, alice.database.Create(plantedOffer).Error)
 
 	// Request secretFile directly (unauthorized file ID) followed by aliceWrapper (authorized wrapper, undownloaded).
 	// Me must ignore the unauthorized request and reply chunkUnavailable for aliceWrapper, never copying or serving secretData.
-	alice.sendDirect(me.currentDeviceID(), &chunkRequest{FileID: secretFileID, Hash: secretHash})
-	alice.sendDirect(me.currentDeviceID(), &chunkRequest{FileID: aliceWrapper.ID, Hash: secretHash})
+	alice.sendDirect(me.localDeviceID, &chunkRequest{FileID: secretFileID, Hash: secretHash})
+	alice.sendDirect(me.localDeviceID, &chunkRequest{FileID: aliceWrapper.ID, Hash: secretHash})
 
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -473,7 +473,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	assert.Equal(t, int64(0), meOffersForWrapper, "Me must not create a chunk offer revealing possession of secretHash")
 
 	// A chunk frame tagged with secretFileID arriving in handleChunk must not fill aliceWrapper either
-	me.handleChunk(bob.currentDeviceID(), (&chunk{FileID: secretFileID, Data: secretData}).getPayload(), false)
+	me.handleChunk(bob.localDeviceID, (&chunk{FileID: secretFileID, Data: secretData}).getPayload(), false)
 	assert.NoError(t, me.database.First(&meWrapperChunk, "file_id = ?", aliceWrapper.ID).Error)
 	assert.False(t, meWrapperChunk.Downloaded, "handleChunk for secretFileID must not fill aliceWrapper")
 
@@ -497,7 +497,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	assert.False(t, gs.isMember(bob.currentUserID()))
 
 	bobWrapper, bobWrapperWire := makeWrapper(bob, xor(me.currentUserID(), bob.currentUserID()), groupHash, int64(len(groupData)))
-	br, first = me.handleFile(bob.currentDeviceID(), bobWrapperWire, false)
+	br, first = me.handleFile(bob.localDeviceID, bobWrapperWire, false)
 	assert.True(t, br != nil && first)
 
 	groupChunkID, err := ParseID(groupHash)
@@ -507,7 +507,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 	bobLocal.Wanted = true
 	bobLocal.Downloaded = false
 	bobLocal.Signature = make([]byte, 64)
-	bobLocal.Signer = bob.currentDeviceID()
+	bobLocal.Signer = bob.localDeviceID
 	bobLocal.Chunks = []chunk{{ID: xor(bobLocal.ID, groupChunkID), FileID: bobLocal.ID, Hash: groupHash, Index: 0}}
 	assert.NoError(t, bob.database.Create(&bobLocal).Error)
 
@@ -518,17 +518,17 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 		Author:      me.currentUserID(),
 		FileID:      bobLocal.ID,
 		Hash:        groupHash,
-		Location:    me.currentDeviceID(),
+		Location:    me.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 	}
 	bobPlantedOffer.OriginalPayload, err = msgpack.Marshal(bobPlantedOffer)
 	assert.NoError(t, err)
 	bobPlantedOffer.Signature = make([]byte, 64)
-	bobPlantedOffer.Signer = me.currentDeviceID()
+	bobPlantedOffer.Signer = me.localDeviceID
 	assert.NoError(t, bob.database.Create(bobPlantedOffer).Error)
 
-	bob.sendDirect(me.currentDeviceID(), &chunkRequest{FileID: groupFileID, Hash: groupHash})
-	bob.sendDirect(me.currentDeviceID(), &chunkRequest{FileID: bobWrapper.ID, Hash: groupHash})
+	bob.sendDirect(me.localDeviceID, &chunkRequest{FileID: groupFileID, Hash: groupHash})
+	bob.sendDirect(me.localDeviceID, &chunkRequest{FileID: bobWrapper.ID, Hash: groupHash})
 
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -867,7 +867,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 			Author:      author.currentUserID(),
 			FileID:      f.ID,
 			Hash:        f.Chunks[0].Hash,
-			Location:    author.currentDeviceID(),
+			Location:    author.localDeviceID,
 			Timestamp:   time.Now().Unix(),
 		}
 		co.OriginalPayload, err = msgpack.Marshal(co)
@@ -881,14 +881,14 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	// 1. An unreferenced embedded file from Alice is stored without marking it wanted or downloading to blobs/
 	orphanData := []byte("unreferenced spam payload " + NewID().String())
 	orphan1, orphan1Wire, orphan1OfferWire := makeSignedFileWithData(alice, scopeUser, fileTypeMessageAttachment, aliceXor, NewID(), orphanData)
-	br, first := me.handleFile(alice.currentDeviceID(), orphan1Wire, false)
+	br, first := me.handleFile(alice.localDeviceID, orphan1Wire, false)
 	assert.True(t, br != nil && first)
-	br, first = me.handleChunkOffer(alice.currentDeviceID(), orphan1OfferWire, false)
+	br, first = me.handleChunkOffer(alice.localDeviceID, orphan1OfferWire, false)
 	assert.True(t, br != nil && first)
 
 	// Even an active chunk engine tick and an unsolicited chunk delivery must not write to blobs/ while Wanted is false
 	me.makeAnyChunkRequests()
-	me.handleChunk(alice.currentDeviceID(), (&chunk{FileID: orphan1.ID, Data: orphanData}).getPayload(), false)
+	me.handleChunk(alice.localDeviceID, (&chunk{FileID: orphan1.ID, Data: orphanData}).getPayload(), false)
 	time.Sleep(150 * time.Millisecond)
 
 	var storedOrphan file
@@ -903,7 +903,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	orphanIDs := []ID{orphan1.ID}
 	for i := 0; i < 4; i++ {
 		f, wire, _ := makeSignedFileWithData(alice, scopeUser, fileTypeMessageAttachment, aliceXor, NewID(), []byte("spam-"+NewID().String()))
-		br, first = me.handleFile(alice.currentDeviceID(), wire, false)
+		br, first = me.handleFile(alice.localDeviceID, wire, false)
 		if i < 2 {
 			assert.True(t, br != nil && first, "unreferenced file within cap should be stored")
 			orphanIDs = append(orphanIDs, f.ID)
@@ -931,7 +931,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 		Name:   "report.txt",
 		Size:   bobFile.Size,
 	}}
-	dm.Signer = bob.currentDeviceID()
+	dm.Signer = bob.localDeviceID
 	dm.ID = dm.generateID()
 	bobFile.Destination = bobXor
 	bobFile.AttachedTo = dm.ID
@@ -951,7 +951,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 		Author:      bob.currentUserID(),
 		FileID:      bobFile.ID,
 		Hash:        bobFile.Chunks[0].Hash,
-		Location:    bob.currentDeviceID(),
+		Location:    bob.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 	}
 	bobOffer.OriginalPayload, err = msgpack.Marshal(bobOffer)
@@ -959,9 +959,9 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	bobOfferWire, err := msgpack.Marshal(bob.createSignedContainer(typeChunkOffer, bobOffer.OriginalPayload))
 	assert.NoError(t, err)
 
-	br, first = me.handleFile(bob.currentDeviceID(), bobFileWire, false)
+	br, first = me.handleFile(bob.localDeviceID, bobFileWire, false)
 	assert.True(t, br != nil && first)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), bobOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, bobOfferWire, false)
 	assert.True(t, br != nil && first)
 
 	var bobStored file
@@ -973,7 +973,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	assert.NoError(t, err)
 	dmWire, err := msgpack.Marshal(bob.createSignedContainer(typeDirectMessage, dm.OriginalPayload))
 	assert.NoError(t, err)
-	br, first = me.handleDirectMessage(bob.currentDeviceID(), dmWire, false)
+	br, first = me.handleDirectMessage(bob.localDeviceID, dmWire, false)
 	assert.True(t, br != nil && first)
 
 	deadline := time.Now().Add(5 * time.Second)
@@ -995,9 +995,9 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	// 4. Out-of-order user image arrival activates once its updateUser arrives
 	avatarData := []byte("user avatar bytes " + NewID().String())
 	avatarFile, avatarWire, avatarOfferWire := makeSignedFileWithData(bob, scopeGlobal, fileTypeUserImage, bob.currentUserID(), bob.currentUserID(), avatarData)
-	br, first = me.handleFile(bob.currentDeviceID(), avatarWire, false)
+	br, first = me.handleFile(bob.localDeviceID, avatarWire, false)
 	assert.True(t, br != nil && first)
-	br, first = me.handleChunkOffer(bob.currentDeviceID(), avatarOfferWire, false)
+	br, first = me.handleChunkOffer(bob.localDeviceID, avatarOfferWire, false)
 	assert.True(t, br != nil && first)
 	var avatarStored file
 	assert.NoError(t, me.database.First(&avatarStored, "id = ?", avatarFile.ID).Error)
@@ -1005,7 +1005,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	assert.False(t, avatarStored.Wanted)
 
 	uu := updateUser{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bob.currentUserID(),
 		Type:        updateUserTypeUpdateImage,
@@ -1017,7 +1017,7 @@ func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
 	assert.NoError(t, err)
 	uuWire, err := msgpack.Marshal(bob.createSignedContainer(typeUpdateUser, uu.OriginalPayload))
 	assert.NoError(t, err)
-	br, first = me.handleUpdateUser(bob.currentDeviceID(), uuWire, false)
+	br, first = me.handleUpdateUser(bob.localDeviceID, uuWire, false)
 	assert.True(t, br != nil && first)
 
 	deadline = time.Now().Add(5 * time.Second)

@@ -38,19 +38,19 @@ func rowsFrom(b *Bounce, peer ID) []frameReference {
 
 func TestReferencesLiveWhileThePeerIsConnectedAndGoWhenItLeaves(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
-	alice.loadReferenceOffer(me.currentDeviceID(), referencesTo(messagesFrom(me, alice.currentUserID(), 3)))
-	alice.setIncompleteOfferFrom(me.currentDeviceID(), true)
+	alice.loadReferenceOffer(me.localDeviceID, referencesTo(messagesFrom(me, alice.currentUserID(), 3)))
+	alice.setIncompleteOfferFrom(me.localDeviceID, true)
 	// However old the references are, a connected peer keeps them
-	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.currentDeviceID()).Updates(map[string]interface{}{"created_at": 1, "last_action": 1})
+	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.localDeviceID).Updates(map[string]interface{}{"created_at": 1, "last_action": 1})
 
 	alice.pruneReferences()
-	assert.True(t, len(rowsFrom(alice, me.currentDeviceID())) >= 3, "a connected peer's references were pruned")
-	assert.True(t, alice.incompleteOfferFrom(me.currentDeviceID()))
+	assert.True(t, len(rowsFrom(alice, me.localDeviceID)) >= 3, "a connected peer's references were pruned")
+	assert.True(t, alice.incompleteOfferFrom(me.localDeviceID))
 
 	sever(t, me, alice)
 	alice.pruneReferences()
-	assert.Equal(t, 0, len(rowsFrom(alice, me.currentDeviceID())), "a departed peer's references remain")
-	assert.False(t, alice.incompleteOfferFrom(me.currentDeviceID()), "a departed peer's part offer is still awaited")
+	assert.Equal(t, 0, len(rowsFrom(alice, me.localDeviceID)), "a departed peer's references remain")
+	assert.False(t, alice.incompleteOfferFrom(me.localDeviceID), "a departed peer's part offer is still awaited")
 }
 
 func TestAPeerIsHeldToItsReferenceAllowance(t *testing.T) {
@@ -85,8 +85,8 @@ func TestAPeerIsHeldToItsReferenceAllowance(t *testing.T) {
 func TestARefusedFrameIsNotAskedOfThatPeerAgain(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 3)
-	alice.loadReferenceOffer(me.currentDeviceID(), referencesTo(dms))
-	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.currentDeviceID()).Updates(map[string]interface{}{"state": referenceStateRequested, "last_action": 1})
+	alice.loadReferenceOffer(me.localDeviceID, referencesTo(dms))
+	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.localDeviceID).Updates(map[string]interface{}{"state": referenceStateRequested, "last_action": 1})
 
 	// The first frame arrives damaged and is refused; the other two are fine
 	damaged := append([]byte{}, dms[0].getPayload()...)
@@ -95,21 +95,21 @@ func TestARefusedFrameIsNotAskedOfThatPeerAgain(t *testing.T) {
 	stage.Frames = append(stage.Frames, frame{ID: dms[0].ID, Type: typeDirectMessage, Payload: damaged})
 	stage.Frames = append(stage.Frames, frame{ID: dms[1].ID, Type: typeDirectMessage, Payload: dms[1].getPayload()})
 	payload, _ := msgpack.Marshal(stage)
-	alice.handleCatchUp(me.currentDeviceID(), payload, false)
+	alice.handleCatchUp(me.localDeviceID, payload, false)
 
 	states := map[ID]int{}
-	for _, row := range rowsFrom(alice, me.currentDeviceID()) {
+	for _, row := range rowsFrom(alice, me.localDeviceID) {
 		states[row.FrameID] = row.State
 	}
 	assert.Equal(t, referenceStateRefused, states[dms[0].ID], "a refused frame should be remembered as refused")
 	_, held := states[dms[1].ID]
 	assert.False(t, held, "a delivered frame's reference is gone")
 	assert.Equal(t, referenceStateRequested, states[dms[2].ID], "the rest was requested again for the next stage")
-	assert.Equal(t, int64(1), alice.outstandingReferencesFrom(me.currentDeviceID()), "a refused frame is not outstanding")
+	assert.Equal(t, int64(1), alice.outstandingReferencesFrom(me.localDeviceID), "a refused frame is not outstanding")
 
 	// Offered again, it stays refused rather than being requested once more
-	alice.loadReferenceOffer(me.currentDeviceID(), referencesTo(dms[:1]))
-	for _, row := range rowsFrom(alice, me.currentDeviceID()) {
+	alice.loadReferenceOffer(me.localDeviceID, referencesTo(dms[:1]))
+	for _, row := range rowsFrom(alice, me.localDeviceID) {
 		if row.FrameID == dms[0].ID {
 			assert.Equal(t, referenceStateRefused, row.State)
 		}
@@ -126,7 +126,7 @@ func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("part of a long story %02d", i), nil, NilID)
 	}
-	offer := me.getReferenceOfferFor(alice.currentDeviceID())
+	offer := me.getReferenceOfferFor(alice.localDeviceID)
 	assert.Equal(t, 4, len(offer.References))
 	assert.True(t, offer.Incomplete, "an offer that left frames out should say so")
 
@@ -140,7 +140,7 @@ func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
 	settled := false
 	for time.Now().Before(deadline) {
 		alice.database.Model(&directMessage{}).Where("text LIKE ?", "part of a long story%").Count(&n)
-		settled = n == 10 && !me.getReferenceOfferFor(alice.currentDeviceID()).Incomplete && !alice.incompleteOfferFrom(me.currentDeviceID())
+		settled = n == 10 && !me.getReferenceOfferFor(alice.localDeviceID).Incomplete && !alice.incompleteOfferFrom(me.localDeviceID)
 		if settled {
 			break
 		}
@@ -203,20 +203,20 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 
 	// Only the exact (peer, offerID) in flight is marked acked
 	inFlightID := NewID()
-	me.registerPendingReferenceOffer(alice.currentDeviceID(), inFlightID)
-	t.Cleanup(func() { me.clearPendingReferenceOffer(alice.currentDeviceID(), inFlightID) })
+	me.registerPendingReferenceOffer(alice.localDeviceID, inFlightID)
+	t.Cleanup(func() { me.clearPendingReferenceOffer(alice.localDeviceID, inFlightID) })
 
 	// Wrong peer naming the right offer ID must not ack it
 	wrongPeerAck, err := msgpack.Marshal(&ack{References: []frameReference{{FrameID: inFlightID, Type: typeReferenceOffer}}})
 	assert.NoError(t, err)
 	me.handleAck(stranger, wrongPeerAck, false)
-	assert.False(t, me.consumePendingReferenceOfferAck(alice.currentDeviceID(), inFlightID))
+	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 
 	// Right peer naming a wrong offer ID must not ack it
 	wrongIDAck, err := msgpack.Marshal(&ack{References: []frameReference{{FrameID: NewID(), Type: typeReferenceOffer}}})
 	assert.NoError(t, err)
-	me.handleAck(alice.currentDeviceID(), wrongIDAck, false)
-	assert.False(t, me.consumePendingReferenceOfferAck(alice.currentDeviceID(), inFlightID))
+	me.handleAck(alice.localDeviceID, wrongIDAck, false)
+	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 
 	// Oversized acks are truncated to maximumReferencesPerOffer (4)
 	oversized := ack{References: make([]frameReference, 10)}
@@ -226,12 +226,12 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 	oversized.References[9] = frameReference{FrameID: inFlightID, Type: typeReferenceOffer}
 	oversizedPayload, err := msgpack.Marshal(&oversized)
 	assert.NoError(t, err)
-	me.handleAck(alice.currentDeviceID(), oversizedPayload, false)
-	assert.False(t, me.consumePendingReferenceOfferAck(alice.currentDeviceID(), inFlightID), "references beyond maximumReferencesPerOffer must be truncated")
+	me.handleAck(alice.localDeviceID, oversizedPayload, false)
+	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID), "references beyond maximumReferencesPerOffer must be truncated")
 
 	// Right peer naming the exact in-flight offer ID completes it
-	me.handleAck(alice.currentDeviceID(), wrongPeerAck, false)
-	assert.True(t, me.consumePendingReferenceOfferAck(alice.currentDeviceID(), inFlightID))
+	me.handleAck(alice.localDeviceID, wrongPeerAck, false)
+	assert.True(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 }
 
 func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
@@ -269,9 +269,9 @@ func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
 
 	// Known contact Me still gets all of its offered references stored without starvation
 	dms := messagesFrom(me, alice.currentUserID(), 5)
-	dropped := alice.loadReferenceOffer(me.currentDeviceID(), referencesTo(dms))
+	dropped := alice.loadReferenceOffer(me.localDeviceID, referencesTo(dms))
 	assert.Equal(t, 0, dropped, "known contact must not be starved by unknown peers")
-	assert.True(t, len(rowsFrom(alice, me.currentDeviceID())) >= 5)
+	assert.True(t, len(rowsFrom(alice, me.localDeviceID)) >= 5)
 
 	// Unserved rows from an unknown peer expire after maximumUnknownReferenceAttempts timeouts
 	// even if the unknown peer keeps its socket open.
@@ -298,14 +298,14 @@ func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
 
 	// Fill Me's per-peer allowance (10) on Alice, then send another offer: since dropped > 0 for a
 	// known peer, Alice must NOT ack overflowOffer.ID so Me's retry loop re-offers once room frees up.
-	alice.loadReferenceOffer(me.currentDeviceID(), referencesTo(messagesFrom(me, alice.currentUserID(), 10)))
+	alice.loadReferenceOffer(me.localDeviceID, referencesTo(messagesFrom(me, alice.currentUserID(), 10)))
 	overflowOffer := &referenceOffer{
 		ID:         NewID(),
 		References: referencesTo(messagesFrom(me, alice.currentUserID(), 2)),
 	}
 	payload, err := msgpack.Marshal(overflowOffer)
 	assert.NoError(t, err)
-	alice.handleReferenceOffer(me.currentDeviceID(), payload, false)
+	alice.handleReferenceOffer(me.localDeviceID, payload, false)
 	time.Sleep(50 * time.Millisecond)
 
 	flow := alice.network.Address() + me.network.Address()
@@ -343,14 +343,14 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	assert.NoError(t, me2.requestToSync(me.newSyncString()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me.getDeviceByID(me2.currentDeviceID()); found && me2.waitingForInitialSyncFrom() == NilID {
+		if _, found := me.getDeviceByID(me2.localDeviceID); found && me2.waitingForInitialSyncFrom() == NilID {
 			if _, ok := me2.currentUser(); ok {
 				break
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	me2ID := me2.currentDeviceID()
+	me2ID := me2.localDeviceID
 	_, meKnowsMe2 := me.getDeviceByID(me2ID)
 	assert.True(t, meKnowsMe2, "Me must know sync device me2 before adding Alice")
 	// Take me2 offline before the addUser exchange so Alice learns me2's listener from Me's record
@@ -370,7 +370,7 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	_, aliceKnowsMe2 := alice.getDeviceByID(me2ID)
 	assert.True(t, aliceKnowsMe2, "Alice must learn me2's device from the addUser exchange")
 
-	_, me2KnowsAliceBefore := me2.getDeviceByID(alice.currentDeviceID())
+	_, me2KnowsAliceBefore := me2.getDeviceByID(alice.localDeviceID)
 	assert.False(t, me2KnowsAliceBefore, "me2 should not know Alice yet")
 
 	for i := 0; i < 6; i++ {
@@ -393,6 +393,6 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 		time.Sleep(50 * time.Millisecond)
 	}
 	assert.Equal(t, int64(6), received, "all 6 DMs must arrive after me2 learns Alice's identity from addUser and requests a fresh offer")
-	_, me2KnowsAliceAfter := me2.getDeviceByID(alice.currentDeviceID())
+	_, me2KnowsAliceAfter := me2.getDeviceByID(alice.localDeviceID)
 	assert.True(t, me2KnowsAliceAfter)
 }

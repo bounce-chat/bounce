@@ -28,7 +28,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionUnrestricted},
 	}
-	unrestriction.Signer = b.currentDeviceID()
+	unrestriction.Signer = b.localDeviceID
 	unrestriction.ID = unrestriction.generateID()
 	unrestriction.OriginalPayload, err = msgpack.Marshal(unrestriction)
 	assert.NoError(t, err)
@@ -38,7 +38,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 
 	// Create a post from a non-admin
 	alicePost := &groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
@@ -71,7 +71,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Handle the permission granting and message in the catch up handler
-	b.handleCatchUp(b.currentDeviceID(), cuPayload, false)
+	b.handleCatchUp(b.localDeviceID, cuPayload, false)
 
 	// Make sure the message was saved
 	var delivered groupMessage
@@ -92,7 +92,7 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restriction.Signer = b.currentDeviceID()
+	restriction.Signer = b.localDeviceID
 	restriction.ID = restriction.generateID()
 	var err error
 	restriction.OriginalPayload, err = msgpack.Marshal(restriction)
@@ -103,7 +103,7 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 
 	// Create a post from a non-admin
 	alicePost := &groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix(),
 		Author:      alice.currentUserID(),
@@ -164,7 +164,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 		Type:      updateGroupTypePromoteAdmin,
 		Data:      aliceID[:],
 	}
-	promotion.Signer = b.currentDeviceID()
+	promotion.Signer = b.localDeviceID
 	promotion.ID = promotion.generateID()
 	promotion.OriginalPayload, err = msgpack.Marshal(promotion)
 	assert.NoError(t, err)
@@ -174,7 +174,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 
 	// Create a post from Alice
 	alicePost := &groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix(),
 		Author:      alice.currentUserID(),
@@ -207,7 +207,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Handle the admin granting and message in the catch up handler
-	b.handleCatchUp(b.currentDeviceID(), cuPayload, false)
+	b.handleCatchUp(b.localDeviceID, cuPayload, false)
 
 	// Make sure the message was saved
 	var delivered groupMessage
@@ -237,7 +237,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 		Type:      updateGroupTypeDemoteAdmin,
 		Data:      aliceID[:],
 	}
-	demotion.Signer = b.currentDeviceID()
+	demotion.Signer = b.localDeviceID
 	demotion.ID = demotion.generateID()
 	demotion.OriginalPayload, err = msgpack.Marshal(demotion)
 	assert.NoError(t, err)
@@ -247,7 +247,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 
 	// Create a post from Alice
 	alicePost := &groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
@@ -280,7 +280,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Handle the demotion and message in the catch up handler
-	b.handleCatchUp(b.currentDeviceID(), cuPayload, false)
+	b.handleCatchUp(b.localDeviceID, cuPayload, false)
 
 	// Make sure the message was not saved
 	var delivered groupMessage
@@ -305,7 +305,7 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restrictEditing.Signer = b.currentDeviceID()
+	restrictEditing.Signer = b.localDeviceID
 	restrictEditing.ID = restrictEditing.generateID()
 	restrictEditing.OriginalPayload, err = msgpack.Marshal(restrictEditing)
 	assert.NoError(t, err)
@@ -329,7 +329,7 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
-	unauthorizedEdit.Signer = b.currentDeviceID()
+	unauthorizedEdit.Signer = b.localDeviceID
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -365,7 +365,7 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restrictEdits.Signer = b.currentDeviceID()
+	restrictEdits.Signer = b.localDeviceID
 	restrictEdits.ID = restrictEdits.generateID()
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
 	assert.NoError(t, err)
@@ -392,7 +392,7 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
-	unauthorizedEdit.Signer = alice.currentDeviceID()
+	unauthorizedEdit.Signer = alice.localDeviceID
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -448,7 +448,7 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restrictEdits.Signer = b.currentDeviceID()
+	restrictEdits.Signer = b.localDeviceID
 	restrictEdits.ID = restrictEdits.generateID()
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
 	assert.NoError(t, err)
@@ -482,7 +482,7 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("New Name"),
 	}
-	unauthorizedEdit.Signer = b.currentDeviceID()
+	unauthorizedEdit.Signer = b.localDeviceID
 	unauthorizedEdit.ID = unauthorizedEdit.generateID()
 	unauthorizedEdit.OriginalPayload, err = msgpack.Marshal(unauthorizedEdit)
 	assert.NoError(t, err)
@@ -531,7 +531,7 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 		Type:      updateGroupTypeRemoveUser,
 		Data:      myID[:],
 	}
-	removal.Signer = alice.currentDeviceID()
+	removal.Signer = alice.localDeviceID
 	removal.ID = removal.generateID()
 	var err error
 	removal.OriginalPayload, err = msgpack.Marshal(removal)
@@ -557,13 +557,13 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 	}
 
 	// With one user acking, the update and custom scope should still exist
-	alice.handleAck(b.currentDeviceID(), a.getPayload(), false)
+	alice.handleAck(b.localDeviceID, a.getPayload(), false)
 	assert.NoError(t, alice.database.First(&removal, "id = ?", removal.ID).Error)
 	var cs customScope
 	assert.NoError(t, alice.database.First(&cs, "id = ?", groupID).Error)
 
 	// After both users ack, the update and custom scope should be deleted
-	alice.handleAck(bob.currentDeviceID(), a.getPayload(), false)
+	alice.handleAck(bob.localDeviceID, a.getPayload(), false)
 	assert.Error(t, alice.database.First(&removal, "id = ?", removal.ID).Error)
 	assert.Error(t, alice.database.First(&cs, "id = ?", groupID).Error)
 }
@@ -581,7 +581,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeRemoveUser,
 		Data:      myID[:],
 	}
-	removal.Signer = alice.currentDeviceID()
+	removal.Signer = alice.localDeviceID
 	removal.ID = removal.generateID()
 	var err error
 	removal.OriginalPayload, err = msgpack.Marshal(removal)
@@ -615,7 +615,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      newUserBytes,
 	}
-	add.Signer = b.currentDeviceID()
+	add.Signer = b.localDeviceID
 	add.ID = add.generateID()
 	add.OriginalPayload, err = msgpack.Marshal(add)
 	assert.NoError(t, err)
@@ -631,7 +631,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	accept.Signer = alice.currentDeviceID()
+	accept.Signer = alice.localDeviceID
 	accept.ID = accept.generateID()
 	accept.OriginalPayload, err = msgpack.Marshal(accept)
 	assert.NoError(t, err)
@@ -666,7 +666,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 			},
 		},
 	}
-	alice.handleCatchUp(b.currentDeviceID(), cu.getPayload(), false)
+	alice.handleCatchUp(b.localDeviceID, cu.getPayload(), false)
 
 	// Make sure Alice is now a member of the group again
 	state, err := alice.currentGroupState(groupID)
@@ -706,7 +706,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      mb,
 	}
-	add.Signer = carol.currentDeviceID()
+	add.Signer = carol.localDeviceID
 	add.ID = add.generateID()
 	var err error
 	add.OriginalPayload, err = msgpack.Marshal(add)
@@ -729,7 +729,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 			},
 		},
 	}
-	b.handleCatchUp(carol.currentDeviceID(), cu.getPayload(), false)
+	b.handleCatchUp(carol.localDeviceID, cu.getPayload(), false)
 
 	// I should not have saved any information from this exchange because I don't know Carol
 	var g group
@@ -777,7 +777,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
-	addAlice.Signer = carol.currentDeviceID()
+	addAlice.Signer = carol.localDeviceID
 	addAlice.ID = addAlice.generateID()
 	ts += 1
 	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
@@ -795,7 +795,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	accept.Signer = alice.currentDeviceID()
+	accept.Signer = alice.localDeviceID
 	accept.ID = accept.generateID()
 	ts += 1
 	accept.OriginalPayload, err = msgpack.Marshal(accept)
@@ -815,7 +815,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypePromoteAdmin,
 		Data:      aliceID[:],
 	}
-	promote.Signer = carol.currentDeviceID()
+	promote.Signer = carol.localDeviceID
 	promote.ID = promote.generateID()
 	ts += 1
 	promote.OriginalPayload, err = msgpack.Marshal(promote)
@@ -835,7 +835,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      mb,
 	}
-	addMe.Signer = alice.currentDeviceID()
+	addMe.Signer = alice.localDeviceID
 	addMe.ID = addMe.generateID()
 	addMe.OriginalPayload, err = msgpack.Marshal(addMe)
 	assert.NoError(t, err)
@@ -872,7 +872,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 			},
 		},
 	}
-	b.handleCatchUp(alice.currentDeviceID(), history.getPayload(), false)
+	b.handleCatchUp(alice.localDeviceID, history.getPayload(), false)
 
 	// I should now have this group saved as well as Carol's user
 	var g group
@@ -913,7 +913,7 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      cb,
 	}
-	addCarol.Signer = alice.currentDeviceID()
+	addCarol.Signer = alice.localDeviceID
 	addCarol.ID = addCarol.generateID()
 	ts += 1
 	addCarol.OriginalPayload, err = msgpack.Marshal(addCarol)
@@ -931,7 +931,7 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 			},
 		},
 	}
-	b.handleCatchUp(alice.currentDeviceID(), history.getPayload(), false)
+	b.handleCatchUp(alice.localDeviceID, history.getPayload(), false)
 
 	// I should now have Carol's user
 	var u user
@@ -962,7 +962,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 	var gc groupCreation
 	err = alice.database.First(&gc, "id = ?", groupID).Error
 	assert.NoError(t, err)
-	carol.handleGroupCreation(alice.currentDeviceID(), gc.getPayload(), false)
+	carol.handleGroupCreation(alice.localDeviceID, gc.getPayload(), false)
 
 	groupHistory := []frame{
 		frame{
@@ -995,7 +995,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 		Type:      updateGroupTypeInviteUser,
 		Data:      cb,
 	}
-	addCarol.Signer = alice.currentDeviceID()
+	addCarol.Signer = alice.localDeviceID
 	addCarol.ID = addCarol.generateID()
 	addCarol.OriginalPayload, err = msgpack.Marshal(addCarol)
 	assert.NoError(t, err)
@@ -1013,7 +1013,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 			},
 		),
 	}
-	carol.handleCatchUp(alice.currentDeviceID(), history.getPayload(), false)
+	carol.handleCatchUp(alice.localDeviceID, history.getPayload(), false)
 
 	// Carol should not have automatically accepted the invite
 	gs, err := carol.currentGroupState(groupID)
@@ -1044,13 +1044,13 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 		mutate(&g)
 		data, err := msgpack.Marshal(g)
 		assert.NoError(t, err)
-		gc := groupCreation{SignedFrame: SignedFrame{Signer: alice.currentDeviceID()}, Nonce: newNonce(), Timestamp: created, Data: data}
+		gc := groupCreation{SignedFrame: SignedFrame{Signer: alice.localDeviceID}, Nonce: newNonce(), Timestamp: created, Data: data}
 		gc.ID = gc.generateID()
 		return gc, signedFrame(t, alice, typeGroupCreation, gc)
 	}
 	rejected := func(name string, mutate func(g *group)) {
 		gc, payload := creationFrom(mutate)
-		_, accepted := me.handleGroupCreation(alice.currentDeviceID(), payload, false)
+		_, accepted := me.handleGroupCreation(alice.localDeviceID, payload, false)
 		assert.False(t, accepted, name)
 		var count int64
 		assert.NoError(t, me.database.Model(&groupCreation{}).Where("id = ?", gc.ID).Count(&count).Error)
@@ -1070,7 +1070,7 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 	var untouched group
 	assert.NoError(t, msgpack.Unmarshal(gc.Data, &untouched))
 	assert.NoError(t, validGroupCreationRecord(untouched))
-	_, accepted := me.handleGroupCreation(alice.currentDeviceID(), payload, false)
+	_, accepted := me.handleGroupCreation(alice.localDeviceID, payload, false)
 	assert.True(t, accepted)
 
 	// The database refuses a row with a creation-time field out of shape, even if a handler forgets to check
@@ -1181,15 +1181,15 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 	// Wait until both Alice and Me store Alice's second device.
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, onAlice := alice.getDeviceByID(aliceSync.currentDeviceID())
-		_, onMe := me.getDeviceByID(aliceSync.currentDeviceID())
+		_, onAlice := alice.getDeviceByID(aliceSync.localDeviceID)
+		_, onMe := me.getDeviceByID(aliceSync.localDeviceID)
 		if onAlice && onMe {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	_, onAlice := alice.getDeviceByID(aliceSync.currentDeviceID())
-	_, onMe := me.getDeviceByID(aliceSync.currentDeviceID())
+	_, onAlice := alice.getDeviceByID(aliceSync.localDeviceID)
+	_, onMe := me.getDeviceByID(aliceSync.localDeviceID)
 	assert.True(t, onAlice, "Alice should have stored her paired second device")
 	assert.True(t, onMe, "Me should have received Alice's paired second device")
 
@@ -1208,7 +1208,7 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 
 	// Also have removed Bob send a Timestamp=1 update to force a full replay from the invite onward.
 	backdated := bnc01BuildUG(bob, bobID, groupID, 1, updateGroupTypeChangeName, []byte("Forced Replay"))
-	me.handleUpdateGroup(bob.currentDeviceID(), backdated.getPayload(), false)
+	me.handleUpdateGroup(bob.localDeviceID, backdated.getPayload(), false)
 
 	// Me must still see Alice as a member/admin and Bob as removed (both in consensus and in group_users).
 	meState, err := me.currentGroupState(groupID)
@@ -1249,7 +1249,7 @@ func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	cu1 := catchUp{Frames: []frame{{ID: genuine.ID, Type: typeUpdateGroup, Payload: reWrappedWire}}}
-	bob.handleCatchUp(alice.currentDeviceID(), cu1.getPayload(), false)
+	bob.handleCatchUp(alice.localDeviceID, cu1.getPayload(), false)
 
 	var squattedCount int64
 	assert.NoError(t, bob.database.Model(&updateGroup{}).Where("id = ?", genuine.ID).Count(&squattedCount).Error)
@@ -1267,11 +1267,11 @@ func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
 	forgedWire := bnc01OnionFrame(throwaway, forgedCopy)
 	assert.NotEqual(t, genuine.ID, forgedCopy.ID, "different signers must produce distinct content IDs")
 
-	br, broadcast := bob.handleUpdateGroup(alice.currentDeviceID(), forgedWire, true)
+	br, broadcast := bob.handleUpdateGroup(alice.localDeviceID, forgedWire, true)
 	assert.True(t, br == nil && !broadcast, "unverified throwaway-signed update must not be acked or gossiped")
 
 	// Now Me's genuine RemoveUser(Alice) arrives at Bob; it must be accepted and remove Alice.
-	br, broadcast = bob.handleUpdateGroup(me.currentDeviceID(), genuine.getPayload(), false)
+	br, broadcast = bob.handleUpdateGroup(me.localDeviceID, genuine.getPayload(), false)
 	assert.True(t, br != nil && broadcast, "genuine update must not be shadowed by a throwaway-signed copy")
 	bobState, err := bob.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -1283,7 +1283,7 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 	now := time.Now().Unix()
 
 	// Bob crafts a ghost user record claiming Me's device signing key under a fresh random user ID.
-	meDev, ok := me.getDeviceByID(me.currentDeviceID())
+	meDev, ok := me.getDeviceByID(me.localDeviceID)
 	assert.True(t, ok)
 	ghostID := NewID()
 	ghostDev := device{
@@ -1305,20 +1305,20 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 	assert.NoError(t, err)
 
 	ghostInvite := bnc01BuildUG(bob, bob.currentUserID(), groupID, now+5, updateGroupTypeInviteUser, ghostBytes)
-	me.handleUpdateGroup(bob.currentDeviceID(), ghostInvite.getPayload(), false)
-	alice.handleUpdateGroup(bob.currentDeviceID(), ghostInvite.getPayload(), false)
+	me.handleUpdateGroup(bob.localDeviceID, ghostInvite.getPayload(), false)
+	alice.handleUpdateGroup(bob.localDeviceID, ghostInvite.getPayload(), false)
 
 	// Me's device must stay bound to Me in both Me's and Alice's stacks, and Me can still remove Bob.
 	meStack, err := me.currentGroupStack(groupID)
 	assert.NoError(t, err)
 	me.consensusStore.Lock()
-	assert.Equal(t, me.currentUserID(), meStack.addressMap[me.currentDeviceID()])
+	assert.Equal(t, me.currentUserID(), meStack.addressMap[me.localDeviceID])
 	me.consensusStore.Unlock()
 
 	aliceStack, err := alice.currentGroupStack(groupID)
 	assert.NoError(t, err)
 	alice.consensusStore.Lock()
-	assert.Equal(t, me.currentUserID(), aliceStack.addressMap[me.currentDeviceID()])
+	assert.Equal(t, me.currentUserID(), aliceStack.addressMap[me.localDeviceID])
 	alice.consensusStore.Unlock()
 
 	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
@@ -1351,20 +1351,20 @@ func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
 			u4 := bnc01BuildUG(bob, bobID, groupID, base+201, updateGroupTypeRemoveUser, meID[:])
 
 			for _, eng := range []*Bounce{me, alice} {
-				eng.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-				eng.handleUpdateGroup(me.currentDeviceID(), demoteBob.getPayload(), false)
-				eng.handleConfirmation(me.currentDeviceID(), confirmDemoteMe.getPayload(), false)
-				eng.handleConfirmation(alice.currentDeviceID(), confirmDemoteAlice.getPayload(), false)
+				eng.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+				eng.handleUpdateGroup(me.localDeviceID, demoteBob.getPayload(), false)
+				eng.handleConfirmation(me.localDeviceID, confirmDemoteMe.getPayload(), false)
+				eng.handleConfirmation(alice.localDeviceID, confirmDemoteAlice.getPayload(), false)
 
 				if reverseOrder {
-					eng.handleUpdateGroup(bob.currentDeviceID(), u2.getPayload(), false)
-					eng.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
+					eng.handleUpdateGroup(bob.localDeviceID, u2.getPayload(), false)
+					eng.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
 				} else {
-					eng.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
-					eng.handleUpdateGroup(bob.currentDeviceID(), u2.getPayload(), false)
+					eng.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
+					eng.handleUpdateGroup(bob.localDeviceID, u2.getPayload(), false)
 				}
-				eng.handleUpdateGroup(bob.currentDeviceID(), u3.getPayload(), false)
-				eng.handleUpdateGroup(bob.currentDeviceID(), u4.getPayload(), false)
+				eng.handleUpdateGroup(bob.localDeviceID, u3.getPayload(), false)
+				eng.handleUpdateGroup(bob.localDeviceID, u4.getPayload(), false)
 
 				liveState, err := eng.currentGroupState(groupID)
 				assert.NoError(t, err)
@@ -1398,12 +1398,12 @@ func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
 		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeDemoteAdmin, meID[:])
 		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeRemoveUser, bobID[:])
 
-		alice.handleUpdateGroup(me.currentDeviceID(), restrictUsers.getPayload(), false)
-		alice.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-		alice.handleUpdateGroup(me.currentDeviceID(), removeBob.getPayload(), false)
-		alice.handleConfirmation(alice.currentDeviceID(), confirmRemoveAlice.getPayload(), false)
-		alice.handleUpdateGroup(bob.currentDeviceID(), u2.getPayload(), false)
-		alice.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, restrictUsers.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, removeBob.getPayload(), false)
+		alice.handleConfirmation(alice.localDeviceID, confirmRemoveAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.localDeviceID, u2.getPayload(), false)
+		alice.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
 
 		liveState, err := alice.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1437,16 +1437,16 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeDemoteAdmin, meID[:])
 
 		for _, eng := range []*Bounce{me, alice} {
-			eng.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-			eng.handleUpdateGroup(me.currentDeviceID(), demoteBob.getPayload(), false)
-			eng.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, demoteBob.getPayload(), false)
+			eng.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
 			cu := catchUp{
 				Frames: []frame{
 					{ID: u1.ID, Type: typeUpdateGroup, Payload: u1.getPayload()},
 					{ID: u2.ID, Type: typeUpdateGroup, Payload: u2.getPayload()},
 				},
 			}
-			eng.handleCatchUp(bob.currentDeviceID(), cu.getPayload(), false)
+			eng.handleCatchUp(bob.localDeviceID, cu.getPayload(), false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err)
@@ -1475,10 +1475,10 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 		confirmAlice := bnc01Confirmation(alice, demoteBob.ID, groupID)
 		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, meID[:])
 
-		alice.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-		alice.handleUpdateGroup(me.currentDeviceID(), demoteBob.getPayload(), false)
-		alice.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
-		alice.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, demoteBob.getPayload(), false)
+		alice.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
 
 		liveState, err := alice.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1506,10 +1506,10 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 		confirmAlice := bnc01Confirmation(alice, removeBob.ID, groupID)
 		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, meID[:])
 
-		alice.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-		alice.handleUpdateGroup(me.currentDeviceID(), removeBob.getPayload(), false)
-		alice.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
-		alice.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, removeBob.getPayload(), false)
+		alice.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
+		alice.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
 
 		liveState, err := alice.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1538,9 +1538,9 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 		removeMe := bnc01BuildUG(alice, aliceID, groupID, base+20, updateGroupTypeRemoveUser, meID[:])
 		unconfirmedRename := bnc01BuildUG(me, meID, groupID, base+30, updateGroupTypeChangeName, []byte("Solo Takeover"))
 
-		alice.handleUpdateGroup(me.currentDeviceID(), promoteAlice.getPayload(), false)
-		alice.handleUpdateGroup(alice.currentDeviceID(), removeMe.getPayload(), false)
-		alice.handleUpdateGroup(me.currentDeviceID(), unconfirmedRename.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, promoteAlice.getPayload(), false)
+		alice.handleUpdateGroup(alice.localDeviceID, removeMe.getPayload(), false)
+		alice.handleUpdateGroup(me.localDeviceID, unconfirmedRename.getPayload(), false)
 
 		gs, err := alice.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1594,9 +1594,9 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 				confirm *confirmation
 			}
 			steps := [3]step{
-				{peer: me.currentDeviceID(), ug: u},
-				{peer: bob.currentDeviceID(), ug: n},
-				{peer: alice.currentDeviceID(), ug: uPrime, confirm: uPrimeConfirmBob},
+				{peer: me.localDeviceID, ug: u},
+				{peer: bob.localDeviceID, ug: n},
+				{peer: alice.localDeviceID, ug: uPrime, confirm: uPrimeConfirmBob},
 			}
 
 			for _, idx := range perm {
@@ -1604,7 +1604,7 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 				me.handleUpdateGroup(s.peer, s.ug.getPayload(), true)
 				assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				if s.confirm != nil {
-					me.handleConfirmation(bob.currentDeviceID(), s.confirm.getPayload(), true)
+					me.handleConfirmation(bob.localDeviceID, s.confirm.getPayload(), true)
 					assert.NoError(t, me.reloadGroupConsensusSince(groupID, s.ug.Timestamp))
 				}
 			}
@@ -1670,10 +1670,10 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 		uPrime := bnc01BuildUG(alice, aliceID, groupID, base+200, updateGroupTypeChangeName, []byte("Confirmed Name"))
 		uPrimeConfirmBob := bnc01Confirmation(bob, uPrime.ID, groupID)
 
-		me.handleUpdateGroup(me.currentDeviceID(), u.getPayload(), false)
-		me.handleUpdateGroup(alice.currentDeviceID(), uPrime.getPayload(), false)
-		me.handleConfirmation(bob.currentDeviceID(), uPrimeConfirmBob.getPayload(), false)
-		me.handleUpdateGroup(bob.currentDeviceID(), n.getPayload(), false)
+		me.handleUpdateGroup(me.localDeviceID, u.getPayload(), false)
+		me.handleUpdateGroup(alice.localDeviceID, uPrime.getPayload(), false)
+		me.handleConfirmation(bob.localDeviceID, uPrimeConfirmBob.getPayload(), false)
+		me.handleUpdateGroup(bob.localDeviceID, n.getPayload(), false)
 
 		liveState, err := me.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1705,11 +1705,11 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 		u1 := bnc01BuildUG(bob, bobID, groupID, base+50, updateGroupTypeRemoveUser, aliceID[:])
 		u2 := bnc01BuildUG(bob, bobID, groupID, base+51, updateGroupTypeDemoteAdmin, meID[:])
 
-		me.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-		me.handleUpdateGroup(me.currentDeviceID(), demoteBob.getPayload(), false)
-		me.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
-		me.handleUpdateGroup(bob.currentDeviceID(), u1.getPayload(), false)
-		me.handleUpdateGroup(bob.currentDeviceID(), u2.getPayload(), false)
+		me.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+		me.handleUpdateGroup(me.localDeviceID, demoteBob.getPayload(), false)
+		me.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
+		me.handleUpdateGroup(bob.localDeviceID, u1.getPayload(), false)
+		me.handleUpdateGroup(bob.localDeviceID, u2.getPayload(), false)
 
 		liveState, err := me.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1727,7 +1727,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		alice.networkOffline()
 		bob.networkOffline()
 
-		meDev, ok := me.getDeviceByID(me.currentDeviceID())
+		meDev, ok := me.getDeviceByID(me.localDeviceID)
 		assert.True(t, ok)
 
 		// Single-device creator revokes its own creating device with backdated Timestamp=1.
@@ -1740,7 +1740,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 			Data:      emptyKeep,
 			Timestamp: 1,
 		}
-		revokeSelf.Signer = me.currentDeviceID()
+		revokeSelf.Signer = me.localDeviceID
 		revokeSelf.ID = revokeSelf.generateID()
 		payload, err := msgpack.Marshal(&revokeSelf)
 		assert.NoError(t, err)
@@ -1749,8 +1749,8 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		revokeSelf.Signature = sc.Signature
 		revokeSelf.Signer = sc.Signer
 
-		alice.handleUpdateDevice(me.currentDeviceID(), revokeSelf.getPayload(), false)
-		bob.handleUpdateDevice(me.currentDeviceID(), revokeSelf.getPayload(), false)
+		alice.handleUpdateDevice(me.localDeviceID, revokeSelf.getPayload(), false)
+		bob.handleUpdateDevice(me.localDeviceID, revokeSelf.getPayload(), false)
 
 		for _, eng := range []*Bounce{alice, bob} {
 			var groupCount int64
@@ -1792,7 +1792,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		m2Key := bnc01NewOnion()
 		m2 := introducedByBounce(meID, me, m2Key, now-300)
 		for _, eng := range []*Bounce{me, alice, bob} {
-			_, accepted := eng.handleDevice(me.currentDeviceID(), m2.getPayload(), false)
+			_, accepted := eng.handleDevice(me.localDeviceID, m2.getPayload(), false)
 			assert.True(t, accepted)
 		}
 
@@ -1825,10 +1825,10 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 
 		// Alice sees the normal timeline (confirmed promoteAlice + removeMe) BEFORE the backdated revoke.
 		alice.handleUpdateGroup(m2Key.id(), promoteWire, false)
-		alice.handleConfirmation(alice.currentDeviceID(), confirmPromoteAlice.getPayload(), false)
-		alice.handleConfirmation(bob.currentDeviceID(), confirmPromoteBob.getPayload(), false)
-		alice.handleUpdateGroup(alice.currentDeviceID(), removeMe.getPayload(), false)
-		alice.handleConfirmation(bob.currentDeviceID(), confirmRemoveBob.getPayload(), false)
+		alice.handleConfirmation(alice.localDeviceID, confirmPromoteAlice.getPayload(), false)
+		alice.handleConfirmation(bob.localDeviceID, confirmPromoteBob.getPayload(), false)
+		alice.handleUpdateGroup(alice.localDeviceID, removeMe.getPayload(), false)
+		alice.handleConfirmation(bob.localDeviceID, confirmRemoveBob.getPayload(), false)
 
 		// Now Me revokes M2 with backdated Timestamp=1.
 		emptyKeep, err := msgpack.Marshal([]ID{})
@@ -1840,7 +1840,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 			Data:      emptyKeep,
 			Timestamp: 1,
 		}
-		revokeM2.Signer = me.currentDeviceID()
+		revokeM2.Signer = me.localDeviceID
 		revokeM2.ID = revokeM2.generateID()
 		revPayload, err := msgpack.Marshal(&revokeM2)
 		assert.NoError(t, err)
@@ -1851,8 +1851,8 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 
 		// Alice processes the backdated revoke AFTER already having the confirmed updates, and then
 		// receives an unconfirmed post-revocation rename (which must NOT be applied).
-		alice.handleUpdateDevice(me.currentDeviceID(), revokeM2.getPayload(), false)
-		alice.handleUpdateGroup(bob.currentDeviceID(), unconfirmedWire, false)
+		alice.handleUpdateDevice(me.localDeviceID, revokeM2.getPayload(), false)
+		alice.handleUpdateGroup(bob.localDeviceID, unconfirmedWire, false)
 
 		aliceState, err := alice.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1861,7 +1861,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		assert.NotEqual(t, "Unconfirmed Post Revoke", aliceState.name, "unconfirmed post-revocation update must still be dropped")
 
 		// Lagging peer Bob receives the backdated revoke FIRST, then catches up from Alice.
-		bob.handleUpdateDevice(me.currentDeviceID(), revokeM2.getPayload(), false)
+		bob.handleUpdateDevice(me.localDeviceID, revokeM2.getPayload(), false)
 		cu := catchUp{
 			Frames: []frame{
 				{ID: promoteAlice.ID, Type: typeUpdateGroup, Payload: promoteWire},
@@ -1872,7 +1872,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 				{ID: confirmRemoveBob.ID, Type: typeConfirmation, Payload: confirmRemoveBob.getPayload()},
 			},
 		}
-		bob.handleCatchUp(alice.currentDeviceID(), cu.getPayload(), false)
+		bob.handleCatchUp(alice.localDeviceID, cu.getPayload(), false)
 
 		bobState, err := bob.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1911,7 +1911,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 			{ID: removeSock.ID, Type: typeUpdateGroup, Payload: removeSock.getPayload()},
 		},
 	}
-	bob.handleCatchUp(alice.currentDeviceID(), cu1.getPayload(), false)
+	bob.handleCatchUp(alice.localDeviceID, cu1.getPayload(), false)
 
 	var appliedInvite updateGroup
 	assert.NoError(t, bob.database.First(&appliedInvite, "id = ?", inviteSock.ID).Error)
@@ -1935,7 +1935,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 			{ID: promoteAlice.ID, Type: typeUpdateGroup, Payload: promoteAlice.getPayload()},
 		},
 	}
-	bob.handleCatchUp(me.currentDeviceID(), cu2.getPayload(), false)
+	bob.handleCatchUp(me.localDeviceID, cu2.getPayload(), false)
 
 	// Bob's projection must succeed, create Sock's user/device rows, and update group_users and admins cleanly.
 	assert.NoError(t, bob.writeGroupConsensus(groupID))
@@ -1944,7 +1944,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 	assert.NoError(t, bob.database.Model(&user{}).Where("id = ?", sockID).Count(&sockCountAfter).Error)
 	assert.Equal(t, int64(1), sockCountAfter, "restored invitee must receive a users row even when the invite was already applied")
 
-	_, sockDevFound := bob.getDeviceByID(sock.currentDeviceID())
+	_, sockDevFound := bob.getDeviceByID(sock.localDeviceID)
 	assert.True(t, sockDevFound, "restored invitee's device row must be created")
 	assert.True(t, bob.userIsInGroup(groupID, sockID), "restored invitee must be projected into group_users")
 	assert.True(t, bob.isGroupAdmin(groupID, aliceID), "subsequent admin projection must not be aborted by missing user row")
@@ -2025,7 +2025,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 
 		// Replay 1: Alice replays the pre-departure creation, invite, accept, and messages via catch-up.
 		replay := catchUp{Frames: preLeaveFrames}
-		bob.handleCatchUp(alice.currentDeviceID(), replay.getPayload(), false)
+		bob.handleCatchUp(alice.localDeviceID, replay.getPayload(), false)
 
 		// Replay 2: Unknown device replays the same pre-departure frames.
 		stranger := bnc01NewOnion()
@@ -2057,10 +2057,10 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 				}
 			}
 		}
-		bob.handleCatchUp(alice.currentDeviceID(), (&catchUp{Frames: partialFrames}).getPayload(), false)
+		bob.handleCatchUp(alice.localDeviceID, (&catchUp{Frames: partialFrames}).getPayload(), false)
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not restore a zombie invite")
-		bob.handleCatchUp(alice.currentDeviceID(), replay.getPayload(), false)
+		bob.handleCatchUp(alice.localDeviceID, replay.getPayload(), false)
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not clear the departure tombstone")
 
@@ -2127,7 +2127,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		}
 
 		// Attacker replays pre-delete frames into Bob while Bob is connected to Me.
-		bob.handleCatchUp(alice.currentDeviceID(), (&catchUp{Frames: preDeleteFrames}).getPayload(), false)
+		bob.handleCatchUp(alice.localDeviceID, (&catchUp{Frames: preDeleteFrames}).getPayload(), false)
 		time.Sleep(200 * time.Millisecond)
 
 		for _, eng := range []*Bounce{bob, me} {
@@ -2184,7 +2184,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		if restricted {
 			// Ensure DemoteAdmin sorts strictly after PromoteAdmin even within the same second.
 			demoteAlice := bnc01BuildUG(me, me.currentUserID(), groupID, time.Now().Unix()+2, updateGroupTypeDemoteAdmin, aliceID[:])
-			me.handleUpdateGroup(me.currentDeviceID(), demoteAlice.getPayload(), false)
+			me.handleUpdateGroup(me.localDeviceID, demoteAlice.getPayload(), false)
 			meState, err := me.currentGroupState(groupID)
 			assert.NoError(t, err)
 			assert.False(t, meState.isAdmin(aliceID), "Me must demote Alice")
@@ -2195,7 +2195,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		// Attacker Alice signs RemoveUser(Bob) with a timestamp AFTER her demotion/removal and delivers
 		// it directly to Bob before Bob catches up on the demotion/removal.
 		prematureRemove := bnc01BuildUG(alice, aliceID, groupID, time.Now().Unix()+5, updateGroupTypeRemoveUser, bobID[:])
-		bob.handleUpdateGroup(alice.currentDeviceID(), prematureRemove.getPayload(), false)
+		bob.handleUpdateGroup(alice.localDeviceID, prematureRemove.getPayload(), false)
 
 		var bobGroupBefore int64
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&bobGroupBefore).Error)
@@ -2209,14 +2209,14 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		bob.auditPeers()
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
-			if me.getRemoteDevice(bob.currentDeviceID()).connectedSockets() > 0 {
+			if me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 {
 				break
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		assert.True(t, me.getRemoteDevice(bob.currentDeviceID()).connectedSockets() > 0, "Me and Bob should reconnect")
+		assert.True(t, me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0, "Me and Bob should reconnect")
 
-		me.handleUpdateGroup(bob.currentDeviceID(), prematureRemove.getPayload(), false)
+		me.handleUpdateGroup(bob.localDeviceID, prematureRemove.getPayload(), false)
 
 		// Wait for Bob to heal: group row, membership, and pre-split message must all be restored.
 		deadline = time.Now().Add(5 * time.Second)
@@ -2337,7 +2337,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 
 	// Removed Alice pushes SetClearBefore directly to lagging Bob BEFORE Bob learns of Alice's removal.
 	prematureClear := bnc01BuildUG(alice, aliceID, groupID, nowUnix()+5, updateGroupTypeSetClearBefore, nil)
-	bob.handleUpdateGroup(alice.currentDeviceID(), prematureClear.getPayload(), false)
+	bob.handleUpdateGroup(alice.localDeviceID, prematureClear.getPayload(), false)
 
 	var bobMsgsAfterPrematureClear int64
 	assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id IN ?", []ID{gm1.ID, gm2.ID}).Count(&bobMsgsAfterPrematureClear).Error)
@@ -2350,14 +2350,14 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	bob.auditPeers()
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if me.getRemoteDevice(bob.currentDeviceID()).connectedSockets() > 0 {
+		if me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	assert.True(t, me.getRemoteDevice(bob.currentDeviceID()).connectedSockets() > 0, "Me and Bob should reconnect")
+	assert.True(t, me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0, "Me and Bob should reconnect")
 
-	me.handleUpdateGroup(bob.currentDeviceID(), prematureClear.getPayload(), false)
+	me.handleUpdateGroup(bob.localDeviceID, prematureClear.getPayload(), false)
 
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -2572,11 +2572,11 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 		cuDelete := catchUp{Frames: deleteFrames}
 
 		for _, eng := range []*Bounce{me, alice} {
-			eng.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-			eng.handleUpdateGroup(me.currentDeviceID(), removeBob.getPayload(), false)
-			eng.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
-			eng.handleCatchUp(bob.currentDeviceID(), cuAdmit.getPayload(), false)
-			eng.handleCatchUp(bob.currentDeviceID(), cuDelete.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, removeBob.getPayload(), false)
+			eng.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
+			eng.handleCatchUp(bob.localDeviceID, cuAdmit.getPayload(), false)
+			eng.handleCatchUp(bob.localDeviceID, cuDelete.getPayload(), false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err, "group must not be deleted by backdated sockpuppet electorate inflation")
@@ -2608,13 +2608,13 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 		invites, accepts, delUG, sockConfs := buildSockpuppetAttack(t, bob, groupID, base, 5)
 
 		for _, eng := range []*Bounce{me, alice} {
-			eng.handleUpdateGroup(me.currentDeviceID(), promoteBob.getPayload(), false)
-			eng.handleUpdateGroup(me.currentDeviceID(), removeBob.getPayload(), false)
-			eng.handleConfirmation(alice.currentDeviceID(), confirmAlice.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, promoteBob.getPayload(), false)
+			eng.handleUpdateGroup(me.localDeviceID, removeBob.getPayload(), false)
+			eng.handleConfirmation(alice.localDeviceID, confirmAlice.getPayload(), false)
 
 			// Phase 1: Bob drip-feeds only the backdated invites first to try to harvest auto-confirmations.
 			for _, inv := range invites {
-				eng.handleUpdateGroup(bob.currentDeviceID(), inv.getPayload(), false)
+				eng.handleUpdateGroup(bob.localDeviceID, inv.getPayload(), false)
 				var autoConfs int64
 				assert.NoError(t, eng.database.Model(&confirmation{}).Where("update_group_id = ? AND author = ?", inv.ID, eng.currentUserID()).Count(&autoConfs).Error)
 				assert.Equal(t, int64(0), autoConfs, "must not auto-confirm a backdated invite from a removed actor")
@@ -2630,7 +2630,7 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 				phase2 = append(phase2, frame{ID: conf.ID, Type: typeConfirmation, Payload: conf.getPayload()})
 			}
 			cu2 := catchUp{Frames: phase2}
-			eng.handleCatchUp(bob.currentDeviceID(), cu2.getPayload(), false)
+			eng.handleCatchUp(bob.localDeviceID, cu2.getPayload(), false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err)
@@ -2657,7 +2657,7 @@ func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
 	meID, aliceID, carolID := me.currentUserID(), alice.currentUserID(), carol.currentUserID()
 	base := time.Now().Unix() + 10
 	promoteAlice := bnc01BuildUG(me, meID, groupID, base+5, updateGroupTypePromoteAdmin, aliceID[:])
-	me.handleUpdateGroup(me.currentDeviceID(), promoteAlice.getPayload(), false)
+	me.handleUpdateGroup(me.localDeviceID, promoteAlice.getPayload(), false)
 
 	// Alice sends a carried user record for Carol (whom Me does not yet have in DB) with an unsigned wire
 	// RevokedAt = 1 on Carol's device and no signed DeviceRevocations.
@@ -2691,7 +2691,7 @@ func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
 			{ID: acceptCarol.ID, Type: typeUpdateGroup, Payload: acceptCarol.getPayload()},
 		},
 	}
-	me.handleCatchUp(alice.currentDeviceID(), cu.getPayload(), false)
+	me.handleCatchUp(alice.localDeviceID, cu.getPayload(), false)
 
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)

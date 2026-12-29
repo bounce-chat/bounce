@@ -67,13 +67,13 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var ed encryptedDevice
-		recorded := owner.database.Where("id = ? AND user_id = ?", host.currentDeviceID(), owner.currentUserID()).First(&ed).Error == nil
-		if recorded && host.peerIsOwner(owner.currentDeviceID()) {
+		recorded := owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&ed).Error == nil
+		if recorded && host.peerIsOwner(owner.localDeviceID) {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s never finished claiming encrypted device %s", owner.currentDeviceID().String()[:8], host.currentDeviceID().String()[:8])
+	t.Fatalf("%s never finished claiming encrypted device %s", owner.localDeviceID.String()[:8], host.localDeviceID.String()[:8])
 }
 
 // waitForOwnerMailboxes waits until the host has recorded every mailbox its owner's device asked for, which is what
@@ -156,22 +156,22 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s never connected to %s", b.currentDeviceID().String()[:8], peerID.String()[:8])
+	t.Fatalf("%s never connected to %s", b.localDeviceID.String()[:8], peerID.String()[:8])
 }
 
 // disconnectFrom closes every socket between two peers and waits until both sides see none
 func disconnectFrom(t *testing.T, a *Bounce, b *Bounce) {
 	t.Helper()
-	a.getRemoteDevice(b.currentDeviceID()).shutdown()
-	b.getRemoteDevice(a.currentDeviceID()).shutdown()
+	a.getRemoteDevice(b.localDeviceID).shutdown()
+	b.getRemoteDevice(a.localDeviceID).shutdown()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.currentDeviceID()).connectedSockets() == 0 && b.getRemoteDevice(a.currentDeviceID()).connectedSockets() == 0 {
+		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() == 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s and %s never disconnected", a.currentDeviceID().String()[:8], b.currentDeviceID().String()[:8])
+	t.Fatalf("%s and %s never disconnected", a.localDeviceID.String()[:8], b.localDeviceID.String()[:8])
 }
 
 // waitForUserToKnowEncryptedDevice waits until b has learned that user has the encrypted device with devID
@@ -190,5 +190,5 @@ func waitForUserToKnowEncryptedDevice(t *testing.T, b *Bounce, userID ID, devID 
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s never learned about encrypted device %s", b.currentDeviceID().String()[:8], devID.String()[:8])
+	t.Fatalf("%s never learned about encrypted device %s", b.localDeviceID.String()[:8], devID.String()[:8])
 }

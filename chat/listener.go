@@ -293,7 +293,7 @@ func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice
 	ts := nowUnix()
 	networkName := netProvider.Name()
 	address := netProvider.Address()
-	deviceID := b.currentDeviceID()
+	deviceID := b.localDeviceID
 
 	consentSig := netProvider.Sign(listenerNetworkConsentHash(deviceID, networkName, address, ts))
 	payloadBytes, err := msgpack.Marshal(addListenerPayload{
@@ -340,7 +340,7 @@ func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice
 // every local network provider.  If a new network is added after a profile already exists, the new update
 // is broadcast to peers.
 func (b *Bounce) ensureLocalListeners() {
-	deviceID := b.currentDeviceID()
+	deviceID := b.localDeviceID
 	for _, netProvider := range b.localNetworks() {
 		var existing listener
 		err := b.database.Where("device_id = ? AND network = ?", deviceID, netProvider.Name()).First(&existing).Error
@@ -493,7 +493,7 @@ func (b *Bounce) applyCarriedListenersForDevice(peer ID, dev device) {
 	if limit > maximumListenersPerDevice {
 		limit = maximumListenersPerDevice
 	}
-	fromPeer := peer != NilID && peer != b.currentDeviceID()
+	fromPeer := peer != NilID && peer != b.localDeviceID
 	for _, raw := range dev.CarriedAddListeners[:limit] {
 		br, firstTimeSeeing := b.handleUpdateDevice(peer, raw, false)
 		if br == nil {

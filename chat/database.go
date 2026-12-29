@@ -230,7 +230,7 @@ func (b *Bounce) requireEncryptedDatabase() {
 }
 
 func (b *Bounce) deviceIsRevoked() bool {
-	dev, ok := b.getDeviceByID(b.currentDeviceID())
+	dev, ok := b.getDeviceByID(b.localDeviceID)
 	if !ok {
 		return false
 	}
@@ -718,7 +718,7 @@ func (b *Bounce) getInitialState() InitialState {
 					Listeners: listenersToUI(dev.Listeners),
 					CreatedAt: dev.Timestamp,
 					LastSeen:  dev.LastSeen,
-					Local:     dev.ID == b.currentDeviceID(),
+					Local:     dev.ID == b.localDeviceID,
 					Encrypted: false,
 					Online:    false,
 				},

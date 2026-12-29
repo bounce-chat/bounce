@@ -857,7 +857,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		injectedUpdate.CustomScope = scope.ID
 
 		// Derive the ID from the content (including the signer), as every update group's is, then sign it
-		injectedUpdate.Signer = b.currentDeviceID()
+		injectedUpdate.Signer = b.localDeviceID
 		injectedUpdate.ID = injectedUpdate.generateID()
 		injectedUpdate.OriginalPayload, err = msgpack.Marshal(injectedUpdate)
 		if err != nil {
@@ -930,7 +930,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
-				accept.Signer = b.currentDeviceID()
+				accept.Signer = b.localDeviceID
 				accept.ID = accept.generateID()
 				accept.OriginalPayload, err = msgpack.Marshal(accept)
 				if err != nil {
@@ -1892,7 +1892,7 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 	var deviceIDs []ID
 	err = b.database.Table("devices").
 		Select("id").
-		Where("id != ? AND user_id IN (?)", b.currentDeviceID(), userIDs).
+		Where("id != ? AND user_id IN (?)", b.localDeviceID, userIDs).
 		Find(&deviceIDs).
 		Error
 	if err != nil {

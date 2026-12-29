@@ -206,7 +206,7 @@ func (b *Bounce) connectToSyncDevices() {
 	pref := b.defaultNetworkPreference()
 
 	for _, dev := range currentUser.Devices {
-		if dev.ID == b.currentDeviceID() {
+		if dev.ID == b.localDeviceID {
 			continue
 		}
 		if b.devicePool.isRevoked(dev.ID) {
@@ -265,7 +265,7 @@ func (b *Bounce) connectToGroups(desiredConnections int) {
 		groupDeviceIDs := []ID{}
 		seen := map[ID]bool{}
 		addCandidate := func(id ID) {
-			if id == NilID || id == b.currentDeviceID() || seen[id] {
+			if id == NilID || id == b.localDeviceID || seen[id] {
 				return
 			}
 			rd := b.getRemoteDevice(id)
@@ -341,7 +341,7 @@ func (b *Bounce) connectToUsers(desiredConnections int) {
 		unconnectedUserDevices := []ID{}
 		seen := map[ID]bool{}
 		addCandidate := func(id ID) {
-			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
+			if id == NilID || id == b.localDeviceID || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
 			if b.getRemoteDevice(id).connectedSockets() > 0 {
@@ -465,7 +465,7 @@ func (b *Bounce) connectToCustomScopes(desiredConnections int) {
 			if b.devicePool.isRevoked(deviceID) {
 				continue
 			}
-			if !b.shouldCooldownDial(deviceID) && deviceID != b.currentDeviceID() {
+			if !b.shouldCooldownDial(deviceID) && deviceID != b.localDeviceID {
 				scopeDeviceIDs = append(scopeDeviceIDs, deviceID)
 			}
 		}
@@ -578,7 +578,7 @@ func (b *Bounce) userConnectionDesired(id ID) {
 		userDevices := []ID{}
 		seen := map[ID]bool{}
 		addCandidate := func(id ID) {
-			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
+			if id == NilID || id == b.localDeviceID || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
 			seen[id] = true
@@ -641,7 +641,7 @@ func (b *Bounce) groupConnectionDesired(id ID) {
 		groupDevices := []ID{}
 		seen := map[ID]bool{}
 		addCandidate := func(id ID) {
-			if id == NilID || id == b.currentDeviceID() || seen[id] || b.shouldCooldownDial(id) {
+			if id == NilID || id == b.localDeviceID || seen[id] || b.shouldCooldownDial(id) {
 				return
 			}
 			seen[id] = true
@@ -692,7 +692,7 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 	if deviceID == NilID || b.shouldCooldownDial(deviceID) {
 		return false
 	}
-	if deviceID == b.currentDeviceID() {
+	if deviceID == b.localDeviceID {
 		log.Warn("ignoring request to dial self")
 		return false
 	}

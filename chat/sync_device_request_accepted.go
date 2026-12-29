@@ -105,7 +105,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 	localDeviceIndex := -1
 	for i := range sdra.Profile.Devices {
 		dev := &sdra.Profile.Devices[i]
-		if dev.ID != b.currentDeviceID() {
+		if dev.ID != b.localDeviceID {
 			continue
 		}
 		if localDeviceIndex != -1 || !idMatchesContent(dev) || dev.Signature == nil || dev.Signature.PreexistingDevice != peer {
@@ -209,7 +209,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 
 	// Stamp our profile ID as the Author on any local addListener updateDevice row(s) created before syncing.
 	_ = b.database.Table("update_devices").
-		Where("target = ? AND type = ? AND author = ?", b.currentDeviceID(), updateDeviceTypeAddListener, NilID).
+		Where("target = ? AND type = ? AND author = ?", b.localDeviceID, updateDeviceTypeAddListener, NilID).
 		Update("author", sdra.Profile.ID).Error
 
 	for _, imageID := range sdra.Profile.images() {
@@ -249,7 +249,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, catchU
 				Name:      dev.Name,
 				Listeners: listenersToUI(dev.Listeners),
 				CreatedAt: dev.Timestamp,
-				Local:     dev.ID == b.currentDeviceID(),
+				Local:     dev.ID == b.localDeviceID,
 				Online:    dev.ID == peer,
 			}
 			if peer == dev.ID {

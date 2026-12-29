@@ -28,7 +28,7 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 
 	now := time.Now().Unix()
 	carrier := groupMessage{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
 		Text: "foreign file reference",
 		FileAttachments: []fileAttachment{{
@@ -70,7 +70,7 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 
 	now := time.Now().Unix()
 	carrier := directMessage{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(), WrittenAt: now, Author: bob.currentUserID(),
 		Xor: xor(bob.currentUserID(), me.currentUserID()), Text: "foreign image reference",
 		ImageAttachments: []imageAttachment{{
@@ -96,7 +96,7 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	invalid := fileAttachment{FileID: NewID(), Name: "invalid.txt", Size: -1}
 
 	dm := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{invalid},
@@ -107,7 +107,7 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	assert.Error(t, me.database.First(&directMessage{}, "id = ?", dm.ID).Error)
 
 	gm := groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
 		Text: "invalid group attachment", FileAttachments: []fileAttachment{invalid},
 	}
@@ -120,7 +120,7 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	signed := SignedFrame{
-		Signer: alice.currentDeviceID(), OriginalPayload: []byte("payload"), Signature: []byte("signature"),
+		Signer: alice.localDeviceID, OriginalPayload: []byte("payload"), Signature: []byte("signature"),
 	}
 
 	dm := directMessage{

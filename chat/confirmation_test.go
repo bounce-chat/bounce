@@ -84,7 +84,7 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	}
-	restrictEdits.Signer = b.currentDeviceID()
+	restrictEdits.Signer = b.localDeviceID
 	restrictEdits.ID = restrictEdits.generateID()
 	var err error
 	restrictEdits.OriginalPayload, err = msgpack.Marshal(restrictEdits)
@@ -97,13 +97,13 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 	aliceConfirmation := *bnc01Confirmation(alice, restrictEdits.ID, groupID)
 
 	// Handle the confirmation, ensure it gets saved
-	fr, _ := b.handleConfirmation(alice.currentDeviceID(), aliceConfirmation.getPayload(), false)
+	fr, _ := b.handleConfirmation(alice.localDeviceID, aliceConfirmation.getPayload(), false)
 	assert.True(t, fr == nil)
 	var c confirmation
 	assert.NoError(t, b.database.First(&c, "id = ?", aliceConfirmation.ID).Error)
 
 	// Handle the update group and ensure that it gets saved
-	fr, _ = b.handleUpdateGroup(alice.currentDeviceID(), restrictEdits.getPayload(), false)
+	fr, _ = b.handleUpdateGroup(alice.localDeviceID, restrictEdits.getPayload(), false)
 	assert.False(t, fr == nil)
 
 	// Load the update from the database and see that it already has a confirmation
@@ -142,13 +142,13 @@ func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *test
 		Signature: sc.Signature,
 	})
 	assert.NoError(t, err)
-	_, accepted := bob.handleConfirmation(alice.currentDeviceID(), replayedFrame, false)
+	_, accepted := bob.handleConfirmation(alice.localDeviceID, replayedFrame, false)
 	assert.False(t, accepted, "reusing a confirmation signature over a different Nonce/Timestamp must be rejected")
 
 	// Flooding unresolved early confirmations must be capped per author and never offered to sync devices.
 	for i := 0; i < 210; i++ {
 		early := bnc01Confirmation(alice, NewID(), NilID)
-		me.handleConfirmation(alice.currentDeviceID(), early.getPayload(), false)
+		me.handleConfirmation(alice.localDeviceID, early.getPayload(), false)
 	}
 	var earlyCount int64
 	assert.NoError(t, me.database.Model(&confirmation{}).Where("destination = ?", NilID).Count(&earlyCount).Error)

@@ -160,7 +160,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp b
 		}
 	}
 	// Make sure the offer signature covers the full mutual addUser digest
-	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.currentDeviceID(), aura.DMKeyData)
+	signatureDigest := addUserSignatureDigest(aura.Nonce, aura.Timestamp, aura.OfferUser, requesterBytes, peer, b.localDeviceID, aura.DMKeyData)
 	if !verifyWithDeviceKey(offerDev.SignatureGeneration, offerDev.PublicSigningKey, signatureDigest, aura.OfferSignature, deviceAddUserContext) {
 		log.Warn("ignoring add user request accepted that contains invalid offer signature")
 		return nil, false
@@ -174,7 +174,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp b
 		OfferUser:          aura.OfferUser,
 		RequesterUser:      requesterBytes,
 		OfferDevice:        peer,
-		RequesterDevice:    b.currentDeviceID(),
+		RequesterDevice:    b.localDeviceID,
 		OfferSignature:     aura.OfferSignature,
 		RequesterSignature: b.signAsLocalDevice(signatureDigest, deviceAddUserContext),
 		DMKeyData:          aura.DMKeyData,
@@ -189,7 +189,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, catchUp b
 	}
 
 	// Use the add user handler to save and broadcast
-	au, _ := b.handleAddUser(b.currentDeviceID(), newUserBytes, false)
+	au, _ := b.handleAddUser(b.localDeviceID, newUserBytes, false)
 	if au == nil {
 		log.Error("failed to create add user frame from add user request accepted")
 	}

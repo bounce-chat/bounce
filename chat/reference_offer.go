@@ -290,7 +290,7 @@ func (b *Bounce) sendReferenceOffer(peer ID) {
 		return
 	}
 
-	_, exists := b.getDeviceByID(b.currentDeviceID())
+	_, exists := b.getDeviceByID(b.localDeviceID)
 	if !exists {
 		// Our own device doesn't exist yet, we're probably going to be added as a new sync
 		// device now.  In the meantime there's nothing to do.

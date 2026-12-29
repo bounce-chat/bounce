@@ -88,7 +88,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	now := time.Now().Unix()
 	attacker := directMessage{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   now,
 		Author:      bob.currentUserID(),

@@ -88,7 +88,7 @@ func (b *Bounce) checkSyncCompleteLocked(ps *peerSyncState) {
 }
 
 func (b *Bounce) isSyncDeviceID(peer ID) bool {
-	if b.encrypted || peer == NilID || peer == b.currentDeviceID() {
+	if b.encrypted || peer == NilID || peer == b.localDeviceID {
 		return false
 	}
 	if b.devicePool.isRevoked(peer) {

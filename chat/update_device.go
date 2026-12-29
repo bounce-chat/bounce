@@ -317,7 +317,7 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broa
 				"id":     ud.ID,
 				"signer": ud.Signer,
 			}).Warn("ignoring update device signed by revoked device")
-			if peer != NilID && peer != b.currentDeviceID() {
+			if peer != NilID && peer != b.localDeviceID {
 				go b.sendAck(peer, typeUpdateDevice, ud.ID)
 			}
 			return nil, false
@@ -533,7 +533,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	sendDirectTo := NilID
 
 	if revokedAt != 0 && (d.RevokedAt == 0 || revokedAt < d.RevokedAt) {
-		if d.ID == b.currentDeviceID() {
+		if d.ID == b.localDeviceID {
 			log.Info("this device has been revoked")
 			err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"revoked_at": revokedAt}).Error
 			if err != nil {
@@ -579,7 +579,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 		}
 	}
 
-	if len(publicKey) > 0 && d.ID != b.currentDeviceID() {
+	if len(publicKey) > 0 && d.ID != b.localDeviceID {
 		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"public_kem_key": publicKey}).Error
 		if err != nil {
 			updateDeviceMutex.Unlock()
@@ -897,7 +897,7 @@ func (b *Bounce) shareDeviceKEMKey(deviceID ID, publicKeyBytes []byte) {
 }
 
 func (b *Bounce) createAndShareDeviceKEMKey() {
-	d, ok := b.getDeviceByID(b.currentDeviceID())
+	d, ok := b.getDeviceByID(b.localDeviceID)
 	if !ok {
 		log.Error("cannot set device KEM key before device exists")
 		return
@@ -910,7 +910,7 @@ func (b *Bounce) createAndShareDeviceKEMKey() {
 		}).Fatal("error generating device ML-KEM keypair")
 	}
 
-	err = b.database.Table("devices").Where("id = ?", b.currentDeviceID()).Updates(map[string]interface{}{"public_kem_key": publicKeyBytes, "private_kem_key": privateKeyBytes}).Error
+	err = b.database.Table("devices").Where("id = ?", b.localDeviceID).Updates(map[string]interface{}{"public_kem_key": publicKeyBytes, "private_kem_key": privateKeyBytes}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -925,7 +925,7 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
-	ud.Signer = b.currentDeviceID()
+	ud.Signer = b.localDeviceID
 	ud.ID = ud.generateID()
 
 	var err error
@@ -1077,7 +1077,7 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer ID, u user) {
 		return bytes.Compare(revocations[i].id[:], revocations[j].id[:]) < 0
 	})
 
-	fromPeer := peer != NilID && peer != b.currentDeviceID()
+	fromPeer := peer != NilID && peer != b.localDeviceID
 	for _, rev := range revocations {
 		br, firstTimeSeeing := b.handleUpdateDevice(peer, rev.payload, false)
 		if br == nil {

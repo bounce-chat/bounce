@@ -554,7 +554,7 @@ func (b *Bounce) updateDMState(userID ID) {
 					binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 					set := &updateDM{
-						SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+						SignedFrame: SignedFrame{Signer: b.localDeviceID},
 						Nonce:       newNonce(),
 						Actor:       b.currentUserID(),
 						Target:      xor(userID, b.currentUserID()),
@@ -595,7 +595,7 @@ func (b *Bounce) updateDMState(userID ID) {
 				binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 				offer := &updateDM{
-					SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+					SignedFrame: SignedFrame{Signer: b.localDeviceID},
 					Nonce:       newNonce(),
 					Actor:       b.currentUserID(),
 					Target:      xor(userID, b.currentUserID()),
@@ -1077,7 +1077,7 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
-	ud.Signer = b.currentDeviceID()
+	ud.Signer = b.localDeviceID
 	ud.ID = ud.generateID()
 
 	updateDMMutex.Lock()

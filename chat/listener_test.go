@@ -127,7 +127,7 @@ func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
 	noListenerDev := introducedByBounce(alice.currentUserID(), alice, bnc01NewOnion(), now)
 	noListenerDev.Listeners = nil
 	noListenerDev.CarriedAddListeners = nil
-	_, accepted := me.handleDevice(alice.currentDeviceID(), noListenerDev.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, noListenerDev.getPayload(), false)
 	assert.False(t, accepted)
 	_, exists := me.getDeviceByID(noListenerDev.ID)
 	assert.False(t, exists)
@@ -159,7 +159,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	aliceNet2 := newNamedTestnet("testnet2")
 
 	now := time.Now().Unix()
-	origListeners := me.deviceListeners(alice.currentDeviceID())
+	origListeners := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 1, len(origListeners))
 	assert.Equal(t, "testnet", origListeners[0].Network)
 
@@ -167,7 +167,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	altTestnet := newTestnet()
 	replaceRaw := buildSignedAddListenerFrame(
 		t,
-		alice.currentDeviceID(),
+		alice.localDeviceID,
 		alice.localSigGen,
 		alice.localPrivateSignKey,
 		altTestnet,
@@ -176,17 +176,17 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+1,
 		nil,
 	)
-	br, first := me.handleUpdateDevice(alice.currentDeviceID(), replaceRaw, false)
+	br, first := me.handleUpdateDevice(alice.localDeviceID, replaceRaw, false)
 	assert.True(t, br == nil)
 	assert.False(t, first)
-	afterReplace := me.deviceListeners(alice.currentDeviceID())
+	afterReplace := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 1, len(afterReplace))
 	assert.Equal(t, origListeners[0].Address, afterReplace[0].Address)
 
 	// 2. Appending a listener on a new network ("testnet2") succeeds for Alice
 	addNet2Raw := buildSignedAddListenerFrame(
 		t,
-		alice.currentDeviceID(),
+		alice.localDeviceID,
 		alice.localSigGen,
 		alice.localPrivateSignKey,
 		aliceNet2,
@@ -195,11 +195,11 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+2,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(alice.currentDeviceID(), addNet2Raw, false)
+	br, first = me.handleUpdateDevice(alice.localDeviceID, addNet2Raw, false)
 	assert.True(t, br != nil)
 	assert.True(t, first)
 
-	afterAdd := me.deviceListeners(alice.currentDeviceID())
+	afterAdd := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 2, len(afterAdd))
 	foundNet2 := false
 	for _, l := range afterAdd {
@@ -219,7 +219,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	recorderFor(me).reset()
 	syncAddNet2Raw := buildSignedAddListenerFrame(
 		t,
-		meSync.currentDeviceID(),
+		meSync.localDeviceID,
 		meSync.localSigGen,
 		meSync.localPrivateSignKey,
 		syncNet2,
@@ -228,10 +228,10 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+3,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(meSync.currentDeviceID(), syncAddNet2Raw, false)
+	br, first = me.handleUpdateDevice(meSync.localDeviceID, syncAddNet2Raw, false)
 	assert.True(t, br != nil && first)
 	ev := awaitEventOfType(t, me, "DeviceListenerAdded", 2*time.Second).(DeviceListenerAdded)
-	assert.Equal(t, meSync.currentDeviceID(), ev.DeviceID)
+	assert.Equal(t, meSync.localDeviceID, ev.DeviceID)
 	assert.Equal(t, "testnet2", ev.Listener.Network)
 	assert.Equal(t, syncNet2.Address(), ev.Listener.Address)
 
@@ -239,7 +239,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	altNet2 := newNamedTestnet("testnet2")
 	dupNet2Raw := buildSignedAddListenerFrame(
 		t,
-		alice.currentDeviceID(),
+		alice.localDeviceID,
 		alice.localSigGen,
 		alice.localPrivateSignKey,
 		altNet2,
@@ -248,10 +248,10 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 		now+3,
 		nil,
 	)
-	br, first = me.handleUpdateDevice(alice.currentDeviceID(), dupNet2Raw, false)
+	br, first = me.handleUpdateDevice(alice.localDeviceID, dupNet2Raw, false)
 	assert.True(t, br == nil)
 	assert.False(t, first)
-	assert.Equal(t, 2, len(me.deviceListeners(alice.currentDeviceID())))
+	assert.Equal(t, 2, len(me.deviceListeners(alice.localDeviceID)))
 }
 
 func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
@@ -271,15 +271,15 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 	assert.NoError(t, alice.database.Create(&ud).Error)
 	assert.NoError(t, alice.database.Create(&l).Error)
 
-	aliceDev, ok := alice.getDeviceByID(alice.currentDeviceID())
+	aliceDev, ok := alice.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
 	alice.attachDeviceListeners(&aliceDev)
 	assert.Equal(t, 2, len(aliceDev.CarriedAddListeners))
 
 	// Deliver Alice's device frame (for an already-known device) to Me -> Me must learn "testnet2"
-	me.handleDevice(alice.currentDeviceID(), aliceDev.getPayload(), false)
+	me.handleDevice(alice.localDeviceID, aliceDev.getPayload(), false)
 
-	gotListeners := me.deviceListeners(alice.currentDeviceID())
+	gotListeners := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 2, len(gotListeners))
 	foundNet2 := false
 	for _, l := range gotListeners {
@@ -304,12 +304,12 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
 
 	introduce(t, me, alice)
-	assert.Equal(t, 2, len(me.deviceListeners(alice.currentDeviceID())))
+	assert.Equal(t, 2, len(me.deviceListeners(alice.localDeviceID)))
 
 	clearDialCooldown := func() {
 		me.devicePool.lastDialMutex.Lock()
-		delete(me.devicePool.lastDial, alice.currentDeviceID())
-		delete(me.devicePool.lastFailedDial, alice.currentDeviceID())
+		delete(me.devicePool.lastDial, alice.localDeviceID)
+		delete(me.devicePool.lastFailedDial, alice.localDeviceID)
 		me.devicePool.lastDialMutex.Unlock()
 	}
 
@@ -322,8 +322,8 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	t.Cleanup(func() { aliceNet1.setOffline(false) })
 
 	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.currentDeviceID(), []string{"testnet", "testnet2"}))
-	rd := me.getRemoteDevice(alice.currentDeviceID())
+	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
+	rd := me.getRemoteDevice(alice.localDeviceID)
 	rd.Lock()
 	assert.True(t, len(rd.sockets) > 0)
 	chosenNet := rd.sockets[0].underlying.underlyingNet
@@ -338,7 +338,7 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	disconnectFrom(t, alice, me)
 
 	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.currentDeviceID(), []string{"testnet2", "testnet"}))
+	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet2", "testnet"}))
 	rd.Lock()
 	assert.True(t, len(rd.sockets) > 0)
 	assert.Equal(t, "testnet2", rd.sockets[0].underlying.underlyingNet)
@@ -349,7 +349,7 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	disconnectFrom(t, alice, me)
 
 	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.currentDeviceID(), []string{"testnet", "testnet2"}))
+	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
 	rd.Lock()
 	assert.True(t, len(rd.sockets) > 0)
 	assert.Equal(t, "testnet", rd.sockets[0].underlying.underlyingNet)
@@ -389,7 +389,7 @@ func TestOpenValidatesNetworksAndSupportsListenOnlyNetworks(t *testing.T) {
 	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
 	assert.Equal(t, net1.Address(), me.network.Address())
 	assert.Equal(t, []string{"testnet"}, me.defaultNetworkPreference())
-	assert.Equal(t, 2, len(me.deviceListeners(me.currentDeviceID())))
+	assert.Equal(t, 2, len(me.deviceListeners(me.localDeviceID)))
 
 	// Alice has both networks preferred and introduces with Me
 	aliceNet1 := newTestnet()
@@ -406,20 +406,20 @@ func TestOpenValidatesNetworksAndSupportsListenOnlyNetworks(t *testing.T) {
 	aliceNet1.setOffline(true)
 	t.Cleanup(func() { aliceNet1.setOffline(false) })
 	me.devicePool.lastDialMutex.Lock()
-	delete(me.devicePool.lastDial, alice.currentDeviceID())
-	delete(me.devicePool.lastFailedDial, alice.currentDeviceID())
+	delete(me.devicePool.lastDial, alice.localDeviceID)
+	delete(me.devicePool.lastFailedDial, alice.localDeviceID)
 	me.devicePool.lastDialMutex.Unlock()
-	assert.False(t, me.tryDialing(alice.currentDeviceID(), nil))
+	assert.False(t, me.tryDialing(alice.localDeviceID, nil))
 
 	// Meanwhile, Me IS listening on "testnet2", so Alice CAN dial Me over "testnet2" even with Me's "testnet" offline
 	net1.setOffline(true)
 	t.Cleanup(func() { net1.setOffline(false) })
 	alice.devicePool.lastDialMutex.Lock()
-	delete(alice.devicePool.lastDial, me.currentDeviceID())
-	delete(alice.devicePool.lastFailedDial, me.currentDeviceID())
+	delete(alice.devicePool.lastDial, me.localDeviceID)
+	delete(alice.devicePool.lastFailedDial, me.localDeviceID)
 	alice.devicePool.lastDialMutex.Unlock()
-	assert.True(t, alice.tryDialing(me.currentDeviceID(), nil))
-	rd := alice.getRemoteDevice(me.currentDeviceID())
+	assert.True(t, alice.tryDialing(me.localDeviceID, nil))
+	rd := alice.getRemoteDevice(me.localDeviceID)
 	rd.Lock()
 	assert.True(t, len(rd.sockets) > 0)
 	assert.Equal(t, "testnet2", rd.sockets[0].underlying.underlyingNet)
@@ -431,9 +431,9 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	host, setupKey := newEncryptedDevice(t)
 
 	// Encrypted device has its own ML-DSA-87 identity and a verified local listener
-	assert.NotEqual(t, NilID, host.currentDeviceID())
+	assert.NotEqual(t, NilID, host.localDeviceID)
 	assert.Equal(t, uint32(signatureGenerationMLDSA87), host.localSigGen)
-	hostListeners := host.deviceListeners(host.currentDeviceID())
+	hostListeners := host.deviceListeners(host.localDeviceID)
 	assert.Equal(t, 1, len(hostListeners))
 	assert.Equal(t, "testnet", hostListeners[0].Network)
 	assert.Equal(t, host.network.Address(), hostListeners[0].Address)
@@ -444,8 +444,8 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var ed encryptedDevice
-		if alice.database.Where("id = ?", host.currentDeviceID()).First(&ed).Error == nil {
-			if len(alice.deviceListeners(host.currentDeviceID())) == 1 {
+		if alice.database.Where("id = ?", host.localDeviceID).First(&ed).Error == nil {
+			if len(alice.deviceListeners(host.localDeviceID)) == 1 {
 				break
 			}
 		}
@@ -453,12 +453,12 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	}
 
 	var ed encryptedDevice
-	assert.NoError(t, alice.database.Where("id = ?", host.currentDeviceID()).First(&ed).Error)
+	assert.NoError(t, alice.database.Where("id = ?", host.localDeviceID).First(&ed).Error)
 	assert.Equal(t, bob.currentUserID(), ed.UserID)
 	assert.Equal(t, host.localSigGen, ed.SignatureGeneration)
 	assert.Equal(t, host.localPublicSignKey, ed.PublicSigningKey)
 
-	aliceHostListeners := alice.deviceListeners(host.currentDeviceID())
+	aliceHostListeners := alice.deviceListeners(host.localDeviceID)
 	assert.Equal(t, 1, len(aliceHostListeners))
 	assert.Equal(t, "testnet", aliceHostListeners[0].Network)
 	assert.Equal(t, host.network.Address(), aliceHostListeners[0].Address)

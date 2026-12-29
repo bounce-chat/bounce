@@ -352,7 +352,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 		conn,
 		expectedGeneration,
 		role,
-		b.currentDeviceID(),
+		b.localDeviceID,
 		b.localSigGen,
 		b.localPublicSignKey,
 		b.localPrivateSignKey,

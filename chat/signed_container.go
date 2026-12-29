@@ -28,7 +28,7 @@ func signedContainerHash(frameType uint16, payload []byte) []byte {
 
 func (b *Bounce) createSignedContainer(frameType uint16, payload []byte) *signedContainer {
 	return &signedContainer{
-		Signer:    b.currentDeviceID(),
+		Signer:    b.localDeviceID,
 		Payload:   payload,
 		Signature: b.signAsLocalDevice(signedContainerHash(frameType, payload), deviceSignedContainerContext),
 	}

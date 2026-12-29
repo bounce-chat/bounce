@@ -56,7 +56,7 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		consensusStore:    me.consensusStore,
 		devicePool:        me.devicePool,
 	}
-	cu := observer.generateCatchUpFor(alice.currentDeviceID(), referenceRequest{References: references})
+	cu := observer.generateCatchUpFor(alice.localDeviceID, referenceRequest{References: references})
 	assert.Equal(t, 5, len(cu.Frames))
 	assert.True(t, cu.Incomplete)
 	assert.Equal(t, int64(8), loaded.Load(), "loading must stop at the batch that fills the budget without loading later batches")
@@ -119,7 +119,7 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 
 func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
 	me, peer, _ := rawReferenceOfferPeer(t)
-	peerID := peer.currentDeviceID()
+	peerID := peer.localDeviceID
 	rd := me.getRemoteDevice(peerID)
 	assert.True(t, rd.beginCatchUp())
 	t.Cleanup(rd.finishCatchUp)
@@ -165,7 +165,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	t.Cleanup(meSync.Shutdown)
 	now := time.Now().Unix()
 	syncDev := device{
-		ID:                  meSync.currentDeviceID(),
+		ID:                  meSync.localDeviceID,
 		Nonce:               newNonce(),
 		UserID:              me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
@@ -174,7 +174,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 		SelfSignature:       []byte("sig"),
 		Listeners: []listener{{
 			ID:        NewID(),
-			DeviceID:  meSync.currentDeviceID(),
+			DeviceID:  meSync.localDeviceID,
 			Timestamp: now,
 			Network:   meSync.network.Name(),
 			Address:   meSync.network.Address(),
@@ -208,7 +208,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	}
 
 	// Mark 1 Alice DM already delivered to meSync; sync fast-path should serve the remaining 7.
-	syncID := meSync.currentDeviceID()
+	syncID := meSync.localDeviceID
 	me.markFrameDelivered(aliceDMs[0].ID, typeDirectMessage, syncID)
 	syncCU := me.generateCatchUpFor(syncID, referenceRequest{References: allRefs})
 	assert.Equal(t, 7, len(syncCU.Frames), "sync peer should receive all requested undelivered frames beyond offer cap")
@@ -217,7 +217,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	}
 
 	// Contact Alice asks for all 6 of her DMs plus Bob's 2 DMs -> receives all 6 of hers and 0 of Bob's.
-	aliceCU := me.generateCatchUpFor(alice.currentDeviceID(), referenceRequest{References: allRefs})
+	aliceCU := me.generateCatchUpFor(alice.localDeviceID, referenceRequest{References: allRefs})
 	assert.Equal(t, 6, len(aliceCU.Frames), "contact should receive all authorized frames beyond offer cap")
 	served := map[ID]bool{}
 	for _, fr := range aliceCU.Frames {
@@ -239,7 +239,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 		SignedFrame: SignedFrame{
 			OriginalPayload: []byte("revoke-payload"),
 			Signature:       []byte("sig"),
-			Signer:          me.currentDeviceID(),
+			Signer:          me.localDeviceID,
 		},
 		Nonce:     newNonce(),
 		Author:    me.currentUserID(),

@@ -223,7 +223,7 @@ func TestSyncStringIncludesDeviceIDAndPinsHandshake(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, alice.network.Name(), netName)
 	assert.Equal(t, alice.network.Address(), addr)
-	assert.Equal(t, alice.currentDeviceID(), devID)
+	assert.Equal(t, alice.localDeviceID, devID)
 	assert.True(t, len(secret) > 0)
 
 	// Legacy 3-part sync string without device ID is rejected
@@ -239,6 +239,6 @@ func TestSyncStringIncludesDeviceIDAndPinsHandshake(t *testing.T) {
 
 	// Confirm Me did NOT connect to wrongID or add Alice
 	assert.Equal(t, 0, me.getRemoteDevice(wrongID).connectedSockets())
-	_, exists := me.getDeviceByID(alice.currentDeviceID())
+	_, exists := me.getDeviceByID(alice.localDeviceID)
 	assert.False(t, exists)
 }

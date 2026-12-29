@@ -34,8 +34,8 @@ func rawReferenceOfferPeer(t *testing.T) (*Bounce, *Bounce, net.Conn) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		connected := me.getRemoteDevice(peer.currentDeviceID()).connectedSockets() > 0
-		if connected && len(me.getReferenceOfferFor(peer.currentDeviceID()).References) > 0 {
+		connected := me.getRemoteDevice(peer.localDeviceID).connectedSockets() > 0
+		if connected && len(me.getReferenceOfferFor(peer.localDeviceID).References) > 0 {
 			return me, peer, conn
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -74,7 +74,7 @@ func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
 
 	assert.True(t, after-before < requests/10,
 		"reference offer requests left %d extra goroutines after %d requests", after-before, requests)
-	assert.True(t, me.getRemoteDevice(peer.currentDeviceID()).connectedSockets() > 0)
+	assert.True(t, me.getRemoteDevice(peer.localDeviceID).connectedSockets() > 0)
 }
 
 func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
@@ -84,7 +84,7 @@ func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
 
 	returned := make(chan struct{})
 	go func() {
-		me.sendReferences(peer.currentDeviceID())
+		me.sendReferences(peer.localDeviceID)
 		close(returned)
 	}()
 	select {
@@ -98,7 +98,7 @@ func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
 		Type:    typeReferenceOffer,
 	}}})
 	assert.NoError(t, err)
-	me.handleAck(peer.currentDeviceID(), acknowledgement, false)
+	me.handleAck(peer.localDeviceID, acknowledgement, false)
 
 	second := readReferenceOfferFrom(t, conn)
 	assert.NotEqual(t, first.ID, second.ID, "the request made during the active send must not be lost")
@@ -118,7 +118,7 @@ func TestIncompleteOffersAreTrackedPerEngine(t *testing.T) {
 
 func TestAlreadyHeldIncompleteOfferRequestsNextPart(t *testing.T) {
 	me, peer, conn := rawReferenceOfferPeer(t)
-	local, exists := me.getDeviceByID(me.currentDeviceID())
+	local, exists := me.getDeviceByID(me.localDeviceID)
 	assert.True(t, exists)
 	payload, err := msgpack.Marshal(&referenceOffer{
 		ID:         NewID(),
@@ -133,7 +133,7 @@ func TestAlreadyHeldIncompleteOfferRequestsNextPart(t *testing.T) {
 		frameType, _, err := readFrame(conn, true)
 		assert.NoError(t, err)
 		if frameType == typeRequestReferenceOffer {
-			assert.False(t, me.incompleteOfferFrom(peer.currentDeviceID()))
+			assert.False(t, me.incompleteOfferFrom(peer.localDeviceID))
 			return
 		}
 	}
@@ -151,9 +151,9 @@ func offerContainsFrame(offer *referenceOffer, frameType uint16, id ID) bool {
 func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
-	bobDevID := bob.currentDeviceID()
+	bobDevID := bob.localDeviceID
 	aliceID := alice.currentUserID()
-	aliceDevID := alice.currentDeviceID()
+	aliceDevID := alice.localDeviceID
 
 	// Add a non-member contact (Dave) who knows Me, so we can also test the never-a-member variant.
 	dave := newBounceUser("Dave")
@@ -161,7 +161,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 	assert.NoError(t, me.requestToAddUser(dave.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me.getDeviceByID(dave.currentDeviceID()); found {
+		if _, found := me.getDeviceByID(dave.localDeviceID); found {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -217,9 +217,9 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 
 	t.Run("ForgedDepartureByNeverMember", func(t *testing.T) {
 		daveReject := bnc01BuildUG(dave, dave.currentUserID(), groupID, int64(1)<<60, updateGroupTypeRespondToInvite, []byte{rejectInvite})
-		me.handleUpdateGroup(dave.currentDeviceID(), daveReject.getPayload(), false)
+		me.handleUpdateGroup(dave.localDeviceID, daveReject.getPayload(), false)
 
-		daveOffer := me.getReferenceOfferFor(dave.currentDeviceID())
+		daveOffer := me.getReferenceOfferFor(dave.localDeviceID)
 		assert.False(t, offerContainsFrame(daveOffer, typeUpdateGroup, renameAfterBob.ID),
 			"a contact who was never a member must not be offered group updates via a forged departure")
 	})
@@ -232,7 +232,7 @@ func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
 
 	now := time.Now().Unix()
 	syncDev := device{
-		ID:                  meSync.currentDeviceID(),
+		ID:                  meSync.localDeviceID,
 		Nonce:               newNonce(),
 		UserID:              me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
@@ -241,7 +241,7 @@ func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
 		SelfSignature:       []byte("sig"),
 		Listeners: []listener{{
 			ID:        NewID(),
-			DeviceID:  meSync.currentDeviceID(),
+			DeviceID:  meSync.localDeviceID,
 			Timestamp: now,
 			Network:   meSync.network.Name(),
 			Address:   meSync.network.Address(),
@@ -253,7 +253,7 @@ func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
 		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("limit msg %d", i), nil, NilID))
 	}
 
-	syncID := meSync.currentDeviceID()
+	syncID := meSync.localDeviceID
 	fullOffer := me.getReferenceOfferFor(syncID)
 	assert.False(t, fullOffer.Incomplete)
 	total := len(fullOffer.References)
@@ -284,7 +284,7 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 
 	now := time.Now().Unix()
 	syncDev := device{
-		ID:                  meSync.currentDeviceID(),
+		ID:                  meSync.localDeviceID,
 		Nonce:               newNonce(),
 		UserID:              me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
@@ -293,7 +293,7 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 		SelfSignature:       []byte("sig"),
 		Listeners: []listener{{
 			ID:        NewID(),
-			DeviceID:  meSync.currentDeviceID(),
+			DeviceID:  meSync.localDeviceID,
 			Timestamp: now,
 			Network:   meSync.network.Name(),
 			Address:   meSync.network.Address(),
@@ -327,13 +327,13 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 	for _, dm := range bobDMs {
 		syncOffered = append(syncOffered, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
 	}
-	reqs, acks := me.processReferenceOffer(meSync.currentDeviceID(), syncOffered)
+	reqs, acks := me.processReferenceOffer(meSync.localDeviceID, syncOffered)
 	assert.Equal(t, 0, len(reqs))
 	assert.Equal(t, len(syncOffered), len(acks), "sync device must ack every already-held frame beyond offer cap")
 
 	// 2. Contact Alice offers all 6 of her DMs plus Bob's 2 DMs (probing) ->
 	//    all 6 of Alice's DMs must be acked (not capped at 2), and Bob's 2 DMs must NOT be acked.
-	reqs, acks = me.processReferenceOffer(alice.currentDeviceID(), syncOffered)
+	reqs, acks = me.processReferenceOffer(alice.localDeviceID, syncOffered)
 	assert.Equal(t, 0, len(reqs))
 	assert.Equal(t, len(aliceDMs), len(acks), "contact must ack all authorized already-held frames beyond offer cap")
 	acked := map[ID]bool{}
@@ -348,7 +348,7 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 	}
 
 	// 3. Re-offering the same Alice DMs after delivery records exist uses the batched delivery_records path.
-	reqs, acks = me.processReferenceOffer(alice.currentDeviceID(), syncOffered)
+	reqs, acks = me.processReferenceOffer(alice.localDeviceID, syncOffered)
 	assert.Equal(t, 0, len(reqs))
 	assert.Equal(t, len(aliceDMs), len(acks))
 }
@@ -384,7 +384,7 @@ func TestSplitReferenceOfferOrdersStateBeforeMessagesAndMessagesChronologically(
 
 	// When a split offer caps direct messages, getDirectMessagesToOffer must offer the earliest saved_at rows first.
 	me, alice, _, _ := createUsersAndGroups(t)
-	aliceDevID := alice.currentDeviceID()
+	aliceDevID := alice.localDeviceID
 	now := time.Now().Unix()
 
 	dms := messagesFrom(me, alice.currentUserID(), 6)

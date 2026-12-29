@@ -501,7 +501,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, catchUp bool) (broadcasta
 			lastSeen = time.Now().Unix()
 		}
 
-		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.currentDeviceID(), d.ID)) {
+		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.localDeviceID, d.ID)) {
 			b.emit(NewSyncDeviceAdded{})
 		}
 		b.emit(DeviceAdded{Device: Device{

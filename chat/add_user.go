@@ -141,7 +141,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ bool) (broadcastable, 
 
 	// An add user we built ourselves, on accepting a request, comes through here under our own device ID so that it is
 	// saved and applied the same way; it has no peer to ack, record delivery to or offer references to
-	fromPeer := peer != b.currentDeviceID()
+	fromPeer := peer != b.localDeviceID
 	handleAddUsersMutex.Lock()
 	defer handleAddUsersMutex.Unlock()
 

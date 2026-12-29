@@ -515,7 +515,7 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 	if us.Nonce == noNonce {
 		us.Nonce = newNonce()
 	}
-	us.Signer = b.currentDeviceID()
+	us.Signer = b.localDeviceID
 	us.ID = us.generateID()
 
 	// Validate payload

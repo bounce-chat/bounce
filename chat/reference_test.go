@@ -61,7 +61,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    b.currentDeviceID(),
+		Location:    b.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,
@@ -88,7 +88,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 		Author:      alice.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    alice.currentDeviceID(),
+		Location:    alice.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,
@@ -122,7 +122,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 
 	// Create a reference offer for Carol.  This should offer my profile picture via my chunk offers, but it should
 	// not include Alice's chunk offers, since Carol and Alice do not know each other as far as I know.
-	ro := b.getReferenceOfferFor(carol.currentDeviceID())
+	ro := b.getReferenceOfferFor(carol.localDeviceID)
 	hasMyChunkOffer := false
 	hasAliceChunkOffer := false
 	for _, fr := range ro.References {
@@ -156,7 +156,7 @@ func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
 	assert.NoError(t, me.database.Preload("FileAttachments").First(&gm, "text = ?", "group attachment").Error)
 	assert.Equal(t, 1, len(gm.FileAttachments))
 	var co chunkOffer
-	assert.NoError(t, me.database.First(&co, "file_id = ? AND location = ?", gm.FileAttachments[0].FileID, me.currentDeviceID()).Error)
+	assert.NoError(t, me.database.First(&co, "file_id = ? AND location = ?", gm.FileAttachments[0].FileID, me.localDeviceID).Error)
 	assert.Equal(t, scopeGroup, co.Scope)
 
 	offered := func(peer ID, userID ID) bool {

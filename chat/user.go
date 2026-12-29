@@ -429,7 +429,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
 	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
 	initialKEM := updateUser{
-		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      u.ID,
 		Timestamp:   d.Timestamp,

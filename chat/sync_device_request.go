@@ -116,7 +116,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, catchUp bool) 
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
-	if !verifyWithDeviceKey(sdr.SignatureGeneration, sdr.PublicSigningKey, deviceIntroductionRequestHash(peer, b.currentDeviceID()), sdr.Signature, deviceIntroductionContext) {
+	if !verifyWithDeviceKey(sdr.SignatureGeneration, sdr.PublicSigningKey, deviceIntroductionRequestHash(peer, b.localDeviceID), sdr.Signature, deviceIntroductionContext) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("peer sent a sync device request with a valid secret but invalid signature")
@@ -197,14 +197,14 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, catchUp bool) 
 			Timestamp:           time.Now().Unix(),
 			LastSeen:            time.Now().Unix(),
 			Signature: &introductionSignature{
-				PreexistingDevice:            b.currentDeviceID(),
+				PreexistingDevice:            b.localDeviceID,
 				SignatureOfPreexistingDevice: sdr.Signature,
 			},
 		}
 		newDevice.Signature.SignatureOfNewDevice = b.signAsLocalDevice(deviceIntroductionHash(newDevice), deviceIntroductionContext)
 		newDevice.ID = newDevice.generateID()
 		profile.Devices = append(profile.Devices, newDevice)
-		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.currentDeviceID(), peer))
+		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.localDeviceID, peer))
 
 		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
@@ -293,8 +293,8 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	b.sendDirect(offerDeviceID, &syncDeviceRequest{
 		SignatureGeneration: b.localSigGen,
 		PublicSigningKey:    b.localPublicSignKey,
-		CarriedAddListeners: b.carriedAddListenersFor(b.currentDeviceID()),
-		Signature:           b.signAsLocalDevice(deviceIntroductionRequestHash(b.currentDeviceID(), offerDeviceID), deviceIntroductionContext),
+		CarriedAddListeners: b.carriedAddListenersFor(b.localDeviceID),
+		Signature:           b.signAsLocalDevice(deviceIntroductionRequestHash(b.localDeviceID, offerDeviceID), deviceIntroductionContext),
 		Secret:              secret,
 	})
 

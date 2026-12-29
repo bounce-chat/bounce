@@ -58,7 +58,7 @@ func introducedBy(owner ID, introducer ID, introducerKey *bnc01Onion, newDevice 
 
 // introducedByBounce is introducedBy for an introducer that is a running engine, which signs with its real key
 func introducedByBounce(owner ID, introducer *Bounce, newDevice *bnc01Onion, timestamp int64) device {
-	introID := introducer.currentDeviceID()
+	introID := introducer.localDeviceID
 	d := device{
 		Nonce:               newNonce(),
 		UserID:              owner,
@@ -136,7 +136,7 @@ func TestLearningADeviceCostsTheSameHoweverManyTheUserHas(t *testing.T) {
 	assert.Equal(t, int64(0), counting.verifications.Load())
 
 	// And the device handler accepts it the same way
-	_, accepted := me.handleDevice(alice.currentDeviceID(), newest.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, newest.getPayload(), false)
 	assert.True(t, accepted)
 	assert.Equal(t, 202, deviceCount(t, me, aliceID))
 }
@@ -161,12 +161,12 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 		"even a real device, when it belongs to someone else")
 
 	// Introduced by Alice's device, but the introducer's signature is not hers
-	assert.False(t, validator.isValidAddition(aliceRecord, introducedBy(aliceID, alice.currentDeviceID(), stranger, bnc01NewOnion(), now)),
+	assert.False(t, validator.isValidAddition(aliceRecord, introducedBy(aliceID, alice.localDeviceID, stranger, bnc01NewOnion(), now)),
 		"the introducer must have signed the new device")
 
 	// The new device did not sign the introducer back
 	forged := introducedByBounce(aliceID, alice, bnc01NewOnion(), now)
-	forged.Signature.SignatureOfPreexistingDevice = stranger.signDevice(deviceIntroductionRequestHash(forged.ID, alice.currentDeviceID()), deviceIntroductionContext)
+	forged.Signature.SignatureOfPreexistingDevice = stranger.signDevice(deviceIntroductionRequestHash(forged.ID, alice.localDeviceID), deviceIntroductionContext)
 	assert.False(t, validator.isValidAddition(aliceRecord, forged), "the new device must have signed the introducer")
 
 	// Claimed for a different user than the record it is checked against
@@ -180,8 +180,8 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 	// A device ID Alice already has
 	again := bnc01OriginalFromBounce(aliceID, alice, now)
 	again.Signature = &introductionSignature{
-		PreexistingDevice:            alice.currentDeviceID(),
-		SignatureOfPreexistingDevice: alice.signAsLocalDevice(deviceIntroductionRequestHash(again.ID, alice.currentDeviceID()), deviceIntroductionContext),
+		PreexistingDevice:            alice.localDeviceID,
+		SignatureOfPreexistingDevice: alice.signAsLocalDevice(deviceIntroductionRequestHash(again.ID, alice.localDeviceID), deviceIntroductionContext),
 	}
 	again.Signature.SignatureOfNewDevice = alice.signAsLocalDevice(deviceIntroductionHash(again), deviceIntroductionContext)
 	alice.signDevice(&again)
@@ -190,15 +190,15 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 	// A device ID that is Bob's device, even with Alice's own introduction of it in order
 	taken := bnc01OriginalFromBounce(aliceID, bob, now)
 	taken.Signature = &introductionSignature{
-		PreexistingDevice:            alice.currentDeviceID(),
-		SignatureOfPreexistingDevice: bob.signAsLocalDevice(deviceIntroductionRequestHash(taken.ID, alice.currentDeviceID()), deviceIntroductionContext),
+		PreexistingDevice:            alice.localDeviceID,
+		SignatureOfPreexistingDevice: bob.signAsLocalDevice(deviceIntroductionRequestHash(taken.ID, alice.localDeviceID), deviceIntroductionContext),
 	}
 	taken.Signature.SignatureOfNewDevice = alice.signAsLocalDevice(deviceIntroductionHash(taken), deviceIntroductionContext)
 	bob.signDevice(&taken)
 	assert.False(t, validator.isValidAddition(aliceRecord, taken), "a device cannot change hands")
 
 	// The handler path rejects the same way and stores nothing
-	_, accepted := me.handleDevice(alice.currentDeviceID(), forged.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, forged.getPayload(), false)
 	assert.False(t, accepted)
 	assert.Equal(t, 1, deviceCount(t, me, aliceID))
 }
@@ -219,7 +219,7 @@ func TestADeviceCannotBeReminted(t *testing.T) {
 	_, exists := bob.getDeviceByID(newKey.id())
 	assert.False(t, exists, "a re-minted device must not occupy the genuine device's ID")
 
-	_, accepted = bob.handleDevice(alice.currentDeviceID(), honest.getPayload(), false)
+	_, accepted = bob.handleDevice(alice.localDeviceID, honest.getPayload(), false)
 	assert.True(t, accepted)
 	stored, exists := bob.getDeviceByID(newKey.id())
 	assert.True(t, exists)
@@ -259,7 +259,7 @@ func TestIsValidAdditionUsesRevokeKeepList(t *testing.T) {
 	data, err := msgpack.Marshal([]ID{listed.ID})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      secondDevice.ID,
 		Type:        updateDeviceTypeRevoke,
@@ -271,7 +271,7 @@ func TestIsValidAdditionUsesRevokeKeepList(t *testing.T) {
 	assert.NoError(t, err)
 	revokeFrame, err := msgpack.Marshal(alice.createSignedContainer(typeUpdateDevice, revokePayload))
 	assert.NoError(t, err)
-	_, accepted := me.handleUpdateDevice(alice.currentDeviceID(), revokeFrame, false)
+	_, accepted := me.handleUpdateDevice(alice.localDeviceID, revokeFrame, false)
 	assert.True(t, accepted)
 
 	var aliceRecord user
@@ -290,7 +290,7 @@ func TestRevokeDeviceListsDevicesIntroducedByTheTarget(t *testing.T) {
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	aliceID := alice.currentUserID()
-	aliceDevID := alice.currentDeviceID()
+	aliceDevID := alice.localDeviceID
 	now := time.Now().Unix()
 
 	secondKey := bnc01NewOnion()
@@ -317,7 +317,7 @@ func TestRevokeDeviceListsDevicesIntroducedByTheTarget(t *testing.T) {
 func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 	me, alice, bob, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
-	aliceDevID := alice.currentDeviceID()
+	aliceDevID := alice.localDeviceID
 	now := time.Now().Unix()
 	revokeTime := now - 10
 
@@ -388,7 +388,7 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	me, _, bob, groupID := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
-	bobDevID := bob.currentDeviceID()
+	bobDevID := bob.localDeviceID
 	now := time.Now().Unix()
 	revokeTime := now - 10
 
@@ -453,7 +453,7 @@ func TestAddUserCannotAdoptDeviceIntroducedByRevokedSyncDevice(t *testing.T) {
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	meID := me.currentUserID()
-	meDevID := me.currentDeviceID()
+	meDevID := me.localDeviceID
 	now := time.Now().Unix()
 	revokeTime := now - 10
 
@@ -588,7 +588,7 @@ func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
 		OfferDevice:     omitted.ID,
-		RequesterDevice: me.currentDeviceID(),
+		RequesterDevice: me.localDeviceID,
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = omittedKey.signDevice(digest, deviceAddUserContext)
@@ -614,7 +614,7 @@ func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
 func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 	me, _, bob, _ := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
-	bobDevID := bob.currentDeviceID()
+	bobDevID := bob.localDeviceID
 	now := time.Now().Unix()
 	revokeTime := now - 10
 
@@ -666,7 +666,7 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
 		OfferDevice:     listed.ID,
-		RequesterDevice: me.currentDeviceID(),
+		RequesterDevice: me.localDeviceID,
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = listedKey.signDevice(digest, deviceAddUserContext)
@@ -711,12 +711,12 @@ func TestAUserHasAtMostTheMaximumNumberOfDevices(t *testing.T) {
 
 	// The last device under the cap is learned, the one after it is not
 	last := introducedByBounce(aliceID, alice, bnc01NewOnion(), time.Now().Unix())
-	_, accepted := me.handleDevice(alice.currentDeviceID(), last.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, last.getPayload(), false)
 	assert.True(t, accepted)
 	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, aliceID))
 
 	oneTooMany := introducedByBounce(aliceID, alice, bnc01NewOnion(), time.Now().Unix())
-	_, accepted = me.handleDevice(alice.currentDeviceID(), oneTooMany.getPayload(), false)
+	_, accepted = me.handleDevice(alice.localDeviceID, oneTooMany.getPayload(), false)
 	assert.False(t, accepted)
 	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, aliceID))
 
@@ -748,7 +748,7 @@ func TestWeStopPairingSyncDevicesAtTheMaximum(t *testing.T) {
 		SignatureGeneration: newDevice.sigGen,
 		PublicSigningKey:    newDevice.pubSignKey,
 		CarriedAddListeners: [][]byte{newDevice.carriedAddListener()},
-		Signature:           newDevice.signDevice(deviceIntroductionRequestHash(newDevice.id(), me.currentDeviceID()), deviceIntroductionContext),
+		Signature:           newDevice.signDevice(deviceIntroductionRequestHash(newDevice.id(), me.localDeviceID), deviceIntroductionContext),
 	})
 	assert.NoError(t, err)
 	me.handleSyncDeviceRequest(newDevice.id(), request, false)
@@ -810,11 +810,11 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 	assert.Error(t, validUserRecord(cu))
 	cu.Images = ""
 
-	cu.EncryptedDevices = carol.currentDeviceID().String() + "," + me.currentDeviceID().String()
+	cu.EncryptedDevices = carol.localDeviceID.String() + "," + me.localDeviceID.String()
 	assert.NoError(t, validUserRecord(cu))
 	cu.EncryptedDevices = "not-an-id"
 	assert.Error(t, validUserRecord(cu))
-	cu.EncryptedDevices = carol.currentDeviceID().String() + ","
+	cu.EncryptedDevices = carol.localDeviceID.String() + ","
 	assert.Error(t, validUserRecord(cu))
 	cu.EncryptedDevices = ""
 
@@ -872,7 +872,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	awaitEventOfType(t, bobSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := bob.getDeviceByID(bobSync.currentDeviceID()); found {
+		if _, found := bob.getDeviceByID(bobSync.localDeviceID); found {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -887,14 +887,14 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	// Alice introduces and revokes a device.
 	aliceRevokedKey := bnc01NewOnion()
 	aliceRevoked := introducedByBounce(alice.currentUserID(), alice, aliceRevokedKey, now-200)
-	_, accepted := alice.handleDevice(alice.currentDeviceID(), aliceRevoked.getPayload(), false)
+	_, accepted := alice.handleDevice(alice.localDeviceID, aliceRevoked.getPayload(), false)
 	assert.True(t, accepted)
 	assert.NoError(t, alice.revokeDevice(aliceRevoked.ID))
 
 	// Bob introduces and revokes a device while bobSync is offline.
 	bobRevokedKey := bnc01NewOnion()
 	bobRevoked := introducedByBounce(bob.currentUserID(), bob, bobRevokedKey, now-150)
-	_, accepted = bob.handleDevice(bob.currentDeviceID(), bobRevoked.getPayload(), false)
+	_, accepted = bob.handleDevice(bob.localDeviceID, bobRevoked.getPayload(), false)
 	assert.True(t, accepted)
 	assert.NoError(t, bob.revokeDevice(bobRevoked.ID))
 
@@ -912,7 +912,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	assert.NotEqual(t, NilID, au.ID, "addUser handshake should complete when both users carry device revocations")
 
 	// Feed only the addUser frame offline into bobSync (no sockets, no catch-up, no separate updateDevice frames).
-	_, accepted = bobSync.handleAddUser(bob.currentDeviceID(), au.getPayload(), false)
+	_, accepted = bobSync.handleAddUser(bob.localDeviceID, au.getPayload(), false)
 	assert.True(t, accepted)
 
 	storedAliceRevoked, found := bobSync.getDeviceByID(aliceRevoked.ID)
@@ -931,7 +931,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	assert.True(t, bobInPool)
 
 	// A rogue counter-revoke from alice's already-revoked device must be refused by bobSync right away.
-	aliceHonest, found := bobSync.getDeviceByID(alice.currentDeviceID())
+	aliceHonest, found := bobSync.getDeviceByID(alice.localDeviceID)
 	assert.True(t, found)
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
@@ -955,7 +955,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	_, accepted = bobSync.handleUpdateDevice(aliceRevoked.ID, rogueFrame, false)
 	assert.False(t, accepted)
 
-	aliceHonest, found = bobSync.getDeviceByID(alice.currentDeviceID())
+	aliceHonest, found = bobSync.getDeviceByID(alice.localDeviceID)
 	assert.True(t, found)
 	assert.Equal(t, int64(0), aliceHonest.RevokedAt)
 }
@@ -973,8 +973,8 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	assert.NoError(t, bob.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		_, aHasB := alice.getDeviceByID(bob.currentDeviceID())
-		_, bHasA := bob.getDeviceByID(alice.currentDeviceID())
+		_, aHasB := alice.getDeviceByID(bob.localDeviceID)
+		_, bHasA := bob.getDeviceByID(alice.localDeviceID)
 		if aHasB && bHasA {
 			break
 		}
@@ -983,8 +983,8 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		_, aHasC := alice.getDeviceByID(carol.currentDeviceID())
-		_, cHasA := carol.getDeviceByID(alice.currentDeviceID())
+		_, aHasC := alice.getDeviceByID(carol.localDeviceID)
+		_, cHasA := carol.getDeviceByID(alice.localDeviceID)
 		if aHasC && cHasA {
 			break
 		}
@@ -1001,21 +1001,21 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	// Alice introduces and revokes a device after disconnecting from Bob.
 	aliceRevokedKey := bnc01NewOnion()
 	aliceRevoked := introducedByBounce(alice.currentUserID(), alice, aliceRevokedKey, now-300)
-	_, accepted := alice.handleDevice(alice.currentDeviceID(), aliceRevoked.getPayload(), false)
+	_, accepted := alice.handleDevice(alice.localDeviceID, aliceRevoked.getPayload(), false)
 	assert.True(t, accepted)
 	assert.NoError(t, alice.revokeDevice(aliceRevoked.ID))
 
 	// Carol introduces and revokes a device, and Alice learns of both (Bob has never met Carol).
 	carolRevokedKey := bnc01NewOnion()
 	carolRevoked := introducedByBounce(carol.currentUserID(), carol, carolRevokedKey, now-250)
-	_, accepted = carol.handleDevice(carol.currentDeviceID(), carolRevoked.getPayload(), false)
+	_, accepted = carol.handleDevice(carol.localDeviceID, carolRevoked.getPayload(), false)
 	assert.True(t, accepted)
 	assert.NoError(t, carol.revokeDevice(carolRevoked.ID))
 	var carolRevokeUD updateDevice
 	assert.NoError(t, carol.database.Where("target = ? AND type = ?", carolRevoked.ID, updateDeviceTypeRevoke).First(&carolRevokeUD).Error)
-	_, accepted = alice.handleDevice(carol.currentDeviceID(), carolRevoked.getPayload(), false)
+	_, accepted = alice.handleDevice(carol.localDeviceID, carolRevoked.getPayload(), false)
 	assert.True(t, accepted)
-	_, accepted = alice.handleUpdateDevice(carol.currentDeviceID(), carolRevokeUD.getPayload(), false)
+	_, accepted = alice.handleUpdateDevice(carol.localDeviceID, carolRevokeUD.getPayload(), false)
 	assert.True(t, accepted)
 
 	// Alice creates a group and invites Bob and Carol.
@@ -1031,9 +1031,9 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 
 	// Deliver only the invite frames and group creation to Bob offline (no updateDevice frames).
 	for _, inv := range invites {
-		bob.handleUpdateGroup(alice.currentDeviceID(), inv.getPayload(), false)
+		bob.handleUpdateGroup(alice.localDeviceID, inv.getPayload(), false)
 	}
-	_, accepted = bob.handleGroupCreation(alice.currentDeviceID(), gc.getPayload(), false)
+	_, accepted = bob.handleGroupCreation(alice.localDeviceID, gc.getPayload(), false)
 	assert.True(t, accepted)
 
 	// Both Alice's revoked device (from groupCreation) and Carol's revoked device (from inviteUser) must be revoked
@@ -1047,7 +1047,7 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	assert.True(t, storedCarolRevoked.RevokedAt != 0, "group invite must carry invitee device revocations")
 
 	// Carol's revoked device cannot counter-revoke Carol's honest device on Bob.
-	carolHonest, found := bob.getDeviceByID(carol.currentDeviceID())
+	carolHonest, found := bob.getDeviceByID(carol.localDeviceID)
 	assert.True(t, found)
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
@@ -1071,7 +1071,7 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	_, accepted = bob.handleUpdateDevice(carolRevoked.ID, rogueFrame, false)
 	assert.False(t, accepted)
 
-	carolHonest, found = bob.getDeviceByID(carol.currentDeviceID())
+	carolHonest, found = bob.getDeviceByID(carol.localDeviceID)
 	assert.True(t, found)
 	assert.Equal(t, int64(0), carolHonest.RevokedAt)
 }
@@ -1087,7 +1087,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 	leafKey := bnc01NewOnion()
 	mid := introducedByBounce(offerID, offer, midKey, now-300)
 	leaf := introducedBy(offerID, mid.ID, midKey, leafKey, now-250)
-	_, accepted := offer.handleDevice(offer.currentDeviceID(), mid.getPayload(), false)
+	_, accepted := offer.handleDevice(offer.localDeviceID, mid.getPayload(), false)
 	assert.True(t, accepted)
 	_, accepted = offer.handleDevice(mid.ID, leaf.getPayload(), false)
 	assert.True(t, accepted)
@@ -1152,13 +1152,13 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	// a user record for Alice.
 	bobSecondKey := bnc01NewOnion()
 	bobSecond := introducedByBounce(bob.currentUserID(), bob, bobSecondKey, now-200)
-	_, accepted := me.handleDevice(bob.currentDeviceID(), bobSecond.getPayload(), false)
+	_, accepted := me.handleDevice(bob.localDeviceID, bobSecond.getPayload(), false)
 	assert.True(t, accepted)
 
 	emptyKeep, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	bobRevoke := updateDevice{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bobSecond.ID,
 		Type:        updateDeviceTypeRevoke,
@@ -1171,11 +1171,11 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	bobRevokeFrame, err := msgpack.Marshal(bob.createSignedContainer(typeUpdateDevice, bobRevokePayload))
 	assert.NoError(t, err)
 
-	aliceDev, found := me.getDeviceByID(alice.currentDeviceID())
+	aliceDev, found := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, found)
 	originalAliceName := aliceDev.Name
 	aliceRename := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      aliceDev.ID,
 		Type:        updateDeviceTypeUpdateName,
@@ -1194,7 +1194,7 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	aliceRecord.DeviceRevocations = [][]byte{aliceRenameFrame, bobRevokeFrame}
 	me.createNewUserIfNeeded(aliceRecord, groupID, 0)
 
-	aliceDevAfter, found := me.getDeviceByID(alice.currentDeviceID())
+	aliceDevAfter, found := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, found)
 	assert.Equal(t, originalAliceName, aliceDevAfter.Name, "non-revoke updateDevice frames must not apply via DeviceRevocations")
 
@@ -1219,8 +1219,8 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 	assert.NoError(t, victim.requestToAddUser(mallory.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		_, mHasV := mallory.getDeviceByID(victim.currentDeviceID())
-		_, vHasM := victim.getDeviceByID(mallory.currentDeviceID())
+		_, mHasV := mallory.getDeviceByID(victim.localDeviceID)
+		_, vHasM := victim.getDeviceByID(mallory.localDeviceID)
 		if mHasV && vHasM {
 			break
 		}
@@ -1248,9 +1248,9 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 	assert.NoError(t, err)
 	squatInvite := bnc01BuildUG(mallory, mallory.currentUserID(), gc.ID, time.Now().Unix()+1, updateGroupTypeInviteUser, squatBytes)
 
-	victim.handleUpdateGroup(mallory.currentDeviceID(), victimInvite.getPayload(), false)
-	victim.handleUpdateGroup(mallory.currentDeviceID(), squatInvite.getPayload(), false)
-	victim.handleGroupCreation(mallory.currentDeviceID(), gc.getPayload(), false)
+	victim.handleUpdateGroup(mallory.localDeviceID, victimInvite.getPayload(), false)
+	victim.handleUpdateGroup(mallory.localDeviceID, squatInvite.getPayload(), false)
+	victim.handleGroupCreation(mallory.localDeviceID, gc.getPayload(), false)
 
 	// Victim must not have persisted Mallory's device or a squatted user row under Carol's ID.
 	_, planted := victim.getDeviceByID(squatKey.id())
@@ -1263,12 +1263,12 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 	assert.NoError(t, victim.requestToAddUser(carol.newAddUserString()))
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := victim.getDeviceByID(carol.currentDeviceID()); found {
+		if _, found := victim.getDeviceByID(carol.localDeviceID); found {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	storedCarolDev, found := victim.getDeviceByID(carol.currentDeviceID())
+	storedCarolDev, found := victim.getDeviceByID(carol.localDeviceID)
 	assert.True(t, found, "victim must still be able to add the real Carol after a squatting attempt")
 	assert.Equal(t, carolID, storedCarolDev.UserID)
 }
@@ -1331,12 +1331,12 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	}()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if me.getRemoteDevice(stranger.currentDeviceID()).connectedSockets() > 0 {
+		if me.getRemoteDevice(stranger.localDeviceID).connectedSockets() > 0 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	assert.True(t, me.getRemoteDevice(stranger.currentDeviceID()).connectedSockets() > 0)
+	assert.True(t, me.getRemoteDevice(stranger.localDeviceID).connectedSockets() > 0)
 
 	wasAcked := func(from, to *Bounce, frameID ID) bool {
 		flow := from.network.Address() + to.network.Address()
@@ -1353,9 +1353,9 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	// 1. Stranger sends an unsigned device frame naming Alice's known device, Alice's real device frame,
 	// and a self-signed variant of Alice's device: none may be acked.
 	now := time.Now().Unix()
-	aliceReal, found := me.getDeviceByID(alice.currentDeviceID())
+	aliceReal, found := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, found)
-	aliceReal.CarriedAddListeners = alice.carriedAddListenersFor(alice.currentDeviceID())
+	aliceReal.CarriedAddListeners = alice.carriedAddListenersFor(alice.localDeviceID)
 
 	unsignedProbe := &device{
 		Nonce:               newNonce(),
@@ -1384,9 +1384,9 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	assert.NoError(t, writeFrame(strangerConn, typeDevice, aliceVariant.getPayload()))
 
 	// 2. Unrelated DM contact Alice probes Carol's device (unsigned and real self-signed): neither may be acked.
-	carolReal, found := me.getDeviceByID(carol.currentDeviceID())
+	carolReal, found := me.getDeviceByID(carol.localDeviceID)
 	assert.True(t, found)
-	carolReal.CarriedAddListeners = carol.carriedAddListenersFor(carol.currentDeviceID())
+	carolReal.CarriedAddListeners = carol.carriedAddListenersFor(carol.localDeviceID)
 	carolUnsignedProbe := &device{
 		Nonce:               newNonce(),
 		UserID:              NewID(),
@@ -1397,8 +1397,8 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	}
 	carolUnsignedProbe.ID = carolUnsignedProbe.generateID()
 
-	alice.sendDirect(me.currentDeviceID(), carolUnsignedProbe)
-	alice.sendDirect(me.currentDeviceID(), &carolReal)
+	alice.sendDirect(me.localDeviceID, carolUnsignedProbe)
+	alice.sendDirect(me.localDeviceID, &carolReal)
 
 	// 3. Control (BUG-91 re-sync): Alice sends a self-signed variant of her OWN device -> Alice IS entitled
 	// to know about her own device, so Me MUST ack it.
@@ -1412,7 +1412,7 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 	}
 	aliceOwnVariant.ID = aliceOwnVariant.generateID()
 	alice.signDevice(aliceOwnVariant)
-	alice.sendDirect(me.currentDeviceID(), aliceOwnVariant)
+	alice.sendDirect(me.localDeviceID, aliceOwnVariant)
 	awaitAck(t, alice, me, typeDevice, aliceOwnVariant.ID)
 
 	// Give any stray goroutine acks a brief chance to arrive, then assert silence on all probes
@@ -1432,16 +1432,16 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	// Alice introduces and revokes a disposable device so her groupCreation carries a non-empty DeviceRevocations list.
 	disposableKey := bnc01NewOnion()
 	disposableDev := introducedByBounce(alice.currentUserID(), alice, disposableKey, now-300)
-	_, accepted := alice.handleDevice(alice.currentDeviceID(), disposableDev.getPayload(), false)
+	_, accepted := alice.handleDevice(alice.localDeviceID, disposableDev.getPayload(), false)
 	assert.True(t, accepted)
 	assert.NoError(t, alice.revokeDevice(disposableDev.ID))
 
 	// Alice introduces a second active device that will author a group update before being revoked.
 	secondKey := bnc01NewOnion()
 	secondDev := introducedByBounce(alice.currentUserID(), alice, secondKey, now-200)
-	_, accepted = alice.handleDevice(alice.currentDeviceID(), secondDev.getPayload(), false)
+	_, accepted = alice.handleDevice(alice.localDeviceID, secondDev.getPayload(), false)
 	assert.True(t, accepted)
-	_, accepted = bob.handleDevice(alice.currentDeviceID(), secondDev.getPayload(), false)
+	_, accepted = bob.handleDevice(alice.localDeviceID, secondDev.getPayload(), false)
 	assert.True(t, accepted)
 
 	// Alice creates a group via the real CreateGroup path (which attaches disposableDev's revocation to the
@@ -1453,8 +1453,8 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	assert.NoError(t, alice.inviteUserToGroup(groupID, bob.currentUserID()))
 	var inviteUG updateGroup
 	assert.NoError(t, alice.database.Where("target = ? AND type = ?", groupID, updateGroupTypeInviteUser).First(&inviteUG).Error)
-	bob.handleUpdateGroup(alice.currentDeviceID(), inviteUG.getPayload(), false)
-	bob.handleGroupCreation(alice.currentDeviceID(), gc.getPayload(), false)
+	bob.handleUpdateGroup(alice.localDeviceID, inviteUG.getPayload(), false)
+	bob.handleGroupCreation(alice.localDeviceID, gc.getPayload(), false)
 	waitForTheNextSecond(t)
 	assert.NoError(t, bob.acceptInvite(groupID))
 
@@ -1470,7 +1470,7 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 		Timestamp:   renameTime,
 	}
 	rename.ID = rename.generateID()
-	_, accepted = bob.handleUpdateGroup(alice.currentDeviceID(), bnc01OnionFrame(secondKey, rename), false)
+	_, accepted = bob.handleUpdateGroup(alice.localDeviceID, bnc01OnionFrame(secondKey, rename), false)
 	assert.True(t, accepted)
 	gs, err := bob.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -1481,7 +1481,7 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	keepData, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      secondDev.ID,
 		Type:        updateDeviceTypeRevoke,
@@ -1496,7 +1496,7 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 
 	done := make(chan bool, 1)
 	go func() {
-		_, ok := bob.handleUpdateDevice(alice.currentDeviceID(), revokeFrame, false)
+		_, ok := bob.handleUpdateDevice(alice.localDeviceID, revokeFrame, false)
 		done <- ok
 	}()
 
@@ -1539,10 +1539,10 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	awaitEventOfType(t, second, "SyncDeviceRequestAccepted", 3*time.Second)
 
 	var honest device
-	assert.NoError(t, second.database.Preload("Signature").Preload("Listeners").Where("id = ?", second.currentDeviceID()).First(&honest).Error)
+	assert.NoError(t, second.database.Preload("Signature").Preload("Listeners").Where("id = ?", second.localDeviceID).First(&honest).Error)
 	honest.CarriedAddListeners = second.carriedAddListenersFor(honest.ID)
 	assert.True(t, honest.Signature != nil)
-	assert.Equal(t, alice.currentDeviceID(), honest.Signature.PreexistingDevice)
+	assert.Equal(t, alice.localDeviceID, honest.Signature.PreexistingDevice)
 
 	// Compromised second device mutates Nonce and re-signs SelfSignature with its own key, reusing Alice's introduction.
 	nonceVariant := honest
@@ -1551,7 +1551,7 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	second.signDevice(&nonceVariant)
 	assert.True(t, bob.hasValidSelfSignature(nonceVariant))
 
-	_, accepted := bob.handleDevice(second.currentDeviceID(), nonceVariant.getPayload(), false)
+	_, accepted := bob.handleDevice(second.localDeviceID, nonceVariant.getPayload(), false)
 	assert.False(t, accepted, "an introduced device must not be able to re-mint a record by changing Nonce")
 	_, exists := bob.getDeviceByID(honest.ID)
 	assert.False(t, exists, "a re-minted device must not be stored on peers")
@@ -1570,13 +1570,13 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	second.signDevice(&timestampVariant)
 	assert.True(t, bob.hasValidSelfSignature(timestampVariant))
 
-	_, accepted = bob.handleDevice(second.currentDeviceID(), timestampVariant.getPayload(), false)
+	_, accepted = bob.handleDevice(second.localDeviceID, timestampVariant.getPayload(), false)
 	assert.False(t, accepted, "an introduced device must not be able to re-mint a record by changing Timestamp")
 	_, exists = bob.getDeviceByID(honest.ID)
 	assert.False(t, exists)
 
 	// The genuine introduced device is still accepted under its original ID and remains revocable by Alice.
-	_, accepted = bob.handleDevice(alice.currentDeviceID(), honest.getPayload(), false)
+	_, accepted = bob.handleDevice(alice.localDeviceID, honest.getPayload(), false)
 	assert.True(t, accepted)
 	stored, exists := bob.getDeviceByID(honest.ID)
 	assert.True(t, exists)
@@ -1585,7 +1585,7 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	keepData, err := msgpack.Marshal([]ID{})
 	assert.NoError(t, err)
 	revoke := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      honest.ID,
 		Type:        updateDeviceTypeRevoke,
@@ -1597,7 +1597,7 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 	assert.NoError(t, err)
 	revokeFrame, err := msgpack.Marshal(alice.createSignedContainer(typeUpdateDevice, rawRevoke))
 	assert.NoError(t, err)
-	_, accepted = bob.handleUpdateDevice(alice.currentDeviceID(), revokeFrame, false)
+	_, accepted = bob.handleUpdateDevice(alice.localDeviceID, revokeFrame, false)
 	assert.True(t, accepted)
 	revoked, exists := bob.getDeviceByID(honest.ID)
 	assert.True(t, exists)
@@ -1622,8 +1622,8 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	var thirdDev device
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, hasSecond := alice.getDeviceByID(second.currentDeviceID())
-		td, hasThird := alice.getDeviceByID(third.currentDeviceID())
+		_, hasSecond := alice.getDeviceByID(second.localDeviceID)
+		td, hasThird := alice.getDeviceByID(third.localDeviceID)
 		if hasSecond && hasThird && len(td.PublicKEMKey) > 0 {
 			thirdDev = td
 			break
@@ -1638,7 +1638,7 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.NoError(t, err)
 
 	forged := updateDevice{
-		SignedFrame: SignedFrame{Signer: second.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: second.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      thirdDev.ID,
 		Type:        updateDeviceTypeSetPublicKey,
@@ -1655,21 +1655,21 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	forgedFrame, err := msgpack.Marshal(forgedSC)
 	assert.NoError(t, err)
 
-	_, accepted := alice.handleUpdateDevice(second.currentDeviceID(), forgedFrame, false)
+	_, accepted := alice.handleUpdateDevice(second.localDeviceID, forgedFrame, false)
 	assert.False(t, accepted, "a sibling sync device must not be allowed to overwrite another device's KEM public key")
 
 	var storedCount int64
 	assert.NoError(t, alice.database.Model(&updateDevice{}).Where("id = ?", forged.ID).Count(&storedCount).Error)
 	assert.Equal(t, int64(0), storedCount)
 
-	afterReject, ok := alice.getDeviceByID(third.currentDeviceID())
+	afterReject, ok := alice.getDeviceByID(third.localDeviceID)
 	assert.True(t, ok)
 	assert.Equal(t, origPubKey, afterReject.PublicKEMKey)
 
 	// Defense-in-depth: even if such a row existed in update_devices, updateDeviceState must ignore it.
 	assert.NoError(t, alice.database.Create(&forged).Error)
 	alice.updateDeviceState(thirdDev.ID)
-	afterReplay, ok := alice.getDeviceByID(third.currentDeviceID())
+	afterReplay, ok := alice.getDeviceByID(third.localDeviceID)
 	assert.True(t, ok)
 	assert.Equal(t, origPubKey, afterReplay.PublicKEMKey)
 
@@ -1678,7 +1678,7 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.NoError(t, err)
 
 	valid := updateDevice{
-		SignedFrame: SignedFrame{Signer: third.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: third.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      thirdDev.ID,
 		Type:        updateDeviceTypeSetPublicKey,
@@ -1692,9 +1692,9 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	validFrame, err := msgpack.Marshal(third.createSignedContainer(typeUpdateDevice, rawValid))
 	assert.NoError(t, err)
 
-	_, accepted = alice.handleUpdateDevice(third.currentDeviceID(), validFrame, false)
+	_, accepted = alice.handleUpdateDevice(third.localDeviceID, validFrame, false)
 	assert.True(t, accepted, "the target device must be able to update its own KEM public key")
-	afterRotate, ok := alice.getDeviceByID(third.currentDeviceID())
+	afterRotate, ok := alice.getDeviceByID(third.localDeviceID)
 	assert.True(t, ok)
 	assert.Equal(t, rotatedPub, afterRotate.PublicKEMKey)
 }

@@ -721,7 +721,7 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	// 2. Incoming messages older than undeliverableAfter are saved Delivered=true immediately, so a timer sweep
 	//    firing before catch-up records delivery cannot falsely mark them undeliverable.
 	oldIncomingDM := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   now - 10,
 		Author:      aliceID,
@@ -729,12 +729,12 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 		Text:        "old synced dm",
 	}
 	oldIncomingDM.ID = oldIncomingDM.generateID()
-	brDM, acceptedDM := me.handleDirectMessage(alice.currentDeviceID(), signedFrame(t, alice, typeDirectMessage, oldIncomingDM), true)
+	brDM, acceptedDM := me.handleDirectMessage(alice.localDeviceID, signedFrame(t, alice, typeDirectMessage, oldIncomingDM), true)
 	assert.True(t, acceptedDM)
 	assert.True(t, brDM != nil)
 
 	oldIncomingGM := groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   now - 10,
 		Author:      aliceID,
@@ -742,7 +742,7 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 		Text:        "old synced gm",
 	}
 	oldIncomingGM.ID = oldIncomingGM.generateID()
-	brGM, acceptedGM := me.handleGroupMessage(alice.currentDeviceID(), signedFrame(t, alice, typeGroupMessage, oldIncomingGM), true)
+	brGM, acceptedGM := me.handleGroupMessage(alice.localDeviceID, signedFrame(t, alice, typeGroupMessage, oldIncomingGM), true)
 	assert.True(t, acceptedGM)
 	assert.True(t, brGM != nil)
 

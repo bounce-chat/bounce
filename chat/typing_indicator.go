@@ -285,7 +285,7 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 
 		for _, dev := range currentUser.Devices {
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if dev.ID == excludedPeer {
@@ -331,7 +331,7 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 
 		for _, dev := range currentUser.Devices {
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if dev.ID == excludedPeer {
@@ -360,7 +360,7 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 		for _, u := range destinationGroup.Users {
 			for _, dev := range u.Devices {
-				if dev.ID == b.currentDeviceID() {
+				if dev.ID == b.localDeviceID {
 					continue
 				}
 				if dev.ID == excludedPeer {

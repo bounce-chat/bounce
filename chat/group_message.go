@@ -538,7 +538,7 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 		return errMessageEmpty
 	}
 
-	gm.Signer = b.currentDeviceID()
+	gm.Signer = b.localDeviceID
 	gm.ID = gm.generateID()
 	attached.stampMessageID(gm.ID)
 	err = b.publishMessageAttachments(attached, destination, gm.ID)

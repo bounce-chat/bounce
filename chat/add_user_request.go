@@ -200,7 +200,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ bool) (broadcas
 			dmKeyData = nil
 		}
 	}
-	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.currentDeviceID(), peer, dmKeyData)
+	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.localDeviceID, peer, dmKeyData)
 	b.sendDirect(peer, &addUserRequestAccepted{
 		Nonce:          auNonce,
 		Timestamp:      auTimestamp,

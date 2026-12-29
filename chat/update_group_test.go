@@ -84,7 +84,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		}
 		wire := bnc01OnionFrame(throwaway, ug)
 		aliceIDs = append(aliceIDs, ug.ID)
-		me.handleUpdateGroup(alice.currentDeviceID(), wire, true)
+		me.handleUpdateGroup(alice.localDeviceID, wire, true)
 	}
 
 	var aliceUnverified int64
@@ -106,7 +106,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		}
 		wire := bnc01OnionFrame(throwaway, ug)
 		bobIDs = append(bobIDs, ug.ID)
-		me.handleUpdateGroup(bob.currentDeviceID(), wire, true)
+		me.handleUpdateGroup(bob.localDeviceID, wire, true)
 	}
 
 	var bobStored, aliceRemaining int64
@@ -126,7 +126,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 		Data:      meBytes,
 	}
 	realInviteWire := bnc01BounceFrame(alice, realInvite)
-	me.handleUpdateGroup(alice.currentDeviceID(), realInviteWire, true)
+	me.handleUpdateGroup(alice.localDeviceID, realInviteWire, true)
 
 	allTestIDs := append(append([]ID{}, aliceIDs...), bobIDs...)
 	allTestIDs = append(allTestIDs, realInvite.ID)
@@ -187,7 +187,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		Data:      badUserBytes,
 	}
 	badInvite.ID = badInvite.generateID()
-	br, accepted := me.handleUpdateGroup(bob.currentDeviceID(), bnc01BounceFrame(bob, badInvite), false)
+	br, accepted := me.handleUpdateGroup(bob.localDeviceID, bnc01BounceFrame(bob, badInvite), false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 	var badCount int64
@@ -207,7 +207,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		}
 		wire := bnc01BounceFrame(bob, ug)
 		bobUpdateIDs = append(bobUpdateIDs, ug.ID)
-		me.handleUpdateGroup(bob.currentDeviceID(), wire, false)
+		me.handleUpdateGroup(bob.localDeviceID, wire, false)
 	}
 
 	var bobStored int64
@@ -239,7 +239,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		}
 		wire := bnc01BounceFrame(bob, ug)
 		bobInviteIDs = append(bobInviteIDs, ug.ID)
-		me.handleUpdateGroup(bob.currentDeviceID(), wire, false)
+		me.handleUpdateGroup(bob.localDeviceID, wire, false)
 	}
 	var bobInviteStored int64
 	assert.NoError(t, me.database.Model(&updateGroup{}).Where("id IN ?", bobInviteIDs).Count(&bobInviteStored).Error)
@@ -251,7 +251,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 		SignedFrame: SignedFrame{
 			OriginalPayload: []byte("alice-unapplied"),
 			Signature:       []byte("sig"),
-			Signer:          alice.currentDeviceID(),
+			Signer:          alice.localDeviceID,
 		},
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
@@ -340,7 +340,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 			{ID: addMe.ID, Type: typeUpdateGroup, Payload: addMeWire},
 		},
 	}
-	me.handleCatchUp(carol.currentDeviceID(), history.getPayload(), false)
+	me.handleCatchUp(carol.localDeviceID, history.getPayload(), false)
 
 	var g group
 	var carolRow user
@@ -413,7 +413,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 		Data:      sockBytes,
 	}
 	inviteSock.ID = inviteSock.generateID()
-	_, accepted := me.handleUpdateGroup(alice.currentDeviceID(), bnc01BounceFrame(alice, inviteSock), false)
+	_, accepted := me.handleUpdateGroup(alice.localDeviceID, bnc01BounceFrame(alice, inviteSock), false)
 	assert.True(t, accepted)
 
 	// Reset signature verification counter and send 20 tiny group renames from Alice.
@@ -429,7 +429,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 			Data:      []byte(fmt.Sprintf("Renamed-%d", i)),
 		}
 		rename.ID = rename.generateID()
-		_, accepted = me.handleUpdateGroup(alice.currentDeviceID(), bnc01BounceFrame(alice, rename), false)
+		_, accepted = me.handleUpdateGroup(alice.localDeviceID, bnc01BounceFrame(alice, rename), false)
 		assert.True(t, accepted)
 	}
 	liveCalls := net.verifyCalls.Load()
@@ -446,7 +446,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	// device of Sock still causes updates signed after revocation to be rejected.
 	newSockKey := bnc01NewOnion()
 	newSockDev := introducedBy(sock.ID, rootKey.id(), rootKey, newSockKey, now+50)
-	_, accepted = me.handleDevice(alice.currentDeviceID(), newSockDev.getPayload(), false)
+	_, accepted = me.handleDevice(alice.localDeviceID, newSockDev.getPayload(), false)
 	assert.True(t, accepted)
 
 	sockAccept := &updateGroup{
@@ -569,7 +569,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	log.AddHook(hook)
 	t.Cleanup(func() { hook.active.Store(false) })
 
-	me.handleCatchUp(carol.currentDeviceID(), history.getPayload(), false)
+	me.handleCatchUp(carol.localDeviceID, history.getPayload(), false)
 	hook.active.Store(false)
 
 	assert.Equal(t, int64(0), hook.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
@@ -625,7 +625,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	}
 	hook.count.Store(0)
 	hook.active.Store(true)
-	me.handleCatchUp(alice.currentDeviceID(), syncHistory.getPayload(), false)
+	me.handleCatchUp(alice.localDeviceID, syncHistory.getPayload(), false)
 	hook.active.Store(false)
 	assert.Equal(t, int64(0), hook.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
 
@@ -649,13 +649,13 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 			{ID: orphanUG.ID, Type: typeUpdateGroup, Payload: orphanWire},
 		},
 	}
-	me.handleCatchUp(alice.currentDeviceID(), orphanCatchUp.getPayload(), false)
+	me.handleCatchUp(alice.localDeviceID, orphanCatchUp.getPayload(), false)
 
 	var savedOrphan updateGroup
 	assert.NoError(t, me.database.First(&savedOrphan, "id = ?", orphanUG.ID).Error)
 	assert.False(t, savedOrphan.Applied)
 	var deliveryCount int64
-	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.currentDeviceID()).Count(&deliveryCount).Error)
+	assert.NoError(t, me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", orphanUG.ID, alice.localDeviceID).Count(&deliveryCount).Error)
 	assert.Equal(t, int64(0), deliveryCount, "orphan updateGroup without groupCreation must not be marked delivered")
 }
 
@@ -701,7 +701,7 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 	_, acceptCarolWire := makeUG(carol, carol.currentUserID(), now+11, updateGroupTypeRespondToInvite, []byte{acceptInvite})
 	renameByCarol, renameByCarolWire := makeUG(carol, carol.currentUserID(), now+12, updateGroupTypeChangeName, []byte("Carol Valid Rename"))
 
-	me.handleUpdateGroup(alice.currentDeviceID(), renameByCarolWire, true)
+	me.handleUpdateGroup(alice.localDeviceID, renameByCarolWire, true)
 
 	var storedCarol updateGroup
 	assert.NoError(t, me.database.First(&storedCarol, "id = ?", renameByCarol.ID).Error)
@@ -710,8 +710,8 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 
 	// Once Carol is invited and accepts, consensus replay verifies Carol's signature, applies the rename,
 	// and flips UnverifiedSignature to false.
-	me.handleUpdateGroup(alice.currentDeviceID(), inviteCarolWire, false)
-	me.handleUpdateGroup(alice.currentDeviceID(), acceptCarolWire, false)
+	me.handleUpdateGroup(alice.localDeviceID, inviteCarolWire, false)
+	me.handleUpdateGroup(alice.localDeviceID, acceptCarolWire, false)
 
 	assert.NoError(t, me.database.First(&storedCarol, "id = ?", renameByCarol.ID).Error)
 	assert.False(t, storedCarol.UnverifiedSignature, "verified update must be promoted to UnverifiedSignature=false")
@@ -743,8 +743,8 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 	assert.NoError(t, err)
 
 	// Deliver both forged frames via catch-up before Dave's key is known
-	me.handleUpdateGroup(alice.currentDeviceID(), forgedWire, true)
-	me.handleUpdateGroup(alice.currentDeviceID(), squattedWire, true)
+	me.handleUpdateGroup(alice.localDeviceID, forgedWire, true)
+	me.handleUpdateGroup(alice.localDeviceID, squattedWire, true)
 
 	var storedForged, storedSquatted updateGroup
 	assert.NoError(t, me.database.First(&storedForged, "id = ?", forgedByDave.ID).Error)
@@ -754,8 +754,8 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 
 	// Now invite Dave and have Dave accept -> consensus replays with Dave's real key known.
 	// Neither forged frame may apply or be promoted.
-	me.handleUpdateGroup(alice.currentDeviceID(), inviteDaveWire, false)
-	me.handleUpdateGroup(alice.currentDeviceID(), acceptDaveWire, false)
+	me.handleUpdateGroup(alice.localDeviceID, inviteDaveWire, false)
+	me.handleUpdateGroup(alice.localDeviceID, acceptDaveWire, false)
 
 	assert.NoError(t, me.database.First(&storedForged, "id = ?", forgedByDave.ID).Error)
 	assert.NoError(t, me.database.First(&storedSquatted, "id = ?", realByDave.ID).Error)
@@ -769,7 +769,7 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 	assert.Equal(t, "Carol Valid Rename", state.name)
 
 	// 3. Delivering the genuine Dave-signed frame with the same ID replaces the squatted unverified row and applies.
-	br, first := me.handleUpdateGroup(alice.currentDeviceID(), realByDaveWire, false)
+	br, first := me.handleUpdateGroup(alice.localDeviceID, realByDaveWire, false)
 	assert.True(t, br != nil && first, "genuine verified update must replace invalid unverified row occupying its ID")
 
 	var storedReal updateGroup

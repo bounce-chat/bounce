@@ -173,10 +173,6 @@ func (b *Bounce) ensureLocalDeviceIdentity() {
 	b.localPrivateSignKey = identity.PrivateSigningKey
 }
 
-func (b *Bounce) currentDeviceID() ID {
-	return b.localDeviceID
-}
-
 func (b *Bounce) signAsLocalDevice(message []byte, context string) []byte {
 	sig, err := signWithDeviceKey(b.localSigGen, b.localPrivateSignKey, message, context)
 	if err != nil {

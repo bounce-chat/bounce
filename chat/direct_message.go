@@ -498,7 +498,7 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		return errMessageEmpty
 	}
 
-	dm.Signer = b.currentDeviceID()
+	dm.Signer = b.localDeviceID
 	dm.ID = dm.generateID()
 	attached.stampMessageID(dm.ID)
 	err := b.publishMessageAttachments(attached, destination, dm.ID)

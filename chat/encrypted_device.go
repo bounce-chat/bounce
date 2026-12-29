@@ -419,12 +419,12 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 		}
 		setupKey = ""
 
-		sig := b.signAsLocalDevice(encryptedDeviceBindingHash(b.currentDeviceID(), edmr.UserID), encryptedDeviceBindContext)
+		sig := b.signAsLocalDevice(encryptedDeviceBindingHash(b.localDeviceID, edmr.UserID), encryptedDeviceBindContext)
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{
 			Accepted:            true,
 			SignatureGeneration: b.localSigGen,
 			PublicSigningKey:    b.localPublicSignKey,
-			CarriedAddListeners: b.carriedAddListenersFor(b.currentDeviceID()),
+			CarriedAddListeners: b.carriedAddListenersFor(b.localDeviceID),
 			Signature:           sig,
 		})
 	} else {
@@ -1163,7 +1163,7 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 		return nil, false
 	}
 
-	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.currentDeviceID())
+	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.localDeviceID)
 	signature, err := signWithSigningKey(currentUser.PrivateSigningKey, message, referenceOfferChallengeContext)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1288,7 +1288,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 		return nil, false
 	}
 
-	message := referenceOfferChallengeMessage(challenge, b.currentDeviceID(), peer)
+	message := referenceOfferChallengeMessage(challenge, b.localDeviceID, peer)
 	if verifyWithSigningKey(eror.SigningKey, message, eror.Signature, referenceOfferChallengeContext) {
 		// Discard the single-use challenge immediately
 		referenceOfferChallengeMutex.Lock()

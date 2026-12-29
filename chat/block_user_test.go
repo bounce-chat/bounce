@@ -43,7 +43,7 @@ func dialAndCount(t *testing.T, node *testnet, b *Bounce) int {
 	conn, err := node.Dial(b.network.Address())
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
-	tun, err := performDeviceHandshake(conn, protocolGeneration, handshakeRoleDialer, node.deviceID, node.sigGen, node.pubSignKey, node.privSignKey, b.currentDeviceID())
+	tun, err := performDeviceHandshake(conn, protocolGeneration, handshakeRoleDialer, node.deviceID, node.sigGen, node.pubSignKey, node.privSignKey, b.localDeviceID)
 	if err != nil {
 		time.Sleep(25 * time.Millisecond)
 		return b.getRemoteDevice(node.deviceID).connectedSockets()
@@ -86,7 +86,7 @@ func TestABlockedUsersEncryptedDeviceGetsNoSocket(t *testing.T) {
 
 	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	assert.True(t, me.peerIsBlocked(malloryHost.deviceID))
-	assert.True(t, me.peerIsBlocked(mallory.currentDeviceID()))
+	assert.True(t, me.peerIsBlocked(mallory.localDeviceID))
 
 	// Afterwards the connection is closed before it is ever tracked, so there is nothing to broadcast to
 	assert.Equal(t, 0, dialAndCount(t, malloryHost, me))
@@ -114,7 +114,7 @@ func TestBlockingACoMemberLeavesTheSharedGroup(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var n int64
-		me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", departure.ID, alice.currentDeviceID()).Count(&n)
+		me.database.Model(&deliveryRecord{}).Where("frame_id = ? AND destination = ?", departure.ID, alice.localDeviceID).Count(&n)
 		if n == 1 {
 			return
 		}
@@ -140,7 +140,7 @@ func TestNothingIsSealedForABlockedUser(t *testing.T) {
 	assert.NoError(t, me.blockUser(mallory.currentUserID()))
 	assert.False(t, recipients()[mallory.currentUserID()], "no copy on any encrypted device is wrapped for her")
 	for _, devID := range me.getBroadcastScope(profileUpdate, false) {
-		assert.NotEqual(t, mallory.currentDeviceID(), devID)
+		assert.NotEqual(t, mallory.localDeviceID, devID)
 	}
 }
 
@@ -163,7 +163,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 	sent := []ID{}
 	for i := 0; i < maximumUpdateDMHistoryPerType+extra; i++ {
 		ud := updateDM{
-			SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 			Nonce:       newNonce(),
 			Actor:       alice.currentUserID(),
 			Target:      target,
@@ -172,7 +172,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 			Data:        retention(uint64(3600 + i)),
 		}
 		ud.ID = ud.generateID()
-		_, accepted := me.handleUpdateDM(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateDM, ud), false)
+		_, accepted := me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, ud), false)
 		assert.True(t, accepted)
 		sent = append(sent, ud.ID)
 	}
@@ -203,7 +203,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 
 	// The bound is per kind: a single clear from Alice sits alongside the hundred retention changes untouched
 	clear := updateDM{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Actor:       alice.currentUserID(),
 		Target:      target,
@@ -211,7 +211,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 		Type:        updateDMTypeSetClearBefore,
 	}
 	clear.ID = clear.generateID()
-	_, accepted := me.handleUpdateDM(alice.currentDeviceID(), signedFrame(t, alice, typeUpdateDM, clear), false)
+	_, accepted := me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, clear), false)
 	assert.True(t, accepted)
 	var total int64
 	assert.NoError(t, me.database.Model(&updateDM{}).Where("actor = ?", alice.currentUserID()).Count(&total).Error)
@@ -282,7 +282,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	}
 
 	for _, ud := range attempts {
-		ud.Signer = mallory.currentDeviceID()
+		ud.Signer = mallory.localDeviceID
 		ud.ID = ud.generateID()
 		_, accepted := me.handleUpdateDM(freshPeer, signedFrame(t, mallory, typeUpdateDM, ud), false)
 		assert.False(t, accepted, "blocked user's updateDM type %d must be rejected", ud.Type)
@@ -303,7 +303,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 
 	// Our own updates targeting the blocked thread must still apply (e.g., notes and unblock).
 	notes := updateDM{
-		SignedFrame: SignedFrame{Signer: me.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: me.localDeviceID},
 		Nonce:       newNonce(),
 		Actor:       me.currentUserID(),
 		Target:      target,
@@ -312,7 +312,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 		Data:        []byte("blocked note"),
 	}
 	notes.ID = notes.generateID()
-	_, accepted := me.handleUpdateDM(me.currentDeviceID(), signedFrame(t, me, typeUpdateDM, notes), false)
+	_, accepted := me.handleUpdateDM(me.localDeviceID, signedFrame(t, me, typeUpdateDM, notes), false)
 	assert.True(t, accepted)
 	assert.NoError(t, me.database.First(&afterUser, "id = ?", malloryID).Error)
 	assert.Equal(t, "blocked note", afterUser.Notes)
@@ -321,7 +321,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	me, alice, bob, _ := createUsersAndGroups(t)
 
-	bobDev, found := me.getDeviceByID(bob.currentDeviceID())
+	bobDev, found := me.getDeviceByID(bob.localDeviceID)
 	assert.True(t, found)
 
 	// Block Bob on Me while keeping Alice as an unblocked contact
@@ -354,11 +354,11 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:           now,
 	}
 	forgedDevice.SelfSignature = probeKey.signDevice(deviceSelfSignatureDigest(*forgedDevice), deviceSelfSignatureContext)
-	alice.sendDirect(me.currentDeviceID(), forgedDevice)
+	alice.sendDirect(me.localDeviceID, forgedDevice)
 
 	// 2. Forged updateUser probe signed by Alice targeting blocked Bob
 	forgedUU := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bob.currentUserID(),
 		Type:        updateUserTypeUpdateName,
@@ -366,14 +366,14 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:   now,
 	}
 	forgedUU.ID = forgedUU.generateID()
-	alice.sendDirect(me.currentDeviceID(), encodedSendable{
+	alice.sendDirect(me.localDeviceID, encodedSendable{
 		frameType: typeUpdateUser,
 		payload:   signedFrame(t, alice, typeUpdateUser, forgedUU),
 	})
 
 	// 3. Forged updateDevice probe signed by Alice targeting blocked Bob's device
 	forgedUD := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bobDev.ID,
 		Type:        updateDeviceTypeUpdateName,
@@ -381,14 +381,14 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:   now,
 	}
 	forgedUD.ID = forgedUD.generateID()
-	alice.sendDirect(me.currentDeviceID(), encodedSendable{
+	alice.sendDirect(me.localDeviceID, encodedSendable{
 		frameType: typeUpdateDevice,
 		payload:   signedFrame(t, alice, typeUpdateDevice, forgedUD),
 	})
 
 	// Send a legitimate frame from Alice on the same connection so we know all three probes were processed
 	sentinel := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Type:        updateUserTypeUpdateName,
@@ -396,7 +396,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:   now + 1,
 	}
 	sentinel.ID = sentinel.generateID()
-	alice.sendDirect(me.currentDeviceID(), encodedSendable{
+	alice.sendDirect(me.localDeviceID, encodedSendable{
 		frameType: typeUpdateUser,
 		payload:   signedFrame(t, alice, typeUpdateUser, sentinel),
 	})
@@ -409,13 +409,13 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// Control: genuine frames authored by blocked Bob and relayed by honest Alice ARE still acked (and dropped)
 	genuineBobSecond := introducedByBounce(bob.currentUserID(), bob, bnc01NewOnion(), now+2)
-	alice.sendDirect(me.currentDeviceID(), &genuineBobSecond)
+	alice.sendDirect(me.localDeviceID, &genuineBobSecond)
 	awaitAck(t, alice, me, typeDevice, genuineBobSecond.ID)
 	_, storedDev := me.getDeviceByID(genuineBobSecond.ID)
 	assert.False(t, storedDev, "genuine device from blocked user must not be saved")
 
 	genuineUU := updateUser{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bob.currentUserID(),
 		Type:        updateUserTypeUpdateName,
@@ -423,7 +423,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:   now + 3,
 	}
 	genuineUU.ID = genuineUU.generateID()
-	alice.sendDirect(me.currentDeviceID(), encodedSendable{
+	alice.sendDirect(me.localDeviceID, encodedSendable{
 		frameType: typeUpdateUser,
 		payload:   signedFrame(t, bob, typeUpdateUser, genuineUU),
 	})
@@ -433,7 +433,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 	assert.Equal(t, int64(0), uuCount, "genuine updateUser from blocked user must not be saved")
 
 	genuineUD := updateDevice{
-		SignedFrame: SignedFrame{Signer: bob.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      bobDev.ID,
 		Type:        updateDeviceTypeUpdateName,
@@ -441,7 +441,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 		Timestamp:   now + 4,
 	}
 	genuineUD.ID = genuineUD.generateID()
-	alice.sendDirect(me.currentDeviceID(), encodedSendable{
+	alice.sendDirect(me.localDeviceID, encodedSendable{
 		frameType: typeUpdateDevice,
 		payload:   signedFrame(t, bob, typeUpdateDevice, genuineUD),
 	})

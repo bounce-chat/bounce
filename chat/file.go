@@ -1793,13 +1793,13 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, catchUp bool) (br
 	// receive and ack the ID persisted in our database.
 	var eco *encryptedChunkOffer
 	var existingECO encryptedChunkOffer
-	if err = b.database.Where("hash = ? AND location = ?", hash, b.currentDeviceID()).Take(&existingECO).Error; err == nil {
+	if err = b.database.Where("hash = ? AND location = ?", hash, b.localDeviceID).Take(&existingECO).Error; err == nil {
 		eco = &existingECO
 	} else {
 		eco = &encryptedChunkOffer{
 			ID:        NewID(),
 			Hash:      hash,
-			Location:  b.currentDeviceID(),
+			Location:  b.localDeviceID,
 			Timestamp: time.Now().Unix(),
 		}
 		eco.OriginalPayload, err = msgpack.Marshal(eco)
@@ -2041,7 +2041,7 @@ func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int,
 		EncryptedHashList:  encryptedHashList,
 		Chunks:             chunks,
 	}
-	f.Signer = b.currentDeviceID()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
 	bindChunksToFile(f)
@@ -2109,7 +2109,7 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
-	f.Signer = b.currentDeviceID()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	bindChunksToFile(f)
 	return f, nil
@@ -2190,7 +2190,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
-	f.Signer = b.currentDeviceID()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	f.Path = blobs + f.ID.String()
 	bindChunksToFile(f)
@@ -2619,7 +2619,7 @@ func (b *Bounce) offerChunk(c chunk) {
 
 	// Return if we have already created this chunk offer
 	var offered int64
-	err = b.database.Model(&chunkOffer{}).Where("file_id = ? AND hash = ? AND location = ? AND scope = ? AND destination = ?", c.FileID, c.Hash, b.currentDeviceID(), f.Scope, f.Destination).Count(&offered).Error
+	err = b.database.Model(&chunkOffer{}).Where("file_id = ? AND hash = ? AND location = ? AND scope = ? AND destination = ?", c.FileID, c.Hash, b.localDeviceID, f.Scope, f.Destination).Count(&offered).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -2635,7 +2635,7 @@ func (b *Bounce) offerChunk(c chunk) {
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    b.currentDeviceID(),
+		Location:    b.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,

@@ -364,7 +364,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	}
 
 	ud := &updateDM{
-		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Actor:       me.ID,
 		Target:      thread,

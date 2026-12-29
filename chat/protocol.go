@@ -284,7 +284,7 @@ func (b *Bounce) getSyncScope(br broadcastable, excludeDelivered bool) []ID {
 		if dev.RevokedAt != 0 {
 			continue
 		}
-		if dev.ID == b.currentDeviceID() {
+		if dev.ID == b.localDeviceID {
 			continue
 		}
 		if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
@@ -373,7 +373,7 @@ func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []ID {
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
@@ -404,7 +404,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
 			if blockedUser(d.UserID) {
 				continue
 			}
-			if d.ID == b.currentDeviceID() {
+			if d.ID == b.localDeviceID {
 				continue
 			}
 			if excludeDelivered && b.isDeliveredTo(br, d.ID) {
@@ -491,7 +491,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
@@ -532,7 +532,7 @@ func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []ID {
 		if b.devicePool.isRevoked(deviceID) {
 			continue
 		}
-		if deviceID == b.currentDeviceID() {
+		if deviceID == b.localDeviceID {
 			continue
 		}
 		if excludeDelivered && b.isDeliveredTo(br, deviceID) {
@@ -583,7 +583,7 @@ func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered boo
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
@@ -621,7 +621,7 @@ func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered boo
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {

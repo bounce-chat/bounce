@@ -177,7 +177,7 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, catchUp bool) (broad
 			"id":     rr.ID,
 			"signer": rr.Signer,
 		}).Warn("ignoring read receipt signed by revoked device")
-		if peer != NilID && peer != b.currentDeviceID() {
+		if peer != NilID && peer != b.localDeviceID {
 			go b.sendAck(peer, typeReadReceipt, rr.ID)
 		}
 		return nil, false
@@ -626,7 +626,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	}
 
 	rr := readReceipt{
-		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Actor:       b.currentUserID(),
 		Destination: destination,

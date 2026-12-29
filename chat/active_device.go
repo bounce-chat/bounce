@@ -73,7 +73,7 @@ func (b *Bounce) currentDeviceActive() {
 	}
 
 	for _, dev := range currentUser.Devices {
-		if dev.ID == b.currentDeviceID() {
+		if dev.ID == b.localDeviceID {
 			continue
 		}
 		if dev.RevokedAt > 0 {

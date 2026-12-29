@@ -315,11 +315,11 @@ func dialTestEngine(t *testing.T, from *Bounce, target *Bounce) *deviceTunnel {
 		conn,
 		protocolGeneration,
 		handshakeRoleDialer,
-		from.currentDeviceID(),
+		from.localDeviceID,
 		from.localSigGen,
 		from.localPublicSignKey,
 		from.localPrivateSignKey,
-		target.currentDeviceID(),
+		target.localDeviceID,
 	)
 	assert.NoError(t, err)
 	t.Cleanup(func() { tunnel.Close() })
@@ -1030,7 +1030,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
-	addAlice.Signer = me.currentDeviceID()
+	addAlice.Signer = me.localDeviceID
 	addAlice.ID = addAlice.generateID()
 	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
 	assert.NoError(t, err)
@@ -1046,7 +1046,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      bb,
 	}
-	addBob.Signer = me.currentDeviceID()
+	addBob.Signer = me.localDeviceID
 	addBob.ID = addBob.generateID()
 	addBob.OriginalPayload, err = msgpack.Marshal(addBob)
 	assert.NoError(t, err)
@@ -1062,7 +1062,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	aliceAccepts.Signer = alice.currentDeviceID()
+	aliceAccepts.Signer = alice.localDeviceID
 	aliceAccepts.ID = aliceAccepts.generateID()
 	aliceAccepts.OriginalPayload, err = msgpack.Marshal(aliceAccepts)
 	assert.NoError(t, err)
@@ -1078,7 +1078,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	bobAccepts.Signer = bob.currentDeviceID()
+	bobAccepts.Signer = bob.localDeviceID
 	bobAccepts.ID = bobAccepts.generateID()
 	bobAccepts.OriginalPayload, err = msgpack.Marshal(bobAccepts)
 	assert.NoError(t, err)
@@ -1108,7 +1108,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 			}
 			for _, f := range seeded {
 				records = append(records, deliveryRecord{
-					Destination: dst.currentDeviceID(),
+					Destination: dst.localDeviceID,
 					FrameID:     f.id,
 					FrameType:   f.frameType,
 				})
@@ -1192,7 +1192,7 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	}
 
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Timestamp:   creationTime,
 		Data:        groupData,

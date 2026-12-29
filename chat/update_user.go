@@ -292,7 +292,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 			"id":     uu.ID,
 			"signer": uu.Signer,
 		}).Warn("ignoring update user signed by revoked device")
-		if peer != NilID && peer != b.currentDeviceID() {
+		if peer != NilID && peer != b.localDeviceID {
 			go b.sendAck(peer, typeUpdateUser, uu.ID)
 		}
 		return nil, false
@@ -351,7 +351,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 			Take(&cutoff).Error
 		if err == nil {
 			if uu.Timestamp < cutoff.Timestamp || (uu.Timestamp == cutoff.Timestamp && bytes.Compare(uu.ID[:], cutoff.ID[:]) < 0) {
-				if peer != NilID && peer != b.currentDeviceID() {
+				if peer != NilID && peer != b.localDeviceID {
 					go b.sendAck(peer, typeUpdateUser, uu.ID)
 				}
 				return nil, false
@@ -369,7 +369,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadc
 		now := time.Now()
 		windowCutoff := now.Add(-updateUserRateLimitWindow)
 		key := updateUserRateKey{
-			receiver: b.currentDeviceID(),
+			receiver: b.localDeviceID,
 			target:   uu.Target,
 		}
 		recent := updateUserRateTimestamps[key]
@@ -1168,7 +1168,7 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	if uu.Nonce == noNonce {
 		uu.Nonce = newNonce()
 	}
-	uu.Signer = b.currentDeviceID()
+	uu.Signer = b.localDeviceID
 	uu.ID = uu.generateID()
 
 	// Create the signed container for this update
@@ -1334,7 +1334,7 @@ func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 		return bytes.Compare(updates[i].id[:], updates[j].id[:]) < 0
 	})
 
-	fromPeer := peer != NilID && peer != b.currentDeviceID()
+	fromPeer := peer != NilID && peer != b.localDeviceID
 	appliedAny := false
 	for _, item := range updates {
 		br, accepted := b.handleUpdateUser(peer, item.payload, true)

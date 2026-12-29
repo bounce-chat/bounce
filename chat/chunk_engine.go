@@ -57,7 +57,7 @@ func (b *Bounce) loadChunkEngine() {
 			if !c.Downloaded {
 				key := chunkKey{fileID: f.ID, hash: c.Hash}
 				offers := []chunkOffer{}
-				err = b.database.Where("file_id = ? AND hash = ? AND location != ?", f.ID, c.Hash, b.currentDeviceID()).Find(&offers).Error
+				err = b.database.Where("file_id = ? AND hash = ? AND location != ?", f.ID, c.Hash, b.localDeviceID).Find(&offers).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -72,7 +72,7 @@ func (b *Bounce) loadChunkEngine() {
 					b.chunkEngine.toEncryptedHash[key] = c.EncryptedHash
 
 					encryptedOffers := []encryptedChunkOffer{}
-					err = b.database.Where("hash = ? AND location != ?", c.EncryptedHash, b.currentDeviceID()).Find(&encryptedOffers).Error
+					err = b.database.Where("hash = ? AND location != ?", c.EncryptedHash, b.localDeviceID).Find(&encryptedOffers).Error
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
@@ -321,7 +321,7 @@ func (ce *chunkEngine) unassignedKeys() []chunkKey {
 
 func (b *Bounce) addChunkOfferToChunkEngine(co *chunkOffer) {
 	key := chunkKey{fileID: co.FileID, hash: co.Hash}
-	if co.Location == b.currentDeviceID() || !b.chunkWanted(key) {
+	if co.Location == b.localDeviceID || !b.chunkWanted(key) {
 		return
 	}
 
@@ -350,7 +350,7 @@ func (b *Bounce) addChunkOfferToChunkEngine(co *chunkOffer) {
 }
 
 func (b *Bounce) addEncryptedChunkOfferToChunkEngine(eco *encryptedChunkOffer) {
-	if eco.Location == b.currentDeviceID() {
+	if eco.Location == b.localDeviceID {
 		return
 	}
 

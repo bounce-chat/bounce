@@ -35,7 +35,7 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 		SignatureGeneration: newKey.sigGen,
 		PublicSigningKey:    newKey.pubSignKey,
 		CarriedAddListeners: [][]byte{newKey.carriedAddListener()},
-		Signature:           newKey.signDevice(deviceIntroductionRequestHash(newKey.id(), offer.currentDeviceID()), deviceIntroductionContext),
+		Signature:           newKey.signDevice(deviceIntroductionRequestHash(newKey.id(), offer.localDeviceID), deviceIntroductionContext),
 	})
 	assert.NoError(t, err)
 	offer.handleSyncDeviceRequest(newKey.id(), request, false)
@@ -60,7 +60,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	assert.Equal(t, offer.currentUserID(), profile.ID)
 	localDeviceIndex := -1
 	for i, dev := range profile.Devices {
-		if dev.ID == requester.currentDeviceID() {
+		if dev.ID == requester.localDeviceID {
 			localDeviceIndex = i
 			assert.True(t, requester.hasValidSelfSignature(dev))
 		}
@@ -70,7 +70,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		stored, found := offer.getDeviceByID(requester.currentDeviceID())
+		stored, found := offer.getDeviceByID(requester.localDeviceID)
 		if found {
 			assert.Equal(t, localDevice.ID, stored.ID)
 			assert.True(t, offer.hasValidSelfSignature(stored))
@@ -91,7 +91,7 @@ func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
 	t.Cleanup(requester.Shutdown)
 
 	// The offer device's own record no longer matches its ID, the way a record from an older version does not
-	assert.NoError(t, offer.database.Model(&device{}).Where("id = ?", offer.currentDeviceID()).Update("signature_generation", uint32(999)).Error)
+	assert.NoError(t, offer.database.Model(&device{}).Where("id = ?", offer.localDeviceID).Update("signature_generation", uint32(999)).Error)
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefused)
@@ -228,7 +228,7 @@ func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "a profile was saved for a request that had been cancelled")
 	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
-	_, found := offer.getDeviceByID(requester.currentDeviceID())
+	_, found := offer.getDeviceByID(requester.localDeviceID)
 	assert.False(t, found, "the offer device saved a device that never accepted its answer")
 }
 
@@ -341,8 +341,8 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	mustAction(t, e.(*Bounce), func(id ID) { e.RequestToAddUser(offer, id) })
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := e.(*Bounce).getDeviceByID(alice.currentDeviceID()); found {
-			if _, found := alice.getDeviceByID(e.(*Bounce).currentDeviceID()); found {
+		if _, found := e.(*Bounce).getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(e.(*Bounce).localDeviceID); found {
 				break
 			}
 		}
@@ -376,8 +376,8 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me1.getDeviceByID(alice.currentDeviceID()); found {
-			if _, found := alice.getDeviceByID(me1.currentDeviceID()); found {
+		if _, found := me1.getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(me1.localDeviceID); found {
 				break
 			}
 		}
@@ -394,18 +394,18 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until pairing and initial catch-up settle on both me1 and me2
-	me2ID := e2.(*Bounce).currentDeviceID()
+	me2ID := e2.(*Bounce).localDeviceID
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		_, me1KnowsMe2 := me1.getDeviceByID(me2ID)
-		_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.currentDeviceID())
+		_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 		if me1KnowsMe2 && me2KnowsAlice {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	_, me1KnowsMe2 := me1.getDeviceByID(me2ID)
-	_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.currentDeviceID())
+	_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 	assert.True(t, me1KnowsMe2)
 	assert.True(t, me2KnowsAlice)
 	e2.Shutdown()
@@ -487,8 +487,8 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me1.getDeviceByID(alice.currentDeviceID()); found {
-			if _, found := alice.getDeviceByID(me1.currentDeviceID()); found {
+		if _, found := me1.getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(me1.localDeviceID); found {
 				break
 			}
 		}
@@ -513,8 +513,8 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		var ed encryptedDevice
-		esdKnown := e2.(*Bounce).database.Where("id = ? AND user_id = ?", host.currentDeviceID(), me1.currentUserID()).First(&ed).Error == nil
-		_, aliceKnown := e2.(*Bounce).getDeviceByID(alice.currentDeviceID())
+		esdKnown := e2.(*Bounce).database.Where("id = ? AND user_id = ?", host.localDeviceID, me1.currentUserID()).First(&ed).Error == nil
+		_, aliceKnown := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 		_, dmKeyKnown := e2.(*Bounce).currentDMKey(alice.currentUserID())
 		if esdKnown && aliceKnown && dmKeyKnown && e2.(*Bounce).waitingForInitialSyncFrom() == NilID {
 			break
@@ -550,16 +550,16 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	// Wait until me1 has delivered the DM, group creation, and group message to host
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.currentDeviceID()) &&
-			me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.currentDeviceID()) &&
-			me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.currentDeviceID()) {
+		if me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID) &&
+			me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.localDeviceID) &&
+			me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.localDeviceID) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	assert.True(t, me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.currentDeviceID()))
-	assert.True(t, me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.currentDeviceID()))
-	assert.True(t, me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.currentDeviceID()))
+	assert.True(t, me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID))
+	assert.True(t, me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.localDeviceID))
+	assert.True(t, me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.localDeviceID))
 
 	// Take both me1 and Alice offline so me2 can ONLY sync through the encrypted sync device
 	me1Down = true
@@ -791,7 +791,7 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	assert.True(t, bobCarol.IntroductionTime > bobGS.acceptedAt, "Carol invited after Bob joined should be introduced at her invite time, not Bob's join time")
 
 	var bob2Offers int64
-	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.currentDeviceID()).Count(&bob2Offers).Error)
+	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.localDeviceID).Count(&bob2Offers).Error)
 	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
 }
 
@@ -808,14 +808,14 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, me1KnowsOld := me1.getDeviceByID(meOld.currentDeviceID())
-		_, oldKnowsAlice := meOld.getDeviceByID(alice.currentDeviceID())
+		_, me1KnowsOld := me1.getDeviceByID(meOld.localDeviceID)
+		_, oldKnowsAlice := meOld.getDeviceByID(alice.localDeviceID)
 		if me1KnowsOld && oldKnowsAlice && meOld.userIsInGroup(groupID, me1.currentUserID()) && meOld.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	meOldDev, ok := me1.getDeviceByID(meOld.currentDeviceID())
+	meOldDev, ok := me1.getDeviceByID(meOld.localDeviceID)
 	assert.True(t, ok)
 
 	// Alice sends a DM that meOld marks seen (creating a readReceipt signed by meOld).
@@ -845,7 +845,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		var dmCount, gmCount, rrCount int64
 		me1.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
 		me1.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
-		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.currentDeviceID()).Count(&rrCount)
+		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.localDeviceID).Count(&rrCount)
 		me1Prof, _ := me1.currentUser()
 		var me1Alice user
 		_ = me1.database.First(&me1Alice, "id = ?", alice.currentUserID()).Error
@@ -858,7 +858,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	// Revoke meOld strictly after its pre-revocation frames.
 	waitForTheNextSecond(t)
 	assert.NoError(t, me1.revokeDevice(meOldDev.ID))
-	revokedDev, ok := me1.getDeviceByID(meOld.currentDeviceID())
+	revokedDev, ok := me1.getDeviceByID(meOld.localDeviceID)
 	assert.True(t, ok)
 	assert.True(t, revokedDev.RevokedAt != 0)
 
@@ -902,7 +902,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	// Security boundaries on me2:
 	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
 	postDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
 		Nonce:       newNonce(),
 		Author:      me1.currentUserID(),
 		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
@@ -915,14 +915,14 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	postSC := meOld.createSignedContainer(typeDirectMessage, postPayload)
 	postDM.OriginalPayload = postPayload
 	postDM.Signature = postSC.Signature
-	br, accepted := me2.handleDirectMessage(me1.currentDeviceID(), postDM.getPayload(), true)
+	br, accepted := me2.handleDirectMessage(me1.localDeviceID, postDM.getPayload(), true)
 	assert.False(t, accepted)
 	assert.True(t, br == nil, "post-revocation frame must be rejected even from an active sync peer")
 
 	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
 	//    a contact, a stranger, meOld itself, and an encrypted host.
 	backdatedDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
 		Nonce:       newNonce(),
 		Author:      me1.currentUserID(),
 		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
@@ -941,10 +941,10 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	claimEncryptedDevice(t, me2, host, setupKey)
 
 	for _, untrustedPeer := range []ID{
-		alice.currentDeviceID(),
+		alice.localDeviceID,
 		newTestnet().deviceID,
-		meOld.currentDeviceID(),
-		host.currentDeviceID(),
+		meOld.localDeviceID,
+		host.localDeviceID,
 	} {
 		br, accepted = me2.handleDirectMessage(untrustedPeer, backdatedWire, true)
 		assert.False(t, accepted)

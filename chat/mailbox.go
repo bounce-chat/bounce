@@ -906,7 +906,7 @@ var mailboxRequestDigests = map[string][32]byte{}
 var mailboxRequestDigestsMutex sync.Mutex
 
 func (b *Bounce) clearMailboxRequestDigests() {
-	localID := b.currentDeviceID()
+	localID := b.localDeviceID
 	if localID == NilID {
 		return
 	}
@@ -947,7 +947,7 @@ func (b *Bounce) sendMailboxRequestFrom(peer ID, index *mailboxIndex) {
 	}
 	digest := index.digest()
 	mailboxRequestDigestsMutex.Lock()
-	mailboxRequestDigests[b.currentDeviceID().String()+":"+peer.String()] = digest
+	mailboxRequestDigests[b.localDeviceID.String()+":"+peer.String()] = digest
 	mailboxRequestDigestsMutex.Unlock()
 	gen := b.noteMailboxRequestSent(peer, digest)
 
@@ -991,7 +991,7 @@ func (b *Bounce) refreshMailboxRequests() {
 		}
 		digest := index.digest()
 		mailboxRequestDigestsMutex.Lock()
-		last, seen := mailboxRequestDigests[b.currentDeviceID().String()+":"+peerID.String()]
+		last, seen := mailboxRequestDigests[b.localDeviceID.String()+":"+peerID.String()]
 		mailboxRequestDigestsMutex.Unlock()
 		if seen && last == digest {
 			continue

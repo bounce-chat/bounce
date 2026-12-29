@@ -30,8 +30,8 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
-		OfferDevice:     offerBounce.currentDeviceID(),
-		RequesterDevice: requesterBounce.currentDeviceID(),
+		OfferDevice:     offerBounce.localDeviceID,
+		RequesterDevice: requesterBounce.localDeviceID,
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = offerBounce.signAsLocalDevice(digest, deviceAddUserContext)
@@ -70,7 +70,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	reminted.ID = reminted.generateID()
 	remintedBytes, err := msgpack.Marshal(&reminted)
 	assert.NoError(t, err)
-	br, accepted := me.handleAddUser(mallory.currentDeviceID(), remintedBytes, false)
+	br, accepted := me.handleAddUser(mallory.localDeviceID, remintedBytes, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -88,7 +88,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	padded.ID = padded.generateID()
 	paddedBytesFrame, err := msgpack.Marshal(&padded)
 	assert.NoError(t, err)
-	br, accepted = me.handleAddUser(mallory.currentDeviceID(), paddedBytesFrame, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, paddedBytesFrame, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -102,7 +102,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	assert.Error(t, me.database.Where("id = ?", carol.currentUserID()).First(&carolRow).Error)
 
 	// The exact same frame delivered by Carol's own device is accepted.
-	br, accepted = me.handleAddUser(carol.currentDeviceID(), carolPayload, false)
+	br, accepted = me.handleAddUser(carol.localDeviceID, carolPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 	assert.NoError(t, me.database.Where("id = ?", carol.currentUserID()).First(&carolRow).Error)
@@ -121,7 +121,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me.getDeviceByID(meSync.currentDeviceID()); found {
+		if _, found := me.getDeviceByID(meSync.localDeviceID); found {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -132,13 +132,13 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 
 	// Initial mutually-signed addUser between me and mallory.
 	origAU, origPayload := makeMutuallySignedAddUser(t, me, mallory)
-	br, accepted := me.handleAddUser(mallory.currentDeviceID(), origPayload, false)
+	br, accepted := me.handleAddUser(mallory.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 
 	// A second distinct mutually-signed addUser for the same existing pair must not create a duplicate row.
 	_, secondPayload := makeMutuallySignedAddUser(t, me, mallory)
-	br, accepted = me.handleAddUser(mallory.currentDeviceID(), secondPayload, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, secondPayload, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -168,7 +168,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	assert.NoError(t, me.database.Delete(&origAU).Error)
 
 	// Re-delivering from Mallory's device while Mallory is blocked must be dropped without storing.
-	br, accepted = me.handleAddUser(mallory.currentDeviceID(), origPayload, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, origPayload, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 	assert.NoError(t, me.database.Model(&addUser{}).Where("xor = ?", pairXor).Count(&auCount).Error)
@@ -176,17 +176,17 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 
 	// Delivering the historical addUser from our own sync device is allowed (initial sync) so the user row
 	// exists for the block updateDM to apply, and never unblocks a blocked user.
-	br, accepted = meSync.handleAddUser(me.currentDeviceID(), origPayload, false)
+	br, accepted = meSync.handleAddUser(me.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
-	_, accepted = meSync.handleUpdateDM(me.currentDeviceID(), blockUD.getPayload(), false)
+	_, accepted = meSync.handleUpdateDM(me.localDeviceID, blockUD.getPayload(), false)
 	assert.True(t, accepted)
 	var syncedMallory user
 	assert.NoError(t, meSync.database.Where("id = ?", mallory.currentUserID()).First(&syncedMallory).Error)
 	assert.True(t, syncedMallory.Blocked, "a blocked counterparty learned via sync addUser + block updateDM must be blocked")
 
 	// Even when our own sync device re-delivers addUser for an already-blocked user, they stay blocked.
-	br, accepted = me.handleAddUser(meSync.currentDeviceID(), origPayload, false)
+	br, accepted = me.handleAddUser(meSync.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 	var meMallory user
@@ -249,7 +249,7 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       make([]byte, maximumAddUserRecordSize+1),
 		RequesterUser:   []byte("small"),
-		OfferDevice:     me.currentDeviceID(),
+		OfferDevice:     me.localDeviceID,
 		RequesterDevice: bnc01NewOnion().id(),
 	}
 	oversized.ID = oversized.generateID()

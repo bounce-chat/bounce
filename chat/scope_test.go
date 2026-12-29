@@ -29,22 +29,22 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       meBytes,
 		RequesterUser:   carolBytes,
-		OfferDevice:     me.currentDeviceID(),
-		RequesterDevice: carol.currentDeviceID(),
+		OfferDevice:     me.localDeviceID,
+		RequesterDevice: carol.localDeviceID,
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
 	au.OfferSignature = me.signAsLocalDevice(digest, deviceAddUserContext)
 	au.RequesterSignature = carol.signAsLocalDevice(digest, deviceAddUserContext)
 	au.ID = au.generateID()
 	auBytes, _ := msgpack.Marshal(&au)
-	myBr, _ := me.handleAddUser(carol.currentDeviceID(), auBytes, false)
+	myBr, _ := me.handleAddUser(carol.localDeviceID, auBytes, false)
 	assert.True(t, myBr != nil)
-	carolBr, _ := carol.handleAddUser(me.currentDeviceID(), auBytes, false)
+	carolBr, _ := carol.handleAddUser(me.localDeviceID, auBytes, false)
 	assert.True(t, carolBr != nil)
 
 	// Make a global update from Alice
 	aliceRename := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      alice.currentUserID(),
 		Timestamp:   time.Now().Unix(),

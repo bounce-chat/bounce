@@ -20,7 +20,7 @@ import (
 
 // buildSyncString renders "<network>://<address>:<deviceID>:<secret>" for our own network, device ID, and secret.
 func (b *Bounce) buildSyncString(secret string) string {
-	return b.network.Name() + "://" + b.network.Address() + ":" + b.currentDeviceID().String() + ":" + secret
+	return b.network.Name() + "://" + b.network.Address() + ":" + b.localDeviceID.String() + ":" + secret
 }
 
 // parseSyncString splits a pairing code into its network, address, expected device ID, and secret.

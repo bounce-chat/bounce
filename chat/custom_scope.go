@@ -78,7 +78,7 @@ func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
 	users := b.getUsersInGroupWithInvitesScope(&gc)
 	for _, u := range users {
 		for _, dev := range u.Devices {
-			if dev.ID == b.currentDeviceID() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
 			deviceStrings = append(deviceStrings, dev.ID.String())

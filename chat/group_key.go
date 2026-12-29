@@ -752,7 +752,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 }
 
 func (b *Bounce) clearGroupKeyRequestCooldown(groupID ID) {
-	requestKey := b.currentDeviceID().String() + groupID.String()
+	requestKey := b.localDeviceID.String() + groupID.String()
 	groupKeyRequestMutex.Lock()
 	delete(groupKeyRequestTimes, requestKey)
 	groupKeyRequestMutex.Unlock()
@@ -867,7 +867,7 @@ func (gkr *groupKeyResponse) getPayload() []byte {
 
 // requestGroupKey asks the online members of a group for its keys, at most once a minute per group
 func (b *Bounce) requestGroupKey(groupID ID) {
-	requestKey := b.currentDeviceID().String() + groupID.String()
+	requestKey := b.localDeviceID.String() + groupID.String()
 	groupKeyRequestMutex.Lock()
 	last, ok := groupKeyRequestTimes[requestKey]
 	now := time.Now().Unix()

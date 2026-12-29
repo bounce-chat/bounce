@@ -1619,7 +1619,7 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
 	if ug.Nonce == noNonce {
 		ug.Nonce = newNonce()
 	}
-	ug.Signer = b.currentDeviceID()
+	ug.Signer = b.localDeviceID
 	ug.ID = ug.generateID()
 
 	// Find the group we're updating

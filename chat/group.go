@@ -242,7 +242,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	// the secret that establishes the group's first key.  That is the group's ID too, so the original state of a
 	// group cannot be modified during replication.
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.currentDeviceID()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Timestamp:   creationTime,
 		Data:        groupData,
