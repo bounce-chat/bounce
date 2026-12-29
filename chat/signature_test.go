@@ -585,6 +585,14 @@ func TestDeferredVerificationGroupCreationAndCatchUpUpdateGroup(t *testing.T) {
 	assert.NoError(t, me.database.First(&storedUG, "id = ?", daveRename.ID).Error)
 	assert.True(t, storedUG.UnverifiedSignature)
 
+	// An honest member's confirmation for daveRename.ID arriving while the squatted row sits in DB
+	// must survive when the genuine verified update replaces the squatted signature in place.
+	aliceConf := bnc01Confirmation(alice, daveRename.ID, gc.ID)
+	deliverStored(me, alice.localDeviceID, alice, aliceConf, false)
+	var confCount int64
+	assert.NoError(t, me.database.Model(&confirmation{}).Where("id = ?", aliceConf.ID).Count(&confCount).Error)
+	assert.Equal(t, int64(1), confCount)
+
 	// Now Alice invites Dave and Dave accepts; replay must reject the squatted signature.
 	inviteDave := bnc01BuildUG(alice, alice.currentUserID(), gc.ID, now+10, updateGroupTypeInviteUser, daveBytes)
 	acceptDave := bnc01BuildUG(dave, dave.currentUserID(), gc.ID, now+11, updateGroupTypeRespondToInvite, []byte{acceptInvite})
@@ -596,11 +604,13 @@ func TestDeferredVerificationGroupCreationAndCatchUpUpdateGroup(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotEqual(t, "Dave Verified Name", state.name, "squatted updateGroup with bad signature must not apply")
 
-	// When Dave's genuine update arrives, it replaces the squatted row + signature and applies cleanly.
+	// When Dave's genuine update arrives, it updates the row + signature in place, keeps Alice's confirmation, and applies cleanly.
 	br, accepted = deliverFrame(me, alice.localDeviceID, realDaveFrame, false)
 	assert.True(t, br != nil && accepted)
 	assert.NoError(t, me.database.First(&storedUG, "id = ?", daveRename.ID).Error)
 	assert.False(t, storedUG.UnverifiedSignature)
+	assert.NoError(t, me.database.Model(&confirmation{}).Where("id = ?", aliceConf.ID).Count(&confCount).Error)
+	assert.Equal(t, int64(1), confCount, "valid confirmation must not be deleted when replacing a squatted unverified signature")
 	state, err = me.currentGroupState(gc.ID)
 	assert.NoError(t, err)
 	assert.Equal(t, "Dave Verified Name", state.name)

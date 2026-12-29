@@ -480,7 +480,9 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 
 	// If we already have this update, we just mark that this peer has it too and return.
 	// If an earlier unverified catch-up row occupied this ID with an invalid signature (before its signer's key
-	// was known), allow a newly verified frame to replace it.
+	// was known), allow a newly verified frame to replace its signature and clear UnverifiedSignature in place
+	// without cascading away any valid confirmations already held for this update ID.
+	replacingUnverified := false
 	var existingUG updateGroup
 	err = b.database.Where("id = ?", ug.ID).First(&existingUG).Error
 	if err == nil {
@@ -488,11 +490,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 			existingSig, hasExistingSig := b.loadSignature(existingUG.ID, typeUpdateGroup)
 			existingSigGen, existingPubKey, existingKeyKnown := b.lookupGroupDeviceSigningKey(ug.Target, existingUG.Signer)
 			if !hasExistingSig || !existingKeyKnown || !verifySignatureWithKey(existingSig, existingSigGen, existingPubKey) {
-				if delErr := b.database.Delete(&existingUG).Error; delErr != nil {
-					log.WithFields(log.Fields{
-						"error": delErr.Error(),
-					}).Fatal("database error replacing unverified update group")
-				}
+				replacingUnverified = true
 			} else {
 				return &existingUG, false
 			}
@@ -621,6 +619,28 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	// may re-insert the same row between our existence check above and this insert, so treat a duplicate key as already saved.
 	var rowsAffected int64
 	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if replacingUnverified {
+			res := tx.Model(&updateGroup{}).
+				Where("id = ? AND unverified_signature = ?", ug.ID, true).
+				Updates(map[string]interface{}{
+					"unverified_signature": false,
+					"served_by":            ug.ServedBy,
+					"saved_at":             time.Now().Unix(),
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				rowsAffected = res.RowsAffected
+				if err := deleteSignature(tx, ug.ID, typeUpdateGroup); err != nil {
+					return err
+				}
+				if err := saveSignature(tx, sig, ug.ID); err != nil {
+					return err
+				}
+				return tx.Where("frame_id = ? AND frame_type = ?", ug.ID, typeUpdateGroup).Delete(&deliveryRecord{}).Error
+			}
+		}
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Omit("Confirmations").Create(&ug)
 		if res.Error != nil {
 			return res.Error
