@@ -428,13 +428,9 @@ func (b *Bounce) encryptedDeviceOwner(host ID) ID {
 	if ok {
 		return owner
 	}
-	var esd encryptedSyncDevice
-	if b.database.Select("id").First(&esd, "id = ?", host).Error == nil {
-		return b.currentUserID()
-	}
-	var rec encryptedDeviceRecord
-	if b.database.Select("user_id").First(&rec, "id = ?", host).Error == nil {
-		return rec.UserID
+	var ed encryptedDevice
+	if b.database.Select("user_id").First(&ed, "id = ?", host).Error == nil {
+		return ed.UserID
 	}
 	return NilID
 }

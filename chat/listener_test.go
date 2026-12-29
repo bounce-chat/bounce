@@ -438,13 +438,13 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	assert.Equal(t, "testnet", hostListeners[0].Network)
 	assert.Equal(t, host.network.Address(), hostListeners[0].Address)
 
-	// Bob claims the encrypted device -> Alice learns both the encryptedDeviceRecord and its listener via updateUser
+	// Bob claims the encrypted device -> Alice learns both the encryptedDevice and its listener via updateUser
 	claimEncryptedDevice(t, bob, host, setupKey)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		var rec encryptedDeviceRecord
-		if alice.database.Where("id = ?", host.currentDeviceID()).First(&rec).Error == nil {
+		var ed encryptedDevice
+		if alice.database.Where("id = ?", host.currentDeviceID()).First(&ed).Error == nil {
 			if len(alice.deviceListeners(host.currentDeviceID())) == 1 {
 				break
 			}
@@ -452,11 +452,11 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 
-	var rec encryptedDeviceRecord
-	assert.NoError(t, alice.database.Where("id = ?", host.currentDeviceID()).First(&rec).Error)
-	assert.Equal(t, bob.currentUserID(), rec.UserID)
-	assert.Equal(t, host.localSigGen, rec.SignatureGeneration)
-	assert.Equal(t, host.localPublicSignKey, rec.PublicSigningKey)
+	var ed encryptedDevice
+	assert.NoError(t, alice.database.Where("id = ?", host.currentDeviceID()).First(&ed).Error)
+	assert.Equal(t, bob.currentUserID(), ed.UserID)
+	assert.Equal(t, host.localSigGen, ed.SignatureGeneration)
+	assert.Equal(t, host.localPublicSignKey, ed.PublicSigningKey)
 
 	aliceHostListeners := alice.deviceListeners(host.currentDeviceID())
 	assert.Equal(t, 1, len(aliceHostListeners))

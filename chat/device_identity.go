@@ -207,7 +207,7 @@ func (b *Bounce) lookupDeviceSigningKey(deviceID ID) (uint32, []byte, bool) {
 			}
 		}
 
-		var encDev encryptedDeviceRecord
+		var encDev encryptedDevice
 		if err := b.database.Select("signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&encDev).Error; err == nil {
 			if validDeviceSigningPublicKey(encDev.SignatureGeneration, encDev.PublicSigningKey) {
 				return encDev.SignatureGeneration, encDev.PublicSigningKey, true

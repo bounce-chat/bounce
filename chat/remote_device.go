@@ -452,21 +452,23 @@ func frameAllowedWithoutProfile(frameType uint16) bool {
 	return false
 }
 
-func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer ID) (bool, bool, device, encryptedSyncDevice) {
+func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer ID) (bool, bool, device, encryptedDevice) {
 	var deviceIsKnown bool
 	var deviceIsEncrypted bool
 	var dev device
-	var esd encryptedSyncDevice
+	var ed encryptedDevice
 	dev, deviceIsKnown = b.getDeviceByID(peer)
 	if !deviceIsKnown {
-		err := b.database.First(&esd, "id = ?", peer).Error
-		if err == nil {
-			deviceIsKnown = true
-			deviceIsEncrypted = true
+		if cu, hasProfile := b.currentUser(); hasProfile {
+			err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
+			if err == nil {
+				deviceIsKnown = true
+				deviceIsEncrypted = true
+			}
 		}
 	}
 
-	return deviceIsKnown, deviceIsEncrypted, dev, esd
+	return deviceIsKnown, deviceIsEncrypted, dev, ed
 }
 
 func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
@@ -479,14 +481,14 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	var deviceIsEncrypted bool
 	var deviceIsAnotherUsersEncryptedDevice bool
 	var dev device
-	var esd encryptedSyncDevice
+	var ed encryptedDevice
 	var ownerID ID
 	var ownerKnown bool
 	// A peer we cannot place is only looked up again once something that could place it has happened
 	identities := watchPeerIdentities()
 	if !b.encrypted {
 		profile, profileExists = b.currentUser()
-		deviceIsKnown, deviceIsEncrypted, dev, esd = b.getDeviceOrEncryptedSyncDevice(peer)
+		deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 		if !deviceIsKnown {
 			encryptedDeviceCacheMutex.Lock()
 			_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
@@ -563,7 +565,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 
 			// Re-check if we're aware of this device, once something has happened that could have made us aware
 			if !deviceIsKnown && identityChanged {
-				deviceIsKnown, deviceIsEncrypted, dev, esd = b.getDeviceOrEncryptedSyncDevice(peer)
+				deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 				if !deviceIsKnown {
 					encryptedDeviceCacheMutex.Lock()
 					_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
@@ -574,7 +576,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 				lastSeenRecorded = time.Now()
 				lastSeen := lastSeenRecorded.Unix()
 				if deviceIsEncrypted {
-					b.emit(DeviceLastSeen{ID: esd.ID, LastSeen: lastSeen})
+					b.emit(DeviceLastSeen{ID: ed.ID, LastSeen: lastSeen})
 				} else {
 					if dev.UserID == profile.ID {
 						b.emit(DeviceLastSeen{ID: dev.ID, LastSeen: lastSeen})
@@ -583,7 +585,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 
 				table := "devices"
 				if deviceIsEncrypted {
-					table = "encrypted_sync_devices"
+					table = "encrypted_devices"
 				}
 				err := b.database.Table(table).Where("id = ?", peer).Updates(map[string]interface{}{"last_seen": lastSeen}).Error
 				if err != nil {
@@ -681,9 +683,9 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 
 		// Make sure only frames that can be sent to encrypted devices get sent to encrypted devices
 		encryptedDeviceCacheMutex.Lock()
-		_, encryptedDevice := encryptedDeviceCache[peer]
+		_, isEncrypted := encryptedDeviceCache[peer]
 		encryptedDeviceCacheMutex.Unlock()
-		if encryptedDevice {
+		if isEncrypted {
 			if _, ok := encryptedHandlers[br.getType()]; !ok {
 				log.WithFields(log.Fields{
 					"type": br.getType(),

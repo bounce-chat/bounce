@@ -141,7 +141,7 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&user{},
 		&device{},
 		&listener{},
-		&encryptedDeviceRecord{},
+		&encryptedDevice{},
 		&introductionSignature{},
 		&directMessage{},
 		&syncDeviceOffer{},
@@ -166,7 +166,6 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		&chunkOffer{},
 		&imageAttachment{},
 		&fileAttachment{},
-		&encryptedSyncDevice{},
 		&draft{},
 		&encryptedChunkOffer{},
 		&encryptedClearBefore{},
@@ -726,26 +725,26 @@ func (b *Bounce) getInitialState() InitialState {
 			)
 		}
 
-		var allEncryptedSyncDevices []encryptedSyncDevice
-		err = b.database.Find(&allEncryptedSyncDevices).Error
+		var allEncryptedSyncDevices []encryptedDevice
+		err = b.database.Where("user_id = ?", dbProfile.ID).Find(&allEncryptedSyncDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error getting all encrypted sync devices")
 		}
-		for _, esd := range allEncryptedSyncDevices {
+		for _, ed := range allEncryptedSyncDevices {
 			encryptedDeviceCacheMutex.Lock()
-			encryptedDeviceCache[esd.ID] = dbProfile.ID
+			encryptedDeviceCache[ed.ID] = dbProfile.ID
 			encryptedDeviceCacheMutex.Unlock()
 			peerIdentitiesChanged()
 			syncDevices = append(
 				syncDevices,
 				Device{
-					ID:        esd.ID,
-					Name:      esd.Name,
-					Listeners: listenersToUI(b.deviceListeners(esd.ID)),
-					CreatedAt: esd.CreatedAt,
-					LastSeen:  esd.LastSeen,
+					ID:        ed.ID,
+					Name:      ed.Name,
+					Listeners: listenersToUI(b.deviceListeners(ed.ID)),
+					CreatedAt: ed.CreatedAt,
+					LastSeen:  ed.LastSeen,
 					Local:     false,
 					Encrypted: true,
 					Online:    false,

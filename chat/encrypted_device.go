@@ -549,8 +549,8 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 			return nil, false
 		}
 
-		var newESD encryptedSyncDevice
-		err = b.database.First(&newESD, "id = ?", peer).Error
+		var newED encryptedDevice
+		err = b.database.Where("id = ? AND user_id = ?", peer, b.currentUserID()).First(&newED).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"device_id": peer,
@@ -559,10 +559,10 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 		} else {
 			b.emit(
 				DeviceAdded{Device: Device{
-					ID:        newESD.ID,
+					ID:        newED.ID,
 					Listeners: listenersToUI(listeners),
 					LastSeen:  time.Now().Unix(),
-					CreatedAt: newESD.CreatedAt,
+					CreatedAt: newED.CreatedAt,
 					Local:     false,
 					Encrypted: true,
 					Online:    true,
@@ -1521,8 +1521,12 @@ func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ bool) (br
 }
 
 func (b *Bounce) getManagementKeyHash(peer ID) {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "id = ?", peer).Error
+	cu, ok := b.currentUser()
+	if !ok {
+		return
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return
@@ -1555,8 +1559,12 @@ func (mkhr *managementKeyHashResponse) getType() uint16 {
 }
 
 func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
-	var esd encryptedSyncDevice
-	if err := b.database.Select("id").First(&esd, "id = ?", peer).Error; err != nil {
+	cu, ok := b.currentUser()
+	if !ok {
+		return nil, false
+	}
+	var ed encryptedDevice
+	if err := b.database.Select("id").Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error; err != nil {
 		return nil, false
 	}
 
@@ -1566,12 +1574,6 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ bool
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling management key hash response")
-		return nil, false
-	}
-
-	cu, ok := b.currentUser()
-	if !ok {
-		log.Error("cannot handle management key hash response before profile creation")
 		return nil, false
 	}
 
@@ -1633,13 +1635,17 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ bool
 }
 
 func (b *Bounce) updateManageableWarning(peer ID, manageable bool) {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "id = ?", peer).Error
+	cu, ok := b.currentUser()
+	if !ok {
+		return
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
 	if err == nil {
 		if manageable {
-			b.emit(EncryptedDeviceManageable{ID: esd.ID})
+			b.emit(EncryptedDeviceManageable{ID: ed.ID})
 		} else {
-			b.emit(EncryptedDeviceUnmanageable{ID: esd.ID})
+			b.emit(EncryptedDeviceUnmanageable{ID: ed.ID})
 		}
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{

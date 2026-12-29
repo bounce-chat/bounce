@@ -66,8 +66,8 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		var esd encryptedSyncDevice
-		recorded := owner.database.First(&esd, "id = ?", host.currentDeviceID()).Error == nil
+		var ed encryptedDevice
+		recorded := owner.database.Where("id = ? AND user_id = ?", host.currentDeviceID(), owner.currentUserID()).First(&ed).Error == nil
 		if recorded && host.peerIsOwner(owner.currentDeviceID()) {
 			return
 		}

@@ -102,7 +102,7 @@ func (b *Bounce) isSyncDeviceID(peer ID) bool {
 		return dev.UserID == u.ID && dev.RevokedAt == 0
 	}
 	var count int64
-	if err := b.database.Model(&encryptedSyncDevice{}).Where("id = ?", peer).Count(&count).Error; err != nil {
+	if err := b.database.Model(&encryptedDevice{}).Where("id = ? AND user_id = ?", peer, u.ID).Count(&count).Error; err != nil {
 		log.WithFields(log.Fields{
 			"peer":  peer,
 			"error": err.Error(),

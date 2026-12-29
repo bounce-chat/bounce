@@ -186,13 +186,13 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broa
 
 	updateDeviceMutex.Lock()
 
-	// Look up the target device (falling back to encrypted_device_records for addListener updates).
+	// Look up the target device (falling back to encrypted_devices for addListener updates).
 	var d device
 	isEncryptedTarget := false
 	err = b.database.Where("id = ?", ud.Target).First(&d).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) && ud.Type == updateDeviceTypeAddListener {
-			var encDev encryptedDeviceRecord
+			var encDev encryptedDevice
 			encErr := b.database.Where("id = ?", ud.Target).First(&encDev).Error
 			if encErr == nil {
 				isEncryptedTarget = true
@@ -724,15 +724,19 @@ func (b *Bounce) RenameDevice(deviceID ID, name string, actionID ID) {
 }
 
 func (b *Bounce) renameDevice(deviceID ID, name string) error {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "id = ?", deviceID).Error
+	cu, ok := b.currentUser()
+	if !ok {
+		return errors.New("profile does not exist")
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", deviceID, cu.ID).First(&ed).Error
 	if err == nil {
 		return b.applyAndBroadcastUpdateUser(updateUser{
 			Nonce:     newNonce(),
-			Target:    b.currentUserID(),
+			Target:    cu.ID,
 			Timestamp: time.Now().Unix(),
 			Type:      updateUserTypeSetEncryptedDeviceName,
-			Data:      []byte(esd.ID.String() + ":" + name),
+			Data:      []byte(ed.ID.String() + ":" + name),
 		})
 	}
 
@@ -778,15 +782,19 @@ func (b *Bounce) RevokeDevice(deviceID ID, actionID ID) {
 }
 
 func (b *Bounce) revokeDevice(deviceID ID) error {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "id = ?", deviceID).Error
+	cu, ok := b.currentUser()
+	if !ok {
+		return errors.New("profile does not exist")
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", deviceID, cu.ID).First(&ed).Error
 	if err == nil {
 		return b.applyAndBroadcastUpdateUser(updateUser{
 			Nonce:     newNonce(),
-			Target:    b.currentUserID(),
+			Target:    cu.ID,
 			Timestamp: time.Now().Unix(),
 			Type:      updateUserTypeRemoveEncryptedDevice,
-			Data:      esd.ID[:],
+			Data:      ed.ID[:],
 		})
 	}
 

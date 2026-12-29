@@ -218,17 +218,17 @@ func (b *Bounce) connectToSyncDevices() {
 		}
 	}
 
-	var allEncryptedSyncDevices []encryptedSyncDevice
-	err := b.database.Find(&allEncryptedSyncDevices).Error
+	var allEncryptedSyncDevices []encryptedDevice
+	err := b.database.Where("user_id = ?", currentUser.ID).Find(&allEncryptedSyncDevices).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error getting all encrypted sync devices")
 	}
-	for _, esd := range allEncryptedSyncDevices {
-		rd := b.getRemoteDevice(esd.ID)
+	for _, ed := range allEncryptedSyncDevices {
+		rd := b.getRemoteDevice(ed.ID)
 		if rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(esd.ID, pref)
+			go b.tryDialing(ed.ID, pref)
 		}
 	}
 }
@@ -893,11 +893,17 @@ func (b *Bounce) updateUserOnlineStatus(deviceID ID) {
 	b.devicePool.onlineMutex.Lock()
 	defer b.devicePool.onlineMutex.Unlock()
 
+	// Ignore if we don't have a profile yet
+	u, exists := b.currentUser()
+	if !exists {
+		return
+	}
+
 	var deviceOwner ID
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "id = ?", deviceID).Error
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", deviceID, u.ID).First(&ed).Error
 	if err == nil {
-		deviceOwner = b.currentUserID()
+		deviceOwner = ed.UserID
 	} else {
 		dev, exists := b.getDeviceByID(deviceID)
 		if !exists {
@@ -905,12 +911,6 @@ func (b *Bounce) updateUserOnlineStatus(deviceID ID) {
 			return
 		}
 		deviceOwner = dev.UserID
-	}
-
-	// Ignore if we don't have a profile yet
-	u, exists := b.currentUser()
-	if !exists {
-		return
 	}
 
 	// Get the remote device

@@ -131,7 +131,7 @@ func (d *device) AfterCreate(tx *gorm.DB) error {
 		}).Warn("evicting encrypted device claim for a device ID that is now a verified device")
 	}
 
-	_ = tx.Where("id = ?", d.ID).Delete(&encryptedDeviceRecord{}).Error
+	_ = tx.Where("id = ?", d.ID).Delete(&encryptedDevice{}).Error
 
 	deviceIDStr := d.ID.String()
 	var claimants []user
@@ -543,7 +543,7 @@ func (b *Bounce) isSyncDevice(dev device) bool {
 }
 
 // isActiveSyncPeer reports whether peer is one of our own unrevoked plaintext sync devices.
-// Encrypted hosts live in encrypted_sync_devices rather than devices, so this returns false for them.
+// Encrypted hosts live in encrypted_devices rather than devices, so this returns false for them.
 func (b *Bounce) isActiveSyncPeer(peer ID) bool {
 	if b.encrypted || peer == NilID {
 		return false

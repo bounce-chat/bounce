@@ -468,7 +468,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 	wantToManage[hostID] = time.Now().Add(-wantToManageWindow - time.Second)
 	wantToManageMutex.Unlock()
 	bob.handleEncryptedDeviceManagementResponse(hostID, accepted, false)
-	assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_sync_devices"), "an acceptance was taken from a device asked too long ago")
+	assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_devices"), "an acceptance was taken from a device asked too long ago")
 
 	// Even within the window, an acceptance without a valid binding signature from the device is refused
 	for _, badSig := range [][]byte{
@@ -488,7 +488,7 @@ func TestClaimingADeviceNeedsAProfileAndARecentRequest(t *testing.T) {
 			Signature:           badSig,
 		})
 		bob.handleEncryptedDeviceManagementResponse(hostID, badAccepted, false)
-		assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_sync_devices"), "an acceptance with an invalid binding signature must be refused")
+		assert.Equal(t, int64(0), rowsIn(t, bob, "encrypted_devices"), "an acceptance with an invalid binding signature must be refused")
 	}
 
 	// Asking again starts a new window, and clears out requests that have run out
@@ -608,7 +608,7 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 func encryptedChunkOfferFrom(t *testing.T, receiver *Bounce, author *Bounce, encryptedHash string) *encryptedChunkOffer {
 	t.Helper()
 	host := fakeEncryptedDeviceOf(t, author.currentUserID())
-	assert.NoError(t, receiver.database.Create(&encryptedDeviceRecord{
+	assert.NoError(t, receiver.database.Create(&encryptedDevice{
 		ID:                  host.deviceID,
 		UserID:              author.currentUserID(),
 		SignatureGeneration: host.sigGen,
@@ -825,19 +825,19 @@ func TestAnEncryptedDeviceIsGivenANameWithAColonInIt(t *testing.T) {
 	host, key := newEncryptedDevice(t)
 	claimEncryptedDevice(t, bob, host, key)
 
-	var esd encryptedSyncDevice
-	assert.NoError(t, bob.database.First(&esd, "id = ?", host.currentDeviceID()).Error)
-	assert.NoError(t, bob.renameDevice(esd.ID, "attic: the old laptop"))
+	var ed encryptedDevice
+	assert.NoError(t, bob.database.Where("id = ? AND user_id = ?", host.currentDeviceID(), bob.currentUserID()).First(&ed).Error)
+	assert.NoError(t, bob.renameDevice(ed.ID, "attic: the old laptop"))
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		assert.NoError(t, bob.database.First(&esd, "id = ?", host.currentDeviceID()).Error)
-		if esd.Name == "attic: the old laptop" {
+		assert.NoError(t, bob.database.Where("id = ? AND user_id = ?", host.currentDeviceID(), bob.currentUserID()).First(&ed).Error)
+		if ed.Name == "attic: the old laptop" {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.Equal(t, "attic: the old laptop", esd.Name)
+	assert.Equal(t, "attic: the old laptop", ed.Name)
 }
 
 // A file sent to someone who is offline reaches them through their encrypted device.  The device fetches the file's

@@ -349,8 +349,8 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a2Dev, a1KnowsA2 := alice1.getDeviceByID(alice2.currentDeviceID())
-		var esd encryptedSyncDevice
-		a2KnowsHost := alice2.database.First(&esd, "id = ?", alicesHost.currentDeviceID()).Error == nil
+		var ed encryptedDevice
+		a2KnowsHost := alice2.database.Where("id = ? AND user_id = ?", alicesHost.currentDeviceID(), alice1.currentUserID()).First(&ed).Error == nil
 		if a1KnowsA2 && validKEMPublicKey(a2Dev.PublicKEMKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
 			break
 		}

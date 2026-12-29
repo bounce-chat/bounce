@@ -140,20 +140,17 @@ func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, in
 var encryptedDeviceCache = map[ID]ID{}
 var encryptedDeviceCacheMutex sync.Mutex
 
-// encryptedDeviceRecord caches the verified ML-DSA-87 signing key of any known encrypted device (ours or a contact's)
-// so frames and listener updates signed by that encrypted device can be verified locally.
-type encryptedDeviceRecord struct {
+// encryptedDevice stores any known encrypted device (both our own encrypted sync devices and contacts' encrypted
+// devices, distinguished by UserID) along with its verified ML-DSA-87 signing key so frames and listener updates
+// signed by that host can be verified locally.
+type encryptedDevice struct {
 	ID                  ID `gorm:"primary_key;"`
 	UserID              ID `gorm:"index"`
 	SignatureGeneration uint32
 	PublicSigningKey    []byte
-}
-
-type encryptedSyncDevice struct {
-	ID        ID `gorm:"primary_key;"`
-	Name      string
-	CreatedAt int64
-	LastSeen  int64
+	Name                string
+	CreatedAt           int64
+	LastSeen            int64
 }
 
 // sendToEncryptedDevices stores a frame, sealed, on every online encrypted device of every user in scope.  Each
@@ -232,8 +229,12 @@ func (b *Bounce) onlineEncryptedDevicesOf(users []user) map[ID]*remoteDevice {
 
 // onlineEncryptedSyncDevices returns our own connected encrypted devices
 func (b *Bounce) onlineEncryptedSyncDevices() map[ID]*remoteDevice {
-	var allESDs []encryptedSyncDevice
-	err := b.database.Find(&allESDs).Error
+	cu, ok := b.currentUser()
+	if !ok {
+		return map[ID]*remoteDevice{}
+	}
+	var allEDs []encryptedDevice
+	err := b.database.Where("user_id = ?", cu.ID).Find(&allEDs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -241,10 +242,10 @@ func (b *Bounce) onlineEncryptedSyncDevices() map[ID]*remoteDevice {
 	}
 
 	available := map[ID]*remoteDevice{}
-	for _, esd := range allESDs {
-		rd := b.getRemoteDevice(esd.ID)
+	for _, ed := range allEDs {
+		rd := b.getRemoteDevice(ed.ID)
 		if rd.connectedSockets() > 0 {
-			available[esd.ID] = rd
+			available[ed.ID] = rd
 		}
 	}
 	return available
