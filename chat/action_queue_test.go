@@ -224,11 +224,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 		}
 		ts := now - 2000 + int64(i)
 		dm := directMessage{
-			SignedFrame: SignedFrame{
-				OriginalPayload: []byte("payload"),
-				Signature:       []byte("sig"),
-				Signer:          testSignerID,
-			},
+			Signer:    testSignerID,
 			Nonce:     newNonce(),
 			SavedAt:   ts,
 			WrittenAt: ts,
@@ -254,11 +250,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		ts := oldBase - 1000 + int64(i)
 		dm := directMessage{
-			SignedFrame: SignedFrame{
-				OriginalPayload: []byte("payload"),
-				Signature:       []byte("sig"),
-				Signer:          testSignerID,
-			},
+			Signer:    testSignerID,
 			Nonce:     newNonce(),
 			SavedAt:   ts,
 			WrittenAt: ts,
@@ -274,11 +266,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	retPayload := make([]byte, 8)
 	binary.BigEndian.PutUint64(retPayload, 3600)
 	bobNewerStatus := updateDM{
-		SignedFrame: SignedFrame{
-			OriginalPayload: []byte("payload"),
-			Signature:       []byte("sig"),
-			Signer:          testSignerID,
-		},
+		Signer:    testSignerID,
 		Nonce:     newNonce(),
 		Actor:     bobID,
 		Target:    bobXOR,
@@ -303,11 +291,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		ts := now - 500 + int64(i)
 		dm := directMessage{
-			SignedFrame: SignedFrame{
-				OriginalPayload: []byte("payload"),
-				Signature:       []byte("sig"),
-				Signer:          testSignerID,
-			},
+			Signer:    testSignerID,
 			Nonce:     newNonce(),
 			SavedAt:   ts,
 			WrittenAt: ts,
@@ -337,11 +321,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 			ts = now - 3000 + 25
 		}
 		gm := groupMessage{
-			SignedFrame: SignedFrame{
-				OriginalPayload: []byte("payload"),
-				Signature:       []byte("sig"),
-				Signer:          testSignerID,
-			},
+			Signer:      testSignerID,
 			Nonce:       newNonce(),
 			SavedAt:     now - 3000 + int64(i),
 			WrittenAt:   ts,
@@ -355,11 +335,7 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	}
 	assert.NoError(t, me.database.Create(&gmBatch).Error)
 	oldGroupRename := updateGroup{
-		SignedFrame: SignedFrame{
-			OriginalPayload: []byte("payload"),
-			Signature:       []byte("sig"),
-			Signer:          testSignerID,
-		},
+		Signer:      testSignerID,
 		Nonce:       newNonce(),
 		Actor:       selfID,
 		Target:      groupID,
@@ -451,16 +427,16 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	// 3. Page the group in small 20-item chunks across identical WrittenAt timestamps using engine NextCursor
 	//    and verify a same-second status update with SavedAt=0 cannot cause same-second messages to be skipped
 	sameSecUG := updateGroup{
-		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: NewID()},
-		Nonce:       newNonce(),
-		Timestamp:   grpInit[0].WrittenAt,
-		SavedAt:     grpInit[0].WrittenAt,
-		Actor:       selfID,
-		Target:      groupID,
-		Type:        updateGroupTypeChangeName,
-		Data:        []byte("Same-Second Rename"),
-		Applied:     true,
-		Seen:        true,
+		Signer:    NewID(),
+		Nonce:     newNonce(),
+		Timestamp: grpInit[0].WrittenAt,
+		SavedAt:   grpInit[0].WrittenAt,
+		Actor:     selfID,
+		Target:    groupID,
+		Type:      updateGroupTypeChangeName,
+		Data:      []byte("Same-Second Rename"),
+		Applied:   true,
+		Seen:      true,
 	}
 	sameSecUG.ID = sameSecUG.generateID()
 	assert.NoError(t, me.database.Create(&sameSecUG).Error)
@@ -622,20 +598,20 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	// 1. Insert an expiring DM and an expiring GM due in 1 second, plus an undelivered DM due in 1 second
 	//    and a delivered DM that must NOT be marked undeliverable.
 	expDM := directMessage{
-		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: testSignerID},
-		Nonce:       newNonce(),
-		SavedAt:     now,
-		WrittenAt:   now,
-		DeleteAt:    now + 1,
-		Delivered:   true,
-		Author:      selfID,
-		Xor:         aliceXOR,
-		Text:        "expiring dm",
+		Signer:    testSignerID,
+		Nonce:     newNonce(),
+		SavedAt:   now,
+		WrittenAt: now,
+		DeleteAt:  now + 1,
+		Delivered: true,
+		Author:    selfID,
+		Xor:       aliceXOR,
+		Text:      "expiring dm",
 	}
 	expDM.ID = expDM.generateID()
 
 	expGM := groupMessage{
-		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: testSignerID},
+		Signer:      testSignerID,
 		Nonce:       newNonce(),
 		SavedAt:     now,
 		WrittenAt:   now,
@@ -648,26 +624,26 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	expGM.ID = expGM.generateID()
 
 	undelivDM := directMessage{
-		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: testSignerID},
-		Nonce:       newNonce(),
-		SavedAt:     now - 1,
-		WrittenAt:   now - 1, // deadline = (now - 1) + 2 = now + 1
-		Delivered:   false,
-		Author:      selfID,
-		Xor:         aliceXOR,
-		Text:        "undelivered dm",
+		Signer:    testSignerID,
+		Nonce:     newNonce(),
+		SavedAt:   now - 1,
+		WrittenAt: now - 1, // deadline = (now - 1) + 2 = now + 1
+		Delivered: false,
+		Author:    selfID,
+		Xor:       aliceXOR,
+		Text:      "undelivered dm",
 	}
 	undelivDM.ID = undelivDM.generateID()
 
 	delivDM := directMessage{
-		SignedFrame: SignedFrame{OriginalPayload: []byte("p"), Signature: []byte("s"), Signer: testSignerID},
-		Nonce:       newNonce(),
-		SavedAt:     now - 1,
-		WrittenAt:   now - 1,
-		Delivered:   true,
-		Author:      selfID,
-		Xor:         aliceXOR,
-		Text:        "delivered dm",
+		Signer:    testSignerID,
+		Nonce:     newNonce(),
+		SavedAt:   now - 1,
+		WrittenAt: now - 1,
+		Delivered: true,
+		Author:    selfID,
+		Xor:       aliceXOR,
+		Text:      "delivered dm",
 	}
 	delivDM.ID = delivDM.generateID()
 
@@ -721,20 +697,21 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	// 2. Incoming messages older than undeliverableAfter are saved Delivered=true immediately, so a timer sweep
 	//    firing before catch-up records delivery cannot falsely mark them undeliverable.
 	oldIncomingDM := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		WrittenAt:   now - 10,
-		Author:      aliceID,
-		Xor:         aliceXOR,
-		Text:        "old synced dm",
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		WrittenAt: now - 10,
+		Author:    aliceID,
+		Xor:       aliceXOR,
+		Text:      "old synced dm",
 	}
 	oldIncomingDM.ID = oldIncomingDM.generateID()
-	brDM, acceptedDM := me.handleDirectMessage(alice.localDeviceID, signedFrame(t, alice, typeDirectMessage, oldIncomingDM), true)
+	oldDMPayload, oldDMSig := signedFrame(t, alice, typeDirectMessage, oldIncomingDM)
+	brDM, acceptedDM := deliverSigned(me, alice.localDeviceID, oldDMPayload, oldDMSig, true)
 	assert.True(t, acceptedDM)
 	assert.True(t, brDM != nil)
 
 	oldIncomingGM := groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
+		Signer:      alice.localDeviceID,
 		Nonce:       newNonce(),
 		WrittenAt:   now - 10,
 		Author:      aliceID,
@@ -742,7 +719,8 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 		Text:        "old synced gm",
 	}
 	oldIncomingGM.ID = oldIncomingGM.generateID()
-	brGM, acceptedGM := me.handleGroupMessage(alice.localDeviceID, signedFrame(t, alice, typeGroupMessage, oldIncomingGM), true)
+	oldGMPayload, oldGMSig := signedFrame(t, alice, typeGroupMessage, oldIncomingGM)
+	brGM, acceptedGM := deliverSigned(me, alice.localDeviceID, oldGMPayload, oldGMSig, true)
 	assert.True(t, acceptedGM)
 	assert.True(t, brGM != nil)
 

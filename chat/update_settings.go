@@ -29,7 +29,7 @@ var errInvalidPayloadValue = errors.New("invalid payload value")
 var errUnsupportedUpdateSettingsType = errors.New("unsupported update settings type")
 
 type updateSettings struct {
-	SignedFrame
+	Signer    ID `msgpack:"-" gorm:"not null"`
 	ID        ID `gorm:"primary_key;"`
 	Nonce     nonce
 	Type      uint16
@@ -64,7 +64,10 @@ func (us *updateSettings) AfterDelete(tx *gorm.DB) error {
 	if us.ID == NilID {
 		return nil
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", us.ID, typeUpdateSettings).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", us.ID, typeUpdateSettings).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, us.ID, typeUpdateSettings)
 }
 
 func (us *updateSettings) getID() ID {
@@ -84,15 +87,11 @@ func (us *updateSettings) getType() uint16 {
 }
 
 func (us *updateSettings) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   us.OriginalPayload,
-		Signature: us.Signature,
-		Signer:    us.Signer,
-	})
+	bytes, err := msgpack.Marshal(us)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling update settings' signed container")
+		}).Fatal("error marshalling update settings")
 	}
 
 	return bytes
@@ -170,7 +169,7 @@ func (us *updateSettings) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -182,25 +181,18 @@ func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, catchUp bool) (br
 	updateSettingsMutex.Lock()
 	defer updateSettingsMutex.Unlock()
 
-	// Verify the signature
-	sc, err := b.unpackSignedContainer(typeUpdateSettings, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for update settings")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var us updateSettings
-	err = unmarshalMsgpack(sc.Payload, &us)
+	err := unmarshalMsgpack(payload, &us)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling update settings")
 		return nil, false
 	}
-	us.OriginalPayload = sc.Payload
-	us.Signature = sc.Signature
-	us.Signer = sc.Signer
+	us.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&us) {
@@ -251,7 +243,7 @@ func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, catchUp bool) (br
 	}
 
 	// Make sure the device that signed this message belongs to the author
-	if !b.signedByUser(sc, b.currentUserID()) {
+	if !sig.signedByUser(b.currentUserID()) {
 		log.WithFields(log.Fields{
 			"id":     us.ID,
 			"signer": us.Signer,
@@ -270,8 +262,13 @@ func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, catchUp bool) (br
 		}).Fatal("database error looking up update settings")
 	}
 
-	// Save the update
-	err = b.database.Create(&us).Error
+	// Save the update and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&us).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, us.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -525,18 +522,21 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 	}
 
 	// Sign it
-	us.OriginalPayload, err = msgpack.Marshal(&us)
+	wirePayload, err := msgpack.Marshal(&us)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling update settings")
 	}
-	sc := b.createSignedContainer(typeUpdateSettings, us.OriginalPayload)
-	us.Signature = sc.Signature
-	us.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateSettings, wirePayload)
 
-	// Save the update
-	err = b.database.Create(&us).Error
+	// Save the update and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&us).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, us.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

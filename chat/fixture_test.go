@@ -117,16 +117,16 @@ func (t *testnet) carriedAddListener() []byte {
 	if err != nil {
 		panic(err)
 	}
-	sig := t.signAsDevice(signedContainerHash(typeUpdateDevice, orig), deviceSignedContainerContext)
-	scBytes, err := msgpack.Marshal(signedContainer{
+	rawSig := t.signAsDevice(signedFrameHash(typeUpdateDevice, orig), deviceSignedContainerContext)
+	sig := &signature{
+		FrameID:   ud.ID,
+		FrameType: typeUpdateDevice,
+		Version:   t.sigGen,
+		DeviceID:  t.deviceID,
+		Data:      rawSig,
 		Payload:   orig,
-		Signature: sig,
-		Signer:    t.deviceID,
-	})
-	if err != nil {
-		panic(err)
 	}
-	return scBytes
+	return marshalSignedFrameBlob(sig)
 }
 
 func copyHandshakeMessage(dst io.Writer, src io.Reader, maxSize uint32) error {
@@ -211,11 +211,11 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 			return
 		}
 		for {
-			frameType, payload, err := readFrame(dialerIntercept, true)
+			frameType, payload, sigVersion, sigData, err := readFrame(dialerIntercept, true)
 			if err != nil {
 				return
 			}
-			err = writeFrame(listenerIntercept, frameType, payload)
+			err = writeFrame(listenerIntercept, frameType, payload, sigVersion, sigData)
 			if err != nil {
 				return
 			}
@@ -228,11 +228,11 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 			return
 		}
 		for {
-			frameType, payload, err := readFrame(listenerIntercept, true)
+			frameType, payload, sigVersion, sigData, err := readFrame(listenerIntercept, true)
 			if err != nil {
 				return
 			}
-			err = writeFrame(dialerIntercept, frameType, payload)
+			err = writeFrame(dialerIntercept, frameType, payload, sigVersion, sigData)
 			if err != nil {
 				return
 			}
@@ -1013,16 +1013,16 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	seedPairDMKey(me, bob)
 	seedPairDMKey(alice, bob)
 
-	gc := me.createGroupCreation(NewGroup{
+	gc, gcSig := me.createGroupCreation(NewGroup{
 		Name: "Test Group",
 	})
 	groupID = gc.ID
 
 	inviteTime := nowUnix() - 2
 	acceptTime := inviteTime + 1
-	var err error
 
 	addAlice := &updateGroup{
+		Signer:    me.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     me.currentUserID(),
 		Target:    groupID,
@@ -1030,15 +1030,11 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      ab,
 	}
-	addAlice.Signer = me.localDeviceID
 	addAlice.ID = addAlice.generateID()
-	addAlice.OriginalPayload, err = msgpack.Marshal(addAlice)
-	assert.NoError(t, err)
-	sc := me.createSignedContainer(typeUpdateGroup, addAlice.OriginalPayload)
-	addAlice.Signature = sc.Signature
-	addAlice.Signer = sc.Signer
+	addAliceSig := testSignStruct(me, typeUpdateGroup, addAlice)
 
 	addBob := &updateGroup{
+		Signer:    me.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     me.currentUserID(),
 		Target:    groupID,
@@ -1046,15 +1042,11 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeInviteUser,
 		Data:      bb,
 	}
-	addBob.Signer = me.localDeviceID
 	addBob.ID = addBob.generateID()
-	addBob.OriginalPayload, err = msgpack.Marshal(addBob)
-	assert.NoError(t, err)
-	sc = me.createSignedContainer(typeUpdateGroup, addBob.OriginalPayload)
-	addBob.Signature = sc.Signature
-	addBob.Signer = sc.Signer
+	addBobSig := testSignStruct(me, typeUpdateGroup, addBob)
 
 	aliceAccepts := &updateGroup{
+		Signer:    alice.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
 		Target:    groupID,
@@ -1062,15 +1054,11 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	aliceAccepts.Signer = alice.localDeviceID
 	aliceAccepts.ID = aliceAccepts.generateID()
-	aliceAccepts.OriginalPayload, err = msgpack.Marshal(aliceAccepts)
-	assert.NoError(t, err)
-	sc = alice.createSignedContainer(typeUpdateGroup, aliceAccepts.OriginalPayload)
-	aliceAccepts.Signature = sc.Signature
-	aliceAccepts.Signer = sc.Signer
+	aliceAcceptsSig := testSignStruct(alice, typeUpdateGroup, aliceAccepts)
 
 	bobAccepts := &updateGroup{
+		Signer:    bob.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     bob.currentUserID(),
 		Target:    groupID,
@@ -1078,13 +1066,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	}
-	bobAccepts.Signer = bob.localDeviceID
 	bobAccepts.ID = bobAccepts.generateID()
-	bobAccepts.OriginalPayload, err = msgpack.Marshal(bobAccepts)
-	assert.NoError(t, err)
-	sc = bob.createSignedContainer(typeUpdateGroup, bobAccepts.OriginalPayload)
-	bobAccepts.Signature = sc.Signature
-	bobAccepts.Signer = sc.Signer
+	bobAcceptsSig := testSignStruct(bob, typeUpdateGroup, bobAccepts)
 
 	// Mark the pre-seeded group creation and invite/accept updates as already delivered between the
 	// three members before inserting them, so background peering never fights an initial redundant
@@ -1117,22 +1100,13 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 		assert.NoError(t, src.database.Create(&records).Error)
 	}
 
-	assert.NoError(t, me.database.Create(&gc).Error)
-	assert.NoError(t, alice.database.Create(&gc).Error)
-	assert.NoError(t, bob.database.Create(&gc).Error)
-
-	assert.NoError(t, me.database.Create(addAlice).Error)
-	assert.NoError(t, me.database.Create(addBob).Error)
-	assert.NoError(t, me.database.Create(aliceAccepts).Error)
-	assert.NoError(t, me.database.Create(bobAccepts).Error)
-	assert.NoError(t, alice.database.Create(addAlice).Error)
-	assert.NoError(t, alice.database.Create(addBob).Error)
-	assert.NoError(t, alice.database.Create(aliceAccepts).Error)
-	assert.NoError(t, alice.database.Create(bobAccepts).Error)
-	assert.NoError(t, bob.database.Create(addAlice).Error)
-	assert.NoError(t, bob.database.Create(addBob).Error)
-	assert.NoError(t, bob.database.Create(aliceAccepts).Error)
-	assert.NoError(t, bob.database.Create(bobAccepts).Error)
+	for _, eng := range engines {
+		testSaveSignedFrame(t, eng, &gc, gcSig)
+		testSaveSignedFrame(t, eng, addAlice, addAliceSig)
+		testSaveSignedFrame(t, eng, addBob, addBobSig)
+		testSaveSignedFrame(t, eng, aliceAccepts, aliceAcceptsSig)
+		testSaveSignedFrame(t, eng, bobAccepts, bobAcceptsSig)
+	}
 
 	me.reloadGroupConsensus(groupID)
 	me.writeGroupConsensus(groupID)
@@ -1164,7 +1138,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	return me, alice, bob, groupID
 }
 
-func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
+func (b *Bounce) createGroupCreation(ng NewGroup) (groupCreation, *signature) {
 	profile, _ := b.currentUser()
 	b.attachUserDeviceListeners(&profile)
 	b.attachUserUpdates(&profile)
@@ -1192,10 +1166,10 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	}
 
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.localDeviceID},
-		Nonce:       newNonce(),
-		Timestamp:   creationTime,
-		Data:        groupData,
+		Signer:    b.localDeviceID,
+		Nonce:     newNonce(),
+		Timestamp: creationTime,
+		Data:      groupData,
 	}
 	err = b.attachInitialGroupKey(&gc, profile)
 	if err != nil {
@@ -1205,17 +1179,95 @@ func (b *Bounce) createGroupCreation(ng NewGroup) groupCreation {
 	}
 	gc.ID = gc.generateID()
 	g.ID = gc.ID
-	gc.OriginalPayload, err = msgpack.Marshal(gc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling group creation")
-	}
-	sc := b.createSignedContainer(typeGroupCreation, gc.OriginalPayload)
-	gc.Signature = sc.Signature
-	gc.Signer = sc.Signer
+	sig := testSignStruct(b, typeGroupCreation, gc)
+	return gc, sig
+}
 
-	return gc
+func testSignStruct(b *Bounce, frameType uint16, v any) *signature {
+	payload, err := msgpack.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b.signFrame(frameType, payload)
+}
+
+func testSaveSignedFrame(t *testing.T, b *Bounce, f identifiable, sig *signature) {
+	t.Helper()
+	assert.NoError(t, b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(f).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, f.getID())
+	}))
+}
+
+var testSigCacheMutex sync.Mutex
+var testSigCache = map[ID]*signature{}
+
+func testCacheSig(frameID ID, sig *signature) {
+	testSigCacheMutex.Lock()
+	testSigCache[frameID] = sig
+	testSigCacheMutex.Unlock()
+}
+
+func testCachedSig(frameID ID) (*signature, bool) {
+	testSigCacheMutex.Lock()
+	sig, ok := testSigCache[frameID]
+	testSigCacheMutex.Unlock()
+	return sig, ok
+}
+
+func testFrameFor(b *Bounce, br catchUpAble) frame {
+	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
+	if !ok {
+		if sig, cached := testCachedSig(br.getID()); cached {
+			return testFrameFromSig(br.getID(), sig)
+		}
+		panic("missing signature for test catchUpAble")
+	}
+	return frame{
+		ID:               br.getID(),
+		Type:             frameType,
+		Payload:          payload,
+		SignatureVersion: sigVersion,
+		SignatureData:    sigData,
+	}
+}
+
+func testFrameFromSig(id ID, sig *signature) frame {
+	return frame{
+		ID:               id,
+		Type:             sig.FrameType,
+		Payload:          sig.Payload,
+		SignatureVersion: sig.Version,
+		SignatureData:    sig.wireData(),
+	}
+}
+
+func testHandleSigned(b *Bounce, peer ID, frameType uint16, payload []byte, sigVersion uint32, sigData []byte, catchUp bool) (broadcastable, bool) {
+	sig, ok, _ := b.resolveIncomingSignature(frameType, sigVersion, payload, sigData, catchUp)
+	if !ok {
+		return nil, false
+	}
+	handler := b.getHandlers(b.encrypted)[frameType]
+	return handler(peer, payload, sig, catchUp)
+}
+
+func deliverSigned(dst *Bounce, peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
+	return testHandleSigned(dst, peer, sig.FrameType, payload, sig.Version, sig.wireData(), catchUp)
+}
+
+func deliverStored(dst *Bounce, peer ID, src *Bounce, br sendable, catchUp bool) (broadcastable, bool) {
+	frameType, payload, sigVersion, sigData, ok := src.resolveWireFrame(br)
+	if !ok {
+		if idObj, hasID := br.(identifiable); hasID {
+			if sig, cached := testCachedSig(idObj.getID()); cached {
+				return testHandleSigned(dst, peer, sig.FrameType, sig.Payload, sig.Version, sig.wireData(), catchUp)
+			}
+		}
+		return nil, false
+	}
+	return testHandleSigned(dst, peer, frameType, payload, sigVersion, sigData, catchUp)
 }
 
 func expireGroupMessage(t *testing.T, b *Bounce, id ID) {

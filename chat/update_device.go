@@ -27,7 +27,7 @@ var errDeviceAlreadyRevoked = errors.New("device has already been revoked")
 var errCannotRevokeLastDevice = errors.New("cannot revoke last device")
 
 type updateDevice struct {
-	SignedFrame
+	Signer    ID `msgpack:"-" gorm:"not null"`
 	ID        ID `gorm:"primary_key;"`
 	Nonce     nonce
 	Target    ID
@@ -61,6 +61,16 @@ func (ud *updateDevice) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
+func (ud *updateDevice) AfterDelete(tx *gorm.DB) error {
+	if ud.ID == NilID {
+		return nil
+	}
+	if err := tx.Where("frame_id = ? AND frame_type = ?", ud.ID, typeUpdateDevice).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, ud.ID, typeUpdateDevice)
+}
+
 func (ud *updateDevice) getID() ID {
 	return ud.ID
 }
@@ -85,15 +95,11 @@ func (ud *updateDevice) getType() uint16 {
 }
 
 func (ud *updateDevice) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   ud.OriginalPayload,
-		Signature: ud.Signature,
-		Signer:    ud.Signer,
-	})
+	bytes, err := msgpack.Marshal(ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling update device's signed container")
+		}).Fatal("error marshalling update device")
 	}
 
 	return bytes
@@ -145,7 +151,7 @@ func (ud *updateDevice) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -154,25 +160,18 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broa
 		return nil, false
 	}
 
-	// Unpack the signed container
-	sc, err := b.unpackSignedContainer(typeUpdateDevice, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for update device")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var ud updateDevice
-	err = unmarshalMsgpack(sc.Payload, &ud)
+	err := unmarshalMsgpack(payload, &ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling update device")
 		return nil, false
 	}
-	ud.OriginalPayload = sc.Payload
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	ud.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&ud) {
@@ -243,7 +242,7 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broa
 		}
 	} else {
 		// Make sure the user that signed this update owns the device before checking block status
-		if !b.signedByUser(sc, d.UserID) {
+		if !sig.signedByUser(d.UserID) {
 			updateDeviceMutex.Unlock()
 			log.WithFields(log.Fields{
 				"id":     ud.ID,
@@ -409,9 +408,12 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, catchUp bool) (broa
 		}
 	}
 
-	// Save this update (and any new listener atomically)
+	// Save this update, its signature, and any new listener atomically
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&ud).Error; err != nil {
+			return err
+		}
+		if err := saveSignature(tx, sig, ud.ID); err != nil {
 			return err
 		}
 		if newListener != nil {
@@ -928,16 +930,13 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 	ud.Signer = b.localDeviceID
 	ud.ID = ud.generateID()
 
-	var err error
-	ud.OriginalPayload, err = msgpack.Marshal(&ud)
+	wirePayload, err := msgpack.Marshal(&ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling update device")
 	}
-	sc := b.createSignedContainer(typeUpdateDevice, ud.OriginalPayload)
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateDevice, wirePayload)
 
 	if err = ud.validPayload(); err != nil {
 		log.WithFields(log.Fields{
@@ -947,7 +946,12 @@ func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {
 	}
 
 	updateDeviceMutex.Lock()
-	err = b.database.Create(&ud).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&ud).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, ud.ID)
+	})
 	updateDeviceMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1001,8 +1005,12 @@ func (b *Bounce) attachDeviceRevocations(u *user) {
 		if seenTarget[ud.Target] || ud.Timestamp != revokedAtByID[ud.Target] {
 			continue
 		}
+		sig, ok := b.loadSignature(ud.ID, typeUpdateDevice)
+		if !ok {
+			continue
+		}
 		seenTarget[ud.Target] = true
-		attached = append(attached, ud.getPayload())
+		attached = append(attached, marshalSignedFrameBlob(sig))
 	}
 	u.DeviceRevocations = attached
 }
@@ -1010,7 +1018,7 @@ func (b *Bounce) attachDeviceRevocations(u *user) {
 type carriedDeviceRevocation struct {
 	timestamp int64
 	id        ID
-	payload   []byte
+	sig       *signature
 }
 
 // applyCarriedDeviceRevocations verifies and applies signed device revocations bundled with a carried user record.
@@ -1035,16 +1043,16 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer ID, u user) {
 	seenID := make(map[ID]bool, limit)
 	revocations := make([]carriedDeviceRevocation, 0, limit)
 	for _, rawPayload := range u.DeviceRevocations[:limit] {
-		sc, err := b.unpackSignedContainer(typeUpdateDevice, rawPayload)
-		if err != nil {
+		sig, err := b.parseSignedFrameBlob(typeUpdateDevice, rawPayload)
+		if err != nil || !sig.Verified {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
-				"error":   err.Error(),
-			}).Warn("ignoring carried device revocation with invalid signed container")
+				"error":   err,
+			}).Warn("ignoring carried device revocation with invalid signature")
 			continue
 		}
 		var ud updateDevice
-		if err := unmarshalMsgpack(sc.Payload, &ud); err != nil {
+		if err := unmarshalMsgpack(sig.Payload, &ud); err != nil {
 			log.WithFields(log.Fields{
 				"user_id": u.ID,
 				"error":   err.Error(),
@@ -1066,7 +1074,7 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer ID, u user) {
 		revocations = append(revocations, carriedDeviceRevocation{
 			timestamp: ud.Timestamp,
 			id:        ud.ID,
-			payload:   rawPayload,
+			sig:       sig,
 		})
 	}
 
@@ -1079,7 +1087,7 @@ func (b *Bounce) applyCarriedDeviceRevocations(peer ID, u user) {
 
 	fromPeer := peer != NilID && peer != b.localDeviceID
 	for _, rev := range revocations {
-		br, firstTimeSeeing := b.handleUpdateDevice(peer, rev.payload, false)
+		br, firstTimeSeeing := b.handleUpdateDevice(peer, rev.sig.Payload, rev.sig, false)
 		if br == nil {
 			continue
 		}

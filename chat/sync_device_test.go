@@ -38,7 +38,7 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 		Signature:           newKey.signDevice(deviceIntroductionRequestHash(newKey.id(), offer.localDeviceID), deviceIntroductionContext),
 	})
 	assert.NoError(t, err)
-	offer.handleSyncDeviceRequest(newKey.id(), request, false)
+	offer.handleSyncDeviceRequest(newKey.id(), request, nil, false)
 
 	_, exists := offer.getDeviceByID(newKey.id())
 	assert.False(t, exists, "only the requester can produce the self-signature that completes pairing")
@@ -789,7 +789,10 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	assert.True(t, bobCarol.IntroductionTime > bobGS.acceptedAt, "Carol invited after Bob joined should be introduced at her invite time, not Bob's join time")
 
 	var bob2Offers int64
-	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.localDeviceID).Count(&bob2Offers).Error)
+	assert.NoError(t, bob2.database.Model(&updateDM{}).
+		Where("type = ? AND id IN (SELECT frame_id FROM signatures WHERE frame_type = ? AND device_id = ?)",
+			updateDMTypeOfferRetention, typeUpdateDM, bob2.localDeviceID).
+		Count(&bob2Offers).Error)
 	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
 }
 
@@ -843,7 +846,10 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		var dmCount, gmCount, rrCount int64
 		me1.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
 		me1.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
-		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.localDeviceID).Count(&rrCount)
+		me1.database.Model(&readReceipt{}).
+			Where("target = ? AND id IN (SELECT frame_id FROM signatures WHERE frame_type = ? AND device_id = ?)",
+				aliceDM.ID, typeReadReceipt, meOld.localDeviceID).
+			Count(&rrCount)
 		me1Prof, _ := me1.currentUser()
 		var me1Alice user
 		_ = me1.database.First(&me1Alice, "id = ?", alice.currentUserID()).Error
@@ -900,40 +906,31 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	// Security boundaries on me2:
 	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
 	postDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
-		Nonce:       newNonce(),
-		Author:      me1.currentUserID(),
-		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
-		Text:        "forged after revoke",
-		WrittenAt:   revokedDev.RevokedAt + 10,
+		Signer:    meOld.localDeviceID,
+		Nonce:     newNonce(),
+		Author:    me1.currentUserID(),
+		Xor:       xor(me1.currentUserID(), alice.currentUserID()),
+		Text:      "forged after revoke",
+		WrittenAt: revokedDev.RevokedAt + 10,
 	}
 	postDM.ID = postDM.generateID()
-	postPayload, err := msgpack.Marshal(postDM)
-	assert.NoError(t, err)
-	postSC := meOld.createSignedContainer(typeDirectMessage, postPayload)
-	postDM.OriginalPayload = postPayload
-	postDM.Signature = postSC.Signature
-	br, accepted := me2.handleDirectMessage(me1.localDeviceID, postDM.getPayload(), true)
+	postSig := testSignStruct(meOld, typeDirectMessage, &postDM)
+	br, accepted := deliverSigned(me2, me1.localDeviceID, postSig.Payload, postSig, true)
 	assert.False(t, accepted)
 	assert.True(t, br == nil, "post-revocation frame must be rejected even from an active sync peer")
 
 	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
 	//    a contact, a stranger, meOld itself, and an encrypted host.
 	backdatedDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
-		Nonce:       newNonce(),
-		Author:      me1.currentUserID(),
-		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
-		Text:        "backdated from untrusted peer",
-		WrittenAt:   revokedDev.RevokedAt - 10,
+		Signer:    meOld.localDeviceID,
+		Nonce:     newNonce(),
+		Author:    me1.currentUserID(),
+		Xor:       xor(me1.currentUserID(), alice.currentUserID()),
+		Text:      "backdated from untrusted peer",
+		WrittenAt: revokedDev.RevokedAt - 10,
 	}
 	backdatedDM.ID = backdatedDM.generateID()
-	backdatedPayload, err := msgpack.Marshal(backdatedDM)
-	assert.NoError(t, err)
-	backdatedSC := meOld.createSignedContainer(typeDirectMessage, backdatedPayload)
-	backdatedDM.OriginalPayload = backdatedPayload
-	backdatedDM.Signature = backdatedSC.Signature
-	backdatedWire := backdatedDM.getPayload()
+	backdatedSig := testSignStruct(meOld, typeDirectMessage, &backdatedDM)
 
 	host, setupKey := newEncryptedDevice(t)
 	claimEncryptedDevice(t, me2, host, setupKey)
@@ -944,7 +941,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		meOld.localDeviceID,
 		host.localDeviceID,
 	} {
-		br, accepted = me2.handleDirectMessage(untrustedPeer, backdatedWire, true)
+		br, accepted = deliverSigned(me2, untrustedPeer, backdatedSig.Payload, backdatedSig, true)
 		assert.False(t, accepted)
 		assert.True(t, br == nil, "backdated revoked-signer frame must be rejected from untrusted peer %s", untrustedPeer)
 	}

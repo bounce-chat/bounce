@@ -429,24 +429,28 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
 	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
 	initialKEM := updateUser{
-		SignedFrame: SignedFrame{Signer: b.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      u.ID,
-		Timestamp:   d.Timestamp,
-		Type:        updateUserTypeReplaceKEMPublicKey,
-		Data:        u.PublicKEMKey,
+		Signer:    b.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    u.ID,
+		Timestamp: d.Timestamp,
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      u.PublicKEMKey,
 	}
 	initialKEM.ID = initialKEM.generateID()
-	initialKEM.OriginalPayload, err = msgpack.Marshal(&initialKEM)
+	initialKEMPayload, err := msgpack.Marshal(&initialKEM)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling initial KEM public key update")
 	}
-	initialKEMSC := b.createSignedContainer(typeUpdateUser, initialKEM.OriginalPayload)
-	initialKEM.Signature = initialKEMSC.Signature
-	initialKEM.Signer = initialKEMSC.Signer
-	if err = b.database.Create(&initialKEM).Error; err != nil {
+	initialKEMSig := b.signFrame(typeUpdateUser, initialKEMPayload)
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&initialKEM).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, initialKEMSig, initialKEM.ID)
+	})
+	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error saving initial KEM public key update")

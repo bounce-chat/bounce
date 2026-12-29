@@ -130,7 +130,7 @@ func (au *addUser) getSavedAt() int64 {
 	return au.SavedAt
 }
 
-func (b *Bounce) handleAddUser(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,

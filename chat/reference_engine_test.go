@@ -89,13 +89,15 @@ func TestARefusedFrameIsNotAskedOfThatPeerAgain(t *testing.T) {
 	alice.referenceDatabase.Table("frame_references").Where("peer = ?", me.localDeviceID).Updates(map[string]interface{}{"state": referenceStateRequested, "last_action": 1})
 
 	// The first frame arrives damaged and is refused; the other two are fine
-	damaged := append([]byte{}, dms[0].getPayload()...)
+	f0 := testFrameFor(me, dms[0])
+	damaged := append([]byte{}, f0.Payload...)
 	damaged[len(damaged)-1] ^= 0xff
+	f0.Payload = damaged
 	stage := catchUp{Incomplete: true}
-	stage.Frames = append(stage.Frames, frame{ID: dms[0].ID, Type: typeDirectMessage, Payload: damaged})
-	stage.Frames = append(stage.Frames, frame{ID: dms[1].ID, Type: typeDirectMessage, Payload: dms[1].getPayload()})
+	stage.Frames = append(stage.Frames, f0)
+	stage.Frames = append(stage.Frames, testFrameFor(me, dms[1]))
 	payload, _ := msgpack.Marshal(stage)
-	alice.handleCatchUp(me.localDeviceID, payload, false)
+	alice.handleCatchUp(me.localDeviceID, payload, nil, false)
 
 	states := map[ID]int{}
 	for _, row := range rowsFrom(alice, me.localDeviceID) {
@@ -161,12 +163,12 @@ func TestInitialSyncWaitsForTheFinalOfferPart(t *testing.T) {
 	// The source's offer was one part of more; a complete catch up drains it, so the next part is asked for
 	alice.setIncompleteOfferFrom(source, true)
 	complete, _ := msgpack.Marshal(catchUp{})
-	alice.handleCatchUp(source, complete, false)
+	alice.handleCatchUp(source, complete, nil, false)
 	assert.Equal(t, source, alice.waitingForInitialSyncFrom(), "still syncing while offer parts remain")
 	assert.False(t, alice.incompleteOfferFrom(source), "the next part should have been asked for")
 
 	// The last part's catch up ends the sync
-	alice.handleCatchUp(source, complete, false)
+	alice.handleCatchUp(source, complete, nil, false)
 	assert.Equal(t, NilID, alice.waitingForInitialSyncFrom())
 }
 
@@ -182,7 +184,7 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 	}
 	payload, err := msgpack.Marshal(&forged)
 	assert.NoError(t, err)
-	me.handleAck(stranger, payload, false)
+	me.handleAck(stranger, payload, nil, false)
 
 	// Reference database should no longer store delivery_records at all (and if a table existed, zero rows)
 	var drCount int64
@@ -209,13 +211,13 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 	// Wrong peer naming the right offer ID must not ack it
 	wrongPeerAck, err := msgpack.Marshal(&ack{References: []frameReference{{FrameID: inFlightID, Type: typeReferenceOffer}}})
 	assert.NoError(t, err)
-	me.handleAck(stranger, wrongPeerAck, false)
+	me.handleAck(stranger, wrongPeerAck, nil, false)
 	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 
 	// Right peer naming a wrong offer ID must not ack it
 	wrongIDAck, err := msgpack.Marshal(&ack{References: []frameReference{{FrameID: NewID(), Type: typeReferenceOffer}}})
 	assert.NoError(t, err)
-	me.handleAck(alice.localDeviceID, wrongIDAck, false)
+	me.handleAck(alice.localDeviceID, wrongIDAck, nil, false)
 	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 
 	// Oversized acks are truncated to maximumReferencesPerOffer (4)
@@ -226,11 +228,11 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 	oversized.References[9] = frameReference{FrameID: inFlightID, Type: typeReferenceOffer}
 	oversizedPayload, err := msgpack.Marshal(&oversized)
 	assert.NoError(t, err)
-	me.handleAck(alice.localDeviceID, oversizedPayload, false)
+	me.handleAck(alice.localDeviceID, oversizedPayload, nil, false)
 	assert.False(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID), "references beyond maximumReferencesPerOffer must be truncated")
 
 	// Right peer naming the exact in-flight offer ID completes it
-	me.handleAck(alice.localDeviceID, wrongPeerAck, false)
+	me.handleAck(alice.localDeviceID, wrongPeerAck, nil, false)
 	assert.True(t, me.consumePendingReferenceOfferAck(alice.localDeviceID, inFlightID))
 }
 
@@ -305,7 +307,7 @@ func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
 	}
 	payload, err := msgpack.Marshal(overflowOffer)
 	assert.NoError(t, err)
-	alice.handleReferenceOffer(me.localDeviceID, payload, false)
+	alice.handleReferenceOffer(me.localDeviceID, payload, nil, false)
 	time.Sleep(50 * time.Millisecond)
 
 	flow := alice.network.Address() + me.network.Address()

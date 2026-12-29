@@ -43,12 +43,12 @@ type typingStatus struct {
 // A typing indicator is sent when someone is typing into an entry widget in the UI, to communicate to the other members
 // of the thread that a user is currently typing
 type typingIndicator struct {
-	SignedFrame
 	ID          ID
 	Thread      ID
 	MessageType uint16
 	Author      ID
-	timestamp   int64 // Defined when received and not sent over the wire
+	timestamp   int64      // Defined when received and not sent over the wire
+	sig         *signature // Ephemeral wire signature (typing indicators are not persisted)
 }
 
 func (ti *typingIndicator) getID() ID {
@@ -89,18 +89,24 @@ func (ti *typingIndicator) getType() uint16 {
 }
 
 func (ti *typingIndicator) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   ti.OriginalPayload,
-		Signature: ti.Signature,
-		Signer:    ti.Signer,
-	})
+	if ti.sig != nil && len(ti.sig.Payload) > 0 {
+		return ti.sig.Payload
+	}
+	bytes, err := msgpack.Marshal(ti)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling typing indicator's signed container")
+		}).Fatal("error marshalling typing indicator")
 	}
 
 	return bytes
+}
+
+func (ti *typingIndicator) getWireSignature() (uint32, []byte) {
+	if ti.sig == nil {
+		return 0, nil
+	}
+	return ti.sig.Version, ti.sig.wireData()
 }
 
 func (ti *typingIndicator) getAuthor() ID {
@@ -111,39 +117,32 @@ func (ti *typingIndicator) getTimestamp() int64 {
 	return ti.timestamp
 }
 
-func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
-	// Unmarshal and signature verify the typing indicator
-	sc, err := b.unpackSignedContainer(typeTypingIndicator, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for typing indicator")
+func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var ti typingIndicator
-	err = unmarshalMsgpack(sc.Payload, &ti)
+	err := unmarshalMsgpack(payload, &ti)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling typing indicator")
 		return nil, false
 	}
-	ti.Signer = sc.Signer
-	ti.OriginalPayload = sc.Payload
-	ti.Signature = sc.Signature
+	ti.sig = sig
 
 	// Make sure the signing device has not been revoked
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("id = ?", ti.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", sig.DeviceID).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"signer": ti.Signer,
+				"signer": sig.DeviceID,
 			}).Error("signer device not found for typing indicator")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"signer": ti.Signer,
+				"signer": sig.DeviceID,
 				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
@@ -151,7 +150,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, catchUp bool) (b
 	if signerDevice.RevokedAt != 0 {
 		log.WithFields(log.Fields{
 			"id":     ti.ID,
-			"signer": ti.Signer,
+			"signer": sig.DeviceID,
 		}).Warn("ignoring typing indicator signed by revoked device")
 		return nil, false
 	}
@@ -171,18 +170,10 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, catchUp bool) (b
 	}
 
 	// Make sure that the author of this indicator also signed the message
-	signerDevice, ok := b.getDeviceByID(sc.Signer)
-	if !ok {
+	if !sig.signedByUser(ti.Author) {
 		log.WithFields(log.Fields{
 			"peer":   peer,
-			"signer": sc.Signer,
-		}).Warn("rejecting typing indicator signed by unknown device")
-		return nil, false
-	}
-	if signerDevice.UserID != ti.Author {
-		log.WithFields(log.Fields{
-			"peer":   peer,
-			"signer": signerDevice.UserID,
+			"signer": sig.DeviceID,
 			"author": ti.Author,
 		}).Warn("rejecting typing indicator not signed by the author")
 		return nil, false
@@ -378,7 +369,16 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}).Fatal("unsupported scope for typing indicators")
 	}
 
-	es := encodedSendable{frameType: ti.getType(), payload: ti.getPayload()}
+	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(ti)
+	if !ok {
+		return
+	}
+	es := encodedSendable{
+		frameType:  frameType,
+		payload:    payload,
+		sigVersion: sigVersion,
+		sigData:    sigData,
+	}
 	for _, peer := range broadcastTargets {
 		go peer.send(es)
 	}
@@ -635,17 +635,13 @@ func (b *Bounce) broadcastTypingIndicator(threadID ID, messageType uint16) {
 		Author:      b.currentUserID(),
 	}
 
-	var err error
-	ti.OriginalPayload, err = msgpack.Marshal(ti)
+	wirePayload, err := msgpack.Marshal(ti)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("unable to marshal typing indicator")
 	}
-
-	sc := b.createSignedContainer(typeTypingIndicator, ti.OriginalPayload)
-	ti.Signer = sc.Signer
-	ti.Signature = sc.Signature
+	ti.sig = b.signFrame(typeTypingIndicator, wirePayload)
 
 	// Record that we've already seen this ID before we broadcast it to avoid a broadcast loop
 	typingIndicatorSeenMutex.Lock()

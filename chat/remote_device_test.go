@@ -91,9 +91,9 @@ func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
 	// Frames flow cleanly once the handshake completes
 	writeDone := make(chan error, 1)
 	go func() {
-		writeDone <- writeFrame(s1.underlying, typeKeepAlive, []byte("ping"))
+		writeDone <- writeFrame(s1.underlying, typeKeepAlive, []byte("ping"), 0, nil)
 	}()
-	frameType, payload, err := readFrame(s2.underlying, true)
+	frameType, payload, _, _, err := readFrame(s2.underlying, true)
 	assert.NoError(t, err)
 	assert.NoError(t, <-writeDone)
 	assert.Equal(t, typeKeepAlive, frameType)
@@ -158,7 +158,7 @@ func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testi
 		go func() {
 			// Read server's banner while sending a raw pre-generation frame header
 			go io.Copy(io.Discard, client)
-			_ = writeFrame(client, typeKeepAlive, []byte("legacy"))
+			_ = writeFrame(client, typeKeepAlive, []byte("legacy"), 0, nil)
 		}()
 
 		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)

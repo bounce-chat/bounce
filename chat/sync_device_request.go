@@ -76,7 +76,7 @@ func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, fou
 	return offer, true, false
 }
 
-func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the payload
 	var sdr syncDeviceRequest
 	err := unmarshalMsgpack(payload, &sdr)

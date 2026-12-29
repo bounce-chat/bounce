@@ -316,17 +316,9 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 	// If this update was stored during catch-up before its signer's key was known, verify its ML-DSA-87
 	// signature now that consensus has mapped the signer, and promote it to verified on success.
 	if ug.UnverifiedSignature {
-		origPayload := ug.OriginalPayload
-		sig := ug.Signature
-		if len(origPayload) == 0 || len(sig) == 0 {
-			var full updateGroup
-			if err := b.database.Select("original_payload", "signature").Where("id = ?", ug.ID).First(&full).Error; err == nil {
-				origPayload = full.OriginalPayload
-				sig = full.Signature
-			}
-		}
+		sig, hasSig := b.loadSignature(ug.ID, typeUpdateGroup)
 		sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(cs.groupID, ug.Signer)
-		if !keyKnown || !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, origPayload), sig, deviceSignedContainerContext) {
+		if !hasSig || !keyKnown || !verifySignatureWithKey(sig, sigGen, pubKey) {
 			log.WithFields(log.Fields{
 				"id":             ug.ID,
 				"actor":          ug.Actor,

@@ -108,7 +108,7 @@ func exchangeProtocolGeneration(conn net.Conn, expected uint32) error {
 	return nil
 }
 
-var headerSize = 6
+var headerSize = 14
 
 // payloadPreallocation is how much of a frame's payload buffer is reserved up front.  Most frames are far smaller
 // than this, so they cost a single allocation; anything larger grows as its bytes actually arrive, so a peer that
@@ -179,9 +179,12 @@ var errUnknownDeviceFrameTooLarge = errors.New("refusing to read frame from unkn
 var errKnownDeviceFrameTooLarge = errors.New("refusing to read frame from device that is too large")
 var errChunkFrameTooLarge = errors.New("chunk payload declared size larger than maximum allowed chunk size")
 var errFrameTypePayloadTooLarge = errors.New("frame payload declared size larger than maximum allowed for frame type")
+var errInvalidSignatureHeader = errors.New("frame header has invalid signature length for its signature version")
+var errSignatureTooLarge = errors.New("frame signature declared size larger than maximum allowed signature size")
 
-// Read a Bounce frame from the socket.  This will return the type of frame, the frame bytes, and any error
-func readFrame(conn net.Conn, deviceIsKnown bool) (uint16, []byte, error) {
+// Read a Bounce frame from the socket.  This will return the type of frame, the payload bytes, the signature
+// version, the signature bytes, and any error.
+func readFrame(conn net.Conn, deviceIsKnown bool) (uint16, []byte, uint32, []byte, error) {
 	maxPayload := uint32(maximumPayloadFromUnknownDevice)
 	if deviceIsKnown {
 		maxPayload = uint32(maximumPayloadFromKnownDevice)
@@ -194,25 +197,24 @@ type catchUpReadObserver interface {
 	onCatchUpReadEnd()
 }
 
-func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error) {
+func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, uint32, []byte, error) {
 	header := make([]byte, headerSize)
 	_, err := io.ReadFull(conn, header)
 	if err != nil {
-		return 0, []byte{}, err
+		return 0, []byte{}, 0, nil, err
 	}
 
-	typeBytes := header[:typeSize]
-	sizeBytes := header[typeSize:]
-
-	typeInt := binary.BigEndian.Uint16(typeBytes)
-	payloadSize := binary.BigEndian.Uint32(sizeBytes)
+	typeInt := binary.BigEndian.Uint16(header[0:2])
+	payloadSize := binary.BigEndian.Uint32(header[2:6])
+	sigVersion := binary.BigEndian.Uint32(header[6:10])
+	sigSize := binary.BigEndian.Uint32(header[10:14])
 
 	if typeInt == typeChunk && payloadSize > uint32(fileChunkSize+len(ID{})) {
 		log.WithFields(log.Fields{
 			"peer": conn.RemoteAddr().String(),
 			"size": payloadSize,
 		}).Warn("ignoring chunk that is larger than chunk size")
-		return 0, []byte{}, errChunkFrameTooLarge
+		return 0, []byte{}, 0, nil, errChunkFrameTooLarge
 	}
 
 	if maxForType, ok := maximumPayloadByFrameType[typeInt]; ok && payloadSize > maxForType {
@@ -223,7 +225,7 @@ func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error
 			"max_size":   maxForType,
 		}).Warn(errFrameTypePayloadTooLarge.Error())
 		conn.Close()
-		return 0, []byte{}, errFrameTypePayloadTooLarge
+		return 0, []byte{}, 0, nil, errFrameTypePayloadTooLarge
 	}
 
 	if payloadSize > maxPayload {
@@ -236,7 +238,40 @@ func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error
 			"size": payloadSize,
 		}).Warn(errTooLarge.Error())
 		conn.Close()
-		return 0, []byte{}, errTooLarge
+		return 0, []byte{}, 0, nil, errTooLarge
+	}
+
+	if sigVersion == 0 {
+		if sigSize != 0 {
+			log.WithFields(log.Fields{
+				"peer":       conn.RemoteAddr().String(),
+				"frame_type": typeInt,
+				"sig_size":   sigSize,
+			}).Warn(errInvalidSignatureHeader.Error())
+			conn.Close()
+			return 0, []byte{}, 0, nil, errInvalidSignatureHeader
+		}
+	} else if algo, ok := signatureAlgorithm(sigVersion); ok {
+		if sigSize != uint32(algo.Size()) {
+			log.WithFields(log.Fields{
+				"peer":        conn.RemoteAddr().String(),
+				"frame_type":  typeInt,
+				"sig_version": sigVersion,
+				"sig_size":    sigSize,
+				"expected":    algo.Size(),
+			}).Warn(errInvalidSignatureHeader.Error())
+			conn.Close()
+			return 0, []byte{}, 0, nil, errInvalidSignatureHeader
+		}
+	} else if sigSize > uint32(maxSignatureSize) {
+		log.WithFields(log.Fields{
+			"peer":        conn.RemoteAddr().String(),
+			"frame_type":  typeInt,
+			"sig_version": sigVersion,
+			"sig_size":    sigSize,
+		}).Warn(errSignatureTooLarge.Error())
+		conn.Close()
+		return 0, []byte{}, 0, nil, errSignatureTooLarge
 	}
 
 	// Read exactly payloadSize bytes.  The buffer grows with the bytes received rather than being sized to the
@@ -255,36 +290,55 @@ func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, error
 		observer.onCatchUpReadEnd()
 	}
 	if err != nil {
-		return 0, []byte{}, err
+		return 0, []byte{}, 0, nil, err
 	}
 
-	return typeInt, payload.Bytes(), nil
+	var sigData []byte
+	if sigSize > 0 {
+		var sigBuf bytes.Buffer
+		sigBuf.Grow(int(min(sigSize, uint32(payloadPreallocation))))
+		_, err = io.CopyN(&sigBuf, conn, int64(sigSize))
+		if err != nil {
+			return 0, []byte{}, 0, nil, err
+		}
+		sigData = sigBuf.Bytes()
+	}
+
+	return typeInt, payload.Bytes(), sigVersion, sigData, nil
 }
 
-func writeFrame(conn net.Conn, frameType uint16, payload []byte) error {
-	frame := make([]byte, 0)
-
-	typeBytes := make([]byte, typeSize)
-	binary.BigEndian.PutUint16(typeBytes, frameType)
-	frame = append(frame, typeBytes...)
-
-	lengthSpace := headerSize - typeSize
-	length := len(payload)
-	if length > maxPayloadSize {
+func writeFrame(conn net.Conn, frameType uint16, payload []byte, sigVersion uint32, sigData []byte) error {
+	if len(payload) > maxPayloadSize {
 		log.WithFields(log.Fields{
 			"frame_type":   frameType,
-			"payload_size": length,
+			"payload_size": len(payload),
 			"maximum_size": maxPayloadSize,
 		}).Error("attempted to send message that does not fit in frame")
 		return errors.New("payload cannot fit in frame")
 	}
-	lengthBytes := make([]byte, lengthSpace)
-	binary.BigEndian.PutUint32(lengthBytes, uint32(length))
-	frame = append(frame, lengthBytes...)
+	if sigVersion == 0 && len(sigData) != 0 {
+		return errInvalidSignatureHeader
+	}
+	if sigVersion != 0 {
+		if algo, ok := signatureAlgorithm(sigVersion); ok {
+			if len(sigData) != algo.Size() {
+				return errInvalidSignatureHeader
+			}
+		} else if len(sigData) > maxSignatureSize {
+			return errSignatureTooLarge
+		}
+	}
 
-	frame = append(frame, payload...)
+	totalLen := headerSize + len(payload) + len(sigData)
+	frame := make([]byte, totalLen)
+	binary.BigEndian.PutUint16(frame[0:2], frameType)
+	binary.BigEndian.PutUint32(frame[2:6], uint32(len(payload)))
+	binary.BigEndian.PutUint32(frame[6:10], sigVersion)
+	binary.BigEndian.PutUint32(frame[10:14], uint32(len(sigData)))
+	copy(frame[headerSize:], payload)
+	copy(frame[headerSize+len(payload):], sigData)
 
-	conn.SetWriteDeadline(writeDeadline(headerSize + length))
+	conn.SetWriteDeadline(writeDeadline(totalLen))
 	return writeAll(conn, frame)
 }
 

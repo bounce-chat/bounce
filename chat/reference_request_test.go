@@ -17,12 +17,13 @@ import (
 func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 12)
+	saveTestDirectMessages(t, me, dms)
 	references := []frameReference{}
 	for _, dm := range dms {
-		assert.NoError(t, me.database.Create(dm).Error)
 		references = append(references, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
 	}
-	smallBudget(t, 5*len(dms[0].getPayload()))
+	sample := testFrameFor(me, dms[0])
+	smallBudget(t, 5*(len(sample.Payload)+len(sample.SignatureData)))
 	prevBatch := catchUpLoadBatchSize.Swap(4)
 	t.Cleanup(func() { catchUpLoadBatchSize.Store(prevBatch) })
 
@@ -39,7 +40,7 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		func(db *gorm.DB) {
 			if rows, ok := db.Statement.Dest.(*[]directMessage); ok {
 				for _, r := range *rows {
-					if len(r.OriginalPayload) > 0 {
+					if r.Text != "" {
 						loaded.Add(1)
 					}
 				}
@@ -128,7 +129,7 @@ func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
 	payload, err := msgpack.Marshal(&referenceRequest{References: offer.References})
 	assert.NoError(t, err)
 	queued := len(rd.messages)
-	me.handleReferenceRequest(peerID, payload, false)
+	me.handleReferenceRequest(peerID, payload, nil, false)
 	assert.Equal(t, queued, len(rd.messages))
 }
 
@@ -236,11 +237,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	me.devicePool.revokedDevices[syncID] = true
 	me.devicePool.revokedMutex.Unlock()
 	revoke := updateDevice{
-		SignedFrame: SignedFrame{
-			OriginalPayload: []byte("revoke-payload"),
-			Signature:       []byte("sig"),
-			Signer:          me.localDeviceID,
-		},
+		Signer:    me.localDeviceID,
 		Nonce:     newNonce(),
 		Author:    me.currentUserID(),
 		Target:    syncDev.ID,
@@ -248,7 +245,8 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 		Timestamp: now + 1,
 	}
 	revoke.ID = revoke.generateID()
-	assert.NoError(t, me.database.Create(&revoke).Error)
+	revokeSig := testSignStruct(me, typeUpdateDevice, &revoke)
+	testSaveSignedFrame(t, me, &revoke, revokeSig)
 
 	revokedReqs := append([]frameReference{{FrameID: revoke.ID, Type: typeUpdateDevice}}, allRefs...)
 	revokedCU := me.generateCatchUpFor(syncID, referenceRequest{References: revokedReqs})

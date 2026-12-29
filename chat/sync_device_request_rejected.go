@@ -17,7 +17,7 @@ func (sdrr *syncDeviceRequestRejected) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleSyncDeviceRequestRejected(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleSyncDeviceRequestRejected(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if !pendingSyncRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,

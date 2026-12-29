@@ -62,7 +62,8 @@ func TestAFrameWithoutANonceIsRefused(t *testing.T) {
 	}
 	bare.ID = bare.generateID()
 	assert.False(t, idMatchesContent(&bare))
-	_, accepted := me.handleUpdateGroup(alice.localDeviceID, signedBy(t, alice, bare), false)
+	barePayload, bareSig := signedBy(t, alice, bare)
+	_, accepted := deliverSigned(me, alice.localDeviceID, barePayload, bareSig, false)
 	assert.False(t, accepted, "an update whose author left out the nonce")
 	assert.Error(t, me.database.Create(&bare).Error)
 
@@ -72,19 +73,18 @@ func TestAFrameWithoutANonceIsRefused(t *testing.T) {
 	assert.True(t, idMatchesContent(&bare))
 }
 
-// signedBy wraps an update group the way the sending engine does, with b's device signing it
-func signedBy(t *testing.T, b *Bounce, ug updateGroup) []byte {
+// signedBy signs an update group the way the sending engine does, with b's device signing it
+func signedBy(t *testing.T, b *Bounce, ug updateGroup) ([]byte, *signature) {
 	t.Helper()
 	payload, err := msgpack.Marshal(ug)
 	assert.NoError(t, err)
-	frame, err := msgpack.Marshal(b.createSignedContainer(typeUpdateGroup, payload))
-	assert.NoError(t, err)
-	return frame
+	return payload, b.signFrame(typeUpdateGroup, payload)
 }
 
 func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
+		Signer:    alice.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
 		Target:    groupID,
@@ -92,17 +92,18 @@ func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
 		Data:      []byte("Book club"),
 		Timestamp: time.Now().Unix(),
 	}
-	rename.Signer = alice.localDeviceID
 	rename.ID = rename.generateID()
 
 	// Alice's real rename is accepted
-	_, accepted := me.handleUpdateGroup(alice.localDeviceID, signedBy(t, alice, rename), false)
+	renamePayload, renameSig := signedBy(t, alice, rename)
+	_, accepted := deliverSigned(me, alice.localDeviceID, renamePayload, renameSig, false)
 	assert.True(t, accepted)
 
 	// The same frame with different content under the same ID is refused, even though Alice signed it too
 	other := rename
 	other.Data = []byte("Fight club")
-	_, accepted = me.handleUpdateGroup(alice.localDeviceID, signedBy(t, alice, other), false)
+	otherPayload, otherSig := signedBy(t, alice, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted, "a second definition of the update")
 
 	// And the one we hold is the first definition
@@ -124,12 +125,12 @@ func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
 	rotation := updateGroup{
-		SignedFrame: SignedFrame{Signer: me.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       me.currentUserID(),
-		Target:      groupID,
-		Type:        updateGroupTypeRotateKey,
-		Timestamp:   time.Now().Unix(),
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     me.currentUserID(),
+		Target:    groupID,
+		Type:      updateGroupTypeRotateKey,
+		Timestamp: time.Now().Unix(),
 	}
 	assert.NoError(t, me.attachGroupKeySecret(&rotation, gs, NilID))
 	assert.True(t, len(rotation.KeyWraps) > 1)
@@ -157,9 +158,11 @@ func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
 	assert.NotEqual(t, rotation.ID, rekeyed.generateID())
 
 	// Alice takes the real rotation; Bob, handed another commitment under the same ID, refuses it
-	_, accepted := alice.handleUpdateGroup(me.localDeviceID, signedBy(t, me, rotation), false)
+	rotPayload, rotSig := signedBy(t, me, rotation)
+	_, accepted := deliverSigned(alice, me.localDeviceID, rotPayload, rotSig, false)
 	assert.True(t, accepted)
-	_, accepted = bob.handleUpdateGroup(me.localDeviceID, signedBy(t, me, recommitted), false)
+	rePayload, reSig := signedBy(t, me, recommitted)
+	_, accepted = deliverSigned(bob, me.localDeviceID, rePayload, reSig, false)
 	assert.False(t, accepted, "a second definition of the rotation")
 
 	// The stored row still generates its ID once the wraps have been through the database
@@ -178,14 +181,15 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	waitForTheNextSecond(t)
 
 	rotation := func(change func(*updateGroup)) updateGroup {
-		ug := updateGroup{SignedFrame: SignedFrame{Signer: me.localDeviceID}, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: nowUnix()}
+		ug := updateGroup{Signer: me.localDeviceID, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: nowUnix()}
 		assert.NoError(t, me.attachGroupKeySecret(&ug, gs, NilID))
 		change(&ug)
 		ug.ID = ug.generateID()
 		return ug
 	}
 	stored := func(b *Bounce, ug updateGroup) bool {
-		b.handleUpdateGroup(me.localDeviceID, signedBy(t, me, ug), false)
+		p, s := signedBy(t, me, ug)
+		deliverSigned(b, me.localDeviceID, p, s, false)
 		return countWhere(t, b, &updateGroup{}, "id = ?", ug.ID) == 1
 	}
 
@@ -211,15 +215,12 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	// A creation wraps its secret for its creator and for nobody else
 	var original groupCreation
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
-	foreign := groupCreation{SignedFrame: SignedFrame{Signer: me.localDeviceID}, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
+	foreign := groupCreation{Signer: me.localDeviceID, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
 		KeySecretHash: original.KeySecretHash,
 		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
 	foreign.ID = foreign.generateID()
-	foreign.OriginalPayload, err = msgpack.Marshal(foreign)
-	assert.NoError(t, err)
-	frame, err := msgpack.Marshal(me.createSignedContainer(typeGroupCreation, foreign.OriginalPayload))
-	assert.NoError(t, err)
-	_, accepted := bob.handleGroupCreation(me.localDeviceID, frame, false)
+	foreignPayload, foreignSig := signedFrame(t, me, typeGroupCreation, foreign)
+	_, accepted := deliverSigned(bob, me.localDeviceID, foreignPayload, foreignSig, false)
 	assert.False(t, accepted)
 	assert.Equal(t, int64(0), countWhere(t, bob, &groupCreation{}, "id = ?", foreign.ID))
 }
@@ -237,12 +238,9 @@ func TestAGroupCreationCannotBeRedefinedUnderItsID(t *testing.T) {
 	var err error
 	tampered.Data, err = msgpack.Marshal(g)
 	assert.NoError(t, err)
-	tampered.OriginalPayload, err = msgpack.Marshal(tampered)
-	assert.NoError(t, err)
-	frame, err := msgpack.Marshal(me.createSignedContainer(typeGroupCreation, tampered.OriginalPayload))
-	assert.NoError(t, err)
+	tamperedPayload, tamperedSig := signedFrame(t, me, typeGroupCreation, tampered)
 
-	_, accepted := alice.handleGroupCreation(me.localDeviceID, frame, false)
+	_, accepted := deliverSigned(alice, me.localDeviceID, tamperedPayload, tamperedSig, false)
 	assert.False(t, accepted, "a creation whose content is not what its ID names")
 	assert.NotEqual(t, tampered.ID, tampered.generateID())
 	assert.Equal(t, original.ID, original.generateID(), "the genuine creation does carry its content's ID")
@@ -275,7 +273,7 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	au.ID = au.generateID()
 	payload, err := msgpack.Marshal(&au)
 	assert.NoError(t, err)
-	_, accepted := me.handleAddUser(them.id(), payload, false)
+	_, accepted := me.handleAddUser(them.id(), payload, nil, false)
 	assert.True(t, accepted)
 
 	// With the introduction time moved under the same ID, it is refused
@@ -283,7 +281,7 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	tampered.Timestamp = au.Timestamp + 3600
 	payload, err = msgpack.Marshal(&tampered)
 	assert.NoError(t, err)
-	refused, fresh := me.handleAddUser(them.id(), payload, false)
+	refused, fresh := me.handleAddUser(them.id(), payload, nil, false)
 	assert.Zero(t, refused)
 	assert.False(t, fresh)
 	var stored addUser
@@ -293,29 +291,22 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	// Offered again as is, it is recognised rather than refused
 	payload, err = msgpack.Marshal(&au)
 	assert.NoError(t, err)
-	existing, fresh := me.handleAddUser(them.id(), payload, false)
+	existing, fresh := me.handleAddUser(them.id(), payload, nil, false)
 	assert.NotZero(t, existing)
 	assert.False(t, fresh)
 }
 
 // confirmationBy builds the confirmation signer's device would send for an update
-func confirmationBy(signer *Bounce, ug updateGroup, timestamp int64) confirmation {
+func confirmationBy(signer *Bounce, ug updateGroup, timestamp int64) (confirmation, *signature) {
 	c := confirmation{
-		SignedFrame:   SignedFrame{Signer: signer.localDeviceID},
+		Signer:        signer.localDeviceID,
 		Nonce:         newNonce(),
 		UpdateGroupID: ug.ID,
 		Timestamp:     timestamp,
 	}
 	c.ID = c.generateID()
-	raw, err := msgpack.Marshal(&c)
-	if err != nil {
-		panic(err)
-	}
-	sc := signer.createSignedContainer(typeConfirmation, raw)
-	c.OriginalPayload = sc.Payload
-	c.Signature = sc.Signature
-	c.Signer = sc.Signer
-	return c
+	sig := testSignStruct(signer, typeConfirmation, &c)
+	return c, sig
 }
 
 func confirmationsHeld(t *testing.T, b *Bounce, updateGroupID ID) int64 {
@@ -328,6 +319,7 @@ func confirmationsHeld(t *testing.T, b *Bounce, updateGroupID ID) int64 {
 func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
+		Signer:    alice.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
 		Target:    groupID,
@@ -335,25 +327,21 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 		Data:      []byte("Renamed"),
 		Timestamp: time.Now().Unix(),
 	}
-	rename.Signer = alice.localDeviceID
 	rename.ID = rename.generateID()
-	_, accepted := me.handleUpdateGroup(alice.localDeviceID, signedBy(t, alice, rename), false)
+	renamePayload, renameSig := signedBy(t, alice, rename)
+	_, accepted := deliverSigned(me, alice.localDeviceID, renamePayload, renameSig, false)
 	assert.True(t, accepted)
 
 	// Alice's confirmation of her own rename is accepted
-	c := confirmationBy(alice, rename, time.Now().Unix())
-	_, accepted = me.handleConfirmation(alice.localDeviceID, c.getPayload(), false)
+	c, cSig := confirmationBy(alice, rename, time.Now().Unix())
+	_, accepted = deliverSigned(me, alice.localDeviceID, cSig.Payload, cSig, false)
 	assert.True(t, accepted)
 
 	// The same ID over a different timestamp is a different confirmation and is refused
 	other := c
 	other.Timestamp = c.Timestamp + 60
-	otherPayload, err := msgpack.Marshal(&other)
-	assert.NoError(t, err)
-	otherSC := alice.createSignedContainer(typeConfirmation, otherPayload)
-	otherFrame, err := msgpack.Marshal(otherSC)
-	assert.NoError(t, err)
-	_, accepted = me.handleConfirmation(alice.localDeviceID, otherFrame, false)
+	otherPayload, otherSig := signedFrame(t, alice, typeConfirmation, &other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 	var stored confirmation
 	assert.NoError(t, me.database.First(&stored, "id = ?", c.ID).Error)
@@ -363,6 +351,7 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
+		Signer:    alice.localDeviceID,
 		Nonce:     newNonce(),
 		Actor:     alice.currentUserID(),
 		Target:    groupID,
@@ -370,29 +359,29 @@ func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
 		Data:      []byte("Renamed again"),
 		Timestamp: time.Now().Unix(),
 	}
-	rename.Signer = alice.localDeviceID
 	rename.ID = rename.generateID()
-	_, accepted := me.handleUpdateGroup(alice.localDeviceID, signedBy(t, alice, rename), false)
+	renamePayload, renameSig := signedBy(t, alice, rename)
+	_, accepted := deliverSigned(me, alice.localDeviceID, renamePayload, renameSig, false)
 	assert.True(t, accepted)
 	before := confirmationsHeld(t, me, rename.ID)
 
 	// Bob's first confirmation is stored and passed on
-	first := confirmationBy(bob, rename, time.Now().Unix())
-	_, accepted = me.handleConfirmation(bob.localDeviceID, first.getPayload(), false)
+	_, firstSig := confirmationBy(bob, rename, time.Now().Unix())
+	_, accepted = deliverSigned(me, bob.localDeviceID, firstSig.Payload, firstSig, false)
 	assert.True(t, accepted)
 	assert.Equal(t, before+1, confirmationsHeld(t, me, rename.ID))
 
 	// A hundred more from the same device, each a well-formed frame with its own nonce and ID, store nothing
 	for i := 1; i <= 100; i++ {
-		again := confirmationBy(bob, rename, time.Now().Unix()+int64(i))
-		passedOn, accepted := me.handleConfirmation(bob.localDeviceID, again.getPayload(), false)
+		_, againSig := confirmationBy(bob, rename, time.Now().Unix()+int64(i))
+		passedOn, accepted := deliverSigned(me, bob.localDeviceID, againSig.Payload, againSig, false)
 		assert.False(t, accepted)
 		assert.Zero(t, passedOn)
 	}
 	assert.Equal(t, before+1, confirmationsHeld(t, me, rename.ID))
 
 	// Offering the one we hold again is recognised, so delivery is tracked for it
-	held, fresh := me.handleConfirmation(bob.localDeviceID, first.getPayload(), false)
+	held, fresh := deliverSigned(me, bob.localDeviceID, firstSig.Payload, firstSig, false)
 	assert.NotZero(t, held)
 	assert.False(t, fresh)
 }
@@ -401,33 +390,44 @@ func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
 // author is accepted and a second definition of it under the same ID, from the same author, is refused with the
 // first kept.  That is the whole point: an ID commits its author to one definition of the frame.
 
-// signedFrame wraps a frame the way the sending engine does, with b's device signing it
-func signedFrame(t *testing.T, b *Bounce, frameType uint16, f interface{}) []byte {
+// signedFrame signs a frame the way the sending engine does, with b's device signing it
+func signedFrame(t *testing.T, b *Bounce, frameType uint16, f interface{}) ([]byte, *signature) {
 	t.Helper()
 	payload, err := msgpack.Marshal(f)
 	assert.NoError(t, err)
-	frame, err := msgpack.Marshal(b.createSignedContainer(frameType, payload))
-	assert.NoError(t, err)
-	return frame
+	return payload, b.signFrame(frameType, payload)
+}
+
+func testSignedSendable(t *testing.T, b *Bounce, frameType uint16, f interface{}) encodedSendable {
+	t.Helper()
+	payload, sig := signedFrame(t, b, frameType, f)
+	return encodedSendable{
+		frameType:  frameType,
+		payload:    payload,
+		sigVersion: sig.Version,
+		sigData:    sig.wireData(),
+	}
 }
 
 func TestADirectMessageCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dm := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix(),
-		Author:      alice.currentUserID(),
-		Xor:         xor(alice.currentUserID(), me.currentUserID()),
-		Text:        "Dinner at eight",
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		WrittenAt: time.Now().Unix(),
+		Author:    alice.currentUserID(),
+		Xor:       xor(alice.currentUserID(), me.currentUserID()),
+		Text:      "Dinner at eight",
 	}
 	dm.ID = dm.generateID()
-	_, accepted := me.handleDirectMessage(alice.localDeviceID, signedFrame(t, alice, typeDirectMessage, dm), false)
+	dmPayload, dmSig := signedFrame(t, alice, typeDirectMessage, dm)
+	_, accepted := deliverSigned(me, alice.localDeviceID, dmPayload, dmSig, false)
 	assert.True(t, accepted)
 
 	other := dm
 	other.Text = "Dinner at nine"
-	_, accepted = me.handleDirectMessage(alice.localDeviceID, signedFrame(t, alice, typeDirectMessage, other), false)
+	otherPayload, otherSig := signedFrame(t, alice, typeDirectMessage, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted, "a second text under the same message ID")
 
 	var stored directMessage
@@ -483,41 +483,45 @@ func TestASentMessageCarriesItsContentID(t *testing.T) {
 func TestAnUpdateDMCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	ud := updateDM{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      xor(alice.currentUserID(), me.currentUserID()),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateDMTypeChangeRetention,
-		Data:        []byte{0, 0, 0, 0, 0, 0, 0, 1},
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     alice.currentUserID(),
+		Target:    xor(alice.currentUserID(), me.currentUserID()),
+		Timestamp: time.Now().Unix(),
+		Type:      updateDMTypeChangeRetention,
+		Data:      []byte{0, 0, 0, 0, 0, 0, 0, 1},
 	}
 	ud.ID = ud.generateID()
-	_, accepted := me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, ud), false)
+	udPayload, udSig := signedFrame(t, alice, typeUpdateDM, ud)
+	_, accepted := deliverSigned(me, alice.localDeviceID, udPayload, udSig, false)
 	assert.True(t, accepted)
 
 	other := ud
 	other.Data = []byte{0, 0, 0, 0, 0, 0, 0, 2}
-	_, accepted = me.handleUpdateDM(alice.localDeviceID, signedFrame(t, alice, typeUpdateDM, other), false)
+	otherPayload, otherSig := signedFrame(t, alice, typeUpdateDM, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 }
 
 func TestAnUpdateUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	uu := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   time.Now().Unix(),
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Alice B"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: time.Now().Unix(),
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Alice B"),
 	}
 	uu.ID = uu.generateID()
-	_, accepted := me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, uu), false)
+	uuPayload, uuSig := signedFrame(t, alice, typeUpdateUser, uu)
+	_, accepted := deliverSigned(me, alice.localDeviceID, uuPayload, uuSig, false)
 	assert.True(t, accepted)
 
 	other := uu
 	other.Data = []byte("Alice C")
-	_, accepted = me.handleUpdateUser(alice.localDeviceID, signedFrame(t, alice, typeUpdateUser, other), false)
+	otherPayload, otherSig := signedFrame(t, alice, typeUpdateUser, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 	var stored updateUser
 	assert.NoError(t, me.database.First(&stored, "id = ?", uu.ID).Error)
@@ -529,20 +533,22 @@ func TestAnUpdateDeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	aliceDevice, ok := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
 	ud := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      aliceDevice.ID,
-		Type:        updateDeviceTypeUpdateName,
-		Data:        []byte("Laptop"),
-		Timestamp:   time.Now().Unix(),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    aliceDevice.ID,
+		Type:      updateDeviceTypeUpdateName,
+		Data:      []byte("Laptop"),
+		Timestamp: time.Now().Unix(),
 	}
 	ud.ID = ud.generateID()
-	_, accepted := me.handleUpdateDevice(alice.localDeviceID, signedFrame(t, alice, typeUpdateDevice, ud), false)
+	udPayload, udSig := signedFrame(t, alice, typeUpdateDevice, ud)
+	_, accepted := deliverSigned(me, alice.localDeviceID, udPayload, udSig, false)
 	assert.True(t, accepted)
 
 	other := ud
 	other.Data = []byte("Desktop")
-	_, accepted = me.handleUpdateDevice(alice.localDeviceID, signedFrame(t, alice, typeUpdateDevice, other), false)
+	otherPayload, otherSig := signedFrame(t, alice, typeUpdateDevice, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 }
 
@@ -554,20 +560,22 @@ func TestAReadReceiptCannotBeRedefinedUnderItsID(t *testing.T) {
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
 	rr := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      sent.ID,
-		TargetType:  typeGroupMessage,
-		Timestamp:   time.Now().Unix(),
+		Signer:     alice.localDeviceID,
+		Nonce:      newNonce(),
+		Actor:      alice.currentUserID(),
+		Target:     sent.ID,
+		TargetType: typeGroupMessage,
+		Timestamp:  time.Now().Unix(),
 	}
 	rr.ID = rr.generateID()
-	_, accepted := me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, rr), false)
+	rrPayload, rrSig := signedFrame(t, alice, typeReadReceipt, rr)
+	_, accepted := deliverSigned(me, alice.localDeviceID, rrPayload, rrSig, false)
 	assert.True(t, accepted)
 
 	other := rr
 	other.Timestamp = rr.Timestamp + 60
-	_, accepted = me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, other), false)
+	otherPayload, otherSig := signedFrame(t, alice, typeReadReceipt, other)
+	_, accepted = deliverSigned(me, alice.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 }
 
@@ -575,7 +583,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	phone := bnc01NewOnion()
 	dev := introducedByBounce(alice.currentUserID(), alice, phone, time.Now().Unix())
-	_, accepted := me.handleDevice(alice.localDeviceID, dev.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, dev.getPayload(), nil, false)
 	assert.True(t, accepted)
 
 	// The same device ID presented with another key and a genuine introduction of that key: refused, so a
@@ -583,7 +591,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	tablet := bnc01NewOnion()
 	other := introducedByBounce(alice.currentUserID(), alice, tablet, dev.Timestamp)
 	other.ID = dev.ID
-	_, accepted = me.handleDevice(alice.localDeviceID, other.getPayload(), false)
+	_, accepted = me.handleDevice(alice.localDeviceID, other.getPayload(), nil, false)
 	assert.False(t, accepted)
 	_, known := me.getDeviceByID(tablet.id())
 	assert.False(t, known)
@@ -592,7 +600,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	stranger := bnc01NewOnion()
 	forged := introducedByBounce(alice.currentUserID(), alice, bnc01NewOnion(), time.Now().Unix())
 	forged.Signature.PreexistingDevice = stranger.id()
-	_, accepted = me.handleDevice(alice.localDeviceID, forged.getPayload(), false)
+	_, accepted = me.handleDevice(alice.localDeviceID, forged.getPayload(), nil, false)
 	assert.False(t, accepted)
 
 	// And a device without a content ID inside a whole user record makes the record invalid everywhere
@@ -626,10 +634,8 @@ func TestAFileCannotBeRedefinedUnderItsID(t *testing.T) {
 	// The same file ID claiming different data is refused, even signed by the real author
 	other := f
 	other.Hash = hashString(blake3.Sum256([]byte("different minutes")))
-	other.OriginalPayload, _ = msgpack.Marshal(other)
-	frame, err := msgpack.Marshal(me.createSignedContainer(typeFile, other.OriginalPayload))
-	assert.NoError(t, err)
-	_, accepted := alice.handleFile(me.localDeviceID, frame, false)
+	otherPayload, otherSig := signedFrame(t, me, typeFile, other)
+	_, accepted := deliverSigned(alice, me.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)
 
 	// Whereas where it is attached is not content, so the author may attach one file to two things under one ID
@@ -667,14 +673,10 @@ func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// A creation whose group blob is over the invite cap is refused before anything looks inside it
-	oversized := groupCreation{Nonce: newNonce(), Timestamp: time.Now().Unix(), Data: make([]byte, maximumUserRecordBytes+1)}
+	oversized := groupCreation{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: time.Now().Unix(), Data: make([]byte, maximumUserRecordBytes+1)}
 	oversized.ID = oversized.generateID()
-	var err error
-	oversized.OriginalPayload, err = msgpack.Marshal(oversized)
-	assert.NoError(t, err)
-	frame, err := msgpack.Marshal(alice.createSignedContainer(typeGroupCreation, oversized.OriginalPayload))
-	assert.NoError(t, err)
-	_, accepted := me.handleGroupCreation(alice.localDeviceID, frame, false)
+	oversizedPayload, oversizedSig := signedFrame(t, alice, typeGroupCreation, oversized)
+	_, accepted := deliverSigned(me, alice.localDeviceID, oversizedPayload, oversizedSig, false)
 	assert.False(t, accepted)
 	var stored int64
 	assert.NoError(t, me.database.Model(&groupCreation{}).Where("id = ?", oversized.ID).Count(&stored).Error)
@@ -702,24 +704,23 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	// Introduce a second sibling device for Alice so both devices are valid unrevoked signers of Alice.
 	siblingKey := bnc01NewOnion()
 	siblingDev := introducedByBounce(alice.currentUserID(), alice, siblingKey, now-60)
-	_, accepted := me.handleDevice(alice.localDeviceID, siblingDev.getPayload(), false)
+	_, accepted := me.handleDevice(alice.localDeviceID, siblingDev.getPayload(), nil, false)
 	assert.True(t, accepted)
 
-	rewrapUnderSibling := func(frameType uint16, payload []byte) []byte {
+	rewrapUnderSibling := func(frameType uint16, payload []byte) *signature {
 		t.Helper()
-		sc := signedContainer{
-			Signer:    siblingKey.id(),
+		return &signature{
+			FrameType: frameType,
+			Version:   siblingKey.sigGen,
+			DeviceID:  siblingKey.id(),
+			Data:      siblingKey.signDevice(signedFrameHash(frameType, payload), deviceSignedContainerContext),
 			Payload:   payload,
-			Signature: siblingKey.signDevice(signedContainerHash(frameType, payload), deviceSignedContainerContext),
 		}
-		wire, err := msgpack.Marshal(sc)
-		assert.NoError(t, err)
-		return wire
 	}
 
 	// Build a genuine group message signed by Alice's honest device.
 	honestGM := groupMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
+		Signer:      alice.localDeviceID,
 		Nonce:       newNonce(),
 		WrittenAt:   now,
 		Author:      alice.currentUserID(),
@@ -727,110 +728,107 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 		Text:        "honest group message",
 	}
 	honestGM.ID = honestGM.generateID()
-	gmPayload, err := msgpack.Marshal(honestGM)
-	assert.NoError(t, err)
-	honestGMWire, err := msgpack.Marshal(alice.createSignedContainer(typeGroupMessage, gmPayload))
-	assert.NoError(t, err)
+	gmPayload, honestGMSig := signedFrame(t, alice, typeGroupMessage, honestGM)
 
 	// Sibling re-wrapping the exact honest payload under its own key must be rejected because the ID binds Signer.
-	br, accepted := me.handleGroupMessage(siblingKey.id(), rewrapUnderSibling(typeGroupMessage, gmPayload), false)
+	br, accepted := deliverSigned(me, siblingKey.id(), gmPayload, rewrapUnderSibling(typeGroupMessage, gmPayload), false)
 	assert.False(t, accepted, "sibling-resigned groupMessage must be rejected")
 	assert.True(t, br == nil)
 
 	// Honest copy is then accepted and stored under Alice's honest signer.
-	br, accepted = me.handleGroupMessage(alice.localDeviceID, honestGMWire, false)
+	br, accepted = deliverSigned(me, alice.localDeviceID, gmPayload, honestGMSig, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 	var storedGM groupMessage
 	assert.NoError(t, me.database.First(&storedGM, "id = ?", honestGM.ID).Error)
 	assert.Equal(t, alice.localDeviceID, storedGM.Signer)
 
-	// Verify Signer binding on every other SignedFrame content-ID type as well.
+	// Verify Signer binding on every other signed frame content-ID type as well.
 	honestDM := directMessage{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		WrittenAt:   now,
-		Author:      alice.currentUserID(),
-		Xor:         xor(alice.currentUserID(), me.currentUserID()),
-		Text:        "honest dm",
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		WrittenAt: now,
+		Author:    alice.currentUserID(),
+		Xor:       xor(alice.currentUserID(), me.currentUserID()),
+		Text:      "honest dm",
 	}
 	honestDM.ID = honestDM.generateID()
 	dmPayload, err := msgpack.Marshal(honestDM)
 	assert.NoError(t, err)
-	_, accepted = me.handleDirectMessage(siblingKey.id(), rewrapUnderSibling(typeDirectMessage, dmPayload), false)
+	_, accepted = deliverSigned(me, siblingKey.id(), dmPayload, rewrapUnderSibling(typeDirectMessage, dmPayload), false)
 	assert.False(t, accepted, "sibling-resigned directMessage must be rejected")
 
 	honestUU := updateUser{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      alice.currentUserID(),
-		Timestamp:   now,
-		Type:        updateUserTypeUpdateName,
-		Data:        []byte("Alice Signed"),
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: now,
+		Type:      updateUserTypeUpdateName,
+		Data:      []byte("Alice Signed"),
 	}
 	honestUU.ID = honestUU.generateID()
 	uuPayload, err := msgpack.Marshal(honestUU)
 	assert.NoError(t, err)
-	_, accepted = me.handleUpdateUser(siblingKey.id(), rewrapUnderSibling(typeUpdateUser, uuPayload), false)
+	_, accepted = deliverSigned(me, siblingKey.id(), uuPayload, rewrapUnderSibling(typeUpdateUser, uuPayload), false)
 	assert.False(t, accepted, "sibling-resigned updateUser must be rejected")
 
 	honestUDM := updateDM{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      xor(alice.currentUserID(), me.currentUserID()),
-		Timestamp:   now,
-		Type:        updateDMTypeChangeRetention,
-		Data:        []byte{0, 0, 0, 0, 0, 0, 0, 1},
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Actor:     alice.currentUserID(),
+		Target:    xor(alice.currentUserID(), me.currentUserID()),
+		Timestamp: now,
+		Type:      updateDMTypeChangeRetention,
+		Data:      []byte{0, 0, 0, 0, 0, 0, 0, 1},
 	}
 	honestUDM.ID = honestUDM.generateID()
 	udmPayload, err := msgpack.Marshal(honestUDM)
 	assert.NoError(t, err)
-	_, accepted = me.handleUpdateDM(siblingKey.id(), rewrapUnderSibling(typeUpdateDM, udmPayload), false)
+	_, accepted = deliverSigned(me, siblingKey.id(), udmPayload, rewrapUnderSibling(typeUpdateDM, udmPayload), false)
 	assert.False(t, accepted, "sibling-resigned updateDM must be rejected")
 
 	aliceDev, ok := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
 	honestUDev := updateDevice{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Target:      aliceDev.ID,
-		Type:        updateDeviceTypeUpdateName,
-		Data:        []byte("Alice Laptop"),
-		Timestamp:   now,
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    aliceDev.ID,
+		Type:      updateDeviceTypeUpdateName,
+		Data:      []byte("Alice Laptop"),
+		Timestamp: now,
 	}
 	honestUDev.ID = honestUDev.generateID()
 	udevPayload, err := msgpack.Marshal(honestUDev)
 	assert.NoError(t, err)
-	_, accepted = me.handleUpdateDevice(siblingKey.id(), rewrapUnderSibling(typeUpdateDevice, udevPayload), false)
+	_, accepted = deliverSigned(me, siblingKey.id(), udevPayload, rewrapUnderSibling(typeUpdateDevice, udevPayload), false)
 	assert.False(t, accepted, "sibling-resigned updateDevice must be rejected")
 
 	honestRR := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      honestGM.ID,
-		TargetType:  typeGroupMessage,
-		Timestamp:   now,
+		Signer:     alice.localDeviceID,
+		Nonce:      newNonce(),
+		Actor:      alice.currentUserID(),
+		Target:     honestGM.ID,
+		TargetType: typeGroupMessage,
+		Timestamp:  now,
 	}
 	honestRR.ID = honestRR.generateID()
 	rrPayload, err := msgpack.Marshal(honestRR)
 	assert.NoError(t, err)
-	_, accepted = me.handleReadReceipt(siblingKey.id(), rewrapUnderSibling(typeReadReceipt, rrPayload), false)
+	_, accepted = deliverSigned(me, siblingKey.id(), rrPayload, rewrapUnderSibling(typeReadReceipt, rrPayload), false)
 	assert.False(t, accepted, "sibling-resigned readReceipt must be rejected")
 
 	// Direct content-ID check for the remaining types (groupCreation, updateSettings, file).
-	gc := groupCreation{SignedFrame: SignedFrame{Signer: alice.localDeviceID}, Nonce: newNonce(), Timestamp: now, Data: []byte("g")}
+	gc := groupCreation{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: now, Data: []byte("g")}
 	gcSibling := gc
 	gcSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, gc.generateID(), gcSibling.generateID(), "groupCreation ID must bind Signer")
 
-	us := updateSettings{SignedFrame: SignedFrame{Signer: alice.localDeviceID}, Nonce: newNonce(), Timestamp: now, Type: updateSettingsTypeSetDefaultReadReceipts, Data: []byte{0}}
+	us := updateSettings{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: now, Type: updateSettingsTypeSetDefaultReadReceipts, Data: []byte{0}}
 	usSibling := us
 	usSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, us.generateID(), usSibling.generateID(), "updateSettings ID must bind Signer")
 
-	f := file{SignedFrame: SignedFrame{Signer: alice.localDeviceID}, Nonce: newNonce(), Type: fileTypeMessageAttachment, Hash: "h", Size: 1, HashList: "h", Scope: scopeGroup, Author: alice.currentUserID(), Timestamp: now}
+	f := file{Signer: alice.localDeviceID, Nonce: newNonce(), Type: fileTypeMessageAttachment, Hash: "h", Size: 1, HashList: "h", Scope: scopeGroup, Author: alice.currentUserID(), Timestamp: now}
 	fSibling := f
 	fSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, f.generateID(), fSibling.generateID(), "file ID must bind Signer")
@@ -840,7 +838,7 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 	b := newBounceUser("Alice")
 	t.Cleanup(b.Shutdown)
 
-	// 1. A tiny signedContainer whose Payload field declares Bin32(128 MiB) must be rejected without
+	// 1. A tiny signedFrameBlob whose Payload field declares Bin32(128 MiB) must be rejected without
 	// allocating 128 MiB before hitting EOF.
 	bin32Frame := []byte{
 		0x81,                                    // fixmap(1)
@@ -849,9 +847,9 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := b.unpackSignedContainer(typeDirectMessage, bin32Frame)
+	_, err := b.parseSignedFrameBlob(typeDirectMessage, bin32Frame)
 	runtime.ReadMemStats(&after)
-	assert.Error(t, err, "truncated Bin32 signedContainer must be rejected")
+	assert.Error(t, err, "truncated Bin32 signedFrameBlob must be rejected")
 	assert.True(t, after.TotalAlloc-before.TotalAlloc < 1024*1024,
 		"tiny Bin32 frame allocated %d bytes (expected < 1 MiB)", after.TotalAlloc-before.TotalAlloc)
 
@@ -863,7 +861,7 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 		0xdd, 0x00, 0x0f, 0x42, 0x40, // array32(1,000,000), 0 elements follow
 	}
 	runtime.ReadMemStats(&before)
-	b.handleAck(b.localDeviceID, array32Ack, false)
+	b.handleAck(b.localDeviceID, array32Ack, nil, false)
 	runtime.ReadMemStats(&after)
 	assert.True(t, after.TotalAlloc-before.TotalAlloc < 1024*1024,
 		"tiny Array32 frame allocated %d bytes (expected < 1 MiB)", after.TotalAlloc-before.TotalAlloc)
@@ -891,7 +889,7 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 	deepAck = append(deepAck, 0xcd)
 	deepAck = binary.BigEndian.AppendUint16(deepAck, typeDevice)
 
-	b.handleAck(b.localDeviceID, deepAck, false)
+	b.handleAck(b.localDeviceID, deepAck, nil, false)
 
 	var delivered int64
 	assert.NoError(t, b.database.Model(&deliveryRecord{}).
@@ -915,13 +913,13 @@ func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
 	for _, ft := range cappedTypes {
 		client, server := net.Pipe()
 		header := make([]byte, headerSize)
-		binary.BigEndian.PutUint16(header[:typeSize], ft)
-		binary.BigEndian.PutUint32(header[typeSize:], maximumPayloadByFrameType[ft]+1)
+		binary.BigEndian.PutUint16(header[0:2], ft)
+		binary.BigEndian.PutUint32(header[2:6], maximumPayloadByFrameType[ft]+1)
 		go func() {
 			_, _ = client.Write(header)
 			_ = client.Close()
 		}()
-		_, _, err := readFrame(server, true)
+		_, _, _, _, err := readFrame(server, true)
 		_ = server.Close()
 		assert.Equal(t, errFrameTypePayloadTooLarge, err, "frame type %d must be rejected by per-type wire cap", ft)
 	}

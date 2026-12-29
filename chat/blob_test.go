@@ -65,7 +65,9 @@ func TestWhatIsKeptInTheBlobsDirectoryIsEncrypted(t *testing.T) {
 	assert.Equal(t, 32, len(mine.LocalKey))
 	assert.Equal(t, 32, len(theirs.LocalKey))
 	assert.NotEqual(t, mine.LocalKey, theirs.LocalKey)
-	assert.False(t, bytes.Contains(mine.OriginalPayload, mine.LocalKey))
+	mineSig, ok := me.loadSignature(mine.ID, typeFile)
+	assert.True(t, ok)
+	assert.False(t, bytes.Contains(mineSig.Payload, mine.LocalKey))
 	assert.Equal(t, mine.EncryptedDeviceKey, theirs.EncryptedDeviceKey)
 	assert.NotEqual(t, mine.EncryptedDeviceKey, mine.LocalKey)
 }

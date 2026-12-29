@@ -41,7 +41,7 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 		},
 	})
 	assert.NoError(t, err)
-	_, accepted := me.handleDevice(firstDeviceID(bob), payload, false)
+	_, accepted := me.handleDevice(firstDeviceID(bob), payload, nil, false)
 	assert.True(t, accepted)
 
 	var preserved introductionSignature
@@ -88,12 +88,12 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	now := time.Now().Unix()
 	attacker := directMessage{
-		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-		Nonce:       newNonce(),
-		WrittenAt:   now,
-		Author:      bob.currentUserID(),
-		Xor:         xor(bob.currentUserID(), me.currentUserID()),
-		Text:        "hostile child keys",
+		Signer:    bob.localDeviceID,
+		Nonce:     newNonce(),
+		WrittenAt: now,
+		Author:    bob.currentUserID(),
+		Xor:       xor(bob.currentUserID(), me.currentUserID()),
+		Text:      "hostile child keys",
 		FileAttachments: []fileAttachment{{
 			ID: originalFile.ID, FileID: NewID(), MessageID: original.ID, Name: "other.txt", Size: 1,
 		}},
@@ -103,8 +103,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 		}},
 	}
 	attacker.ID = attacker.generateID()
-	var err error
-	attacker.OriginalPayload, err = msgpack.Marshal(map[string]interface{}{
+	rawPayload, err := msgpack.Marshal(map[string]interface{}{
 		"ID":        attacker.ID,
 		"Nonce":     attacker.Nonce,
 		"WrittenAt": attacker.WrittenAt,
@@ -125,10 +124,8 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 		}},
 	})
 	assert.NoError(t, err)
-	container := bob.createSignedContainer(typeDirectMessage, attacker.OriginalPayload)
-	attacker.Signature = container.Signature
-	attacker.Signer = container.Signer
-	_, accepted := me.handleDirectMessage(firstDeviceID(bob), attacker.getPayload(), false)
+	attackerSig := bob.signFrame(typeDirectMessage, rawPayload)
+	_, accepted := deliverSigned(me, firstDeviceID(bob), rawPayload, attackerSig, false)
 	assert.True(t, accepted)
 
 	var preservedFile fileAttachment
@@ -153,7 +150,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	wire, err := msgpack.Marshal(attacker)
 	assert.NoError(t, err)
-	for _, payload := range [][]byte{wire, attacker.OriginalPayload} {
+	for _, payload := range [][]byte{wire, rawPayload} {
 		var decoded directMessage
 		assert.NoError(t, msgpack.Unmarshal(payload, &decoded))
 		decoded.Signer = attacker.Signer

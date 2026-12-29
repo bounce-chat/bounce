@@ -28,7 +28,7 @@ func (rr *referenceRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	// Unmarshal the reference request
 	var rr referenceRequest
 	err := unmarshalMsgpack(payload, &rr)
@@ -208,13 +208,23 @@ frames:
 				continue
 			}
 
-			payload := s.getPayload()
-			if len(cu.Frames) > 0 && total+len(payload) > budget {
+			frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(s)
+			if !ok {
+				continue
+			}
+			frameSize := len(payload) + len(sigData)
+			if len(cu.Frames) > 0 && total+frameSize > budget {
 				cu.Incomplete = true
 				break frames
 			}
-			cu.Frames = append(cu.Frames, frame{ID: s.getID(), Type: s.getType(), Payload: payload})
-			total += len(payload)
+			cu.Frames = append(cu.Frames, frame{
+				ID:               s.getID(),
+				Type:             frameType,
+				Payload:          payload,
+				SignatureVersion: sigVersion,
+				SignatureData:    sigData,
+			})
+			total += frameSize
 		}
 	}
 

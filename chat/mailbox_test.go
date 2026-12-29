@@ -19,23 +19,44 @@ import (
 // from secrets the host does not hold, so that the host can serve them to the right readers without learning who
 // those readers are, who wrote the frame, what conversation it belongs to, what type it is, or when it was written.
 
+type testSignedBroadcastable struct {
+	broadcastable
+	sig *signature
+}
+
+func (w testSignedBroadcastable) getPayload() []byte {
+	return w.sig.Payload
+}
+
+func (w testSignedBroadcastable) getWireSignature() (uint32, []byte) {
+	return w.sig.Version, w.sig.wireData()
+}
+
+func withTestSignature(sender *Bounce, br broadcastable) broadcastable {
+	if _, ok := sender.loadSignature(br.getID(), br.getType()); ok {
+		return br
+	}
+	if sig, ok := testCachedSig(br.getID()); ok {
+		return testSignedBroadcastable{broadcastable: br, sig: sig}
+	}
+	return br
+}
+
 // signedDM builds a direct message from author to counterparty the way the engine would, so it can be sealed
 func signedDM(author *Bounce, counterparty ID, text string) *directMessage {
-	dm := &directMessage{SignedFrame: SignedFrame{Signer: author.localDeviceID}, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: text, WrittenAt: time.Now().Unix()}
+	dm := &directMessage{Signer: author.localDeviceID, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: text, WrittenAt: time.Now().Unix()}
 	dm.ID = dm.generateID()
-	dm.OriginalPayload, _ = msgpack.Marshal(dm)
-	sc := author.createSignedContainer(typeDirectMessage, dm.OriginalPayload)
-	dm.Signature, dm.Signer = sc.Signature, sc.Signer
+	sig := testSignStruct(author, typeDirectMessage, dm)
+	testCacheSig(dm.ID, sig)
 	return dm
 }
 
 // signedGroupMessage builds a group message from author the way the engine would, so it can be sealed
 func signedGroupMessage(author *Bounce, groupID ID, text string) *groupMessage {
-	gm := &groupMessage{SignedFrame: SignedFrame{Signer: author.localDeviceID}, Nonce: newNonce(), Author: author.currentUserID(), Destination: groupID, Text: text, WrittenAt: time.Now().Unix()}
+	gm := &groupMessage{Signer: author.localDeviceID, Nonce: newNonce(), Author: author.currentUserID(), Destination: groupID, Text: text, WrittenAt: time.Now().Unix()}
 	gm.ID = gm.generateID()
-	gm.OriginalPayload, _ = msgpack.Marshal(gm)
-	sc := author.createSignedContainer(typeGroupMessage, gm.OriginalPayload)
-	gm.Signature, gm.Signer = sc.Signature, sc.Signer
+	sig := testSignStruct(author, typeGroupMessage, gm)
+	testCacheSig(gm.ID, sig)
 	return gm
 }
 
@@ -45,7 +66,7 @@ func sealFor(t *testing.T, sender *Bounce, br broadcastable) *encryptedFrame {
 	t.Helper()
 	secrets, err := sender.threadSecretsFor(br)
 	assert.NoError(t, err)
-	ef, err := sealFrame(br, sender.secretsForOwner(secrets, sender.currentUserID()), sender.copySettingsFor(br))
+	ef, err := sender.sealFrame(withTestSignature(sender, br), sender.secretsForOwner(secrets, sender.currentUserID()), sender.copySettingsFor(br))
 	assert.NoError(t, err)
 	return ef
 }
@@ -56,17 +77,16 @@ func sealForHost(t *testing.T, sender *Bounce, br broadcastable, host *Bounce) *
 	t.Helper()
 	secrets, err := sender.hostSecretsFor(br, host.localDeviceID)
 	assert.NoError(t, err)
-	ef, err := sealFrame(br, secrets, sender.copySettingsFor(br))
+	ef, err := sender.sealFrame(withTestSignature(sender, br), secrets, sender.copySettingsFor(br))
 	assert.NoError(t, err)
 	return ef
 }
 
 // signedDraft builds a draft of a thread the way the engine would when the user types
 func signedDraft(author *Bounce, thread ID, text string, timestamp int64) *draft {
-	d := &draft{ID: NewID(), Thread: thread, Text: text, Timestamp: timestamp}
-	d.OriginalPayload, _ = msgpack.Marshal(d)
-	sc := author.createSignedContainer(typeDraft, d.OriginalPayload)
-	d.Signature, d.Signer = sc.Signature, sc.Signer
+	d := &draft{ID: NewID(), Signer: author.localDeviceID, Thread: thread, Text: text, Timestamp: timestamp}
+	sig := testSignStruct(author, typeDraft, d)
+	testCacheSig(d.ID, sig)
 	return d
 }
 
@@ -99,11 +119,14 @@ func TestADirectMessageSealedForAHostOpensForBothParticipantsOnly(t *testing.T) 
 	// One mailbox, the one the two of us share; my own devices derive it as well
 	assert.Equal(t, 1, len(ef.Mailboxes))
 
+	expected := testFrameFor(me, dm)
 	opened, ok := openWith(alice, ef)
 	assert.True(t, ok)
 	assert.Equal(t, dm.ID, opened.ID)
 	assert.Equal(t, typeDirectMessage, opened.Type)
-	assert.Equal(t, dm.getPayload(), opened.Payload)
+	assert.Equal(t, expected.Payload, opened.Payload)
+	assert.Equal(t, expected.SignatureVersion, opened.SignatureVersion)
+	assert.Equal(t, expected.SignatureData, opened.SignatureData)
 
 	_, ok = openWith(me, ef)
 	assert.True(t, ok, "the sender's other devices read it through the same DM mailbox")
@@ -193,19 +216,19 @@ func TestFramesSealedUnderAConcurrentRotationStillOpen(t *testing.T) {
 	meState, _ := me.currentGroupState(groupID)
 	meRotates := &updateGroup{Actor: me.currentUserID(), Target: groupID, Timestamp: time.Now().Unix(), Type: updateGroupTypeRotateKey}
 	assert.NoError(t, me.attachGroupKeySecret(meRotates, meState, NilID))
-	meFrame := signUpdateGroup(me, meRotates)
+	meFrame, meSig := signUpdateGroup(me, meRotates)
 	aliceState, _ := alice.currentGroupState(groupID)
 	aliceRotates := &updateGroup{Actor: alice.currentUserID(), Target: groupID, Timestamp: time.Now().Unix() + 1, Type: updateGroupTypeRotateKey}
 	assert.NoError(t, alice.attachGroupKeySecret(aliceRotates, aliceState, NilID))
-	aliceFrame := signUpdateGroup(alice, aliceRotates)
+	aliceFrame, aliceSig := signUpdateGroup(alice, aliceRotates)
 
 	// Alice, knowing only her own rotation, seals a message under her intermediate key
-	alice.handleUpdateGroup(alice.localDeviceID, aliceFrame, false)
+	deliverSigned(alice, alice.localDeviceID, aliceFrame, aliceSig, false)
 	sealedByAlice := sealFor(t, alice, signedGroupMessage(alice, groupID, "sealed mid-rotation"))
 
 	// Me applies both; Alice's intermediate key is not on Me's canonical chain, but the frame still opens
-	me.handleUpdateGroup(me.localDeviceID, meFrame, false)
-	me.handleUpdateGroup(alice.localDeviceID, aliceFrame, false)
+	deliverSigned(me, me.localDeviceID, meFrame, meSig, false)
+	deliverSigned(me, alice.localDeviceID, aliceFrame, aliceSig, false)
 	_, ok := openWith(me, sealedByAlice)
 	assert.True(t, ok)
 }
@@ -251,11 +274,13 @@ func TestHostRetentionExpiresOnlyMessagesAndAttachmentsWhileKeepingState(t *test
 
 	profileUpdate := &updateUser{
 		ID:        NewID(),
+		Signer:    bob.localDeviceID,
 		Target:    bob.currentUserID(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Persistent Name"),
 		Timestamp: time.Now().Unix(),
 	}
+	testCacheSig(profileUpdate.ID, testSignStruct(bob, typeUpdateUser, profileUpdate))
 	oldState := sealForHost(t, bob, profileUpdate, host)
 	assert.False(t, oldState.Expires)
 
@@ -266,10 +291,10 @@ func TestHostRetentionExpiresOnlyMessagesAndAttachmentsWhileKeepingState(t *test
 
 	for _, ef := range []*encryptedFrame{oldDM, freshDM} {
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(alice.localDeviceID, payload, false)
+		host.handleEncryptedFrame(alice.localDeviceID, payload, nil, false)
 	}
 	statePayload, _ := msgpack.Marshal(oldState)
-	host.handleEncryptedFrame(bob.localDeviceID, statePayload, false)
+	host.handleEncryptedFrame(bob.localDeviceID, statePayload, nil, false)
 
 	expiredAt := time.Now().Add(-encryptedHostRetention - time.Hour).Unix()
 	assert.NoError(t, host.database.Model(&encryptedFrame{}).Where("id IN ?", []ID{oldDM.ID, oldState.ID}).Update("saved_at", expiredAt).Error)
@@ -321,12 +346,13 @@ func TestHostRetentionExpiresOnlyMessagesAndAttachmentsWhileKeepingState(t *test
 	assert.NoError(t, host.database.Create(&freshAttachSR).Error)
 	assert.NoError(t, host.database.Model(&encryptedChunkStorageRequest{}).Where("id IN ?", []ID{oldAttachSR.ID, oldIconSR.ID}).Update("timestamp", expiredAt).Error)
 	for _, h := range []string{oldAttachHash, oldIconHash, freshAttachHash} {
-		assert.NoError(t, host.database.Create(&encryptedChunkOffer{
-			SignedFrame: SignedFrame{OriginalPayload: []byte(h), Signature: []byte("sig"), Signer: host.localDeviceID},
-			ID:          NewID(),
-			Hash:        h,
-			Location:    host.localDeviceID,
-		}).Error)
+		eco := &encryptedChunkOffer{
+			ID:       NewID(),
+			Signer:   host.localDeviceID,
+			Hash:     h,
+			Location: host.localDeviceID,
+		}
+		testSaveSignedFrame(t, host, eco, testSignStruct(host, typeEncryptedChunkOffer, eco))
 	}
 
 	ownerMailboxCountBefore := countWhere(t, host, &ownerMailbox{}, "1 = 1")
@@ -506,7 +532,7 @@ func TestAHostKeepsOnlyTheNewestDraftOfAThread(t *testing.T) {
 	store := func(br broadcastable) *encryptedFrame {
 		ef := sealForHost(t, bob, br, host)
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+		host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 		return ef
 	}
 	held := func(ef *encryptedFrame) bool {
@@ -564,7 +590,7 @@ func TestStrangersCannotUseAHostAsADeadDrop(t *testing.T) {
 	strangerPeer := NewID()
 	stranger := encryptedFrame{ID: NewID(), Payload: []byte("junk"), Slot: randomSlot(), Mailboxes: []mailboxEntry{{Label: randomLabel, Tag: randomTag, WrappedDEK: []byte("junk")}}}
 	payload, _ := msgpack.Marshal(stranger)
-	host.handleEncryptedFrame(strangerPeer, payload, false)
+	host.handleEncryptedFrame(strangerPeer, payload, nil, false)
 	var n int64
 	host.database.Model(&encryptedFrame{}).Where("id = ?", stranger.ID).Count(&n)
 	assert.Equal(t, int64(0), n, "a frame addressed to nobody the owner can read is refused")
@@ -576,7 +602,7 @@ func TestStrangersCannotUseAHostAsADeadDrop(t *testing.T) {
 	rand.Read(randomTag)
 	forOwner := encryptedFrame{ID: NewID(), Payload: []byte("junk"), Slot: randomSlot(), Mailboxes: []mailboxEntry{{Label: owners.Label, Tag: randomTag, WrappedDEK: []byte("junk")}}}
 	payload, _ = msgpack.Marshal(forOwner)
-	host.handleEncryptedFrame(strangerPeer, payload, false)
+	host.handleEncryptedFrame(strangerPeer, payload, nil, false)
 	var stored encryptedFrame
 	assert.NoError(t, host.database.First(&stored, "id = ?", forOwner.ID).Error)
 	assert.False(t, stored.FromOwner)
@@ -593,6 +619,7 @@ func TestAFrameRelayedByTwoDevicesIsStoredOnce(t *testing.T) {
 	// same tag.
 	dm := signedDM(alice, bob.currentUserID(), "once is enough")
 	fromAlice := sealForHost(t, alice, dm, host)
+	deliverStored(bob, alice.localDeviceID, alice, dm, false)
 	fromBob := sealForHost(t, bob, dm, host)
 	assert.NotEqual(t, fromAlice.ID, fromBob.ID)
 	assert.Equal(t, 1, len(fromAlice.Mailboxes))
@@ -602,7 +629,7 @@ func TestAFrameRelayedByTwoDevicesIsStoredOnce(t *testing.T) {
 
 	for _, ef := range []*encryptedFrame{fromAlice, fromBob} {
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(bob.localDeviceID, payload, false)
+		host.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 	}
 	// The host also holds Bob's own history, so look only for this frame's tag: one entry, on Alice's copy
 	var withTag []mailboxEntry
@@ -629,7 +656,7 @@ func TestClearingHistoryDeletesCopiesSavedBeforeTimestampOnTheHost(t *testing.T)
 	store := func(sender *Bounce, br broadcastable) ID {
 		ef := sealForHost(t, sender, br, host)
 		payload, _ := msgpack.Marshal(ef)
-		host.handleEncryptedFrame(sender.localDeviceID, payload, false)
+		host.handleEncryptedFrame(sender.localDeviceID, payload, nil, false)
 		return ef.ID
 	}
 	held := func(copyID ID) bool {
@@ -668,7 +695,7 @@ func TestClearingHistoryDeletesCopiesSavedBeforeTimestampOnTheHost(t *testing.T)
 	assert.True(t, len(clear.Labels) > 0)
 
 	payload, _ := msgpack.Marshal(clear)
-	host.handleEncryptedClearBefore(bob.localDeviceID, payload, false)
+	host.handleEncryptedClearBefore(bob.localDeviceID, payload, nil, false)
 
 	assert.False(t, held(oneCopy))
 	assert.False(t, held(twoCopy))
@@ -841,7 +868,16 @@ func TestAnOfflineOwnerReceivesThroughTheHostAfterReconnecting(t *testing.T) {
 	assert.Equal(t, int64(1), n, "bob received the message through his host")
 
 	var dr deliveryRecord
-	assert.NoError(t, host.database.Where("destination = ? AND frame_id = ? AND frame_type = ?", bob.localDeviceID, stored.ID, typeEncryptedFrame).First(&dr).Error)
+	var drErr error
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		drErr = host.database.Where("destination = ? AND frame_id = ? AND frame_type = ?", bob.localDeviceID, stored.ID, typeEncryptedFrame).First(&dr).Error
+		if drErr == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.NoError(t, drErr)
 }
 
 // opaque hides a frame's concrete type, the way a frame known only by its type and payload would arrive
@@ -948,20 +984,20 @@ func TestSyncFramesStayOnTheirOwnersHostsAndCopiesGoOnlyToTheirReaders(t *testin
 	assert.Equal(t, scopeSync, draftOfAlices.getScope(alice.currentUserID()))
 	_, err := alice.hostSecretsFor(draftOfAlices, bobsHost.localDeviceID)
 	assert.Equal(t, errNothingToSealTo, err)
-	assert.True(t, alice.sealForHost(draftOfAlices, bobsHost.localDeviceID) == nil)
+	assert.True(t, alice.sealForHost(withTestSignature(alice, draftOfAlices), bobsHost.localDeviceID) == nil)
 	alicesHost := fakeEncryptedDeviceOf(t, alice.currentUserID())
-	assert.True(t, alice.sealForHost(draftOfAlices, alicesHost.deviceID) != nil)
+	assert.True(t, alice.sealForHost(withTestSignature(alice, draftOfAlices), alicesHost.deviceID) != nil)
 
 	// Bob's own draft, on his host, is in his sync mailbox.  Alice has asked that host for every mailbox she can
 	// read, and is neither offered the copy nor served it if she asks for it by ID.
 	draftOfBobs := signedDraft(bob, alice.currentUserID(), "bob's own", time.Now().Unix())
 	ef := sealForHost(t, bob, draftOfBobs, bobsHost)
 	payload, _ := msgpack.Marshal(ef)
-	bobsHost.handleEncryptedFrame(bob.localDeviceID, payload, false)
+	bobsHost.handleEncryptedFrame(bob.localDeviceID, payload, nil, false)
 	assert.Equal(t, int64(1), countWhere(t, bobsHost, &encryptedFrame{}, "id = ?", ef.ID))
 
 	request, _ := msgpack.Marshal(mailboxRequest{Labels: alice.mailboxIndex().labels()})
-	bobsHost.handleMailboxRequest(alice.localDeviceID, request, false)
+	bobsHost.handleMailboxRequest(alice.localDeviceID, request, nil, false)
 	for _, reference := range bobsHost.hostOfferFor(alice.localDeviceID).References {
 		assert.NotEqual(t, ef.ID, reference.FrameID)
 	}
@@ -1084,7 +1120,7 @@ func TestAFrameFromAnEncryptedDeviceIsNeverAckedByItsOwnID(t *testing.T) {
 	older := signedDraft(me, thread, "what I typed a minute ago", time.Now().Unix()-60)
 	served := receivesOf(sealFor(t, me, older))
 	assert.Equal(t, 1, len(served))
-	assert.NoError(t, writeFrame(conn, typeEncryptedCatchUp, (&encryptedCatchUp{Frames: served}).getPayload()))
+	assert.NoError(t, writeFrame(conn, typeEncryptedCatchUp, (&encryptedCatchUp{Frames: served}).getPayload(), 0, nil))
 
 	namesTheDraft := func(frameType uint16, payload []byte) bool {
 		if frameType != typeAck {
@@ -1104,7 +1140,7 @@ func TestAFrameFromAnEncryptedDeviceIsNeverAckedByItsOwnID(t *testing.T) {
 	// up has me send, and not in the moments after
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		assert.NoError(t, err, "the catch up was never answered")
 		assert.False(t, namesTheDraft(frameType, payload), "the encrypted device was told the ID or type of a frame it stored")
 		if frameType == typeRequestECRO {
@@ -1113,7 +1149,7 @@ func TestAFrameFromAnEncryptedDeviceIsNeverAckedByItsOwnID(t *testing.T) {
 	}
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
-		frameType, payload, err := readFrame(conn, true)
+		frameType, payload, _, _, err := readFrame(conn, true)
 		if err != nil {
 			break
 		}
@@ -1310,60 +1346,68 @@ func TestClearingHistoryPreservesPersistentStateAndOtherMailboxes(t *testing.T) 
 	// Persistent state frames: profile update (in Group G and DM(me, carol)), group icon file, and confirmation
 	profileUpdate := &updateUser{
 		ID:        NewID(),
+		Signer:    me.localDeviceID,
 		Target:    me.currentUserID(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("New Name"),
 		Timestamp: time.Now().Unix(),
 	}
+	testCacheSig(profileUpdate.ID, testSignStruct(me, typeUpdateUser, profileUpdate))
 	efGlobal := sealForHost(t, me, profileUpdate, host)
 	assert.False(t, efGlobal.Expires)
 	assert.Equal(t, 2, len(efGlobal.Mailboxes))
 	efGlobalPayload, _ := msgpack.Marshal(efGlobal)
-	host.handleEncryptedFrame(me.localDeviceID, efGlobalPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efGlobalPayload, nil, false)
 
 	iconFile := &file{
 		ID:          NewID(),
+		Signer:      me.localDeviceID,
 		Type:        fileTypeUserImage,
 		Scope:       scopeGlobal,
 		Destination: me.currentUserID(),
 		Author:      me.currentUserID(),
 		Size:        10,
 	}
+	testCacheSig(iconFile.ID, testSignStruct(me, typeFile, iconFile))
 	efIcon := sealForHost(t, me, iconFile, host)
 	assert.False(t, efIcon.Expires)
 	efIconPayload, _ := msgpack.Marshal(efIcon)
-	host.handleEncryptedFrame(me.localDeviceID, efIconPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efIconPayload, nil, false)
 
 	conf := &confirmation{
 		ID:            NewID(),
+		Signer:        me.localDeviceID,
 		Author:        me.currentUserID(),
 		UpdateGroupID: NewID(),
 		Destination:   groupID,
 	}
+	testCacheSig(conf.ID, testSignStruct(me, typeConfirmation, conf))
 	efConf := sealForHost(t, me, conf, host)
 	assert.False(t, efConf.Expires)
 	efConfPayload, _ := msgpack.Marshal(efConf)
-	host.handleEncryptedFrame(me.localDeviceID, efConfPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efConfPayload, nil, false)
 
 	// Ephemeral history frames: DM with Carol, message attachment file in DM with Carol, and a multi-mailbox expiring copy
 	dmWithCarol := signedDM(me, carol.currentUserID(), "just between us")
 	efDM := sealForHost(t, me, dmWithCarol, host)
 	assert.True(t, efDM.Expires)
 	efDMPayload, _ := msgpack.Marshal(efDM)
-	host.handleEncryptedFrame(me.localDeviceID, efDMPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efDMPayload, nil, false)
 
 	attachmentFile := &file{
 		ID:          NewID(),
+		Signer:      me.localDeviceID,
 		Type:        fileTypeMessageAttachment,
 		Scope:       scopeUser,
 		Destination: xor(me.currentUserID(), carol.currentUserID()),
 		Author:      me.currentUserID(),
 		Size:        10,
 	}
+	testCacheSig(attachmentFile.ID, testSignStruct(me, typeFile, attachmentFile))
 	efAttachment := sealForHost(t, me, attachmentFile, host)
 	assert.True(t, efAttachment.Expires)
 	efAttachmentPayload, _ := msgpack.Marshal(efAttachment)
-	host.handleEncryptedFrame(me.localDeviceID, efAttachmentPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efAttachmentPayload, nil, false)
 
 	// An expiring copy placed in both Group G and DM(me, carol) to verify per-mailbox entry removal
 	dmKeyCarol, ok := me.currentDMKey(carol.currentUserID())
@@ -1371,15 +1415,15 @@ func TestClearingHistoryPreservesPersistentStateAndOtherMailboxes(t *testing.T) 
 	dmSecret := dmKeyCarol.Key
 	groupKey, ok := me.currentGroupKey(groupID)
 	assert.True(t, ok)
-	efMultiExpiring, err := sealFrame(signedDM(me, carol.currentUserID(), "multi"), [][]byte{dmSecret, groupKey.Key}, copySettings{Expires: true, Slot: randomSlot()})
+	efMultiExpiring, err := me.sealFrame(withTestSignature(me, signedDM(me, carol.currentUserID(), "multi")), [][]byte{dmSecret, groupKey.Key}, copySettings{Expires: true, Slot: randomSlot()})
 	assert.NoError(t, err)
 	efMultiPayload, _ := msgpack.Marshal(efMultiExpiring)
-	host.handleEncryptedFrame(me.localDeviceID, efMultiPayload, false)
+	host.handleEncryptedFrame(me.localDeviceID, efMultiPayload, nil, false)
 
 	// Clear ONLY the DM with Carol up to after all copies were stored
 	clearLabels := me.clearLabelsForThread(xor(me.currentUserID(), carol.currentUserID()))
 	clearFrame := encryptedClearBefore{ID: NewID(), Timestamp: time.Now().Unix() + 10, Labels: clearLabels}
-	host.handleEncryptedClearBefore(carol.localDeviceID, clearFrame.getPayload(), false)
+	host.handleEncryptedClearBefore(carol.localDeviceID, clearFrame.getPayload(), nil, false)
 
 	// Ephemeral DM message and attachment file are gone; persistent state survives completely in all mailboxes
 	assert.Equal(t, int64(0), countWhere(t, host, &encryptedFrame{}, "id = ?", efDM.ID))
@@ -1398,9 +1442,9 @@ func TestClearingHistoryPreservesPersistentStateAndOtherMailboxes(t *testing.T) 
 	aliceCatchUpPeer := NewID()
 	carolCatchUpPeer := NewID()
 	aliceReq, _ := msgpack.Marshal(mailboxRequest{Labels: alice.mailboxIndex().labels()})
-	host.handleMailboxRequest(aliceCatchUpPeer, aliceReq, false)
+	host.handleMailboxRequest(aliceCatchUpPeer, aliceReq, nil, false)
 	carolReq, _ := msgpack.Marshal(mailboxRequest{Labels: carol.mailboxIndex().labels()})
-	host.handleMailboxRequest(carolCatchUpPeer, carolReq, false)
+	host.handleMailboxRequest(carolCatchUpPeer, carolReq, nil, false)
 
 	aliceRefs := map[ID]bool{}
 	for _, ref := range host.hostOfferFor(aliceCatchUpPeer).References {
@@ -1425,16 +1469,16 @@ func TestASealedCopyAckOnlyCountsFromTheHostItWasSealedFor(t *testing.T) {
 	hostB := fakeEncryptedDeviceOf(t, alice.currentUserID()).deviceID
 
 	dm := signedDM(me, alice.currentUserID(), "bound to hostA")
-	ef := me.sealForHost(dm, hostA)
+	ef := me.sealForHost(withTestSignature(me, dm), hostA)
 	assert.True(t, ef != nil)
 
 	// hostB trying to ack hostA's copy ID must be ignored and must not consume hostA's record
 	badAck, _ := msgpack.Marshal(&ack{References: []frameReference{{FrameID: ef.ID, Type: typeEncryptedFrame}}})
-	me.handleAck(hostB, badAck, false)
+	me.handleAck(hostB, badAck, nil, false)
 	assert.False(t, me.frameIsDeliveredTo(dm.ID, typeDirectMessage, hostB))
 
 	// hostA's real ack still succeeds
-	me.handleAck(hostA, badAck, false)
+	me.handleAck(hostA, badAck, nil, false)
 	assert.True(t, me.frameIsDeliveredTo(dm.ID, typeDirectMessage, hostA))
 }
 
@@ -1600,7 +1644,7 @@ func TestHostOfferForAndOwnerCanReadAnyLabelBatchLargeLabelSets(t *testing.T) {
 
 	peer := newTestnet().deviceID
 	req, _ := msgpack.Marshal(mailboxRequest{Labels: labels})
-	host.handleMailboxRequest(peer, req, false)
+	host.handleMailboxRequest(peer, req, nil, false)
 
 	offer := host.hostOfferFor(peer)
 	assert.False(t, offer.Incomplete)
@@ -1638,7 +1682,7 @@ func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
 
 	// Owner requests l1, l3, and new l4 (dropping l2). l1's saved_at is bumped to now, so l2 is the oldest and evicted.
 	req, _ := msgpack.Marshal(mailboxRequest{Labels: [][]byte{l1, l3, l4}})
-	host.handleMailboxRequest(owner.localDeviceID, req, false)
+	host.handleMailboxRequest(owner.localDeviceID, req, nil, false)
 
 	assert.Equal(t, int64(3), countWhere(t, host, &ownerMailbox{}, "1 = 1"))
 	assert.True(t, host.ownerCanReadAnyLabel([][]byte{l1}), "refreshed label must survive LRU eviction")
@@ -1861,7 +1905,7 @@ func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
 	// Alice (third member of the same group) cannot unwrap Carol/Bob's setDMSecret payload and ignores it if delivered
 	_, unwrapped := alice.unwrapDMSecret(setDM.Data, threadID)
 	assert.False(t, unwrapped, "third-party group member must not be able to decapsulate another pair's DM secret")
-	br, accepted := alice.handleUpdateDM(carol.localDeviceID, setDM.getPayload(), false)
+	br, accepted := deliverStored(alice, carol.localDeviceID, carol, &setDM, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 

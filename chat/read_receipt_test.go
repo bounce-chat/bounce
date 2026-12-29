@@ -17,15 +17,16 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
 	first := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      sent.ID,
-		TargetType:  typeGroupMessage,
-		Timestamp:   time.Now().Unix(),
+		Signer:     alice.localDeviceID,
+		Nonce:      newNonce(),
+		Actor:      alice.currentUserID(),
+		Target:     sent.ID,
+		TargetType: typeGroupMessage,
+		Timestamp:  time.Now().Unix(),
 	}
 	first.ID = first.generateID()
-	br, accepted := me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, first), false)
+	firstPayload, firstSig := signedFrame(t, alice, typeReadReceipt, first)
+	br, accepted := deliverSigned(me, alice.localDeviceID, firstPayload, firstSig, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 
@@ -33,15 +34,16 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	// ignored (no additional rows, no broadcast) rather than accumulating unboundedly.
 	for i := 0; i < 5; i++ {
 		dup := readReceipt{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Actor:       alice.currentUserID(),
-			Target:      sent.ID,
-			TargetType:  typeGroupMessage,
-			Timestamp:   time.Now().Unix() + int64(i+1),
+			Signer:     alice.localDeviceID,
+			Nonce:      newNonce(),
+			Actor:      alice.currentUserID(),
+			Target:     sent.ID,
+			TargetType: typeGroupMessage,
+			Timestamp:  time.Now().Unix() + int64(i+1),
 		}
 		dup.ID = dup.generateID()
-		br, accepted = me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, dup), false)
+		dupPayload, dupSig := signedFrame(t, alice, typeReadReceipt, dup)
+		br, accepted = deliverSigned(me, alice.localDeviceID, dupPayload, dupSig, false)
 		assert.False(t, accepted)
 		assert.True(t, br == nil)
 	}
@@ -91,28 +93,30 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 			repeatedTarget = target
 		}
 		rr := readReceipt{
-			SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-			Nonce:       newNonce(),
-			Actor:       alice.currentUserID(),
-			Target:      target,
-			TargetType:  typeGroupMessage,
-			Timestamp:   time.Now().Unix(),
+			Signer:     alice.localDeviceID,
+			Nonce:      newNonce(),
+			Actor:      alice.currentUserID(),
+			Target:     target,
+			TargetType: typeGroupMessage,
+			Timestamp:  time.Now().Unix(),
 		}
 		rr.ID = rr.generateID()
-		me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, rr), false)
+		rrPayload, rrSig := signedFrame(t, alice, typeReadReceipt, rr)
+		deliverSigned(me, alice.localDeviceID, rrPayload, rrSig, false)
 	}
 
 	// A duplicate early receipt for an already-stored early target must not add another row.
 	dupEarly := readReceipt{
-		SignedFrame: SignedFrame{Signer: alice.localDeviceID},
-		Nonce:       newNonce(),
-		Actor:       alice.currentUserID(),
-		Target:      repeatedTarget,
-		TargetType:  typeGroupMessage,
-		Timestamp:   time.Now().Unix() + 1,
+		Signer:     alice.localDeviceID,
+		Nonce:      newNonce(),
+		Actor:      alice.currentUserID(),
+		Target:     repeatedTarget,
+		TargetType: typeGroupMessage,
+		Timestamp:  time.Now().Unix() + 1,
 	}
 	dupEarly.ID = dupEarly.generateID()
-	me.handleReadReceipt(alice.localDeviceID, signedFrame(t, alice, typeReadReceipt, dupEarly), false)
+	dupEarlyPayload, dupEarlySig := signedFrame(t, alice, typeReadReceipt, dupEarly)
+	deliverSigned(me, alice.localDeviceID, dupEarlyPayload, dupEarlySig, false)
 
 	var aliceEarly int64
 	assert.NoError(t, me.database.Model(&readReceipt{}).
@@ -123,15 +127,16 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	// Bob can only store 2 more before hitting the global cap of 5.
 	for i := 0; i < 4; i++ {
 		rr := readReceipt{
-			SignedFrame: SignedFrame{Signer: bob.localDeviceID},
-			Nonce:       newNonce(),
-			Actor:       bob.currentUserID(),
-			Target:      NewID(),
-			TargetType:  typeDirectMessage,
-			Timestamp:   time.Now().Unix(),
+			Signer:     bob.localDeviceID,
+			Nonce:      newNonce(),
+			Actor:      bob.currentUserID(),
+			Target:     NewID(),
+			TargetType: typeDirectMessage,
+			Timestamp:  time.Now().Unix(),
 		}
 		rr.ID = rr.generateID()
-		me.handleReadReceipt(bob.localDeviceID, signedFrame(t, bob, typeReadReceipt, rr), false)
+		rrPayload, rrSig := signedFrame(t, bob, typeReadReceipt, rr)
+		deliverSigned(me, bob.localDeviceID, rrPayload, rrSig, false)
 	}
 
 	var bobEarly, totalEarly int64
@@ -249,15 +254,11 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 
 		// Deliver a catch-up to meSync carrying the private read receipt BEFORE meSync applies any settings change.
 		cu := catchUp{
-			Frames: []frame{{
-				ID:      meRR.ID,
-				Type:    typeReadReceipt,
-				Payload: meRR.getPayload(),
-			}},
+			Frames: []frame{testFrameFor(me, &meRR)},
 		}
 		cuPayload, err := msgpack.Marshal(cu)
 		assert.NoError(t, err)
-		meSync.handleCatchUp(me.localDeviceID, cuPayload, false)
+		meSync.handleCatchUp(me.localDeviceID, cuPayload, nil, false)
 
 		var syncRR readReceipt
 		assert.NoError(t, meSync.database.Where("id = ?", meRR.ID).First(&syncRR).Error)

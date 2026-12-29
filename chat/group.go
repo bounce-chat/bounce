@@ -242,10 +242,10 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	// the secret that establishes the group's first key.  That is the group's ID too, so the original state of a
 	// group cannot be modified during replication.
 	gc := groupCreation{
-		SignedFrame: SignedFrame{Signer: b.localDeviceID},
-		Nonce:       newNonce(),
-		Timestamp:   creationTime,
-		Data:        groupData,
+		Signer:    b.localDeviceID,
+		Nonce:     newNonce(),
+		Timestamp: creationTime,
+		Data:      groupData,
 	}
 	err = b.attachInitialGroupKey(&gc, profile)
 	if err != nil {
@@ -261,15 +261,13 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 		}
 	}
 
-	gc.OriginalPayload, err = msgpack.Marshal(gc)
+	wirePayload, err := msgpack.Marshal(gc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling group creation")
 	}
-	sc := b.createSignedContainer(typeGroupCreation, gc.OriginalPayload)
-	gc.Signature = sc.Signature
-	gc.Signer = sc.Signer
+	sig := b.signFrame(typeGroupCreation, wirePayload)
 
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		err = tx.Omit("Users.*").Create(&g).Error
@@ -280,7 +278,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 		if err != nil {
 			return err
 		}
-		return nil
+		return saveSignature(tx, sig, gc.ID)
 	})
 	if err != nil {
 		log.WithFields(log.Fields{

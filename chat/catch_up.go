@@ -24,11 +24,13 @@ func currentCatchUpPayloadBudget() int {
 	return defaultCatchUpPayloadBudget
 }
 
-// A frame contains the ID, type, and marshalled payload of any other frame
+// A frame contains the ID, type, marshalled payload, and optional header signature of any other frame
 type frame struct {
-	ID      ID
-	Type    uint16
-	Payload []byte
+	ID               ID
+	Type             uint16
+	Payload          []byte
+	SignatureVersion uint32
+	SignatureData    []byte
 }
 
 // A catch up is a frame that is used to transport a set of frames that are chronologically ordered.  A catch up
@@ -39,7 +41,6 @@ type frame struct {
 type catchUp struct {
 	Frames     []frame
 	Incomplete bool
-	sendables  sortableCatchUpAbles
 	onComplete func()
 }
 
@@ -55,25 +56,34 @@ func (cu *catchUp) complete() {
 	}
 }
 
-func (cu *catchUp) getPayload() []byte {
-	if len(cu.sendables) > 0 {
-		sort.Sort(cu.sendables)
-		cu.Frames = []frame{}
-		cu.Incomplete = false
-		total := 0
-		budget := currentCatchUpPayloadBudget()
-		for _, br := range cu.sendables {
-			payload := br.getPayload()
-			size := len(payload)
-			if len(cu.Frames) > 0 && total+size > budget {
-				cu.Incomplete = true
-				break
-			}
-			cu.Frames = append(cu.Frames, frame{ID: br.getID(), Type: br.getType(), Payload: payload})
-			total += size
+func (b *Bounce) packCatchUp(sendables sortableCatchUpAbles) *catchUp {
+	sort.Sort(sendables)
+	cu := &catchUp{Frames: []frame{}}
+	total := 0
+	budget := currentCatchUpPayloadBudget()
+	for _, br := range sendables {
+		frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
+		if !ok {
+			continue
 		}
+		size := len(payload) + len(sigData)
+		if len(cu.Frames) > 0 && total+size > budget {
+			cu.Incomplete = true
+			break
+		}
+		cu.Frames = append(cu.Frames, frame{
+			ID:               br.getID(),
+			Type:             frameType,
+			Payload:          payload,
+			SignatureVersion: sigVersion,
+			SignatureData:    sigData,
+		})
+		total += size
 	}
+	return cu
+}
 
+func (cu *catchUp) getPayload() []byte {
 	bytes, err := msgpack.Marshal(cu)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -228,7 +238,7 @@ func (b *Bounce) advanceInitialSyncCompleted(delta int) {
 	}
 }
 
-func (b *Bounce) handleCatchUp(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleCatchUp(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if b.waitingForInitialSyncFrom() == peer {
 		b.announceInitialSync(peer)
 
@@ -249,7 +259,7 @@ func (b *Bounce) handleCatchUp(peer ID, payload []byte, _ bool) (broadcastable, 
 	// On an encrypted device, frames arrive as sealed encryptedFrame copies pushed directly in upload catch-ups.
 	if b.encrypted {
 		for _, fr := range cu.Frames {
-			b.handleEncryptedFrame(peer, fr.Payload, true)
+			b.handleEncryptedFrame(peer, fr.Payload, nil, true)
 		}
 		return nil, false
 	}
@@ -350,20 +360,14 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	// canonical (Timestamp, ID) order so invites always precede updates by the invited user even
 	// when a peer's saved_at timestamps tie within the same second.
 	if len(updateGroupFrames) > 1 {
-		type signedPayloadPeek struct {
-			Payload []byte
-		}
 		type updateGroupTimestampPeek struct {
 			Timestamp int64
 		}
 		timestamps := make([]int64, len(updateGroupFrames))
 		for i, item := range updateGroupFrames {
-			var sc signedPayloadPeek
-			if err := unmarshalMsgpack(item.fr.Payload, &sc); err == nil {
-				var ug updateGroupTimestampPeek
-				if err := unmarshalMsgpack(sc.Payload, &ug); err == nil {
-					timestamps[i] = ug.Timestamp
-				}
+			var ug updateGroupTimestampPeek
+			if err := unmarshalMsgpack(item.fr.Payload, &ug); err == nil {
+				timestamps[i] = ug.Timestamp
 			}
 		}
 		indices := make([]int, len(updateGroupFrames))
@@ -482,7 +486,23 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 				}
 				continue
 			}
-			br, firstTimeSeeing := handler(peer, fr.Payload, true)
+			sig, sigOK, unknownAlgo := b.resolveIncomingSignature(fr.Type, fr.SignatureVersion, fr.Payload, fr.SignatureData, true)
+			if !sigOK {
+				if unknownAlgo {
+					// Unknown signature algorithm: drop without acking or refusing so the peer re-offers after upgrade.
+					continue
+				}
+				if r := b.refuseReference(peer, refusedID, refusedType); r > 0 {
+					progressedRefs += r
+					progressedInLoop += int(r)
+					if isInitialSync && syncTotal > 0 && (syncChunkStart+progressedInLoop)%progressMod == 0 {
+						b.emitInitialSyncProgress(syncChunkStart+progressedInLoop, syncTotal)
+					}
+				}
+				continue
+			}
+
+			br, firstTimeSeeing := handler(peer, fr.Payload, sig, true)
 			if br == nil {
 				// A device frame for a group- or addUser-introduced user (or an addUser signed by a
 				// device frame later in the same catch-up) may arrive before its dependency settles;

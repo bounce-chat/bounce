@@ -176,52 +176,75 @@ func (b *Bounce) defaultNetworkPreference() []string {
 	return prefs
 }
 
-// verifyAddListenerUpdate verifies a raw signed-container updateDeviceTypeAddListener frame against the
+type carriedListenerUpdate struct {
+	update updateDevice
+	sig    *signature
+}
+
+// verifyAddListenerUpdate verifies a carried signedFrameBlob updateDeviceTypeAddListener frame against the
 // target device's (sigGen, pubKey) and the listener network's signature verification.  It does not require
 // the target device to already exist in the database, so it can be used during device admission and pairing.
-func (b *Bounce) verifyAddListenerUpdate(targetID ID, sigGen uint32, pubKey []byte, rawPayload []byte) (updateDevice, listener, error) {
+func (b *Bounce) verifyAddListenerUpdate(targetID ID, sigGen uint32, pubKey []byte, rawPayload []byte) (carriedListenerUpdate, listener, error) {
 	if len(rawPayload) == 0 || len(rawPayload) > maximumSmallControlFramePayload {
-		return updateDevice{}, listener{}, errInvalidListenerPayload
+		return carriedListenerUpdate{}, listener{}, errInvalidListenerPayload
 	}
 	if targetID == NilID || !validDeviceSigningPublicKey(sigGen, pubKey) || deviceIDFromSigningKey(sigGen, pubKey) != targetID {
-		return updateDevice{}, listener{}, errInvalidDeviceSigningKey
+		return carriedListenerUpdate{}, listener{}, errInvalidDeviceSigningKey
 	}
 
-	var sc signedContainer
-	if err := unmarshalMsgpack(rawPayload, &sc); err != nil {
-		return updateDevice{}, listener{}, err
+	var blob signedFrameBlob
+	if err := unmarshalMsgpack(rawPayload, &blob); err != nil {
+		return carriedListenerUpdate{}, listener{}, err
 	}
-	if sc.Signer != targetID {
-		return updateDevice{}, listener{}, errSignedContainerHasInvalidSignature
+	if blob.SignatureVersion != sigGen {
+		return carriedListenerUpdate{}, listener{}, errInvalidSignature
 	}
-	if !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateDevice, sc.Payload), sc.Signature, deviceSignedContainerContext) {
-		return updateDevice{}, listener{}, errSignedContainerHasInvalidSignature
+	algo, ok := signatureAlgorithm(blob.SignatureVersion)
+	if !ok {
+		return carriedListenerUpdate{}, listener{}, errUnknownSignatureAlgorithm
+	}
+	signerID, rawSig, err := algo.Parse(blob.SignatureData)
+	if err != nil {
+		return carriedListenerUpdate{}, listener{}, err
+	}
+	if signerID != targetID || !algo.Verify(pubKey, typeUpdateDevice, blob.Payload, rawSig) {
+		return carriedListenerUpdate{}, listener{}, errInvalidSignature
 	}
 
 	var ud updateDevice
-	if err := unmarshalMsgpack(sc.Payload, &ud); err != nil {
-		return updateDevice{}, listener{}, err
+	if err := unmarshalMsgpack(blob.Payload, &ud); err != nil {
+		return carriedListenerUpdate{}, listener{}, err
 	}
-	ud.OriginalPayload = sc.Payload
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	ud.Signer = signerID
 
 	if ud.Type != updateDeviceTypeAddListener || ud.Target != targetID || !idMatchesContent(&ud) {
-		return updateDevice{}, listener{}, errInvalidListenerPayload
+		return carriedListenerUpdate{}, listener{}, errInvalidListenerPayload
 	}
 
 	p, err := parseAddListenerPayload(ud.Data)
 	if err != nil {
-		return updateDevice{}, listener{}, err
+		return carriedListenerUpdate{}, listener{}, err
 	}
 
 	netProvider, ok := b.networkFor(p.Network)
 	if !ok {
-		return updateDevice{}, listener{}, errUnsupportedListenerNet
+		return carriedListenerUpdate{}, listener{}, errUnsupportedListenerNet
 	}
 	consentHash := listenerNetworkConsentHash(targetID, p.Network, p.Address, ud.Timestamp)
 	if !verifyListenerConsentCached(netProvider, p.Network, p.Address, consentHash, p.NetworkSignature) {
-		return updateDevice{}, listener{}, errInvalidListenerConsent
+		return carriedListenerUpdate{}, listener{}, errInvalidListenerConsent
+	}
+
+	payloadCopy := make([]byte, len(blob.Payload))
+	copy(payloadCopy, blob.Payload)
+	sig := &signature{
+		FrameID:   ud.ID,
+		FrameType: typeUpdateDevice,
+		Version:   blob.SignatureVersion,
+		DeviceID:  signerID,
+		Data:      rawSig,
+		Payload:   payloadCopy,
+		Verified:  true,
 	}
 
 	l := listener{
@@ -231,13 +254,13 @@ func (b *Bounce) verifyAddListenerUpdate(targetID ID, sigGen uint32, pubKey []by
 		Network:   p.Network,
 		Address:   p.Address,
 	}
-	return ud, l, nil
+	return carriedListenerUpdate{update: ud, sig: sig}, l, nil
 }
 
 // extractVerifiedCarriedListeners validates the carried addListener updateDevice frames for a device.
 // Every carried frame must verify cleanly, networks must be unique per device, and at least one valid
 // listener is required.
-func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pubKey []byte, carried [][]byte) ([]updateDevice, []listener, error) {
+func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pubKey []byte, carried [][]byte) ([]carriedListenerUpdate, []listener, error) {
 	if len(carried) == 0 {
 		return nil, nil, errDeviceHasNoValidListeners
 	}
@@ -246,10 +269,10 @@ func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pub
 	}
 
 	seenNetwork := make(map[string]bool, len(carried))
-	updates := make([]updateDevice, 0, len(carried))
+	updates := make([]carriedListenerUpdate, 0, len(carried))
 	listeners := make([]listener, 0, len(carried))
 	for _, raw := range carried {
-		ud, l, err := b.verifyAddListenerUpdate(targetID, sigGen, pubKey, raw)
+		clu, l, err := b.verifyAddListenerUpdate(targetID, sigGen, pubKey, raw)
 		if err != nil {
 			if errors.Is(err, errUnsupportedListenerNet) {
 				continue
@@ -260,7 +283,7 @@ func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pub
 			return nil, nil, errDuplicateListenerNetwork
 		}
 		seenNetwork[l.Network] = true
-		updates = append(updates, ud)
+		updates = append(updates, clu)
 		listeners = append(listeners, l)
 	}
 	if len(listeners) == 0 {
@@ -271,7 +294,7 @@ func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pub
 
 // createLocalAddListenerUpdate constructs and signs an updateDeviceTypeAddListener frame for netProvider
 // on this local device.
-func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice, listener) {
+func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice, *signature, listener) {
 	ts := nowUnix()
 	networkName := netProvider.Name()
 	address := netProvider.Address()
@@ -295,18 +318,16 @@ func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: ts,
+		Signer:    deviceID,
 	}
-	ud.Signer = deviceID
 	ud.ID = ud.generateID()
-	ud.OriginalPayload, err = msgpack.Marshal(&ud)
+	wirePayload, err := msgpack.Marshal(&ud)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling local add listener update device")
 	}
-	sc := b.createSignedContainer(typeUpdateDevice, ud.OriginalPayload)
-	ud.Signature = sc.Signature
-	ud.Signer = sc.Signer
+	sig := b.signFrame(typeUpdateDevice, wirePayload)
 
 	l := listener{
 		ID:        NewID(),
@@ -315,7 +336,7 @@ func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice
 		Network:   networkName,
 		Address:   address,
 	}
-	return ud, l
+	return ud, sig, l
 }
 
 // ensureLocalListeners ensures this install has a signed updateDeviceTypeAddListener and listener row for
@@ -336,7 +357,7 @@ func (b *Bounce) ensureLocalListeners() {
 			}).Fatal("database error checking local listener")
 		}
 
-		ud, l := b.createLocalAddListenerUpdate(netProvider)
+		ud, sig, l := b.createLocalAddListenerUpdate(netProvider)
 		hasProfile := false
 		if !b.encrypted {
 			if cu, ok := b.currentUser(); ok {
@@ -345,8 +366,14 @@ func (b *Bounce) ensureLocalListeners() {
 			}
 		}
 		err = b.database.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&ud).Error; err != nil {
-				return err
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&ud)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				if err := saveSignature(tx, sig, ud.ID); err != nil {
+					return err
+				}
 			}
 			return tx.Create(&l).Error
 		})
@@ -386,8 +413,12 @@ func (b *Bounce) carriedAddListenersFor(deviceID ID) [][]byte {
 		if err != nil || seenNetwork[p.Network] {
 			continue
 		}
+		sig, ok := b.loadSignature(updates[i].ID, typeUpdateDevice)
+		if !ok {
+			continue
+		}
 		seenNetwork[p.Network] = true
-		attached = append(attached, updates[i].getPayload())
+		attached = append(attached, marshalSignedFrameBlob(sig))
 		if len(attached) >= maximumListenersPerDevice {
 			break
 		}
@@ -439,8 +470,12 @@ func (b *Bounce) attachUserDeviceListeners(u *user) {
 		if seen[p.Network] || len(byTarget[ud.Target]) >= maximumListenersPerDevice {
 			continue
 		}
+		sig, ok := b.loadSignature(ud.ID, typeUpdateDevice)
+		if !ok {
+			continue
+		}
 		seen[p.Network] = true
-		byTarget[ud.Target] = append(byTarget[ud.Target], ud.getPayload())
+		byTarget[ud.Target] = append(byTarget[ud.Target], marshalSignedFrameBlob(sig))
 	}
 
 	for i := range u.Devices {
@@ -448,10 +483,16 @@ func (b *Bounce) attachUserDeviceListeners(u *user) {
 	}
 }
 
-func (b *Bounce) persistCarriedListeners(tx *gorm.DB, updates []updateDevice, listeners []listener) error {
+func (b *Bounce) persistCarriedListeners(tx *gorm.DB, updates []carriedListenerUpdate, listeners []listener) error {
 	for i := range updates {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&updates[i]).Error; err != nil {
-			return err
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&updates[i].update)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			if err := saveSignature(tx, updates[i].sig, updates[i].update.ID); err != nil {
+				return err
+			}
 		}
 	}
 	for i := range listeners {
@@ -482,7 +523,11 @@ func (b *Bounce) applyCarriedListenersForDevice(peer ID, dev device) {
 	}
 	fromPeer := peer != NilID && peer != b.localDeviceID
 	for _, raw := range dev.CarriedAddListeners[:limit] {
-		br, firstTimeSeeing := b.handleUpdateDevice(peer, raw, false)
+		sig, err := b.parseSignedFrameBlob(typeUpdateDevice, raw)
+		if err != nil || !sig.Verified {
+			continue
+		}
+		br, firstTimeSeeing := b.handleUpdateDevice(peer, sig.Payload, sig, false)
 		if br == nil {
 			continue
 		}

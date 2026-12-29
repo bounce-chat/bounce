@@ -18,7 +18,7 @@ var directMessageMutex sync.Mutex
 
 // A direct message is a chat message from one user to another
 type directMessage struct {
-	SignedFrame
+	Signer           ID `msgpack:"-" gorm:"not null"`
 	ID               ID `gorm:"primary_key;"`
 	Nonce            nonce
 	SavedAt          int64 `gorm:"index" msgpack:"-"`
@@ -77,6 +77,10 @@ func (dm *directMessage) AfterDelete(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
+	err = deleteSignature(tx, dm.ID, typeDirectMessage)
+	if err != nil {
+		return err
+	}
 	return deleteEach[readReceipt](tx, "target = ? AND target_type = ?", dm.ID, typeDirectMessage)
 }
 
@@ -101,15 +105,11 @@ func (dm *directMessage) getType() uint16 {
 }
 
 func (dm *directMessage) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   dm.OriginalPayload,
-		Signature: dm.Signature,
-		Signer:    dm.Signer,
-	})
+	bytes, err := msgpack.Marshal(dm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling direct message's signed container")
+		}).Fatal("error marshalling direct message")
 	}
 
 	return bytes
@@ -131,31 +131,24 @@ func (dm *directMessage) empty() bool {
 	return strings.TrimSpace(dm.Text) == "" && len(dm.ImageAttachments) == 0 && len(dm.FileAttachments) == 0
 }
 
-func (b *Bounce) handleDirectMessage(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDirectMessage(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	directMessageMutex.Lock()
 	defer directMessageMutex.Unlock()
 	readReceiptMutex.Lock()
 	defer readReceiptMutex.Unlock()
 
-	// Verify the signature
-	sc, err := b.unpackSignedContainer(typeDirectMessage, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for direct message")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var dm directMessage
-	err = unmarshalMsgpack(sc.Payload, &dm)
+	err := unmarshalMsgpack(payload, &dm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling direct message")
 		return nil, false
 	}
-	dm.OriginalPayload = sc.Payload
-	dm.Signature = sc.Signature
-	dm.Signer = sc.Signer
+	dm.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&dm) {
@@ -193,10 +186,10 @@ func (b *Bounce) handleDirectMessage(peer ID, payload []byte, catchUp bool) (bro
 	}
 
 	// Make sure the device that signed this message belongs to the author
-	if !b.signedByUser(sc, dm.Author) {
+	if !sig.signedByUser(dm.Author) {
 		log.WithFields(log.Fields{
 			"id":     dm.ID,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 			"author": dm.Author,
 		}).Warn("received direct message signed by a different user than the author, ignoring")
 		return nil, false
@@ -291,8 +284,17 @@ func (b *Bounce) handleDirectMessage(peer ID, payload []byte, catchUp bool) (bro
 	dm.Seen = dm.Author == b.currentUserID()
 	dm.Delivered = true
 
-	// Save the new message
-	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&dm).Error
+	// Save the new message and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&dm)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			return saveSignature(tx, sig, dm.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -507,17 +509,20 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		return err
 	}
 
-	dm.OriginalPayload, err = msgpack.Marshal(dm)
+	wirePayload, err := msgpack.Marshal(dm)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling direct message")
 	}
-	sc := b.createSignedContainer(typeDirectMessage, dm.OriginalPayload)
-	dm.Signature = sc.Signature
-	dm.Signer = sc.Signer
+	sig := b.signFrame(typeDirectMessage, wirePayload)
 
-	err = b.database.Create(dm).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(dm).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, dm.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

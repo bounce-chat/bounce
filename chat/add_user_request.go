@@ -65,7 +65,7 @@ func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found boo
 	return offer, true, false
 }
 
-func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,

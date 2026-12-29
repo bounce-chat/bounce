@@ -517,7 +517,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		} else if deviceIsKnown || deviceIsAnotherUsersEncryptedDevice {
 			maxPayload = uint32(maximumPayloadFromKnownDevice)
 		}
-		frameType, data, err := readFrameWithLimit(trackedConn, maxPayload)
+		frameType, data, sigVersion, sigData, err := readFrameWithLimit(trackedConn, maxPayload)
 		if err != nil {
 			s.close()
 			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {
@@ -637,7 +637,12 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 					"size": len(data),
 				}).Debug("handling a frame")
 
-				br, firstTimeSeen := handler(peer, data, false)
+				sig, ok, _ := b.resolveIncomingSignature(frameType, sigVersion, data, sigData, false)
+				if !ok {
+					return
+				}
+
+				br, firstTimeSeen := handler(peer, data, sig, false)
 				if br != nil {
 					go b.sendAck(peer, br.getType(), br.getID())
 					b.markDeliveredTo(br, peer)
@@ -695,7 +700,12 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			}
 		}
 
-		err := writeFrame(s.underlying, br.getType(), br.getPayload())
+		frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
+		if !ok {
+			return nil
+		}
+
+		err := writeFrame(s.underlying, frameType, payload, sigVersion, sigData)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

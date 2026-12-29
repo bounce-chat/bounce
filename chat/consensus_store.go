@@ -66,7 +66,7 @@ func (b *Bounce) reloadGroupConsensus(groupID ID) error {
 	}
 	cs := newCanonicalStack(initialState, addressMap, revokedMap, groupID, b.currentUserID())
 
-	// Get all update groups for this group (omit OriginalPayload and Signature which replay never reads).
+	// Get all update groups for this group.
 	// Include any custom-scoped departure/deletion rows for this group and any durable tombstone frames
 	// so replaying pre-departure frames cannot resurrect a group we left or deleted.
 	var ugs []updateGroup
@@ -136,7 +136,7 @@ func (b *Bounce) reloadGroupConsensusSince(groupID ID, ts int64) error {
 	// Recompute the device maps for the pruned history
 	b.recomputeDeviceMaps(stack)
 
-	// Load all updates that are timestamp or newer from the database (omit OriginalPayload and Signature)
+	// Load all updates that are timestamp or newer from the database.
 	var ugs []updateGroup
 	err := b.database.
 		Select("id", "actor", "target", "timestamp", "type", "data", "custom_scope", "key_wraps", "key_secret_hash", "key_base_epoch", "applied", "notified", "seen", "signer", "unverified_signature").
@@ -859,18 +859,21 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		// Derive the ID from the content (including the signer), as every update group's is, then sign it
 		injectedUpdate.Signer = b.localDeviceID
 		injectedUpdate.ID = injectedUpdate.generateID()
-		injectedUpdate.OriginalPayload, err = msgpack.Marshal(injectedUpdate)
+		wirePayload, err := msgpack.Marshal(injectedUpdate)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error marshalling group update")
 		}
-		sc := b.createSignedContainer(typeUpdateGroup, injectedUpdate.OriginalPayload)
-		injectedUpdate.Signature = sc.Signature
-		injectedUpdate.Signer = sc.Signer
+		sig := b.signFrame(typeUpdateGroup, wirePayload)
 
-		// Save the update
-		err = b.database.Create(&injectedUpdate).Error
+		// Save the update and its signature atomically
+		err = b.database.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(&injectedUpdate).Error; err != nil {
+				return err
+			}
+			return saveSignature(tx, sig, injectedUpdate.ID)
+		})
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -932,17 +935,20 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				}
 				accept.Signer = b.localDeviceID
 				accept.ID = accept.generateID()
-				accept.OriginalPayload, err = msgpack.Marshal(accept)
+				wirePayload, err := msgpack.Marshal(accept)
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
 					}).Fatal("error marshalling group update")
 				}
-				sc := b.createSignedContainer(typeUpdateGroup, accept.OriginalPayload)
-				accept.Signature = sc.Signature
-				accept.Signer = sc.Signer
+				sig := b.signFrame(typeUpdateGroup, wirePayload)
 
-				err = b.database.Create(&accept).Error
+				err = b.database.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Create(&accept).Error; err != nil {
+						return err
+					}
+					return saveSignature(tx, sig, accept.ID)
+				})
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),

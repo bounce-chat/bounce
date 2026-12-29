@@ -25,13 +25,14 @@ func (b *Bounce) keepDraftsSynced() {
 }
 
 type draft struct {
-	SignedFrame
-	ID        ID `gorm:"primary_key;"`
-	Thread    ID
-	Text      string
-	Timestamp int64
-	Saved     bool  `gorm:"-" msgpack:"-"`
-	SavedAt   int64 `msgpack:"-"`
+	Signer     ID `msgpack:"-" gorm:"not null"`
+	ID         ID `gorm:"primary_key;"`
+	Thread     ID
+	Text       string
+	Timestamp  int64
+	Saved      bool       `gorm:"-" msgpack:"-"`
+	SavedAt    int64      `msgpack:"-"`
+	pendingSig *signature `gorm:"-" msgpack:"-"`
 }
 
 func (d *draft) BeforeCreate(tx *gorm.DB) error {
@@ -40,7 +41,10 @@ func (d *draft) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (d *draft) AfterDelete(tx *gorm.DB) error {
-	return tx.Where("frame_id = ? AND frame_type = ?", d.ID, typeDraft).Delete(&deliveryRecord{}).Error
+	if err := tx.Where("frame_id = ? AND frame_type = ?", d.ID, typeDraft).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, d.ID, typeDraft)
 }
 
 func (d *draft) getID() ID {
@@ -52,11 +56,7 @@ func (d *draft) getType() uint16 {
 }
 
 func (d *draft) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   d.OriginalPayload,
-		Signature: d.Signature,
-		Signer:    d.Signer,
-	})
+	bytes, err := msgpack.Marshal(d)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -85,28 +85,22 @@ func (d *draft) getAuthor() ID {
 	return NilID
 }
 
-func (b *Bounce) handleDraft(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDraft(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	draftHandlerMutex.Lock()
 	defer draftHandlerMutex.Unlock()
 
-	sc, err := b.unpackSignedContainer(typeDraft, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for draft")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var d draft
-	err = unmarshalMsgpack(sc.Payload, &d)
+	err := unmarshalMsgpack(payload, &d)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling draft")
 		return nil, false
 	}
-	d.OriginalPayload = sc.Payload
-	d.Signature = sc.Signature
-	d.Signer = sc.Signer
+	d.Signer = sig.DeviceID
 
 	if utf8.RuneCountInString(d.Text) > MaximumMessageCharacters {
 		log.Warn("ignoring draft that is too long")
@@ -137,10 +131,10 @@ func (b *Bounce) handleDraft(peer ID, payload []byte, catchUp bool) (broadcastab
 		return nil, false
 	}
 
-	if !b.signedByUser(sc, b.currentUserID()) {
+	if !sig.signedByUser(b.currentUserID()) {
 		log.WithFields(log.Fields{
 			"id":     d.ID,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 		}).Warn("received draft signed by another user, ignoring")
 		return nil, false
 	}
@@ -170,7 +164,12 @@ func (b *Bounce) handleDraft(peer ID, payload []byte, catchUp bool) (broadcastab
 		}).Error("error deleting drafts superseded by a received draft")
 	}
 	d.Saved = true
-	err = b.database.Create(&d).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&d).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, d.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"thread": d.Thread,
@@ -199,22 +198,20 @@ func (b *Bounce) updateDraft(threadID ID, text string) {
 		return
 	}
 	d := &draft{
+		Signer:    b.localDeviceID,
 		ID:        NewID(),
 		Thread:    threadID,
 		Text:      text,
 		Timestamp: time.Now().Unix(),
 		Saved:     false,
 	}
-	var err error
-	d.OriginalPayload, err = msgpack.Marshal(d)
+	wirePayload, err := msgpack.Marshal(d)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling draft")
 	}
-	sc := b.createSignedContainer(typeDraft, d.OriginalPayload)
-	d.Signature = sc.Signature
-	d.Signer = sc.Signer
+	d.pendingSig = b.signFrame(typeDraft, wirePayload)
 
 	draftMutex.Lock()
 	draftCache[threadID] = d
@@ -239,13 +236,21 @@ func (b *Bounce) syncDrafts() {
 			}
 
 			d.Saved = true
-			err = b.database.Create(d).Error
+			sig := d.pendingSig
+			err = b.database.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Create(d).Error; err != nil {
+					return err
+				}
+				return saveSignature(tx, sig, d.ID)
+			})
 			if err != nil {
 				log.WithFields(log.Fields{
 					"thread": d.Thread,
 					"error":  err.Error(),
 				}).Error("error saving draft")
+				continue
 			}
+			d.pendingSig = nil
 
 			b.broadcast(d)
 		}

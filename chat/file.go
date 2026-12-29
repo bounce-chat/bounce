@@ -93,7 +93,7 @@ var errChunkDataNotFound = errors.New("chunk data not found")
 var errInvalidImage = errors.New("invalid image data")
 
 type file struct {
-	SignedFrame
+	Signer             ID `msgpack:"-" gorm:"not null"`
 	ID                 ID `gorm:"primary_key;index:idx_file_downloaded"`
 	Nonce              nonce
 	Name               string
@@ -156,12 +156,40 @@ func (f *file) AfterDelete(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	err = tx.Where("file_id = ?", f.ID).Delete(&chunkOffer{}).Error
-	if err != nil {
+	var chunkOfferIDs []ID
+	if err = tx.Model(&chunkOffer{}).Where("file_id = ?", f.ID).Pluck("id", &chunkOfferIDs).Error; err != nil {
 		return err
 	}
-	err = tx.Where("file_id = ?", f.ID).Delete(&encryptedChunkOffer{}).Error
-	if err != nil {
+	if len(chunkOfferIDs) > 0 {
+		if err = tx.Where("frame_id IN ? AND frame_type = ?", chunkOfferIDs, typeChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
+			return err
+		}
+		if err = deleteSignatures(tx, chunkOfferIDs, typeChunkOffer); err != nil {
+			return err
+		}
+		if err = tx.Where("id IN ?", chunkOfferIDs).Delete(&chunkOffer{}).Error; err != nil {
+			return err
+		}
+	}
+	var encOfferIDs []ID
+	if err = tx.Model(&encryptedChunkOffer{}).Where("file_id = ?", f.ID).Pluck("id", &encOfferIDs).Error; err != nil {
+		return err
+	}
+	if len(encOfferIDs) > 0 {
+		if err = tx.Where("frame_id IN ? AND frame_type = ?", encOfferIDs, typeEncryptedChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
+			return err
+		}
+		if err = deleteSignatures(tx, encOfferIDs, typeEncryptedChunkOffer); err != nil {
+			return err
+		}
+		if err = tx.Where("id IN ?", encOfferIDs).Delete(&encryptedChunkOffer{}).Error; err != nil {
+			return err
+		}
+	}
+	if err = tx.Where("frame_id = ? AND frame_type = ?", f.ID, typeFile).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	if err = deleteSignature(tx, f.ID, typeFile); err != nil {
 		return err
 	}
 	if f.Path == "" {
@@ -229,15 +257,11 @@ func (f *file) getType() uint16 {
 }
 
 func (f *file) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   f.OriginalPayload,
-		Signature: f.Signature,
-		Signer:    f.Signer,
-	})
+	bytes, err := msgpack.Marshal(f)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling file's signed container")
+		}).Fatal("error marshalling file")
 	}
 
 	return bytes
@@ -255,29 +279,22 @@ func (f *file) getSavedAt() int64 {
 	return f.SavedAt
 }
 
-func (b *Bounce) handleFile(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	fileMutex.Lock()
 	defer fileMutex.Unlock()
 
-	// Verify and unpack the signed container
-	sc, err := b.unpackSignedContainer(typeFile, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for file")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var f file
-	err = unmarshalMsgpack(sc.Payload, &f)
+	err := unmarshalMsgpack(payload, &f)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling file")
 		return nil, false
 	}
-	f.OriginalPayload = sc.Payload
-	f.Signature = sc.Signature
-	f.Signer = sc.Signer
+	f.Signer = sig.DeviceID
 
 	// Make sure the ID is generated from the content
 	if !idMatchesContent(&f) {
@@ -315,11 +332,11 @@ func (b *Bounce) handleFile(peer ID, payload []byte, catchUp bool) (broadcastabl
 	}
 
 	// Make sure the device that signed this message belongs to the author
-	if !b.signedByUser(sc, f.Author) {
+	if !sig.signedByUser(f.Author) {
 		log.WithFields(log.Fields{
 			"id":     f.ID,
 			"group":  f.Destination,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 			"author": f.Author,
 		}).Warn("received file signed by a different user than the author, ignoring")
 		return nil, false
@@ -578,8 +595,13 @@ func (b *Bounce) handleFile(peer ID, payload []byte, catchUp bool) (broadcastabl
 		f.Wanted = true
 	}
 
-	// Save the new file
-	err = b.database.Create(&f).Error
+	// Save the new file and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&f).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, f.ID)
+	})
 	fileReferrerMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -894,7 +916,7 @@ func (b *Bounce) pruneUnreferencedFiles() {
 }
 
 type chunkOffer struct {
-	SignedFrame
+	Signer          ID  `msgpack:"-" gorm:"not null"`
 	ID              ID  `gorm:"primary_key;"`
 	Scope           int `gorm:"index:idx_chunk_offers_scope_dest"`
 	Destination     ID  `gorm:"index:idx_chunk_offers_scope_dest"`
@@ -910,6 +932,16 @@ type chunkOffer struct {
 func (co *chunkOffer) BeforeCreate(tx *gorm.DB) error {
 	co.SavedAt = time.Now().Unix()
 	return nil
+}
+
+func (co *chunkOffer) AfterDelete(tx *gorm.DB) error {
+	if co.ID == NilID {
+		return nil
+	}
+	if err := tx.Where("frame_id = ? AND frame_type = ?", co.ID, typeChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, co.ID, typeChunkOffer)
 }
 
 func (co *chunkOffer) getID() ID {
@@ -935,15 +967,11 @@ func (co *chunkOffer) getType() uint16 {
 }
 
 func (co *chunkOffer) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   co.OriginalPayload,
-		Signature: co.Signature,
-		Signer:    co.Signer,
-	})
+	bytes, err := msgpack.Marshal(co)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling chunk offer's signed container")
+		}).Fatal("error marshalling chunk offer")
 	}
 
 	return bytes
@@ -961,43 +989,36 @@ func (co *chunkOffer) getSavedAt() int64 {
 	return co.SavedAt
 }
 
-func (b *Bounce) handleChunkOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	chunkOfferMutex.Lock()
 	defer chunkOfferMutex.Unlock()
 
-	// Unpack the offer
-	sc, err := b.unpackSignedContainer(typeChunkOffer, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for chunk offer")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var co chunkOffer
-	err = unmarshalMsgpack(sc.Payload, &co)
+	err := unmarshalMsgpack(payload, &co)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling chunk offer")
 		return nil, false
 	}
-	co.OriginalPayload = sc.Payload
-	co.Signature = sc.Signature
-	co.Signer = sc.Signer
+	co.Signer = sig.DeviceID
 
-	// Make sure that the user that created this signed container is the actor
-	if !b.signedByUser(sc, co.Author) {
+	// Make sure that the user that signed this offer is the actor
+	if !sig.signedByUser(co.Author) {
 		log.WithFields(log.Fields{
 			"peer":           peer,
 			"author":         co.Author,
-			"signing_device": sc.Signer,
+			"signing_device": sig.DeviceID,
 		}).Warn("ignoring chunk offer that could not be signature validated")
 		return nil, false
 	}
-	if signerDevice, known := b.getDeviceByID(sc.Signer); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
+	if signerDevice, known := b.getDeviceByID(sig.DeviceID); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
 		log.WithFields(log.Fields{
 			"id":     co.ID,
-			"signer": sc.Signer,
+			"signer": sig.DeviceID,
 		}).Warn("ignoring chunk offer signed by revoked device")
 		go b.sendAck(peer, typeChunkOffer, co.ID)
 		return nil, false
@@ -1117,8 +1138,13 @@ func (b *Bounce) handleChunkOffer(peer ID, payload []byte, catchUp bool) (broadc
 		return nil, false
 	}
 
-	// Save the offer
-	err = b.database.Create(&co).Error
+	// Save the offer and its signature atomically
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&co).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, co.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1171,7 +1197,7 @@ func (cr *chunkRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleChunkRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the request
 	var cr chunkRequest
 	err := unmarshalMsgpack(payload, &cr)
@@ -1543,7 +1569,7 @@ func (c *chunk) getPayload() []byte {
 	return out
 }
 
-func (b *Bounce) handleChunk(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	chunkMutex.Lock()
 	defer chunkMutex.Unlock()
 
@@ -1708,7 +1734,7 @@ func (b *Bounce) chunkStorageWasRequestedByDeviceOwner(hash string) bool {
 	return err == nil
 }
 
-func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	chunkMutex.Lock()
 	defer chunkMutex.Unlock()
 	encryptedChunkRequestMutex.Lock()
@@ -1797,22 +1823,30 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, catchUp bool) (br
 		eco = &existingECO
 	} else {
 		eco = &encryptedChunkOffer{
+			Signer:    b.localDeviceID,
 			ID:        NewID(),
 			Hash:      hash,
 			Location:  b.localDeviceID,
 			Timestamp: time.Now().Unix(),
 		}
-		eco.OriginalPayload, err = msgpack.Marshal(eco)
+		wirePayload, err := msgpack.Marshal(eco)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("error marshalling encrypted chunk offer")
 		}
-		sc := b.createSignedContainer(typeEncryptedChunkOffer, eco.OriginalPayload)
-		eco.Signature = sc.Signature
-		eco.Signer = sc.Signer
+		sig := b.signFrame(typeEncryptedChunkOffer, wirePayload)
 
-		err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(eco).Error
+		err = b.database.Transaction(func(tx *gorm.DB) error {
+			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(eco)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected > 0 {
+				return saveSignature(tx, sig, eco.ID)
+			}
+			return nil
+		})
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -2248,17 +2282,20 @@ func (b *Bounce) publishFile(f *file, destination ID, attachedTo ID) error {
 	f.Destination = destination
 	f.AttachedTo = attachedTo
 
-	var err error
-	f.OriginalPayload, err = msgpack.Marshal(f)
+	f.Signer = b.localDeviceID
+	wirePayload, err := msgpack.Marshal(f)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling file")
 	}
-	sc := b.createSignedContainer(typeFile, f.OriginalPayload)
-	f.Signature = sc.Signature
-	f.Signer = sc.Signer
-	err = b.database.Create(f).Error
+	sig := b.signFrame(typeFile, wirePayload)
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(f).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, f.ID)
+	})
 	if err != nil {
 		return err
 	}
@@ -2631,6 +2668,7 @@ func (b *Bounce) offerChunk(c chunk) {
 
 	// Create the chunk offer
 	co := &chunkOffer{
+		Signer:      b.localDeviceID,
 		ID:          NewID(),
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
@@ -2642,18 +2680,21 @@ func (b *Bounce) offerChunk(c chunk) {
 	}
 
 	// Sign it
-	co.OriginalPayload, err = msgpack.Marshal(co)
+	wirePayload, err := msgpack.Marshal(co)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error marshalling chunk offer")
 	}
-	sc := b.createSignedContainer(typeChunkOffer, co.OriginalPayload)
-	co.Signature = sc.Signature
-	co.Signer = sc.Signer
+	sig := b.signFrame(typeChunkOffer, wirePayload)
 
-	// Save and broadcast it
-	err = b.database.Create(co).Error
+	// Save atomically with its signature and broadcast it
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(co).Error; err != nil {
+			return err
+		}
+		return saveSignature(tx, sig, co.ID)
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -2742,7 +2783,7 @@ func (cu *chunkUnavailable) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var cu chunkUnavailable
 	err := unmarshalMsgpack(payload, &cu)
 	if err != nil {
@@ -2765,7 +2806,7 @@ func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, catchUp bool) (
 		encryptedDeviceCacheMutex.Unlock()
 
 		if encryptedPeer {
-			err := b.database.Where("hash = ? and location = ?", cu.Hash, peer).Delete(&encryptedChunkOffer{}).Error
+			err := deleteEach[encryptedChunkOffer](b.database, "hash = ? and location = ?", cu.Hash, peer)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -2778,7 +2819,7 @@ func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, catchUp bool) (
 				b.chunkEngine.remove(peer, chunkKey{fileID: c.FileID, hash: c.Hash})
 			}
 		} else {
-			err := b.database.Where("file_id = ? AND hash = ? AND location = ?", cu.FileID, cu.Hash, peer).Delete(&chunkOffer{}).Error
+			err := deleteEach[chunkOffer](b.database, "file_id = ? AND hash = ? AND location = ?", cu.FileID, cu.Hash, peer)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),

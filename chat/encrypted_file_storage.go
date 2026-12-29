@@ -22,7 +22,7 @@ var encryptedBlobStorageLimitMutex sync.Mutex
 var encryptedChunkOfferMutex sync.Mutex
 
 type encryptedChunkOffer struct {
-	SignedFrame
+	Signer          ID     `msgpack:"-" gorm:"not null"`
 	ID              ID     `gorm:"primary_key;"`
 	Hash            string `gorm:"index;uniqueIndex:idx_hash_location"`
 	Location        ID     `gorm:"index;uniqueIndex:idx_hash_location"`
@@ -38,6 +38,16 @@ type encryptedChunkOffer struct {
 func (eco *encryptedChunkOffer) BeforeCreate(tx *gorm.DB) error {
 	eco.SavedAt = time.Now().Unix()
 	return nil
+}
+
+func (eco *encryptedChunkOffer) AfterDelete(tx *gorm.DB) error {
+	if eco.ID == NilID {
+		return nil
+	}
+	if err := tx.Where("frame_id = ? AND frame_type = ?", eco.ID, typeEncryptedChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
+		return err
+	}
+	return deleteSignature(tx, eco.ID, typeEncryptedChunkOffer)
 }
 
 func (eco *encryptedChunkOffer) getID() ID {
@@ -63,15 +73,11 @@ func (eco *encryptedChunkOffer) getType() uint16 {
 }
 
 func (eco *encryptedChunkOffer) getPayload() []byte {
-	bytes, err := msgpack.Marshal(signedContainer{
-		Payload:   eco.OriginalPayload,
-		Signature: eco.Signature,
-		Signer:    eco.Signer,
-	})
+	bytes, err := msgpack.Marshal(eco)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error marshalling encrypted chunk offer's signed container")
+		}).Fatal("error marshalling encrypted chunk offer")
 	}
 
 	return bytes
@@ -89,7 +95,7 @@ func (eco *encryptedChunkOffer) getSavedAt() int64 {
 	return eco.SavedAt
 }
 
-func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signature, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -97,24 +103,18 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, _ bool) (bro
 	encryptedChunkOfferMutex.Lock()
 	defer encryptedChunkOfferMutex.Unlock()
 
-	sc, err := b.unpackSignedContainer(typeEncryptedChunkOffer, payload)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unpacking signed container for encrypted chunk offer")
+	if sig == nil || !sig.Verified {
 		return nil, false
 	}
 	var eco encryptedChunkOffer
-	err = unmarshalMsgpack(sc.Payload, &eco)
+	err := unmarshalMsgpack(payload, &eco)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling encrypted chunk offer")
 		return nil, false
 	}
-	eco.OriginalPayload = sc.Payload
-	eco.Signature = sc.Signature
-	eco.Signer = sc.Signer
+	eco.Signer = sig.DeviceID
 
 	// Only the encrypted device named as Location may sign an offer claiming it holds the chunk
 	if eco.Signer != eco.Location {
@@ -189,7 +189,16 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, _ bool) (bro
 	eco.Scope = f.Scope
 	eco.Destination = f.Destination
 
-	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&eco).Error
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&eco)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			return saveSignature(tx, sig, eco.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -338,7 +347,7 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(peer ID) encryptedStorageRef
 	return esro
 }
 
-func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -469,7 +478,7 @@ func (esrr encryptedStorageReferenceRequest) getPayload() []byte {
 	}
 	return bytes
 }
-func (b *Bounce) handleEncryptedStorageReferenceRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedStorageReferenceRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var esrr encryptedStorageReferenceRequest
 	err := unmarshalMsgpack(payload, &esrr)
 	if err != nil {
@@ -581,6 +590,9 @@ func (ecsr *encryptedChunkStorageRequest) AfterDelete(tx *gorm.DB) error {
 			if err := tx.Where("frame_id IN ? AND frame_type = ?", offerIDs, typeEncryptedChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
 				return err
 			}
+			if err := deleteSignatures(tx, offerIDs, typeEncryptedChunkOffer); err != nil {
+				return err
+			}
 			if err := tx.Where("id IN ?", offerIDs).Delete(&encryptedChunkOffer{}).Error; err != nil {
 				return err
 			}
@@ -606,7 +618,7 @@ func (ecsr encryptedChunkStorageRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedChunkStorageRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunkStorageRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var sr encryptedChunkStorageRequest
 	err := unmarshalMsgpack(payload, &sr)
 	if err != nil {
@@ -818,7 +830,7 @@ func (recro requestECRO) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleRequestECRO(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleRequestECRO(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	go b.sendEncryptedStorageReferenceOffer(peer)
 	return nil, false
 }
