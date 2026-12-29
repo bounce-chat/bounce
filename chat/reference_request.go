@@ -28,7 +28,7 @@ func (rr *referenceRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleReferenceRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	// Unmarshal the reference request
 	var rr referenceRequest
 	err := unmarshalMsgpack(payload, &rr)
@@ -88,8 +88,8 @@ func currentCatchUpLoadBatchSize() int {
 	return defaultCatchUpLoadBatchSize
 }
 
-func (b *Bounce) generateCatchUpFor(peer string, rr referenceRequest) *catchUp {
-	peerDev, hasPeerDev := b.getDeviceFromAddress(peer)
+func (b *Bounce) generateCatchUpFor(peer ID, rr referenceRequest) *catchUp {
+	peerDev, hasPeerDev := b.getDeviceByID(peer)
 	if !hasPeerDev {
 		return &catchUp{}
 	}

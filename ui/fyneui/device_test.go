@@ -14,7 +14,7 @@ func TestAnUnmanageableDeviceIsWarnedAboutOnceUntilItIsManageableAgain(t *testin
 	app := test.NewApp()
 	window := app.NewWindow("devices")
 	ui := &ui{window: window, state: &state{}, devices: newDeviceStore()}
-	device := chat.Device{ID: chat.NewID(), Address: "the address of the encrypted device"}
+	device := chat.Device{ID: chat.NewID(), Listeners: []chat.Listener{{Network: "tor", Address: "the address of the encrypted device"}}}
 	ui.devices.add(&device)
 	warnings := func() int {
 		return len(window.Canvas().Overlays().List())

@@ -23,24 +23,24 @@ type chunkKey struct {
 type chunkEngine struct {
 	sync.Mutex
 
-	byLocation          map[string][]chunkKey
-	byKey               map[chunkKey][]string
+	byLocation          map[ID][]chunkKey
+	byKey               map[chunkKey][]ID
 	toEncryptedHash     map[chunkKey]string
-	preferToAvoid       map[chunkKey][]string             // From chunk key to list of peers we've already tried unsuccessfully
-	lastRequestTime     map[chunkKey]map[string]time.Time // From chunk key to location to time of last sent chunkRequest
-	requestCount        map[chunkKey]map[string]int       // From chunk key to location to the number of requests we've sent
-	outstandingRequests map[string][]chunkKey             // From location to list of chunk keys
+	preferToAvoid       map[chunkKey][]ID             // From chunk key to list of peers we've already tried unsuccessfully
+	lastRequestTime     map[chunkKey]map[ID]time.Time // From chunk key to location to time of last sent chunkRequest
+	requestCount        map[chunkKey]map[ID]int       // From chunk key to location to the number of requests we've sent
+	outstandingRequests map[ID][]chunkKey             // From location to list of chunk keys
 }
 
 func (b *Bounce) loadChunkEngine() {
 	b.chunkEngine = &chunkEngine{
-		byLocation:          make(map[string][]chunkKey),
-		byKey:               make(map[chunkKey][]string),
+		byLocation:          make(map[ID][]chunkKey),
+		byKey:               make(map[chunkKey][]ID),
 		toEncryptedHash:     make(map[chunkKey]string),
-		preferToAvoid:       make(map[chunkKey][]string),
-		lastRequestTime:     make(map[chunkKey]map[string]time.Time),
-		requestCount:        make(map[chunkKey]map[string]int),
-		outstandingRequests: make(map[string][]chunkKey),
+		preferToAvoid:       make(map[chunkKey][]ID),
+		lastRequestTime:     make(map[chunkKey]map[ID]time.Time),
+		requestCount:        make(map[chunkKey]map[ID]int),
+		outstandingRequests: make(map[ID][]chunkKey),
 	}
 
 	b.chunkEngine.Lock()
@@ -57,7 +57,7 @@ func (b *Bounce) loadChunkEngine() {
 			if !c.Downloaded {
 				key := chunkKey{fileID: f.ID, hash: c.Hash}
 				offers := []chunkOffer{}
-				err = b.database.Where("file_id = ? AND hash = ? AND location != ?", f.ID, c.Hash, b.network.Address()).Find(&offers).Error
+				err = b.database.Where("file_id = ? AND hash = ? AND location != ?", f.ID, c.Hash, b.localDeviceID).Find(&offers).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -72,7 +72,7 @@ func (b *Bounce) loadChunkEngine() {
 					b.chunkEngine.toEncryptedHash[key] = c.EncryptedHash
 
 					encryptedOffers := []encryptedChunkOffer{}
-					err = b.database.Where("hash = ? AND location != ?", c.EncryptedHash, b.network.Address()).Find(&encryptedOffers).Error
+					err = b.database.Where("hash = ? AND location != ?", c.EncryptedHash, b.localDeviceID).Find(&encryptedOffers).Error
 					if err != nil {
 						log.WithFields(log.Fields{
 							"error": err.Error(),
@@ -108,7 +108,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 
 	// Keep all outstanding requests as outstanding, unless we've had multiple unsuccessful tries and there are other options,
 	// in which case evict that outstanding request and disfavor that peer for that chunk.
-	updatedOutstandingRequests := map[string][]chunkKey{}
+	updatedOutstandingRequests := map[ID][]chunkKey{}
 	for location, requests := range b.chunkEngine.outstandingRequests {
 		if b.getRemoteDevice(location).connectedSockets() <= 0 {
 			continue
@@ -155,10 +155,10 @@ func (b *Bounce) makeAnyChunkRequests() {
 		}
 
 		if len(options) > 1 {
-			filteredOptions := []string{}
+			filteredOptions := []ID{}
 
 			disfavored := b.chunkEngine.preferToAvoid[key]
-			disfavoredMap := map[string]bool{}
+			disfavoredMap := map[ID]bool{}
 			for _, peer := range disfavored {
 				disfavoredMap[peer] = true
 			}
@@ -255,10 +255,10 @@ func (b *Bounce) makeAnyChunkRequests() {
 	}
 }
 
-func (ce *chunkEngine) setRequestCount(location string, key chunkKey, count int) {
+func (ce *chunkEngine) setRequestCount(location ID, key chunkKey, count int) {
 	locationCounts, ok := ce.requestCount[key]
 	if !ok {
-		ce.requestCount[key] = map[string]int{
+		ce.requestCount[key] = map[ID]int{
 			location: count,
 		}
 	} else {
@@ -266,21 +266,21 @@ func (ce *chunkEngine) setRequestCount(location string, key chunkKey, count int)
 	}
 }
 
-func (ce *chunkEngine) requestsMade(location string, key chunkKey) int {
+func (ce *chunkEngine) requestsMade(location ID, key chunkKey) int {
 	count := 0
 	locationCounts, ok := ce.requestCount[key]
 	if !ok {
-		ce.requestCount[key] = make(map[string]int)
+		ce.requestCount[key] = make(map[ID]int)
 	} else {
 		count, _ = locationCounts[location]
 	}
 	return count
 }
 
-func (ce *chunkEngine) updateLastRequestTime(location string, key chunkKey) {
+func (ce *chunkEngine) updateLastRequestTime(location ID, key chunkKey) {
 	locationTimes, ok := ce.lastRequestTime[key]
 	if !ok {
-		ce.lastRequestTime[key] = map[string]time.Time{
+		ce.lastRequestTime[key] = map[ID]time.Time{
 			location: time.Now(),
 		}
 	} else {
@@ -288,12 +288,12 @@ func (ce *chunkEngine) updateLastRequestTime(location string, key chunkKey) {
 	}
 }
 
-func (ce *chunkEngine) getLastRequestTime(location string, key chunkKey) time.Time {
+func (ce *chunkEngine) getLastRequestTime(location ID, key chunkKey) time.Time {
 	t := time.Time{}
 
 	locationTimes, ok := ce.lastRequestTime[key]
 	if !ok {
-		ce.lastRequestTime[key] = make(map[string]time.Time)
+		ce.lastRequestTime[key] = make(map[ID]time.Time)
 	} else {
 		t, _ = locationTimes[location]
 	}
@@ -321,7 +321,7 @@ func (ce *chunkEngine) unassignedKeys() []chunkKey {
 
 func (b *Bounce) addChunkOfferToChunkEngine(co *chunkOffer) {
 	key := chunkKey{fileID: co.FileID, hash: co.Hash}
-	if co.Location == b.network.Address() || !b.chunkWanted(key) {
+	if co.Location == b.localDeviceID || !b.chunkWanted(key) {
 		return
 	}
 
@@ -350,7 +350,7 @@ func (b *Bounce) addChunkOfferToChunkEngine(co *chunkOffer) {
 }
 
 func (b *Bounce) addEncryptedChunkOfferToChunkEngine(eco *encryptedChunkOffer) {
-	if eco.Location == b.network.Address() {
+	if eco.Location == b.localDeviceID {
 		return
 	}
 
@@ -400,7 +400,7 @@ func (ce *chunkEngine) completed(target chunkKey) {
 }
 
 func (ce *chunkEngine) removeKey(target chunkKey) {
-	prunedLocations := make(map[string][]chunkKey)
+	prunedLocations := make(map[ID][]chunkKey)
 	for location, keys := range ce.byLocation {
 		keysWithoutTarget := []chunkKey{}
 		for _, key := range keys {
@@ -418,7 +418,7 @@ func (ce *chunkEngine) removeKey(target chunkKey) {
 	delete(ce.lastRequestTime, target)
 	delete(ce.requestCount, target)
 
-	prunedOutstandingRequests := make(map[string][]chunkKey)
+	prunedOutstandingRequests := make(map[ID][]chunkKey)
 	for location, requests := range ce.outstandingRequests {
 		requestsWithoutTarget := []chunkKey{}
 		for _, key := range requests {
@@ -432,12 +432,12 @@ func (ce *chunkEngine) removeKey(target chunkKey) {
 	ce.outstandingRequests = prunedOutstandingRequests
 }
 
-func (ce *chunkEngine) remove(targetLocation string, targetKey chunkKey) {
+func (ce *chunkEngine) remove(targetLocation ID, targetKey chunkKey) {
 	ce.Lock()
 	defer ce.Unlock()
 
 	currentLocationsWithKey := ce.byKey[targetKey]
-	locationsWithoutTarget := []string{}
+	locationsWithoutTarget := []ID{}
 	for _, l := range currentLocationsWithKey {
 		if l != targetLocation {
 			locationsWithoutTarget = append(locationsWithoutTarget, l)

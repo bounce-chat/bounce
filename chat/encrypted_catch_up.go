@@ -70,7 +70,7 @@ func (ecu *encryptedCatchUp) getPayload() []byte {
 
 // recordHostDelivery remembers that a host delivered one of its copies to us, so that it is acked rather than
 // requested the next time the host offers it
-func (b *Bounce) recordHostDelivery(peer string, hostID ID) {
+func (b *Bounce) recordHostDelivery(peer ID, hostID ID) {
 	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
 		Destination: peer,
 		FrameID:     hostID,
@@ -88,7 +88,7 @@ func (b *Bounce) recordHostDelivery(peer string, hostID ID) {
 // handleEncryptedCatchUp opens the frames a host served and replays them through the normal catch up, which knows
 // them by the copy IDs the host does: those are what it acks, refuses and re-requests, so the host never sees the
 // ID or type of a frame it stored.
-func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -129,7 +129,7 @@ func (b *Bounce) handleEncryptedCatchUp(peer string, payload []byte, _ bool) (br
 	return nil, false
 }
 
-func (b *Bounce) handleEncryptedReceive(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
@@ -196,7 +196,7 @@ const encryptedCatchUpLookupBatch = 500
 // served through a mailbox entry whose label the peer presented, so the host never hands out a wrap for a mailbox
 // the peer did not prove it can read.  The earliest frames that fit the budget are sent, and Incomplete is set when
 // any were left for the next request.
-func (b *Bounce) generateEncryptedCatchUpFor(peer string, rr referenceRequest) *encryptedCatchUp {
+func (b *Bounce) generateEncryptedCatchUpFor(peer ID, rr referenceRequest) *encryptedCatchUp {
 	ecu := &encryptedCatchUp{}
 
 	requested := []ID{}
@@ -301,7 +301,7 @@ type encryptedUploadBatch struct {
 	done      chan struct{}
 }
 
-func (b *Bounce) registerEncryptedUploadBatch(peer string, copyIDs []ID) *encryptedUploadBatch {
+func (b *Bounce) registerEncryptedUploadBatch(peer ID, copyIDs []ID) *encryptedUploadBatch {
 	batch := &encryptedUploadBatch{
 		remaining: make(map[ID]bool, len(copyIDs)),
 		done:      make(chan struct{}),
@@ -311,14 +311,14 @@ func (b *Bounce) registerEncryptedUploadBatch(peer string, copyIDs []ID) *encryp
 	}
 	b.encryptedUploadBatchesMutex.Lock()
 	if b.encryptedUploadBatches == nil {
-		b.encryptedUploadBatches = map[string]*encryptedUploadBatch{}
+		b.encryptedUploadBatches = map[ID]*encryptedUploadBatch{}
 	}
 	b.encryptedUploadBatches[peer] = batch
 	b.encryptedUploadBatchesMutex.Unlock()
 	return batch
 }
 
-func (b *Bounce) clearEncryptedUploadBatch(peer string, batch *encryptedUploadBatch) int {
+func (b *Bounce) clearEncryptedUploadBatch(peer ID, batch *encryptedUploadBatch) int {
 	b.encryptedUploadBatchesMutex.Lock()
 	defer b.encryptedUploadBatchesMutex.Unlock()
 	if b.encryptedUploadBatches[peer] == batch {
@@ -327,7 +327,7 @@ func (b *Bounce) clearEncryptedUploadBatch(peer string, batch *encryptedUploadBa
 	return batch.acked
 }
 
-func (b *Bounce) noteEncryptedUploadAck(peer string, hostID ID) {
+func (b *Bounce) noteEncryptedUploadAck(peer ID, hostID ID) {
 	b.encryptedUploadBatchesMutex.Lock()
 	defer b.encryptedUploadBatchesMutex.Unlock()
 	batch, ok := b.encryptedUploadBatches[peer]
@@ -344,7 +344,7 @@ func (b *Bounce) noteEncryptedUploadAck(peer string, hostID ID) {
 // generateEncryptedUploadCatchUpFor seals the next catchUpPayloadBudget batch of undelivered frames for an encrypted
 // device directly, without ever sending real frame IDs or frame types in a referenceOffer.  It returns the catch-up,
 // the random host copy IDs placed inside it, and whether more undelivered frames remain.
-func (b *Bounce) generateEncryptedUploadCatchUpFor(peer string, offerable *referenceOffer) (*catchUp, []ID, bool) {
+func (b *Bounce) generateEncryptedUploadCatchUpFor(peer ID, offerable *referenceOffer) (*catchUp, []ID, bool) {
 	offeredIDs := referencedIDs(offerable.References)
 	metadata := []catchUpFrameMetadata{}
 	for _, rf := range referencedFrames {
@@ -430,7 +430,7 @@ frames:
 // sendEncryptedUploadCatchUp streams undelivered frames directly to an encrypted device as sealed catch-up batches.
 // Plaintext devices never send referenceOffers to encrypted devices, because an encrypted device cannot recognise
 // real frame IDs and would otherwise learn every frame's real ID and type before it is sealed.
-func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
+func (b *Bounce) sendEncryptedUploadCatchUp(peer ID) {
 	rd := b.getRemoteDevice(peer)
 	if !rd.beginEncryptedUpload() {
 		return
@@ -451,7 +451,7 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer string) {
 	}
 }
 
-func (b *Bounce) runEncryptedUploadCatchUp(peer string, rd *remoteDevice) {
+func (b *Bounce) runEncryptedUploadCatchUp(peer ID, rd *remoteDevice) {
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
 		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {

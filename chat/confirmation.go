@@ -38,13 +38,13 @@ func (c *confirmation) getNonce() nonce {
 func (c *confirmation) generateID() ID {
 	return newContentHasher(typeConfirmation, c.Nonce).
 		id(c.UpdateGroupID).
-		bytes([]byte(c.Signer)).
+		id(c.Signer).
 		int64(c.Timestamp).
 		generate()
 }
 
 func (c *confirmation) BeforeCreate(tx *gorm.DB) error {
-	if c.Signer == "" || !idMatchesContent(c) {
+	if c.Signer == NilID || !idMatchesContent(c) {
 		return errors.New("confirmation ID is not generated from its content")
 	}
 	c.SavedAt = time.Now().Unix()
@@ -109,7 +109,7 @@ func (c *confirmation) getSavedAt() int64 {
 	return c.SavedAt
 }
 
-func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleConfirmation(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -158,7 +158,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 	}
 
 	// Look up and assign the user who signed this confirmation
-	dev, ok := b.getDeviceFromAddress(c.Signer)
+	dev, ok := b.getDeviceByID(c.Signer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"update_group_id": c.UpdateGroupID,
@@ -175,7 +175,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 			"id":             c.ID,
 			"signing_device": c.Signer,
 		}).Warn("ignoring confirmation signed by a device after it was revoked")
-		if peer != "" && peer != b.network.Address() {
+		if peer != NilID && peer != b.localDeviceID {
 			go b.sendAck(peer, typeConfirmation, c.ID)
 		}
 		return nil, false
@@ -188,7 +188,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 			"author": c.getAuthor(),
 		}).Warn("ignoring confirmation from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeConfirmation, c.ID)
 			}
@@ -211,7 +211,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 			"held":            existingConfirmation.ID,
 			"received":        c.ID,
 		}).Debug("ignoring repeated confirmation of an update by a device")
-		if peer != "" && peer != b.network.Address() {
+		if peer != NilID && peer != b.localDeviceID {
 			go b.sendAck(peer, typeConfirmation, c.ID)
 		}
 		return nil, false
@@ -309,7 +309,7 @@ func (b *Bounce) handleConfirmation(peer string, payload []byte, catchUp bool) (
 func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 	// Check if we already confirmed this update
 	var existingConfirmation confirmation
-	err := b.database.Where("signer = ? AND update_group_id = ?", b.network.Address(), ug.ID).First(&existingConfirmation).Error
+	err := b.database.Where("signer = ? AND update_group_id = ?", b.localDeviceID, ug.ID).First(&existingConfirmation).Error
 	if err == nil {
 		// We already signed this update group
 		return nil
@@ -321,7 +321,7 @@ func (b *Bounce) sendConfirmation(ug updateGroup) *confirmation {
 
 	// Create a confirmation
 	c := confirmation{
-		SignedFrame:   SignedFrame{Signer: b.network.Address()},
+		SignedFrame:   SignedFrame{Signer: b.localDeviceID},
 		Nonce:         newNonce(),
 		UpdateGroupID: ug.ID,
 		Destination:   ug.Target,

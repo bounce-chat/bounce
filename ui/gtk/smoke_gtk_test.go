@@ -104,7 +104,7 @@ func TestGTKRenderAllScreensCgoSafe(t *testing.T) {
 		SecurityStatus: chat.SecurityStatus{KeystoreUsed: true},
 		Profile:        &chat.User{ID: selfID, Name: "Me", Images: []chat.ID{avatarID}},
 		SyncDevices: []chat.Device{
-			{ID: devID, Name: "Linux", Address: "abc.onion", Local: true, Online: true, CreatedAt: 1700000000, LastSeen: 1700000100},
+			{ID: devID, Name: "Linux", Listeners: []chat.Listener{{Network: "tor", Address: "abc.onion"}}, Local: true, Online: true, CreatedAt: 1700000000, LastSeen: 1700000100},
 		},
 		Users: []chat.User{
 			{ID: selfID, Name: "Me", Images: []chat.ID{avatarID}, State: chat.DMState{Open: true, LastActivity: 1700000000}},

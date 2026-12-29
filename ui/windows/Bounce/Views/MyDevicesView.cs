@@ -110,7 +110,7 @@ public sealed class MyDevicesView : Grid
 
     private UIElement BuildDeviceRow(DeviceDto d, DateTimeOffset now)
     {
-        string name = string.IsNullOrWhiteSpace(d.Name) ? d.Address : d.Name;
+        string name = string.IsNullOrWhiteSpace(d.Name) ? d.PrimaryAddress : d.Name;
         string sub = d.Local
             ? Strings.DevicesThisDevice()
             : (d.Online ? Strings.DevicesOnline() : DateFormatting.FormatDeviceLastSeen(d.LastSeen, now));

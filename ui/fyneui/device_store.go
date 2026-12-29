@@ -167,3 +167,19 @@ func (ds *deviceStore) updateLastSeen(id chat.ID, timestamp int64) {
 
 	d.LastSeen = timestamp
 }
+
+func (ds *deviceStore) addListener(id chat.ID, l chat.Listener) {
+	ds.Lock()
+	defer ds.Unlock()
+
+	d, ok := ds.devices[id]
+	if !ok {
+		return
+	}
+	for _, existing := range d.Listeners {
+		if existing.Network == l.Network {
+			return
+		}
+	}
+	d.Listeners = append(d.Listeners, l)
+}

@@ -23,6 +23,7 @@ import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.GroupMessage
 import chat.bounce.engine.HistoryCursor
 import chat.bounce.engine.InitialState
+import chat.bounce.engine.Listener
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.SecurityStatus
 import chat.bounce.engine.Settings
@@ -241,6 +242,10 @@ class EngineEventPump(
 
             "DeviceLastSeen" -> decode<DeviceLastSeenPayload>(payload).let {
                 repo.setDeviceLastSeen(it.id, it.lastSeen)
+            }
+
+            "DeviceListenerAdded" -> decode<DeviceListenerAddedPayload>(payload).let {
+                repo.addDeviceListener(it.deviceId, it.listener)
             }
 
             "EncryptedDeviceAdded" -> repo.emit(RepositoryEffect.EncryptedDeviceAdded)
@@ -732,6 +737,12 @@ private data class DeviceNamePayload(
 private data class DeviceLastSeenPayload(
     @SerialName("ID") val id: String = "",
     @SerialName("LastSeen") val lastSeen: Long = 0,
+)
+
+@Serializable
+private data class DeviceListenerAddedPayload(
+    @SerialName("DeviceID") val deviceId: String = "",
+    @SerialName("Listener") val listener: Listener = Listener(),
 )
 
 @Serializable

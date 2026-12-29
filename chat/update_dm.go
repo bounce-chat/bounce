@@ -82,12 +82,12 @@ func (ud *updateDM) generateID() ID {
 		int64(ud.Timestamp).
 		uint16(ud.Type).
 		bytes(ud.Data).
-		bytes([]byte(ud.Signer)).
+		id(ud.Signer).
 		generate()
 }
 
 func (ud *updateDM) BeforeCreate(tx *gorm.DB) error {
-	if ud.Signer == "" || !idMatchesContent(ud) {
+	if ud.Signer == NilID || !idMatchesContent(ud) {
 		return errors.New("update DM ID is not generated from its content")
 	}
 	ud.SavedAt = time.Now().Unix()
@@ -219,7 +219,7 @@ func (ud *updateDM) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateDM(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -263,11 +263,11 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 
 	// Make sure the signing device was not revoked before creating this
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", ud.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", ud.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			entry := log.WithFields(log.Fields{
-				"address": ud.Signer,
+				"signer": ud.Signer,
 			})
 			if catchUp {
 				entry.Warn("signer device not found for update DM")
@@ -277,8 +277,8 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": ud.Signer,
-				"error":   err.Error(),
+				"signer": ud.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -309,7 +309,7 @@ func (b *Bounce) handleUpdateDM(peer string, payload []byte, catchUp bool) (broa
 			"author": ud.Actor,
 		}).Warn("ignoring update DM from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeUpdateDM, ud.ID)
 			}
@@ -537,7 +537,7 @@ func (b *Bounce) updateDMState(userID ID) {
 	if !anyoneEverSetRetention && userID != b.currentUserID() {
 		if bothSharedSameDefault {
 			retention = profileDefaultRetention
-		} else if b.waitingForInitialSyncFrom() == "" {
+		} else if b.waitingForInitialSyncFrom() == NilID {
 			if counterpartyOfferedRetention {
 				myDefault := profile.ProfileSettings.DefaultDMRetention
 				if myDefault == 0 {
@@ -554,7 +554,7 @@ func (b *Bounce) updateDMState(userID ID) {
 					binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 					set := &updateDM{
-						SignedFrame: SignedFrame{Signer: b.network.Address()},
+						SignedFrame: SignedFrame{Signer: b.localDeviceID},
 						Nonce:       newNonce(),
 						Actor:       b.currentUserID(),
 						Target:      xor(userID, b.currentUserID()),
@@ -595,7 +595,7 @@ func (b *Bounce) updateDMState(userID ID) {
 				binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
 
 				offer := &updateDM{
-					SignedFrame: SignedFrame{Signer: b.network.Address()},
+					SignedFrame: SignedFrame{Signer: b.localDeviceID},
 					Nonce:       newNonce(),
 					Actor:       b.currentUserID(),
 					Target:      xor(userID, b.currentUserID()),
@@ -1077,7 +1077,7 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	if ud.Nonce == noNonce {
 		ud.Nonce = newNonce()
 	}
-	ud.Signer = b.network.Address()
+	ud.Signer = b.localDeviceID
 	ud.ID = ud.generateID()
 
 	updateDMMutex.Lock()

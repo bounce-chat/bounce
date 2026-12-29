@@ -13,8 +13,12 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 	t.Helper()
 	offerUser, ok := offerBounce.currentUser()
 	assert.True(t, ok)
+	offerBounce.attachUserDeviceListeners(&offerUser)
+	offerBounce.attachUserUpdates(&offerUser)
 	requesterUser, ok := requesterBounce.currentUser()
 	assert.True(t, ok)
+	requesterBounce.attachUserDeviceListeners(&requesterUser)
+	requesterBounce.attachUserUpdates(&requesterUser)
 	offerBytes, err := msgpack.Marshal(offerUser)
 	assert.NoError(t, err)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
@@ -26,12 +30,12 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
-		OfferDevice:     offerBounce.network.Address(),
-		RequesterDevice: requesterBounce.network.Address(),
+		OfferDevice:     offerBounce.localDeviceID,
+		RequesterDevice: requesterBounce.localDeviceID,
 	}
 	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
-	au.OfferSignature = offerBounce.network.Sign(digest)
-	au.RequesterSignature = requesterBounce.network.Sign(digest)
+	au.OfferSignature = offerBounce.signAsLocalDevice(digest, deviceAddUserContext)
+	au.RequesterSignature = requesterBounce.signAsLocalDevice(digest, deviceAddUserContext)
 	au.ID = au.generateID()
 	payload, err := msgpack.Marshal(&au)
 	assert.NoError(t, err)
@@ -62,11 +66,11 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	reminted := origAU
 	reminted.Nonce = newNonce()
 	remintedDigest := addUserSignatureDigest(reminted.Nonce, reminted.Timestamp, reminted.OfferUser, reminted.RequesterUser, reminted.OfferDevice, reminted.RequesterDevice, reminted.DMKeyData)
-	reminted.RequesterSignature = mallory.network.Sign(remintedDigest)
+	reminted.RequesterSignature = mallory.signAsLocalDevice(remintedDigest, deviceAddUserContext)
 	reminted.ID = reminted.generateID()
 	remintedBytes, err := msgpack.Marshal(&reminted)
 	assert.NoError(t, err)
-	br, accepted := me.handleAddUser(mallory.network.Address(), remintedBytes, false)
+	br, accepted := me.handleAddUser(mallory.localDeviceID, remintedBytes, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -80,25 +84,25 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 	padded.Nonce = newNonce()
 	padded.OfferUser = paddedBytes
 	paddedDigest := addUserSignatureDigest(padded.Nonce, padded.Timestamp, padded.OfferUser, padded.RequesterUser, padded.OfferDevice, padded.RequesterDevice, padded.DMKeyData)
-	padded.RequesterSignature = mallory.network.Sign(paddedDigest)
+	padded.RequesterSignature = mallory.signAsLocalDevice(paddedDigest, deviceAddUserContext)
 	padded.ID = padded.generateID()
 	paddedBytesFrame, err := msgpack.Marshal(&padded)
 	assert.NoError(t, err)
-	br, accepted = me.handleAddUser(mallory.network.Address(), paddedBytesFrame, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, paddedBytesFrame, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
-	// A completely valid mutually-signed addUser delivered by an unrelated stranger onion must be rejected.
+	// A completely valid mutually-signed addUser delivered by an unrelated stranger device must be rejected.
 	_, carolPayload := makeMutuallySignedAddUser(t, me, carol)
-	strangerAddr := bnc01NewOnion().addr()
-	br, accepted = me.handleAddUser(strangerAddr, carolPayload, false)
+	strangerID := bnc01NewOnion().id()
+	br, accepted = me.handleAddUser(strangerID, carolPayload, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 	var carolRow user
 	assert.Error(t, me.database.Where("id = ?", carol.currentUserID()).First(&carolRow).Error)
 
 	// The exact same frame delivered by Carol's own device is accepted.
-	br, accepted = me.handleAddUser(carol.network.Address(), carolPayload, false)
+	br, accepted = me.handleAddUser(carol.localDeviceID, carolPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 	assert.NoError(t, me.database.Where("id = ?", carol.currentUserID()).First(&carolRow).Error)
@@ -117,26 +121,24 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me.getDeviceFromAddress(meSync.network.Address()); found {
+		if _, found := me.getDeviceByID(meSync.localDeviceID); found {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	hostsMutex.Lock()
-	delete(hosts, meSync.network.Address())
-	hostsMutex.Unlock()
+	meSync.network.(*testnet).setOffline(true)
 	sever(t, me, meSync)
 	meSync.networkOffline()
 
 	// Initial mutually-signed addUser between me and mallory.
 	origAU, origPayload := makeMutuallySignedAddUser(t, me, mallory)
-	br, accepted := me.handleAddUser(mallory.network.Address(), origPayload, false)
+	br, accepted := me.handleAddUser(mallory.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 
 	// A second distinct mutually-signed addUser for the same existing pair must not create a duplicate row.
 	_, secondPayload := makeMutuallySignedAddUser(t, me, mallory)
-	br, accepted = me.handleAddUser(mallory.network.Address(), secondPayload, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, secondPayload, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
@@ -166,7 +168,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	assert.NoError(t, me.database.Delete(&origAU).Error)
 
 	// Re-delivering from Mallory's device while Mallory is blocked must be dropped without storing.
-	br, accepted = me.handleAddUser(mallory.network.Address(), origPayload, false)
+	br, accepted = me.handleAddUser(mallory.localDeviceID, origPayload, false)
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 	assert.NoError(t, me.database.Model(&addUser{}).Where("xor = ?", pairXor).Count(&auCount).Error)
@@ -174,17 +176,17 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 
 	// Delivering the historical addUser from our own sync device is allowed (initial sync) so the user row
 	// exists for the block updateDM to apply, and never unblocks a blocked user.
-	br, accepted = meSync.handleAddUser(me.network.Address(), origPayload, false)
+	br, accepted = meSync.handleAddUser(me.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
-	_, accepted = meSync.handleUpdateDM(me.network.Address(), blockUD.getPayload(), false)
+	_, accepted = meSync.handleUpdateDM(me.localDeviceID, blockUD.getPayload(), false)
 	assert.True(t, accepted)
 	var syncedMallory user
 	assert.NoError(t, meSync.database.Where("id = ?", mallory.currentUserID()).First(&syncedMallory).Error)
 	assert.True(t, syncedMallory.Blocked, "a blocked counterparty learned via sync addUser + block updateDM must be blocked")
 
 	// Even when our own sync device re-delivers addUser for an already-blocked user, they stay blocked.
-	br, accepted = me.handleAddUser(meSync.network.Address(), origPayload, false)
+	br, accepted = me.handleAddUser(meSync.localDeviceID, origPayload, false)
 	assert.True(t, accepted)
 	assert.True(t, br != nil)
 	var meMallory user
@@ -192,7 +194,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	assert.True(t, meMallory.Blocked, "sync-delivered addUser must never unblock an already-blocked user")
 
 	// getAddUsersToOffer must return the addUser ID without failing under Select("add_users.id").
-	refs := meSync.getAddUsersToOffer("other-sync-device", meSync.currentUserID(), 0)
+	refs := meSync.getAddUsersToOffer(NewID(), meSync.currentUserID(), 0)
 	foundOrig := false
 	for _, ref := range refs {
 		if ref.Type == typeAddUser && ref.FrameID == origAU.ID {
@@ -221,13 +223,13 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 	cu.Images = ""
 
 	// EncryptedDevices cap
-	addrs := make([]string, maximumEncryptedDevicesPerUser)
-	for i := range addrs {
-		addrs[i] = bnc01NewOnion().addr()
+	devIDs := make([]string, maximumEncryptedDevicesPerUser)
+	for i := range devIDs {
+		devIDs[i] = NewID().String()
 	}
-	cu.EncryptedDevices = strings.Join(addrs, ",")
+	cu.EncryptedDevices = strings.Join(devIDs, ",")
 	assert.NoError(t, validUserRecord(cu))
-	cu.EncryptedDevices = strings.Join(append(addrs, bnc01NewOnion().addr()), ",")
+	cu.EncryptedDevices = strings.Join(append(devIDs, NewID().String()), ",")
 	assert.Error(t, validUserRecord(cu))
 	cu.EncryptedDevices = ""
 
@@ -247,8 +249,8 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       make([]byte, maximumAddUserRecordSize+1),
 		RequesterUser:   []byte("small"),
-		OfferDevice:     me.network.Address(),
-		RequesterDevice: bnc01NewOnion().addr(),
+		OfferDevice:     me.localDeviceID,
+		RequesterDevice: bnc01NewOnion().id(),
 	}
 	oversized.ID = oversized.generateID()
 	oversizedBytes, err := msgpack.Marshal(&oversized)
@@ -263,7 +265,7 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	t.Cleanup(me.Shutdown)
 
 	secretOf := func(syncStr string) string {
-		_, secret, err := me.parseSyncString(syncStr)
+		_, _, _, secret, err := me.parseSyncString(syncStr)
 		assert.NoError(t, err)
 		return secret
 	}

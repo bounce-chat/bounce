@@ -24,10 +24,16 @@ type Settings struct {
 	DefaultDMRetention             int64
 }
 
+type Listener struct {
+	Network   string
+	Address   string
+	Timestamp int64
+}
+
 type Device struct {
 	ID        ID
 	Name      string
-	Address   string
+	Listeners []Listener
 	LastSeen  int64
 	CreatedAt int64
 	Local     bool

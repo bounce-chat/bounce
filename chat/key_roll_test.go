@@ -131,7 +131,7 @@ func TestAnUnprotectedInstallMovesOntoTheKeystoreWithANewMasterKey(t *testing.T)
 	assert.Equal(t, keystoreCheckValue(store.secret), kf.KeystoreCheck)
 
 	network := &rekeyTestnet{testnet: newTestnet()}
-	databaseKey, networkKey := rollMasterKey(kf, platform, network, databaseFile, keys)
+	databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 	rolled := masterKeySet{master: keys.master}
 	assert.Equal(t, rolled.databaseKey(), databaseKey)
 	assert.Equal(t, rolled.networkKey(), networkKey)
@@ -274,7 +274,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 	t.Run("before anything was done", func(t *testing.T) {
 		platform, kf, keys, rows := rollingTestInstall(t)
 		network := &rekeyTestnet{testnet: newTestnet()}
-		rollMasterKey(kf, platform, network, platform.ConfigDirectory+"/bounce.db", keys)
+		rollMasterKey(kf, platform, []Network{network}, platform.ConfigDirectory+"/bounce.db", keys)
 		assert.Equal(t, 1, network.calls)
 		assertRollFinished(t, platform, keys, rows)
 	})
@@ -285,7 +285,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 		assert.NoError(t, rekeyDatabase(databaseFile, masterKeySet{master: keys.previous}.databaseKey(), masterKeySet{master: keys.master}.databaseKey()))
 
 		network := &rekeyTestnet{testnet: newTestnet()}
-		databaseKey, _ := rollMasterKey(kf, platform, network, databaseFile, keys)
+		databaseKey, _ := rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 		assert.Equal(t, masterKeySet{master: keys.master}.databaseKey(), databaseKey)
 		assert.Equal(t, 1, network.calls)
 		assertRollFinished(t, platform, keys, rows)
@@ -319,7 +319,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 		assert.True(t, wal.Size() > 0, "the interrupted install has its rekeyed pages in the log only")
 
 		network := &rekeyTestnet{testnet: newTestnet()}
-		rollMasterKey(kf, interrupted, network, interrupted.ConfigDirectory+"/bounce.db", keys)
+		rollMasterKey(kf, interrupted, []Network{network}, interrupted.ConfigDirectory+"/bounce.db", keys)
 		assertRollFinished(t, interrupted, keys, rows)
 	})
 
@@ -330,7 +330,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 
 		// The transport is asked again, which it has to put up with, and nothing is redone to the database
 		network := &rekeyTestnet{testnet: newTestnet()}
-		rollMasterKey(kf, platform, network, databaseFile, keys)
+		rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 		assert.Equal(t, 1, network.calls)
 		assertRollFinished(t, platform, keys, rows)
 	})
@@ -342,7 +342,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 		assert.NoError(t, kf.wrapWith(nil, "correct horse"))
 		assert.NoError(t, kf.save(platform.ConfigDirectory, keys))
 
-		databaseKey, _ := rollMasterKey(kf, platform, &rekeyTestnet{testnet: newTestnet()}, platform.ConfigDirectory+"/bounce.db", keys)
+		databaseKey, _ := rollMasterKey(kf, platform, []Network{&rekeyTestnet{testnet: newTestnet()}}, platform.ConfigDirectory+"/bounce.db", keys)
 		assert.Equal(t, masterKeySet{master: keys.master}.databaseKey(), databaseKey)
 		_, saved, err := unlock(platform, platform.ConfigDirectory+"/bounce.db", "correct horse")
 		assert.NoError(t, err)
@@ -367,7 +367,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 		assert.NoError(t, err)
 
 		network := &rekeyTestnet{testnet: newTestnet()}
-		databaseKey, networkKey := rollMasterKey(kf, platform, network, databaseFile, keys)
+		databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 		assert.Equal(t, previous.databaseKey(), databaseKey)
 		assert.Equal(t, previous.networkKey(), networkKey)
 		assert.Equal(t, 0, network.calls, "the network identity is not moved ahead of the database")
@@ -382,7 +382,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 		assert.NoError(t, os.WriteFile(databaseFile, good, 0600))
 		kf, saved, err = unlock(platform, databaseFile, "")
 		assert.NoError(t, err)
-		rollMasterKey(kf, platform, network, databaseFile, saved)
+		rollMasterKey(kf, platform, []Network{network}, databaseFile, saved)
 		assert.True(t, databaseOpensUnder(databaseFile, masterKeySet{master: keys.master}.databaseKey()))
 	})
 
@@ -393,7 +393,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 		previous := masterKeySet{master: keys.previous}
 
 		network := &rekeyTestnet{testnet: newTestnet(), failure: errors.New("the disk is full")}
-		databaseKey, networkKey := rollMasterKey(kf, platform, network, databaseFile, keys)
+		databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 		assert.Equal(t, rolled.databaseKey(), databaseKey, "the database was moved and is opened under its new key")
 		assert.Equal(t, previous.networkKey(), networkKey, "the identity was not and is loaded under its old one")
 		kf, saved, err := unlock(platform, databaseFile, "")
@@ -401,7 +401,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 		assert.True(t, saved.equal(keys), "the key file keeps both master keys")
 
 		network.failure = nil
-		databaseKey, networkKey = rollMasterKey(kf, platform, network, databaseFile, saved)
+		databaseKey, networkKey = rollMasterKey(kf, platform, []Network{network}, databaseFile, saved)
 		assert.Equal(t, rolled.databaseKey(), databaseKey)
 		assert.Equal(t, rolled.networkKey(), networkKey)
 		assertRollFinished(t, platform, keys, rows)
@@ -417,7 +417,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 
 		// Everything is under the new key by then, so those are the keys to run on
 		network := &rekeyTestnet{testnet: newTestnet()}
-		databaseKey, networkKey := rollMasterKey(kf, platform, network, databaseFile, keys)
+		databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 		assert.Equal(t, rolled.databaseKey(), databaseKey)
 		assert.Equal(t, rolled.networkKey(), networkKey)
 		kf, saved, err := unlock(platform, databaseFile, "")
@@ -425,7 +425,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 		assert.True(t, saved.equal(keys), "the key file on disk still holds both")
 
 		assert.NoError(t, os.RemoveAll(occupied))
-		rollMasterKey(kf, platform, network, databaseFile, saved)
+		rollMasterKey(kf, platform, []Network{network}, databaseFile, saved)
 		assertRollFinished(t, platform, keys, rows)
 	})
 }
@@ -477,7 +477,7 @@ func TestAFirstPasswordReplacesTheMasterKeyAtTheNextStart(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, unprotected.master, keys.previous)
 	kf, keys = addKeystore(kf, platform, "correct horse", keys)
-	rollMasterKey(kf, platform, &rekeyTestnet{testnet: newTestnet()}, databaseFile, keys)
+	rollMasterKey(kf, platform, []Network{&rekeyTestnet{testnet: newTestnet()}}, databaseFile, keys)
 
 	rolled := masterKeySet{master: keys.master}
 	assertDatabaseEncrypted(t, directory, databaseFile, rolled.databaseKey(), rows)
@@ -509,7 +509,7 @@ func TestASecondRollWaitsForTheFirst(t *testing.T) {
 	// The next start finishes the roll, and then the password can be set
 	kf, keys, err := unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
-	rollMasterKey(kf, platform, &rekeyTestnet{testnet: newTestnet()}, databaseFile, keys)
+	rollMasterKey(kf, platform, []Network{&rekeyTestnet{testnet: newTestnet()}}, databaseFile, keys)
 	assert.NoError(t, b.setPassword("", "battery staple"))
 	_, keys, err = unlock(platform, databaseFile, "battery staple")
 	assert.NoError(t, err)
@@ -529,7 +529,7 @@ func TestOpenReplacesTheMasterKeyBeforeItOpensTheDatabase(t *testing.T) {
 	// This start finds a keystore that works
 	store := &testSecretStore{}
 	network := &rekeyTestnet{testnet: newTestnet()}
-	engine, err := Open(network, Platform{ConfigDirectory: directory, Secrets: store}, "")
+	engine, err := Open([]Network{network}, Platform{ConfigDirectory: directory, Secrets: store}, "")
 	assert.NoError(t, err)
 	t.Cleanup(engine.Shutdown)
 	b := engine.(*Bounce)

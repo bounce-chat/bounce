@@ -17,8 +17,8 @@ func (sdrr *syncDeviceRequestRejected) getPayload() []byte {
 	return []byte{}
 }
 
-func (b *Bounce) handleSyncDeviceRequestRejected(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
-	if !pendingSyncRequests.isExpectedFrom(peer) {
+func (b *Bounce) handleSyncDeviceRequestRejected(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
+	if !pendingSyncRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("ignoring sync device request rejected from a peer we did not recently make a sync request to")
@@ -26,8 +26,8 @@ func (b *Bounce) handleSyncDeviceRequestRejected(peer string, payload []byte, ca
 	}
 
 	if b.waitingForInitialSyncFrom() == peer {
-		b.setWaitingForInitialSyncFrom("")
+		b.setWaitingForInitialSyncFrom(NilID)
 	}
-	b.emit(SyncDeviceRequestRejected{Peer: peer})
+	b.emit(SyncDeviceRequestRejected{Peer: peer.String()})
 	return nil, false
 }

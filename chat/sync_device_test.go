@@ -31,13 +31,16 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 
 	newKey := bnc01NewOnion()
 	request, err := msgpack.Marshal(&syncDeviceRequest{
-		Secret:    "pair",
-		Signature: newKey.sign(deviceIntroductionRequestHash(newKey.addr(), offer.network.Address())),
+		Secret:              "pair",
+		SignatureGeneration: newKey.sigGen,
+		PublicSigningKey:    newKey.pubSignKey,
+		CarriedAddListeners: [][]byte{newKey.carriedAddListener()},
+		Signature:           newKey.signDevice(deviceIntroductionRequestHash(newKey.id(), offer.localDeviceID), deviceIntroductionContext),
 	})
 	assert.NoError(t, err)
-	offer.handleSyncDeviceRequest(newKey.addr(), request, false)
+	offer.handleSyncDeviceRequest(newKey.id(), request, false)
 
-	_, exists := offer.getDeviceFromAddress(newKey.addr())
+	_, exists := offer.getDeviceByID(newKey.id())
 	assert.False(t, exists, "only the requester can produce the self-signature that completes pairing")
 }
 
@@ -57,7 +60,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 	assert.Equal(t, offer.currentUserID(), profile.ID)
 	localDeviceIndex := -1
 	for i, dev := range profile.Devices {
-		if dev.Address == requester.network.Address() {
+		if dev.ID == requester.localDeviceID {
 			localDeviceIndex = i
 			assert.True(t, requester.hasValidSelfSignature(dev))
 		}
@@ -67,7 +70,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		stored, found := offer.getDeviceFromAddress(requester.network.Address())
+		stored, found := offer.getDeviceByID(requester.localDeviceID)
 		if found {
 			assert.Equal(t, localDevice.ID, stored.ID)
 			assert.True(t, offer.hasValidSelfSignature(stored))
@@ -88,7 +91,7 @@ func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
 	t.Cleanup(requester.Shutdown)
 
 	// The offer device's own record no longer matches its ID, the way a record from an older version does not
-	assert.NoError(t, offer.database.Model(&device{}).Where("address = ?", offer.network.Address()).Update("network", "a network from before").Error)
+	assert.NoError(t, offer.database.Model(&device{}).Where("id = ?", offer.localDeviceID).Update("signature_generation", uint32(999)).Error)
 
 	assert.NoError(t, requester.requestToSync(offer.newSyncString()))
 	refused := awaitEventOfType(t, requester, "SyncDeviceProfileRefused", 3*time.Second).(SyncDeviceProfileRefused)
@@ -122,12 +125,12 @@ func (n *heldNetwork) Dial(address string) (net.Conn, error) {
 	return n.testnet.Dial(address)
 }
 
-func (n *heldNetwork) Sign(data []byte) []byte {
+func (n *heldNetwork) VerifySignature(address string, data []byte, signature []byte) bool {
 	if n.holdSigns.Load() {
 		n.reached <- "sign"
 		<-n.proceed
 	}
-	return n.testnet.Sign(data)
+	return n.testnet.VerifySignature(address, data, signature)
 }
 
 func awaitHeld(t *testing.T, n *heldNetwork, place string) {
@@ -176,7 +179,7 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 	code := offer.newSyncString()
-	_, secret, err := offer.parseSyncString(code)
+	_, _, _, secret, err := offer.parseSyncString(code)
 	assert.NoError(t, err)
 
 	// The offer device is kept from answering until the request has been cancelled
@@ -225,26 +228,35 @@ func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "a profile was saved for a request that had been cancelled")
 	assert.Equal(t, 0, countRecordedEvents(requester, "SyncDeviceRequestAccepted"))
-	_, found := offer.getDeviceFromAddress(requester.network.Address())
+	_, found := offer.getDeviceByID(requester.localDeviceID)
 	assert.False(t, found, "the offer device saved a device that never accepted its answer")
 }
 
-// reopenTestnet creates a fresh testnet endpoint with the same identity keys as prev and registers it in hosts
+// reopenTestnet creates a fresh testnet endpoint with the same identity keys as prev and registers it in hostsByNetwork
 // so a device that shut down can come back online under the same address.
 func reopenTestnet(t *testing.T, prev *testnet) *testnet {
 	t.Helper()
+	name := prev.Name()
 	next := &testnet{
-		publicKey:  prev.publicKey,
-		privateKey: prev.privateKey,
-		incoming:   make(chan net.Conn),
+		name:        name,
+		publicKey:   prev.publicKey,
+		privateKey:  prev.privateKey,
+		incoming:    make(chan net.Conn),
+		sigGen:      prev.sigGen,
+		pubSignKey:  prev.pubSignKey,
+		privSignKey: prev.privSignKey,
+		deviceID:    prev.deviceID,
 	}
 	hostsMutex.Lock()
-	hosts[next.Address()] = next
+	if hostsByNetwork[name] == nil {
+		hostsByNetwork[name] = map[string]*testnet{}
+	}
+	hostsByNetwork[name][next.Address()] = next
 	hostsMutex.Unlock()
 	t.Cleanup(func() {
 		hostsMutex.Lock()
-		if hosts[next.Address()] == next {
-			delete(hosts, next.Address())
+		if hostsByNetwork[name] != nil && hostsByNetwork[name][next.Address()] == next {
+			delete(hostsByNetwork[name], next.Address())
 		}
 		hostsMutex.Unlock()
 	})
@@ -253,7 +265,9 @@ func reopenTestnet(t *testing.T, prev *testnet) *testnet {
 
 func offlineTestnet(addr string) {
 	hostsMutex.Lock()
-	delete(hosts, addr)
+	for _, netHosts := range hostsByNetwork {
+		delete(netHosts, addr)
+	}
 	hostsMutex.Unlock()
 }
 
@@ -286,7 +300,7 @@ func awaitNotificationWithContent(r *testEventRecorder, substr string) bool {
 }
 
 func runBackgroundSync(network Network, platform Platform, timeout time.Duration) (*testEventRecorder, bool, error) {
-	engine, err := Open(network, platform, "")
+	engine, err := Open([]Network{network}, platform, "")
 	if err != nil {
 		return nil, false, err
 	}
@@ -301,7 +315,7 @@ func runBackgroundSync(network Network, platform Platform, timeout time.Duration
 
 func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(netw, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e.(*Bounce))
 	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Me", []byte{}, "Phone", id) })
@@ -316,7 +330,7 @@ func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 
 func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(netw, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e.(*Bounce))
 	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Solo", []byte{}, "Phone", id) })
@@ -327,8 +341,8 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	mustAction(t, e.(*Bounce), func(id ID) { e.RequestToAddUser(offer, id) })
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := e.(*Bounce).getDeviceFromAddress(alice.network.Address()); found {
-			if _, found := alice.getDeviceFromAddress(netw.Address()); found {
+		if _, found := e.(*Bounce).getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(e.(*Bounce).localDeviceID); found {
 				break
 			}
 		}
@@ -362,8 +376,8 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me1.getDeviceFromAddress(alice.network.Address()); found {
-			if _, found := alice.getDeviceFromAddress(me1.network.Address()); found {
+		if _, found := me1.getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(me1.localDeviceID); found {
 				break
 			}
 		}
@@ -372,7 +386,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 
 	// Pair a second device (me2) on a persistent install so we can shut it down and reopen via Sync
 	platform, me2Net := newPersistentTestInstall(t)
-	e2, err := Open(me2Net, platform, "")
+	e2, err := Open([]Network{me2Net}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
 	syncOffer := getSyncString(t, me1)
@@ -380,17 +394,18 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	awaitEventOfType(t, e2.(*Bounce), "SyncDeviceRequestAccepted", 3*time.Second)
 
 	// Wait until pairing and initial catch-up settle on both me1 and me2
+	me2ID := e2.(*Bounce).localDeviceID
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		_, me1KnowsMe2 := me1.getDeviceFromAddress(me2Net.Address())
-		_, me2KnowsAlice := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
+		_, me1KnowsMe2 := me1.getDeviceByID(me2ID)
+		_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 		if me1KnowsMe2 && me2KnowsAlice {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	_, me1KnowsMe2 := me1.getDeviceFromAddress(me2Net.Address())
-	_, me2KnowsAlice := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
+	_, me1KnowsMe2 := me1.getDeviceByID(me2ID)
+	_, me2KnowsAlice := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 	assert.True(t, me1KnowsMe2)
 	assert.True(t, me2KnowsAlice)
 	e2.Shutdown()
@@ -420,14 +435,11 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	offlineTestnet(alice.network.Address())
 
 	// Open me2 while severed from me1 to queue an outbound DM locally, then shut down
-	me1Addr := me1.network.Address()
-	hostsMutex.Lock()
-	me1Host := hosts[me1Addr]
-	delete(hosts, me1Addr)
-	hostsMutex.Unlock()
+	me1Testnet := me1.network.(*testnet)
+	me1Testnet.setOffline(true)
 
 	offlineNet := reopenTestnet(t, me2Net)
-	e2Offline, err := Open(offlineNet, platform, "")
+	e2Offline, err := Open([]Network{offlineNet}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2Offline.(*Bounce))
 	mustAction(t, e2Offline.(*Bounce), func(id ID) { e2Offline.SendDirectMessage(alice.currentUserID(), "from me2 offline", nil, id) })
@@ -437,9 +449,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	offlineTestnet(me2Net.Address())
 
 	// Bring me1 back on testnet so me2 can sync with it
-	hostsMutex.Lock()
-	hosts[me1Addr] = me1Host
-	hostsMutex.Unlock()
+	me1Testnet.setOffline(false)
 
 	syncRec, synced, err := runBackgroundSync(reopenTestnet(t, me2Net), platform, 5*time.Second)
 	assert.NoError(t, err)
@@ -450,7 +460,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	var me1Copy directMessage
 	assert.NoError(t, me1.database.First(&me1Copy, "id = ?", outboundDM.ID).Error, "me1 must have received me2's outbound DM before Sync returned")
 
-	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
+	verifyEngine, err := Open([]Network{reopenTestnet(t, me2Net)}, platform, "")
 	assert.NoError(t, err)
 	defer verifyEngine.Shutdown()
 	var me2Copy directMessage
@@ -476,8 +486,8 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	assert.NoError(t, me1.requestToAddUser(alice.newAddUserString()))
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, found := me1.getDeviceFromAddress(alice.network.Address()); found {
-			if _, found := alice.getDeviceFromAddress(me1.network.Address()); found {
+		if _, found := me1.getDeviceByID(alice.localDeviceID); found {
+			if _, found := alice.getDeviceByID(me1.localDeviceID); found {
 				break
 			}
 		}
@@ -491,7 +501,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// Pair me2 on a persistent install so it inherits the encrypted sync device
 	platform, me2Net := newPersistentTestInstall(t)
-	e2, err := Open(me2Net, platform, "")
+	e2, err := Open([]Network{me2Net}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
 	syncOffer := getSyncString(t, me1)
@@ -501,11 +511,11 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	// Wait until me2 finishes its initial sync and knows Alice, the DM key, and the encrypted sync device
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		var esd encryptedSyncDevice
-		esdKnown := e2.(*Bounce).database.First(&esd, "address = ?", host.network.Address()).Error == nil
-		_, aliceKnown := e2.(*Bounce).getDeviceFromAddress(alice.network.Address())
+		var ed encryptedDevice
+		esdKnown := e2.(*Bounce).database.Where("id = ? AND user_id = ?", host.localDeviceID, me1.currentUserID()).First(&ed).Error == nil
+		_, aliceKnown := e2.(*Bounce).getDeviceByID(alice.localDeviceID)
 		_, dmKeyKnown := e2.(*Bounce).currentDMKey(alice.currentUserID())
-		if esdKnown && aliceKnown && dmKeyKnown && e2.(*Bounce).waitingForInitialSyncFrom() == "" {
+		if esdKnown && aliceKnown && dmKeyKnown && e2.(*Bounce).waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -539,16 +549,16 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	// Wait until me1 has delivered the DM, group creation, and group message to host
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.network.Address()) &&
-			me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.network.Address()) &&
-			me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.network.Address()) {
+		if me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID) &&
+			me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.localDeviceID) &&
+			me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.localDeviceID) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	assert.True(t, me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.network.Address()))
-	assert.True(t, me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.network.Address()))
-	assert.True(t, me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.network.Address()))
+	assert.True(t, me1.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID))
+	assert.True(t, me1.frameIsDeliveredTo(grp.ID, typeGroupCreation, host.localDeviceID))
+	assert.True(t, me1.frameIsDeliveredTo(gm.ID, typeGroupMessage, host.localDeviceID))
 
 	// Take both me1 and Alice offline so me2 can ONLY sync through the encrypted sync device
 	me1Down = true
@@ -566,7 +576,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	assert.True(t, awaitNotificationWithContent(syncRec, "dm via encrypted host"), "Sync should notify on DM from encrypted host")
 
 	// Verify both the DM and the group message inside the newly discovered group were saved before Sync returned
-	verifyEngine, err := Open(reopenTestnet(t, me2Net), platform, "")
+	verifyEngine, err := Open([]Network{reopenTestnet(t, me2Net)}, platform, "")
 	assert.NoError(t, err)
 	verifyClosed := false
 	t.Cleanup(func() {
@@ -592,7 +602,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(netw, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	defer e.Shutdown()
 	attachTestRecorder(e.(*Bounce))
@@ -624,7 +634,7 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	t.Cleanup(me.Shutdown)
 
 	secretOf := func(syncStr string) string {
-		_, secret, err := me.parseSyncString(syncStr)
+		_, _, _, secret, err := me.parseSyncString(syncStr)
 		assert.NoError(t, err)
 		return secret
 	}
@@ -754,12 +764,12 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	for time.Now().Before(deadline) {
 		var uCount int64
 		bob2.database.Model(&user{}).Where("id IN ?", []ID{bob.currentUserID(), alice.currentUserID(), dave.currentUserID(), carol.currentUserID()}).Count(&uCount)
-		if uCount == 4 && bob2.userIsInGroup(club.ID, bob.currentUserID()) && bob2.waitingForInitialSyncFrom() == "" {
+		if uCount == 4 && bob2.userIsInGroup(club.ID, bob.currentUserID()) && bob2.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	assert.Equal(t, "", bob2.waitingForInitialSyncFrom(), "bob2 must finish initial sync")
+	assert.Equal(t, NilID, bob2.waitingForInitialSyncFrom(), "bob2 must finish initial sync")
 
 	bobSelf := waitForUser(bob, bob.currentUserID())
 	bob2Self := waitForUser(bob2, bob.currentUserID())
@@ -779,7 +789,7 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	assert.True(t, bobCarol.IntroductionTime > bobGS.acceptedAt, "Carol invited after Bob joined should be introduced at her invite time, not Bob's join time")
 
 	var bob2Offers int64
-	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.network.Address()).Count(&bob2Offers).Error)
+	assert.NoError(t, bob2.database.Model(&updateDM{}).Where("type = ? AND signer = ?", updateDMTypeOfferRetention, bob2.localDeviceID).Count(&bob2Offers).Error)
 	assert.Equal(t, int64(0), bob2Offers, "synced device must not mint new offerRetention frames during initial sync")
 }
 
@@ -796,14 +806,14 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, me1KnowsOld := me1.getDeviceFromAddress(meOld.network.Address())
-		_, oldKnowsAlice := meOld.getDeviceFromAddress(alice.network.Address())
-		if me1KnowsOld && oldKnowsAlice && meOld.userIsInGroup(groupID, me1.currentUserID()) && meOld.waitingForInitialSyncFrom() == "" {
+		_, me1KnowsOld := me1.getDeviceByID(meOld.localDeviceID)
+		_, oldKnowsAlice := meOld.getDeviceByID(alice.localDeviceID)
+		if me1KnowsOld && oldKnowsAlice && meOld.userIsInGroup(groupID, me1.currentUserID()) && meOld.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	meOldDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	meOldDev, ok := me1.getDeviceByID(meOld.localDeviceID)
 	assert.True(t, ok)
 
 	// Alice sends a DM that meOld marks seen (creating a readReceipt signed by meOld).
@@ -833,7 +843,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		var dmCount, gmCount, rrCount int64
 		me1.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
 		me1.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
-		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.network.Address()).Count(&rrCount)
+		me1.database.Model(&readReceipt{}).Where("target = ? AND signer = ?", aliceDM.ID, meOld.localDeviceID).Count(&rrCount)
 		me1Prof, _ := me1.currentUser()
 		var me1Alice user
 		_ = me1.database.First(&me1Alice, "id = ?", alice.currentUserID()).Error
@@ -846,7 +856,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	// Revoke meOld strictly after its pre-revocation frames.
 	waitForTheNextSecond(t)
 	assert.NoError(t, me1.revokeDevice(meOldDev.ID))
-	revokedDev, ok := me1.getDeviceFromAddress(meOld.network.Address())
+	revokedDev, ok := me1.getDeviceByID(meOld.localDeviceID)
 	assert.True(t, ok)
 	assert.True(t, revokedDev.RevokedAt != 0)
 
@@ -863,12 +873,12 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 		var dmCount, gmCount int64
 		me2.database.Model(&directMessage{}).Where("text = ?", "dm from retired device").Count(&dmCount)
 		me2.database.Model(&groupMessage{}).Where("text = ?", "gm from retired device").Count(&gmCount)
-		if dmCount == 1 && gmCount == 1 && me2.waitingForInitialSyncFrom() == "" {
+		if dmCount == 1 && gmCount == 1 && me2.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	assert.Equal(t, "", me2.waitingForInitialSyncFrom(), "me2 must finish initial sync")
+	assert.Equal(t, NilID, me2.waitingForInitialSyncFrom(), "me2 must finish initial sync")
 
 	var syncedDM directMessage
 	assert.NoError(t, me2.database.Where("text = ?", "dm from retired device").First(&syncedDM).Error, "pre-revocation DM from retired device must sync to me2")
@@ -890,7 +900,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	// Security boundaries on me2:
 	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
 	postDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
 		Nonce:       newNonce(),
 		Author:      me1.currentUserID(),
 		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
@@ -903,14 +913,14 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	postSC := meOld.createSignedContainer(typeDirectMessage, postPayload)
 	postDM.OriginalPayload = postPayload
 	postDM.Signature = postSC.Signature
-	br, accepted := me2.handleDirectMessage(me1.network.Address(), postDM.getPayload(), true)
+	br, accepted := me2.handleDirectMessage(me1.localDeviceID, postDM.getPayload(), true)
 	assert.False(t, accepted)
 	assert.True(t, br == nil, "post-revocation frame must be rejected even from an active sync peer")
 
 	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
 	//    a contact, a stranger, meOld itself, and an encrypted host.
 	backdatedDM := directMessage{
-		SignedFrame: SignedFrame{Signer: meOld.network.Address()},
+		SignedFrame: SignedFrame{Signer: meOld.localDeviceID},
 		Nonce:       newNonce(),
 		Author:      me1.currentUserID(),
 		Xor:         xor(me1.currentUserID(), alice.currentUserID()),
@@ -928,11 +938,11 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	host, setupKey := newEncryptedDevice(t)
 	claimEncryptedDevice(t, me2, host, setupKey)
 
-	for _, untrustedPeer := range []string{
-		alice.network.Address(),
-		newTestnet().Address(),
-		meOld.network.Address(),
-		host.network.Address(),
+	for _, untrustedPeer := range []ID{
+		alice.localDeviceID,
+		newTestnet().deviceID,
+		meOld.localDeviceID,
+		host.localDeviceID,
 	} {
 		br, accepted = me2.handleDirectMessage(untrustedPeer, backdatedWire, true)
 		assert.False(t, accepted)
@@ -964,14 +974,14 @@ func TestGoOfflineAfterRevocationStopsAcceptLoopCleanly(t *testing.T) {
 	}
 	b := &Bounce{
 		network:    netw,
-		devicePool: &devicePool{devices: map[string]*remoteDevice{}},
+		devicePool: newDevicePool(),
 	}
 	b.networkIsOnline.Store(true)
 
 	acceptReturned := make(chan struct{})
 	go func() {
 		defer close(acceptReturned)
-		b.acceptConnections()
+		b.acceptConnections(netw)
 	}()
 
 	b.goOfflineAfterRevocation()

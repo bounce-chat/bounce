@@ -27,7 +27,7 @@ const maximumCarriedUserUpdates = 1 + maximumEncryptedDevicesPerUser
 
 var errInvalidUserName = errors.New("invalid name")
 var errInvalidUserImages = errors.New("user images is not a list of IDs")
-var errInvalidEncryptedDevices = errors.New("user encrypted devices is not a list of addresses")
+var errInvalidEncryptedDevices = errors.New("user encrypted devices is not a list of device IDs")
 var errTooManyDeviceRevocations = errors.New("user has too many device revocations")
 var errInvalidDeviceRevocation = errors.New("user device revocation frame is too large")
 var errTooManyUserUpdates = errors.New("user has too many carried user updates")
@@ -69,17 +69,17 @@ type user struct {
 
 const userIDDomain = "bounce-user-id:"
 
-func generateUserID(n nonce, network string, address string) ID {
+func generateUserID(n nonce, originalDeviceID ID) ID {
 	ch := &contentHasher{hasher: blake3.New()}
 	ch.hasher.Write([]byte(userIDDomain))
 	ch.hasher.Write(n[:])
-	ch.bytes([]byte(network)).bytes([]byte(address))
+	ch.id(originalDeviceID)
 	return ch.generate()
 }
 
 func userIDMatchesOriginalDevice(id ID, orig device) bool {
-	return id != NilID && orig.Nonce != noNonce && orig.Network != "" && orig.Address != "" &&
-		id == generateUserID(orig.Nonce, orig.Network, orig.Address)
+	return id != NilID && orig.Nonce != noNonce && orig.ID != NilID &&
+		id == generateUserID(orig.Nonce, orig.ID)
 }
 
 func (u *user) BeforeCreate(tx *gorm.DB) error {
@@ -148,7 +148,7 @@ func validUserRecord(u user) error {
 		return errTooManyUserUpdates
 	}
 	for _, upd := range u.UserUpdates {
-		if len(upd) > maximumSmallControlFramePayload {
+		if len(upd) > maximumDeviceFramePayload {
 			return errInvalidUserUpdate
 		}
 	}
@@ -156,19 +156,19 @@ func validUserRecord(u user) error {
 }
 
 func validEncryptedDeviceList(encryptedDevices string) bool {
-	if encryptedDevices == "" {
-		return true
+	ids, err := parseIDList(encryptedDevices)
+	return err == nil && len(ids) <= maximumEncryptedDevicesPerUser
+}
+
+func (u *user) encryptedDeviceIDs() []ID {
+	ids, err := parseIDList(u.EncryptedDevices)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error":   err.Error(),
+			"user_id": u.ID,
+		}).Error("skipping invalid IDs in user encrypted devices list")
 	}
-	addresses := strings.Split(encryptedDevices, ",")
-	if len(addresses) > maximumEncryptedDevicesPerUser {
-		return false
-	}
-	for _, address := range addresses {
-		if !onionAddressRegex.MatchString(address) {
-			return false
-		}
-	}
-	return true
+	return ids
 }
 
 func validImageHistory(images string) bool {
@@ -212,7 +212,7 @@ func (u *user) images() []ID {
 
 func (b *Bounce) currentUser() (user, bool) {
 	var currentUser user
-	err := b.database.Preload("Devices.Signature").Preload(clause.Associations).Where("profile = ?", true).First(&currentUser).Error
+	err := b.database.Preload("Devices.Signature").Preload("Devices.Listeners").Preload(clause.Associations).Where("profile = ?", true).First(&currentUser).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return currentUser, false
@@ -319,6 +319,7 @@ func (b *Bounce) blockedGroups() []ID {
 
 	return blocked
 }
+
 func (b *Bounce) SetProfile(profileName string, image []byte, deviceName string, actionID ID) {
 	cloned := cloneBytes(image)
 	b.enqueueTrackedAction(actionID, func() error {
@@ -340,15 +341,17 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		return errors.New("profile already exists on this device")
 	}
 
+	b.ensureLocalListeners()
+
 	d := device{
-		Nonce:     newNonce(),
-		Address:   b.network.Address(),
-		Network:   b.network.Name(),
-		Timestamp: nowUnix(),
+		Nonce:               newNonce(),
+		SignatureGeneration: b.localSigGen,
+		PublicSigningKey:    b.localPublicSignKey,
+		Timestamp:           nowUnix(),
 	}
-	newID := generateUserID(d.Nonce, d.Network, d.Address)
-	d.UserID = newID
 	d.ID = d.generateID()
+	newID := generateUserID(d.Nonce, d.ID)
+	d.UserID = newID
 	b.signDevice(&d)
 
 	// The icon is prepared after newID is derived so it carries the profile's author ID without querying
@@ -368,8 +371,8 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 			"error": err.Error(),
 		}).Fatal("error generating device ML-KEM keypair")
 	}
-	d.KEMPublicKey = deviceKEMPublicKey
-	d.KEMPrivateKey = deviceKEMPrivateKey
+	d.PublicKEMKey = deviceKEMPublicKey
+	d.PrivateKEMKey = deviceKEMPrivateKey
 
 	publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
@@ -411,6 +414,11 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		return err
 	}
 
+	// Stamp our profile ID as the Author on the local addListener updateDevice row(s) created before the profile existed.
+	_ = b.database.Table("update_devices").
+		Where("target = ? AND type = ? AND author = ?", d.ID, updateDeviceTypeAddListener, NilID).
+		Update("author", u.ID).Error
+
 	b.storeUserKeyHistory(keySet{
 		PublicSigningKey:  u.PublicSigningKey,
 		PrivateSigningKey: u.PrivateSigningKey,
@@ -421,7 +429,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
 	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
 	initialKEM := updateUser{
-		SignedFrame: SignedFrame{Signer: b.network.Address()},
+		SignedFrame: SignedFrame{Signer: b.localDeviceID},
 		Nonce:       newNonce(),
 		Target:      u.ID,
 		Timestamp:   d.Timestamp,
@@ -457,7 +465,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 			User: u.exportedUser(),
 			Device: Device{
 				ID:        d.ID,
-				Address:   d.Address,
+				Listeners: listenersToUI(b.deviceListeners(d.ID)),
 				CreatedAt: d.Timestamp,
 				Local:     true,
 			},
@@ -479,7 +487,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	go func() {
 		b.updateSettingsState()
 		b.renameDevice(d.ID, deviceName)
-		b.shareDeviceKEMKey(d.ID, d.KEMPublicKey)
+		b.shareDeviceKEMKey(d.ID, d.PublicKEMKey)
 
 		// Set the keys to their current values in an updateUser, wrapped for our own device, to keep a
 		// permanent copy in update_users as well
@@ -620,22 +628,22 @@ func blockedUser(userID ID) bool {
 	return ok
 }
 
-func (b *Bounce) peerOwner(address string) (ID, bool) {
+func (b *Bounce) peerOwner(peer ID) (ID, bool) {
 	if b.encrypted {
 		// An encrypted device holds no device or user records; it knows its peers only by the mailboxes they ask for
 		return NilID, false
 	}
-	if dev, ok := b.getDeviceFromAddress(address); ok {
+	if dev, ok := b.getDeviceByID(peer); ok {
 		return dev.UserID, true
 	}
 	encryptedDeviceCacheMutex.Lock()
-	owner, ok := encryptedDeviceCache[address]
+	owner, ok := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
 	return owner, ok
 }
 
-func (b *Bounce) peerIsBlocked(address string) bool {
-	owner, ok := b.peerOwner(address)
+func (b *Bounce) peerIsBlocked(peer ID) bool {
+	owner, ok := b.peerOwner(peer)
 	return ok && blockedUser(owner)
 }
 

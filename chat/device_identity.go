@@ -1,0 +1,283 @@
+package chat
+
+import (
+	"encoding/binary"
+	"errors"
+	"sync"
+	"time"
+
+	log "github.com/sirupsen/logrus"
+	"github.com/zeebo/blake3"
+	"gorm.io/gorm"
+)
+
+const (
+	signatureGenerationMLDSA87 uint32 = 1
+
+	deviceIDDomain               = "bounce-device-id:"
+	deviceSelfSignatureDomain    = "bounce-device-self-signature:"
+	deviceSignedContainerContext = "bounce-frame-signature"
+	deviceHandshakeContext       = "bounce-device-handshake"
+	deviceSelfSignatureContext   = "bounce-device-self-signature"
+	deviceIntroductionContext    = "bounce-device-introduction"
+	deviceAddUserContext         = "bounce-add-user"
+	encryptedDeviceBindContext   = "bounce-encrypted-device-binding"
+)
+
+var (
+	errUnsupportedSignatureGeneration = errors.New("unsupported device signature generation")
+	errInvalidDeviceSigningKey        = errors.New("invalid device signing key")
+)
+
+const maxVerifiedDeviceSignatureCacheEntries = 65536
+
+var verifiedDeviceSignaturesMutex sync.RWMutex
+var verifiedDeviceSignatures = map[[32]byte]struct{}{}
+
+// localDeviceIdentity persists this install's own ML-DSA-87 signing keypair before a profile exists (and on
+// encrypted devices that never hold a profile), so the bidirectional device handshake and initial listener
+// consent frames work immediately on startup.
+type localDeviceIdentity struct {
+	ID                  ID `gorm:"primary_key;"`
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+	PrivateSigningKey   []byte
+	CreatedAt           int64
+}
+
+func validDeviceSigningPublicKey(sigGen uint32, key []byte) bool {
+	switch sigGen {
+	case signatureGenerationMLDSA87:
+		return validSigningPublicKey(key)
+	default:
+		return false
+	}
+}
+
+func validDeviceSigningPrivateKey(sigGen uint32, seed []byte) bool {
+	switch sigGen {
+	case signatureGenerationMLDSA87:
+		return validSigningPrivateKey(seed)
+	default:
+		return false
+	}
+}
+
+// deviceIDFromSigningKey derives the canonical 32-byte device ID directly from its signature generation and
+// public signing key.  This makes every peer's identity self-verifying from the device handshake alone,
+// including pre-profile sync requesters, strangers, and encrypted devices.
+func deviceIDFromSigningKey(sigGen uint32, publicKey []byte) ID {
+	if len(publicKey) == 0 {
+		return NilID
+	}
+	hasher := blake3.New()
+	hasher.Write([]byte(deviceIDDomain))
+	hasher.Write(binary.BigEndian.AppendUint32(nil, sigGen))
+	hasher.Write(publicKey)
+	var id ID
+	hasher.Sum(id[:0])
+	return id
+}
+
+func signWithDeviceKey(sigGen uint32, privateSeed, message []byte, context string) ([]byte, error) {
+	switch sigGen {
+	case signatureGenerationMLDSA87:
+		return signWithSigningKey(privateSeed, message, context)
+	default:
+		return nil, errUnsupportedSignatureGeneration
+	}
+}
+
+// verifyWithDeviceKey verifies a device signature and memoizes valid results.  Cryptographic signature
+// validity for a (sigGen, publicKey, context, message, signature) tuple is immutable, so caching valid
+// verifications avoids repeated ML-DSA-87 work during consensus reloads while keeping revocation, ownership,
+// and graph checks dynamic.
+func verifyWithDeviceKey(sigGen uint32, publicKey, message, signature []byte, context string) bool {
+	if len(publicKey) == 0 || len(signature) == 0 {
+		return false
+	}
+
+	hasher := blake3.New()
+	hasher.Write(binary.BigEndian.AppendUint32(nil, sigGen))
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(publicKey))))
+	hasher.Write(publicKey)
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(context))))
+	hasher.Write([]byte(context))
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(message))))
+	hasher.Write(message)
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(signature))))
+	hasher.Write(signature)
+	var key [32]byte
+	hasher.Sum(key[:0])
+
+	verifiedDeviceSignaturesMutex.RLock()
+	_, cached := verifiedDeviceSignatures[key]
+	verifiedDeviceSignaturesMutex.RUnlock()
+	if cached {
+		return true
+	}
+
+	var ok bool
+	switch sigGen {
+	case signatureGenerationMLDSA87:
+		ok = verifyWithSigningKey(publicKey, message, signature, context)
+	default:
+		return false
+	}
+	if !ok {
+		return false
+	}
+
+	verifiedDeviceSignaturesMutex.Lock()
+	if len(verifiedDeviceSignatures) >= maxVerifiedDeviceSignatureCacheEntries {
+		verifiedDeviceSignatures = make(map[[32]byte]struct{}, maxVerifiedDeviceSignatureCacheEntries/2)
+	}
+	verifiedDeviceSignatures[key] = struct{}{}
+	verifiedDeviceSignaturesMutex.Unlock()
+	return true
+}
+
+// ensureLocalDeviceIdentity loads or creates this install's ML-DSA-87 signing keypair in the database.
+func (b *Bounce) ensureLocalDeviceIdentity() {
+	var identity localDeviceIdentity
+	err := b.database.First(&identity).Error
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error loading local device identity")
+		}
+		pub, priv, genErr := generateSigningKey()
+		if genErr != nil {
+			log.WithFields(log.Fields{
+				"error": genErr.Error(),
+			}).Fatal("error generating local device signing key")
+		}
+		identity = localDeviceIdentity{
+			ID:                  deviceIDFromSigningKey(signatureGenerationMLDSA87, pub),
+			SignatureGeneration: signatureGenerationMLDSA87,
+			PublicSigningKey:    pub,
+			PrivateSigningKey:   priv,
+			CreatedAt:           time.Now().Unix(),
+		}
+		if createErr := b.database.Create(&identity).Error; createErr != nil {
+			log.WithFields(log.Fields{
+				"error": createErr.Error(),
+			}).Fatal("database error saving local device identity")
+		}
+	}
+
+	b.localDeviceID = identity.ID
+	b.localSigGen = identity.SignatureGeneration
+	b.localPublicSignKey = identity.PublicSigningKey
+	b.localPrivateSignKey = identity.PrivateSigningKey
+}
+
+func (b *Bounce) signAsLocalDevice(message []byte, context string) []byte {
+	sig, err := signWithDeviceKey(b.localSigGen, b.localPrivateSignKey, message, context)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error signing with local device key")
+	}
+	return sig
+}
+
+// lookupDeviceSigningKey returns the verified (SignatureGeneration, PublicSigningKey) for deviceID from:
+// 1. this local device,
+// 2. stored devices or encrypted devices in the database, or
+// 3. an active remoteDevice whose key was proven during the bidirectional device handshake.
+func (b *Bounce) lookupDeviceSigningKey(deviceID ID) (uint32, []byte, bool) {
+	if deviceID == NilID {
+		return 0, nil, false
+	}
+	if deviceID == b.localDeviceID && len(b.localPublicSignKey) > 0 {
+		return b.localSigGen, b.localPublicSignKey, true
+	}
+
+	if !b.encrypted && b.database != nil {
+		var dev device
+		if err := b.database.Select("signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&dev).Error; err == nil {
+			if validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) {
+				return dev.SignatureGeneration, dev.PublicSigningKey, true
+			}
+		}
+
+		var encDev encryptedDevice
+		if err := b.database.Select("signature_generation", "public_signing_key").Where("id = ?", deviceID).First(&encDev).Error; err == nil {
+			if validDeviceSigningPublicKey(encDev.SignatureGeneration, encDev.PublicSigningKey) {
+				return encDev.SignatureGeneration, encDev.PublicSigningKey, true
+			}
+		}
+	}
+
+	if b.devicePool != nil {
+		b.devicePool.deviceMutex.Lock()
+		rd, ok := b.devicePool.devices[deviceID]
+		b.devicePool.deviceMutex.Unlock()
+		if ok {
+			sigGen, pubKey := rd.signingKey()
+			if validDeviceSigningPublicKey(sigGen, pubKey) {
+				return sigGen, pubKey, true
+			}
+		}
+	}
+
+	return 0, nil, false
+}
+
+func (b *Bounce) verifyDeviceSignatureByID(deviceID ID, message, signature []byte, context string) bool {
+	sigGen, pubKey, ok := b.lookupDeviceSigningKey(deviceID)
+	if !ok {
+		return false
+	}
+	if deviceIDFromSigningKey(sigGen, pubKey) != deviceID {
+		return false
+	}
+	return verifyWithDeviceKey(sigGen, pubKey, message, signature, context)
+}
+
+// lookupGroupDeviceSigningKey resolves a device's signing key first from normal storage/connections, and if not
+// yet persisted (for example during catch-up before writeGroupConsensus saves carried users), from the group's
+// groupCreation or InviteUser updateGroup records.
+func (b *Bounce) lookupGroupDeviceSigningKey(groupID, deviceID ID) (uint32, []byte, bool) {
+	if sigGen, pubKey, ok := b.lookupDeviceSigningKey(deviceID); ok {
+		return sigGen, pubKey, true
+	}
+	if groupID == NilID || deviceID == NilID || b.database == nil {
+		return 0, nil, false
+	}
+
+	var gc groupCreation
+	if err := b.database.Select("data").First(&gc, "id = ?", groupID).Error; err == nil {
+		var g group
+		if unmarshalMsgpack(gc.Data, &g) == nil {
+			for _, u := range g.Users {
+				for _, dev := range u.Devices {
+					if dev.ID == deviceID && validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) &&
+						deviceIDFromSigningKey(dev.SignatureGeneration, dev.PublicSigningKey) == deviceID {
+						return dev.SignatureGeneration, dev.PublicSigningKey, true
+					}
+				}
+			}
+		}
+	}
+
+	var invites []updateGroup
+	if err := b.database.Select("data").Where("target = ? AND type = ?", groupID, updateGroupTypeInviteUser).Find(&invites).Error; err == nil {
+		for _, inv := range invites {
+			var u user
+			if unmarshalMsgpack(inv.Data, &u) != nil {
+				continue
+			}
+			for _, dev := range u.Devices {
+				if dev.ID == deviceID && validDeviceSigningPublicKey(dev.SignatureGeneration, dev.PublicSigningKey) &&
+					deviceIDFromSigningKey(dev.SignatureGeneration, dev.PublicSigningKey) == deviceID {
+					return dev.SignatureGeneration, dev.PublicSigningKey, true
+				}
+			}
+		}
+	}
+
+	return 0, nil, false
+}

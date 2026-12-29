@@ -42,37 +42,48 @@ func TestProtocolHandshakeEncodingBigEndian(t *testing.T) {
 }
 
 func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
-	left := newRemoteDevice()
-	right := newRemoteDevice()
+	leftNet := newTestnet()
+	rightNet := newTestnet()
+	left := newRemoteDevice(rightNet.deviceID)
+	right := newRemoteDevice(leftNet.deviceID)
 	t.Cleanup(left.shutdown)
 	t.Cleanup(right.shutdown)
 
-	c1, c2 := net.Pipe()
-	t.Cleanup(func() {
-		c1.Close()
-		c2.Close()
-	})
+	connectPair := func() (*socket, bool, *socket, bool) {
+		c1, c2 := net.Pipe()
+		t.Cleanup(func() {
+			c1.Close()
+			c2.Close()
+		})
+		type result struct {
+			sock            *socket
+			wasDisconnected bool
+			err             error
+		}
+		resCh := make(chan result, 1)
+		go func() {
+			tun, err := performDeviceHandshake(c2, protocolGeneration, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID)
+			if err != nil {
+				resCh <- result{err: err}
+				return
+			}
+			s, wasDisc := right.addTunnel(tun)
+			resCh <- result{sock: s, wasDisconnected: wasDisc}
+		}()
 
-	type result struct {
-		sock            *socket
-		wasDisconnected bool
-		err             error
+		tun1, err := performDeviceHandshake(c1, protocolGeneration, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID)
+		assert.NoError(t, err)
+		s1, wasDisc1 := left.addTunnel(tun1)
+		r2 := <-resCh
+		assert.NoError(t, r2.err)
+		return s1, wasDisc1, r2.sock, r2.wasDisconnected
 	}
-	resCh := make(chan result, 1)
-	go func() {
-		s, wasDisconnected, err := right.addConnection(c2)
-		resCh <- result{sock: s, wasDisconnected: wasDisconnected, err: err}
-	}()
 
-	s1, wasDisc1, err := left.addConnection(c1)
-	assert.NoError(t, err)
+	s1, wasDisc1, s2, wasDisc2 := connectPair()
 	assert.True(t, wasDisc1)
 	assert.True(t, s1 != nil)
-
-	r2 := <-resCh
-	assert.NoError(t, r2.err)
-	assert.True(t, r2.wasDisconnected)
-	assert.True(t, r2.sock != nil)
+	assert.True(t, wasDisc2)
+	assert.True(t, s2 != nil)
 
 	assert.Equal(t, 1, left.connectedSockets())
 	assert.Equal(t, 1, right.connectedSockets())
@@ -82,29 +93,18 @@ func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
 	go func() {
 		writeDone <- writeFrame(s1.underlying, typeKeepAlive, []byte("ping"))
 	}()
-	frameType, payload, err := readFrame(r2.sock.underlying, true)
+	frameType, payload, err := readFrame(s2.underlying, true)
 	assert.NoError(t, err)
 	assert.NoError(t, <-writeDone)
 	assert.Equal(t, typeKeepAlive, frameType)
 	assert.Equal(t, []byte("ping"), payload)
 
 	// A second socket on the same remoteDevice reports wasDisconnected == false
-	c3, c4 := net.Pipe()
-	t.Cleanup(func() {
-		c3.Close()
-		c4.Close()
-	})
-	go func() {
-		s, wasDisconnected, err := right.addConnection(c4)
-		resCh <- result{sock: s, wasDisconnected: wasDisconnected, err: err}
-	}()
-	s3, wasDisc3, err := left.addConnection(c3)
-	assert.NoError(t, err)
+	s3, wasDisc3, s4, wasDisc4 := connectPair()
 	assert.False(t, wasDisc3)
 	assert.True(t, s3 != nil)
-	r4 := <-resCh
-	assert.NoError(t, r4.err)
-	assert.False(t, r4.wasDisconnected)
+	assert.False(t, wasDisc4)
+	assert.True(t, s4 != nil)
 	assert.Equal(t, 2, left.connectedSockets())
 	assert.Equal(t, 2, right.connectedSockets())
 }
@@ -121,8 +121,8 @@ func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) 
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			left := newRemoteDevice()
-			right := newRemoteDevice()
+			leftNet := newTestnet()
+			rightNet := newTestnet()
 			c1, c2 := net.Pipe()
 			t.Cleanup(func() {
 				c1.Close()
@@ -131,25 +131,24 @@ func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) 
 
 			rightErrCh := make(chan error, 1)
 			go func() {
-				_, _, err := right.addConnectionWithGeneration(c2, tc.remoteGen)
+				_, err := performDeviceHandshake(c2, tc.remoteGen, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID)
 				rightErrCh <- err
 			}()
 
-			s1, _, leftErr := left.addConnectionWithGeneration(c1, tc.localGen)
+			tun1, leftErr := performDeviceHandshake(c1, tc.localGen, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID)
 			rightErr := <-rightErrCh
 
-			assert.True(t, s1 == nil)
+			assert.True(t, tun1 == nil)
 			assert.True(t, errors.Is(leftErr, ErrIncompatibleProtocol))
 			assert.True(t, errors.Is(rightErr, ErrIncompatibleProtocol))
-			assert.Equal(t, 0, left.connectedSockets())
-			assert.Equal(t, 0, right.connectedSockets())
 		})
 	}
 }
 
 func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testing.T) {
+	localNet := newTestnet()
+
 	t.Run("legacy_frame_header", func(t *testing.T) {
-		rd := newRemoteDevice()
 		server, client := net.Pipe()
 		t.Cleanup(func() {
 			server.Close()
@@ -162,14 +161,12 @@ func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testi
 			_ = writeFrame(client, typeKeepAlive, []byte("legacy"))
 		}()
 
-		s, _, err := rd.addConnection(server)
-		assert.True(t, s == nil)
+		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
+		assert.True(t, tun == nil)
 		assert.True(t, errors.Is(err, errInvalidHandshake))
-		assert.Equal(t, 0, rd.connectedSockets())
 	})
 
 	t.Run("truncated_eof", func(t *testing.T) {
-		rd := newRemoteDevice()
 		server, client := net.Pipe()
 		t.Cleanup(func() {
 			server.Close()
@@ -182,10 +179,9 @@ func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testi
 			client.Close()
 		}()
 
-		s, _, err := rd.addConnection(server)
-		assert.True(t, s == nil)
+		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
+		assert.True(t, tun == nil)
 		assert.True(t, err != nil)
-		assert.Equal(t, 0, rd.connectedSockets())
 	})
 }
 
@@ -196,7 +192,7 @@ func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
 		protocolHandshakeTimeout = originalTimeout
 	})
 
-	rd := newRemoteDevice()
+	localNet := newTestnet()
 	server, client := net.Pipe()
 	t.Cleanup(func() {
 		server.Close()
@@ -204,17 +200,17 @@ func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
 	})
 
 	start := time.Now()
-	s, _, err := rd.addConnection(server)
+	tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
 	elapsed := time.Since(start)
 
-	assert.True(t, s == nil)
+	assert.True(t, tun == nil)
 	assert.True(t, err != nil)
 	assert.True(t, elapsed < 2*time.Second, "handshake should time out promptly")
-	assert.Equal(t, 0, rd.connectedSockets())
 }
 
 func TestRemoteDeviceShutdownCancelsInFlightHandshake(t *testing.T) {
-	rd := newRemoteDevice()
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
 	server, client := net.Pipe()
 	t.Cleanup(func() {
 		server.Close()
@@ -223,31 +219,30 @@ func TestRemoteDeviceShutdownCancelsInFlightHandshake(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, _, err := rd.addConnection(server)
+		_, err := me.insertConnectionIntoDevicePool(server, handshakeRoleAccepter, NilID)
 		errCh <- err
 	}()
 
-	// Wait until the connection is registered as pending
+	// Wait until the connection is registered as a pending handshake
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		rd.Lock()
-		pending := len(rd.pendingConns)
-		rd.Unlock()
+		me.devicePool.pendingMutex.Lock()
+		pending := len(me.devicePool.pendingHandshakes)
+		me.devicePool.pendingMutex.Unlock()
 		if pending > 0 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	rd.shutdown()
+	me.devicePool.closePendingHandshakes()
 
 	select {
 	case err := <-errCh:
 		assert.True(t, err != nil)
 	case <-time.After(2 * time.Second):
-		t.Fatal("rd.shutdown did not cancel in-flight protocol handshake")
+		t.Fatal("closePendingHandshakes did not cancel in-flight device handshake")
 	}
-	assert.Equal(t, 0, rd.connectedSockets())
 }
 
 func startIncompatibleTestPeer(t *testing.T, remoteGen uint32) *testnet {
@@ -289,7 +284,7 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 
 		// Give the accept goroutine a moment to settle and confirm no socket was admitted
 		time.Sleep(50 * time.Millisecond)
-		assert.Equal(t, 0, me.getRemoteDevice(peer.Address()).connectedSockets())
+		assert.Equal(t, 0, me.getRemoteDevice(peer.deviceID).connectedSockets())
 
 		// No frames should follow on the closed connection
 		buf := make([]byte, 16)
@@ -302,10 +297,17 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 		t.Cleanup(me.Shutdown)
 
 		incompatible := startIncompatibleTestPeer(t, protocolGeneration+1)
-		ok := me.tryDialing(incompatible.Address())
+		assert.NoError(t, me.database.Create(&listener{
+			ID:        NewID(),
+			DeviceID:  incompatible.deviceID,
+			Timestamp: nowUnix(),
+			Network:   incompatible.Name(),
+			Address:   incompatible.Address(),
+		}).Error)
+		ok := me.tryDialing(incompatible.deviceID, me.defaultNetworkPreference())
 		assert.False(t, ok)
-		assert.Equal(t, 0, me.getRemoteDevice(incompatible.Address()).connectedSockets())
-		assert.True(t, me.shouldCooldownDial(incompatible.Address()), "incompatible peer must enter failed dial cooldown")
+		assert.Equal(t, 0, me.getRemoteDevice(incompatible.deviceID).connectedSockets())
+		assert.True(t, me.shouldCooldownDial(incompatible.deviceID), "incompatible peer must enter failed dial cooldown")
 	})
 
 	t.Run("pairing_and_add_user_requests_surface_incompatible_protocol", func(t *testing.T) {
@@ -315,7 +317,7 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 		t.Cleanup(noProfile.Shutdown)
 
 		incompatible := startIncompatibleTestPeer(t, protocolGeneration+1)
-		syncString := fmt.Sprintf("%s://%s:secret", incompatible.Name(), incompatible.Address())
+		syncString := fmt.Sprintf("%s://%s:%s:secret", incompatible.Name(), incompatible.Address(), incompatible.deviceID.String())
 
 		err := me.requestToAddUser(syncString)
 		assert.True(t, errors.Is(err, ErrIncompatibleProtocol))

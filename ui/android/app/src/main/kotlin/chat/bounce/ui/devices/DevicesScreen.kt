@@ -226,7 +226,7 @@ private fun DeviceRow(device: Device, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = device.name.ifBlank { device.address },
+                    text = device.name.ifBlank { device.primaryAddress },
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (device.encrypted) {
@@ -289,7 +289,7 @@ private fun DeviceDialog(
                 Text(
                     stringResource(
                         R.string.devices_revoke_title,
-                        device.name.ifBlank { device.address },
+                        device.name.ifBlank { device.primaryAddress },
                     )
                 )
             },
@@ -330,11 +330,14 @@ private fun DeviceDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = device.address,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                device.listeners.forEachIndexed { index, listener ->
+                    if (index > 0) Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${listener.network}: ${listener.address}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (!device.local) {
                     Spacer(Modifier.height(16.dp))
                     TextButton(

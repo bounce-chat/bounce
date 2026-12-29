@@ -61,8 +61,8 @@ var pendingSyncRequests = newPendingRequests(time.Duration(syncDeviceOfferValidF
 var pendingSyncDeviceOffers = newPendingRequests(time.Duration(syncDeviceOfferValidForSeconds) * time.Second)
 
 // The offer side waits for the requester to return its self-signed device before reporting that pairing completed.
-func syncDeviceCompletionKey(offerAddress, requesterAddress string) string {
-	return offerAddress + ":" + requesterAddress
+func syncDeviceCompletionKey(offerDeviceID, requesterDeviceID ID) string {
+	return offerDeviceID.String() + ":" + requesterDeviceID.String()
 }
 
 // Secrets that have been claimed, so a request that re-uses one is ignored rather than refused.  A secret only

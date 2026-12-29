@@ -14,7 +14,7 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 	me, _, bob, _ := createUsersAndGroups(t)
 
 	victim := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
-	assert.NoError(t, me.database.Create(&victim).Error)
+	assert.NoError(t, me.saveDeviceWithVerifiedListeners(victim))
 	var original introductionSignature
 	assert.NoError(t, me.database.First(&original, "device_id = ?", victim.ID).Error)
 	assert.Equal(t, victim.ID, original.DeviceID)
@@ -23,14 +23,15 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 	attacker.Signature.ID = original.ID
 	attacker.Signature.DeviceID = original.DeviceID
 	payload, err := msgpack.Marshal(map[string]interface{}{
-		"ID":            attacker.ID,
-		"Nonce":         attacker.Nonce,
-		"UserID":        attacker.UserID,
-		"Address":       attacker.Address,
-		"Network":       attacker.Network,
-		"Timestamp":     attacker.Timestamp,
-		"RevokedAt":     attacker.RevokedAt,
-		"SelfSignature": attacker.SelfSignature,
+		"ID":                  attacker.ID,
+		"Nonce":               attacker.Nonce,
+		"UserID":              attacker.UserID,
+		"SignatureGeneration": attacker.SignatureGeneration,
+		"PublicSigningKey":    attacker.PublicSigningKey,
+		"CarriedAddListeners": attacker.CarriedAddListeners,
+		"Timestamp":           attacker.Timestamp,
+		"RevokedAt":           attacker.RevokedAt,
+		"SelfSignature":       attacker.SelfSignature,
 		"Signature": map[string]interface{}{
 			"ID":                           attacker.Signature.ID,
 			"DeviceID":                     attacker.Signature.DeviceID,
@@ -40,7 +41,7 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 		},
 	})
 	assert.NoError(t, err)
-	_, accepted := me.handleDevice(firstAddress(bob), payload, false)
+	_, accepted := me.handleDevice(firstDeviceID(bob), payload, false)
 	assert.True(t, accepted)
 
 	var preserved introductionSignature
@@ -53,6 +54,7 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 
 	current, ok := me.currentUser()
 	assert.True(t, ok)
+	me.attachUserDeviceListeners(&current)
 	assert.True(t, me.hasValidDeviceGroup(current))
 
 	wire, err := msgpack.Marshal(attacker)
@@ -86,7 +88,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 
 	now := time.Now().Unix()
 	attacker := directMessage{
-		SignedFrame: SignedFrame{Signer: bob.network.Address()},
+		SignedFrame: SignedFrame{Signer: bob.localDeviceID},
 		Nonce:       newNonce(),
 		WrittenAt:   now,
 		Author:      bob.currentUserID(),
@@ -126,7 +128,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 	container := bob.createSignedContainer(typeDirectMessage, attacker.OriginalPayload)
 	attacker.Signature = container.Signature
 	attacker.Signer = container.Signer
-	_, accepted := me.handleDirectMessage(firstAddress(bob), attacker.getPayload(), false)
+	_, accepted := me.handleDirectMessage(firstDeviceID(bob), attacker.getPayload(), false)
 	assert.True(t, accepted)
 
 	var preservedFile fileAttachment

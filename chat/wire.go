@@ -120,14 +120,15 @@ var maxPayloadSize = 256 * 1024 * 1024
 
 var maximumPayloadFromKnownDevice = maxPayloadSize
 var maximumPayloadFromNonOwnerOnEncryptedDevice = 16 * 1024 * 1024
-var maximumPayloadFromUnknownDevice = 1024 * 1024
+var maximumPayloadFromUnknownDevice = maximumAddUserFramePayload
 
 // Small update and control frames never need the 256 MiB transport cap reserved for files and catch-ups.
 const maximumSmallControlFramePayload = 64 * 1024
+const maximumDeviceFramePayload = 128 * 1024
 const maximumDraftFramePayload = 128 * 1024
 const maximumMessageFramePayload = 2 * 1024 * 1024
 const maximumFileFramePayload = 72 * 1024 * 1024
-const maximumAddUserFramePayload = 1024 * 1024
+const maximumAddUserFramePayload = 2*maximumAddUserRecordSize + 128*1024
 const maximumUpdateUserFramePayload = maximumReplaceKeysDataSize + maximumSmallControlFramePayload
 const maximumUpdateGroupFramePayload = maximumUserRecordBytes + maximumGroupKeyMaterialBytes + 64*1024
 const maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
@@ -137,10 +138,10 @@ var maximumPayloadByFrameType = map[uint16]uint32{
 	typeDirectMessage:                           maximumMessageFramePayload,
 	typeGroupMessage:                            maximumMessageFramePayload,
 	typeFile:                                    maximumFileFramePayload,
-	typeSyncDeviceRequest:                       maximumSmallControlFramePayload,
+	typeSyncDeviceRequest:                       maximumDeviceFramePayload,
 	typeSyncDeviceRequestRejected:               maximumSmallControlFramePayload,
 	typeSyncDeviceRequestAccepted:               maximumUpdateGroupFramePayload,
-	typeDevice:                                  maximumSmallControlFramePayload,
+	typeDevice:                                  maximumDeviceFramePayload,
 	typeUpdateUser:                              maximumUpdateUserFramePayload,
 	typeUpdateDevice:                            maximumSmallControlFramePayload,
 	typeUpdateDM:                                maximumSmallControlFramePayload,
@@ -164,7 +165,7 @@ var maximumPayloadByFrameType = map[uint16]uint32{
 	typeGroupKeyResponse:                        maximumGroupKeyResponseFramePayload,
 	typeEncryptedChunkOffer:                     maximumSmallControlFramePayload,
 	typeEncryptedDeviceManagementRequest:        maximumSmallControlFramePayload,
-	typeEncryptedDeviceManagementResponse:       maximumSmallControlFramePayload,
+	typeEncryptedDeviceManagementResponse:       maximumDeviceFramePayload,
 	typeEncryptedReferenceOfferChallenge:        maximumSmallControlFramePayload,
 	typeEncryptedReferenceOfferResponse:         maximumSmallControlFramePayload,
 	typeManageEncryptedDevice:                   maximumSmallControlFramePayload,

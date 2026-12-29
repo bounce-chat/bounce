@@ -19,7 +19,9 @@ func (b *Bounce) networkOnline() {
 		// acceptConnections is deliberately not a tracked background task: it blocks in
 		// network.Accept, which cannot be interrupted, so joining it would stall Shutdown.
 		// It returns via its own shutdownStarted checks instead.
-		go b.acceptConnections()
+		for _, netProvider := range b.localNetworks() {
+			go b.acceptConnections(netProvider)
+		}
 		if !b.encrypted {
 			b.background(b.peer)
 		} else {
@@ -39,12 +41,13 @@ func (b *Bounce) networkOffline() {
 	// are cleared now, along with the dial cooldowns, so that the audit run by the online report that follows a
 	// recovery dials into a pool that survives rather than one about to be thrown away.
 	b.devicePool.lastDialMutex.Lock()
-	b.devicePool.lastDial = make(map[string]time.Time)
-	b.devicePool.lastFailedDial = make(map[string]time.Time)
+	b.devicePool.lastDial = make(map[ID]time.Time)
+	b.devicePool.lastFailedDial = make(map[ID]time.Time)
 	b.devicePool.lastDialMutex.Unlock()
+	b.devicePool.closePendingHandshakes()
 	b.devicePool.deviceMutex.Lock()
 	oldDevices := b.devicePool.devices
-	b.devicePool.devices = make(map[string]*remoteDevice)
+	b.devicePool.devices = make(map[ID]*remoteDevice)
 	b.devicePool.deviceMutex.Unlock()
 	for _, rd := range oldDevices {
 		rd.shutdown()
@@ -55,7 +58,7 @@ func (b *Bounce) networkOffline() {
 	}
 }
 
-func (b *Bounce) acceptConnections() {
+func (b *Bounce) acceptConnections(netProvider Network) {
 	defer func() {
 		if r := recover(); r != nil {
 			errString := "recovered a panic while accepting a connection, this can occur when the network returns a non-fatal Accept error but the next attempt causes a panic in the network provider"
@@ -67,7 +70,7 @@ func (b *Bounce) acceptConnections() {
 		}
 	}()
 	for {
-		conn, err, fatal := b.network.Accept()
+		conn, err, fatal := netProvider.Accept()
 		if err != nil {
 			if fatal {
 				if b.shutdownStarted.Load() || b.networkStopped.Load() {
@@ -84,7 +87,8 @@ func (b *Bounce) acceptConnections() {
 			}
 		} else {
 			log.WithFields(log.Fields{
-				"peer": conn.RemoteAddr().String(),
+				"peer":    conn.RemoteAddr().String(),
+				"network": netProvider.Name(),
 			}).Debug("accepted connection")
 		}
 		if conn == nil {
@@ -94,7 +98,7 @@ func (b *Bounce) acceptConnections() {
 			}).Error("accepted nil connection")
 		} else if !b.networkIsOnline.Load() || b.shutdownStarted.Load() || b.networkStopped.Load() {
 			conn.Close()
-		} else if !b.background(func() { _ = b.insertConnectionIntoDevicePool(conn) }) {
+		} else if !b.background(func() { _, _ = b.insertConnectionIntoDevicePool(conn, handshakeRoleAccepter, NilID) }) {
 			conn.Close()
 		}
 	}

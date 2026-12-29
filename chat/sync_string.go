@@ -9,35 +9,47 @@ import (
 // A sync string is the out-of-band pairing code one device shows another to add it as a contact, a sync device, or
 // the manager of an encrypted device.  Its grammar is:
 //
-//	<network>://<address>:<secret>
+//	<network>://<address>:<deviceID>:<secret>
 //
-// The network scheme names the overlay the receiving host must dial us on.  It is carried here (and, separately, as
-// a hashed field on the device record) so the network is explicit everywhere; it is never folded into the address
-// string itself, which stays the bare locator that gets signed and recovered back into the device's key.
+// The network scheme names the overlay the receiving host must dial us on, the address is the bare overlay locator,
+// and deviceID pins this device's ML-DSA-87 identity so the dialer verifies it in the device handshake before
+// transmitting the pairing secret.
 //
 // The network name is owned by the network provider (tor.Network.Name()); the engine never hardcodes a wire
 // value for it and always reads it back through b.network.Name().
 
-// buildSyncString renders "<network>://<address>:<secret>" for our own address and the given secret.
+// buildSyncString renders "<network>://<address>:<deviceID>:<secret>" for our own network, device ID, and secret.
 func (b *Bounce) buildSyncString(secret string) string {
-	return b.network.Name() + "://" + b.network.Address() + ":" + secret
+	return b.network.Name() + "://" + b.network.Address() + ":" + b.localDeviceID.String() + ":" + secret
 }
 
-// parseSyncString splits a pairing code into its address and secret.  The scheme is mandatory, and a code for a
-// network this build cannot dial is refused cleanly here rather than mis-parsed — which is what lets an older build
-// reject a newer network's code instead of mishandling it.  (Today we dial exactly our own network; when more than
-// one network can be dialed this check widens to the set of dialable networks.)
-func (b *Bounce) parseSyncString(data string) (address string, secret string, err error) {
+// parseSyncString splits a pairing code into its network, address, expected device ID, and secret.
+func (b *Bounce) parseSyncString(data string) (networkName string, address string, deviceID ID, secret string, err error) {
 	scheme, rest, ok := strings.Cut(strings.TrimSpace(data), "://")
 	if !ok {
-		return "", "", errors.New("invalid sync string: missing network scheme")
+		return "", "", NilID, "", errors.New("invalid sync string: missing network scheme")
 	}
-	if scheme != b.network.Name() {
-		return "", "", fmt.Errorf("unsupported network %q", scheme)
+	if _, supported := b.networkFor(scheme); !supported {
+		return "", "", NilID, "", fmt.Errorf("unsupported network %q", scheme)
 	}
-	address, secret, ok = strings.Cut(rest, ":")
-	if !ok || address == "" || secret == "" {
-		return "", "", errors.New("invalid sync string")
+
+	// Split from the right so future network addresses containing colons (such as IPv6) still parse cleanly.
+	lastColon := strings.LastIndex(rest, ":")
+	if lastColon <= 0 || lastColon == len(rest)-1 {
+		return "", "", NilID, "", errors.New("invalid sync string")
 	}
-	return address, secret, nil
+	secret = rest[lastColon+1:]
+	beforeSecret := rest[:lastColon]
+
+	prevColon := strings.LastIndex(beforeSecret, ":")
+	if prevColon <= 0 || prevColon == len(beforeSecret)-1 {
+		return "", "", NilID, "", errors.New("invalid sync string")
+	}
+	address = beforeSecret[:prevColon]
+	deviceIDStr := beforeSecret[prevColon+1:]
+	deviceID, err = ParseID(deviceIDStr)
+	if err != nil || deviceID == NilID {
+		return "", "", NilID, "", errors.New("invalid sync string: invalid device ID")
+	}
+	return scheme, address, deviceID, secret, nil
 }

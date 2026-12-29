@@ -752,7 +752,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 }
 
 func (b *Bounce) clearGroupKeyRequestCooldown(groupID ID) {
-	requestKey := b.network.Address() + groupID.String()
+	requestKey := b.localDeviceID.String() + groupID.String()
 	groupKeyRequestMutex.Lock()
 	delete(groupKeyRequestTimes, requestKey)
 	groupKeyRequestMutex.Unlock()
@@ -867,7 +867,7 @@ func (gkr *groupKeyResponse) getPayload() []byte {
 
 // requestGroupKey asks the online members of a group for its keys, at most once a minute per group
 func (b *Bounce) requestGroupKey(groupID ID) {
-	requestKey := b.network.Address() + groupID.String()
+	requestKey := b.localDeviceID.String() + groupID.String()
 	groupKeyRequestMutex.Lock()
 	last, ok := groupKeyRequestTimes[requestKey]
 	now := time.Now().Unix()
@@ -898,7 +898,7 @@ func (b *Bounce) requestGroupKey(groupID ID) {
 	})
 }
 
-func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var request groupKeyRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
@@ -909,7 +909,7 @@ func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (bro
 	}
 
 	// The requester must be a current member or invitee of the group, according to our consensus
-	peerDevice, ok := b.getDeviceFromAddress(peer)
+	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -961,7 +961,7 @@ func (b *Bounce) handleGroupKeyRequest(peer string, payload []byte, _ bool) (bro
 	return nil, false
 }
 
-func (b *Bounce) handleGroupKeyResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGroupKeyResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var response groupKeyResponse
 	err := unmarshalMsgpack(payload, &response)
 	if err != nil {
@@ -972,7 +972,7 @@ func (b *Bounce) handleGroupKeyResponse(peer string, payload []byte, _ bool) (br
 	}
 
 	// Only accept keys from a member of the group
-	peerDevice, ok := b.getDeviceFromAddress(peer)
+	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
 		return nil, false
 	}

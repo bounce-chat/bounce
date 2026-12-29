@@ -127,14 +127,14 @@ func (scua sortableCatchUpAbles) Less(i, j int) bool {
 }
 
 type SignedFrame struct {
-	Signer          string `msgpack:"-" gorm:"not null"`
+	Signer          ID     `msgpack:"-" gorm:"not null"`
 	OriginalPayload []byte `msgpack:"-" gorm:"not null"`
 	Signature       []byte `msgpack:"-" gorm:"not null"`
 }
 
-func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(string, []byte, bool) (broadcastable, bool) {
+func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, bool) (broadcastable, bool) {
 	if encrypted {
-		return map[uint16]func(string, []byte, bool) (broadcastable, bool){
+		return map[uint16]func(ID, []byte, bool) (broadcastable, bool){
 			typeKeepAlive:                        b.handleKeepAlive,
 			typeReferenceRequest:                 b.handleReferenceRequest,
 			typeCatchUp:                          b.handleCatchUp,
@@ -156,7 +156,7 @@ func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(string, []byte, boo
 		}
 	}
 
-	return map[uint16]func(string, []byte, bool) (broadcastable, bool){
+	return map[uint16]func(ID, []byte, bool) (broadcastable, bool){
 		typeDirectMessage:                     b.handleDirectMessage,
 		typeGroupMessage:                      b.handleGroupMessage,
 		typeReferenceOffer:                    b.handleReferenceOffer,
@@ -222,6 +222,10 @@ func (b *Bounce) broadcast(br broadcastable) {
 		"destination": br.getDestination(b.currentUserID()),
 	}).Debug("broadcasting frame")
 
+	if dev, ok := br.(*device); ok && len(dev.CarriedAddListeners) == 0 {
+		b.attachDeviceListeners(dev)
+	}
+
 	es := encodedSendable{frameType: br.getType(), payload: br.getPayload()}
 
 	for _, peer := range b.getBroadcastScope(br, true) {
@@ -234,7 +238,7 @@ func (b *Bounce) broadcast(br broadcastable) {
 	}
 }
 
-func (b *Bounce) sendDirect(peer string, br sendable) {
+func (b *Bounce) sendDirect(peer ID, br sendable) {
 	rd := b.getRemoteDevice(peer)
 	if br.getType() == typeChunk {
 		rd.sendChunk(br)
@@ -243,7 +247,7 @@ func (b *Bounce) sendDirect(peer string, br sendable) {
 	}
 }
 
-func (b *Bounce) getBroadcastScope(br broadcastable, excludeDelivered bool) []string {
+func (b *Bounce) getBroadcastScope(br broadcastable, excludeDelivered bool) []ID {
 	scope := br.getScope(b.currentUserID())
 
 	if scope == scopeSync {
@@ -266,33 +270,33 @@ func (b *Bounce) getBroadcastScope(br broadcastable, excludeDelivered bool) []st
 		}).Error("unknown broadcast scope")
 	}
 
-	return []string{}
+	return []ID{}
 }
 
-func (b *Bounce) getSyncScope(br broadcastable, excludeDelivered bool) []string {
+func (b *Bounce) getSyncScope(br broadcastable, excludeDelivered bool) []ID {
 	currentUser, exists := b.currentUser()
 	if !exists {
 		log.Fatal("cannot broadcast sync scoped frame when no current user exists")
 	}
 
-	broadcastTargets := []string{}
+	broadcastTargets := []ID{}
 	for _, dev := range currentUser.Devices {
 		if dev.RevokedAt != 0 {
 			continue
 		}
-		if dev.Address == b.network.Address() {
+		if dev.ID == b.localDeviceID {
 			continue
 		}
-		if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+		if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 			continue
 		}
-		broadcastTargets = append(broadcastTargets, dev.Address)
+		broadcastTargets = append(broadcastTargets, dev.ID)
 	}
 	return broadcastTargets
 }
 
-func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []string {
-	broadcastTargets := []string{}
+func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []ID {
+	broadcastTargets := []ID{}
 
 	if b.currentUserID() == br.getDestination(b.currentUserID()) {
 		log.WithFields(log.Fields{
@@ -328,10 +332,10 @@ func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []string 
 		if dev.RevokedAt != 0 {
 			continue
 		}
-		if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+		if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 			continue
 		}
-		broadcastTargets = append(broadcastTargets, dev.Address)
+		broadcastTargets = append(broadcastTargets, dev.ID)
 	}
 
 	// Add any sync devices that are online
@@ -341,8 +345,8 @@ func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []string 
 }
 
 // Get any devices that we are connected to that belong to any members of a group, including ourself
-func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []string {
-	broadcastTargets := []string{}
+func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []ID {
+	broadcastTargets := []ID{}
 
 	var destinationGroup group
 	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
@@ -369,13 +373,13 @@ func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []string
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 				continue
 			}
-			broadcastTargets = append(broadcastTargets, dev.Address)
+			broadcastTargets = append(broadcastTargets, dev.ID)
 		}
 	}
 
@@ -383,35 +387,35 @@ func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []string
 }
 
 // Send a message to any device that we're connected to right now
-func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []string {
-	broadcastTargets := []string{}
+func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
+	broadcastTargets := []ID{}
 
 	author := br.getAuthor()
 	if author == b.currentUserID() {
 		allDevices := []device{}
-		err := b.database.Select("user_id", "address").Where("revoked_at IS NULL OR revoked_at = 0").Find(&allDevices).Error
+		err := b.database.Select("user_id", "id").Where("revoked_at IS NULL OR revoked_at = 0").Find(&allDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
-			}).Fatal("error selecting all device addresses")
+			}).Fatal("error selecting all device IDs")
 		}
 		// Anything global that we create can be sent to any known device but this one
 		for _, d := range allDevices {
 			if blockedUser(d.UserID) {
 				continue
 			}
-			if d.Address == b.network.Address() {
+			if d.ID == b.localDeviceID {
 				continue
 			}
-			if excludeDelivered && b.isDeliveredTo(br, d.Address) {
+			if excludeDelivered && b.isDeliveredTo(br, d.ID) {
 				continue
 			}
-			broadcastTargets = append(broadcastTargets, d.Address)
+			broadcastTargets = append(broadcastTargets, d.ID)
 		}
 	} else {
 		// Anything global that was written by someone else should be sent to our devices, their devices,
 		// and the devices of any users that have a group in common with the author
-		overlapMap := map[string]device{}
+		overlapMap := map[ID]device{}
 
 		// Find all the groups this user is in
 		var groups []group
@@ -458,7 +462,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []strin
 					}
 				}
 				for _, dev := range u.Devices {
-					overlapMap[dev.Address] = dev
+					overlapMap[dev.ID] = dev
 				}
 			}
 
@@ -478,7 +482,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []strin
 					}
 				}
 				for _, dev := range u.Devices {
-					overlapMap[dev.Address] = dev
+					overlapMap[dev.ID] = dev
 				}
 			}
 		}
@@ -487,21 +491,21 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []strin
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 				continue
 			}
-			broadcastTargets = append(broadcastTargets, dev.Address)
+			broadcastTargets = append(broadcastTargets, dev.ID)
 		}
 	}
 
 	return broadcastTargets
 }
 
-func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []string {
-	broadcastTargets := []string{}
+func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []ID {
+	broadcastTargets := []ID{}
 
 	var cs customScope
 	err := b.database.Where("id = ?", br.getDestination(b.currentUserID())).First(&cs).Error
@@ -520,39 +524,39 @@ func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []strin
 		}
 	}
 
-	for _, addr := range cs.addresses() {
-		if b.peerIsBlocked(addr) {
+	for _, deviceID := range cs.deviceIDs() {
+		if b.peerIsBlocked(deviceID) {
 			continue
 		}
 
-		if b.devicePool.isRevoked(addr) {
+		if b.devicePool.isRevoked(deviceID) {
 			continue
 		}
-		if addr == b.network.Address() {
+		if deviceID == b.localDeviceID {
 			continue
 		}
-		if excludeDelivered && b.isDeliveredTo(br, addr) {
+		if excludeDelivered && b.isDeliveredTo(br, deviceID) {
 			continue
 		}
 
-		// Custom scopes include encrypted device addresses for references, but we
+		// Custom scopes include encrypted device IDs for references, but we
 		// do not want to broadcast to the encrypted devices in general
 		encryptedDeviceCacheMutex.Lock()
-		_, encrypted := encryptedDeviceCache[addr]
+		_, encrypted := encryptedDeviceCache[deviceID]
 		encryptedDeviceCacheMutex.Unlock()
 		if encrypted {
 			continue
 		}
 
-		broadcastTargets = append(broadcastTargets, addr)
+		broadcastTargets = append(broadcastTargets, deviceID)
 	}
 
 	return broadcastTargets
 }
 
 // Like the group scope, but also including any invited users
-func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered bool) []string {
-	broadcastTargets := []string{}
+func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered bool) []ID {
+	broadcastTargets := []ID{}
 
 	var destinationGroup group
 	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
@@ -579,13 +583,13 @@ func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered boo
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 				continue
 			}
-			broadcastTargets = append(broadcastTargets, dev.Address)
+			broadcastTargets = append(broadcastTargets, dev.ID)
 		}
 	}
 
@@ -617,13 +621,13 @@ func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered boo
 			if dev.RevokedAt != 0 {
 				continue
 			}
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.Address) {
+			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
 				continue
 			}
-			broadcastTargets = append(broadcastTargets, dev.Address)
+			broadcastTargets = append(broadcastTargets, dev.ID)
 		}
 	}
 

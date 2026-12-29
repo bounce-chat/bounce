@@ -2,31 +2,50 @@
 
 This document will build Bounce up from basic components.  It's a high-level overview intended to familiarize you with the concepts behind Bounce.
 
-## The Network
+## The Network and Device Handshake
 
-Bounce instances communicate with each other via an embedded mixnet.  Tor is used currently, but clients may be migrated to other networks in the future.  Network addresses must be persistent, as they are a stored part of a device's identity.  When dialing, bounce clients exchange a small handshake to confirm they are on compatible versions, regardless of which network they connect over.
+Bounce instances communicate with each other via one or more embedded overlay networks.  Tor is used currently, and devices can attach additional networks over time.  Overlay network keys are only ever used to sign a network address's consent to serve as a listener for a Bounce device; all Bounce protocol frames are signed by the device's own ML-DSA-87 signing key.
+
+Every network connection undergoes a bidirectional **device handshake** before any Bounce frames are exchanged:
+
+1. **Protocol generation banner:** Both sides exchange a fixed header (`"bounce"` + big-endian uint32 protocol generation) and immediately disconnect if their generations differ.
+2. **Identity and challenge exchange:** Both sides send their signing key generation, ML-DSA-87 public signing key, and a 32-byte random challenge.  Each side derives the peer's device ID from `(SignatureGeneration, PublicSigningKey)`.  When dialing a known device or pairing sync string, the dialer checks that the accepter's derived device ID matches the expected device ID and closes the connection before sending its own proof if it does not.
+3. **Transcript-bound ownership proof:** Both sides sign a BLAKE3 transcript binding the protocol generation, signer role (dialer vs. accepter), both device IDs, and both challenges with their ML-DSA-87 private key and verify the peer's proof.
+
+Once the handshake succeeds, the connection is wrapped in a `deviceTunnel` whose local and remote addresses are the authenticated Bounce device IDs.  All higher-level engine logic identifies connected peers by device ID rather than by overlay network address.
 
 ## User Identities
 
 A user has a few basic properties like a name and profile image, and a collection of devices they own known as a "Device Group".
 
-### Device Groups 
+### Device Identities and Listeners
 
-A device group is a set of devices owned by the same person.  They are defined as a tree structure of mutual signatures of network keys.  This means that any device can add a new device to the group, and devices have to consent to be added.  Every device signs its content-derived device ID, to prove that the device approved its binding to the user, and prevents tampering or claims from other users.
+Every device (both regular and encrypted) generates a persistent ML-DSA-87 signing keypair (`SignatureGeneration = 1`).  A device's Bounce ID is deterministically derived from a domain-separated BLAKE3 hash of its `SignatureGeneration` and `PublicSigningKey`, and its `SelfSignature` commits to all wire fields of the device record.
+
+Network reachability is represented separately by **Listeners** (`Network`, `Address`, `Timestamp`).  A device attaches a listener by broadcasting an `updateDevice` of type `updateDeviceTypeAddListener` whose payload carries the network name, overlay address, and a `NetworkSignature` produced by that network's key over `(deviceID, network, address, timestamp)`.  The enclosing `updateDevice` frame is signed by the device's own ML-DSA-87 key, providing mutual consent between the device and the network address.
+
+Listeners obey three invariants:
+- Every device must carry at least one valid, verified listener (`CarriedAddListeners`) to be admitted or saved.
+- Listeners are append-only and unique per `(device, network)`: once a device has a listener on a network (such as `tor`), it can never be replaced or removed, though listeners on new networks may be appended later.
+- Device records carried over the wire (in `device` frames, `addUser`, `syncDevice`, `groupCreation`, `updateGroup` invites, and `updateUser` encrypted-device announcements) carry their verified `addListener` frames alongside them so recipients always know how to reach the device.
+
+### Device Groups
+
+A device group is a set of devices owned by the same person.  They are defined as a tree structure of mutual ML-DSA-87 signatures over device IDs and signing keys.  This means that any device can add a new device to the group, and devices have to consent to be added.  Every device also self-signs all wire fields of its device record to prove that it approved its binding to the user and prevent tampering or claims from other users.
 
 For example:
 1. A user creates their Bounce profile on their phone, and their device group consists of just one device, the phone
-2. The user now wants to add their laptop to their profile, which has its own device keys
-3. The phone signs the laptop's public key (consenting to add), and the laptop signs the phone's public key (consenting to be added)
+2. The user now wants to add their laptop to their profile, which has its own ML-DSA-87 signing key and local listener(s)
+3. The phone signs the laptop's device identity (consenting to add), and the laptop signs the phone's device identity (consenting to be added)
 4. The phone constructs a provisional device record but does not save it, then sends it to the laptop with the profile details
-5. The laptop self-signs its device ID, saves the profile, and broadcasts its completed device frame
+5. The laptop self-signs its device record, attaches its verified carried listeners, saves the profile, and broadcasts its completed device frame
 6. The phone and other peers accept the device through the normal device validation path
 
 The above process can repeat indefinitely, with the phone able to add another device, and the laptop now also able to add devices and extend the device group.  The device group that you own is known as your "sync devices".
 
 ### Revoking Devices
 
-Any device can revoke another member of the device group by broadcasting a signed frame that does so.  Revoking a device does not revoke any other devices that device previously added.  Revoked devices are marked as revoked and lose the ability to do anything, but they are retained in the device group forever, as their keys might be necessary to validate the historic mutual signatures in a device group.
+Any device can revoke another member of the device group by broadcasting a signed frame that does so.  Revocation is always at the device level, never at the individual listener level: trust is anchored in the device's ML-DSA-87 signing key rather than in any overlay network key.  Revoking a device does not revoke any other devices that device previously added.  Revoked devices are marked as revoked and lose the ability to do anything, but they are retained in the device group forever, as their keys might be necessary to validate the historic mutual signatures in a device group.
 
 A revoke carries the IDs of devices introduced by the revoked key that the revoker still recognizes.  Recipients remove introduced devices outside that set, to prevent a revoked device from being able to continue to add new devices to the device group via a backdated timestamp.
 
@@ -68,7 +87,7 @@ The custom scope uses records in the database that define a specific set of devi
 
 ## Peering
 
-Each instance of Bounce attempts to connect to peers.  Bounce instances always attempt to dial all of their sync devices.  Users and groups are dialed if they have been interacted with in the last 30 days, or if there is data on that device for those users or groups (for example, you might not dial someone you haven't written in 3 months, but as soon as you have a pending message for them, you dial them).  When dialing a user or group, 4 random devices from that scope are selected to be dialed.  Bounce will continue to try other devices until there are 4 representatives of the scope connected, if possible.
+Each instance of Bounce attempts to connect to peers by device ID.  When dialing a peer (`tryDialing(deviceID, networkPreference)`), Bounce loads that device's stored listeners, filters and sorts them according to the caller's network preference order, and dials each listener in turn until one completes the bidirectional device handshake for that `deviceID`, failing over to less preferred networks if earlier ones are unreachable.  Bounce instances always attempt to dial all of their sync devices.  Users and groups are dialed if they have been interacted with in the last 30 days, or if there is data on that device for those users or groups (for example, you might not dial someone you haven't written in 3 months, but as soon as you have a pending message for them, you dial them).  When dialing a user or group, 4 random devices from that scope are selected to be dialed.  Bounce will continue to try other devices until there are 4 representatives of the scope connected, if possible.
 
 ## Delivery Tracking and References
 
@@ -95,11 +114,11 @@ When handling a catch up, each frame is sequentially processed by the same handl
 Users add each other using the following flow:
 
 1. One of the users generates a random secret that is valid for 5 minutes.  This is known as the "offer user".
-2. The offer user displays this secret, along with the address of the device that is doing the displaying.  This information is scanned by the other user, which is known as the "requester user".
-3. The requester user gets this information and connects to the address.  It sends an "add user request", which is a structure containing the secret, as well as the entire requester user's user structure (which includes their ID, name, device group, etc).
-4. The offer user receives this request and ensures the secret is correct and not expired, then validates the user inside, making sure the device group is valid, the data doesn't conflict with any existing users, and that the request came from one of the devices in the requester user's device group.
+2. The offer user displays a pairing sync string of the form `<network>://<address>:<deviceID>:<secret>`.  This information is scanned or pasted by the other user, which is known as the "requester user".
+3. The requester user parses the sync string and connects to `<address>` over `<network>`, pinning `<deviceID>` during the device handshake so the secret is only transmitted after the remote device proves ownership of `<deviceID>`.  It then sends an "add user request", which is a structure containing the secret, as well as the entire requester user's user structure (which includes their ID, name, device group, carried device listeners, etc).
+4. The offer user receives this request and ensures the secret is correct and not expired, then validates the user inside, making sure the device group and carried listeners are valid, the data doesn't conflict with any existing users, and that the request came from one of the devices in the requester user's device group.
 5. The offer user accepts this request by sending an "add user request accepted" structure.  This structure contains the offer user's user structure, as well as the offer user's device's signature of a hash of the requester user's user structure that was provided in the add user request.
-6. The requester user receives this, validates the offer user data, and users their device to sign a hash of the offer user data.  The requester then creates the final "add user" struct.  This struct includes both of the full user structures, both of the signatures, and both of the addresses of the devices that did the signing.  The requester user runs this add user through the add user handler, and broadcasts it to all of their devices and all of the offer users devices.
+6. The requester user receives this, validates the offer user data, and uses their device to sign a hash of the offer user data.  The requester then creates the final "add user" struct.  This struct includes both of the full user structures, both of the signatures, and the device IDs of both signing devices.  The requester user runs this add user through the add user handler, and broadcasts it to all of their devices and all of the offer user's devices.
 
 The add user struct that was created by this process contains proof that a device belonging to each user's device groups consented to the adding of the other user.  It can be shared with any device that is a member of either user's device group now or in the future, and so long as neither of the signing devices are revoked, it can be used to add the contact.  This design makes it possible for a device to add a user it has never seen before, without hearing about that user from one of its sync devices.  For example:
 
@@ -175,9 +194,9 @@ For uploads in the other direction, normal devices never send a plaintext `refer
 
 ### Pairing and Ownership
 
-An encrypted device starts unclaimed with a one-time setup key.  To claim it, one of the owner's normal devices connects with that key and hands over the owner's ML-DSA-87 public signing key; the two devices exchange mutual signatures binding the encrypted device's address to the owner's user ID, and the setup key is cleared.  The owner then announces the encrypted device and both signatures on their user record, so contacts can verify the pairing before trusting or relaying frames to that host.
+An encrypted device owns its own persistent ML-DSA-87 signing keypair and verified local listener(s), and starts unclaimed with a one-time setup key presented as a sync string (`<network>://<address>:<deviceID>:<secret>`).  To claim it, one of the owner's normal devices dials that sync string (pinning the encrypted device's ID in the device handshake), sends the setup key and the owner's ML-DSA-87 public signing key, and exchanges mutual signatures binding the encrypted device's ID to the owner's user ID; the setup key is then cleared.  The owner announces the encrypted device on their user record (`updateUserTypeAddEncryptedDevice`) carrying its signing key generation, ML-DSA-87 public signing key, verified `CarriedAddListeners`, and binding signature, so contacts can verify the pairing, store its signing key and listeners, and dial or verify offers from that host.
 
-The encrypted device also needs to know which connected peers are its owner's own devices, because only the owner may store arbitrary frames.  It sends an `encryptedReferenceOfferChallenge` containing random bytes.  The regular device signs the challenge together with both device addresses using its ML-DSA-87 signing key under a dedicated challenge context, and sends back its public signing key and the signature.  The labels an owner asks for are remembered as the owner's mailboxes, and anyone else may only store frames addressed to one of those: that is how the devices of contacts the encrypted device has never met deliver to the owner, without the device learning who they are.  Those frames are stored in a separate, bounded tier so that strangers cannot fill the device.
+The encrypted device also needs to know which connected peers are its owner's own devices, because only the owner may store arbitrary frames.  It sends an `encryptedReferenceOfferChallenge` containing random bytes.  The regular device signs the challenge together with both device IDs using its user ML-DSA-87 signing key under a dedicated challenge context, and sends back its public signing key and the signature.  The labels an owner asks for are remembered as the owner's mailboxes, and anyone else may only store frames addressed to one of those: that is how the devices of contacts the encrypted device has never met deliver to the owner, without the device learning who they are.  Those frames are stored in a separate, bounded tier so that strangers cannot fill the device.
 
 ### Encrypted File Storage
 

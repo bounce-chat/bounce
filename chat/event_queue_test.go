@@ -120,7 +120,7 @@ func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
 
 func TestOpenEmitsInitialStateFirst(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open(netw, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	t.Cleanup(e.Shutdown)
 

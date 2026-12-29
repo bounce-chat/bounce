@@ -11,6 +11,7 @@ import chat.bounce.engine.Group
 import chat.bounce.engine.GroupActorUpdate
 import chat.bounce.engine.HistoryCursor
 import chat.bounce.engine.InitialState
+import chat.bounce.engine.Listener
 import chat.bounce.engine.ReadReceipt
 import chat.bounce.engine.SecurityStatus
 import chat.bounce.engine.Settings
@@ -756,6 +757,13 @@ object ChatRepository {
 
     fun setDeviceOnline(deviceId: String, online: Boolean) {
         updateDevice(deviceId) { it.copy(online = online) }
+    }
+
+    fun addDeviceListener(deviceId: String, listener: Listener) {
+        updateDevice(deviceId) { dev ->
+            if (dev.listeners.any { it.network == listener.network }) dev
+            else dev.copy(listeners = dev.listeners + listener)
+        }
     }
 
     private fun updateDevice(deviceId: String, transform: (Device) -> Device) {

@@ -1,65 +1,12 @@
 package chat
 
 import (
-	"encoding/binary"
-	"sync"
-
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 )
 
-const maxVerifiedDeviceSignatureCacheEntries = 65536
-
-var verifiedDeviceSignaturesMutex sync.RWMutex
-var verifiedDeviceSignatures = map[[32]byte]struct{}{}
-
-// verifyDeviceSignature verifies a device signature and memoizes valid results.  Cryptographic signature
-// validity is immutable, so caching valid (network, signer, message, signature) tuples eliminates repeated
-// ed25519 verifications during consensus reloads while keeping revocation, ownership, and graph checks dynamic.
-func (b *Bounce) verifyDeviceSignature(signer string, message, signature []byte) bool {
-	if signer == "" || len(signature) == 0 {
-		return false
-	}
-
-	hasher := blake3.New()
-	netName := b.network.Name()
-	receiver := b.network.Address()
-	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(netName))))
-	hasher.Write([]byte(netName))
-	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(receiver))))
-	hasher.Write([]byte(receiver))
-	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(signer))))
-	hasher.Write([]byte(signer))
-	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(message))))
-	hasher.Write(message)
-	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(signature))))
-	hasher.Write(signature)
-	var key [32]byte
-	hasher.Sum(key[:0])
-
-	verifiedDeviceSignaturesMutex.RLock()
-	_, cached := verifiedDeviceSignatures[key]
-	verifiedDeviceSignaturesMutex.RUnlock()
-	if cached {
-		return true
-	}
-
-	if !b.network.VerifySignature(signer, message, signature) {
-		return false
-	}
-
-	verifiedDeviceSignaturesMutex.Lock()
-	if len(verifiedDeviceSignatures) >= maxVerifiedDeviceSignatureCacheEntries {
-		verifiedDeviceSignatures = make(map[[32]byte]struct{}, maxVerifiedDeviceSignatureCacheEntries/2)
-	}
-	verifiedDeviceSignatures[key] = struct{}{}
-	verifiedDeviceSignaturesMutex.Unlock()
-	return true
-}
-
 type mutualDeviceSignature struct {
-	DeviceOne        string
-	DeviceTwo        string
+	DeviceOne        device
+	DeviceTwo        device
 	IntroductionHash []byte
 	OneSignsTwo      []byte
 	TwoSignsOne      []byte
@@ -88,18 +35,17 @@ func dfs(n *node) {
 const maximumDevicesPerUser = 1024
 
 // A new device can be added to a device group if:
-//  1. it belongs to the user and its key signed its canonical ID
+//  1. it belongs to the user, its ID matches its signing key, its self-signature is valid, and it carries >=1 valid listener
 //  2. it doesn't already exist
 //  3. adding it wouldn't put the device group over the size limit
 //  4. the new device has a valid mutual signature with an existing device
 //  5. if the existing device is revoked, its revoke explicitly retains this new device
 func (b *Bounce) isValidAddition(u user, dev device) bool {
-	// New device must have ID generated from content
 	if !idMatchesContent(&dev) {
 		log.WithFields(log.Fields{
 			"user":   u.ID,
 			"device": dev.ID,
-		}).Warn("rejecting device addition because the device ID is not generated from its content")
+		}).Warn("rejecting device addition because the device ID does not match its signing key")
 		return false
 	}
 	if !b.hasValidSelfSignature(dev) {
@@ -107,6 +53,14 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 			"user":   u.ID,
 			"device": dev.ID,
 		}).Warn("rejecting device addition because its self-signature is invalid")
+		return false
+	}
+	if _, _, err := b.extractVerifiedCarriedListeners(dev.ID, dev.SignatureGeneration, dev.PublicSigningKey, dev.CarriedAddListeners); err != nil {
+		log.WithFields(log.Fields{
+			"user":   u.ID,
+			"device": dev.ID,
+			"error":  err.Error(),
+		}).Warn("rejecting device addition because it does not carry at least one valid listener")
 		return false
 	}
 
@@ -121,35 +75,33 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 	}
 
 	// New device should not already exist
-	if existing, exists := b.getDeviceFromAddress(dev.Address); exists {
+	if existing, exists := b.getDeviceByID(dev.ID); exists {
 		if existing.UserID == u.ID {
 			log.WithFields(log.Fields{
-				"user":    u.ID,
-				"device":  dev.ID,
-				"address": dev.Address,
-			}).Warn("rejecting device addition because the address is already one of the user's devices")
+				"user":   u.ID,
+				"device": dev.ID,
+			}).Warn("rejecting device addition because the device is already one of the user's devices")
 		} else {
 			log.WithFields(log.Fields{
-				"user":    u.ID,
-				"device":  dev.ID,
-				"address": dev.Address,
-				"owner":   existing.UserID,
-			}).Warn("rejecting device addition because the address is already a device of another user")
+				"user":   u.ID,
+				"device": dev.ID,
+				"owner":  existing.UserID,
+			}).Warn("rejecting device addition because the device already belongs to another user")
 		}
 		return false
 	}
 
 	// Load any devices that are part of this user from the database
 	storedDevices := []device{}
-	b.database.Where("user_id = ?", u.ID).Find(&storedDevices)
-	knownDevices := map[string]device{}
+	b.database.Preload("Signature").Where("user_id = ?", u.ID).Find(&storedDevices)
+	knownDevices := map[ID]device{}
 	for _, known := range u.Devices {
-		if known.Address != dev.Address {
-			knownDevices[known.Address] = known
+		if known.ID != dev.ID {
+			knownDevices[known.ID] = known
 		}
 	}
 	for _, stored := range storedDevices {
-		knownDevices[stored.Address] = stored
+		knownDevices[stored.ID] = stored
 	}
 
 	// New device must not exceed cap on number of devices
@@ -194,19 +146,19 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 		log.WithFields(log.Fields{
 			"user":       u.ID,
 			"device":     dev.ID,
-			"introducer": introducer.Address,
+			"introducer": introducer.ID,
 		}).Warn("rejecting device addition because it was not retained by the revoked introducer")
 		return false
 	}
 
 	// Verify the mutual signature
-	introducerSignsNew := b.verifyDeviceSignature(introducer.Address, deviceIntroductionHash(dev), dev.Signature.SignatureOfNewDevice)
-	newSignsIntroducer := b.verifyDeviceSignature(dev.Address, deviceIntroductionRequestHash(dev.Address, introducer.Address), dev.Signature.SignatureOfPreexistingDevice)
+	introducerSignsNew := verifyWithDeviceKey(introducer.SignatureGeneration, introducer.PublicSigningKey, deviceIntroductionHash(dev), dev.Signature.SignatureOfNewDevice, deviceIntroductionContext)
+	newSignsIntroducer := verifyWithDeviceKey(dev.SignatureGeneration, dev.PublicSigningKey, deviceIntroductionRequestHash(dev.ID, introducer.ID), dev.Signature.SignatureOfPreexistingDevice, deviceIntroductionContext)
 	if !introducerSignsNew || !newSignsIntroducer {
 		log.WithFields(log.Fields{
 			"user":       u.ID,
 			"device":     dev.ID,
-			"introducer": introducer.Address,
+			"introducer": introducer.ID,
 		}).Warn("rejecting device addition because an introduction signature is invalid")
 		return false
 	}
@@ -218,41 +170,49 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 func (b *Bounce) hasValidDeviceGroup(u user) bool {
 	dg := &deviceGroup{}
 	var originalDevice *device
-	signers := map[string]bool{}
+	signers := map[ID]bool{}
 
 	if len(u.Devices) == 0 {
 		return false
 	}
 
-	seen := map[string]bool{}
+	byID := map[ID]device{}
+	carriedSet := map[ID]bool{}
 	for _, dev := range u.Devices {
-		seen[dev.Address] = true
+		if _, dup := byID[dev.ID]; dup {
+			return false
+		}
+		byID[dev.ID] = dev
+		carriedSet[dev.ID] = true
 	}
+
 	preexistingDevices := []device{}
-	if err := b.database.Preload("Signature").Where("user_id = ?", u.ID).Find(&preexistingDevices).Error; err != nil {
+	if err := b.database.Preload("Signature").Preload("Listeners").Where("user_id = ?", u.ID).Find(&preexistingDevices).Error; err != nil {
 		log.WithFields(log.Fields{
 			"user":  u.ID,
 			"error": err.Error(),
 		}).Fatal("database error loading existing devices for device group validation")
 	}
-	revokedTimes := map[string]int64{}
+	revokedTimes := map[ID]int64{}
+	storedHasListeners := map[ID]bool{}
 	for _, dev := range preexistingDevices {
-		if !seen[dev.Address] {
-			seen[dev.Address] = true
+		if _, present := byID[dev.ID]; !present {
+			byID[dev.ID] = dev
 			u.Devices = append(u.Devices, dev)
 		}
-		revokedTimes[dev.Address] = dev.RevokedAt
+		revokedTimes[dev.ID] = dev.RevokedAt
+		storedHasListeners[dev.ID] = len(dev.Listeners) > 0
 	}
 	for _, dev := range u.Devices {
-		if _, ok := revokedTimes[dev.Address]; !ok {
-			revokedTimes[dev.Address] = 0
+		if _, ok := revokedTimes[dev.ID]; !ok {
+			revokedTimes[dev.ID] = 0
 		}
 	}
 
-	if len(seen) > maximumDevicesPerUser {
+	if len(byID) > maximumDevicesPerUser {
 		log.WithFields(log.Fields{
 			"user":    u.ID,
-			"devices": len(seen),
+			"devices": len(byID),
 		}).Warn("a device group is invalid because it has more than the maximum number of devices")
 		return false
 	}
@@ -265,7 +225,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 			log.WithFields(log.Fields{
 				"user":   u.ID,
 				"device": dev.ID,
-			}).Warn("a device group is invalid because a device ID is not generated from its content")
+			}).Warn("a device group is invalid because a device ID does not match its signing key")
 			return false
 		}
 		if !b.hasValidSelfSignature(dev) {
@@ -275,13 +235,34 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 			}).Warn("a device group is invalid because a device self-signature is invalid")
 			return false
 		}
+		// Every carried device must carry >=1 valid verified listener (already-stored devices merged from DB
+		// were verified when saved and already have listener rows in DB).
+		if carriedSet[dev.ID] {
+			if _, _, err := b.extractVerifiedCarriedListeners(dev.ID, dev.SignatureGeneration, dev.PublicSigningKey, dev.CarriedAddListeners); err != nil {
+				log.WithFields(log.Fields{
+					"user":   u.ID,
+					"device": dev.ID,
+					"error":  err.Error(),
+				}).Warn("a device group is invalid because a carried device does not carry valid listeners")
+				return false
+			}
+		} else if !storedHasListeners[dev.ID] {
+			return false
+		}
 
 		if dev.Signature != nil {
+			introducer, exists := byID[dev.Signature.PreexistingDevice]
+			if !exists {
+				log.WithFields(log.Fields{
+					"signer": dev.Signature.PreexistingDevice,
+				}).Warn("introducer device missing from device group")
+				return false
+			}
 			dg.signatures = append(
 				dg.signatures,
 				mutualDeviceSignature{
-					DeviceOne:        dev.Address,
-					DeviceTwo:        dev.Signature.PreexistingDevice,
+					DeviceOne:        dev,
+					DeviceTwo:        introducer,
 					IntroductionHash: deviceIntroductionHash(dev),
 					OneSignsTwo:      dev.Signature.SignatureOfPreexistingDevice,
 					TwoSignsOne:      dev.Signature.SignatureOfNewDevice,
@@ -338,69 +319,71 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 
 	// The original device that has no introduction signature must have been used to
 	// sign at least one of the other devices
-	if _, present := signers[originalDevice.Address]; !present {
+	if _, present := signers[originalDevice.ID]; !present {
 		log.WithFields(log.Fields{
-			"original_device": originalDevice.Address,
+			"original_device": originalDevice.ID,
 			"device_count":    len(u.Devices),
 			"user":            u.ID,
 		}).Warn("a device group is invalid because the original device did not sign any of the other devices")
 		return false
 	}
 
-	sample := ""
-	nodes := map[string]*node{}
-	for _, pair := range dg.signatures {
-		// Verify that the signatures are valid
-		validSignature := b.verifyDeviceSignature(pair.DeviceOne, deviceIntroductionRequestHash(pair.DeviceOne, pair.DeviceTwo), pair.OneSignsTwo)
-		if !validSignature {
+	sample := NilID
+	graph := map[ID]*node{}
+	for _, signature := range dg.signatures {
+		if sample == NilID {
+			sample = signature.DeviceOne.ID
+		}
+
+		// Verify both directions of the mutual signature
+		oneSignsTwo := verifyWithDeviceKey(
+			signature.DeviceOne.SignatureGeneration,
+			signature.DeviceOne.PublicSigningKey,
+			deviceIntroductionRequestHash(signature.DeviceOne.ID, signature.DeviceTwo.ID),
+			signature.OneSignsTwo,
+			deviceIntroductionContext,
+		)
+		twoSignsOne := verifyWithDeviceKey(
+			signature.DeviceTwo.SignatureGeneration,
+			signature.DeviceTwo.PublicSigningKey,
+			signature.IntroductionHash,
+			signature.TwoSignsOne,
+			deviceIntroductionContext,
+		)
+		if !oneSignsTwo || !twoSignsOne {
 			log.WithFields(log.Fields{
-				"user":           u.ID,
-				"signing_device": pair.DeviceOne,
-				"target_device":  pair.DeviceTwo,
-			}).Warn("a device group is invalid because of an invalid signature")
+				"device_one": signature.DeviceOne.ID,
+				"device_two": signature.DeviceTwo.ID,
+			}).Warn("invalid mutual signature in device group")
 			return false
 		}
-		validSignature = b.verifyDeviceSignature(pair.DeviceTwo, pair.IntroductionHash, pair.TwoSignsOne)
-		if !validSignature {
-			log.WithFields(log.Fields{
-				"user":           u.ID,
-				"signing_device": pair.DeviceTwo,
-				"target_device":  pair.DeviceOne,
-			}).Warn("a device group is invalid because of an invalid signature")
-			return false
-		}
 
-		// Create a node for this device if it doesn't exist
-		if _, exists := nodes[pair.DeviceOne]; !exists {
-			nodes[pair.DeviceOne] = &node{}
+		// Build the graph
+		nodeOne, ok := graph[signature.DeviceOne.ID]
+		if !ok {
+			nodeOne = &node{walked: false, connections: []*node{}}
+			graph[signature.DeviceOne.ID] = nodeOne
 		}
-		if _, exists := nodes[pair.DeviceTwo]; !exists {
-			nodes[pair.DeviceTwo] = &node{}
+		nodeTwo, ok := graph[signature.DeviceTwo.ID]
+		if !ok {
+			nodeTwo = &node{walked: false, connections: []*node{}}
+			graph[signature.DeviceTwo.ID] = nodeTwo
 		}
-
-		// Bidirectionally link them
-		nodes[pair.DeviceOne].connections = append(
-			nodes[pair.DeviceOne].connections,
-			nodes[pair.DeviceTwo],
-		)
-		nodes[pair.DeviceTwo].connections = append(
-			nodes[pair.DeviceTwo].connections,
-			nodes[pair.DeviceOne],
-		)
-
-		// Get a starting point for the DFS
-		sample = pair.DeviceOne
+		nodeOne.connections = append(nodeOne.connections, nodeTwo)
+		nodeTwo.connections = append(nodeTwo.connections, nodeOne)
 	}
 
-	dfs(nodes[sample])
+	if sample == NilID {
+		return false
+	}
 
-	for _, n := range nodes {
+	// Walk the graph to ensure all nodes are reachable from any node
+	dfs(graph[sample])
+	for _, n := range graph {
 		if !n.walked {
-			log.WithFields(log.Fields{
-				"user": u.ID,
-			}).Warn("a device group is invalid because the devices do not create a connected graph")
 			return false
 		}
 	}
+
 	return true
 }

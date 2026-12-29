@@ -512,6 +512,19 @@ public sealed class AppStore
                 }
                 break;
 
+            case "DeviceListenerAdded":
+                var dLis = JsonSerializer.Deserialize<DeviceListenerAddedDto>(payloadJson, opts);
+                if (dLis is not null && dLis.Listener is not null && Devices.TryGetValue(dLis.DeviceID, out var devLis))
+                {
+                    devLis.Listeners ??= new List<ListenerDto>();
+                    if (!devLis.Listeners.Any(l => string.Equals(l.Network, dLis.Listener.Network, StringComparison.Ordinal)))
+                    {
+                        devLis.Listeners.Add(dLis.Listener);
+                        changes.DevicesChanged = true;
+                    }
+                }
+                break;
+
             case "EncryptedDeviceAdded":
                 changes.PairingSignals.Add(("EncryptedDeviceAdded", ""));
                 changes.DevicesChanged = true;

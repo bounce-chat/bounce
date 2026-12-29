@@ -198,6 +198,8 @@ func (ui *ui) handleEvent(ev chat.Event) {
 		ui.DeviceRenamed(e.ID, e.Name)
 	case chat.DeviceLastSeen:
 		ui.DeviceLastSeen(e.ID, e.LastSeen)
+	case chat.DeviceListenerAdded:
+		ui.DeviceListenerAdded(e.DeviceID, e.Listener)
 	case chat.EncryptedDeviceAdded:
 		ui.EncryptedDeviceAdded()
 	case chat.EncryptedDeviceRejected:

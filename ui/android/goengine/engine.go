@@ -88,7 +88,7 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	install := installPlatform(configDir, secrets)
 	install.Files = boundFileStore{store: files}
 	net := &tor.Network{DeferHiddenService: deferHiddenService}
-	engine, err := chat.Open(net, install, password)
+	engine, err := chat.Open([]chat.Network{net}, install, password)
 	if err != nil {
 		return coded(err)
 	}

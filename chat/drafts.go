@@ -85,7 +85,7 @@ func (d *draft) getAuthor() ID {
 	return NilID
 }
 
-func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDraft(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	draftHandlerMutex.Lock()
 	defer draftHandlerMutex.Unlock()
 
@@ -114,17 +114,17 @@ func (b *Bounce) handleDraft(peer string, payload []byte, catchUp bool) (broadca
 	}
 
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", d.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", d.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": d.Signer,
+				"signer": d.Signer,
 			}).Error("signer device not found for draft")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": d.Signer,
-				"error":   err.Error(),
+				"signer": d.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}

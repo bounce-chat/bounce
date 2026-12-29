@@ -1346,6 +1346,25 @@ func (c *controller) renderGroupInfo(groupID chat.ID) {
 
 // --- Subviews: Devices & Link a Device ---
 
+func deviceListenerColumns(a *cArena, d *chat.Device) (fallback string, labels **C.char, addrs **C.char, count C.int) {
+	if len(d.Listeners) > 0 && d.Listeners[0].Address != "" {
+		fallback = d.Listeners[0].Address
+	} else {
+		fallback = d.ID.String()
+	}
+	if len(d.Listeners) == 0 {
+		return fallback, nil, nil, 0
+	}
+	lbls := make([]string, len(d.Listeners))
+	vals := make([]string, len(d.Listeners))
+	addrLabel := i18n.DevicesAddressLabel()
+	for i, l := range d.Listeners {
+		lbls[i] = fmt.Sprintf("%s (%s)", addrLabel, l.Network)
+		vals[i] = l.Address
+	}
+	return fallback, a.strArray(lbls), a.strArray(vals), C.int(len(d.Listeners))
+}
+
 func (c *controller) renderDevices() {
 	if c.store.DeviceRevoked {
 		return
@@ -1368,16 +1387,20 @@ func (c *controller) renderDevices() {
 			} else if d.Online {
 				sub = i18n.DevicesOnline()
 			}
+			fallback, lLabels, lAddrs, lCount := deviceListenerColumns(&a, d)
 			rows[i] = C.BounceDeviceRowData{
-				id:            a.str(d.ID.String()),
-				name:          a.str(d.Name),
-				address:       a.str(d.Address),
-				subtitle:      a.str(sub),
-				last_seen_str: a.str(formatDeviceLastSeen(d.LastSeen, now)),
-				created_str:   a.str(formatDateOnly(d.CreatedAt)),
-				is_local:      boolToC(d.Local),
-				online:        boolToC(d.Online),
-				encrypted:     boolToC(d.Encrypted),
+				id:                 a.str(d.ID.String()),
+				name:               a.str(d.Name),
+				fallback_label:     a.str(fallback),
+				listener_labels:    lLabels,
+				listener_addresses: lAddrs,
+				listener_count:     lCount,
+				subtitle:           a.str(sub),
+				last_seen_str:      a.str(formatDeviceLastSeen(d.LastSeen, now)),
+				created_str:        a.str(formatDateOnly(d.CreatedAt)),
+				is_local:           boolToC(d.Local),
+				online:             boolToC(d.Online),
+				encrypted:          boolToC(d.Encrypted),
 			}
 		}
 		ptr = (*C.BounceDeviceRowData)(raw)
@@ -1396,15 +1419,19 @@ func (c *controller) updateOpenEditDeviceModal() {
 	}
 	d, ok := c.store.Devices[id]
 	if !ok {
-		C.bounce_devices_update_edit_modal(C.FALSE, nil, nil, nil)
+		C.bounce_devices_update_edit_modal(C.FALSE, nil, nil, nil, 0, nil, nil)
 		return
 	}
 	var a cArena
 	defer a.free()
 	now := time.Now()
+	_, lLabels, lAddrs, lCount := deviceListenerColumns(&a, d)
 	C.bounce_devices_update_edit_modal(
 		C.TRUE,
 		a.str(d.Name),
+		lLabels,
+		lAddrs,
+		lCount,
 		a.str(formatDeviceLastSeen(d.LastSeen, now)),
 		a.str(formatDateOnly(d.CreatedAt)),
 	)

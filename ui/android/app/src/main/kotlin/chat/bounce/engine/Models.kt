@@ -47,16 +47,26 @@ data class User(
 }
 
 @Serializable
+data class Listener(
+    @SerialName("Network") val network: String = "",
+    @SerialName("Address") val address: String = "",
+    @SerialName("Timestamp") val timestamp: Long = 0,
+)
+
+@Serializable
 data class Device(
     @SerialName("ID") val id: String = "",
     @SerialName("Name") val name: String = "",
-    @SerialName("Address") val address: String = "",
+    @SerialName("Listeners") val listeners: List<Listener> = emptyList(),
     @SerialName("LastSeen") val lastSeen: Long = 0,
     @SerialName("CreatedAt") val createdAt: Long = 0,
     @SerialName("Local") val local: Boolean = false,
     @SerialName("Encrypted") val encrypted: Boolean = false,
     @SerialName("Online") val online: Boolean = false,
-)
+) {
+    val primaryAddress: String
+        get() = listeners.firstOrNull()?.address?.takeIf(String::isNotBlank) ?: id
+}
 
 @Serializable
 data class Settings(

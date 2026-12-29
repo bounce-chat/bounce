@@ -54,6 +54,18 @@ func (ui *ui) DeviceLastSeen(id chat.ID, timestamp int64) {
 	fyne.DoAndWait(func() { ui.updateDeviceStatus() })
 }
 
+func (ui *ui) DeviceListenerAdded(id chat.ID, l chat.Listener) {
+	ui.devices.addListener(id, l)
+	fyne.DoAndWait(func() { ui.updateDeviceStatus() })
+}
+
+func deviceFallbackLabel(d *chat.Device) string {
+	if len(d.Listeners) > 0 && d.Listeners[0].Address != "" {
+		return d.Listeners[0].Address
+	}
+	return d.ID.String()
+}
+
 // The warning showing for each encrypted device we cannot manage.  The engine reports such a device every time it
 // asks the device for its key and gets one we do not hold, so the warning is shown once and left up until it is
 // answered or the device can be managed again.  Only touched on the UI thread.
@@ -77,7 +89,7 @@ func (ui *ui) EncryptedDeviceUnmanageable(id chat.ID) {
 
 		label := d.Name
 		if label == "" {
-			label = d.Address
+			label = deviceFallbackLabel(d)
 		}
 		body := widget.NewLabel(i18n.DevicesUnmanageableBody(label))
 		body.Wrapping = fyne.TextWrapWord

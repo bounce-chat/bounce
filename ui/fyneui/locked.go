@@ -56,7 +56,7 @@ func lockedMessage(text string) *widget.Label {
 func (ui *ui) open(password string) {
 	ui.window.SetContent(lockedScreen(i18n.StartupOpening(), widget.NewProgressBarInfinite()))
 	go func() {
-		engine, err := chat.Open(&tor.Network{}, ui.platform, password)
+		engine, err := chat.Open([]chat.Network{&tor.Network{}}, ui.platform, password)
 		if ui.state.closing.Load() {
 			if engine != nil {
 				engine.Shutdown()

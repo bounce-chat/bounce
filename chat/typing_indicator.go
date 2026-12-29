@@ -111,7 +111,7 @@ func (ti *typingIndicator) getTimestamp() int64 {
 	return ti.timestamp
 }
 
-func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Unmarshal and signature verify the typing indicator
 	sc, err := b.unpackSignedContainer(typeTypingIndicator, payload)
 	if err != nil {
@@ -134,17 +134,17 @@ func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool
 
 	// Make sure the signing device has not been revoked
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", ti.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", ti.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": ti.Signer,
+				"signer": ti.Signer,
 			}).Error("signer device not found for typing indicator")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": ti.Signer,
-				"error":   err.Error(),
+				"signer": ti.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -171,7 +171,7 @@ func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool
 	}
 
 	// Make sure that the author of this indicator also signed the message
-	signerDevice, ok := b.getDeviceFromAddress(sc.Signer)
+	signerDevice, ok := b.getDeviceByID(sc.Signer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"peer":   peer,
@@ -192,7 +192,7 @@ func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool
 	ti.timestamp = time.Now().Unix()
 
 	// Look up the device that sent this typing indicator
-	peerDevice, ok := b.getDeviceFromAddress(peer)
+	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
 		log.WithFields(log.Fields{
 			"thread":       ti.Thread,
@@ -268,7 +268,7 @@ func (b *Bounce) handleTypingIndicator(peer string, payload []byte, catchUp bool
 	return nil, false
 }
 
-func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer string) {
+func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer ID) {
 	scope := ti.getScope(b.currentUserID())
 	destination := ti.getDestination(b.currentUserID())
 	log.WithFields(log.Fields{
@@ -285,13 +285,13 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 
 		for _, dev := range currentUser.Devices {
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if dev.Address == excludedPeer {
+			if dev.ID == excludedPeer {
 				continue
 			}
-			rd := b.getRemoteDevice(dev.Address)
+			rd := b.getRemoteDevice(dev.ID)
 			if rd.connectedSockets() > 0 {
 				broadcastTargets = append(broadcastTargets, rd)
 			}
@@ -315,10 +315,10 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 			}
 		}
 		for _, dev := range destinationUser.Devices {
-			if dev.Address == excludedPeer {
+			if dev.ID == excludedPeer {
 				continue
 			}
-			rd := b.getRemoteDevice(dev.Address)
+			rd := b.getRemoteDevice(dev.ID)
 			if rd.connectedSockets() > 0 {
 				broadcastTargets = append(broadcastTargets, rd)
 			}
@@ -331,13 +331,13 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 
 		for _, dev := range currentUser.Devices {
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			if dev.Address == excludedPeer {
+			if dev.ID == excludedPeer {
 				continue
 			}
-			rd := b.getRemoteDevice(dev.Address)
+			rd := b.getRemoteDevice(dev.ID)
 			if rd.connectedSockets() > 0 {
 				broadcastTargets = append(broadcastTargets, rd)
 			}
@@ -360,13 +360,13 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 		}
 		for _, u := range destinationGroup.Users {
 			for _, dev := range u.Devices {
-				if dev.Address == b.network.Address() {
+				if dev.ID == b.localDeviceID {
 					continue
 				}
-				if dev.Address == excludedPeer {
+				if dev.ID == excludedPeer {
 					continue
 				}
-				rd := b.getRemoteDevice(dev.Address)
+				rd := b.getRemoteDevice(dev.ID)
 				if rd.connectedSockets() > 0 {
 					broadcastTargets = append(broadcastTargets, rd)
 				}

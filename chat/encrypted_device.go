@@ -21,14 +21,13 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-const networkSignatureSize = 64
 const referenceOfferChallengeContext = "bounce-reference-offer-challenge"
 const manageEncryptedDeviceContext = "bounce-manage-encrypted-device"
 
 // The encrypted devices we have asked to manage, and when.  An answer is only taken from a device asked within
 // wantToManageWindow; entries are compared against the clock rather than removed by a timer, so asking again
 // restarts the window instead of being cut short by the first request's expiry.
-var wantToManage = map[string]time.Time{}
+var wantToManage = map[ID]time.Time{}
 var wantToManageMutex sync.Mutex
 
 const wantToManageWindow = 5 * time.Minute
@@ -41,30 +40,29 @@ type authorizedUser struct {
 	SigningKey []byte
 }
 
-func StartEncryptedDevice(network Network, platform Platform) {
+func StartEncryptedDevice(networks []Network, platform Platform) {
 	if os.Getenv("DEBUG") == "true" {
 		log.SetLevel(log.DebugLevel)
 		log.SetReportCaller(true)
 	} else {
 		log.SetLevel(log.InfoLevel)
 	}
+	nets, err := validateNetworks(networks)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("invalid network configuration for encrypted device")
+	}
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
 	b := &Bounce{
-		encrypted:      true,
-		platform:       platform,
-		network:        network,
-		referenceState: newReferenceState(),
-		devicePool: &devicePool{
-			deviceMutex:        sync.Mutex{},
-			devices:            make(map[string]*remoteDevice),
-			userOnlineStatus:   make(map[ID]bool),
-			deviceOnlineStatus: make(map[ID]bool),
-			lastDial:           make(map[string]time.Time),
-			lastFailedDial:     make(map[string]time.Time),
-			revokedDevices:     make(map[string]bool),
-		},
+		encrypted:                 true,
+		platform:                  platform,
+		network:                   nets[0],
+		networks:                  nets,
+		referenceState:            newReferenceState(),
+		devicePool:                newDevicePool(),
 		done:                      make(chan struct{}),
 		handlerSlots:              make(chan struct{}, maximumRunningHandlersGlobal),
 		encryptedChunkRequestWake: make(chan struct{}, 1),
@@ -92,7 +90,10 @@ func StartEncryptedDevice(network Network, platform Platform) {
 	go b.handleInterrupts()
 
 	b.openEncryptedDatabase(keys.databaseKey())
-	b.network.Load(b.platform.ConfigDirectory, keys.networkKey())
+	for _, netProvider := range b.networks {
+		netProvider.Load(b.platform.ConfigDirectory, keys.networkKey())
+	}
+	b.ensureLocalListeners()
 	b.openReferenceDatabase()
 
 	go b.recheckEncryptedBlobStorageSize()
@@ -118,12 +119,17 @@ func StartEncryptedDevice(network Network, platform Platform) {
 	b.background(b.keepEncryptedDevicePruned)
 	b.background(b.keepEncryptedChunksRequested)
 
-	b.network.Start(
-		NetworkCallbacks{
-			NetworkOnline:  b.networkOnline,
-			NetworkOffline: b.networkOffline,
-		},
-	)
+	callbacks := NetworkCallbacks{
+		NetworkOnline:  b.networkOnline,
+		NetworkOffline: b.networkOffline,
+	}
+	for _, netProvider := range b.networks {
+		if netProvider == b.network {
+			continue
+		}
+		go netProvider.Start(callbacks)
+	}
+	b.network.Start(callbacks)
 }
 
 // keepEncryptedDevicePruned is the encrypted device's housekeeping: what has expired is deleted, and what is only
@@ -168,7 +174,7 @@ func (b *Bounce) pruneEncryptedDevice() {
 // key each proved, the mailboxes each asked for, and any challenge still open.  A peer that returns is challenged
 // again and says again what it can read, so nothing here needs to outlive the connection.
 func (b *Bounce) forgetDepartedPeers() {
-	connected := func(peer string) bool {
+	connected := func(peer ID) bool {
 		b.devicePool.deviceMutex.Lock()
 		rd, inPool := b.devicePool.devices[peer]
 		b.devicePool.deviceMutex.Unlock()
@@ -254,6 +260,9 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 
 	// Migrate
 	err = b.database.AutoMigrate(
+		&localDeviceIdentity{},
+		&listener{},
+		&updateDevice{},
 		&deliveryRecord{},
 		&authorizedUser{},
 		&encryptedFrame{},
@@ -268,6 +277,8 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 			"error": err.Error(),
 		}).Fatal("error migrating the database")
 	}
+
+	b.ensureLocalDeviceIdentity()
 
 	// Find any encrypted storage requests that were downloaded and have had their data deleted and remove them
 	var srs []encryptedChunkStorageRequest
@@ -308,31 +319,42 @@ func validManagementSigningKey(signingKey []byte) bool {
 const encryptedDeviceBindingDomain = "bounce-encrypted-device-binding:"
 
 type addEncryptedDevicePayload struct {
-	Address   string
-	Signature []byte
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+	CarriedAddListeners [][]byte
+	Signature           []byte
 }
 
-func encryptedDeviceBindingHash(address string, userID ID) []byte {
+func encryptedDeviceBindingHash(deviceID ID, userID ID) []byte {
 	hasher := blake3.New()
 	hasher.Write([]byte(encryptedDeviceBindingDomain))
-	hasher.Write([]byte(address))
-	hasher.Write([]byte(":"))
+	hasher.Write(deviceID[:])
 	hasher.Write(userID[:])
 	return hasher.Sum(nil)
 }
 
-func parseAddEncryptedDevicePayload(data []byte) (addEncryptedDevicePayload, error) {
+func parseAddEncryptedDevicePayload(data []byte) (addEncryptedDevicePayload, ID, error) {
 	var p addEncryptedDevicePayload
 	if err := unmarshalMsgpack(data, &p); err != nil {
-		return addEncryptedDevicePayload{}, err
+		return addEncryptedDevicePayload{}, NilID, err
 	}
-	if !onionAddressRegex.MatchString(p.Address) {
-		return addEncryptedDevicePayload{}, errInvalidAddress
+	if !validDeviceSigningPublicKey(p.SignatureGeneration, p.PublicSigningKey) {
+		return addEncryptedDevicePayload{}, NilID, errInvalidDeviceSigningKey
 	}
-	if len(p.Signature) != networkSignatureSize {
-		return addEncryptedDevicePayload{}, errInvalidEncryptedDeviceSignature
+	deviceID := deviceIDFromSigningKey(p.SignatureGeneration, p.PublicSigningKey)
+	if deviceID == NilID {
+		return addEncryptedDevicePayload{}, NilID, errInvalidDeviceSigningKey
 	}
-	return p, nil
+	if len(p.CarriedAddListeners) == 0 {
+		return addEncryptedDevicePayload{}, NilID, errDeviceHasNoValidListeners
+	}
+	if len(p.CarriedAddListeners) > maximumListenersPerDevice {
+		return addEncryptedDevicePayload{}, NilID, errTooManyListeners
+	}
+	if len(p.Signature) == 0 {
+		return addEncryptedDevicePayload{}, NilID, errInvalidEncryptedDeviceSignature
+	}
+	return p, deviceID, nil
 }
 
 type encryptedDeviceManagementRequest struct {
@@ -355,7 +377,7 @@ func (edmr *encryptedDeviceManagementRequest) getPayload() []byte {
 	return payload
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	encryptedDeviceManagementMutex.Lock()
 	defer encryptedDeviceManagementMutex.Unlock()
 
@@ -396,8 +418,14 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer string, payload []b
 		}
 		setupKey = ""
 
-		sig := b.network.Sign(encryptedDeviceBindingHash(b.network.Address(), edmr.UserID))
-		go b.sendDirect(peer, &encryptedDeviceManagementResponse{Accepted: true, Signature: sig})
+		sig := b.signAsLocalDevice(encryptedDeviceBindingHash(b.localDeviceID, edmr.UserID), encryptedDeviceBindContext)
+		go b.sendDirect(peer, &encryptedDeviceManagementResponse{
+			Accepted:            true,
+			SignatureGeneration: b.localSigGen,
+			PublicSigningKey:    b.localPublicSignKey,
+			CarriedAddListeners: b.carriedAddListenersFor(b.localDeviceID),
+			Signature:           sig,
+		})
 	} else {
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{Accepted: false})
 	}
@@ -418,16 +446,12 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 		return errUserNotFound
 	}
 
-	address, secret, err := b.parseSyncString(data)
+	networkName, address, deviceID, secret, err := b.parseSyncString(data)
 	if err != nil {
 		return err
 	}
 
-	conn, err := b.network.Dial(address)
-	if err != nil {
-		return errors.New("could not connect to device")
-	}
-	if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+	if _, err := b.dialListenerAddress(networkName, address, deviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}
@@ -446,17 +470,20 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 			delete(wantToManage, asked)
 		}
 	}
-	wantToManage[address] = time.Now()
+	wantToManage[deviceID] = time.Now()
 	wantToManageMutex.Unlock()
 
-	go b.sendDirect(address, &edmr)
+	go b.sendDirect(deviceID, &edmr)
 
 	return nil
 }
 
 type encryptedDeviceManagementResponse struct {
-	Accepted  bool
-	Signature []byte
+	Accepted            bool
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+	CarriedAddListeners [][]byte
+	Signature           []byte
 }
 
 func (edmr *encryptedDeviceManagementResponse) getType() uint16 {
@@ -473,7 +500,7 @@ func (edmr *encryptedDeviceManagementResponse) getPayload() []byte {
 	return payload
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
@@ -495,14 +522,25 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 	}
 
 	if edmr.Accepted {
-		if len(edmr.Signature) != networkSignatureSize || !b.network.VerifySignature(peer, encryptedDeviceBindingHash(peer, b.currentUserID()), edmr.Signature) {
+		if !validDeviceSigningPublicKey(edmr.SignatureGeneration, edmr.PublicSigningKey) ||
+			deviceIDFromSigningKey(edmr.SignatureGeneration, edmr.PublicSigningKey) != peer ||
+			!verifyWithDeviceKey(edmr.SignatureGeneration, edmr.PublicSigningKey, encryptedDeviceBindingHash(peer, b.currentUserID()), edmr.Signature, encryptedDeviceBindContext) {
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Warn("encrypted device management acceptance had invalid binding signature")
 			b.emit(EncryptedDeviceRejected{})
 			return nil, false
 		}
-		err := b.addEncryptedDevice(peer, edmr.Signature)
+		_, listeners, err := b.extractVerifiedCarriedListeners(peer, edmr.SignatureGeneration, edmr.PublicSigningKey, edmr.CarriedAddListeners)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"peer":  peer,
+				"error": err.Error(),
+			}).Warn("encrypted device management acceptance had invalid listeners")
+			b.emit(EncryptedDeviceRejected{})
+			return nil, false
+		}
+		err = b.addEncryptedDevice(edmr.SignatureGeneration, edmr.PublicSigningKey, edmr.CarriedAddListeners, edmr.Signature)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -510,20 +548,20 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer string, payload []
 			return nil, false
 		}
 
-		var newESD encryptedSyncDevice
-		err = b.database.First(&newESD, "address = ?", peer).Error
+		var newED encryptedDevice
+		err = b.database.Where("id = ? AND user_id = ?", peer, b.currentUserID()).First(&newED).Error
 		if err != nil {
 			log.WithFields(log.Fields{
-				"address": peer,
-				"error":   err.Error(),
+				"device_id": peer,
+				"error":     err.Error(),
 			}).Error("cannot find local sync device that was just created")
 		} else {
 			b.emit(
 				DeviceAdded{Device: Device{
-					ID:        newESD.ID,
-					Address:   peer,
+					ID:        newED.ID,
+					Listeners: listenersToUI(listeners),
 					LastSeen:  time.Now().Unix(),
-					CreatedAt: newESD.CreatedAt,
+					CreatedAt: newED.CreatedAt,
 					Local:     false,
 					Encrypted: true,
 					Online:    true,
@@ -649,7 +687,7 @@ func (ef encryptedFrame) getPayload() []byte {
 
 var encryptedFrameMutex sync.Mutex
 
-func (b *Bounce) handleEncryptedFrame(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	encryptedFrameMutex.Lock()
 	defer encryptedFrameMutex.Unlock()
 
@@ -831,7 +869,7 @@ func (b *Bounce) handleEncryptedFrame(peer string, payload []byte, catchUp bool)
 // encryptedBroadcast pushes a newly stored frame to every connected peer that has asked for one of its mailboxes
 func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
 	b.peerMailboxLabelsMutex.Lock()
-	readers := map[string]mailboxEntry{}
+	readers := map[ID]mailboxEntry{}
 	for peer, labels := range b.peerMailboxLabels {
 		for _, entry := range ef.Mailboxes {
 			if labels[string(entry.Label)] {
@@ -884,7 +922,7 @@ func (ecb encryptedClearBefore) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedClearBefore(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var ecb encryptedClearBefore
 	err := unmarshalMsgpack(payload, &ecb)
 	if err != nil {
@@ -1007,9 +1045,9 @@ func (b *Bounce) updateEncryptedClearBefore(thread ID, timestamp int64) {
 	}
 
 	encryptedDeviceCacheMutex.Lock()
-	for addr, _ := range encryptedDeviceCache {
-		if b.getRemoteDevice(addr).connectedSockets() > 0 {
-			go b.sendEncryptedClearBefores(addr)
+	for peerID := range encryptedDeviceCache {
+		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+			go b.sendEncryptedClearBefores(peerID)
 		}
 	}
 	encryptedDeviceCacheMutex.Unlock()
@@ -1018,14 +1056,14 @@ func (b *Bounce) updateEncryptedClearBefore(thread ID, timestamp int64) {
 // sendEncryptedClearBefores sends an encrypted device every clear it has not yet received, as mailbox labels.  Our
 // own encrypted devices get every clear; another user's encrypted device gets the clears for the conversations we
 // share with that user.
-func (b *Bounce) sendEncryptedClearBefores(address string) {
+func (b *Bounce) sendEncryptedClearBefores(peer ID) {
 	encryptedDeviceCacheMutex.Lock()
-	ownerID, ok := encryptedDeviceCache[address]
+	ownerID, ok := encryptedDeviceCache[peer]
 	encryptedDeviceCacheMutex.Unlock()
 	if !ok {
 		log.WithFields(log.Fields{
-			"address": address,
-		}).Error("cannot send encrypted clear befores to address with unknown owner")
+			"peer": peer,
+		}).Error("cannot send encrypted clear befores to device with unknown owner")
 		return
 	}
 
@@ -1034,7 +1072,7 @@ func (b *Bounce) sendEncryptedClearBefores(address string) {
 		err := b.database.
 			Select("encrypted_clear_befores.*").
 			Distinct().
-			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", address).
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", peer).
 			Where("delivery_records.id IS NULL").
 			Find(&clears).Error
 		if err != nil {
@@ -1060,7 +1098,7 @@ func (b *Bounce) sendEncryptedClearBefores(address string) {
 		err := b.database.
 			Select("encrypted_clear_befores.*").
 			Distinct().
-			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", address).
+			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", peer).
 			Where("delivery_records.id IS NULL AND batch_key IN (?)", threads).
 			Find(&clears).Error
 		if err != nil {
@@ -1075,7 +1113,7 @@ func (b *Bounce) sendEncryptedClearBefores(address string) {
 		if len(ecb.Labels) == 0 {
 			continue
 		}
-		b.sendDirect(address, ecb)
+		b.sendDirect(peer, ecb)
 	}
 }
 
@@ -1097,11 +1135,11 @@ func (eroc *encryptedReferenceOfferChallenge) getPayload() []byte {
 	return bytes
 }
 
-func referenceOfferChallengeMessage(challenge []byte, hostAddress string, peerAddress string) []byte {
-	return slices.Concat(challenge, []byte(hostAddress), []byte(peerAddress))
+func referenceOfferChallengeMessage(challenge []byte, hostID ID, peerID ID) []byte {
+	return slices.Concat(challenge, hostID[:], peerID[:])
 }
 
-func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	currentUser, ok := b.currentUser()
 	if !ok {
 		log.Error("cannot handle encrypted reference offer challenge when no profile exists")
@@ -1124,7 +1162,7 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer string, payload []b
 		return nil, false
 	}
 
-	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.network.Address())
+	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.localDeviceID)
 	signature, err := signWithSigningKey(currentUser.PrivateSigningKey, message, referenceOfferChallengeContext)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1151,15 +1189,15 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer string, payload []b
 }
 
 var referenceOfferChallengeMutex sync.Mutex
-var referenceOfferChallengeMap = map[string][]byte{}
-var referenceOfferChallengeTime = map[string]int64{}
-var peerUserKeys = map[string][]byte{}
+var referenceOfferChallengeMap = map[ID][]byte{}
+var referenceOfferChallengeTime = map[ID]int64{}
+var peerUserKeys = map[ID][]byte{}
 var peerUserKeyMutex sync.Mutex
 
-var lastERORTime = map[string]int64{}
+var lastERORTime = map[ID]int64{}
 var lastERORTimeMutex sync.Mutex
 
-func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer string) {
+func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer ID) {
 	challenge := make([]byte, 32)
 	rand.Read(challenge)
 
@@ -1217,7 +1255,7 @@ func (eroc *encryptedReferenceOfferResponse) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedReferenceOfferResponse(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	lastERORTimeMutex.Lock()
 	lastERORTime[peer] = time.Now().Unix()
 	lastERORTimeMutex.Unlock()
@@ -1249,7 +1287,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer string, payload []by
 		return nil, false
 	}
 
-	message := referenceOfferChallengeMessage(challenge, b.network.Address(), peer)
+	message := referenceOfferChallengeMessage(challenge, b.localDeviceID, peer)
 	if verifyWithSigningKey(eror.SigningKey, message, eror.Signature, referenceOfferChallengeContext) {
 		// Discard the single-use challenge immediately
 		referenceOfferChallengeMutex.Lock()
@@ -1309,7 +1347,7 @@ func (med *manageEncryptedDevice) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleManageEncryptedDevice(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	var med manageEncryptedDevice
 	err := unmarshalMsgpack(payload, &med)
 	if err != nil {
@@ -1384,18 +1422,18 @@ func (b *Bounce) handleManageEncryptedDevice(peer string, payload []byte, catchU
 			// Drop every cached owner proof under the replaced key and re-challenge connected peers so that
 			// revoked devices cannot keep owner privileges on an existing connection while legitimate devices
 			// with the new key re-prove ownership.
-			rechallenge := []string{}
+			rechallenge := []ID{}
 			peerUserKeyMutex.Lock()
-			for addr, key := range peerUserKeys {
+			for peerID, key := range peerUserKeys {
 				if bytes.Equal(key, au.SigningKey) {
-					delete(peerUserKeys, addr)
-					rechallenge = append(rechallenge, addr)
+					delete(peerUserKeys, peerID)
+					rechallenge = append(rechallenge, peerID)
 				}
 			}
 			peerUserKeyMutex.Unlock()
-			for _, addr := range rechallenge {
-				if b.getRemoteDevice(addr).connectedSockets() > 0 {
-					b.challengeUnencryptedPeerForReferenceOffer(addr)
+			for _, peerID := range rechallenge {
+				if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+					b.challengeUnencryptedPeerForReferenceOffer(peerID)
 				}
 			}
 
@@ -1437,7 +1475,7 @@ func (edmar *encryptedDeviceManagementActionResponse) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementActionResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
@@ -1468,7 +1506,7 @@ func (gmkh *getManagementKeyHash) getType() uint16 {
 	return typeGetManagementKeyHash
 }
 
-func (b *Bounce) handleGetManagementKeyHash(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var au authorizedUser
 	err := b.database.First(&au).Error
 	if err != nil {
@@ -1481,9 +1519,13 @@ func (b *Bounce) handleGetManagementKeyHash(peer string, payload []byte, _ bool)
 	return nil, false
 }
 
-func (b *Bounce) getManagementKeyHash(address string) {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "address = ?", address).Error
+func (b *Bounce) getManagementKeyHash(peer ID) {
+	cu, ok := b.currentUser()
+	if !ok {
+		return
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return
@@ -1494,7 +1536,7 @@ func (b *Bounce) getManagementKeyHash(address string) {
 		}
 	}
 
-	go b.sendDirect(address, &getManagementKeyHash{})
+	go b.sendDirect(peer, &getManagementKeyHash{})
 }
 
 type managementKeyHashResponse struct {
@@ -1515,9 +1557,13 @@ func (mkhr *managementKeyHashResponse) getType() uint16 {
 	return typeManagementKeyHashResponse
 }
 
-func (b *Bounce) handleManagementKeyHashResponse(peer string, payload []byte, _ bool) (broadcastable, bool) {
-	var esd encryptedSyncDevice
-	if err := b.database.Select("id").First(&esd, "address = ?", peer).Error; err != nil {
+func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ bool) (broadcastable, bool) {
+	cu, ok := b.currentUser()
+	if !ok {
+		return nil, false
+	}
+	var ed encryptedDevice
+	if err := b.database.Select("id").Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error; err != nil {
 		return nil, false
 	}
 
@@ -1527,12 +1573,6 @@ func (b *Bounce) handleManagementKeyHashResponse(peer string, payload []byte, _ 
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error unmarshalling management key hash response")
-		return nil, false
-	}
-
-	cu, ok := b.currentUser()
-	if !ok {
-		log.Error("cannot handle management key hash response before profile creation")
 		return nil, false
 	}
 
@@ -1593,14 +1633,18 @@ func (b *Bounce) handleManagementKeyHashResponse(peer string, payload []byte, _ 
 	return nil, false
 }
 
-func (b *Bounce) updateManageableWarning(peer string, manageable bool) {
-	var esd encryptedSyncDevice
-	err := b.database.First(&esd, "address = ?", peer).Error
+func (b *Bounce) updateManageableWarning(peer ID, manageable bool) {
+	cu, ok := b.currentUser()
+	if !ok {
+		return
+	}
+	var ed encryptedDevice
+	err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
 	if err == nil {
 		if manageable {
-			b.emit(EncryptedDeviceManageable{ID: esd.ID})
+			b.emit(EncryptedDeviceManageable{ID: ed.ID})
 		} else {
-			b.emit(EncryptedDeviceUnmanageable{ID: esd.ID})
+			b.emit(EncryptedDeviceUnmanageable{ID: ed.ID})
 		}
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{

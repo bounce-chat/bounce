@@ -67,15 +67,22 @@ func isCatchUp(s sendable) bool {
 
 type remoteDevice struct {
 	sync.Mutex
-	network         string
+	peerID          ID
+	peerSigGen      uint32
+	peerPublicKey   []byte
 	messages        chan sendable
 	chunks          chan sendable
 	sockets         []*socket
-	pendingConns    map[net.Conn]struct{}
 	handlerSlots    chan struct{}
 	catchUpMutex    sync.Mutex
 	catchUpInFlight bool
 	uploadRescan    bool
+}
+
+func (rd *remoteDevice) signingKey() (uint32, []byte) {
+	rd.Lock()
+	defer rd.Unlock()
+	return rd.peerSigGen, rd.peerPublicKey
 }
 
 func (rd *remoteDevice) beginCatchUp() bool {
@@ -119,16 +126,14 @@ func (rd *remoteDevice) finishEncryptedUpload(allowRescan bool) bool {
 	return false
 }
 
-func newRemoteDevice() *remoteDevice {
-	rd := &remoteDevice{
+func newRemoteDevice(peerID ID) *remoteDevice {
+	return &remoteDevice{
+		peerID:       peerID,
 		messages:     make(chan sendable, 50),
 		chunks:       make(chan sendable, 10),
 		sockets:      make([]*socket, 0),
-		pendingConns: make(map[net.Conn]struct{}),
 		handlerSlots: make(chan struct{}, maximumRunningHandlersPerDevice),
 	}
-
-	return rd
 }
 
 func (rd *remoteDevice) connectedSockets() int {
@@ -186,30 +191,12 @@ func (rd *remoteDevice) pruneSockets() {
 	}
 }
 
-func (rd *remoteDevice) addConnection(conn net.Conn) (*socket, bool, error) {
-	return rd.addConnectionWithGeneration(conn, protocolGeneration)
-}
-
-func (rd *remoteDevice) addConnectionWithGeneration(conn net.Conn, expectedGeneration uint32) (*socket, bool, error) {
+func (rd *remoteDevice) addTunnel(tunnel *deviceTunnel) (*socket, bool) {
 	rd.Lock()
-	if rd.pendingConns == nil {
-		rd.pendingConns = make(map[net.Conn]struct{})
+	if len(tunnel.peerPublicKey) > 0 {
+		rd.peerSigGen = tunnel.peerSigGen
+		rd.peerPublicKey = tunnel.peerPublicKey
 	}
-	rd.pendingConns[conn] = struct{}{}
-	rd.Unlock()
-
-	err := exchangeProtocolGeneration(conn, expectedGeneration)
-
-	rd.Lock()
-	delete(rd.pendingConns, conn)
-	if err != nil {
-		rd.Unlock()
-		return nil, false, err
-	}
-
-	// Record which overlay network this peer connected over, so a device we later introduce for them is stamped
-	// with their network rather than ours.
-	rd.network = conn.RemoteAddr().Network()
 
 	wasDisconnected := true
 	for _, existing := range rd.sockets {
@@ -223,7 +210,7 @@ func (rd *remoteDevice) addConnectionWithGeneration(conn net.Conn, expectedGener
 	}
 
 	s := &socket{
-		underlying: conn,
+		underlying: tunnel,
 		alive:      true,
 		lastRead:   time.Now(),
 		closer:     make(chan struct{}),
@@ -232,23 +219,16 @@ func (rd *remoteDevice) addConnectionWithGeneration(conn net.Conn, expectedGener
 	rd.Unlock()
 
 	rd.pruneSockets()
-	return s, wasDisconnected, nil
+	return s, wasDisconnected
 }
 
 func (rd *remoteDevice) shutdown() {
 	rd.Lock()
 	sockets := append([]*socket(nil), rd.sockets...)
-	pending := make([]net.Conn, 0, len(rd.pendingConns))
-	for conn := range rd.pendingConns {
-		pending = append(pending, conn)
-	}
 	rd.Unlock()
 
 	for _, s := range sockets {
 		s.close()
-	}
-	for _, conn := range pending {
-		conn.Close()
 	}
 }
 
@@ -289,7 +269,7 @@ func (rd *remoteDevice) sendChunk(s sendable) {
 
 type socket struct {
 	sync.Mutex
-	underlying net.Conn
+	underlying *deviceTunnel
 	alive      bool
 	lastRead   time.Time
 	chunkDuty  bool
@@ -306,7 +286,7 @@ type readTrackingConn struct {
 	net.Conn
 	sock   *socket
 	bounce *Bounce
-	peer   string
+	peer   ID
 }
 
 func (c readTrackingConn) Read(p []byte) (int, error) {
@@ -345,73 +325,76 @@ func (s *socket) close() {
 	})
 }
 
-func (b *Bounce) getRemoteDevice(address string) *remoteDevice {
+func (b *Bounce) getRemoteDevice(peerID ID) *remoteDevice {
 	b.devicePool.deviceMutex.Lock()
 	defer b.devicePool.deviceMutex.Unlock()
 
-	rd, ok := b.devicePool.devices[address]
+	rd, ok := b.devicePool.devices[peerID]
 	if !ok {
-		rd = newRemoteDevice()
-		b.devicePool.devices[address] = rd
+		rd = newRemoteDevice(peerID)
+		b.devicePool.devices[peerID] = rd
 	}
 	return rd
 }
 
-// peerNetwork reports the overlay network a currently-connected peer reached us on, falling back to our own
-// network when no live connection has recorded one.  It is the source for the Network stamped on a device we
-// introduce for a peer, which must match the network that peer (and everyone else) computes for that device.
-func (b *Bounce) peerNetwork(peer string) string {
-	rd := b.getRemoteDevice(peer)
-	rd.Lock()
-	network := rd.network
-	rd.Unlock()
-	if network == "" {
-		return b.network.Name()
-	}
-	return network
+func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn, role handshakeRole, expectedPeerID ID) (*deviceTunnel, error) {
+	return b.insertConnectionIntoDevicePoolWithGeneration(conn, protocolGeneration, role, expectedPeerID)
 }
 
-func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) error {
+func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, expectedGeneration uint32, role handshakeRole, expectedPeerID ID) (*deviceTunnel, error) {
 	if b.shutdownStarted.Load() {
 		conn.Close()
-		return errors.New("engine shutting down")
+		return nil, errors.New("engine shutting down")
 	}
 
-	// Get the remote device
-	peer := conn.RemoteAddr().String()
-	if b.peerIsBlocked(peer) {
-		conn.Close()
-		return errUserBlocked
-	}
-
-	rd := b.getRemoteDevice(peer)
-	s, wasDisconnected, err := rd.addConnection(conn)
+	b.devicePool.trackPendingHandshake(conn)
+	tunnel, err := performDeviceHandshake(
+		conn,
+		expectedGeneration,
+		role,
+		b.localDeviceID,
+		b.localSigGen,
+		b.localPublicSignKey,
+		b.localPrivateSignKey,
+		expectedPeerID,
+	)
+	b.devicePool.untrackPendingHandshake(conn)
 	if err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			log.WithFields(log.Fields{
-				"peer":  peer,
 				"error": err.Error(),
 			}).Warn("closing connection from peer with incompatible protocol generation")
 		} else {
 			log.WithFields(log.Fields{
-				"peer":  peer,
 				"error": err.Error(),
-			}).Debug("protocol generation handshake failed")
+			}).Debug("device handshake failed")
 		}
-		return err
+		return nil, err
 	}
+
+	peer := tunnel.RemoteDeviceID()
+	if b.shutdownStarted.Load() || b.peerIsBlocked(peer) {
+		tunnel.Close()
+		if b.peerIsBlocked(peer) {
+			return nil, errUserBlocked
+		}
+		return nil, errors.New("connection closed during handshake")
+	}
+
+	rd := b.getRemoteDevice(peer)
+	s, wasDisconnected := rd.addTunnel(tunnel)
 
 	if b.shutdownStarted.Load() || b.peerIsBlocked(peer) {
 		s.close()
 		rd.pruneSockets()
-		return errors.New("connection closed during handshake")
+		return nil, errors.New("connection closed during handshake")
 	}
 
 	s.Lock()
 	alive := s.alive
 	s.Unlock()
 	if !alive {
-		return nil
+		return tunnel, nil
 	}
 
 	// If this peer had no live sockets before this connection, any references still sitting in
@@ -450,7 +433,7 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn) error {
 		b.challengeUnencryptedPeerForReferenceOffer(peer)
 	}
 
-	return nil
+	return tunnel, nil
 }
 
 func frameAllowedWithoutProfile(frameType uint16) bool {
@@ -469,26 +452,28 @@ func frameAllowedWithoutProfile(frameType uint16) bool {
 	return false
 }
 
-func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer string) (bool, bool, device, encryptedSyncDevice) {
+func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer ID) (bool, bool, device, encryptedDevice) {
 	var deviceIsKnown bool
 	var deviceIsEncrypted bool
 	var dev device
-	var esd encryptedSyncDevice
-	dev, deviceIsKnown = b.getDeviceFromAddress(peer)
+	var ed encryptedDevice
+	dev, deviceIsKnown = b.getDeviceByID(peer)
 	if !deviceIsKnown {
-		err := b.database.First(&esd, "address = ?", peer).Error
-		if err == nil {
-			deviceIsKnown = true
-			deviceIsEncrypted = true
+		if cu, hasProfile := b.currentUser(); hasProfile {
+			err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
+			if err == nil {
+				deviceIsKnown = true
+				deviceIsEncrypted = true
+			}
 		}
 	}
 
-	return deviceIsKnown, deviceIsEncrypted, dev, esd
+	return deviceIsKnown, deviceIsEncrypted, dev, ed
 }
 
 func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	handlers := b.getHandlers(b.encrypted)
-	peer := s.underlying.RemoteAddr().String()
+	peer := rd.peerID
 
 	var profile user
 	var profileExists bool
@@ -496,14 +481,14 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	var deviceIsEncrypted bool
 	var deviceIsAnotherUsersEncryptedDevice bool
 	var dev device
-	var esd encryptedSyncDevice
+	var ed encryptedDevice
 	var ownerID ID
 	var ownerKnown bool
 	// A peer we cannot place is only looked up again once something that could place it has happened
 	identities := watchPeerIdentities()
 	if !b.encrypted {
 		profile, profileExists = b.currentUser()
-		deviceIsKnown, deviceIsEncrypted, dev, esd = b.getDeviceOrEncryptedSyncDevice(peer)
+		deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 		if !deviceIsKnown {
 			encryptedDeviceCacheMutex.Lock()
 			_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
@@ -580,7 +565,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 
 			// Re-check if we're aware of this device, once something has happened that could have made us aware
 			if !deviceIsKnown && identityChanged {
-				deviceIsKnown, deviceIsEncrypted, dev, esd = b.getDeviceOrEncryptedSyncDevice(peer)
+				deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 				if !deviceIsKnown {
 					encryptedDeviceCacheMutex.Lock()
 					_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
@@ -591,7 +576,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 				lastSeenRecorded = time.Now()
 				lastSeen := lastSeenRecorded.Unix()
 				if deviceIsEncrypted {
-					b.emit(DeviceLastSeen{ID: esd.ID, LastSeen: lastSeen})
+					b.emit(DeviceLastSeen{ID: ed.ID, LastSeen: lastSeen})
 				} else {
 					if dev.UserID == profile.ID {
 						b.emit(DeviceLastSeen{ID: dev.ID, LastSeen: lastSeen})
@@ -600,9 +585,9 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 
 				table := "devices"
 				if deviceIsEncrypted {
-					table = "encrypted_sync_devices"
+					table = "encrypted_devices"
 				}
-				err := b.database.Table(table).Where("address = ?", peer).Updates(map[string]interface{}{"last_seen": lastSeen}).Error
+				err := b.database.Table(table).Where("id = ?", peer).Updates(map[string]interface{}{"last_seen": lastSeen}).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"peer":  peer,
@@ -669,27 +654,28 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 	if b.shutdownStarted.Load() {
 		return
 	}
-	b.updateUserOnlineStatus(s.underlying.RemoteAddr().String())
+	peer := rd.peerID
+	b.updateUserOnlineStatus(peer)
 	encryptedHandlers := b.getHandlers(true)
 
 	identities := watchPeerIdentities()
-	ownerID, ownerKnown := b.peerOwner(s.underlying.RemoteAddr().String())
+	ownerID, ownerKnown := b.peerOwner(peer)
 
 	writeUnderlying := func(br sendable) error {
 		if !ownerKnown && identities.changed() {
-			ownerID, ownerKnown = b.peerOwner(s.underlying.RemoteAddr().String())
+			ownerID, ownerKnown = b.peerOwner(peer)
 		}
 		if ownerKnown && blockedUser(ownerID) {
 			// Close all connections to blocked users
 			return errUserBlocked
 		}
 
-		if b.devicePool.isRevoked(s.underlying.RemoteAddr().String()) {
+		if b.devicePool.isRevoked(peer) {
 			// Only send revoked devices frames that are used to tell them they are revoked, and keep alives
 			if !(br.getType() == typeReferenceOffer || br.getType() == typeCatchUp || br.getType() == typeUpdateDevice || br.getType() == typeKeepAlive || br.getType() == typeAck) {
 				log.WithFields(log.Fields{
 					"type": br.getType(),
-					"peer": s.underlying.RemoteAddr().String(),
+					"peer": peer,
 				}).Warn("attempt to send unexpected frame to revoked device")
 				return nil
 			}
@@ -697,13 +683,13 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 
 		// Make sure only frames that can be sent to encrypted devices get sent to encrypted devices
 		encryptedDeviceCacheMutex.Lock()
-		_, encryptedDevice := encryptedDeviceCache[s.underlying.RemoteAddr().String()]
+		_, isEncrypted := encryptedDeviceCache[peer]
 		encryptedDeviceCacheMutex.Unlock()
-		if encryptedDevice {
+		if isEncrypted {
 			if _, ok := encryptedHandlers[br.getType()]; !ok {
 				log.WithFields(log.Fields{
 					"type": br.getType(),
-					"peer": s.underlying.RemoteAddr().String(),
+					"peer": peer,
 				}).Error("refusing to send frame that cannot be handled on encrypted device to encrypted device")
 				return nil
 			}
@@ -713,19 +699,19 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
-				"peer":  s.underlying.RemoteAddr().String(),
+				"peer":  peer,
 				"type":  br.getType(),
 			}).Debug("error writing frame")
 
 			s.close()
 			if !b.shutdownStarted.Load() {
-				b.updateUserOnlineStatus(s.underlying.RemoteAddr().String())
+				b.updateUserOnlineStatus(peer)
 			}
 
 			// If this socket died during a write, but there are other sockets that might still be alive,
 			// send references for anything that might not have made it through this socket
 			if rd.connectedSockets() > 0 && !b.encrypted {
-				go b.sendReferences(s.underlying.RemoteAddr().String())
+				go b.sendReferences(peer)
 			}
 			return err
 		}
@@ -746,10 +732,10 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			select {
 			case <-s.closer:
 				log.WithFields(log.Fields{
-					"peer": s.underlying.RemoteAddr().String(),
+					"peer": peer,
 				}).Debug("closing connection")
 				if !b.shutdownStarted.Load() {
-					b.updateUserOnlineStatus(s.underlying.RemoteAddr().String())
+					b.updateUserOnlineStatus(peer)
 				}
 				return
 			case <-sendKeepAlive.C:
@@ -776,10 +762,10 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			select {
 			case <-s.closer:
 				log.WithFields(log.Fields{
-					"peer": s.underlying.RemoteAddr().String(),
+					"peer": peer,
 				}).Debug("closing connection")
 				if !b.shutdownStarted.Load() {
-					b.updateUserOnlineStatus(s.underlying.RemoteAddr().String())
+					b.updateUserOnlineStatus(peer)
 				}
 				return
 			case <-sendKeepAlive.C:

@@ -16,7 +16,7 @@ import (
 type customScope struct {
 	ID        ID `gorm:"primary_key;"`
 	CreatedAt int64
-	Addresses string `gorm:"not null"` // not associating with the actual devices in case we want to delete them
+	Devices   string `gorm:"not null"` // comma-separated device IDs; not foreign-keyed in case devices are deleted
 }
 
 // departedGroup records the signed departure or deletion update(s) for a group we left, rejected,
@@ -39,15 +39,22 @@ func (cs *customScope) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-func (cs *customScope) addresses() []string {
-	if len(cs.Addresses) == 0 {
+func (cs *customScope) deviceIDs() []ID {
+	if len(cs.Devices) == 0 {
 		log.WithFields(log.Fields{
 			"id": cs.ID,
-		}).Error("custom scope has no addresses")
-		return []string{}
+		}).Error("custom scope has no devices")
+		return []ID{}
 	}
 
-	return strings.Split(cs.Addresses, ",")
+	ids, err := parseIDList(cs.Devices)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"id":    cs.ID,
+			"error": err.Error(),
+		}).Error("skipping invalid IDs in custom scope")
+	}
+	return ids
 }
 
 func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
@@ -67,27 +74,24 @@ func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
 		}
 	}
 
-	addresses := []string{}
+	deviceStrings := []string{}
 	users := b.getUsersInGroupWithInvitesScope(&gc)
 	for _, u := range users {
 		for _, dev := range u.Devices {
-			if dev.Address == b.network.Address() {
+			if dev.ID == b.localDeviceID {
 				continue
 			}
-			addresses = append(addresses, dev.Address)
+			deviceStrings = append(deviceStrings, dev.ID.String())
 		}
 
-		if len(u.EncryptedDevices) > 0 {
-			for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-				addresses = append(addresses, addr)
-			}
-
+		for _, encID := range u.encryptedDeviceIDs() {
+			deviceStrings = append(deviceStrings, encID.String())
 		}
 	}
 
 	cs := &customScope{
-		ID:        groupID,
-		Addresses: strings.Join(addresses, ","),
+		ID:      groupID,
+		Devices: strings.Join(deviceStrings, ","),
 	}
 
 	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(cs).Error
@@ -101,11 +105,15 @@ func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
 }
 
 func (b *Bounce) createCustomScopeForSync() ID {
-	addresses := b.getSyncScope(nil, false)
+	syncIDs := b.getSyncScope(nil, false)
+	deviceStrings := make([]string, 0, len(syncIDs))
+	for _, id := range syncIDs {
+		deviceStrings = append(deviceStrings, id.String())
+	}
 
 	cs := &customScope{
-		ID:        NewID(),
-		Addresses: strings.Join(addresses, ","),
+		ID:      NewID(),
+		Devices: strings.Join(deviceStrings, ","),
 	}
 
 	err := b.database.Create(cs).Error
@@ -140,7 +148,7 @@ func (b *Bounce) saveDepartedGroup(groupID ID, departureUG updateGroup, supporti
 
 	frames := make([][]byte, 0, len(fullUGs))
 	for _, ug := range fullUGs {
-		if len(ug.OriginalPayload) == 0 || len(ug.Signature) == 0 || ug.Signer == "" {
+		if len(ug.OriginalPayload) == 0 || len(ug.Signature) == 0 || ug.Signer == NilID {
 			continue
 		}
 		frames = append(frames, ug.getPayload())

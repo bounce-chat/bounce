@@ -453,7 +453,7 @@ fun BounceNavHost(
     if (unmanageableId != null) {
         val device = devices.firstOrNull { it.id == unmanageableId }
         val label = device?.name?.takeIf(String::isNotBlank)
-            ?: device?.address?.takeIf(String::isNotBlank)
+            ?: device?.primaryAddress?.takeIf(String::isNotBlank)
             ?: unmanageableId
         AlertDialog(
             onDismissRequest = { ChatRepository.setDeviceUnmanageable(unmanageableId, false) },

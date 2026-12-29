@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"encoding/binary"
 	"errors"
 	"strings"
 	"sync"
@@ -16,73 +17,92 @@ import (
 
 var handleDevicesMutex sync.Mutex
 
-// A device represents an instance of bounce
+// A device represents an instance of Bounce, identified across overlay networks by its ML-DSA-87 signing key.
 type device struct {
-	ID            ID `gorm:"primary_key;"`
-	Nonce         nonce
-	Name          string `msgpack:"-"`
-	UserID        ID
-	Address       string `gorm:"uniqueIndex"`
-	Network       string
-	Timestamp     int64
-	SavedAt       int64  `msgpack:"-"`
-	LastSeen      int64  `msgpack:"-"`
-	RevokedAt     int64  `msgpack:"-"`
-	KEMPublicKey  []byte `msgpack:"-"`
-	KEMPrivateKey []byte `msgpack:"-"`
-	Signature     *introductionSignature
-	SelfSignature []byte
+	ID                  ID `gorm:"primary_key;"`
+	Nonce               nonce
+	Name                string `msgpack:"-"`
+	UserID              ID
+	SignatureGeneration uint32
+	PublicSigningKey    []byte
+	Listeners           []listener `msgpack:"-" gorm:"foreignKey:DeviceID"`
+	CarriedAddListeners [][]byte   `gorm:"-"`
+	Timestamp           int64
+	SavedAt             int64  `msgpack:"-"`
+	LastSeen            int64  `msgpack:"-"`
+	RevokedAt           int64  `msgpack:"-"`
+	PublicKEMKey        []byte `msgpack:"-"`
+	PrivateKEMKey       []byte `msgpack:"-"`
+	Signature           *introductionSignature
+	SelfSignature       []byte
 }
 
 func (d *device) getNonce() nonce {
 	return d.Nonce
 }
 
-// A device's ID is generated from who it belongs to, its address, the network that address is on, when it was
-// created, and the introduction that vouches for it.  Revocation is set by later updates and so it isn't included.
-// The network is a separate hashed field, not a prefix on the address: the bare address stays what is signed and
-// recovered back into the key, while the network term makes (address, network) jointly the device's identity.
-// SelfSignature signs this ID, so the signature itself is not part of the hash.
+// A device's ID is derived directly from its SignatureGeneration and PublicSigningKey so every peer's
+// identity is self-verifying from the bidirectional device handshake alone.  Integrity of the rest of the
+// device record (Nonce, UserID, Timestamp, Signature) is guaranteed by SelfSignature.
 func (d *device) generateID() ID {
-	ch := newContentHasher(typeDevice, d.Nonce).
-		id(d.UserID).
-		bytes([]byte(d.Address)).
-		bytes([]byte(d.Network)).
-		int64(d.Timestamp)
-	if d.Signature == nil {
-		ch.uint16(0)
-	} else {
-		ch.uint16(1).
-			bytes([]byte(d.Signature.PreexistingDevice)).
-			bytes(d.Signature.SignatureOfNewDevice).
-			bytes(d.Signature.SignatureOfPreexistingDevice)
-	}
-	return ch.generate()
+	return deviceIDFromSigningKey(d.SignatureGeneration, d.PublicSigningKey)
 }
 
-const deviceSelfSignatureDomain = "bounce-device-self-signature:"
-
-func deviceSelfSignatureHash(deviceID ID) []byte {
+func deviceSelfSignatureDigest(d device) []byte {
 	hasher := blake3.New()
 	hasher.Write([]byte(deviceSelfSignatureDomain))
-	hasher.Write(deviceID[:])
+	hasher.Write(d.ID[:])
+	hasher.Write(d.Nonce[:])
+	hasher.Write(d.UserID[:])
+	hasher.Write(binary.BigEndian.AppendUint32(nil, d.SignatureGeneration))
+	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(d.PublicSigningKey))))
+	hasher.Write(d.PublicSigningKey)
+	hasher.Write(binary.BigEndian.AppendUint64(nil, uint64(d.Timestamp)))
+	if d.Signature == nil {
+		hasher.Write([]byte{0})
+	} else {
+		hasher.Write([]byte{1})
+		hasher.Write(d.Signature.PreexistingDevice[:])
+		hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(d.Signature.SignatureOfNewDevice))))
+		hasher.Write(d.Signature.SignatureOfNewDevice)
+		hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(d.Signature.SignatureOfPreexistingDevice))))
+		hasher.Write(d.Signature.SignatureOfPreexistingDevice)
+	}
 	return hasher.Sum(nil)
 }
 
 func (b *Bounce) signDevice(d *device) {
-	d.SelfSignature = b.network.Sign(deviceSelfSignatureHash(d.ID))
+	d.SelfSignature = b.signAsLocalDevice(deviceSelfSignatureDigest(*d), deviceSelfSignatureContext)
 }
 
 func (b *Bounce) hasValidSelfSignature(d device) bool {
-	return b.verifyDeviceSignature(d.Address, deviceSelfSignatureHash(d.ID), d.SelfSignature)
+	if !validDeviceSigningPublicKey(d.SignatureGeneration, d.PublicSigningKey) {
+		return false
+	}
+	if d.ID != deviceIDFromSigningKey(d.SignatureGeneration, d.PublicSigningKey) {
+		return false
+	}
+	return verifyWithDeviceKey(d.SignatureGeneration, d.PublicSigningKey, deviceSelfSignatureDigest(d), d.SelfSignature, deviceSelfSignatureContext)
 }
 
 func (d *device) BeforeCreate(tx *gorm.DB) error {
+	if !validDeviceSigningPublicKey(d.SignatureGeneration, d.PublicSigningKey) {
+		return errInvalidDeviceSigningKey
+	}
 	if !idMatchesContent(d) {
-		return errors.New("device ID is not generated from its content")
+		return errors.New("device ID is not generated from its signing key")
 	}
 	if len(d.SelfSignature) == 0 {
 		return errors.New("device self-signature is missing")
+	}
+	if len(d.Listeners) == 0 {
+		var existingCount int64
+		if err := tx.Model(&listener{}).Where("device_id = ?", d.ID).Count(&existingCount).Error; err != nil {
+			return err
+		}
+		if existingCount == 0 {
+			return errDeviceHasNoValidListeners
+		}
 	}
 	if d.Signature != nil {
 		d.Signature.ID = d.ID
@@ -93,52 +113,50 @@ func (d *device) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// AfterCreate evicts this device's address from the encrypted device cache and from any user's list of encrypted
-// devices.  A device row only exists once its self-signature and any required introduction have verified, while
-// claiming an address as an encrypted device is a bare assertion by one user, so when the two disagree the device
-// wins.  Without this a contact could claim another user's device address as their own encrypted device before we met that device, and
-// every frame to it would be refused as unsendable to an encrypted device from then on.
+// AfterCreate evicts this device's ID from the encrypted device cache and from any user's list of encrypted
+// devices.  A device row only exists once its self-signature and any required introduction have verified, so
+// when a verified device and an encrypted-device claim disagree, the verified device wins.
 func (d *device) AfterCreate(tx *gorm.DB) error {
 	peerIdentitiesChanged()
 	encryptedDeviceCacheMutex.Lock()
-	claimedBy, squatted := encryptedDeviceCache[d.Address]
+	claimedBy, squatted := encryptedDeviceCache[d.ID]
 	if squatted {
-		delete(encryptedDeviceCache, d.Address)
+		delete(encryptedDeviceCache, d.ID)
 	}
 	encryptedDeviceCacheMutex.Unlock()
 	if squatted {
 		log.WithFields(log.Fields{
-			"address":    d.Address,
-			"claimed_by": claimedBy,
 			"device":     d.ID,
-		}).Warn("evicting encrypted device claim for an address that is now a verified device")
+			"claimed_by": claimedBy,
+		}).Warn("evicting encrypted device claim for a device ID that is now a verified device")
 	}
 
-	// Remove the address from any user that lists it as an encrypted device, so it does not come back the next
-	// time the cache is rebuilt from the database
+	_ = tx.Where("id = ?", d.ID).Delete(&encryptedDevice{}).Error
+
+	deviceIDStr := d.ID.String()
 	var claimants []user
-	err := tx.Model(&user{}).Select("id", "encrypted_devices").Where("encrypted_devices LIKE ?", "%"+d.Address+"%").Find(&claimants).Error
+	err := tx.Model(&user{}).Select("id", "encrypted_devices").Where("encrypted_devices LIKE ?", "%"+deviceIDStr+"%").Find(&claimants).Error
 	if err != nil {
 		log.WithFields(log.Fields{
-			"error":   err.Error(),
-			"address": d.Address,
-		}).Error("error looking up users claiming a device address as an encrypted device")
+			"error":  err.Error(),
+			"device": d.ID,
+		}).Error("error looking up users claiming a device ID as an encrypted device")
 		return nil
 	}
 	for _, claimant := range claimants {
 		kept := []string{}
-		for _, addr := range strings.Split(claimant.EncryptedDevices, ",") {
-			if addr != "" && addr != d.Address {
-				kept = append(kept, addr)
+		for _, idStr := range strings.Split(claimant.EncryptedDevices, ",") {
+			if idStr != "" && idStr != deviceIDStr {
+				kept = append(kept, idStr)
 			}
 		}
 		err := tx.Table("users").Where("id = ?", claimant.ID).Update("encrypted_devices", strings.Join(kept, ",")).Error
 		if err != nil {
 			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"address": d.Address,
-				"user":    claimant.ID,
-			}).Error("error removing device address from a user's encrypted devices")
+				"error":  err.Error(),
+				"device": d.ID,
+				"user":   claimant.ID,
+			}).Error("error removing device ID from a user's encrypted devices")
 		}
 	}
 
@@ -149,8 +167,10 @@ func (d *device) AfterDelete(tx *gorm.DB) error {
 	if d.ID == NilID {
 		return nil
 	}
-	err := tx.Where("device_id = ?", d.ID).Delete(&introductionSignature{}).Error
-	if err != nil {
+	if err := tx.Where("device_id = ?", d.ID).Delete(&introductionSignature{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("device_id = ?", d.ID).Delete(&listener{}).Error; err != nil {
 		return err
 	}
 	return tx.Where("frame_id = ? AND frame_type = ?", d.ID, typeDevice).Delete(&deliveryRecord{}).Error
@@ -201,17 +221,17 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 	}
 
 	var preexistingDevice device
-	err := b.database.Select("id", "revoked_at").Where("address = ?", d.Signature.PreexistingDevice).First(&preexistingDevice).Error
+	err := b.database.Select("id", "revoked_at").Where("id = ?", d.Signature.PreexistingDevice).First(&preexistingDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": d.Signature.PreexistingDevice,
+				"preexisting_device": d.Signature.PreexistingDevice,
 			}).Error("preexisting device not found for device")
 			return false
 		} else {
 			log.WithFields(log.Fields{
-				"address": d.Signature.PreexistingDevice,
-				"error":   err.Error(),
+				"preexisting_device": d.Signature.PreexistingDevice,
+				"error":              err.Error(),
 			}).Fatal("database error looking up preexisting device")
 		}
 	}
@@ -221,13 +241,13 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				log.WithFields(log.Fields{
-					"address": d.Signature.PreexistingDevice,
+					"preexisting_device": d.Signature.PreexistingDevice,
 				}).Error("revoke not found for revoked device")
 				return false
 			} else {
 				log.WithFields(log.Fields{
-					"address": d.Signature.PreexistingDevice,
-					"error":   err.Error(),
+					"preexisting_device": d.Signature.PreexistingDevice,
+					"error":              err.Error(),
 				}).Fatal("database error looking up device revoke")
 			}
 		}
@@ -260,15 +280,15 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 // Select admissible carried devices. Children become eligible only after their parent has been admitted.
 func (b *Bounce) admissibleCarriedDevices(carriedDevices []device) []device {
 	admissibleDevices := []device{}
-	pendingDevices := map[string]device{}
+	pendingDevices := map[ID]device{}
 	for _, dev := range carriedDevices {
-		if _, exists := b.getDeviceFromAddress(dev.Address); exists {
+		if _, exists := b.getDeviceByID(dev.ID); exists {
 			admissibleDevices = append(admissibleDevices, dev)
 		} else {
-			pendingDevices[dev.Address] = dev
+			pendingDevices[dev.ID] = dev
 		}
 	}
-	children := map[string][]device{}
+	children := map[ID][]device{}
 	devicesToCheck := []device{}
 	for _, dev := range pendingDevices {
 		if dev.Signature != nil {
@@ -279,7 +299,7 @@ func (b *Bounce) admissibleCarriedDevices(carriedDevices []device) []device {
 		}
 		devicesToCheck = append(devicesToCheck, dev)
 	}
-	newlyAdmitted := map[string]bool{}
+	newlyAdmitted := map[ID]bool{}
 	for len(devicesToCheck) > 0 {
 		dev := devicesToCheck[0]
 		devicesToCheck = devicesToCheck[1:]
@@ -288,29 +308,49 @@ func (b *Bounce) admissibleCarriedDevices(carriedDevices []device) []device {
 			continue
 		}
 		admissibleDevices = append(admissibleDevices, dev)
-		newlyAdmitted[dev.Address] = true
-		devicesToCheck = append(devicesToCheck, children[dev.Address]...)
+		newlyAdmitted[dev.ID] = true
+		devicesToCheck = append(devicesToCheck, children[dev.ID]...)
 	}
 	return admissibleDevices
+}
+
+// saveDeviceWithVerifiedListeners saves dev together with its verified carried addListener updates and listener rows.
+func (b *Bounce) saveDeviceWithVerifiedListeners(dev device) error {
+	updates, listeners, err := b.extractVerifiedCarriedListeners(dev.ID, dev.SignatureGeneration, dev.PublicSigningKey, dev.CarriedAddListeners)
+	if err != nil {
+		return err
+	}
+	return b.database.Transaction(func(tx *gorm.DB) error {
+		if err := b.persistCarriedListeners(tx, updates, listeners); err != nil {
+			return err
+		}
+		dev.Listeners = nil // listeners already persisted above
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&dev).Error
+	})
 }
 
 func (b *Bounce) saveCarriedDevices(carriedDevices []device) []device {
 	admissibleDevices := b.admissibleCarriedDevices(carriedDevices)
+	saved := make([]device, 0, len(admissibleDevices))
 	for _, dev := range admissibleDevices {
-		if _, exists := b.getDeviceFromAddress(dev.Address); exists {
+		if _, exists := b.getDeviceByID(dev.ID); exists {
+			b.applyCarriedListenersForDevice(NilID, dev)
+			saved = append(saved, dev)
 			continue
 		}
-		err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&dev).Error
-		if err != nil {
+		if err := b.saveDeviceWithVerifiedListeners(dev); err != nil {
 			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error saving carried device")
+				"device": dev.ID,
+				"error":  err.Error(),
+			}).Warn("skipping carried device with invalid listeners")
+			continue
 		}
+		saved = append(saved, dev)
 	}
-	return admissibleDevices
+	return saved
 }
 
-func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleDevice(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	handleDevicesMutex.Lock()
 	defer handleDevicesMutex.Unlock()
 
@@ -324,23 +364,33 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 		return nil, false
 	}
 
-	// Make sure the ID is generated from the content
+	// Make sure the ID is derived from its signing key
 	if !idMatchesContent(&d) {
 		log.WithFields(log.Fields{
 			"peer":       peer,
 			"id":         d.getID(),
 			"content_id": d.generateID(),
-		}).Error("rejecting device with an ID not generated from its content")
+		}).Error("rejecting device with an ID not derived from its signing key")
 		return nil, false
 	}
 
-	// Every device frame must be self-signed by the key of the address it names
+	// Every device frame must be self-signed by its signing key
 	if !b.hasValidSelfSignature(d) {
 		log.WithFields(log.Fields{
-			"peer":    peer,
-			"id":      d.ID,
-			"address": d.Address,
+			"peer": peer,
+			"id":   d.ID,
 		}).Warn("rejecting device without a valid self-signature")
+		return nil, false
+	}
+
+	// Every device must carry at least one valid verified listener
+	listenerUpdates, verifiedListeners, err := b.extractVerifiedCarriedListeners(d.ID, d.SignatureGeneration, d.PublicSigningKey, d.CarriedAddListeners)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"peer":  peer,
+			"id":    d.ID,
+			"error": err.Error(),
+		}).Warn("rejecting device without valid carried listeners")
 		return nil, false
 	}
 
@@ -352,11 +402,11 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 	// Check if this device already exists.  Only ack when the delivering peer is entitled to know about the
 	// existing device (same rule as getDevicesToOffer), so probes from strangers or unrelated contacts get silence.
 	var existingDevice device
-	err = b.database.Preload(clause.Associations).Where("address = ?", d.Address).First(&existingDevice).Error
+	err = b.database.Preload(clause.Associations).Where("id = ?", d.ID).First(&existingDevice).Error
 	if err == nil {
 		var peerUserID ID
 		peerAllowed := false
-		if peerDev, known := b.getDeviceFromAddress(peer); known {
+		if peerDev, known := b.getDeviceByID(peer); known {
 			if peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID) {
 				peerUserID = peerDev.UserID
 				peerAllowed = true
@@ -373,11 +423,9 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 		if !entitled {
 			return nil, false
 		}
-		if existingDevice.ID == d.ID {
-			return &existingDevice, false
-		}
-		go b.sendAck(peer, typeDevice, d.ID)
-		return nil, false
+		b.applyCarriedListenersForDevice(peer, d)
+		b.attachDeviceListeners(&existingDevice)
+		return &existingDevice, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -390,10 +438,9 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"user":    d.UserID,
-				"device":  d.ID,
-				"address": d.Address,
-				"peer":    peer,
+				"user":   d.UserID,
+				"device": d.ID,
+				"peer":   peer,
 			}).Warn("rejecting received device because we do not have the specified user")
 			return nil, false
 		} else {
@@ -407,10 +454,9 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 	// invalid device group
 	if !b.isValidAddition(targetUser, d) {
 		log.WithFields(log.Fields{
-			"user":    targetUser.ID,
-			"device":  d.ID,
-			"address": d.Address,
-			"peer":    peer,
+			"user":   targetUser.ID,
+			"device": d.ID,
+			"peer":   peer,
 		}).Warn("rejecting received device because it would result in an invalid device group")
 		return nil, false
 	}
@@ -422,7 +468,7 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 			"author": d.getAuthor(),
 		}).Warn("ignoring device from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeDevice, d.ID)
 			}
@@ -430,46 +476,56 @@ func (b *Bounce) handleDevice(peer string, payload []byte, catchUp bool) (broadc
 		return nil, false
 	}
 
-	// Save it
-	err = b.database.Create(&d).Error
+	// Save the device together with its verified listeners and carried addListener updates
+	err = b.database.Transaction(func(tx *gorm.DB) error {
+		if err := b.persistCarriedListeners(tx, listenerUpdates, verifiedListeners); err != nil {
+			return err
+		}
+		d.Listeners = nil
+		return tx.Create(&d).Error
+	})
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error saving new device")
 		return nil, false
 	}
+	b.attachDeviceListeners(&d)
 
 	// Inform the UI if this is a new sync device
 	if d.UserID == b.currentUserID() {
-		rd := b.getRemoteDevice(d.Address)
+		rd := b.getRemoteDevice(d.ID)
 		online := rd.connectedSockets() > 0
 		var lastSeen int64
-		if peer == d.Address {
+		if peer == d.ID {
 			lastSeen = time.Now().Unix()
 		}
 
-		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.network.Address(), d.Address)) {
+		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.localDeviceID, d.ID)) {
 			b.emit(NewSyncDeviceAdded{})
 		}
 		b.emit(DeviceAdded{Device: Device{
 			ID:        d.ID,
 			Name:      d.Name,
-			Address:   d.Address,
+			Listeners: listenersToUI(verifiedListeners),
 			CreatedAt: d.Timestamp,
 			LastSeen:  lastSeen,
 			Local:     false,
 			Online:    online,
 		}})
-		b.updateUserOnlineStatus(d.Address)
-		go b.sendReferences(d.Address)
+		b.updateUserOnlineStatus(d.ID)
+		go b.sendReferences(d.ID)
 	}
 
 	return &d, true
 }
 
-func (b *Bounce) getDeviceFromAddress(address string) (device, bool) {
+func (b *Bounce) getDeviceByID(id ID) (device, bool) {
+	if id == NilID {
+		return device{}, false
+	}
 	var dev device
-	err := b.database.Preload(clause.Associations).Where("address = ?", address).First(&dev).Error
+	err := b.database.Preload(clause.Associations).Where("id = ?", id).First(&dev).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return dev, false
@@ -487,12 +543,12 @@ func (b *Bounce) isSyncDevice(dev device) bool {
 }
 
 // isActiveSyncPeer reports whether peer is one of our own unrevoked plaintext sync devices.
-// Encrypted hosts live in encrypted_sync_devices rather than devices, so this returns false for them.
-func (b *Bounce) isActiveSyncPeer(peer string) bool {
-	if b.encrypted || peer == "" {
+// Encrypted hosts live in encrypted_devices rather than devices, so this returns false for them.
+func (b *Bounce) isActiveSyncPeer(peer ID) bool {
+	if b.encrypted || peer == NilID {
 		return false
 	}
-	dev, ok := b.getDeviceFromAddress(peer)
+	dev, ok := b.getDeviceByID(peer)
 	return ok && dev.UserID == b.currentUserID() && dev.RevokedAt == 0
 }
 
@@ -500,7 +556,7 @@ func (b *Bounce) isActiveSyncPeer(peer string) bool {
 // refused because signerDevice is revoked.  Active plaintext sync devices are trusted to relay historical
 // frames they accepted before learning of the revocation (with timestamp <= RevokedAt when timestamped;
 // pass 0 for untimestamped frames like read receipts and files).
-func (b *Bounce) rejectRevokedSigner(peer string, signerDevice device, timestamp int64) bool {
+func (b *Bounce) rejectRevokedSigner(peer ID, signerDevice device, timestamp int64) bool {
 	if signerDevice.RevokedAt == 0 {
 		return false
 	}
@@ -510,8 +566,8 @@ func (b *Bounce) rejectRevokedSigner(peer string, signerDevice device, timestamp
 	return timestamp > signerDevice.RevokedAt
 }
 
-func (b *Bounce) deviceWasRevokedAt(address string, ts int64) bool {
-	dev, ok := b.getDeviceFromAddress(address)
+func (b *Bounce) deviceWasRevokedAt(deviceID ID, ts int64) bool {
+	dev, ok := b.getDeviceByID(deviceID)
 	if !ok {
 		return false
 	}

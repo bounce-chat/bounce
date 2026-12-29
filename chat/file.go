@@ -136,12 +136,12 @@ func (f *file) generateID() ID {
 		int64(int64(f.Scope)).
 		id(f.Author).
 		int64(f.Timestamp).
-		bytes([]byte(f.Signer)).
+		id(f.Signer).
 		generate()
 }
 
 func (f *file) BeforeCreate(tx *gorm.DB) error {
-	if f.Signer == "" || !idMatchesContent(f) {
+	if f.Signer == NilID || !idMatchesContent(f) {
 		return errors.New("file ID is not generated from its content")
 	}
 	f.SavedAt = time.Now().Unix()
@@ -255,7 +255,7 @@ func (f *file) getSavedAt() int64 {
 	return f.SavedAt
 }
 
-func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleFile(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	fileMutex.Lock()
 	defer fileMutex.Unlock()
 
@@ -291,17 +291,17 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 
 	// Make sure the signing device was not revoked before creating this
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", f.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", f.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": f.Signer,
+				"signer": f.Signer,
 			}).Error("signer device not found for file")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": f.Signer,
-				"error":   err.Error(),
+				"signer": f.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -332,7 +332,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 			"author": f.getAuthor(),
 		}).Warn("ignoring file from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeFile, f.ID)
 			}
@@ -459,7 +459,7 @@ func (b *Bounce) handleFile(peer string, payload []byte, catchUp bool) (broadcas
 				"author": f.Author,
 				"group":  f.Destination,
 			}).Warn("ignoring group-scoped file from user not in group")
-			if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+			if peerDev, ok := b.getDeviceByID(peer); ok {
 				if !blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeFile, f.ID)
 				}
@@ -901,7 +901,7 @@ type chunkOffer struct {
 	Author          ID  `gorm:"index"`
 	FileID          ID
 	Hash            string
-	Location        string
+	Location        ID
 	Timestamp       int64
 	SavedAt         int64 `msgpack:"-"`
 	LastRequestTime int64 `msgpack:"-"`
@@ -961,7 +961,7 @@ func (co *chunkOffer) getSavedAt() int64 {
 	return co.SavedAt
 }
 
-func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkOffer(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	chunkOfferMutex.Lock()
 	defer chunkOfferMutex.Unlock()
 
@@ -994,7 +994,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 		}).Warn("ignoring chunk offer that could not be signature validated")
 		return nil, false
 	}
-	if signerDevice, known := b.getDeviceFromAddress(sc.Signer); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
+	if signerDevice, known := b.getDeviceByID(sc.Signer); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
 		log.WithFields(log.Fields{
 			"id":     co.ID,
 			"signer": sc.Signer,
@@ -1010,7 +1010,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 			"author": co.getAuthor(),
 		}).Warn("ignoring chunk offer from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeChunkOffer, co.ID)
 			}
@@ -1078,7 +1078,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 				"author": co.Author,
 				"group":  co.Destination,
 			}).Warn("ignoring group-scoped chunk offer from user not in group")
-			if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+			if peerDev, ok := b.getDeviceByID(peer); ok {
 				if !blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeChunkOffer, co.ID)
 				}
@@ -1101,7 +1101,7 @@ func (b *Bounce) handleChunkOffer(peer string, payload []byte, catchUp bool) (br
 				"author": co.Author,
 				"group":  co.Destination,
 			}).Warn("ignoring group image chunk offer from user not in group")
-			if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+			if peerDev, ok := b.getDeviceByID(peer); ok {
 				if !blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeChunkOffer, co.ID)
 				}
@@ -1171,7 +1171,7 @@ func (cr *chunkRequest) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkRequest(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	// Unmarshal the request
 	var cr chunkRequest
 	err := unmarshalMsgpack(payload, &cr)
@@ -1183,7 +1183,7 @@ func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (
 	}
 
 	// Make sure we aren't currently writing or queued to write this data to this peer already
-	writingKey := peer + cr.FileID.String() + cr.Hash
+	writingKey := peer.String() + cr.FileID.String() + cr.Hash
 	writingChunkMutex.Lock()
 	if _, alreadyWriting := writingChunk[writingKey]; alreadyWriting {
 		log.WithFields(log.Fields{
@@ -1327,7 +1327,7 @@ func (b *Bounce) handleChunkRequest(peer string, payload []byte, catchUp bool) (
 
 			b.sendDirect(peer, &chunk{Data: encryptedData})
 		} else {
-			peerDev, peerKnown := b.getDeviceFromAddress(peer)
+			peerDev, peerKnown := b.getDeviceByID(peer)
 			if !peerKnown || peerDev.RevokedAt != 0 || blockedUser(peerDev.UserID) {
 				log.WithFields(log.Fields{
 					"peer":    peer,
@@ -1543,7 +1543,7 @@ func (c *chunk) getPayload() []byte {
 	return out
 }
 
-func (b *Bounce) handleChunk(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunk(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	chunkMutex.Lock()
 	defer chunkMutex.Unlock()
 
@@ -1708,7 +1708,7 @@ func (b *Bounce) chunkStorageWasRequestedByDeviceOwner(hash string) bool {
 	return err == nil
 }
 
-func (b *Bounce) handleEncryptedChunk(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	chunkMutex.Lock()
 	defer chunkMutex.Unlock()
 	encryptedChunkRequestMutex.Lock()
@@ -1793,13 +1793,13 @@ func (b *Bounce) handleEncryptedChunk(peer string, payload []byte, catchUp bool)
 	// receive and ack the ID persisted in our database.
 	var eco *encryptedChunkOffer
 	var existingECO encryptedChunkOffer
-	if err = b.database.Where("hash = ? AND location = ?", hash, b.network.Address()).Take(&existingECO).Error; err == nil {
+	if err = b.database.Where("hash = ? AND location = ?", hash, b.localDeviceID).Take(&existingECO).Error; err == nil {
 		eco = &existingECO
 	} else {
 		eco = &encryptedChunkOffer{
 			ID:        NewID(),
 			Hash:      hash,
-			Location:  b.network.Address(),
+			Location:  b.localDeviceID,
 			Timestamp: time.Now().Unix(),
 		}
 		eco.OriginalPayload, err = msgpack.Marshal(eco)
@@ -1827,22 +1827,22 @@ func (b *Bounce) handleEncryptedChunk(peer string, payload []byte, catchUp bool)
 		}).Fatal("database error looking up encrypted chunk storage requests")
 	}
 	// Offer the chunk to every connected peer that asked for one of the mailboxes it was stored for
-	addressesToSendTo := map[string]bool{}
+	peersToSendTo := map[ID]bool{}
 	for _, sr := range srs {
 		for _, r := range sr.RecipientUsers {
 			b.peerMailboxLabelsMutex.Lock()
-			for address, labels := range b.peerMailboxLabels {
+			for peerID, labels := range b.peerMailboxLabels {
 				if labels[string(r.Label)] {
-					addressesToSendTo[address] = true
+					peersToSendTo[peerID] = true
 				}
 			}
 			b.peerMailboxLabelsMutex.Unlock()
 		}
 	}
-	for address, _ := range addressesToSendTo {
-		rd := b.getRemoteDevice(address)
+	for peerID := range peersToSendTo {
+		rd := b.getRemoteDevice(peerID)
 		if rd.connectedSockets() > 0 {
-			go b.sendDirect(address, eco)
+			go b.sendDirect(peerID, eco)
 		}
 	}
 
@@ -2041,7 +2041,7 @@ func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int,
 		EncryptedHashList:  encryptedHashList,
 		Chunks:             chunks,
 	}
-	f.Signer = b.network.Address()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
 	bindChunksToFile(f)
@@ -2109,7 +2109,7 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
-	f.Signer = b.network.Address()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	bindChunksToFile(f)
 	return f, nil
@@ -2190,7 +2190,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 		HashList:   strings.Join(hashList, ","),
 		Chunks:     chunks,
 	}
-	f.Signer = b.network.Address()
+	f.Signer = b.localDeviceID
 	f.ID = f.generateID()
 	f.Path = blobs + f.ID.String()
 	bindChunksToFile(f)
@@ -2619,7 +2619,7 @@ func (b *Bounce) offerChunk(c chunk) {
 
 	// Return if we have already created this chunk offer
 	var offered int64
-	err = b.database.Model(&chunkOffer{}).Where("file_id = ? AND hash = ? AND location = ? AND scope = ? AND destination = ?", c.FileID, c.Hash, b.network.Address(), f.Scope, f.Destination).Count(&offered).Error
+	err = b.database.Model(&chunkOffer{}).Where("file_id = ? AND hash = ? AND location = ? AND scope = ? AND destination = ?", c.FileID, c.Hash, b.localDeviceID, f.Scope, f.Destination).Count(&offered).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -2635,7 +2635,7 @@ func (b *Bounce) offerChunk(c chunk) {
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
-		Location:    b.network.Address(),
+		Location:    b.localDeviceID,
 		Timestamp:   time.Now().Unix(),
 		Scope:       f.Scope,
 		Destination: f.Destination,
@@ -2742,7 +2742,7 @@ func (cu *chunkUnavailable) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleChunkUnavailable(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	var cu chunkUnavailable
 	err := unmarshalMsgpack(payload, &cu)
 	if err != nil {

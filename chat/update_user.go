@@ -24,7 +24,7 @@ var (
 )
 
 type updateUserRateKey struct {
-	receiver string
+	receiver ID
 	target   ID
 }
 
@@ -69,12 +69,12 @@ func (uu *updateUser) generateID() ID {
 		int64(uu.Timestamp).
 		uint16(uu.Type).
 		bytes(uu.Data).
-		bytes([]byte(uu.Signer)).
+		id(uu.Signer).
 		generate()
 }
 
 func (uu *updateUser) BeforeCreate(tx *gorm.DB) error {
-	if uu.Signer == "" || !idMatchesContent(uu) {
+	if uu.Signer == NilID || !idMatchesContent(uu) {
 		return errors.New("update user ID is not generated from its content")
 	}
 	uu.SavedAt = time.Now().Unix()
@@ -146,16 +146,18 @@ func (uu *updateUser) validPayload() error {
 		_, err := IDFromBytes(uu.Data)
 		return err
 	case updateUserTypeAddEncryptedDevice:
-		_, err := parseAddEncryptedDevicePayload(uu.Data)
+		_, _, err := parseAddEncryptedDevicePayload(uu.Data)
 		return err
 	case updateUserTypeRemoveEncryptedDevice:
-		if !onionAddressRegex.MatchString(string(uu.Data)) {
+		_, err := IDFromBytes(uu.Data)
+		return err
+	case updateUserTypeSetEncryptedDeviceName:
+		idStr, name, found := strings.Cut(string(uu.Data), ":")
+		if !found {
 			return errInvalidAddress
 		}
-	case updateUserTypeSetEncryptedDeviceName:
-		address, name, found := strings.Cut(string(uu.Data), ":")
-		if !found || !onionAddressRegex.MatchString(address) {
-			return errInvalidAddress
+		if _, err := ParseID(idStr); err != nil {
+			return err
 		}
 		if !validDeviceName(name) {
 			return errInvalidDeviceName
@@ -173,18 +175,22 @@ func (uu *updateUser) validPayload() error {
 	return nil
 }
 
-func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (string, error) {
-	p, err := parseAddEncryptedDevicePayload(uu.Data)
+func (b *Bounce) verifyAddEncryptedDeviceBinding(uu updateUser) (ID, addEncryptedDevicePayload, []updateDevice, []listener, error) {
+	p, deviceID, err := parseAddEncryptedDevicePayload(uu.Data)
 	if err != nil {
-		return "", err
+		return NilID, addEncryptedDevicePayload{}, nil, nil, err
 	}
-	if !b.network.VerifySignature(p.Address, encryptedDeviceBindingHash(p.Address, uu.Target), p.Signature) {
-		return "", errInvalidEncryptedDeviceSignature
+	if !verifyWithDeviceKey(p.SignatureGeneration, p.PublicSigningKey, encryptedDeviceBindingHash(deviceID, uu.Target), p.Signature, encryptedDeviceBindContext) {
+		return NilID, addEncryptedDevicePayload{}, nil, nil, errInvalidEncryptedDeviceSignature
 	}
-	return p.Address, nil
+	updates, listeners, err := b.extractVerifiedCarriedListeners(deviceID, p.SignatureGeneration, p.PublicSigningKey, p.CarriedAddListeners)
+	if err != nil {
+		return NilID, addEncryptedDevicePayload{}, nil, nil, err
+	}
+	return deviceID, p, updates, listeners, nil
 }
 
-func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateUser(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumUpdateUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -212,7 +218,11 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 		}).Error("error unmarshalling update user")
 		return nil, false
 	}
-	if uu.Type != updateUserTypeReplaceKeys && len(payload) > maximumSmallControlFramePayload {
+	maxPayload := maximumSmallControlFramePayload
+	if uu.Type == updateUserTypeAddEncryptedDevice {
+		maxPayload = maximumDeviceFramePayload
+	}
+	if uu.Type != updateUserTypeReplaceKeys && len(payload) > maxPayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
 			"type": uu.Type,
@@ -236,17 +246,17 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 
 	// Make sure the signing device is known
 	var signerDevice device
-	err = b.database.Select("revoked_at").Where("address = ?", uu.Signer).First(&signerDevice).Error
+	err = b.database.Select("revoked_at").Where("id = ?", uu.Signer).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"address": uu.Signer,
+				"signer": uu.Signer,
 			}).Error("signer device not found for update user")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
-				"address": uu.Signer,
-				"error":   err.Error(),
+				"signer": uu.Signer,
+				"error":  err.Error(),
 			}).Fatal("database error looking up signing device")
 		}
 	}
@@ -268,7 +278,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 			"author": uu.getAuthor(),
 		}).Warn("ignoring update user from blocked user")
 
-		if peerDev, ok := b.getDeviceFromAddress(peer); ok {
+		if peerDev, ok := b.getDeviceByID(peer); ok {
 			if !blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeUpdateUser, uu.ID)
 			}
@@ -282,7 +292,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 			"id":     uu.ID,
 			"signer": uu.Signer,
 		}).Warn("ignoring update user signed by revoked device")
-		if peer != "" && peer != b.network.Address() {
+		if peer != NilID && peer != b.localDeviceID {
 			go b.sendAck(peer, typeUpdateUser, uu.ID)
 		}
 		return nil, false
@@ -319,7 +329,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 		return nil, false
 	}
 	if uu.Type == updateUserTypeAddEncryptedDevice {
-		if _, err = b.verifyAddEncryptedDeviceBinding(uu); err != nil {
+		if _, _, _, _, err = b.verifyAddEncryptedDeviceBinding(uu); err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
 				"user_id": uu.Target,
@@ -341,7 +351,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 			Take(&cutoff).Error
 		if err == nil {
 			if uu.Timestamp < cutoff.Timestamp || (uu.Timestamp == cutoff.Timestamp && bytes.Compare(uu.ID[:], cutoff.ID[:]) < 0) {
-				if peer != "" && peer != b.network.Address() {
+				if peer != NilID && peer != b.localDeviceID {
 					go b.sendAck(peer, typeUpdateUser, uu.ID)
 				}
 				return nil, false
@@ -359,7 +369,7 @@ func (b *Bounce) handleUpdateUser(peer string, payload []byte, catchUp bool) (br
 		now := time.Now()
 		windowCutoff := now.Add(-updateUserRateLimitWindow)
 		key := updateUserRateKey{
-			receiver: b.network.Address(),
+			receiver: b.localDeviceID,
 			target:   uu.Target,
 		}
 		recent := updateUserRateTimestamps[key]
@@ -411,7 +421,7 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser) error {
 		return err
 	}
 	if uu.Type == updateUserTypeAddEncryptedDevice {
-		if _, err := b.verifyAddEncryptedDeviceBinding(uu); err != nil {
+		if _, _, _, _, err := b.verifyAddEncryptedDeviceBinding(uu); err != nil {
 			return err
 		}
 	}
@@ -567,12 +577,20 @@ func (b *Bounce) updateUserState(userID ID) {
 	if len(images) > 0 {
 		imageIDs = []ID{existingImages[0]}
 	}
-	encryptedDevices := map[string]bool{}
-	encryptedDeviceNames := map[string]string{}
+	encryptedDevices := map[ID]bool{}
+	encryptedDeviceNames := map[ID]string{}
 	privateSigning := u.PrivateSigningKey
 	publicSigning := u.PublicSigningKey
 	privateKEM := u.PrivateKEMKey
 	publicKEM := u.PublicKEMKey
+
+	type verifiedEncryptedDevice struct {
+		sigGen          uint32
+		pubKey          []byte
+		listenerUpdates []updateDevice
+		listeners       []listener
+	}
+	encryptedDeviceDetails := map[ID]verifiedEncryptedDevice{}
 
 	// Get all update users for this user
 	var uus []updateUser
@@ -604,7 +622,7 @@ func (b *Bounce) updateUserState(userID ID) {
 				imageIDs = append(imageIDs, imageID)
 			}
 		case updateUserTypeAddEncryptedDevice:
-			address, err := b.verifyAddEncryptedDeviceBinding(uu)
+			devID, p, listenerUpdates, listeners, err := b.verifyAddEncryptedDeviceBinding(uu)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error":   err.Error(),
@@ -612,55 +630,71 @@ func (b *Bounce) updateUserState(userID ID) {
 				}).Error("refusing to add encrypted device with invalid binding signature")
 				continue
 			}
-			_, ok := b.getDeviceFromAddress(address)
+			_, ok := b.getDeviceByID(devID)
 			if ok {
 				log.WithFields(log.Fields{
-					"address": address,
-				}).Error("refusing to add encrypted device with address that matches existing regular device")
+					"device_id": devID,
+				}).Error("refusing to add encrypted device with ID that matches existing regular device")
 				continue
 			}
 
 			encryptedDeviceCacheMutex.Lock()
-			currentUser, ok := encryptedDeviceCache[address]
-			if ok && currentUser != userID {
+			currentUser, ok := encryptedDeviceCache[devID]
+			conflict := ok && currentUser != userID
+			if conflict {
 				log.WithFields(log.Fields{
-					"address":     address,
+					"device_id":   devID,
 					"currentUser": currentUser,
 					"newUser":     userID,
 				}).Error("refusing to add encrypted device that already belongs to another user")
 			} else {
-				encryptedDevices[address] = true
-				encryptedDeviceCache[address] = userID
+				encryptedDevices[devID] = true
+				encryptedDeviceCache[devID] = userID
 				peerIdentitiesChanged()
 			}
 			encryptedDeviceCacheMutex.Unlock()
+
+			if !conflict {
+				encryptedDeviceDetails[devID] = verifiedEncryptedDevice{
+					sigGen:          p.SignatureGeneration,
+					pubKey:          p.PublicSigningKey,
+					listenerUpdates: listenerUpdates,
+					listeners:       listeners,
+				}
+			}
 		case updateUserTypeRemoveEncryptedDevice:
-			address := string(uu.Data)
-			delete(encryptedDevices, address)
+			devID, err := IDFromBytes(uu.Data)
+			if err != nil {
+				continue
+			}
+			delete(encryptedDevices, devID)
+			delete(encryptedDeviceDetails, devID)
 
 			encryptedDeviceCacheMutex.Lock()
-			currentUser, ok := encryptedDeviceCache[address]
+			currentUser, ok := encryptedDeviceCache[devID]
 			if ok && currentUser == userID {
-				delete(encryptedDeviceCache, address)
+				delete(encryptedDeviceCache, devID)
 			} else if ok {
 				log.WithFields(log.Fields{
-					"address":      address,
+					"device_id":    devID,
 					"currentUser":  currentUser,
 					"removingUser": userID,
 				}).Error("refusing to remove encrypted device from cache that doesn't belong to user doing the removal")
 			}
 			encryptedDeviceCacheMutex.Unlock()
 		case updateUserTypeSetEncryptedDeviceName:
-			// The address ends at the first colon, which is how validPayload reads it, and not at the length our own
-			// network's addresses happen to have
-			address, name, found := strings.Cut(string(uu.Data), ":")
+			idStr, name, found := strings.Cut(string(uu.Data), ":")
 			if !found {
 				log.WithFields(log.Fields{
 					"length": len(uu.Data),
 				}).Warn("update user data names no encrypted device to rename")
 				continue
 			}
-			encryptedDeviceNames[address] = name
+			devID, err := ParseID(idStr)
+			if err != nil {
+				continue
+			}
+			encryptedDeviceNames[devID] = name
 		case updateUserTypeReplaceKeys:
 			ks, ok := b.unwrapKeySet(uu.Data)
 			if !ok {
@@ -707,9 +741,16 @@ func (b *Bounce) updateUserState(userID ID) {
 		u.Images = newImages
 	}
 
-	encryptedDeviceList := []string{}
-	for encryptedDevice, _ := range encryptedDevices {
-		encryptedDeviceList = append(encryptedDeviceList, encryptedDevice)
+	encryptedDeviceIDs := make([]ID, 0, len(encryptedDevices))
+	for devID := range encryptedDevices {
+		encryptedDeviceIDs = append(encryptedDeviceIDs, devID)
+	}
+	sort.Slice(encryptedDeviceIDs, func(i, j int) bool {
+		return bytes.Compare(encryptedDeviceIDs[i][:], encryptedDeviceIDs[j][:]) < 0
+	})
+	encryptedDeviceList := make([]string, 0, len(encryptedDeviceIDs))
+	for _, devID := range encryptedDeviceIDs {
+		encryptedDeviceList = append(encryptedDeviceList, devID.String())
 	}
 	encryptedDeviceField := strings.Join(encryptedDeviceList, ",")
 	if u.EncryptedDevices != encryptedDeviceField {
@@ -724,23 +765,115 @@ func (b *Bounce) updateUserState(userID ID) {
 		u.EncryptedDevices = encryptedDeviceField
 	}
 
-	if userID == b.currentUserID() {
-		b.createOrDeleteEncryptedSyncDevices(encryptedDeviceList)
+	cu, hasProfile := b.currentUser()
+	isOwnUser := hasProfile && userID == cu.ID
+	shouldExist := make(map[ID]bool, len(encryptedDeviceIDs))
+	for _, devID := range encryptedDeviceIDs {
+		shouldExist[devID] = true
+		details := encryptedDeviceDetails[devID]
 
-		var allEncryptedSyncDevices []encryptedSyncDevice
-		err := b.database.Find(&allEncryptedSyncDevices).Error
+		var existing encryptedDevice
+		err := b.database.Where("id = ?", devID).First(&existing).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ed := encryptedDevice{
+					ID:                  devID,
+					UserID:              userID,
+					SignatureGeneration: details.sigGen,
+					PublicSigningKey:    details.pubKey,
+					Name:                "",
+					CreatedAt:           time.Now().Unix(),
+				}
+				txErr := b.database.Transaction(func(tx *gorm.DB) error {
+					if err := tx.Create(&ed).Error; err != nil {
+						return err
+					}
+					return b.persistCarriedListeners(tx, details.listenerUpdates, details.listeners)
+				})
+				peerIdentitiesChanged()
+				if txErr != nil {
+					log.WithFields(log.Fields{
+						"device_id": devID,
+						"error":     txErr.Error(),
+					}).Error("database error creating encrypted device")
+				} else if isOwnUser {
+					b.emit(DeviceAdded{Device: Device{
+						ID:        ed.ID,
+						Listeners: listenersToUI(b.deviceListeners(ed.ID)),
+						CreatedAt: ed.CreatedAt,
+						Local:     false,
+						Encrypted: true,
+						Online:    false,
+					}})
+				}
+			} else {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error looking up encrypted device")
+			}
+		} else {
+			txErr := b.database.Transaction(func(tx *gorm.DB) error {
+				if existing.SignatureGeneration == 0 && len(details.pubKey) > 0 {
+					if err := tx.Table("encrypted_devices").Where("id = ?", devID).Updates(map[string]interface{}{
+						"signature_generation": details.sigGen,
+						"public_signing_key":   details.pubKey,
+					}).Error; err != nil {
+						return err
+					}
+				}
+				return b.persistCarriedListeners(tx, details.listenerUpdates, details.listeners)
+			})
+			if txErr != nil {
+				log.WithFields(log.Fields{
+					"device_id": devID,
+					"error":     txErr.Error(),
+				}).Fatal("database error updating encrypted device listeners")
+			}
+		}
+	}
+
+	var existingEncryptedDevices []encryptedDevice
+	if err := b.database.Where("user_id = ?", userID).Find(&existingEncryptedDevices).Error; err != nil {
+		log.WithFields(log.Fields{
+			"user_id": userID,
+			"error":   err.Error(),
+		}).Fatal("database error getting encrypted devices for user")
+	}
+	for _, ed := range existingEncryptedDevices {
+		if !shouldExist[ed.ID] {
+			if err := b.database.Delete(&ed).Error; err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Error("database error deleting encrypted device")
+			} else {
+				encryptedDeviceCacheMutex.Lock()
+				if owner, ok := encryptedDeviceCache[ed.ID]; ok && owner == userID {
+					delete(encryptedDeviceCache, ed.ID)
+				}
+				encryptedDeviceCacheMutex.Unlock()
+				peerIdentitiesChanged()
+				if isOwnUser {
+					b.emit(DeviceRevoked{ID: ed.ID})
+				}
+			}
+		}
+	}
+
+	if isOwnUser {
+		var allEncryptedSyncDevices []encryptedDevice
+		err := b.database.Where("user_id = ?", userID).Find(&allEncryptedSyncDevices).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error getting all encrypted sync devices")
 		}
-		for _, esd := range allEncryptedSyncDevices {
-			desiredDeviceName, ok := encryptedDeviceNames[esd.Address]
+		for _, ed := range allEncryptedSyncDevices {
+			desiredDeviceName, ok := encryptedDeviceNames[ed.ID]
 			if !ok {
 				continue
 			}
-			if esd.Name != desiredDeviceName {
-				err := b.database.Table("encrypted_sync_devices").Where("id = ?", esd.ID).Updates(map[string]interface{}{"name": desiredDeviceName}).Error
+			if ed.Name != desiredDeviceName {
+				err := b.database.Table("encrypted_devices").Where("id = ?", ed.ID).Updates(map[string]interface{}{"name": desiredDeviceName}).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -748,7 +881,7 @@ func (b *Bounce) updateUserState(userID ID) {
 					continue
 				}
 
-				b.emit(DeviceRenamed{ID: esd.ID, Name: desiredDeviceName})
+				b.emit(DeviceRenamed{ID: ed.ID, Name: desiredDeviceName})
 			}
 		}
 	}
@@ -812,66 +945,6 @@ func (b *Bounce) updateUserState(userID ID) {
 	b.emit(SetUserState{User: updated.exportedUser()})
 }
 
-func (b *Bounce) createOrDeleteEncryptedSyncDevices(addresses []string) {
-	shouldExist := map[string]bool{}
-	for _, addr := range addresses {
-		shouldExist[addr] = true
-
-		var existingEncryptedSyncDevice encryptedSyncDevice
-		err := b.database.Where("address = ?", addr).First(&existingEncryptedSyncDevice).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				esd := encryptedSyncDevice{
-					ID:        NewID(),
-					Address:   addr,
-					Name:      "",
-					CreatedAt: time.Now().Unix(),
-				}
-				err = b.database.Create(&esd).Error
-				peerIdentitiesChanged()
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("database error creating encrypted sync device")
-				} else {
-					b.emit(DeviceAdded{Device: Device{
-						ID:        esd.ID,
-						Address:   addr,
-						CreatedAt: esd.CreatedAt,
-						Local:     false,
-						Encrypted: true,
-						Online:    false,
-					}})
-				}
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up encrypted sync device")
-			}
-		}
-	}
-
-	var allEncryptedSyncDevices []encryptedSyncDevice
-	err := b.database.Find(&allEncryptedSyncDevices).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error getting all encrypted sync devices")
-	}
-	for _, esd := range allEncryptedSyncDevices {
-		if _, ok := shouldExist[esd.Address]; !ok {
-			err = b.database.Delete(&esd).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("database error deleting encrypted sync device")
-			} else {
-				b.emit(DeviceRevoked{ID: esd.ID})
-			}
-		}
-	}
-}
-
 func (b *Bounce) UpdateProfileImage(newImage []byte, actionID ID) {
 	cloned := cloneBytes(newImage)
 	b.enqueueTrackedAction(actionID, func() error {
@@ -927,10 +1000,12 @@ func (b *Bounce) updateProfileName(newName string) error {
 	})
 }
 
-func (b *Bounce) addEncryptedDevice(address string, signature []byte) error {
+func (b *Bounce) addEncryptedDevice(sigGen uint32, publicSigningKey []byte, carriedListeners [][]byte, signature []byte) error {
 	payload, err := msgpack.Marshal(addEncryptedDevicePayload{
-		Address:   address,
-		Signature: signature,
+		SignatureGeneration: sigGen,
+		PublicSigningKey:    publicSigningKey,
+		CarriedAddListeners: carriedListeners,
+		Signature:           signature,
 	})
 	if err != nil {
 		return err
@@ -1035,15 +1110,15 @@ func (b *Bounce) rollKeys() error {
 	b.rotateAllDMKeys()
 
 	// Update any encrypted devices that are currently online
-	var allESDs []encryptedSyncDevice
-	err = b.database.Find(&allESDs).Error
+	var allEDs []encryptedDevice
+	err = b.database.Where("user_id = ?", b.currentUserID()).Find(&allEDs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error loading all encrypted sync devices")
 	}
-	for _, esd := range allESDs {
-		rd := b.getRemoteDevice(esd.Address)
+	for _, ed := range allEDs {
+		rd := b.getRemoteDevice(ed.ID)
 		if rd.connectedSockets() > 0 {
 			esdks := keySet{
 				PublicSigningKey: ks.PublicSigningKey,
@@ -1081,7 +1156,7 @@ func (b *Bounce) rollKeys() error {
 				Signature: signature,
 			}
 
-			b.sendDirect(esd.Address, &med)
+			b.sendDirect(ed.ID, &med)
 		}
 	}
 
@@ -1093,7 +1168,7 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	if uu.Nonce == noNonce {
 		uu.Nonce = newNonce()
 	}
-	uu.Signer = b.network.Address()
+	uu.Signer = b.localDeviceID
 	uu.ID = uu.generateID()
 
 	// Create the signed container for this update
@@ -1141,20 +1216,16 @@ func (b *Bounce) attachUserUpdates(u *user) {
 		}).Fatal("database error looking up user updates to attach to user")
 	}
 
-	activeEncrypted := map[string]bool{}
-	if len(u.EncryptedDevices) > 0 {
-		for _, addr := range strings.Split(u.EncryptedDevices, ",") {
-			if addr != "" {
-				activeEncrypted[addr] = true
-			}
-		}
+	activeEncrypted := map[ID]bool{}
+	for _, devID := range u.encryptedDeviceIDs() {
+		activeEncrypted[devID] = true
 	}
 
 	selected := []updateUser{}
 	haveKey := false
-	seenEncrypted := map[string]bool{}
+	seenEncrypted := map[ID]bool{}
 	for _, uu := range updates {
-		signerDev, known := b.getDeviceFromAddress(uu.Signer)
+		signerDev, known := b.getDeviceByID(uu.Signer)
 		if !known || signerDev.RevokedAt != 0 {
 			continue
 		}
@@ -1169,11 +1240,11 @@ func (b *Bounce) attachUserUpdates(u *user) {
 			haveKey = true
 			selected = append(selected, uu)
 		case updateUserTypeAddEncryptedDevice:
-			p, err := parseAddEncryptedDevicePayload(uu.Data)
-			if err != nil || !activeEncrypted[p.Address] || seenEncrypted[p.Address] {
+			_, devID, err := parseAddEncryptedDevicePayload(uu.Data)
+			if err != nil || !activeEncrypted[devID] || seenEncrypted[devID] {
 				continue
 			}
-			seenEncrypted[p.Address] = true
+			seenEncrypted[devID] = true
 			selected = append(selected, uu)
 		}
 		if len(selected) >= maximumCarriedUserUpdates {
@@ -1208,7 +1279,7 @@ type carriedUserUpdate struct {
 // applyCarriedUserUpdates verifies and applies signed KEM public key and encrypted device updates bundled with a
 // carried user record.  Must be called after saving the user's carried devices and applying carried revocations,
 // and outside b.consensusStore's lock.
-func (b *Bounce) applyCarriedUserUpdates(peer string, u user) {
+func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 	if len(u.UserUpdates) == 0 {
 		return
 	}
@@ -1263,7 +1334,7 @@ func (b *Bounce) applyCarriedUserUpdates(peer string, u user) {
 		return bytes.Compare(updates[i].id[:], updates[j].id[:]) < 0
 	})
 
-	fromPeer := peer != "" && peer != b.network.Address()
+	fromPeer := peer != NilID && peer != b.localDeviceID
 	appliedAny := false
 	for _, item := range updates {
 		br, accepted := b.handleUpdateUser(peer, item.payload, true)

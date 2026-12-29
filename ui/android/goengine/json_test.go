@@ -78,7 +78,8 @@ func TestEveryUIDTORoundTrips(t *testing.T) {
 		into any
 	}{
 		{"User", chat.User{ID: id, Name: "Alice", Images: []chat.ID{id}}, &chat.User{}},
-		{"Device", chat.Device{ID: id, Name: "Phone", Address: "abc"}, &chat.Device{}},
+		{"Device", chat.Device{ID: id, Name: "Phone", Listeners: []chat.Listener{{Network: "tor", Address: "abc", Timestamp: 1}}}, &chat.Device{}},
+		{"Listener", chat.Listener{Network: "tor", Address: "abc", Timestamp: 1}, &chat.Listener{}},
 		{"Settings", chat.Settings{DefaultGroupRetention: 42}, &chat.Settings{}},
 		{"DMState", chat.DMState{Open: true, Retention: 7}, &chat.DMState{}},
 		{"DirectMessage", chat.DirectMessage{ID: id, Text: "hello"}, &chat.DirectMessage{}},

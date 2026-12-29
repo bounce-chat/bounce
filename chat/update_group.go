@@ -39,7 +39,7 @@ const acceptInvite = 0x01
 
 // A user record, with its device group, travels inside group invites and group creations.  Both are capped here to
 // prevent a disk filling attack; the largest legitimate record (1024 devices, longest names) is a little over half.
-const maximumUserRecordBytes = 1024 * 1024
+const maximumUserRecordBytes = 40 * 1024 * 1024
 
 var errUpdateGroupWithUnknownType = errors.New("update group has unknown update type")
 var errInvalidGroupName = errors.New("invalid group name")
@@ -88,14 +88,15 @@ type updateGroup struct {
 
 	// Group key material, see group_key.go.  Updates that shrink the membership, and explicit key rotations, carry a
 	// fresh secret wrapped for every remaining member; invites carry the chain so far wrapped for the invitee.
-	KeyWraps        []groupKeyWrap `gorm:"serializer:json"`
-	KeySecretHash   []byte
-	KeyBaseEpoch    ID
-	Applied         bool   `msgpack:"-"`
-	Notified        bool   `msgpack:"-"`
-	Seen            bool   `msgpack:"-"`
-	ServedBy        string `msgpack:"-"`
-	DeliveryCleared bool   `msgpack:"-"`
+	KeyWraps            []groupKeyWrap `gorm:"serializer:json"`
+	KeySecretHash       []byte
+	KeyBaseEpoch        ID
+	Applied             bool `msgpack:"-"`
+	Notified            bool `msgpack:"-"`
+	UnverifiedSignature bool `msgpack:"-"`
+	Seen                bool `msgpack:"-"`
+	ServedBy            ID   `msgpack:"-"`
+	DeliveryCleared     bool `msgpack:"-"`
 }
 
 func (ug *updateGroup) getNonce() nonce {
@@ -111,12 +112,12 @@ func (ug *updateGroup) generateID() ID {
 		int64(ug.Timestamp).
 		uint16(ug.Type).
 		bytes(ug.Data).
-		bytes([]byte(ug.Signer))
+		id(ug.Signer)
 	return hashGroupKeyMaterial(hasher, ug.KeyWraps, ug.KeySecretHash).id(ug.KeyBaseEpoch).generate()
 }
 
 func (ug *updateGroup) BeforeCreate(tx *gorm.DB) error {
-	if ug.Signer == "" || !idMatchesContent(ug) {
+	if ug.Signer == NilID || !idMatchesContent(ug) {
 		return errors.New("update group ID is not generated from its content")
 	}
 	if err := validGroupKeyMaterial(ug.KeyWraps, ug.KeySecretHash); err != nil {
@@ -364,7 +365,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 	}
 }
 
-func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumUpdateGroupFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -380,12 +381,14 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 	groupMutex.Lock()
 	defer groupMutex.Unlock()
 
-	// Unpack the signed container
-	sc, err := b.unpackSignedContainer(typeUpdateGroup, payload)
+	// Unmarshal the container and inner update so we know ug.Target before verifying; during catch-up
+	// a member's device key may live in groupCreation or an InviteUser before writeGroupConsensus saves it.
+	var sc signedContainer
+	err := unmarshalMsgpack(payload, &sc)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Error("error unpacking signed container for update group")
+		}).Error("error unmarshalling signed container for update group")
 		return nil, false
 	}
 	var ug updateGroup
@@ -396,10 +399,32 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		}).Error("error unmarshalling update group")
 		return nil, false
 	}
+	if sc.Signer == NilID || len(sc.Signature) == 0 {
+		log.Error("error unpacking signed container for update group: missing signer or signature")
+		return nil, false
+	}
+	sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(ug.Target, sc.Signer)
+	if keyKnown {
+		if !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, sc.Payload), sc.Signature, deviceSignedContainerContext) {
+			log.WithFields(log.Fields{
+				"error": errSignedContainerHasInvalidSignature.Error(),
+			}).Error("error unpacking signed container for update group")
+			return nil, false
+		}
+	} else if !catchUp {
+		log.WithFields(log.Fields{
+			"id":     ug.ID,
+			"actor":  ug.Actor,
+			"signer": sc.Signer,
+			"peer":   peer,
+		}).Debug("ignoring update group from a device we do not know")
+		return nil, false
+	}
 	ug.OriginalPayload = sc.Payload
 	ug.Signature = sc.Signature
 	ug.Signer = sc.Signer
 	ug.ServedBy = peer
+	ug.UnverifiedSignature = !keyKnown
 
 	// Validate that the ID is generated from the content
 	if !idMatchesContent(&ug) {
@@ -412,7 +437,7 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 	}
 
 	// Make sure signer of the update is the actor
-	signerDevice, signerKnown := b.getDeviceFromAddress(sc.Signer)
+	signerDevice, signerKnown := b.getDeviceByID(sc.Signer)
 	if signerKnown && signerDevice.UserID != ug.Actor {
 		log.WithFields(log.Fields{
 			"id":     ug.ID,
@@ -462,11 +487,22 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		}
 	}
 
-	// If we already have this update, we just mark that this peer has it too and return
+	// If we already have this update, we just mark that this peer has it too and return.
+	// If an earlier unverified catch-up row occupied this ID with an invalid signature (before its signer's key
+	// was known), allow a newly verified frame to replace it.
 	var existingUG updateGroup
 	err = b.database.Where("id = ?", ug.ID).First(&existingUG).Error
 	if err == nil {
-		return &existingUG, false
+		if keyKnown && existingUG.UnverifiedSignature &&
+			!verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, existingUG.OriginalPayload), existingUG.Signature, deviceSignedContainerContext) {
+			if delErr := b.database.Delete(&existingUG).Error; delErr != nil {
+				log.WithFields(log.Fields{
+					"error": delErr.Error(),
+				}).Fatal("database error replacing unverified update group")
+			}
+		} else {
+			return &existingUG, false
+		}
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -535,7 +571,7 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 		// of an unblocked user) and are bounded by the unverified quota.
 		// Checking stack.addressMap first still allows an unknown group creator/member to deliver a catch-up
 		// carrying a groupCreation + chain of invites ending in a known contact's invite to us.
-		peerDev, peerKnown := b.getDeviceFromAddress(peer)
+		peerDev, peerKnown := b.getDeviceByID(peer)
 		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID)
 		if !peerAllowed {
 			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
@@ -705,12 +741,12 @@ func (b *Bounce) handleUpdateGroup(peer string, payload []byte, catchUp bool) (b
 				}
 
 				for _, dev := range u.Devices {
-					if dev.Address == peer {
+					if dev.ID == peer {
 						continue
 					}
-					rd := b.getRemoteDevice(dev.Address)
+					rd := b.getRemoteDevice(dev.ID)
 					if rd.connectedSockets() > 0 {
-						go b.sendDirect(dev.Address, &ug)
+						go b.sendDirect(dev.ID, &ug)
 					}
 				}
 			}
@@ -753,7 +789,7 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 	if ug.CustomScope != NilID {
 		return true
 	}
-	signerDev, signerKnown := b.getDeviceFromAddress(ug.Signer)
+	signerDev, signerKnown := b.getDeviceByID(ug.Signer)
 	if !signerKnown {
 		return false
 	}
@@ -775,8 +811,8 @@ func (b *Bounce) updateGroupIsPruneExempt(ug updateGroup, myID ID, haveCreation 
 // unverifiedUpdateGroupAllowed checks the per-serving-peer and global quotas for unverified update groups.
 // If the global limit is full, it evicts the oldest non-exempt unverified rows (unknown-target first) so one or more
 // malicious peers cannot permanently pin the global quota against legitimate group joins.
-func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) bool {
-	unverifiedWhere := `custom_scope = ? AND (target NOT IN (SELECT id FROM group_creations) OR (applied = ? AND (signer NOT IN (SELECT address FROM devices) OR EXISTS (SELECT 1 FROM devices WHERE devices.address = update_groups.signer AND devices.revoked_at > 0 AND devices.revoked_at < update_groups.timestamp))))`
+func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool {
+	unverifiedWhere := `custom_scope = ? AND (target NOT IN (SELECT id FROM group_creations) OR (applied = ? AND (signer NOT IN (SELECT id FROM devices) OR EXISTS (SELECT 1 FROM devices WHERE devices.id = update_groups.signer AND devices.revoked_at > 0 AND devices.revoked_at < update_groups.timestamp))))`
 
 	var byPeer updateGroupUsage
 	err := b.database.
@@ -815,7 +851,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer string, incomingBytes int64) 
 		Timestamp   int64
 		Type        uint16
 		Data        []byte
-		Signer      string
+		Signer      ID
 		CustomScope ID
 		RowBytes    int64
 	}
@@ -1041,6 +1077,7 @@ func (b *Bounce) buildGroupInvite(groupID, userID ID) (*updateGroup, user, error
 	}
 
 	// Create an update group that adds this user, carrying the group's keys for them
+	b.attachUserDeviceListeners(&newUser)
 	b.attachDeviceRevocations(&newUser)
 	b.attachUserUpdates(&newUser)
 	newUserBytes, err := msgpack.Marshal(newUser)
@@ -1079,7 +1116,7 @@ func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 
 	// Do a reference flow with any devices we're currently connected to
 	for _, dev := range newUser.Devices {
-		go b.sendReferences(dev.Address)
+		go b.sendReferences(dev.ID)
 	}
 
 	return nil
@@ -1177,7 +1214,7 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 	for _, newUser := range users {
 		b.userConnectionDesired(newUser.ID)
 		for _, dev := range newUser.Devices {
-			go b.sendReferences(dev.Address)
+			go b.sendReferences(dev.ID)
 		}
 	}
 }
@@ -1235,9 +1272,9 @@ func (b *Bounce) removeUserFromGroup(groupID, userID ID) error {
 		}
 
 		for _, dev := range u.Devices {
-			rd := b.getRemoteDevice(dev.Address)
+			rd := b.getRemoteDevice(dev.ID)
 			if rd.connectedSockets() > 0 {
-				go b.sendDirect(dev.Address, ug)
+				go b.sendDirect(dev.ID, ug)
 			}
 		}
 	}
@@ -1508,9 +1545,9 @@ func (b *Bounce) revokeInvite(groupID, userID ID) error {
 	}
 
 	for _, dev := range u.Devices {
-		rd := b.getRemoteDevice(dev.Address)
+		rd := b.getRemoteDevice(dev.ID)
 		if rd.connectedSockets() > 0 {
-			go b.sendDirect(dev.Address, ug)
+			go b.sendDirect(dev.ID, ug)
 		}
 	}
 
@@ -1582,7 +1619,7 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) error {
 	if ug.Nonce == noNonce {
 		ug.Nonce = newNonce()
 	}
-	ug.Signer = b.network.Address()
+	ug.Signer = b.localDeviceID
 	ug.ID = ug.generateID()
 
 	// Find the group we're updating

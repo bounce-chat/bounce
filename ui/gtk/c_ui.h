@@ -502,7 +502,10 @@ void bounce_group_show_invite_picker(const char *group_id, const BounceContactRo
 typedef struct {
     const char *id;
     const char *name;
-    const char *address;
+    const char *fallback_label;
+    const char **listener_labels;
+    const char **listener_addresses;
+    int listener_count;
     const char *subtitle;
     const char *last_seen_str;
     const char *created_str;
@@ -514,6 +517,7 @@ typedef struct {
 void bounce_devices_show(const BounceDeviceRowData *devices, int count);
 const char *bounce_devices_get_edit_id(void);
 void bounce_devices_update_edit_modal(gboolean exists, const char *name,
+                                      const char **listener_labels, const char **listener_addresses, int listener_count,
                                       const char *last_seen, const char *created);
 void bounce_link_device_show(const char *sync_code, const uint8_t *qr_png, int qr_len,
                              const char *enc_status, gboolean enc_busy, gboolean enc_error);

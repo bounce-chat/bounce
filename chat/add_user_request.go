@@ -65,7 +65,7 @@ func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found boo
 	return offer, true, false
 }
 
-func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -123,7 +123,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 		return nil, false
 	}
 
-	// Validate user fields and  device group
+	// Validate user fields and device group
 	if err := validUserRecord(requesterUser); err != nil {
 		log.WithFields(log.Fields{
 			"peer":    peer,
@@ -146,7 +146,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 	// Make sure that the peer that sent us this is part of the requester user's device group
 	peerInDeviceGroup := false
 	for _, dev := range requesterUser.Devices {
-		if dev.Address == peer {
+		if dev.ID == peer {
 			peerInDeviceGroup = true
 		}
 	}
@@ -158,35 +158,16 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 
 	// Make sure that we don't have any of these devices already associated with another user
 	for _, dev := range requesterUser.Devices {
-		// Addresses cannot collide
-		if existingDevice, exists := b.getDeviceFromAddress(dev.Address); exists {
-			if existingDevice.UserID != requesterUser.ID {
-				log.WithFields(log.Fields{
-					"address":       dev.Address,
-					"new_user":      requesterUser.ID,
-					"existing_user": existingDevice.UserID,
-				}).Warn("rejecting add user request with device address collision with separate existing user")
-				b.sendDirect(peer, &addUserRequestRejected{})
-				return nil, false
-			}
-		}
-		// Primary keys cannot collide
-		var existingDevice device
-		err = b.database.Where("id = ?", dev.ID).First(&existingDevice).Error
-		if err == nil {
+		if existingDevice, exists := b.getDeviceByID(dev.ID); exists {
 			if existingDevice.UserID != requesterUser.ID {
 				log.WithFields(log.Fields{
 					"id":            dev.ID,
 					"new_user":      requesterUser.ID,
 					"existing_user": existingDevice.UserID,
-				}).Warn("rejecting add user with device ID collision with separate existing user")
+				}).Warn("rejecting add user request with device ID collision with separate existing user")
 				b.sendDirect(peer, &addUserRequestRejected{})
 				return nil, false
 			}
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up device")
 		}
 	}
 
@@ -197,6 +178,7 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 		b.sendDirect(peer, &addUserRequestRejected{})
 		return nil, false
 	}
+	b.attachUserDeviceListeners(&offerUser)
 	b.attachDeviceRevocations(&offerUser)
 	b.attachUserUpdates(&offerUser)
 	offerBytes, err := msgpack.Marshal(offerUser)
@@ -218,12 +200,12 @@ func (b *Bounce) handleAddUserRequest(peer string, payload []byte, _ bool) (broa
 			dmKeyData = nil
 		}
 	}
-	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.network.Address(), peer, dmKeyData)
+	signatureDigest := addUserSignatureDigest(auNonce, auTimestamp, offerBytes, aur.RequesterUser, b.localDeviceID, peer, dmKeyData)
 	b.sendDirect(peer, &addUserRequestAccepted{
 		Nonce:          auNonce,
 		Timestamp:      auTimestamp,
 		OfferUser:      offerBytes,
-		OfferSignature: b.network.Sign(signatureDigest),
+		OfferSignature: b.signAsLocalDevice(signatureDigest, deviceAddUserContext),
 		DMKeyData:      dmKeyData,
 	})
 
@@ -238,17 +220,13 @@ func (b *Bounce) RequestToAddUser(offer string, actionID ID) {
 
 func (b *Bounce) requestToAddUser(offer string) error {
 	// Parse the offer, which may have been pasted with surrounding whitespace
-	address, secret, err := b.parseSyncString(offer)
+	networkName, address, offerDeviceID, secret, err := b.parseSyncString(offer)
 	if err != nil {
 		return err
 	}
 
-	// Dial the offer device
-	conn, err := b.network.Dial(address)
-	if err != nil {
-		return errors.New("could not connect to device")
-	}
-	if err := b.insertConnectionIntoDevicePool(conn); err != nil {
+	// Dial the offer device and verify its signing identity in the device handshake
+	if _, err := b.dialListenerAddress(networkName, address, offerDeviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}
@@ -262,6 +240,7 @@ func (b *Bounce) requestToAddUser(offer string) error {
 		log.Error(err.Error())
 		return err
 	}
+	b.attachUserDeviceListeners(&requesterUser)
 	b.attachDeviceRevocations(&requesterUser)
 	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
@@ -272,10 +251,10 @@ func (b *Bounce) requestToAddUser(offer string) error {
 	}
 
 	// Record the request
-	pendingAddUserRequests.expectFrom(address)
+	pendingAddUserRequests.expectFrom(offerDeviceID.String())
 
 	// Send the request to the offer device
-	b.sendDirect(address, &addUserRequest{
+	b.sendDirect(offerDeviceID, &addUserRequest{
 		Secret:        secret,
 		RequesterUser: requesterBytes,
 	})

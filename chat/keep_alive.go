@@ -11,6 +11,6 @@ func (ka keepAlive) getPayload() []byte {
 	return []byte("keep-alive")
 }
 
-func (b *Bounce) handleKeepAlive(peer string, payload []byte, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleKeepAlive(peer ID, payload []byte, catchUp bool) (broadcastable, bool) {
 	return nil, false
 }

@@ -421,16 +421,16 @@ func isInviteFor(br broadcastable, userID ID) bool {
 }
 
 // encryptedDeviceOwner returns the user an encrypted device belongs to, or nil if we do not know
-func (b *Bounce) encryptedDeviceOwner(host string) ID {
+func (b *Bounce) encryptedDeviceOwner(host ID) ID {
 	encryptedDeviceCacheMutex.Lock()
 	owner, ok := encryptedDeviceCache[host]
 	encryptedDeviceCacheMutex.Unlock()
 	if ok {
 		return owner
 	}
-	var esd encryptedSyncDevice
-	if b.database.Select("id").First(&esd, "address = ?", host).Error == nil {
-		return b.currentUserID()
+	var ed encryptedDevice
+	if b.database.Select("user_id").First(&ed, "id = ?", host).Error == nil {
+		return ed.UserID
 	}
 	return NilID
 }
@@ -473,7 +473,7 @@ func (b *Bounce) secretsForOwner(secrets []threadSecret, owner ID) [][]byte {
 }
 
 // hostSecretsFor returns the secrets to seal a frame to for one encrypted device
-func (b *Bounce) hostSecretsFor(br broadcastable, host string) ([][]byte, error) {
+func (b *Bounce) hostSecretsFor(br broadcastable, host ID) ([][]byte, error) {
 	secrets, err := b.threadSecretsFor(br)
 	if err != nil {
 		return nil, err
@@ -788,7 +788,7 @@ func (mi *mailboxIndex) open(er encryptedReceive) (frame, error) {
 // A host acks a stored copy by the random ID we gave that copy, so the sender remembers which frame each copy was
 // for long enough to turn the host's ack into delivery tracking for the real frame.
 type sealedCopy struct {
-	host      string
+	host      ID
 	reference frameReference
 	sealedAt  int64
 }
@@ -798,7 +798,7 @@ var sealedCopiesMutex sync.Mutex
 
 const sealedCopyMemorySeconds = int64(60 * 60)
 
-func recordSealedCopy(hostID ID, host string, br broadcastable) {
+func recordSealedCopy(hostID ID, host ID, br broadcastable) {
 	sealedCopiesMutex.Lock()
 	defer sealedCopiesMutex.Unlock()
 	now := time.Now().Unix()
@@ -816,11 +816,11 @@ func recordSealedCopy(hostID ID, host string, br broadcastable) {
 	}
 }
 
-func sealedCopyReference(hostID ID, peer string) (frameReference, bool) {
+func sealedCopyReference(hostID ID, peer ID) (frameReference, bool) {
 	sealedCopiesMutex.Lock()
 	defer sealedCopiesMutex.Unlock()
 	copy, ok := sealedCopies[hostID]
-	if !ok || (copy.host != "" && copy.host != peer) {
+	if !ok || (copy.host != NilID && copy.host != peer) {
 		return frameReference{}, false
 	}
 	delete(sealedCopies, hostID)
@@ -866,7 +866,7 @@ type ownerMailbox struct {
 	SavedAt int64
 }
 
-func (b *Bounce) peerLabels(peer string) map[string]bool {
+func (b *Bounce) peerLabels(peer ID) map[string]bool {
 	b.peerMailboxLabelsMutex.Lock()
 	defer b.peerMailboxLabelsMutex.Unlock()
 	labels := map[string]bool{}
@@ -876,7 +876,7 @@ func (b *Bounce) peerLabels(peer string) map[string]bool {
 	return labels
 }
 
-func (b *Bounce) peerCanReadLabel(peer string, label []byte) bool {
+func (b *Bounce) peerCanReadLabel(peer ID, label []byte) bool {
 	b.peerMailboxLabelsMutex.Lock()
 	defer b.peerMailboxLabelsMutex.Unlock()
 	return b.peerMailboxLabels[peer][string(label)]
@@ -906,13 +906,14 @@ var mailboxRequestDigests = map[string][32]byte{}
 var mailboxRequestDigestsMutex sync.Mutex
 
 func (b *Bounce) clearMailboxRequestDigests() {
-	addr := b.network.Address()
-	if addr == "" {
+	localID := b.localDeviceID
+	if localID == NilID {
 		return
 	}
+	prefix := localID.String() + ":"
 	mailboxRequestDigestsMutex.Lock()
 	for key := range mailboxRequestDigests {
-		if strings.HasPrefix(key, addr) {
+		if strings.HasPrefix(key, prefix) {
 			delete(mailboxRequestDigests, key)
 		}
 	}
@@ -932,7 +933,7 @@ func (mi *mailboxIndex) digest() [32]byte {
 }
 
 // sendMailboxRequest tells an encrypted device which mailboxes we can read that are relevant to its owner
-func (b *Bounce) sendMailboxRequest(peer string) {
+func (b *Bounce) sendMailboxRequest(peer ID) {
 	owner := b.encryptedDeviceOwner(peer)
 	if owner == NilID {
 		return
@@ -940,13 +941,13 @@ func (b *Bounce) sendMailboxRequest(peer string) {
 	b.sendMailboxRequestFrom(peer, b.mailboxIndexForOwner(owner))
 }
 
-func (b *Bounce) sendMailboxRequestFrom(peer string, index *mailboxIndex) {
+func (b *Bounce) sendMailboxRequestFrom(peer ID, index *mailboxIndex) {
 	if len(index.all) == 0 {
 		return
 	}
 	digest := index.digest()
 	mailboxRequestDigestsMutex.Lock()
-	mailboxRequestDigests[b.network.Address()+peer] = digest
+	mailboxRequestDigests[b.localDeviceID.String()+":"+peer.String()] = digest
 	mailboxRequestDigestsMutex.Unlock()
 	gen := b.noteMailboxRequestSent(peer, digest)
 
@@ -972,15 +973,15 @@ func (b *Bounce) refreshMailboxRequests() {
 		return
 	}
 	encryptedDeviceCacheMutex.Lock()
-	hosts := make(map[string]ID, len(encryptedDeviceCache))
-	for addr, owner := range encryptedDeviceCache {
-		hosts[addr] = owner
+	hosts := make(map[ID]ID, len(encryptedDeviceCache))
+	for peerID, owner := range encryptedDeviceCache {
+		hosts[peerID] = owner
 	}
 	encryptedDeviceCacheMutex.Unlock()
 
 	indexesByOwner := map[ID]*mailboxIndex{}
-	for addr, owner := range hosts {
-		if owner == NilID || b.getRemoteDevice(addr).connectedSockets() == 0 {
+	for peerID, owner := range hosts {
+		if owner == NilID || b.getRemoteDevice(peerID).connectedSockets() == 0 {
 			continue
 		}
 		index, ok := indexesByOwner[owner]
@@ -990,12 +991,12 @@ func (b *Bounce) refreshMailboxRequests() {
 		}
 		digest := index.digest()
 		mailboxRequestDigestsMutex.Lock()
-		last, seen := mailboxRequestDigests[b.network.Address()+addr]
+		last, seen := mailboxRequestDigests[b.localDeviceID.String()+":"+peerID.String()]
 		mailboxRequestDigestsMutex.Unlock()
 		if seen && last == digest {
 			continue
 		}
-		go b.sendMailboxRequestFrom(addr, index)
+		go b.sendMailboxRequestFrom(peerID, index)
 	}
 }
 
@@ -1003,7 +1004,7 @@ func (b *Bounce) refreshMailboxRequests() {
 // owner, refreshing saved_at on existing labels so least-recently-requested labels can be evicted if the table ever
 // exceeds maximumOwnerMailboxes.  The mailbox request and the proof race on a new connection, so this runs after
 // either arrives.
-func (b *Bounce) registerOwnerMailboxes(peer string) {
+func (b *Bounce) registerOwnerMailboxes(peer ID) {
 	if !b.peerIsOwner(peer) {
 		return
 	}
@@ -1055,7 +1056,7 @@ func (b *Bounce) registerOwnerMailboxes(peer string) {
 	}
 }
 
-func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleMailboxRequest(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var request mailboxRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
@@ -1080,10 +1081,10 @@ func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broa
 	}
 	b.peerMailboxLabelsMutex.Lock()
 	if b.peerMailboxLabels == nil {
-		b.peerMailboxLabels = map[string]map[string]bool{}
+		b.peerMailboxLabels = map[ID]map[string]bool{}
 	}
 	if b.peerMailboxGeneration == nil {
-		b.peerMailboxGeneration = map[string]uint64{}
+		b.peerMailboxGeneration = map[ID]uint64{}
 	}
 	b.peerMailboxLabels[peer] = labels
 	b.peerMailboxGeneration[peer] = request.Generation
@@ -1100,7 +1101,7 @@ func (b *Bounce) handleMailboxRequest(peer string, payload []byte, _ bool) (broa
 
 // peerIsOwner reports whether a peer has proven, through the reference offer challenge, that it holds the signing
 // key of this encrypted device's owner
-func (b *Bounce) peerIsOwner(peer string) bool {
+func (b *Bounce) peerIsOwner(peer ID) bool {
 	peerUserKeyMutex.Lock()
 	key, ok := peerUserKeys[peer]
 	peerUserKeyMutex.Unlock()
@@ -1116,7 +1117,7 @@ func (b *Bounce) peerIsOwner(peer string) bool {
 // the order they arrived here.  Like any reference offer it names at most maximumReferencesPerOffer frames and is
 // flagged Incomplete when it left some out; the peer asks for the next part once it has drained this one, and the
 // offer regenerated then leaves out what was delivered in between.
-func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
+func (b *Bounce) hostOfferFor(peer ID) *referenceOffer {
 	b.peerMailboxLabelsMutex.Lock()
 	labels := make(map[string]bool, len(b.peerMailboxLabels[peer]))
 	for label := range b.peerMailboxLabels[peer] {
@@ -1186,7 +1187,7 @@ func (b *Bounce) hostOfferFor(peer string) *referenceOffer {
 }
 
 // mailboxEntryFor finds the entry of a stored frame that the peer can read, if any
-func (b *Bounce) mailboxEntryFor(peer string, ef encryptedFrame) (mailboxEntry, bool) {
+func (b *Bounce) mailboxEntryFor(peer ID, ef encryptedFrame) (mailboxEntry, bool) {
 	for _, entry := range ef.Mailboxes {
 		if b.peerCanReadLabel(peer, entry.Label) {
 			return entry, true

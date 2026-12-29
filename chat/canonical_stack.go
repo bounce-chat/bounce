@@ -11,14 +11,14 @@ var errInvalidDeviceGroup = errors.New("invalid device group")
 
 type cachedInvite struct {
 	userID           ID
-	payloadAddresses []string
+	payloadDeviceIDs []ID
 }
 
 type canonicalStack struct {
 	groupID                 ID
 	myID                    ID
-	addressMap              map[string]ID
-	revokedMap              map[string]int64
+	addressMap              map[ID]ID
+	revokedMap              map[ID]int64
 	inviteCache             map[ID]cachedInvite
 	history                 []groupState
 	historyStash            []groupState
@@ -26,7 +26,7 @@ type canonicalStack struct {
 	lowestExcludedTimestamp int64
 }
 
-func newCanonicalStack(initialState groupState, addressMap map[string]ID, revokedMap map[string]int64, groupID, myID ID) *canonicalStack {
+func newCanonicalStack(initialState groupState, addressMap map[ID]ID, revokedMap map[ID]int64, groupID, myID ID) *canonicalStack {
 	return &canonicalStack{
 		groupID:     groupID,
 		myID:        myID,
@@ -172,11 +172,11 @@ func (b *Bounce) recomputeDeviceMaps(cs *canonicalStack) {
 	cs.revokedMap = revokedMap
 }
 
-func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[string]ID, map[string]int64, error) {
+func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]ID, map[ID]int64, error) {
 	if cs != nil && cs.inviteCache != nil {
 		if cached, ok := cs.inviteCache[ug.ID]; ok {
 			var devs []device
-			err := b.database.Select("address", "revoked_at").Where("user_id = ?", cached.userID).Find(&devs).Error
+			err := b.database.Select("id", "revoked_at").Where("user_id = ?", cached.userID).Find(&devs).Error
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -186,37 +186,37 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 			// If any device for this user is revoked, or the merged device count could exceed the cap,
 			// fall back to full validation so dynamic revocation and size checks still run.
 			hasRevoked := false
-			mergedAddrs := make(map[string]struct{}, len(cached.payloadAddresses)+len(devs))
-			for _, addr := range cached.payloadAddresses {
-				mergedAddrs[addr] = struct{}{}
+			mergedIDs := make(map[ID]struct{}, len(cached.payloadDeviceIDs)+len(devs))
+			for _, devID := range cached.payloadDeviceIDs {
+				mergedIDs[devID] = struct{}{}
 			}
 			for _, dev := range devs {
-				mergedAddrs[dev.Address] = struct{}{}
+				mergedIDs[dev.ID] = struct{}{}
 				if dev.RevokedAt != 0 {
 					hasRevoked = true
 					break
 				}
 			}
 
-			if !hasRevoked && len(mergedAddrs) <= maximumDevicesPerUser {
-				addressMap := make(map[string]ID, len(mergedAddrs))
-				revokedMap := make(map[string]int64, len(mergedAddrs))
+			if !hasRevoked && len(mergedIDs) <= maximumDevicesPerUser {
+				addressMap := make(map[ID]ID, len(mergedIDs))
+				revokedMap := make(map[ID]int64, len(mergedIDs))
 				if len(devs) > 0 {
 					for _, dev := range devs {
-						if _, set := addressMap[dev.Address]; !set {
-							addressMap[dev.Address] = cached.userID
+						if _, set := addressMap[dev.ID]; !set {
+							addressMap[dev.ID] = cached.userID
 						}
-						ts, set := revokedMap[dev.Address]
+						ts, set := revokedMap[dev.ID]
 						if !set || ts > dev.RevokedAt {
-							revokedMap[dev.Address] = dev.RevokedAt
+							revokedMap[dev.ID] = dev.RevokedAt
 						}
 					}
 				} else {
-					for _, addr := range cached.payloadAddresses {
-						if _, set := addressMap[addr]; !set {
-							addressMap[addr] = cached.userID
+					for _, devID := range cached.payloadDeviceIDs {
+						if _, set := addressMap[devID]; !set {
+							addressMap[devID] = cached.userID
 						}
-						revokedMap[addr] = 0
+						revokedMap[devID] = 0
 					}
 				}
 				return addressMap, revokedMap, nil
@@ -224,8 +224,8 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 		}
 	}
 
-	addressMap := map[string]ID{}
-	revokedMap := map[string]int64{}
+	addressMap := map[ID]ID{}
+	revokedMap := map[ID]int64{}
 
 	var u user
 	err := unmarshalMsgpack(ug.Data, &u)
@@ -253,10 +253,10 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 	if cs != nil {
 		summary := cachedInvite{
 			userID:           u.ID,
-			payloadAddresses: make([]string, len(u.Devices)),
+			payloadDeviceIDs: make([]ID, len(u.Devices)),
 		}
 		for i, dev := range u.Devices {
-			summary.payloadAddresses[i] = dev.Address
+			summary.payloadDeviceIDs[i] = dev.ID
 		}
 		if cs.inviteCache == nil {
 			cs.inviteCache = map[ID]cachedInvite{}
@@ -265,7 +265,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 	}
 
 	var devs []device
-	err = b.database.Select("address", "revoked_at").Where("user_id = ?", u.ID).Find(&devs).Error
+	err = b.database.Select("id", "revoked_at").Where("user_id = ?", u.ID).Find(&devs).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -278,16 +278,16 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[stri
 	}
 
 	for _, dev := range devs {
-		if _, set := addressMap[dev.Address]; !set {
-			addressMap[dev.Address] = u.ID
+		if _, set := addressMap[dev.ID]; !set {
+			addressMap[dev.ID] = u.ID
 		}
 		revokedAt := int64(0)
 		if fromDB {
 			revokedAt = dev.RevokedAt
 		}
-		ts, ok := revokedMap[dev.Address]
+		ts, ok := revokedMap[dev.ID]
 		if !ok || ts > revokedAt {
-			revokedMap[dev.Address] = revokedAt
+			revokedMap[dev.ID] = revokedAt
 		}
 	}
 
@@ -313,10 +313,40 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 		return
 	}
 
+	// If this update was stored during catch-up before its signer's key was known, verify its ML-DSA-87
+	// signature now that consensus has mapped the signer, and promote it to verified on success.
+	if ug.UnverifiedSignature {
+		origPayload := ug.OriginalPayload
+		sig := ug.Signature
+		if len(origPayload) == 0 || len(sig) == 0 {
+			var full updateGroup
+			if err := b.database.Select("original_payload", "signature").Where("id = ?", ug.ID).First(&full).Error; err == nil {
+				origPayload = full.OriginalPayload
+				sig = full.Signature
+			}
+		}
+		sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(cs.groupID, ug.Signer)
+		if !keyKnown || !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(typeUpdateGroup, origPayload), sig, deviceSignedContainerContext) {
+			log.WithFields(log.Fields{
+				"id":             ug.ID,
+				"actor":          ug.Actor,
+				"signing_device": ug.Signer,
+			}).Warn("rejecting update group with invalid signature")
+			return
+		}
+		ug.UnverifiedSignature = false
+		if err := b.database.Model(&updateGroup{}).Where("id = ?", ug.ID).Update("unverified_signature", false).Error; err != nil {
+			log.WithFields(log.Fields{
+				"id":    ug.ID,
+				"error": err.Error(),
+			}).Error("database error marking update group signature verified")
+		}
+	}
+
 	// Validate an invite's device group before applying, but wait to merge its address maps until the
 	// invite is actually pushed onto canonical history so rejected inserts never require a full recompute.
-	var addressMapAdditions map[string]ID
-	var revokedMapAdditions map[string]int64
+	var addressMapAdditions map[ID]ID
+	var revokedMapAdditions map[ID]int64
 	if ug.Type == updateGroupTypeInviteUser {
 		var err error
 		addressMapAdditions, revokedMapAdditions, err = b.inviteAddressMaps(cs, ug)
@@ -343,7 +373,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 	}
 	if !signerRevokedAfter {
 		var dev device
-		if err := b.database.First(&dev, "address = ?", ug.Signer).Error; err == nil {
+		if err := b.database.First(&dev, "id = ?", ug.Signer).Error; err == nil {
 			if dev.RevokedAt > 0 && dev.RevokedAt < ug.Timestamp {
 				signerRevokedAfter = true
 			}

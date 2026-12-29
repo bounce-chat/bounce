@@ -29,7 +29,7 @@ func (a *ack) getPayload() []byte {
 	return bytes
 }
 
-func (b *Bounce) handleAck(peer string, payload []byte, _ bool) (broadcastable, bool) {
+func (b *Bounce) handleAck(peer ID, payload []byte, _ bool) (broadcastable, bool) {
 	var a ack
 	err := unmarshalMsgpack(payload, &a)
 	if err != nil {
@@ -188,7 +188,7 @@ func (b *Bounce) existingAckedFrames(refs []frameReference) []frameReference {
 	return existing
 }
 
-func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
+func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 	if len(refs) == 0 {
 		return
 	}
@@ -264,11 +264,11 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
 			}
 
 			allDelivered := true
-			for _, addr := range cs.addresses() {
-				if b.devicePool.isRevoked(addr) {
+			for _, devID := range cs.deviceIDs() {
+				if b.devicePool.isRevoked(devID) {
 					continue
 				}
-				if !b.isDeliveredTo(ug, addr) {
+				if !b.isDeliveredTo(ug, devID) {
 					allDelivered = false
 				}
 			}
@@ -291,7 +291,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer string) {
 // and is acked by the ID of that copy where the copy is opened (see applyCatchUp and handleEncryptedReceive).  The ID
 // and type of the frame inside are what an encrypted device must not learn, so a handler that acks a frame it was
 // handed has nothing to say when it was an encrypted device that handed it over.
-func (b *Bounce) sendAck(peer string, frameType uint16, frameID ID) {
+func (b *Bounce) sendAck(peer ID, frameType uint16, frameID ID) {
 	if !b.encrypted && frameType != typeReferenceOffer && frameType != typeEncryptedFrame && frameType != typeEncryptedChunkOffer {
 		encryptedDeviceCacheMutex.Lock()
 		_, encryptedPeer := encryptedDeviceCache[peer]

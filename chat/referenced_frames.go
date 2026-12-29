@@ -45,7 +45,7 @@ type referencedFrame struct {
 	table      string
 	dialWorthy bool
 	load       func(b *Bounce, ids []ID) []broadcastable
-	offer      func(b *Bounce, address string, userID ID, limit int) []frameReference
+	offer      func(b *Bounce, deviceID ID, userID ID, limit int) []frameReference
 }
 
 // All frames that are part of the reference flow have additional information defined here.  The order
@@ -85,7 +85,7 @@ var referencedFrames = []*referencedFrame{
 		frameType:  typeDevice,
 		table:      "devices",
 		dialWorthy: true,
-		load:       loadFrames[device](true),
+		load:       loadDevicesForCatchUp,
 		offer:      (*Bounce).getDevicesToOffer,
 	},
 	{
@@ -199,4 +199,14 @@ func loadFrames[T any, PT framePtr[T]](preload bool) func(*Bounce, []ID) []broad
 		}
 		return loaded
 	}
+}
+
+func loadDevicesForCatchUp(b *Bounce, ids []ID) []broadcastable {
+	loaded := loadFrames[device](true)(b, ids)
+	for _, br := range loaded {
+		if dev, ok := br.(*device); ok {
+			b.attachDeviceListeners(dev)
+		}
+	}
+	return loaded
 }
