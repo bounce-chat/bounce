@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -38,8 +37,6 @@ const maximumDMSecretPayloadBytes = 8 * 1024
 
 var errInvalidDMSecretPayload = errors.New("invalid DM secret payload")
 var errDMKeyUnavailable = errors.New("DM key not available")
-
-var dmKeyMutex sync.Mutex
 
 // A key in a DM pair's secret history, persisted so that frames sealed under older secrets remain readable and so
 // mailbox derivation does not need to decapsulate ML-KEM wraps on every lookup.
@@ -228,7 +225,7 @@ func (b *Bounce) applyDMKeyPayload(thread ID, epoch ID, timestamp int64, data []
 		return false
 	}
 	b.storeDMKey(thread, epoch, secret, timestamp)
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 	return true
 }
 
@@ -306,17 +303,17 @@ func (b *Bounce) ensureDMKey(counterpartyID ID) (dmKey, bool) {
 	if dk, ok := b.currentDMKey(counterpartyID); ok {
 		return dk, true
 	}
-	dmKeyMutex.Lock()
+	b.locks.dmKey.Lock()
 	if dk, ok := b.currentDMKey(counterpartyID); ok {
-		dmKeyMutex.Unlock()
+		b.locks.dmKey.Unlock()
 		return dk, true
 	}
 	ud, dk, err := b.createDMKeyUpdate(counterpartyID)
-	dmKeyMutex.Unlock()
+	b.locks.dmKey.Unlock()
 	if err != nil {
 		return dmKey{}, false
 	}
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 	b.broadcast(ud)
 	return dk, true
 }
@@ -324,13 +321,13 @@ func (b *Bounce) ensureDMKey(counterpartyID ID) (dmKey, bool) {
 // rotateDMKey establishes and broadcasts a fresh DM secret with counterpartyID wrapped under both users' current
 // ML-KEM public keys.
 func (b *Bounce) rotateDMKey(counterpartyID ID) (dmKey, error) {
-	dmKeyMutex.Lock()
+	b.locks.dmKey.Lock()
 	ud, dk, err := b.createDMKeyUpdate(counterpartyID)
-	dmKeyMutex.Unlock()
+	b.locks.dmKey.Unlock()
 	if err != nil {
 		return dmKey{}, err
 	}
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 	b.broadcast(ud)
 	return dk, nil
 }
@@ -358,7 +355,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 		return nil, dmKey{}, err
 	}
 
-	timestamp := nowUnix()
+	timestamp := b.nowUnix()
 	if latest, hasLatest := b.currentDMKey(counterparty.ID); hasLatest && latest.Timestamp >= timestamp {
 		timestamp = latest.Timestamp + 1
 	}
@@ -381,7 +378,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	}
 	sig := b.signFrame(typeUpdateDM, wirePayload)
 
-	updateDMMutex.Lock()
+	b.locks.updateDM.Lock()
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(ud).Error; err != nil {
 			return err
@@ -391,7 +388,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	if err == nil {
 		b.pruneUpdateDMHistory(ud)
 	}
-	updateDMMutex.Unlock()
+	b.locks.updateDM.Unlock()
 	if err != nil {
 		return nil, dmKey{}, err
 	}
@@ -422,7 +419,7 @@ func (b *Bounce) rotateAllDMKeys() {
 	}
 	for _, thread := range threads {
 		counterpartyID := xor(meID, thread)
-		if counterpartyID == NilID || counterpartyID == meID || blockedUser(counterpartyID) {
+		if counterpartyID == NilID || counterpartyID == meID || b.blockedUser(counterpartyID) {
 			continue
 		}
 		if _, err := b.rotateDMKey(counterpartyID); err != nil {
@@ -474,7 +471,7 @@ func (b *Bounce) syncDMKeysFromUpdates() {
 		}
 	}
 	if anyNew {
-		go b.refreshMailboxRequests()
+		b.background(b.refreshMailboxRequests)
 	}
 }
 

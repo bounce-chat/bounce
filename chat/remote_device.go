@@ -303,9 +303,9 @@ func (c readTrackingConn) onCatchUpReadStart() {
 	if c.bounce == nil {
 		return
 	}
-	referenceRequestMutex.Lock()
+	c.bounce.locks.referenceRequest.Lock()
 	c.bounce.referenceState.activeCatchUpPeers[c.peer]++
-	referenceRequestMutex.Unlock()
+	c.bounce.locks.referenceRequest.Unlock()
 }
 
 func (c readTrackingConn) onCatchUpReadEnd() {
@@ -342,9 +342,9 @@ func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn, role handshakeRol
 }
 
 func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, expectedGeneration uint32, role handshakeRole, expectedPeerID ID) (*deviceTunnel, error) {
-	if b.shutdownStarted.Load() {
+	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) {
 		conn.Close()
-		return nil, errors.New("engine shutting down")
+		return nil, errors.New("engine offline or shutting down")
 	}
 
 	b.devicePool.trackPendingHandshake(conn)
@@ -357,6 +357,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 		b.localPublicSignKey,
 		b.localPrivateSignKey,
 		expectedPeerID,
+		b.limits.getProtocolHandshakeTimeout(),
 	)
 	b.devicePool.untrackPendingHandshake(conn)
 	if err != nil {
@@ -373,7 +374,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	}
 
 	peer := tunnel.RemoteDeviceID()
-	if b.shutdownStarted.Load() || b.peerIsBlocked(peer) {
+	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) || b.peerIsBlocked(peer) {
 		tunnel.Close()
 		if b.peerIsBlocked(peer) {
 			return nil, errUserBlocked
@@ -384,7 +385,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	rd := b.getRemoteDevice(peer)
 	s, wasDisconnected := rd.addTunnel(tunnel)
 
-	if b.shutdownStarted.Load() || b.peerIsBlocked(peer) {
+	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) || b.peerIsBlocked(peer) {
 		s.close()
 		rd.pruneSockets()
 		return nil, errors.New("connection closed during handshake")
@@ -406,8 +407,14 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	}
 
 	// Read and write frames from this socket
-	go b.readFrames(rd, s)
-	go b.writeFrames(rd, s)
+	if !b.background(func() { b.readFrames(rd, s) }) {
+		s.close()
+		return tunnel, nil
+	}
+	if !b.background(func() { b.writeFrames(rd, s) }) {
+		s.close()
+		return tunnel, nil
+	}
 
 	if !b.encrypted {
 		// Associate this connection with the user it belongs to, whether the peer is one of their devices or one of
@@ -418,18 +425,19 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 
 		// If this is an encrypted device, tell it which mailboxes we can read first.  Once its offer/catch-up has
 		// landed we upload what it is missing, so we learn what it already holds and avoid re-uploading duplicates.
-		encryptedDeviceCacheMutex.Lock()
-		_, encryptedPeer := encryptedDeviceCache[peer]
-		encryptedDeviceCacheMutex.Unlock()
+		encryptedPeer := b.isEncryptedDevice(peer)
 		if encryptedPeer {
-			go b.sendMailboxRequest(peer)
+			b.background(func() { b.sendMailboxRequest(peer) })
 		} else {
 			// Cancel any in-flight reference offer stuck waiting on an older/dead socket so
 			// this fresh connection starts a clean reference flow immediately.
 			b.cancelPendingReferenceOffers(peer)
 			b.sendReferences(peer)
+			if wasDisconnected {
+				b.background(func() { b.requestMissingGroupKeysFrom(peer) })
+			}
 		}
-	} else {
+	} else if wasDisconnected {
 		b.challengeUnencryptedPeerForReferenceOffer(peer)
 	}
 
@@ -472,6 +480,10 @@ func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer ID) (bool, bool, device, en
 }
 
 func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
+	if b.lifecycle.shutdownStarted.Load() {
+		s.close()
+		return
+	}
 	handlers := b.getHandlers(b.encrypted)
 	peer := rd.peerID
 
@@ -485,14 +497,12 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	var ownerID ID
 	var ownerKnown bool
 	// A peer we cannot place is only looked up again once something that could place it has happened
-	identities := watchPeerIdentities()
+	identities := b.watchPeerIdentities()
 	if !b.encrypted {
 		profile, profileExists = b.currentUser()
 		deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 		if !deviceIsKnown {
-			encryptedDeviceCacheMutex.Lock()
-			_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
-			encryptedDeviceCacheMutex.Unlock()
+			deviceIsAnotherUsersEncryptedDevice = b.isEncryptedDevice(peer)
 		}
 		ownerID, ownerKnown = b.peerOwner(peer)
 	}
@@ -507,9 +517,9 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			if b.peerIsOwner(peer) {
 				maxPayload = uint32(maximumPayloadFromKnownDevice)
 			} else {
-				peerUserKeyMutex.Lock()
-				_, verified := peerUserKeys[peer]
-				peerUserKeyMutex.Unlock()
+				b.encryptedHost.peerUserKeyMutex.Lock()
+				_, verified := b.encryptedHost.peerUserKeys[peer]
+				b.encryptedHost.peerUserKeyMutex.Unlock()
 				if verified {
 					maxPayload = uint32(maximumPayloadFromNonOwnerOnEncryptedDevice)
 				}
@@ -520,7 +530,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		frameType, data, sigVersion, sigData, err := readFrameWithLimit(trackedConn, maxPayload)
 		if err != nil {
 			s.close()
-			if !b.shutdownStarted.Load() && rd.connectedSockets() == 0 {
+			if !b.lifecycle.shutdownStarted.Load() && rd.connectedSockets() == 0 {
 				b.cancelPendingReferenceOffers(peer)
 				b.flushCatchUpNotifications(peer)
 			}
@@ -538,12 +548,12 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		if !ownerKnown && identityChanged {
 			ownerID, ownerKnown = b.peerOwner(peer)
 		}
-		if ownerKnown && blockedUser(ownerID) {
+		if ownerKnown && b.blockedUser(ownerID) {
 			s.close()
 			return
 		}
 
-		if b.shutdownStarted.Load() {
+		if b.lifecycle.shutdownStarted.Load() {
 			return
 		}
 
@@ -567,9 +577,7 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			if !deviceIsKnown && identityChanged {
 				deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 				if !deviceIsKnown {
-					encryptedDeviceCacheMutex.Lock()
-					_, deviceIsAnotherUsersEncryptedDevice = encryptedDeviceCache[peer]
-					encryptedDeviceCacheMutex.Unlock()
+					deviceIsAnotherUsersEncryptedDevice = b.isEncryptedDevice(peer)
 				}
 			}
 			if deviceIsKnown && profileExists && time.Since(lastSeenRecorded) >= lastSeenUpdateInterval {
@@ -609,19 +617,19 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			if !acquireHandlerSlot(rd.handlerSlots, s.closer) {
 				return
 			}
-			if !acquireHandlerSlot(b.handlerSlots, s.closer) {
+			if !acquireHandlerSlot(b.lifecycle.handlerSlots, s.closer) {
 				releaseHandlerSlot(rd.handlerSlots)
 				return
 			}
 			if !b.startHandler() {
-				releaseHandlerSlot(b.handlerSlots)
+				releaseHandlerSlot(b.lifecycle.handlerSlots)
 				releaseHandlerSlot(rd.handlerSlots)
 				return
 			}
 			go func() {
 				defer releaseHandlerSlot(rd.handlerSlots)
-				defer releaseHandlerSlot(b.handlerSlots)
-				defer b.runningHandlers.Done()
+				defer releaseHandlerSlot(b.lifecycle.handlerSlots)
+				defer b.lifecycle.runningHandlers.Done()
 				defer func() {
 					if r := recover(); r != nil {
 						log.WithFields(log.Fields{
@@ -656,21 +664,21 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 }
 
 func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
-	if b.shutdownStarted.Load() {
+	if b.lifecycle.shutdownStarted.Load() {
 		return
 	}
 	peer := rd.peerID
 	b.updateUserOnlineStatus(peer)
 	encryptedHandlers := b.getHandlers(true)
 
-	identities := watchPeerIdentities()
+	identities := b.watchPeerIdentities()
 	ownerID, ownerKnown := b.peerOwner(peer)
 
 	writeUnderlying := func(br sendable) error {
 		if !ownerKnown && identities.changed() {
 			ownerID, ownerKnown = b.peerOwner(peer)
 		}
-		if ownerKnown && blockedUser(ownerID) {
+		if ownerKnown && b.blockedUser(ownerID) {
 			// Close all connections to blocked users
 			return errUserBlocked
 		}
@@ -687,9 +695,7 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 		}
 
 		// Make sure only frames that can be sent to encrypted devices get sent to encrypted devices
-		encryptedDeviceCacheMutex.Lock()
-		_, isEncrypted := encryptedDeviceCache[peer]
-		encryptedDeviceCacheMutex.Unlock()
+		isEncrypted := b.isEncryptedDevice(peer)
 		if isEncrypted {
 			if _, ok := encryptedHandlers[br.getType()]; !ok {
 				log.WithFields(log.Fields{
@@ -714,14 +720,14 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			}).Debug("error writing frame")
 
 			s.close()
-			if !b.shutdownStarted.Load() {
+			if !b.lifecycle.shutdownStarted.Load() {
 				b.updateUserOnlineStatus(peer)
 			}
 
 			// If this socket died during a write, but there are other sockets that might still be alive,
 			// send references for anything that might not have made it through this socket
 			if rd.connectedSockets() > 0 && !b.encrypted {
-				go b.sendReferences(peer)
+				b.scheduleSendReferences(peer)
 			}
 			return err
 		}
@@ -744,7 +750,7 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 				log.WithFields(log.Fields{
 					"peer": peer,
 				}).Debug("closing connection")
-				if !b.shutdownStarted.Load() {
+				if !b.lifecycle.shutdownStarted.Load() {
 					b.updateUserOnlineStatus(peer)
 				}
 				return
@@ -774,7 +780,7 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 				log.WithFields(log.Fields{
 					"peer": peer,
 				}).Debug("closing connection")
-				if !b.shutdownStarted.Load() {
+				if !b.lifecycle.shutdownStarted.Load() {
 					b.updateUserOnlineStatus(peer)
 				}
 				return

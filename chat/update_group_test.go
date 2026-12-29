@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,16 +16,10 @@ import (
 )
 
 func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *testing.T) {
-	origPerPeer := maximumUnverifiedUpdateGroupsPerPeer
-	origTotal := maximumUnverifiedUpdateGroups
-	maximumUnverifiedUpdateGroupsPerPeer = 3
-	maximumUnverifiedUpdateGroups = 5
-	t.Cleanup(func() {
-		maximumUnverifiedUpdateGroupsPerPeer = origPerPeer
-		maximumUnverifiedUpdateGroups = origTotal
-	})
-
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
+	me.limits.maximumUnverifiedUpdateGroupsPerPeer.Store(3)
+	me.limits.maximumUnverifiedUpdateGroups.Store(5)
 	now := time.Now().Unix()
 
 	// 1. An unknown stranger sending unverified updateGroups in an unsolicited catch-up must store 0 rows,
@@ -144,16 +139,10 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 }
 
 func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
-	origMaxRows := maximumUnappliedUpdateGroupsPerActor
-	origMaxBytes := maximumUnappliedUpdateGroupBytesPerActor
-	maximumUnappliedUpdateGroupsPerActor = 4
-	maximumUnappliedUpdateGroupBytesPerActor = 40 * 1024
-	t.Cleanup(func() {
-		maximumUnappliedUpdateGroupsPerActor = origMaxRows
-		maximumUnappliedUpdateGroupBytesPerActor = origMaxBytes
-	})
-
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
+	me.limits.maximumUnappliedUpdateGroupsPerActor.Store(4)
+	me.limits.maximumUnappliedUpdateGroupBytesPerActor.Store(40 * 1024)
 
 	// Remove Bob from the group and wait until he is no longer a member or invitee in Me's consensus state.
 	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
@@ -272,6 +261,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 }
 
 func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// Carol is unknown to me; Carol creates a group, invites Alice (my contact), and Alice invites me.
@@ -373,6 +363,7 @@ func (c *countingVerifyNetwork) VerifySignature(address string, message []byte, 
 }
 
 func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T) {
+	t.Parallel()
 	net := &countingVerifyNetwork{testnet: newTestnet()}
 	me := newBounceOnNetwork(net)
 	me.setProfile("Me", []byte{}, "test")
@@ -386,7 +377,11 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	offlineTestnet(bob.network.Address())
 	sever(t, me, alice)
 	sever(t, me, bob)
-	me.runningHandlers.Wait()
+	me.networkOffline()
+	alice.networkOffline()
+	bob.networkOffline()
+	me.stopHandlers()
+	me.lifecycle.runningHandlers.Wait()
 	now := time.Now().Unix()
 
 	// Build a large valid 50-device sockpuppet user record (1 original + 49 introduced).
@@ -474,8 +469,9 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 }
 
 type catchUpWarnCaptureHook struct {
-	active atomic.Bool
-	count  atomic.Int64
+	active   atomic.Bool
+	count    atomic.Int64
+	watchIDs map[ID]bool
 }
 
 func (h *catchUpWarnCaptureHook) Levels() []log.Level {
@@ -483,23 +479,29 @@ func (h *catchUpWarnCaptureHook) Levels() []log.Level {
 }
 
 func (h *catchUpWarnCaptureHook) Fire(entry *log.Entry) error {
-	if h.active.Load() && strings.Contains(entry.Message, "rejecting update group that was not signed by the actor") {
+	if !h.active.Load() || !strings.Contains(entry.Message, "rejecting update group that was not signed by the actor") {
+		return nil
+	}
+	if id, ok := entry.Data["id"].(ID); ok && h.watchIDs[id] {
 		h.count.Add(1)
 	}
 	return nil
 }
 
 func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
-	me, alice, _, existingGroupID := createUsersAndGroups(t)
+	t.Parallel()
+	me, alice, _, _ := createUsersAndGroups(t)
 
 	// Build a two-hop stranger invite chain: Carol (stranger) creates a group, invites Dave (stranger),
 	// Dave accepts, renames the group, and invites Alice (me's contact), who accepts and invites me.
 	// Deliver every updateGroup in reverse chronological order and before the groupCreation itself,
 	// reproducing the same-second saved_at tie ordering seen during initial sync.
 	carol := newBounceUser("Carol")
-	t.Cleanup(carol.Shutdown)
+	var stopCarol sync.Once
+	t.Cleanup(func() { stopCarol.Do(carol.Shutdown) })
 	dave := newBounceUser("Dave")
-	t.Cleanup(dave.Shutdown)
+	var stopDave sync.Once
+	t.Cleanup(func() { stopDave.Do(dave.Shutdown) })
 
 	assert.NoError(t, carol.createGroup(NewGroup{Name: "Initial Name"}))
 	var gc groupCreation
@@ -541,12 +543,17 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 		return ug, wire
 	}
 
-	_, inviteDaveWire := makeUG(carol, carol.currentUserID(), updateGroupTypeInviteUser, daveBytes)
-	_, acceptDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
-	_, renameByDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeChangeName, []byte("Dave Renamed"))
-	_, inviteAliceWire := makeUG(dave, dave.currentUserID(), updateGroupTypeInviteUser, aliceBytes)
-	_, acceptAliceWire := makeUG(alice, alice.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
-	_, inviteMeWire := makeUG(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+	inviteDaveUG, inviteDaveWire := makeUG(carol, carol.currentUserID(), updateGroupTypeInviteUser, daveBytes)
+	acceptDaveUG, acceptDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	renameByDaveUG, renameByDaveWire := makeUG(dave, dave.currentUserID(), updateGroupTypeChangeName, []byte("Dave Renamed"))
+	inviteAliceUG, inviteAliceWire := makeUG(dave, dave.currentUserID(), updateGroupTypeInviteUser, aliceBytes)
+	acceptAliceUG, acceptAliceWire := makeUG(alice, alice.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	inviteMeUG, inviteMeWire := makeUG(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+
+	// Carol and Dave were only needed to mint signed frames; shut them down so me does not
+	// dial them in the background and trigger warnings on their incomplete group state.
+	stopCarol.Do(carol.Shutdown)
+	stopDave.Do(dave.Shutdown)
 
 	// Reverse order: inviteMe -> acceptAlice -> inviteAlice -> renameByDave -> acceptDave -> inviteDave -> groupCreation.
 	history := &catchUp{
@@ -561,15 +568,24 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 		},
 	}
 
-	hook := &catchUpWarnCaptureHook{}
-	hook.active.Store(true)
-	log.AddHook(hook)
-	t.Cleanup(func() { hook.active.Store(false) })
+	hook1 := &catchUpWarnCaptureHook{
+		watchIDs: map[ID]bool{
+			inviteDaveUG.ID:   true,
+			acceptDaveUG.ID:   true,
+			renameByDaveUG.ID: true,
+			inviteAliceUG.ID:  true,
+			acceptAliceUG.ID:  true,
+			inviteMeUG.ID:     true,
+		},
+	}
+	hook1.active.Store(true)
+	log.AddHook(hook1)
+	t.Cleanup(func() { hook1.active.Store(false) })
 
 	me.handleCatchUp(carol.localDeviceID, history.getPayload(), nil, false)
-	hook.active.Store(false)
+	hook1.active.Store(false)
 
-	assert.Equal(t, int64(0), hook.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
+	assert.Equal(t, int64(0), hook1.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
 
 	var g group
 	assert.NoError(t, me.database.First(&g, "id = ?", gc.ID).Error, "group must be joined even when catch-up delivers frames in reverse order")
@@ -582,10 +598,13 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	// Also verify the known-peer initial-sync case: groupCreation arrives first, followed by
 	// out-of-order updates where an invitee's accept/rename arrive before their inviteUser.
 	eve := newBounceUser("Eve")
-	t.Cleanup(eve.Shutdown)
+	var stopEve sync.Once
+	t.Cleanup(func() { stopEve.Do(eve.Shutdown) })
 	assert.NoError(t, alice.createGroup(NewGroup{Name: "Sync Group"}))
+	var syncGroup group
+	assert.NoError(t, alice.database.Where("name = ?", "Sync Group").First(&syncGroup).Error)
 	var gc2 groupCreation
-	assert.NoError(t, alice.database.Where("id != ?", existingGroupID).First(&gc2).Error)
+	assert.NoError(t, alice.database.First(&gc2, "id = ?", syncGroup.ID).Error)
 	ts2 := gc2.Timestamp + 1
 	eveUser, ok := eve.currentUser()
 	assert.True(t, ok)
@@ -606,10 +625,11 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 		wire := bnc01BounceFrame(signer, ug)
 		return ug, wire
 	}
-	_, inviteEveWire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, eveBytes)
-	_, acceptEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
-	_, renameByEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeChangeName, []byte("Eve Renamed"))
-	_, inviteMe2Wire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+	inviteEveUG, inviteEveWire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, eveBytes)
+	acceptEveUG, acceptEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
+	renameByEveUG, renameByEveWire := makeUG2(eve, eve.currentUserID(), updateGroupTypeChangeName, []byte("Eve Renamed"))
+	inviteMe2UG, inviteMe2Wire := makeUG2(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
+	stopEve.Do(eve.Shutdown)
 
 	syncHistory := &catchUp{
 		Frames: []frame{
@@ -620,11 +640,20 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 			inviteEveWire,
 		},
 	}
-	hook.count.Store(0)
-	hook.active.Store(true)
+	hook2 := &catchUpWarnCaptureHook{
+		watchIDs: map[ID]bool{
+			inviteEveUG.ID:   true,
+			acceptEveUG.ID:   true,
+			renameByEveUG.ID: true,
+			inviteMe2UG.ID:   true,
+		},
+	}
+	hook2.active.Store(true)
+	log.AddHook(hook2)
+	t.Cleanup(func() { hook2.active.Store(false) })
 	me.handleCatchUp(alice.localDeviceID, syncHistory.getPayload(), nil, false)
-	hook.active.Store(false)
-	assert.Equal(t, int64(0), hook.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
+	hook2.active.Store(false)
+	assert.Equal(t, int64(0), hook2.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
 
 	var g2 group
 	assert.NoError(t, me.database.First(&g2, "id = ?", gc2.ID).Error)
@@ -657,14 +686,17 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 }
 
 func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	now := time.Now().Unix()
 
 	// Carol and Dave are unknown to Me (neither in Me's devices table nor in the group yet).
 	carol := newBounceUser("Carol")
-	t.Cleanup(carol.Shutdown)
+	var stopCarol sync.Once
+	t.Cleanup(func() { stopCarol.Do(carol.Shutdown) })
 	dave := newBounceUser("Dave")
-	t.Cleanup(dave.Shutdown)
+	var stopDave sync.Once
+	t.Cleanup(func() { stopDave.Do(dave.Shutdown) })
 
 	carolRec, ok := carol.currentUser()
 	assert.True(t, ok)

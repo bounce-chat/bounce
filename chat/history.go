@@ -180,9 +180,12 @@ func (b *Bounce) fileProgressForFiles(pendingFiles []file) []FileProgress {
 			}).Fatal("database error looking up chunks")
 		}
 		downloadedSize := downloadedBytes(f, chunks)
-		fileDataDownloadedMutex.Lock()
-		fileDataDownloaded[f.ID] = downloadedSize
-		fileDataDownloadedMutex.Unlock()
+		b.files.fileDataDownloadedMutex.Lock()
+		if b.files.fileDataDownloaded == nil {
+			b.files.fileDataDownloaded = map[ID]int64{}
+		}
+		b.files.fileDataDownloaded[f.ID] = downloadedSize
+		b.files.fileDataDownloadedMutex.Unlock()
 		fileProgress = append(fileProgress, FileProgress{
 			ID:       f.ID,
 			Progress: float64(downloadedSize) / float64(f.Size),

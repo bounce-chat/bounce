@@ -11,6 +11,7 @@ import (
 )
 
 func TestEncryptedDeviceStoreAndForwardDMAndAttachment(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -87,6 +88,7 @@ func TestEncryptedDeviceStoreAndForwardDMAndAttachment(t *testing.T) {
 }
 
 func TestEncryptedDeviceSyncDeviceOfflineCatchUpAndRevocationKeyRoll(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice1 := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")

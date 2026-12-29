@@ -49,8 +49,8 @@ func (b *Bounce) newSyncString() string {
 	}
 	secret := fmt.Sprintf("%x", secretBytes)
 
-	syncDeviceRequestMutex.Lock()
-	defer syncDeviceRequestMutex.Unlock()
+	b.locks.syncDeviceRequest.Lock()
+	defer b.locks.syncDeviceRequest.Unlock()
 
 	now := time.Now().Unix()
 
@@ -67,7 +67,7 @@ func (b *Bounce) newSyncString() string {
 	}
 
 	// Prune expired offers and keep only the newest maximumActiveSyncDeviceOffers
-	cutoff := now - syncDeviceOfferValidForSeconds
+	cutoff := now - b.limits.getSyncDeviceOfferValidForSeconds()
 	err = b.database.Where("timestamp < ?", cutoff).Delete(&syncDeviceOffer{}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -99,10 +99,10 @@ func (b *Bounce) newSyncString() string {
 }
 
 func (b *Bounce) pruneSyncDeviceOffers() {
-	syncDeviceRequestMutex.Lock()
-	defer syncDeviceRequestMutex.Unlock()
+	b.locks.syncDeviceRequest.Lock()
+	defer b.locks.syncDeviceRequest.Unlock()
 
-	cutoff := time.Now().Unix() - syncDeviceOfferValidForSeconds
+	cutoff := time.Now().Unix() - b.limits.getSyncDeviceOfferValidForSeconds()
 	err := b.database.Where("timestamp < ?", cutoff).Delete(&syncDeviceOffer{}).Error
 	if err != nil {
 		log.WithFields(log.Fields{

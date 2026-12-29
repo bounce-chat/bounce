@@ -11,6 +11,7 @@ import (
 )
 
 func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
+	t.Parallel()
 	me, _, bob, _ := createUsersAndGroups(t)
 
 	victim := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
@@ -68,6 +69,7 @@ func TestIntroductionSignatureCannotBeReparented(t *testing.T) {
 }
 
 func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
+	t.Parallel()
 	me, _, bob, groupID := createUsersAndGroups(t)
 
 	image := []byte("image attachment")
@@ -163,6 +165,7 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 }
 
 func TestProfileSettingsIDsAreAssignedLocally(t *testing.T) {
+	t.Parallel()
 	me, _, _, _ := createUsersAndGroups(t)
 	var settings profileSettings
 	assert.NoError(t, me.database.First(&settings, "user_id = ?", me.currentUserID()).Error)

@@ -1,17 +1,10 @@
 package chat
 
 import (
-	"sync"
-	"sync/atomic"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 )
-
-var lastActiveReport = atomic.Int64{}
-var anotherDeviceIsActive = atomic.Bool{}
-var mostRecentActiveReports = map[ID]int64{}
-var mostRecentActiveReportsMutex sync.Mutex
 
 const minimumSecondsBetweenActiveReports = 10
 const secondsUntilDeviceInactive = 25
@@ -41,9 +34,12 @@ func (b *Bounce) handleActiveDevice(peer ID, _ []byte, _ *signature, _ bool) (br
 		return nil, false
 	}
 
-	mostRecentActiveReportsMutex.Lock()
-	mostRecentActiveReports[peer] = time.Now().Unix()
-	mostRecentActiveReportsMutex.Unlock()
+	b.ephemeral.mostRecentActiveReportsMutex.Lock()
+	if b.ephemeral.mostRecentActiveReports == nil {
+		b.ephemeral.mostRecentActiveReports = map[ID]int64{}
+	}
+	b.ephemeral.mostRecentActiveReports[peer] = time.Now().Unix()
+	b.ephemeral.mostRecentActiveReportsMutex.Unlock()
 
 	b.updateOtherDeviceActive()
 	b.background(func() {
@@ -62,10 +58,10 @@ func (b *Bounce) CurrentDeviceActive() {
 
 func (b *Bounce) currentDeviceActive() {
 	now := time.Now().Unix()
-	if lastActiveReport.Load()+minimumSecondsBetweenActiveReports > now {
+	if b.ephemeral.lastActiveReport.Load()+minimumSecondsBetweenActiveReports > now {
 		return
 	}
-	lastActiveReport.Store(now)
+	b.ephemeral.lastActiveReport.Store(now)
 
 	currentUser, exists := b.currentUser()
 	if !exists {
@@ -87,26 +83,18 @@ func (b *Bounce) currentDeviceActive() {
 }
 
 func (b *Bounce) updateOtherDeviceActive() {
-	mostRecentActiveReportsMutex.Lock()
-	defer mostRecentActiveReportsMutex.Unlock()
+	b.ephemeral.mostRecentActiveReportsMutex.Lock()
+	defer b.ephemeral.mostRecentActiveReportsMutex.Unlock()
 
 	now := time.Now().Unix()
-	for _, ts := range mostRecentActiveReports {
+	for _, ts := range b.ephemeral.mostRecentActiveReports {
 		if ts+secondsUntilDeviceInactive > now {
-			anotherDeviceIsActive.Store(true)
+			b.ephemeral.anotherDeviceIsActive.Store(true)
 			b.emit(AnotherDeviceActive{})
 			return
 		}
 	}
 
-	anotherDeviceIsActive.Store(false)
+	b.ephemeral.anotherDeviceIsActive.Store(false)
 	b.emit(NoOtherDeviceActive{})
-}
-
-func resetActiveDevices() {
-	lastActiveReport.Store(0)
-	anotherDeviceIsActive.Store(false)
-	mostRecentActiveReportsMutex.Lock()
-	mostRecentActiveReports = map[ID]int64{}
-	mostRecentActiveReportsMutex.Unlock()
 }

@@ -120,12 +120,16 @@ func performDeviceHandshake(
 	localPubKey []byte,
 	localPrivKey []byte,
 	expectedPeerID ID,
+	timeout time.Duration,
 ) (*deviceTunnel, error) {
-	if err := exchangeProtocolGeneration(conn, expectedGeneration); err != nil {
+	if timeout <= 0 {
+		timeout = defaultProtocolHandshakeTimeout
+	}
+	if err := exchangeProtocolGeneration(conn, expectedGeneration, timeout); err != nil {
 		return nil, err
 	}
 
-	if err := conn.SetDeadline(time.Now().Add(protocolHandshakeTimeout)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
 		conn.Close()
 		return nil, err
 	}

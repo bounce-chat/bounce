@@ -39,7 +39,7 @@ func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broad
 		return nil, false
 	}
 
-	maxPerOffer := maxReferencesPerOffer()
+	maxPerOffer := b.limits.getMaximumReferencesPerOffer()
 	if len(a.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
@@ -62,7 +62,7 @@ func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broad
 		// An encrypted device acks the copy we sealed for it by the random ID we gave that copy; map it back to the
 		// frame it was so delivery is tracked against the real frame
 		if fr.Type == typeEncryptedFrame && !b.encrypted {
-			if original, ok := sealedCopyReference(fr.FrameID, peer); ok {
+			if original, ok := b.sealedCopyReference(fr.FrameID, peer); ok {
 				encryptedOriginals = append(encryptedOriginals, original)
 			}
 			encryptedCopyIDs = append(encryptedCopyIDs, fr.FrameID)
@@ -222,7 +222,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 		case typeAddUser:
 			if !triggeredReferences {
 				triggeredReferences = true
-				go b.sendReferences(peer)
+				b.scheduleSendReferences(peer)
 			}
 		case typeUpdateGroup:
 			updateGroupIDs = append(updateGroupIDs, fr.FrameID)
@@ -293,10 +293,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 // handed has nothing to say when it was an encrypted device that handed it over.
 func (b *Bounce) sendAck(peer ID, frameType uint16, frameID ID) {
 	if !b.encrypted && frameType != typeReferenceOffer && frameType != typeEncryptedFrame && frameType != typeEncryptedChunkOffer {
-		encryptedDeviceCacheMutex.Lock()
-		_, encryptedPeer := encryptedDeviceCache[peer]
-		encryptedDeviceCacheMutex.Unlock()
-		if encryptedPeer {
+		if b.isEncryptedDevice(peer) {
 			return
 		}
 	}

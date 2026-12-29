@@ -11,6 +11,7 @@ import (
 )
 
 func TestPasswordLifecycleAndRestart(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 
@@ -61,6 +62,7 @@ func TestPasswordLifecycleAndRestart(t *testing.T) {
 }
 
 func TestRecoveryCodeKeystoreLossAndReset(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	originalUserID := alice.UserID()
@@ -113,6 +115,7 @@ func TestRecoveryCodeKeystoreLossAndReset(t *testing.T) {
 }
 
 func TestUnwrappedInstallFirstPasswordRollsMasterKey(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	// Open without a keystore -> unwrapped install.
 	c := openTestClient(t, mesh, clientOptions{withKeystore: false})

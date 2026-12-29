@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -557,15 +556,12 @@ func (b *Bounce) bootstrapGroupKeysFromInvite(ug updateGroup) {
 		return
 	}
 	b.storeMissingGroupKeys(ug.Target, keys)
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 }
 
 // groupKeyRequestTimes tracks when we last asked other members for a group's keys, so that we ask once rather than
 // on every consensus write.  Keyed by our own address as well as the group, since tests run several engines in one
 // process.
-var groupKeyRequestTimes = map[string]int64{}
-var groupKeyRequestMutex sync.Mutex
-
 const groupKeyRequestInterval = int64(60)
 
 // updateGroupKeys derives the chain of keys for a group from its canonical history and stores them.  It is called
@@ -742,7 +738,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 	}
 
 	b.storeGroupKeys(groupID, derived)
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 
 	if !complete {
 		b.requestGroupKey(groupID)
@@ -753,9 +749,9 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 
 func (b *Bounce) clearGroupKeyRequestCooldown(groupID ID) {
 	requestKey := b.localDeviceID.String() + groupID.String()
-	groupKeyRequestMutex.Lock()
-	delete(groupKeyRequestTimes, requestKey)
-	groupKeyRequestMutex.Unlock()
+	b.contacts.groupKeyRequestMutex.Lock()
+	delete(b.contacts.groupKeyRequestTimes, requestKey)
+	b.contacts.groupKeyRequestMutex.Unlock()
 }
 
 // deriveGroupKeys recomputes a group's keys from its current canonical stack, for callers that are not already
@@ -803,7 +799,7 @@ func (b *Bounce) rotateGroupKey(groupID ID) error {
 	}
 	// The rotation must sort after the update it answers (a departure in the same second would otherwise be
 	// ordered after it by consensus and leave the chain stale)
-	timestamp := nowUnix()
+	timestamp := b.nowUnix()
 	if gs.ug.Timestamp >= timestamp {
 		timestamp = gs.ug.Timestamp + 1
 	}
@@ -868,23 +864,28 @@ func (gkr *groupKeyResponse) getPayload() []byte {
 // requestGroupKey asks the online members of a group for its keys, at most once a minute per group
 func (b *Bounce) requestGroupKey(groupID ID) {
 	requestKey := b.localDeviceID.String() + groupID.String()
-	groupKeyRequestMutex.Lock()
-	last, ok := groupKeyRequestTimes[requestKey]
+	b.contacts.groupKeyRequestMutex.Lock()
+	if b.contacts.groupKeyRequestTimes == nil {
+		b.contacts.groupKeyRequestTimes = map[string]int64{}
+	}
+	last, ok := b.contacts.groupKeyRequestTimes[requestKey]
 	now := time.Now().Unix()
 	if ok && now-last < groupKeyRequestInterval {
-		groupKeyRequestMutex.Unlock()
+		b.contacts.groupKeyRequestMutex.Unlock()
 		return
 	}
-	groupKeyRequestTimes[requestKey] = now
-	groupKeyRequestMutex.Unlock()
+	b.contacts.groupKeyRequestTimes[requestKey] = now
+	b.contacts.groupKeyRequestMutex.Unlock()
 
 	// The caller may hold the consensus store lock, so finish asynchronously
 	b.background(func() {
 		gs, err := b.currentGroupState(groupID)
 		if err != nil {
+			b.clearGroupKeyRequestCooldownIf(requestKey, now)
 			return
 		}
 		request := &groupKeyRequest{GroupID: groupID, Timestamp: now}
+		sent := false
 		for _, userID := range gs.users {
 			if userID == b.currentUserID() {
 				continue
@@ -892,10 +893,93 @@ func (b *Bounce) requestGroupKey(groupID ID) {
 			for _, addr := range gs.devices[userID] {
 				if b.getRemoteDevice(addr).connectedSockets() > 0 {
 					b.sendDirect(addr, request)
+					sent = true
 				}
 			}
 		}
+		if !sent {
+			b.clearGroupKeyRequestCooldownIf(requestKey, now)
+		}
 	})
+}
+
+func (b *Bounce) clearGroupKeyRequestCooldownIf(requestKey string, ts int64) {
+	b.contacts.groupKeyRequestMutex.Lock()
+	if b.contacts.groupKeyRequestTimes[requestKey] == ts {
+		delete(b.contacts.groupKeyRequestTimes, requestKey)
+	}
+	b.contacts.groupKeyRequestMutex.Unlock()
+}
+
+// requestMissingGroupKeysFrom asks a newly connected group member for any group keys we are missing
+// in shared groups, so a member that learned about a group while offline recovers keys on connect.
+func (b *Bounce) requestMissingGroupKeysFrom(peer ID) {
+	if b.encrypted {
+		return
+	}
+	me, ok := b.currentUser()
+	if !ok {
+		return
+	}
+	myID := me.ID
+	peerDev, ok := b.getDeviceByID(peer)
+	if !ok || peerDev.RevokedAt != 0 || peerDev.UserID == myID {
+		return
+	}
+
+	type sharedGroup struct {
+		id     ID
+		epochs map[ID]int
+	}
+	var candidates []sharedGroup
+	b.consensusStore.Lock()
+	for groupID, stack := range b.consensusStore.groups {
+		top, err := stack.top()
+		if err != nil || top.deletedBy != nil || top.removedBy != nil || top.blockedBy != nil {
+			continue
+		}
+		if (!top.isMember(myID) && !top.isInvited(myID)) || !top.isMember(peerDev.UserID) {
+			continue
+		}
+		candidates = append(candidates, sharedGroup{
+			id:     groupID,
+			epochs: canonicalGroupEpochs(groupID, top),
+		})
+	}
+	b.consensusStore.Unlock()
+
+	now := time.Now().Unix()
+	for _, g := range candidates {
+		chain := b.groupKeyChain(g.id)
+		held := make(map[ID]bool, len(chain))
+		for _, k := range chain {
+			held[k.Epoch] = true
+		}
+		missing := false
+		for epoch := range g.epochs {
+			if !held[epoch] {
+				missing = true
+				break
+			}
+		}
+		if !missing {
+			continue
+		}
+
+		requestKey := b.localDeviceID.String() + ":" + g.id.String() + ":" + peer.String()
+		b.contacts.groupKeyRequestMutex.Lock()
+		if b.contacts.groupKeyRequestTimes == nil {
+			b.contacts.groupKeyRequestTimes = map[string]int64{}
+		}
+		if last, exists := b.contacts.groupKeyRequestTimes[requestKey]; exists && now-last < groupKeyRequestInterval {
+			b.contacts.groupKeyRequestMutex.Unlock()
+			continue
+		}
+		b.contacts.groupKeyRequestTimes[requestKey] = now
+		b.contacts.groupKeyRequestMutex.Unlock()
+
+		b.sendDirect(peer, &groupKeyRequest{GroupID: g.id, Timestamp: now})
+	}
 }
 
 func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
@@ -1025,7 +1109,7 @@ func (b *Bounce) handleGroupKeyResponse(peer ID, payload []byte, _ *signature, _
 
 	// Now that we have an entry point, derive anything newer from the stack and tell connected hosts about the new keys
 	b.deriveGroupKeys(response.GroupID)
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 
 	return nil, false
 }

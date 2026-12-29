@@ -19,10 +19,6 @@ const (
 	protocolHandshakeSize         = len(protocolHandshakeMagic) + 4
 )
 
-// protocolHandshakeTimeout bounds the protocol generation exchange on a newly established connection.
-// var rather than const so tests can shorten it.
-var protocolHandshakeTimeout = 15 * time.Second
-
 var (
 	ErrIncompatibleProtocol = errors.New("device is running an incompatible protocol generation")
 	errInvalidHandshake     = errors.New("invalid protocol handshake")
@@ -57,8 +53,11 @@ func writeAll(conn net.Conn, data []byte) error {
 // exchangeProtocolGeneration exchanges the protocol generation banner symmetrically over conn and verifies that the
 // peer matches expected.  Both sides write and read concurrently so the exchange completes in a single flight without
 // needing a dialer/listener role and without deadlocking on unbuffered pipes.  Any failure closes conn.
-func exchangeProtocolGeneration(conn net.Conn, expected uint32) error {
-	if err := conn.SetDeadline(time.Now().Add(protocolHandshakeTimeout)); err != nil {
+func exchangeProtocolGeneration(conn net.Conn, expected uint32, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = defaultProtocolHandshakeTimeout
+	}
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
 		conn.Close()
 		return err
 	}
@@ -90,7 +89,7 @@ func exchangeProtocolGeneration(conn net.Conn, expected uint32) error {
 	if peerGeneration != expected {
 		// Allow our banner write to finish so the peer also observes the generation mismatch,
 		// bounded tightly in case a misbehaving peer is not reading.
-		_ = conn.SetWriteDeadline(time.Now().Add(min(time.Second, protocolHandshakeTimeout)))
+		_ = conn.SetWriteDeadline(time.Now().Add(min(time.Second, timeout)))
 		<-writeErrCh
 		conn.Close()
 		return fmt.Errorf("%w: local %d, remote %d", ErrIncompatibleProtocol, expected, peerGeneration)

@@ -2,7 +2,6 @@ package chat
 
 import (
 	"sort"
-	"sync/atomic"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
@@ -60,10 +59,7 @@ func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ *signature, _
 
 	// Plaintext devices push sealed catch-ups directly to encrypted devices without reference offers or requests;
 	// ignore any referenceRequest from a known encrypted device.
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
-	if encryptedPeer {
+	if b.isEncryptedDevice(peer) {
 		return nil, false
 	}
 
@@ -78,15 +74,6 @@ func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ *signature, _
 }
 
 const defaultCatchUpLoadBatchSize = 128
-
-var catchUpLoadBatchSize atomic.Int64
-
-func currentCatchUpLoadBatchSize() int {
-	if size := int(catchUpLoadBatchSize.Load()); size > 0 {
-		return size
-	}
-	return defaultCatchUpLoadBatchSize
-}
 
 func (b *Bounce) generateCatchUpFor(peer ID, rr referenceRequest) *catchUp {
 	peerDev, hasPeerDev := b.getDeviceByID(peer)
@@ -132,8 +119,8 @@ func (b *Bounce) generateCatchUpFor(peer ID, rr referenceRequest) *catchUp {
 	} else {
 		// For contacts (and revoked devices requesting their own revocation), query only
 		// the specific frame types requested without the per-offer size cap.
-		catchUpMutex.Lock()
-		deliveryRecordMutex.Lock()
+		b.locks.catchUp.Lock()
+		b.locks.deliveryRecord.Lock()
 		offeredByType := map[uint16][]ID{}
 		for _, rf := range referencedFrames {
 			if len(requestedIDs[rf.frameType]) == 0 {
@@ -149,8 +136,8 @@ func (b *Bounce) generateCatchUpFor(peer ID, rr referenceRequest) *catchUp {
 			}
 			offeredByType[rf.frameType] = ids
 		}
-		deliveryRecordMutex.Unlock()
-		catchUpMutex.Unlock()
+		b.locks.deliveryRecord.Unlock()
+		b.locks.catchUp.Unlock()
 
 		for _, rf := range referencedFrames {
 			deliverable := getValidRequestedIDs(offeredByType[rf.frameType], requestedIDs[rf.frameType])
@@ -168,8 +155,8 @@ func (b *Bounce) generateCatchUpFor(peer ID, rr referenceRequest) *catchUp {
 
 	cu := &catchUp{}
 	total := 0
-	budget := currentCatchUpPayloadBudget()
-	batchSize := currentCatchUpLoadBatchSize()
+	budget := b.limits.getCatchUpPayloadBudget()
+	batchSize := b.limits.getCatchUpLoadBatchSize()
 
 frames:
 	for start := 0; start < len(metadata); start += batchSize {

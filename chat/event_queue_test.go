@@ -11,6 +11,7 @@ import (
 )
 
 func TestEventQueueInitialEventIsAlwaysFirst(t *testing.T) {
+	t.Parallel()
 	q := newEventQueue()
 	defer q.close()
 
@@ -41,6 +42,7 @@ func TestEventQueueInitialEventIsAlwaysFirst(t *testing.T) {
 }
 
 func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
+	t.Parallel()
 	q := newEventQueue()
 
 	fileA := NewID()
@@ -71,6 +73,7 @@ func TestEventQueueCoalescesProgressUpdates(t *testing.T) {
 }
 
 func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
+	t.Parallel()
 	q := newEventQueue()
 	q.emitInitial(InitialState{})
 
@@ -119,6 +122,7 @@ func TestEventQueueNonBlockingBeyondOutputBufferAndBatchAtomic(t *testing.T) {
 }
 
 func TestMarshalEventProducesPascalCaseJSON(t *testing.T) {
+	t.Parallel()
 	id := NewID()
 	events := []Event{
 		InitialState{NetworkOnline: true},

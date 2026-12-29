@@ -20,6 +20,7 @@ func groupHasInvite(g chat.Group, userID chat.ID) bool {
 }
 
 func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -53,6 +54,13 @@ func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
 	waitAfterTimestamp(accepted.Timestamp)
 
 	// Messaging, read receipts, and typing indicators in group.
+	// Live group typing indicator shows on Bob and hides when Alice sends a message.
+	fromBob = bob.Mark()
+	alice.Engine().TypingInGroup(groupID)
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.ShowTypingIndicator) bool {
+		return ev.UserID == alice.UserID() && ev.ThreadID == groupID
+	})
+
 	fromBob = bob.Mark()
 	fromAlice = alice.Mark()
 	alice.MustAction(t, func(id chat.ID) {
@@ -65,6 +73,9 @@ func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
 		return ev.ID == sent.ID
 	})
 	assert.Equal(t, alice.UserID(), recv.Author)
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.HideTypingIndicator) bool {
+		return ev.UserID == alice.UserID() && ev.ThreadID == groupID
+	})
 
 	fromAlice = alice.Mark()
 	bob.Engine().MarkAsRead(recv.ID, chat.TypeGroupMessage)
@@ -234,7 +245,9 @@ func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
 }
 
 func TestGroupAutoJoinPolicies(t *testing.T) {
+	t.Parallel()
 	t.Run("NeverAutoJoinRequiresManualAccept", func(t *testing.T) {
+		t.Parallel()
 		mesh := newTestMesh()
 		alice := newUser(t, mesh, "Alice")
 		bob := newUser(t, mesh, "Bob")
@@ -257,6 +270,7 @@ func TestGroupAutoJoinPolicies(t *testing.T) {
 	})
 
 	t.Run("OnlyAutoJoinWithNoNewUsers", func(t *testing.T) {
+		t.Parallel()
 		mesh := newTestMesh()
 		alice := newUser(t, mesh, "Alice")
 		bob := newUser(t, mesh, "Bob")
@@ -286,6 +300,7 @@ func TestGroupAutoJoinPolicies(t *testing.T) {
 	})
 
 	t.Run("AlwaysAutoJoinJoinsWithStrangers", func(t *testing.T) {
+		t.Parallel()
 		mesh := newTestMesh()
 		alice := newUser(t, mesh, "Alice")
 		bob := newUser(t, mesh, "Bob")
@@ -309,6 +324,7 @@ func TestGroupAutoJoinPolicies(t *testing.T) {
 }
 
 func TestGroupRejectInviteLeaveAndBlock(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -358,6 +374,7 @@ func TestGroupRejectInviteLeaveAndBlock(t *testing.T) {
 }
 
 func TestGroupThreadHistoryPagination(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -413,6 +430,7 @@ func TestGroupThreadHistoryPagination(t *testing.T) {
 }
 
 func TestGroupNotificationsMuteAndMarkAllAsRead(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")

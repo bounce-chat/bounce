@@ -4,25 +4,13 @@ import (
 	"bytes"
 	"sort"
 	"sync"
-	"sync/atomic"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
-var catchUpMutex sync.Mutex
-
 const defaultCatchUpPayloadBudget = 2 * 1024 * 1024
-
-var catchUpPayloadBudget atomic.Int64
-
-func currentCatchUpPayloadBudget() int {
-	if budget := int(catchUpPayloadBudget.Load()); budget > 0 {
-		return budget
-	}
-	return defaultCatchUpPayloadBudget
-}
 
 // A frame contains the ID, type, marshalled payload, and optional header signature of any other frame
 type frame struct {
@@ -177,13 +165,13 @@ func (b *Bounce) emitInitialSyncProgress(done, total int) {
 }
 
 func (b *Bounce) endActiveCatchUp(peer ID) {
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 	if b.referenceState.activeCatchUpPeers[peer] <= 1 {
 		delete(b.referenceState.activeCatchUpPeers, peer)
 	} else {
 		b.referenceState.activeCatchUpPeers[peer]--
 	}
-	referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Unlock()
 }
 
 func (b *Bounce) noteInitialSyncOffered(remaining int) {
@@ -253,9 +241,7 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	// who this device belongs to, we should be able to learn after handling all of the frames inside
 	// it and we'll want to check to make sure that happened.
 	dev, deviceExists := b.getDeviceByID(peer)
-	encryptedDeviceCacheMutex.Lock()
-	_, encrypted := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	encrypted := b.isEncryptedDevice(peer)
 
 	// Do not allow catch ups from blocked users
 	if b.peerIsBlocked(peer) {
@@ -367,7 +353,7 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	frameCount := len(cu.Frames)
 	isInitialSync := b.waitingForInitialSyncFrom() == peer
 	knownRemaining := frameCount
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 	b.referenceState.activeCatchUpPeers[peer]++
 	if isInitialSync {
 		// Floor the remaining-work estimate by the currently tracked outstanding references
@@ -376,8 +362,8 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 			knownRemaining = outstanding
 		}
 	}
-	referenceRequestMutex.Unlock()
-	catchUpMutex.Lock()
+	b.locks.referenceRequest.Unlock()
+	b.locks.catchUp.Lock()
 	var syncChunkStart, syncTotal int
 	if isInitialSync {
 		state := &b.referenceState.initialSync
@@ -655,15 +641,17 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	}
 
 	for userID := range dmsToUpdate {
+		b.locks.updateDM.Lock()
 		b.updateDMState(userID)
+		b.locks.updateDM.Unlock()
 	}
 
 	if draftsUpdated {
-		draftMutex.Lock()
-		for _, d := range draftCache {
+		b.ephemeral.draftMutex.Lock()
+		for _, d := range b.ephemeral.draftCache {
 			b.emit(SetDraft{Draft: Draft{Thread: d.Thread, Text: d.Text}})
 		}
-		draftMutex.Unlock()
+		b.ephemeral.draftMutex.Unlock()
 		b.syncDrafts()
 	}
 
@@ -676,11 +664,11 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 			rejectedGroups[groupID] = true
 		}
 	}
-	catchUpMutex.Unlock()
+	b.locks.catchUp.Unlock()
 
 	a := &ack{}
 	hostAck := &ack{}
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 	for _, h := range handledRefs {
 		if h.groupID != NilID && rejectedGroups[h.groupID] {
 			if fromHost {
@@ -704,7 +692,7 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	} else {
 		progressedRefs += drained
 	}
-	referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Unlock()
 	if isInitialSync {
 		batchDone := int(progressedRefs)
 		if batchDone == 0 {
@@ -756,21 +744,19 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 			// Promote any remaining references from it to known, offer our own references now that we
 			// have context on what this device is, and ask it for a fresh reference offer in case part
 			// of its initial offer was capped while it was still unknown.
-			referenceRequestMutex.Lock()
+			b.locks.referenceRequest.Lock()
 			err := b.referenceDatabase.Table("frame_references").Where("peer = ?", peer).Update("known_peer", true).Error
-			referenceRequestMutex.Unlock()
+			b.locks.referenceRequest.Unlock()
 			if err != nil {
 				log.WithFields(log.Fields{
 					"peer":  peer,
 					"error": err.Error(),
 				}).Fatal("error promoting frame references for newly learned device")
 			}
-			go b.sendReferences(peer)
+			b.scheduleSendReferences(peer)
 			go b.sendDirect(peer, requestReferenceOffer{})
 		} else {
-			encryptedDeviceCacheMutex.Lock()
-			_, encrypted := encryptedDeviceCache[peer]
-			encryptedDeviceCacheMutex.Unlock()
+			encrypted := b.isEncryptedDevice(peer)
 			if !encrypted {
 				log.WithFields(log.Fields{
 					"peer":        peer,
@@ -967,12 +953,12 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 
 	// Send references to any device we would have broadcast to
 	for address, _ := range devicesToReference {
-		go b.sendReferences(address)
+		b.scheduleSendReferences(address)
 	}
 
 	// We might have learned about new devices from this catch up, so we should see if there's anyone else we
 	// now want to dial
-	go b.auditPeers()
+	b.background(b.auditPeers)
 
 	// The peer had more for us than fit in this catch up.  Ask for the rest now that this stage is handled; the
 	// reference engine knows exactly what is still outstanding from them.
@@ -994,7 +980,7 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 		}
 		// Any newer offers from this peer that arrived while this catch-up was in flight waited for
 		// it to finish so catch-ups from the same peer do not race or reorder.
-		referenceRequestMutex.Lock()
+		b.locks.referenceRequest.Lock()
 		if b.referenceState.activeCatchUpPeers[peer] <= 1 {
 			delete(b.referenceState.activeCatchUpPeers, peer)
 		} else {
@@ -1002,7 +988,7 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 		}
 		b.makeReferenceRequests()
 		remainingFromPeer = b.outstandingReferencesFrom(peer)
-		referenceRequestMutex.Unlock()
+		b.locks.referenceRequest.Unlock()
 	}
 
 	if !b.encrypted && !cu.Incomplete && !offerIncomplete && remainingFromPeer == 0 {
@@ -1025,9 +1011,9 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 	// us, upload whatever it is still missing.
 	if encrypted && !b.encrypted {
 		b.getManagementKeyHash(peer)
-		go b.sendEncryptedClearBefores(peer)
+		b.background(func() { b.sendEncryptedClearBefores(peer) })
 		if !cu.Incomplete && !offerIncomplete {
-			go b.sendReferences(peer)
+			b.scheduleSendReferences(peer)
 		}
 	}
 }
@@ -1097,7 +1083,7 @@ func (b *Bounce) settleCatchUpGroupConsensus(groups map[ID]bool, reload bool) {
 					}).Fatal("database error getting IDs from devices")
 				}
 				for _, devID := range deviceIDs {
-					go b.sendReferences(devID)
+					b.scheduleSendReferences(devID)
 				}
 			}
 		}
@@ -1116,10 +1102,10 @@ func (b *Bounce) mergeCatchUpNotifications(
 	seenIDs []ID,
 	flush bool,
 ) (map[ID]*directMessage, map[ID]*groupMessage) {
-	b.pendingCatchUpNotificationsMutex.Lock()
-	defer b.pendingCatchUpNotificationsMutex.Unlock()
+	b.referenceState.pendingCatchUpNotificationsMutex.Lock()
+	defer b.referenceState.pendingCatchUpNotificationsMutex.Unlock()
 
-	pending := b.pendingCatchUpNotifications[peer]
+	pending := b.referenceState.pendingCatchUpNotifications[peer]
 	if pending == nil && flush {
 		return dms, gms
 	}
@@ -1131,10 +1117,10 @@ func (b *Bounce) mergeCatchUpNotifications(
 			dms: make(map[ID]*directMessage),
 			gms: make(map[ID]*groupMessage),
 		}
-		if b.pendingCatchUpNotifications == nil {
-			b.pendingCatchUpNotifications = make(map[ID]*pendingCatchUpNotificationSet)
+		if b.referenceState.pendingCatchUpNotifications == nil {
+			b.referenceState.pendingCatchUpNotifications = make(map[ID]*pendingCatchUpNotificationSet)
 		}
-		b.pendingCatchUpNotifications[peer] = pending
+		b.referenceState.pendingCatchUpNotifications[peer] = pending
 	}
 
 	if len(seenIDs) > 0 {
@@ -1164,15 +1150,15 @@ func (b *Bounce) mergeCatchUpNotifications(
 	if !flush {
 		return nil, nil
 	}
-	delete(b.pendingCatchUpNotifications, peer)
+	delete(b.referenceState.pendingCatchUpNotifications, peer)
 	return pending.dms, pending.gms
 }
 
 func (b *Bounce) flushCatchUpNotifications(peer ID) {
-	b.pendingCatchUpNotificationsMutex.Lock()
-	pending := b.pendingCatchUpNotifications[peer]
-	delete(b.pendingCatchUpNotifications, peer)
-	b.pendingCatchUpNotificationsMutex.Unlock()
+	b.referenceState.pendingCatchUpNotificationsMutex.Lock()
+	pending := b.referenceState.pendingCatchUpNotifications[peer]
+	delete(b.referenceState.pendingCatchUpNotifications, peer)
+	b.referenceState.pendingCatchUpNotificationsMutex.Unlock()
 
 	if pending != nil {
 		b.emitCatchUpNotifications(pending.dms, pending.gms)

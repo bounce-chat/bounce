@@ -32,6 +32,7 @@ func savedTestKeyFile(t *testing.T, directory string, keystoreSecret []byte, pas
 }
 
 func TestKeyFileRoundTripsInEveryState(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	states := []struct {
 		name           string
@@ -75,6 +76,7 @@ func TestKeyFileRoundTripsInEveryState(t *testing.T) {
 }
 
 func TestKeyFileRefusesTheWrongCredentials(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	otherSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
@@ -94,6 +96,7 @@ func TestKeyFileRefusesTheWrongCredentials(t *testing.T) {
 }
 
 func TestKeyFileHeaderIsBoundToThePrimarySlot(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	savedTestKeyFile(t, directory, keystoreSecret, "correct horse")
@@ -137,6 +140,7 @@ func TestKeyFileHeaderIsBoundToThePrimarySlot(t *testing.T) {
 }
 
 func TestKeyFileKeepsThePreviousKeyDuringARoll(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	keys := masterKeySet{master: randomTestBytes(masterKeySize), previous: randomTestBytes(masterKeySize)}
@@ -153,6 +157,7 @@ func TestKeyFileKeepsThePreviousKeyDuringARoll(t *testing.T) {
 }
 
 func TestKeyFileThatCannotBeReadIsDamaged(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	_, err := readKeyFile(directory)
 	assert.True(t, errors.Is(err, os.ErrNotExist), "a missing key file is not a damaged one")
@@ -203,6 +208,7 @@ func TestKeyFileThatCannotBeReadIsDamaged(t *testing.T) {
 }
 
 func TestKeyFileSaveKeepsTheOldFileWhenTheNewOneFails(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
@@ -245,6 +251,7 @@ func TestKeyFileSaveKeepsTheOldFileWhenTheNewOneFails(t *testing.T) {
 // The wrapping key always follows the header, so changing how a file is wrapped and saving it cannot leave a slot
 // sealed under the key of the old header
 func TestKeyFileIsSavedUnderTheKeyItsHeaderDerives(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
@@ -274,6 +281,7 @@ func TestKeyFileIsSavedUnderTheKeyItsHeaderDerives(t *testing.T) {
 }
 
 func TestKeyFileSaveReplacesALeftoverTemporaryFile(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName+".tmp", []byte("left by an interrupted save"), 0644))
 
@@ -291,6 +299,7 @@ func TestKeyFileSaveReplacesALeftoverTemporaryFile(t *testing.T) {
 }
 
 func TestRecoverySlotOpensWithItsCodeOnly(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "correct horse")
@@ -329,6 +338,7 @@ func TestRecoverySlotOpensWithItsCodeOnly(t *testing.T) {
 
 // A recovery slot cannot be sealed again without its code, so nothing done to the primary slot may disturb it
 func TestRecoverySlotSurvivesRewrappingThePrimarySlot(t *testing.T) {
+	t.Parallel()
 	keystoreSecret := randomTestBytes(keystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
@@ -377,6 +387,7 @@ func TestRecoverySlotSurvivesRewrappingThePrimarySlot(t *testing.T) {
 }
 
 func TestRecoveryCodeShape(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for i := 0; i < 200; i++ {
 		code, recoverySecret, err := newRecoveryCode()
@@ -401,6 +412,7 @@ func TestRecoveryCodeShape(t *testing.T) {
 }
 
 func TestRecoveryCodeForgivesHowItWasCopied(t *testing.T) {
+	t.Parallel()
 	code, recoverySecret, err := newRecoveryCode()
 	assert.NoError(t, err)
 
@@ -424,6 +436,7 @@ func TestRecoveryCodeForgivesHowItWasCopied(t *testing.T) {
 }
 
 func TestRecoveryCodeCatchesTypingMistakes(t *testing.T) {
+	t.Parallel()
 	code, _, err := newRecoveryCode()
 	assert.NoError(t, err)
 
@@ -466,6 +479,7 @@ func hexTestBytes(t *testing.T, encoded string) []byte {
 // on disk: a change that fails it leaves those installs unable to open.  The files were also opened by an
 // implementation that shares no code with this one, so they hold the documented format and not only this code's.
 func TestStoredKeysStillOpenAsTheyWereWritten(t *testing.T) {
+	t.Parallel()
 	master := hexTestBytes(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
 	keystoreSecret := hexTestBytes(t, "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")
 
@@ -526,6 +540,7 @@ func TestStoredKeysStillOpenAsTheyWereWritten(t *testing.T) {
 // The same password reaches us as different bytes depending on the keyboard and input method it was typed with, and
 // it has to open the install either way
 func TestPasswordOpensHoweverItsCharactersWereTyped(t *testing.T) {
+	t.Parallel()
 	spellings := map[string][2]string{
 		"an accent as one character or as a combining mark": {"café au lait", "café au lait"},
 		"full-width letters from an input method":           {"ｐａｓｓｗｏｒｄ", "password"},

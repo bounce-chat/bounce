@@ -56,14 +56,6 @@ var errUpdateNotApplied = errors.New("update could not be applied")
 var errGroupNotFound = errors.New("group not found")
 var errUserNotInGroup = errors.New("user is not in group")
 
-var maximumUnverifiedUpdateGroupsPerPeer = int64(100)
-var maximumUnverifiedUpdateGroupBytesPerPeer = int64(4 * 1024 * 1024)
-var maximumUnverifiedUpdateGroups = int64(1000)
-var maximumUnverifiedUpdateGroupBytes = int64(32 * 1024 * 1024)
-var maximumUnappliedUpdateGroupsPerActor = int64(100)
-var maximumUnappliedUpdateGroupBytesPerActor = int64(2 * 1024 * 1024)
-var unverifiedUpdateGroupLifetime = 24 * time.Hour
-
 var errAdminRequired = errors.New("this action can only be performed by admins")
 var errCannotDemoteAdminWhoDeletedGroup = errors.New("admins who deleted group cannot be demoted")
 var errAlreadyDeleted = errors.New("group already deleted")
@@ -374,11 +366,11 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	}
 
 	if !catchUp {
-		catchUpMutex.Lock()
-		defer catchUpMutex.Unlock()
+		b.locks.catchUp.Lock()
+		defer b.locks.catchUp.Unlock()
 	}
-	groupMutex.Lock()
-	defer groupMutex.Unlock()
+	b.locks.group.Lock()
+	defer b.locks.group.Unlock()
 
 	if sig == nil {
 		return nil, false
@@ -566,9 +558,9 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 		// Checking stack.addressMap first still allows an unknown group creator/member to deliver a catch-up
 		// carrying a groupCreation + chain of invites ending in a known contact's invite to us.
 		peerDev, peerKnown := b.getDeviceByID(peer)
-		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID)
+		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !b.blockedUser(peerDev.UserID)
 		if !peerAllowed {
-			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
+			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !b.blockedUser(encOwner) {
 				peerAllowed = true
 			}
 		}
@@ -603,14 +595,22 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	}
 
 	// If we hold a departure tombstone for this group and no group creation, ignore any frame already stored
-	// in that tombstone (e.g. our own departure echoed back by another member) so it does not linger as an
-	// orphaned unapplied row.
+	// in that tombstone (e.g. our own departure echoed back by another member), and ignore pre-departure
+	// updates for our own voluntary leave or invite rejection since no earlier update can invalidate it.
 	if !hasStack && !b.haveGroupCreation(ug.Target) {
 		if tombstoneFrames, _, dg := b.loadDepartedGroupFrames(ug.Target); dg != nil {
+			voluntarySelfDeparture := false
 			for _, tf := range tombstoneFrames {
 				if tf.ID == ug.ID {
 					return nil, false
 				}
+				if tf.Timestamp == dg.DepartureTimestamp && tf.Actor == b.currentUserID() &&
+					(tf.Type == updateGroupTypeRemoveUser || tf.Type == updateGroupTypeRespondToInvite) {
+					voluntarySelfDeparture = true
+				}
+			}
+			if voluntarySelfDeparture && ug.Timestamp <= dg.DepartureTimestamp {
+				return nil, false
 			}
 		}
 	}
@@ -854,7 +854,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 			"error": err.Error(),
 		}).Fatal("database error counting unverified update groups for peer")
 	}
-	if byPeer.Count >= maximumUnverifiedUpdateGroupsPerPeer || byPeer.Bytes+incomingBytes > maximumUnverifiedUpdateGroupBytesPerPeer {
+	if byPeer.Count >= b.limits.getMaximumUnverifiedUpdateGroupsPerPeer() || byPeer.Bytes+incomingBytes > b.limits.getMaximumUnverifiedUpdateGroupBytesPerPeer() {
 		return false
 	}
 
@@ -869,7 +869,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 			"error": err.Error(),
 		}).Fatal("database error counting unverified update groups")
 	}
-	if total.Count < maximumUnverifiedUpdateGroups && total.Bytes+incomingBytes <= maximumUnverifiedUpdateGroupBytes {
+	if total.Count < b.limits.getMaximumUnverifiedUpdateGroups() && total.Bytes+incomingBytes <= b.limits.getMaximumUnverifiedUpdateGroupBytes() {
 		return true
 	}
 
@@ -900,7 +900,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 	myID := b.currentUserID()
 	creationCache := map[ID]bool{}
 	for _, cand := range candidates {
-		if total.Count < maximumUnverifiedUpdateGroups && total.Bytes+incomingBytes <= maximumUnverifiedUpdateGroupBytes {
+		if total.Count < b.limits.getMaximumUnverifiedUpdateGroups() && total.Bytes+incomingBytes <= b.limits.getMaximumUnverifiedUpdateGroupBytes() {
 			break
 		}
 		haveCreation, cached := creationCache[cand.Target]
@@ -932,7 +932,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 		total.Bytes -= cand.RowBytes
 	}
 
-	return total.Count < maximumUnverifiedUpdateGroups && total.Bytes+incomingBytes <= maximumUnverifiedUpdateGroupBytes
+	return total.Count < b.limits.getMaximumUnverifiedUpdateGroups() && total.Bytes+incomingBytes <= b.limits.getMaximumUnverifiedUpdateGroupBytes()
 }
 
 // nonParticipantUpdateGroupAllowed caps unapplied update groups stored for a known group from an actor who is not
@@ -950,7 +950,7 @@ func (b *Bounce) nonParticipantUpdateGroupAllowed(target ID, actor ID, incomingB
 			"error": err.Error(),
 		}).Fatal("database error counting unapplied update groups for non-participant")
 	}
-	return usage.Count < maximumUnappliedUpdateGroupsPerActor && usage.Bytes+incomingBytes <= maximumUnappliedUpdateGroupBytesPerActor
+	return usage.Count < b.limits.getMaximumUnappliedUpdateGroupsPerActor() && usage.Bytes+incomingBytes <= b.limits.getMaximumUnappliedUpdateGroupBytesPerActor()
 }
 
 func (b *Bounce) processEarlyConfirmations(ug updateGroup) {
@@ -977,7 +977,7 @@ func (b *Bounce) processEarlyConfirmations(ug updateGroup) {
 		}
 		c.Destination = ug.Target
 		c.CustomScope = ug.CustomScope
-		go b.broadcast(&c)
+		b.background(func() { b.broadcast(&c) })
 	}
 }
 
@@ -995,7 +995,7 @@ func (b *Bounce) renameGroup(groupID ID, newName string) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte(newName),
 	})
@@ -1021,7 +1021,7 @@ func (b *Bounce) setGroupImage(groupID ID, image []byte) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeSetImage,
 		Data:      f.ID[:],
 	})
@@ -1040,7 +1040,7 @@ func (b *Bounce) setGroupMutedUntil(groupID ID, mutedUntil int64) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeMutedUntil,
 		Data:      payload,
 	})
@@ -1059,7 +1059,7 @@ func (b *Bounce) setGroupRetention(groupID ID, retention int64) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeRetention,
 		Data:      payload,
 	})
@@ -1072,12 +1072,12 @@ func (b *Bounce) ClearGroupChatHistory(groupID ID, actionID ID) {
 }
 
 func (b *Bounce) clearGroupChatHistory(groupID ID) error {
-	go b.updateEncryptedClearBefore(groupID, time.Now().Unix())
+	b.background(func() { b.updateEncryptedClearBefore(groupID, time.Now().Unix()) })
 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeSetClearBefore,
 	})
 }
@@ -1120,7 +1120,7 @@ func (b *Bounce) buildGroupInvite(groupID, userID ID) (*updateGroup, user, error
 	invite := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeInviteUser,
 		Data:      newUserBytes,
 	}
@@ -1146,7 +1146,7 @@ func (b *Bounce) inviteUserToGroup(groupID, userID ID) error {
 
 	// Do a reference flow with any devices we're currently connected to
 	for _, dev := range newUser.Devices {
-		go b.sendReferences(dev.ID)
+		b.scheduleSendReferences(dev.ID)
 	}
 
 	return nil
@@ -1250,7 +1250,7 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 	for _, newUser := range users {
 		b.userConnectionDesired(newUser.ID)
 		for _, dev := range newUser.Devices {
-			go b.sendReferences(dev.ID)
+			b.scheduleSendReferences(dev.ID)
 		}
 	}
 }
@@ -1266,7 +1266,7 @@ func (b *Bounce) removeUserFromGroup(groupID, userID ID) error {
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeRemoveUser,
 		Data:      userID[:],
 	}
@@ -1328,7 +1328,7 @@ func (b *Bounce) deleteGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeDelete,
 	})
 }
@@ -1343,7 +1343,7 @@ func (b *Bounce) promoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypePromoteAdmin,
 		Data:      userID[:],
 	})
@@ -1359,7 +1359,7 @@ func (b *Bounce) demoteGroupAdmin(groupID, userID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeDemoteAdmin,
 		Data:      userID[:],
 	})
@@ -1375,7 +1375,7 @@ func (b *Bounce) restrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeUserManagementPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1391,7 +1391,7 @@ func (b *Bounce) unrestrictUserManagement(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeUserManagementPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1407,7 +1407,7 @@ func (b *Bounce) restrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1423,7 +1423,7 @@ func (b *Bounce) unrestrictGroupEdits(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1439,7 +1439,7 @@ func (b *Bounce) restrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionRestricted},
 	})
@@ -1455,7 +1455,7 @@ func (b *Bounce) unrestrictPosting(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeChangePostingPermission,
 		Data:      []byte{permissionUnrestricted},
 	})
@@ -1471,7 +1471,7 @@ func (b *Bounce) blockGroup(groupID ID) error {
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeBlock,
 	})
 }
@@ -1499,7 +1499,7 @@ func (b *Bounce) setGroupReadReceiptSettings(groupID ID, override bool, enabled 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeSetReadReceiptSettings,
 		Data:      payload,
 	})
@@ -1528,7 +1528,7 @@ func (b *Bounce) setGroupTypingIndicatorSettings(groupID ID, override bool, enab
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeSetTypingIndicatorSettings,
 		Data:      payload,
 	})
@@ -1544,7 +1544,7 @@ func (b *Bounce) revokeInvite(groupID, userID ID) error {
 	ug := &updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateGroupTypeRevokeInvite,
 		Data:      userID[:],
 	}
@@ -1597,27 +1597,31 @@ func (b *Bounce) AcceptInvite(groupID ID, actionID ID) {
 }
 
 func (b *Bounce) acceptInvite(groupID ID) error {
-	ts := nowUnix()
-	gs, err := b.currentGroupState(groupID)
-	if err != nil {
+	ts := b.nowUnix()
+	gs, gsErr := b.currentGroupState(groupID)
+	if gsErr != nil {
 		log.WithFields(log.Fields{
-			"error":    err.Error(),
+			"error":    gsErr.Error(),
 			"group_id": groupID,
 		}).Error("error getting current group state")
-	} else {
-		b.acceptUsersOf(gs)
-		if ts == gs.invitedAt {
-			ts++
-		}
+	} else if ts == gs.invitedAt {
+		ts++
 	}
 
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
+	err := b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
 		Timestamp: ts,
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	})
+	if err != nil {
+		return err
+	}
+	if gsErr == nil {
+		b.acceptUsersOf(gs)
+	}
+	return nil
 }
 
 // acceptUsersOf marks everyone in a group state, members and invitees, as accepted contacts
@@ -1645,7 +1649,7 @@ func (b *Bounce) RejectInvite(groupID ID, actionID ID) {
 }
 
 func (b *Bounce) rejectInvite(groupID ID) error {
-	ts := nowUnix()
+	ts := b.nowUnix()
 	if gs, err := b.currentGroupState(groupID); err == nil && ts == gs.invitedAt {
 		ts++
 	}
@@ -1701,6 +1705,8 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 		return err
 	}
 
+	b.locks.group.Lock()
+
 	// Save this update and its signature atomically
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(ug).Error; err != nil {
@@ -1709,6 +1715,7 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 		return saveSignature(tx, sig, ug.ID)
 	})
 	if err != nil {
+		b.locks.group.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error saving update group")
@@ -1720,6 +1727,7 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 
 	// Check if this update was applied while evaluating group consensus and broadcast / ack if so
 	err = b.database.First(ug, "id = ?", ug.ID).Error
+	b.locks.group.Unlock()
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{

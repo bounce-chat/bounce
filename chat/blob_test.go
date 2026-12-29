@@ -36,6 +36,7 @@ func awaitFile(t *testing.T, b *Bounce, fileID ID) file {
 }
 
 func TestWhatIsKeptInTheBlobsDirectoryIsEncrypted(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	data := readableFile()
 
@@ -73,6 +74,7 @@ func TestWhatIsKeptInTheBlobsDirectoryIsEncrypted(t *testing.T) {
 }
 
 func TestABlobIsSealedAChunkAtATimeAsItArrives(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	data := readableFile()
 	messageID, mine := sendFile(t, me, groupID, "arrives in pieces", OutgoingAttachment{
@@ -128,6 +130,7 @@ func TestABlobIsSealedAChunkAtATimeAsItArrives(t *testing.T) {
 }
 
 func TestABlobThatWasChangedOnDiskIsNotRead(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	data := readableFile()
 	_, f := sendFile(t, me, groupID, "tampered with", OutgoingAttachment{
@@ -173,6 +176,7 @@ func TestABlobThatWasChangedOnDiskIsNotRead(t *testing.T) {
 }
 
 func TestAFileIsReadFromAnyOffsetWhereverItIsKept(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	small := readableFile()
 	_, embedded := sendFile(t, me, groupID, "kept in blobs", OutgoingAttachment{
@@ -226,6 +230,7 @@ func TestAFileIsReadFromAnyOffsetWhereverItIsKept(t *testing.T) {
 }
 
 func TestAFileSavedOutOfTheBlobsDirectoryIsWrittenAsItIs(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	data := readableFile()
 	_, f := sendFile(t, me, groupID, "saved elsewhere", OutgoingAttachment{
@@ -252,6 +257,7 @@ func TestAFileSavedOutOfTheBlobsDirectoryIsWrittenAsItIs(t *testing.T) {
 }
 
 func TestAFileThatEndsOnAChunkBoundaryHasNoEmptyChunkAfterIt(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	data := bytes.Repeat([]byte("exactly two chunks long\n"), 2*fileChunkSize/24)
 	data = append(data, make([]byte, 2*fileChunkSize-len(data))...)
@@ -275,6 +281,7 @@ func TestAFileThatEndsOnAChunkBoundaryHasNoEmptyChunkAfterIt(t *testing.T) {
 // The layout of a blob on disk is fixed: a change to the cipher, the nonce or where a chunk sits leaves every blob
 // already written unreadable.  If this fails, the change broke existing installs and the fix is in the code.
 func TestABlobStillOpensAsItWasWritten(t *testing.T) {
+	t.Parallel()
 	localKey := make([]byte, 32)
 	for i := range localKey {
 		localKey[i] = byte(i)

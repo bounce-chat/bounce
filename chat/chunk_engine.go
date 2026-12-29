@@ -105,7 +105,7 @@ func (b *Bounce) loadChunkEngine() {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-b.done:
+			case <-b.lifecycle.done:
 				return
 			case <-b.chunkEngine.wake:
 				b.makeAnyChunkRequests()
@@ -196,9 +196,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 				continue
 			}
 
-			encryptedDeviceCacheMutex.Lock()
-			_, encrypted := encryptedDeviceCache[option]
-			encryptedDeviceCacheMutex.Unlock()
+			encrypted := b.isEncryptedDevice(option)
 			req := &chunkRequest{FileID: key.fileID, Hash: key.hash}
 			if encrypted {
 				encryptedHash, ok := b.chunkEngine.toEncryptedHash[key]
@@ -239,9 +237,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 			}
 
 			if time.Since(b.chunkEngine.getLastRequestTime(location, key)) > expectedChunkDeliverySeconds*time.Second {
-				encryptedDeviceCacheMutex.Lock()
-				_, encrypted := encryptedDeviceCache[location]
-				encryptedDeviceCacheMutex.Unlock()
+				encrypted := b.isEncryptedDevice(location)
 				req := &chunkRequest{FileID: key.fileID, Hash: key.hash}
 				if encrypted {
 					encryptedHash, ok := b.chunkEngine.toEncryptedHash[key]

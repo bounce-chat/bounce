@@ -2,17 +2,12 @@ package chat
 
 import (
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
-
-var addUserOfferValidForSeconds = int64(300)
-
-var addUserRequestMutex sync.Mutex
 
 // Add user requests are frames sent by a device that has scanned another device's add user offer.  The
 // device sending the request sends that secret that was offered, as well as their marshalled user.
@@ -36,10 +31,10 @@ func (aur *addUserRequest) getPayload() []byte {
 }
 
 func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found bool, repeat bool) {
-	addUserRequestMutex.Lock()
-	defer addUserRequestMutex.Unlock()
+	b.locks.addUserRequest.Lock()
+	defer b.locks.addUserRequest.Unlock()
 
-	if secretRecentlyUsed("add-user-request" + secret) {
+	if b.secretRecentlyUsed("add-user-request" + secret) {
 		return offer, true, true
 	}
 
@@ -53,7 +48,7 @@ func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found boo
 		}).Fatal("database error looking up add user offer by secret")
 	}
 
-	markSecretUsed("add-user-request"+secret, time.Duration(addUserOfferValidForSeconds)*time.Second)
+	b.markSecretUsed("add-user-request"+secret, time.Duration(b.limits.getAddUserOfferValidForSeconds())*time.Second)
 
 	err = b.database.Delete(&offer).Error
 	if err != nil {
@@ -107,7 +102,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 	}
 
 	// Enforce the timestamp on the offer
-	if time.Now().Unix() > offer.Timestamp+addUserOfferValidForSeconds {
+	if time.Now().Unix() > offer.Timestamp+b.limits.getAddUserOfferValidForSeconds() {
 		b.sendDirect(peer, &addUserRequestRejected{})
 		return nil, false
 	}
@@ -251,7 +246,7 @@ func (b *Bounce) requestToAddUser(offer string) error {
 	}
 
 	// Record the request
-	pendingAddUserRequests.expectFrom(offerDeviceID.String())
+	b.pairing.pendingAddUserRequests.expectFrom(offerDeviceID.String())
 
 	// Send the request to the offer device
 	b.sendDirect(offerDeviceID, &addUserRequest{

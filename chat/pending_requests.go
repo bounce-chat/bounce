@@ -56,10 +56,6 @@ func (p *pendingRequests) forgetAll() {
 	clear(p.sent)
 }
 
-var pendingAddUserRequests = newPendingRequests(time.Duration(addUserOfferValidForSeconds) * time.Second)
-var pendingSyncRequests = newPendingRequests(time.Duration(syncDeviceOfferValidForSeconds) * time.Second)
-var pendingSyncDeviceOffers = newPendingRequests(time.Duration(syncDeviceOfferValidForSeconds) * time.Second)
-
 // The offer side waits for the requester to return its self-signed device before reporting that pairing completed.
 func syncDeviceCompletionKey(offerDeviceID, requesterDeviceID ID) string {
 	return offerDeviceID.String() + ":" + requesterDeviceID.String()
@@ -67,26 +63,26 @@ func syncDeviceCompletionKey(offerDeviceID, requesterDeviceID ID) string {
 
 // Secrets that have been claimed, so a request that re-uses one is ignored rather than refused.  A secret only
 // needs remembering for as long as its offer could have been valid.
-var usedSecrets = map[string]time.Time{}
-var usedSecretsMutex sync.Mutex
+func (b *Bounce) secretRecentlyUsed(key string) bool {
+	b.pairing.usedSecretsMutex.Lock()
+	defer b.pairing.usedSecretsMutex.Unlock()
 
-func secretRecentlyUsed(key string) bool {
-	usedSecretsMutex.Lock()
-	defer usedSecretsMutex.Unlock()
-
-	_, used := usedSecrets[key]
+	_, used := b.pairing.usedSecrets[key]
 	return used
 }
 
-func markSecretUsed(key string, window time.Duration) {
-	usedSecretsMutex.Lock()
-	defer usedSecretsMutex.Unlock()
+func (b *Bounce) markSecretUsed(key string, window time.Duration) {
+	b.pairing.usedSecretsMutex.Lock()
+	defer b.pairing.usedSecretsMutex.Unlock()
 
-	for other, at := range usedSecrets {
+	if b.pairing.usedSecrets == nil {
+		b.pairing.usedSecrets = map[string]time.Time{}
+	}
+	for other, at := range b.pairing.usedSecrets {
 		if time.Since(at) > window {
-			delete(usedSecrets, other)
+			delete(b.pairing.usedSecrets, other)
 		}
 	}
 
-	usedSecrets[key] = time.Now()
+	b.pairing.usedSecrets[key] = time.Now()
 }

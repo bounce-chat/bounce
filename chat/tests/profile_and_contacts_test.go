@@ -11,6 +11,7 @@ import (
 )
 
 func TestOnboardingInitialStateAndProfileSetup(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	c := openTestClient(t, mesh, clientOptions{withKeystore: true})
 
@@ -59,6 +60,7 @@ func TestOnboardingInitialStateAndProfileSetup(t *testing.T) {
 }
 
 func TestProfileUpdatesPropagateToContacts(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -97,6 +99,7 @@ func TestProfileUpdatesPropagateToContacts(t *testing.T) {
 }
 
 func TestAddUserInvalidStringRejected(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 
@@ -108,6 +111,7 @@ func TestAddUserInvalidStringRejected(t *testing.T) {
 }
 
 func TestContactAliasNotesAndBlockUnblock(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -170,6 +174,7 @@ func TestContactAliasNotesAndBlockUnblock(t *testing.T) {
 }
 
 func TestAddUserWrongSecretRejected(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -194,6 +199,7 @@ func TestAddUserWrongSecretRejected(t *testing.T) {
 }
 
 func TestProfileSettingsSyncAndPersist(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice1 := newUser(t, mesh, "Alice")
 	alice2 := pairSyncDevice(t, alice1, mesh)

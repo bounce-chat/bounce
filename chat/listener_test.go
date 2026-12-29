@@ -75,6 +75,7 @@ func buildCarriedAddListenerBlob(
 }
 
 func TestListenerConsentValidationRejectsTamperedFields(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 
@@ -126,6 +127,7 @@ func TestListenerConsentValidationRejectsTamperedFields(t *testing.T) {
 }
 
 func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	now := time.Now().Unix()
 
@@ -163,6 +165,7 @@ func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
 }
 
 func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
+	t.Parallel()
 	// Open Me with both "testnet" and "testnet2" configured (listening on both, preferring "testnet"),
 	// and Alice initially on "testnet" only so we can test appending "testnet2" dynamically.
 	meNet1 := newTestnet()
@@ -233,6 +236,15 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	t.Cleanup(meSync.Shutdown)
 	assert.NoError(t, meSync.requestToSync(me.newSyncString()))
 	awaitEventOfType(t, meSync, "SyncDeviceRequestAccepted", 3*time.Second)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, known := me.getDeviceByID(meSync.localDeviceID); known {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, known := me.getDeviceByID(meSync.localDeviceID)
+	assert.True(t, known, "offer device must receive self-signed sync device frame before accepting its updates")
 
 	syncNet2 := newNamedTestnet("testnet2")
 	recorderFor(me).reset()
@@ -274,6 +286,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 }
 
 func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
+	t.Parallel()
 	meNet1 := newTestnet()
 	meNet2 := newNamedTestnet("testnet2")
 	me := newBounceOnNetworks([]Network{meNet1, meNet2})
@@ -310,6 +323,7 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 }
 
 func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
+	t.Parallel()
 	meNet1 := newTestnet()
 	meNet2 := newNamedTestnet("testnet2")
 	me := newBounceOnNetworks([]Network{meNet1, meNet2})
@@ -322,8 +336,31 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	t.Cleanup(alice.Shutdown)
 	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
 
-	introduce(t, me, alice)
+	// Seed each user directly without triggering background UserConnectionDesired dials so every
+	// socket observed below comes exclusively from the explicit tryDialing calls under test.
+	meUser, ok := me.currentUser()
+	assert.True(t, ok)
+	aliceUser, ok := alice.currentUser()
+	assert.True(t, ok)
+	me.attachUserDeviceListeners(&meUser)
+	me.attachUserUpdates(&meUser)
+	alice.attachUserDeviceListeners(&aliceUser)
+	alice.attachUserUpdates(&aliceUser)
+	var meCopy, aliceCopy user
+	mb, err := msgpack.Marshal(meUser)
+	assert.NoError(t, err)
+	assert.NoError(t, msgpack.Unmarshal(mb, &meCopy))
+	ab, err := msgpack.Marshal(aliceUser)
+	assert.NoError(t, err)
+	assert.NoError(t, msgpack.Unmarshal(ab, &aliceCopy))
+	seedCarriedUser(t, me, aliceCopy)
+	seedCarriedUser(t, alice, meCopy)
 	assert.Equal(t, 2, len(me.deviceListeners(alice.localDeviceID)))
+
+	// Prevent Alice's background peer loop from dialing Me on an unintended network while testing Me's tryDialing.
+	alice.devicePool.lastDialMutex.Lock()
+	alice.devicePool.lastDial[me.localDeviceID] = time.Now().Add(time.Hour)
+	alice.devicePool.lastDialMutex.Unlock()
 
 	clearDialCooldown := func() {
 		me.devicePool.lastDialMutex.Lock()
@@ -332,13 +369,13 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 		me.devicePool.lastDialMutex.Unlock()
 	}
 
-	// Disconnect existing connections between Me and Alice
-	disconnectFrom(t, me, alice)
-	disconnectFrom(t, alice, me)
-
 	// 1. Primary "testnet" is offline on Alice -> tryDialing([]string{"testnet", "testnet2"}) fails over to "testnet2"
 	aliceNet1.setOffline(true)
 	t.Cleanup(func() { aliceNet1.setOffline(false) })
+	// Close any in-flight handshakes and wait until both sides have 0 sockets so no stale "testnet" socket lingers.
+	me.devicePool.closePendingHandshakes()
+	alice.devicePool.closePendingHandshakes()
+	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
@@ -353,8 +390,9 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 
 	// 2. With both networks online, preference ["testnet2", "testnet"] dials "testnet2" first
 	aliceNet1.setOffline(false)
-	disconnectFrom(t, me, alice)
-	disconnectFrom(t, alice, me)
+	me.devicePool.closePendingHandshakes()
+	alice.devicePool.closePendingHandshakes()
+	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet2", "testnet"}))
@@ -364,8 +402,9 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	rd.Unlock()
 
 	// 3. Preference ["testnet", "testnet2"] dials "testnet" first when both are online
-	disconnectFrom(t, me, alice)
-	disconnectFrom(t, alice, me)
+	me.devicePool.closePendingHandshakes()
+	alice.devicePool.closePendingHandshakes()
+	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
@@ -376,6 +415,7 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 }
 
 func TestOpenValidatesNetworksAndCreatesListenersOnUpgrade(t *testing.T) {
+	t.Parallel()
 	dir := os.TempDir() + "/bounce-test-" + NewID().String()
 	assert.NoError(t, os.MkdirAll(dir+"/blobs", 0700))
 	t.Cleanup(func() { os.RemoveAll(dir) })
@@ -422,6 +462,7 @@ func TestOpenValidatesNetworksAndCreatesListenersOnUpgrade(t *testing.T) {
 }
 
 func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
+	t.Parallel()
 	alice, bob := connectUsers(t)
 	host, setupKey := newEncryptedDevice(t)
 

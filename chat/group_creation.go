@@ -102,11 +102,11 @@ func (gc *groupCreation) getSavedAt() int64 {
 
 func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if !catchUp {
-		catchUpMutex.Lock()
-		defer catchUpMutex.Unlock()
+		b.locks.catchUp.Lock()
+		defer b.locks.catchUp.Unlock()
 	}
-	groupMutex.Lock()
-	defer groupMutex.Unlock()
+	b.locks.group.Lock()
+	defer b.locks.group.Unlock()
 
 	if sig == nil {
 		return nil, false
@@ -270,9 +270,9 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 	// unrevoked, non-blocked known peer (or known encrypted device of an unblocked user) is sharing an existing group with us.
 	if signerDev, ok := b.getDeviceByID(gc.Signer); ok && signerDev.RevokedAt != 0 {
 		peerDev, peerKnown := b.getDeviceByID(peer)
-		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID)
+		peerAllowed := peerKnown && peerDev.RevokedAt == 0 && !b.blockedUser(peerDev.UserID)
 		if !peerAllowed {
-			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
+			if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !b.blockedUser(encOwner) {
 				peerAllowed = true
 			}
 		}

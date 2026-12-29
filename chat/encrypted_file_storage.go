@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -16,10 +15,6 @@ import (
 )
 
 const encryptedBlobStorageLimit = 1024 * 1024 * 1024 * 10 // 10GiB
-var encryptedBlobStorageSize = int64(0)
-var encryptedBlobStorageLimitMutex sync.Mutex
-
-var encryptedChunkOfferMutex sync.Mutex
 
 type encryptedChunkOffer struct {
 	Signer          ID     `msgpack:"-" gorm:"not null"`
@@ -100,8 +95,8 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 		return nil, false
 	}
 
-	encryptedChunkOfferMutex.Lock()
-	defer encryptedChunkOfferMutex.Unlock()
+	b.encryptedHost.chunkOfferMutex.Lock()
+	defer b.encryptedHost.chunkOfferMutex.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -125,7 +120,7 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 		}).Warn("ignoring encrypted chunk offer not signed by its location")
 		return nil, false
 	}
-	if locationOwner := b.encryptedDeviceOwner(eco.Location); locationOwner == NilID || blockedUser(locationOwner) {
+	if locationOwner := b.encryptedDeviceOwner(eco.Location); locationOwner == NilID || b.blockedUser(locationOwner) {
 		return nil, false
 	}
 
@@ -209,13 +204,14 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 	return &eco, true
 }
 
-var encryptedChunkRequestMutex sync.Mutex
-
 // wakeEncryptedChunkRequests has keepEncryptedChunksRequested look for chunks to ask for now, not at its next tick.
 // It never blocks: one wake is remembered, which is enough for any number that arrive while a pass is running.
 func (b *Bounce) wakeEncryptedChunkRequests() {
+	if b.encryptedHost.chunkRequestWake == nil {
+		return
+	}
 	select {
-	case b.encryptedChunkRequestWake <- struct{}{}:
+	case b.encryptedHost.chunkRequestWake <- struct{}{}:
 	default:
 	}
 }
@@ -229,9 +225,9 @@ func (b *Bounce) keepEncryptedChunksRequested() {
 
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
-		case <-b.encryptedChunkRequestWake:
+		case <-b.encryptedHost.chunkRequestWake:
 		case <-ticker.C:
 		}
 		b.makeNextEncryptedChunkRequests()
@@ -241,8 +237,8 @@ func (b *Bounce) keepEncryptedChunksRequested() {
 // makeNextEncryptedChunkRequests asks each connected peer for one of the chunks it wants stored, unless a request to
 // that peer is still within the time a chunk is expected to take
 func (b *Bounce) makeNextEncryptedChunkRequests() {
-	encryptedChunkRequestMutex.Lock()
-	defer encryptedChunkRequestMutex.Unlock()
+	b.encryptedHost.chunkRequestMutex.Lock()
+	defer b.encryptedHost.chunkRequestMutex.Unlock()
 
 	var srs []encryptedChunkStorageRequest
 	err := b.database.Where("downloaded = ?", false).Find(&srs).Error
@@ -353,7 +349,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _
 	}
 
 	ownerID := b.encryptedDeviceOwner(peer)
-	if ownerID == NilID || blockedUser(ownerID) {
+	if ownerID == NilID || b.blockedUser(ownerID) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
@@ -580,7 +576,8 @@ func (ecsr *encryptedChunkStorageRequest) AfterDelete(tx *gorm.DB) error {
 	}
 	if remaining == 0 {
 		if ecsr.FullPath != "" {
-			releaseEncryptedBlob(ecsr.FullPath)
+			b, _ := tx.Statement.Context.Value(bounceContextKey{}).(*Bounce)
+			releaseEncryptedBlob(b, ecsr.FullPath)
 		}
 		var offerIDs []ID
 		if err := tx.Model(&encryptedChunkOffer{}).Where("hash = ?", ecsr.Hash).Pluck("id", &offerIDs).Error; err != nil {
@@ -831,13 +828,13 @@ func (recro requestECRO) getPayload() []byte {
 }
 
 func (b *Bounce) handleRequestECRO(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	go b.sendEncryptedStorageReferenceOffer(peer)
+	b.background(func() { b.sendEncryptedStorageReferenceOffer(peer) })
 	return nil, false
 }
 
 // releaseEncryptedBlob removes a chunk's file and takes its size off the storage counter.  Several storage request
 // rows deleted together share one blob; whichever hook runs first removes it and the rest find it already gone.
-func releaseEncryptedBlob(path string) {
+func releaseEncryptedBlob(b *Bounce, path string) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return
@@ -850,31 +847,33 @@ func releaseEncryptedBlob(path string) {
 		}).Warn("failed to remove encrypted chunk from disk")
 		return
 	}
-	encryptedBlobStorageLimitMutex.Lock()
-	encryptedBlobStorageSize -= info.Size()
-	if encryptedBlobStorageSize < 0 {
-		encryptedBlobStorageSize = 0
+	if b != nil {
+		b.encryptedHost.blobStorageMutex.Lock()
+		b.encryptedHost.blobStorageSize -= info.Size()
+		if b.encryptedHost.blobStorageSize < 0 {
+			b.encryptedHost.blobStorageSize = 0
+		}
+		b.encryptedHost.blobStorageMutex.Unlock()
 	}
-	encryptedBlobStorageLimitMutex.Unlock()
 }
 
 func (b *Bounce) getEncryptedBlobStorageSize() int64 {
-	encryptedBlobStorageLimitMutex.Lock()
-	size := encryptedBlobStorageSize
-	encryptedBlobStorageLimitMutex.Unlock()
+	b.encryptedHost.blobStorageMutex.Lock()
+	size := b.encryptedHost.blobStorageSize
+	b.encryptedHost.blobStorageMutex.Unlock()
 	return size
 }
 
 func (b *Bounce) incrementEncryptedBlobStorageSize(size int64) {
-	encryptedBlobStorageLimitMutex.Lock()
-	defer encryptedBlobStorageLimitMutex.Unlock()
+	b.encryptedHost.blobStorageMutex.Lock()
+	defer b.encryptedHost.blobStorageMutex.Unlock()
 
-	encryptedBlobStorageSize += size
+	b.encryptedHost.blobStorageSize += size
 }
 
 func (b *Bounce) recheckEncryptedBlobStorageSize() {
-	encryptedBlobStorageLimitMutex.Lock()
-	defer encryptedBlobStorageLimitMutex.Unlock()
+	b.encryptedHost.blobStorageMutex.Lock()
+	defer b.encryptedHost.blobStorageMutex.Unlock()
 
 	var size int64
 	err := filepath.Walk(b.platform.ConfigDirectory+"/blobs/", func(_ string, info os.FileInfo, err error) error {
@@ -902,5 +901,5 @@ func (b *Bounce) recheckEncryptedBlobStorageSize() {
 			"path":  b.platform.ConfigDirectory + "/blobs/",
 		}).Error("error getting blob storage usage")
 	}
-	encryptedBlobStorageSize = size
+	b.encryptedHost.blobStorageSize = size
 }

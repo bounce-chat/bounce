@@ -31,9 +31,6 @@ func dfs(n *node) {
 	}
 }
 
-// Maximum number of devices that can ever be associated with a profile for the lifetime of that profile
-var maximumDevicesPerUser = 1024
-
 // A new device can be added to a device group if:
 //  1. it belongs to the user, its ID matches its signing key, its self-signature is valid, and it carries >=1 valid listener
 //  2. it doesn't already exist
@@ -105,7 +102,7 @@ func (b *Bounce) isValidAddition(u user, dev device) bool {
 	}
 
 	// New device must not exceed cap on number of devices
-	if len(knownDevices) >= maximumDevicesPerUser {
+	if len(knownDevices) >= b.limits.getMaximumDevicesPerUser() {
 		log.WithFields(log.Fields{
 			"user":    u.ID,
 			"device":  dev.ID,
@@ -209,7 +206,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 		}
 	}
 
-	if len(byID) > maximumDevicesPerUser {
+	if len(byID) > b.limits.getMaximumDevicesPerUser() {
 		log.WithFields(log.Fields{
 			"user":    u.ID,
 			"devices": len(byID),

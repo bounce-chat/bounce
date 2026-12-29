@@ -13,6 +13,7 @@ import (
 // assertion.
 
 func TestEverySpecIsComplete(t *testing.T) {
+	t.Parallel()
 	seen := map[uint16]bool{}
 
 	for _, spec := range referencedFrames {
@@ -39,6 +40,7 @@ func TestEverySpecIsComplete(t *testing.T) {
 // Every syncable type must be dispatchable, or a catch up containing it is
 // accepted by allowedCatchUpFrames and then dropped for want of a handler.
 func TestEverySyncableTypeHasAHandler(t *testing.T) {
+	t.Parallel()
 	b := &Bounce{}
 	handlers := b.getHandlers(false)
 
@@ -53,6 +55,7 @@ func TestEverySyncableTypeHasAHandler(t *testing.T) {
 // actually came out of the registry rather than being left empty by an init
 // ordering mistake.
 func TestDerivedTablesMatchTheRegistry(t *testing.T) {
+	t.Parallel()
 	if len(typeTable) != len(referencedFrames) {
 		t.Errorf("typeTable has %d entries, referencedFrames has %d", len(typeTable), len(referencedFrames))
 	}
@@ -101,6 +104,7 @@ func TestDerivedTablesMatchTheRegistry(t *testing.T) {
 // updated before it has been created, and frames authored by a device cannot be
 // verified before that device is known.
 func TestCatchUpOrderRespectsDependencies(t *testing.T) {
+	t.Parallel()
 	mustPrecede := []struct{ first, second uint16 }{
 		{typeAddUser, typeDevice},
 		{typeDevice, typeDirectMessage},

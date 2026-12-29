@@ -22,6 +22,7 @@ import (
 // ID is refused.
 
 func TestThePackingSeparatesTypesFieldsAndNonces(t *testing.T) {
+	t.Parallel()
 	n := newNonce()
 
 	// The same bytes under two frame types are two IDs
@@ -52,6 +53,7 @@ func TestThePackingSeparatesTypesFieldsAndNonces(t *testing.T) {
 }
 
 func TestAFrameWithoutANonceIsRefused(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	bare := updateGroup{
 		Actor:     alice.currentUserID(),
@@ -82,6 +84,7 @@ func signedBy(t *testing.T, b *Bounce, ug updateGroup) ([]byte, *signature) {
 }
 
 func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
 		Signer:    alice.localDeviceID,
@@ -121,6 +124,7 @@ func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
 // its ID, so if the wraps or the commitment to the secret were outside it, an author could hand two members the same
 // rotation with different secrets and their confirmations would hide the fork.
 func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
@@ -175,13 +179,14 @@ func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
 // Key material is stored as it arrives, so it is checked for shape and size where it arrives and again where it is
 // stored, and only the updates with a use for it may carry any
 func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, me, alice, bob)
 
 	rotation := func(change func(*updateGroup)) updateGroup {
-		ug := updateGroup{Signer: me.localDeviceID, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: nowUnix()}
+		ug := updateGroup{Signer: me.localDeviceID, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: me.nowUnix()}
 		assert.NoError(t, me.attachGroupKeySecret(&ug, gs, NilID))
 		change(&ug)
 		ug.ID = ug.generateID()
@@ -226,6 +231,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 }
 
 func TestAGroupCreationCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	var original groupCreation
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
@@ -249,6 +255,7 @@ func TestAGroupCreationCannotBeRedefinedUnderItsID(t *testing.T) {
 // Add users and confirmations are content addressed like every other stored frame.  Confirmations additionally
 // collapse by what they mean: a device confirms an update once, so repeating one under new IDs stores nothing.
 func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, _, _, _ := createUsersAndGroups(t)
 
 	// A new contact and I introduce each other: they offered, my device requested and signed their record
@@ -317,6 +324,7 @@ func confirmationsHeld(t *testing.T, b *Bounce, updateGroupID ID) int64 {
 }
 
 func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
 		Signer:    alice.localDeviceID,
@@ -349,6 +357,7 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	rename := updateGroup{
 		Signer:    alice.localDeviceID,
@@ -410,6 +419,7 @@ func testSignedSendable(t *testing.T, b *Bounce, frameType uint16, f interface{}
 }
 
 func TestADirectMessageCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	dm := directMessage{
 		Signer:    alice.localDeviceID,
@@ -436,6 +446,7 @@ func TestADirectMessageCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestAMessagesAttachmentsArePartOfItsContent(t *testing.T) {
+	t.Parallel()
 	_, alice, _, groupID := createUsersAndGroups(t)
 	gm := groupMessage{
 		Nonce:       newNonce(),
@@ -467,6 +478,7 @@ func TestAMessagesAttachmentsArePartOfItsContent(t *testing.T) {
 }
 
 func TestASentMessageCarriesItsContentID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	me.sendGroupMessage(groupID, "hello everyone", nil, NilID)
 	var sent groupMessage
@@ -481,6 +493,7 @@ func TestASentMessageCarriesItsContentID(t *testing.T) {
 }
 
 func TestAnUpdateDMCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	ud := updateDM{
 		Signer:    alice.localDeviceID,
@@ -504,6 +517,7 @@ func TestAnUpdateDMCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestAnUpdateUserCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	uu := updateUser{
 		Signer:    alice.localDeviceID,
@@ -529,6 +543,7 @@ func TestAnUpdateUserCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestAnUpdateDeviceCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceDevice, ok := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
@@ -553,6 +568,7 @@ func TestAnUpdateDeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestAReadReceiptCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	me.sendGroupMessage(groupID, "read me", nil, NilID)
 	var sent groupMessage
@@ -580,6 +596,7 @@ func TestAReadReceiptCannotBeRedefinedUnderItsID(t *testing.T) {
 }
 
 func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	phone := bnc01NewOnion()
 	dev := introducedByBounce(alice.currentUserID(), alice, phone, time.Now().Unix())
@@ -618,6 +635,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 // include what it is attached to or sent towards.
 
 func TestAFileCannotBeRedefinedUnderItsID(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	data := []byte("the minutes of the meeting")
 	assert.NoError(t, me.sendGroupMessage(groupID, "minutes attached", []OutgoingAttachment{{
@@ -653,6 +671,7 @@ func onePixelPNG(t *testing.T) []byte {
 }
 
 func TestAnIconIsPreparedBeforeWhatCarriesIt(t *testing.T) {
+	t.Parallel()
 	me, _, _, _ := createUsersAndGroups(t)
 	image := onePixelPNG(t)
 
@@ -670,6 +689,7 @@ func TestAnIconIsPreparedBeforeWhatCarriesIt(t *testing.T) {
 }
 
 func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// A creation whose group blob is over the invite cap is refused before anything looks inside it
@@ -687,7 +707,7 @@ func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
 	creator, _ := alice.currentUser()
 	alice.attachUserDeviceListeners(&creator)
 	sample := introducedByBounce(creator.ID, alice, bnc01NewOnion(), time.Now().Unix())
-	for i := 1; i < maximumDevicesPerUser; i++ {
+	for i := 1; i < defaultMaximumDevicesPerUser; i++ {
 		d := sample
 		d.ID = NewID()
 		creator.Devices = append(creator.Devices, d)
@@ -702,6 +722,7 @@ func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
 }
 
 func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	now := time.Now().Unix()
 
@@ -839,6 +860,7 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 }
 
 func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testing.T) {
+	// Not t.Parallel(): asserts process-wide runtime.ReadMemStats allocation delta.
 	b := newBounceUser("Alice")
 	t.Cleanup(b.Shutdown)
 
@@ -903,6 +925,7 @@ func TestMalformedMsgpackCannotTriggerUnboundedAllocationsOrDeepNesting(t *testi
 }
 
 func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
+	t.Parallel()
 	// Control and metadata frame types must be rejected at readFrame before allocating a multi-MiB buffer,
 	// even when received from a known device that holds allowLargeFrames.
 	cappedTypes := []uint16{
@@ -934,7 +957,7 @@ func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
 		Nonce:         newNonce(),
 		Actor:         NewID(),
 		Target:        NewID(),
-		Timestamp:     nowUnix(),
+		Timestamp:     time.Now().Unix(),
 		Type:          updateGroupTypeChangeName,
 		Data:          []byte("Name"),
 		Confirmations: []confirmation{{ID: NewID(), UpdateGroupID: NewID()}},

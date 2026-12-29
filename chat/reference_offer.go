@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -11,30 +10,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-// A reference offer names at most this many frames.  A peer whose history is larger offers it in parts, flagging each
-// part Incomplete; the receiver asks for the next part once it has drained the current one (see handleCatchUp).  The
-// same number bounds how many of one peer's references the reference engine keeps, so it is also the memory a single
-// peer can tie up there.  Stored atomically because tests shrink it while goroutines from earlier tests may still read it.
-var maximumReferencesPerOffer = func() *atomic.Int64 {
-	limit := &atomic.Int64{}
-	limit.Store(100000)
-	return limit
-}()
-
-func maxReferencesPerOffer() int {
-	return int(maximumReferencesPerOffer.Load())
-}
-
-// The reference engine holds at most this many references across every peer, however many peers there are
-var maximumReferences = 1000000
-
-// Unknown peers (devices with no known owner yet) get a smaller per-peer and combined ceiling so throwaway
-// identities cannot crowd out contacts or our own sync devices.  Variables so tests can shrink them.
-var maximumUnknownReferencesPerPeer = 1000
-var maximumUnknownReferences = 10000
-var maximumUnknownReferenceAttempts = 3
-var unknownReferenceLifetime = 5 * time.Minute
 
 type pendingOfferKey struct {
 	peer    ID
@@ -49,29 +24,32 @@ type pendingOfferAck struct {
 }
 
 type referenceState struct {
-	referenceOfferStatesMutex sync.Mutex
-	referenceOfferStates      map[ID]*referenceOfferState
-	incompleteOffersMutex     sync.Mutex
-	incompleteOffers          map[ID]bool
-	pendingOfferAcksMutex     sync.Mutex
-	pendingOfferAcks          map[pendingOfferKey]*pendingOfferAck
-	syncProgressMutex         sync.Mutex
-	syncProgress              map[ID]*peerSyncState
-	syncCompleted             bool
-	syncDone                  chan struct{}
-	referenceRetryScheduled   bool       // guarded by referenceRequestMutex
-	activeCatchUpPeers        map[ID]int // guarded by referenceRequestMutex
-	initialSync               initialSyncState
+	referenceOfferStatesMutex        sync.Mutex
+	referenceOfferStates             map[ID]*referenceOfferState
+	incompleteOffersMutex            sync.Mutex
+	incompleteOffers                 map[ID]bool
+	pendingOfferAcksMutex            sync.Mutex
+	pendingOfferAcks                 map[pendingOfferKey]*pendingOfferAck
+	syncProgressMutex                sync.Mutex
+	syncProgress                     map[ID]*peerSyncState
+	syncCompleted                    bool
+	syncDone                         chan struct{}
+	referenceRetryScheduled          bool       // guarded by Bounce.locks.referenceRequest
+	activeCatchUpPeers               map[ID]int // guarded by Bounce.locks.referenceRequest
+	initialSync                      initialSyncState
+	pendingCatchUpNotificationsMutex sync.Mutex
+	pendingCatchUpNotifications      map[ID]*pendingCatchUpNotificationSet
 }
 
 func newReferenceState() *referenceState {
 	return &referenceState{
-		referenceOfferStates: map[ID]*referenceOfferState{},
-		incompleteOffers:     map[ID]bool{},
-		pendingOfferAcks:     map[pendingOfferKey]*pendingOfferAck{},
-		syncProgress:         map[ID]*peerSyncState{},
-		syncDone:             make(chan struct{}),
-		activeCatchUpPeers:   map[ID]int{},
+		referenceOfferStates:        map[ID]*referenceOfferState{},
+		incompleteOffers:            map[ID]bool{},
+		pendingOfferAcks:            map[pendingOfferKey]*pendingOfferAck{},
+		syncProgress:                map[ID]*peerSyncState{},
+		syncDone:                    make(chan struct{}),
+		activeCatchUpPeers:          map[ID]int{},
+		pendingCatchUpNotifications: map[ID]*pendingCatchUpNotificationSet{},
 	}
 }
 
@@ -145,9 +123,9 @@ func (b *Bounce) clearPendingReferenceOffer(peer ID, offerID ID) {
 
 func (b *Bounce) isKnownReferencePeer(peer ID) bool {
 	if b.encrypted {
-		peerUserKeyMutex.Lock()
-		_, known := peerUserKeys[peer]
-		peerUserKeyMutex.Unlock()
+		b.encryptedHost.peerUserKeyMutex.Lock()
+		_, known := b.encryptedHost.peerUserKeys[peer]
+		b.encryptedHost.peerUserKeyMutex.Unlock()
 		return known
 	}
 	_, known := b.peerOwner(peer)
@@ -204,7 +182,7 @@ func (b *Bounce) handleRequestReferenceOffer(peer ID, payload []byte, _ *signatu
 		go b.sendDirect(peer, b.hostOfferFor(peer))
 		return nil, false
 	}
-	go b.sendReferences(peer)
+	b.scheduleSendReferences(peer)
 	return nil, false
 }
 
@@ -235,6 +213,11 @@ func (b *Bounce) getReferenceOfferStateForPeer(peer ID) *referenceOfferState {
 	return state
 }
 
+// scheduleSendReferences runs sendReferences as a tracked background task so Shutdown joins it.
+func (b *Bounce) scheduleSendReferences(peer ID) {
+	b.background(func() { b.sendReferences(peer) })
+}
+
 // sendReferences coalesces every trigger into one active run and at most one pending follow-up per peer. Calls made
 // while a run is active return immediately instead of accumulating behind its retry loop.
 func (b *Bounce) sendReferences(peer ID) {
@@ -249,7 +232,7 @@ func (b *Bounce) sendReferences(peer ID) {
 	state.Unlock()
 
 	for {
-		if b.shutdownStarted.Load() {
+		if b.lifecycle.shutdownStarted.Load() {
 			state.Lock()
 			state.pending = false
 			state.running = false
@@ -259,7 +242,7 @@ func (b *Bounce) sendReferences(peer ID) {
 		b.sendReferenceOffer(peer)
 
 		state.Lock()
-		if state.pending && !b.shutdownStarted.Load() {
+		if state.pending && !b.lifecycle.shutdownStarted.Load() {
 			state.pending = false
 			state.Unlock()
 		} else {
@@ -272,7 +255,7 @@ func (b *Bounce) sendReferences(peer ID) {
 }
 
 func (b *Bounce) sendReferenceOffer(peer ID) {
-	if b.shutdownStarted.Load() {
+	if b.lifecycle.shutdownStarted.Load() {
 		return
 	}
 	if _, exists := b.currentUser(); !exists {
@@ -285,7 +268,7 @@ func (b *Bounce) sendReferenceOffer(peer ID) {
 		// We have nothing to offer a device that we don't know about
 		return
 	}
-	if blockedUser(owner) {
+	if b.blockedUser(owner) {
 		// Offer nothing to a blocked user's devices, encrypted ones included
 		return
 	}
@@ -305,9 +288,7 @@ func (b *Bounce) sendReferenceOffer(peer ID) {
 
 	// An encrypted device stores sealed copies under random IDs and cannot match real frame IDs, so never send it
 	// a plaintext referenceOffer (which would leak real frame IDs and types); push sealed catch-up batches directly.
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	encryptedPeer := b.isEncryptedDevice(peer)
 	if encryptedPeer {
 		b.sendEncryptedUploadCatchUp(peer)
 		return
@@ -319,7 +300,7 @@ func (b *Bounce) sendReferenceOffer(peer ID) {
 	syncPeer := owner == b.currentUserID()
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
-		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {
+		if b.lifecycle.shutdownStarted.Load() || rd.connectedSockets() < 1 {
 			return
 		}
 
@@ -336,12 +317,12 @@ func (b *Bounce) sendReferenceOffer(peer ID) {
 		b.sendDirect(peer, referenceOffer)
 
 		// Wait for the offer ack, waking immediately when it arrives instead of sitting out the retry interval
-		timer := time.NewTimer(referenceRetryInterval())
+		timer := time.NewTimer(b.limits.getReferenceRetryInterval())
 		select {
 		case <-acked:
 			timer.Stop()
 		case <-timer.C:
-		case <-b.done:
+		case <-b.lifecycle.done:
 			timer.Stop()
 			b.clearPendingReferenceOffer(peer, referenceOffer.ID)
 			return
@@ -383,10 +364,10 @@ func (b *Bounce) hasAnyReferencesFor(address ID) bool {
 func (b *Bounce) hasAnyReferencesForUser(address ID, userID ID) bool {
 	// Make sure we don't generate references while we're in the middle of handling a catch up,
 	// in order to not generate incomplete references of update group histories
-	catchUpMutex.Lock()
-	defer catchUpMutex.Unlock()
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.catchUp.Lock()
+	defer b.locks.catchUp.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	if b.encrypted {
 		log.Fatal("cannot generate reference offer from encrypted device")
@@ -405,10 +386,10 @@ func (b *Bounce) hasAnyReferencesForUser(address ID, userID ID) bool {
 // sync device will receive, using SQL COUNT(*) queries so syncDeviceRequestAccepted can
 // report the upfront progress denominator without loading every ID into memory.
 func (b *Bounce) countReferencesForSyncDevice(address ID, userID ID) int {
-	catchUpMutex.Lock()
-	defer catchUpMutex.Unlock()
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.catchUp.Lock()
+	defer b.locks.catchUp.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	if b.encrypted {
 		log.Fatal("cannot count references from encrypted device")
@@ -454,10 +435,10 @@ func (b *Bounce) countReferencesForSyncDevice(address ID, userID ID) int {
 func (b *Bounce) getReferenceOfferFor(address ID) *referenceOffer {
 	// Make sure we don't generate references while we're in the middle of handling a catch up,
 	// in order to not generate incomplete references of update group histories
-	catchUpMutex.Lock()
-	defer catchUpMutex.Unlock()
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.catchUp.Lock()
+	defer b.locks.catchUp.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	if b.encrypted {
 		log.Fatal("cannot generate reference offer from encrypted device")
@@ -474,7 +455,7 @@ func (b *Bounce) getReferenceOfferFor(address ID) *referenceOffer {
 	// The registry order puts what everything else depends on first, so the first part of a large history is the
 	// one worth having first.  Request one extra item beyond maximumReferencesPerOffer so we know whether more
 	// frames remain without loading the entire database into memory.
-	maxPerOffer := maxReferencesPerOffer()
+	maxPerOffer := b.limits.getMaximumReferencesPerOffer()
 	budget := maxPerOffer + 1
 	references := []frameReference{}
 	for _, rf := range referencedFrames {
@@ -530,7 +511,7 @@ func (b *Bounce) getDirectMessagesToOffer(address ID, userID ID, limit int) []fr
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", address, typeDirectMessage).
 			Where(
 				"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
-				time.Now().Add(-undeliverableAfter).Unix(),
+				time.Now().Add(-b.limits.getUndeliverableAfter()).Unix(),
 				xor(userID, b.currentUserID()),
 			).
 			Order("direct_messages.saved_at asc")
@@ -558,7 +539,7 @@ func (b *Bounce) getGroupMessagesToOffer(address ID, userID ID, limit int) []fra
 
 	oldestAllowedMessage := int64(0)
 	if userID != b.currentUserID() {
-		oldestAllowedMessage = time.Now().Add(-undeliverableAfter).Unix()
+		oldestAllowedMessage = time.Now().Add(-b.limits.getUndeliverableAfter()).Unix()
 	}
 
 	// All group messages that this device's user is a part of that are less than a week old
@@ -862,13 +843,15 @@ func (b *Bounce) getUpdateGroupsToOffer(address ID, userID ID, limit int) []fram
 			// found a moment ago can be gone by now, for instance when the group was deleted in between, so not
 			// finding one means there is nothing to offer rather than a broken database.
 			var lastDeparture struct {
+				ID        ID
+				Actor     ID
 				Timestamp int64
 				SavedAt   int64
 				RowID     int64 `gorm:"column:rowid"`
 			}
 			err := b.database.
 				Table("update_groups").
-				Select("timestamp, saved_at, rowid").
+				Select("id, actor, timestamp, saved_at, rowid").
 				Where(
 					"applied = true AND custom_scope = ? AND target = ? AND (((type = ? OR type = ?) AND data = ?) OR (type = ? AND data = ? AND actor = ?))",
 					NilID,
@@ -889,6 +872,12 @@ func (b *Bounce) getUpdateGroupsToOffer(address ID, userID ID, limit int) []fram
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 				}).Fatal("error looking up users last departure from group")
+			}
+
+			// If the user departed voluntarily and this device already has that departure, do not offer
+			// earlier group updates without a group creation.
+			if lastDeparture.Actor == userID && b.frameIsDeliveredTo(lastDeparture.ID, typeUpdateGroup, address) {
+				continue
 			}
 
 			// Find all the undelivered applied update groups up until their last departure
@@ -1613,9 +1602,7 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 		return nil, false
 	}
 
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	encryptedPeer := b.isEncryptedDevice(peer)
 	if len(ro.References) == 0 && !b.encrypted && encryptedPeer {
 		// An encrypted device may send an empty reference offer in order to trigger the peer
 		// to request the management key hash, so that the peer can check if the encrypted device needs
@@ -1624,18 +1611,18 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 		b.noteSyncOfferReceived(peer, ro.MailboxGeneration)
 		go b.sendAck(peer, typeReferenceOffer, ro.ID)
 		b.getManagementKeyHash(peer)
-		go b.sendEncryptedClearBefores(peer)
-		referenceRequestMutex.Lock()
+		b.background(func() { b.sendEncryptedClearBefores(peer) })
+		b.locks.referenceRequest.Lock()
 		remaining := b.outstandingReferencesFrom(peer)
-		referenceRequestMutex.Unlock()
+		b.locks.referenceRequest.Unlock()
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
 		}
-		go b.sendReferences(peer)
+		b.scheduleSendReferences(peer)
 		return nil, false
 	}
 
-	maxPerOffer := maxReferencesPerOffer()
+	maxPerOffer := b.limits.getMaximumReferencesPerOffer()
 	if len(ro.References) > maxPerOffer {
 		log.WithFields(log.Fields{
 			"peer":       peer,
@@ -1693,8 +1680,11 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 	// are always acked so they cannot probe table fullness.
 	// Send the offer ack, any already-received frame acks, and any immediate next-offer request
 	// sequentially so the sender receives the acks before rebuilding the next offer.
+	b.locks.referenceRequest.Lock()
+	remaining := b.outstandingReferencesFrom(peer)
+	b.locks.referenceRequest.Unlock()
 	ackOffer := dropped == 0 || !b.isKnownReferencePeer(peer)
-	requestNext := ro.Incomplete && len(ro.References) > 0 && len(references) == 0
+	requestNext := ro.Incomplete && len(acks) > 0 && remaining == 0 && dropped == 0
 	if requestNext {
 		b.setIncompleteOfferFrom(peer, false)
 	}
@@ -1717,9 +1707,6 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 	// If this was the final offer and we have nothing left to pull from this peer, mark inbound sync
 	// complete (and for an encrypted device, start uploading our own backlog now that we know what the host holds).
 	if !requestNext && !b.encrypted && !ro.Incomplete && dropped == 0 {
-		referenceRequestMutex.Lock()
-		remaining := b.outstandingReferencesFrom(peer)
-		referenceRequestMutex.Unlock()
 		if remaining == 0 {
 			b.noteSyncInboundComplete(peer)
 			if b.waitingForInitialSyncFrom() == peer {
@@ -1728,7 +1715,7 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 			}
 		}
 		if encryptedPeer && len(references) == 0 {
-			go b.sendReferences(peer)
+			b.scheduleSendReferences(peer)
 		}
 	}
 
@@ -1740,7 +1727,7 @@ func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]fra
 	acks := []frameReference{}
 	typesToIDs := referencedIDs(offered)
 
-	catchUpMutex.Lock()
+	b.locks.catchUp.Lock()
 	peerIsKnown := b.isKnownReferencePeer(peer)
 	if !peerIsKnown {
 		for _, frameType := range referencedTypes {
@@ -1750,7 +1737,7 @@ func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]fra
 				requests = append(requests, frameReference{FrameID: id, Type: frameType})
 			}
 		}
-		catchUpMutex.Unlock()
+		b.locks.catchUp.Unlock()
 		return requests, acks
 	}
 
@@ -1760,7 +1747,7 @@ func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]fra
 		requests = append(requests, missing...)
 		alreadyHave = append(alreadyHave, have...)
 	}
-	catchUpMutex.Unlock()
+	b.locks.catchUp.Unlock()
 	if len(alreadyHave) == 0 {
 		// If we have nothing that is being offered, there's nothing to ack and we can make the request now
 		return requests, acks
@@ -1794,8 +1781,8 @@ func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]fra
 	}
 
 	if len(remainingByType) > 0 && hasPeerDev && peerDev.RevokedAt == 0 {
-		catchUpMutex.Lock()
-		deliveryRecordMutex.Lock()
+		b.locks.catchUp.Lock()
+		b.locks.deliveryRecord.Lock()
 		for frameType, refs := range remainingByType {
 			rf, ok := referencedFramesByType[frameType]
 			if !ok {
@@ -1811,8 +1798,8 @@ func (b *Bounce) processReferenceOffer(peer ID, offered []frameReference) ([]fra
 				}
 			}
 		}
-		deliveryRecordMutex.Unlock()
-		catchUpMutex.Unlock()
+		b.locks.deliveryRecord.Unlock()
+		b.locks.catchUp.Unlock()
 	}
 	b.markFramesDelivered(acks, peer)
 

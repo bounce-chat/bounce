@@ -9,6 +9,7 @@ import (
 )
 
 func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	me.sendGroupMessage(groupID, "read me once", nil, NilID)
@@ -74,16 +75,10 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 }
 
 func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
-	origPerActor := maximumEarlyReadReceiptsPerActor
-	origTotal := maximumEarlyReadReceipts
-	maximumEarlyReadReceiptsPerActor = 3
-	maximumEarlyReadReceipts = 5
-	t.Cleanup(func() {
-		maximumEarlyReadReceiptsPerActor = origPerActor
-		maximumEarlyReadReceipts = origTotal
-	})
-
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
+	me.limits.maximumEarlyReadReceiptsPerActor.Store(3)
+	me.limits.maximumEarlyReadReceipts.Store(5)
 
 	// Alice sends early receipts for nonexistent targets up to and past the per-actor cap.
 	var repeatedTarget ID
@@ -159,6 +154,7 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 }
 
 func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	// Subtest covering global off, per-DM off, and per-group off when a sync device catches up from stale settings.

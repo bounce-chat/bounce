@@ -10,6 +10,7 @@ import (
 )
 
 func TestCanRenameGroupAndConfirm(t *testing.T) {
+	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
 	userIDs := []ID{b.currentUserID(), alice.currentUserID(), bob.currentUserID()}
 
@@ -72,6 +73,7 @@ func TestCanRenameGroupAndConfirm(t *testing.T) {
 }
 
 func TestEarlyConfirmationWorks(t *testing.T) {
+	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
 	userIDs := []ID{b.currentUserID(), alice.currentUserID(), bob.currentUserID()}
 
@@ -108,6 +110,7 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 }
 
 func TestConfirmationSignatureBindsFieldsAndEarlyConfirmationsAreBounded(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Trigger a real confirmation from Alice via RenameGroup.

@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -32,13 +31,6 @@ var readReceiptTargetTypeInt = map[string]uint16{
 var errUnknownReadReceiptTargetType = errors.New("unknown target type for read receipt")
 var errSeenTargetNotFound = errors.New("item to mark as seen not found")
 var errReadReceiptActorNotParticipant = errors.New("read receipt actor is not a participant of the thread the message belongs to")
-
-var (
-	maximumEarlyReadReceiptsPerActor = 200
-	maximumEarlyReadReceipts         = 2000
-)
-
-var readReceiptMutex sync.Mutex
 
 type readReceipt struct {
 	Signer      ID `msgpack:"-" gorm:"not null"`
@@ -132,8 +124,8 @@ func (rr *readReceipt) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	readReceiptMutex.Lock()
-	defer readReceiptMutex.Unlock()
+	b.locks.readReceipt.Lock()
+	defer b.locks.readReceipt.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -196,14 +188,14 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catc
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(rr.getAuthor()) {
+	if b.blockedUser(rr.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     rr.ID,
 			"author": rr.getAuthor(),
 		}).Warn("ignoring read receipt from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeReadReceipt, rr.ID)
 			}
 		}
@@ -310,7 +302,7 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catc
 				"error": err.Error(),
 			}).Fatal("database error counting early read receipts for actor")
 		}
-		if actorEarlyCount >= int64(maximumEarlyReadReceiptsPerActor) {
+		if actorEarlyCount >= int64(b.limits.getMaximumEarlyReadReceiptsPerActor()) {
 			log.WithFields(log.Fields{
 				"id":    rr.ID,
 				"actor": rr.Actor,
@@ -328,7 +320,7 @@ func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catc
 				"error": err.Error(),
 			}).Fatal("database error counting early read receipts")
 		}
-		if totalEarlyCount >= int64(maximumEarlyReadReceipts) {
+		if totalEarlyCount >= int64(b.limits.getMaximumEarlyReadReceipts()) {
 			log.WithFields(log.Fields{
 				"id":    rr.ID,
 				"actor": rr.Actor,
@@ -389,7 +381,7 @@ func (b *Bounce) discardEarlyReadReceiptsFor(messageID ID, messageType uint16) {
 }
 
 func (b *Bounce) pruneEarlyReadReceipts() {
-	err := deleteEach[readReceipt](b.database, "destination = ? AND saved_at < ?", NilID, time.Now().Add(-undeliverableAfter).Unix())
+	err := deleteEach[readReceipt](b.database, "destination = ? AND saved_at < ?", NilID, time.Now().Add(-b.limits.getUndeliverableAfter()).Unix())
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -608,8 +600,8 @@ func (b *Bounce) getReadReceiptDestinationAuthorAndScope(id ID, frameType string
 }
 
 func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
-	readReceiptMutex.Lock()
-	defer readReceiptMutex.Unlock()
+	b.locks.readReceipt.Lock()
+	defer b.locks.readReceipt.Unlock()
 
 	// Create read receipt
 	targetTypeInt, ok := readReceiptTargetTypeInt[frameType]
@@ -682,7 +674,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	}
 
 	// Broadcast
-	go b.broadcast(&rr)
+	b.background(func() { b.broadcast(&rr) })
 
 	return nil
 }

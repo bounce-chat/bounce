@@ -26,6 +26,7 @@ func openTestInstall(b *Bounce, password string) (masterKeySet, error) {
 }
 
 func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
+	t.Parallel()
 	b, keys := newTestInstall(t, &testSecretStore{})
 	status, err := b.securityStatus()
 	assert.NoError(t, err)
@@ -70,6 +71,7 @@ func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 }
 
 func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
+	t.Parallel()
 	store := &testSecretStore{}
 	b, _ := newTestInstall(t, store)
 	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
@@ -89,6 +91,7 @@ func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
 // An install with no keystore and no password has had its master key on disk in the clear, so its first password
 // also puts a new master key beside the old one, for the next start to move everything to
 func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T) {
+	t.Parallel()
 	b, keys := newTestInstall(t, nil)
 	status, err := b.securityStatus()
 	assert.NoError(t, err)
@@ -112,6 +115,7 @@ func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T)
 }
 
 func TestRemovingTheOnlyProtectionDropsTheRecoveryCode(t *testing.T) {
+	t.Parallel()
 	b, _ := newTestInstall(t, nil)
 	assert.NoError(t, b.setPassword("", "correct horse"))
 	code, err := b.createRecoveryCode("correct horse")
@@ -139,6 +143,7 @@ func TestRemovingTheOnlyProtectionDropsTheRecoveryCode(t *testing.T) {
 }
 
 func TestCreateRecoveryCodeReplacesTheCodeBefore(t *testing.T) {
+	t.Parallel()
 	b, keys := newTestInstall(t, &testSecretStore{})
 	started := time.Now().Unix()
 	first, err := b.createRecoveryCode("")
@@ -170,6 +175,7 @@ func TestCreateRecoveryCodeReplacesTheCodeBefore(t *testing.T) {
 }
 
 func TestAnUnprotectedInstallHasNoRecoveryCode(t *testing.T) {
+	t.Parallel()
 	b, _ := newTestInstall(t, nil)
 	_, err := b.createRecoveryCode("")
 	assert.True(t, errors.Is(err, ErrInstallUnwrapped))
@@ -179,6 +185,7 @@ func TestAnUnprotectedInstallHasNoRecoveryCode(t *testing.T) {
 }
 
 func TestRecoverAfterAForgottenPassword(t *testing.T) {
+	t.Parallel()
 	store := &testSecretStore{}
 	b, keys := newTestInstall(t, store)
 	assert.NoError(t, b.setPassword("", "correct horse"))
@@ -210,6 +217,7 @@ func TestRecoverAfterAForgottenPassword(t *testing.T) {
 }
 
 func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
+	t.Parallel()
 	store := &testSecretStore{}
 	b, keys := newTestInstall(t, store)
 	code, err := b.createRecoveryCode("")
@@ -231,6 +239,7 @@ func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
 // A data folder moved to a device with no keystore opens with the recovery code and a password, or with the code
 // alone, which leaves it unprotected
 func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
+	t.Parallel()
 	b, keys := newTestInstall(t, &testSecretStore{})
 	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
@@ -259,6 +268,7 @@ func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
 }
 
 func TestRecoverChangesNothingWithoutTheRightCode(t *testing.T) {
+	t.Parallel()
 	store := &testSecretStore{}
 	b, _ := newTestInstall(t, store)
 	assert.True(t, errors.Is(Recover(b.platform, "0000-0000-0000-0000-0000-0000-0000-0000", ""), ErrMistypedRecoveryCode))
@@ -297,6 +307,7 @@ func TestRecoverChangesNothingWithoutTheRightCode(t *testing.T) {
 // because nothing can seal its slot again.  Recovering with it brings the previous key back, and the next start
 // finds nothing left to move.
 func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
+	t.Parallel()
 	platform, kf, keys, rows := rollingTestInstall(t)
 	databaseFile := platform.ConfigDirectory + "/bounce.db"
 	b := &Bounce{platform: platform}
@@ -321,6 +332,7 @@ func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
 
 // A reset leaves nothing of the install behind but its log, and the start after it is a first run
 func TestResetDeletesTheInstallAndTheNextStartIsAFirstRun(t *testing.T) {
+	t.Parallel()
 	b, keys := newTestInstall(t, &testSecretStore{})
 	assert.NoError(t, b.setPassword("", "long forgotten"))
 	directory := b.platform.ConfigDirectory
@@ -355,6 +367,7 @@ func TestResetDeletesTheInstallAndTheNextStartIsAFirstRun(t *testing.T) {
 
 // The install a reset is for may have lost its key file, which is one of the ways it comes to need one
 func TestResetWorksOnAnInstallWithNoKeyFile(t *testing.T) {
+	t.Parallel()
 	platform := Platform{ConfigDirectory: t.TempDir()}
 	databaseFile := platform.ConfigDirectory + "/bounce.db"
 	keyedTestDatabase(t, databaseFile, make([]byte, 32))

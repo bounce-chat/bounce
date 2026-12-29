@@ -24,9 +24,9 @@ func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 	<-network.online
 	t.Cleanup(b.Shutdown)
 
-	encryptedDeviceManagementMutex.Lock()
-	key := b.encryptedSetupKey
-	encryptedDeviceManagementMutex.Unlock()
+	b.encryptedHost.managementMutex.Lock()
+	key := b.encryptedHost.setupKey
+	b.encryptedHost.managementMutex.Unlock()
 	return b, key
 }
 
@@ -37,7 +37,7 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 	if err := owner.requestToManageEncryptedDevice(host.buildSyncString(key)); err != nil {
 		t.Fatalf("claiming encrypted device: %v", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var ed encryptedDevice
 		recorded := owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&ed).Error == nil
@@ -46,7 +46,18 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s never finished claiming encrypted device %s", owner.localDeviceID.String()[:8], host.localDeviceID.String()[:8])
+	var ed encryptedDevice
+	recorded := owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&ed).Error == nil
+	t.Fatalf(
+		"%s never finished claiming encrypted device %s (recorded=%v peerIsOwner=%v provisioned=%v ownerSockets=%d hostSockets=%d)",
+		owner.localDeviceID.String()[:8],
+		host.localDeviceID.String()[:8],
+		recorded,
+		host.peerIsOwner(owner.localDeviceID),
+		host.encryptedManagerProvisioned(),
+		owner.getRemoteDevice(host.localDeviceID).connectedSockets(),
+		host.getRemoteDevice(owner.localDeviceID).connectedSockets(),
+	)
 }
 
 // waitForOwnerMailboxes waits until the host has recorded every mailbox its owner's device asked for, which is what
@@ -67,12 +78,12 @@ func waitForOwnerMailboxes(t *testing.T, host *Bounce) {
 // ownerMailboxesRecorded reports whether an owner's device has asked the host for its mailboxes and the host has
 // recorded all of them
 func ownerMailboxesRecorded(host *Bounce) bool {
-	host.peerMailboxLabelsMutex.Lock()
+	host.encryptedHost.peerMailboxLabelsMutex.Lock()
 	peers := []ID{}
-	for peer := range host.peerMailboxLabels {
+	for peer := range host.encryptedHost.peerMailboxLabels {
 		peers = append(peers, peer)
 	}
-	host.peerMailboxLabelsMutex.Unlock()
+	host.encryptedHost.peerMailboxLabelsMutex.Unlock()
 
 	for _, peer := range peers {
 		if !host.peerIsOwner(peer) {
@@ -154,10 +165,7 @@ func waitForUserToKnowEncryptedDevice(t *testing.T, b *Bounce, userID ID, devID 
 	for time.Now().Before(deadline) {
 		var u user
 		if b.database.Select("encrypted_devices").First(&u, "id = ?", userID).Error == nil && len(u.EncryptedDevices) > 0 {
-			encryptedDeviceCacheMutex.Lock()
-			_, cached := encryptedDeviceCache[devID]
-			encryptedDeviceCacheMutex.Unlock()
-			if cached {
+			if b.isEncryptedDevice(devID) {
 				return
 			}
 		}

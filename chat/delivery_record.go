@@ -1,18 +1,12 @@
 package chat
 
 import (
-	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-// deliveryRecordMutex serializes multi-table group delivery-record clears against reference offer
-// generation so a peer never observes group messages cleared before the group creation and updates
-// they depend on.
-var deliveryRecordMutex sync.Mutex
 
 type deliveryRecord struct {
 	ID          ID `gorm:"primary_key;"`
@@ -123,11 +117,11 @@ func (b *Bounce) allPeerOwners() map[ID]ID {
 	if b.encrypted {
 		return owners
 	}
-	encryptedDeviceCacheMutex.Lock()
-	for id, uid := range encryptedDeviceCache {
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	for id, uid := range b.contacts.encryptedDeviceCache {
 		owners[id] = uid
 	}
-	encryptedDeviceCacheMutex.Unlock()
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
 
 	rows, err := b.database.Table("devices").Select("id", "user_id").Rows()
 	if err != nil {

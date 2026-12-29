@@ -114,7 +114,7 @@ func (t *testnet) signAsDevice(message []byte, context string) []byte {
 }
 
 func (t *testnet) carriedAddListener() []byte {
-	ts := nowUnix()
+	ts := time.Now().Unix()
 	consent := t.Sign(listenerNetworkConsentHash(t.deviceID, t.Name(), t.Address(), ts))
 	payloadBytes, err := msgpack.Marshal(addListenerPayload{
 		Network:          t.Name(),
@@ -407,6 +407,7 @@ func dialTestPeer(t *testing.T, from *testnet, address string) *deviceTunnel {
 		from.pubSignKey,
 		from.privSignKey,
 		NilID,
+		defaultProtocolHandshakeTimeout,
 	)
 	assert.NoError(t, err)
 	t.Cleanup(func() { tunnel.Close() })
@@ -428,6 +429,7 @@ func dialTestEngine(t *testing.T, from *Bounce, target *Bounce) *deviceTunnel {
 		from.localPublicSignKey,
 		from.localPrivateSignKey,
 		target.localDeviceID,
+		defaultProtocolHandshakeTimeout,
 	)
 	assert.NoError(t, err)
 	t.Cleanup(func() { tunnel.Close() })
@@ -819,9 +821,28 @@ func newBounceOnNetwork(network Network) *Bounce {
 	return newBounceOnNetworks([]Network{network})
 }
 
+var (
+	testEngineDirsMu sync.Mutex
+	testEngineDirs   []string
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	testEngineDirsMu.Lock()
+	dirs := append([]string(nil), testEngineDirs...)
+	testEngineDirsMu.Unlock()
+	for _, dir := range dirs {
+		_ = os.RemoveAll(dir)
+	}
+	os.Exit(code)
+}
+
 // newBounceOnNetworks opens an engine with an ordered list of networks (slice order is dial preference).
 func newBounceOnNetworks(networks []Network) *Bounce {
 	configDirectory := os.TempDir() + "/bounce-test-" + NewID().String()
+	testEngineDirsMu.Lock()
+	testEngineDirs = append(testEngineDirs, configDirectory)
+	testEngineDirsMu.Unlock()
 	os.MkdirAll(configDirectory, 0700)
 	os.MkdirAll(configDirectory+"/blobs/", 0700)
 
@@ -981,7 +1002,8 @@ func receiveFile(t *testing.T, b *Bounce, messageID ID, fileID ID) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if b.database.First(&groupMessage{}, "id = ?", messageID).Error == nil && b.database.First(&file{}, "id = ?", fileID).Error == nil {
+		var f file
+		if b.database.First(&groupMessage{}, "id = ?", messageID).Error == nil && b.database.First(&f, "id = ?", fileID).Error == nil && f.Referenced {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -1052,7 +1074,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	seedPairDMKey := func(a, b *Bounce) {
 		secret, _ := newDMSecret()
 		epoch := NewID()
-		ts := nowUnix() - 4
+		ts := a.nowUnix() - 4
 		thread := xor(a.currentUserID(), b.currentUserID())
 		a.storeDMKey(thread, epoch, secret, ts)
 		b.storeDMKey(thread, epoch, secret, ts)
@@ -1066,7 +1088,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	})
 	groupID = gc.ID
 
-	inviteTime := nowUnix() - 2
+	inviteTime := me.nowUnix() - 2
 	acceptTime := inviteTime + 1
 
 	addAlice := &updateGroup{
@@ -1167,6 +1189,19 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	me.UserConnectionDesired(bobUser.ID)
 	alice.UserConnectionDesired(bobUser.ID)
 
+	connectDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(connectDeadline) {
+		if me.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 &&
+			alice.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
+			me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
+			bob.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
+			alice.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
+			bob.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
 	t.Cleanup(func() {
 		var stopWG sync.WaitGroup
 		stopWG.Add(3)
@@ -1192,9 +1227,6 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 			}
 		}
 		networkTracking.Unlock()
-		testSigCacheMutex.Lock()
-		clear(testSigCache)
-		testSigCacheMutex.Unlock()
 		os.RemoveAll(me.platform.ConfigDirectory)
 		os.RemoveAll(alice.platform.ConfigDirectory)
 		os.RemoveAll(bob.platform.ConfigDirectory)
@@ -1211,7 +1243,7 @@ func (b *Bounce) createGroupCreation(ng NewGroup) (groupCreation, *signature) {
 	profile, _ := b.currentUser()
 	b.attachUserDeviceListeners(&profile)
 	b.attachUserUpdates(&profile)
-	creationTime := nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := b.nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,

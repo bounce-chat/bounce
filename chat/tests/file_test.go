@@ -14,6 +14,7 @@ import (
 )
 
 func TestEmbeddedImageAndFileAttachments(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -103,6 +104,7 @@ func TestEmbeddedImageAndFileAttachments(t *testing.T) {
 }
 
 func TestLargeFileDownloadToDiskAndInPlacePartial(t *testing.T) {
+	t.Parallel()
 	// Size just over EmbeddedFileLimit (20 MiB + 1 KiB) so it is served from Source in place.
 	const largeSize = chat.EmbeddedFileLimit + 1024
 	payload := make([]byte, largeSize)
@@ -115,6 +117,7 @@ func TestLargeFileDownloadToDiskAndInPlacePartial(t *testing.T) {
 			name = "AndroidInPlacePartial"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			mesh := newTestMesh()
 			alice := newUser(t, mesh, "Alice")
 			bob := newUser(t, mesh, "Bob")
@@ -192,6 +195,7 @@ func TestLargeFileDownloadToDiskAndInPlacePartial(t *testing.T) {
 }
 
 func TestEmptyAttachmentRejected(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")

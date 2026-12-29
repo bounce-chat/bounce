@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -10,10 +9,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
-
-var draftCache = make(map[ID]*draft)
-var draftMutex sync.Mutex
-var draftHandlerMutex sync.Mutex
 
 func (b *Bounce) keepDraftsSynced() {
 	for {
@@ -86,8 +81,8 @@ func (d *draft) getAuthor() ID {
 }
 
 func (b *Bounce) handleDraft(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	draftHandlerMutex.Lock()
-	defer draftHandlerMutex.Unlock()
+	b.ephemeral.draftHandlerMutex.Lock()
+	defer b.ephemeral.draftHandlerMutex.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -149,9 +144,9 @@ func (b *Bounce) handleDraft(peer ID, payload []byte, sig *signature, catchUp bo
 		}).Fatal("database error looking up draft")
 	}
 
-	draftMutex.Lock()
-	existingDraft, ok := draftCache[d.Thread]
-	draftMutex.Unlock()
+	b.ephemeral.draftMutex.Lock()
+	existingDraft, ok := b.ephemeral.draftCache[d.Thread]
+	b.ephemeral.draftMutex.Unlock()
 	if ok && !(d.Timestamp > existingDraft.Timestamp || (d.Timestamp == existingDraft.Timestamp && d.Text == "")) {
 		go b.sendAck(peer, typeDraft, d.ID)
 		return nil, false
@@ -176,9 +171,12 @@ func (b *Bounce) handleDraft(peer ID, payload []byte, sig *signature, catchUp bo
 			"error":  err.Error(),
 		}).Fatal("database error saving received draft")
 	}
-	draftMutex.Lock()
-	draftCache[d.Thread] = &d
-	draftMutex.Unlock()
+	b.ephemeral.draftMutex.Lock()
+	if b.ephemeral.draftCache == nil {
+		b.ephemeral.draftCache = map[ID]*draft{}
+	}
+	b.ephemeral.draftCache[d.Thread] = &d
+	b.ephemeral.draftMutex.Unlock()
 
 	if !catchUp {
 		b.emit(SetDraft{Draft: Draft{Thread: d.Thread, Text: d.Text}})
@@ -213,9 +211,12 @@ func (b *Bounce) updateDraft(threadID ID, text string) {
 	}
 	d.pendingSig = b.signFrame(typeDraft, wirePayload)
 
-	draftMutex.Lock()
-	draftCache[threadID] = d
-	draftMutex.Unlock()
+	b.ephemeral.draftMutex.Lock()
+	if b.ephemeral.draftCache == nil {
+		b.ephemeral.draftCache = map[ID]*draft{}
+	}
+	b.ephemeral.draftCache[threadID] = d
+	b.ephemeral.draftMutex.Unlock()
 
 	if text == "" {
 		b.syncDrafts()
@@ -223,10 +224,10 @@ func (b *Bounce) updateDraft(threadID ID, text string) {
 }
 
 func (b *Bounce) syncDrafts() {
-	draftMutex.Lock()
-	defer draftMutex.Unlock()
+	b.ephemeral.draftMutex.Lock()
+	defer b.ephemeral.draftMutex.Unlock()
 
-	for _, d := range draftCache {
+	for _, d := range b.ephemeral.draftCache {
 		if !d.Saved {
 			err := deleteEach[draft](b.database, "thread = ?", d.Thread)
 			if err != nil {

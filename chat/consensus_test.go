@@ -13,6 +13,7 @@ import (
 )
 
 func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
@@ -65,6 +66,7 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 }
 
 func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Create an update group to restrict posting
@@ -115,6 +117,7 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 }
 
 func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
@@ -168,6 +171,7 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 }
 
 func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Restrict posting to only admins
@@ -224,6 +228,7 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 }
 
 func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Create a canonical stack
@@ -273,6 +278,7 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 }
 
 func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
+	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Make sure history only has the group creation at the beginning
@@ -347,6 +353,7 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 }
 
 func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
+	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Make sure history only has the group creation at the beginning and the restriction on edits
@@ -430,6 +437,7 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 }
 
 func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
+	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Create an update for Alice to remove herself from the group, ensure that is gets custom scoped
@@ -473,6 +481,7 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 }
 
 func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Create an update to remove myself from the group, ensure that is gets custom scoped
@@ -559,6 +568,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 }
 
 func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
+	t.Parallel()
 	b, _, _, _ := createUsersAndGroups(t)
 
 	carol := newBounceUser("Carol")
@@ -602,6 +612,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 }
 
 func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
+	t.Parallel()
 	b, alice, _, _ := createUsersAndGroups(t)
 
 	// Carol exists and created a group
@@ -708,6 +719,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 }
 
 func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
+	t.Parallel()
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Carol exists
@@ -753,6 +765,7 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 }
 
 func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
+	t.Parallel()
 	_, alice, _, groupID := createUsersAndGroups(t)
 	var err error
 
@@ -821,6 +834,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 // to be refused at the handler and again at the database, and a bad column that got in anyway must not take the
 // process down.
 func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// creationFrom builds a creation the way alice's engine does, with the group changed first
@@ -888,6 +902,7 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 // rebuilt history no longer says who invited us, so this used to fall into the branch for a stranger's group,
 // which deleted the creation and updates and left the group row, the consensus state and the thread behind.
 func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 	aliceID, bobID := alice.currentUserID(), bob.currentUserID()
 	base := time.Now().Unix() - 10
@@ -945,6 +960,7 @@ func TestARolledBackInviteRemovesTheGroup(t *testing.T) {
 }
 
 func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	aliceID, bobID := alice.currentUserID(), bob.currentUserID()
 
@@ -1037,6 +1053,7 @@ func TestInvitedMemberAddingSecondDeviceSurvivesColdReload(t *testing.T) {
 }
 
 func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	now := time.Now().Unix()
@@ -1085,6 +1102,7 @@ func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
 }
 
 func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	now := time.Now().Unix()
 
@@ -1134,6 +1152,7 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 }
 
 func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
+	t.Parallel()
 	for _, reverseOrder := range []bool{false, true} {
 		t.Run(fmt.Sprintf("demotion_reverse_%v", reverseOrder), func(t *testing.T) {
 			me, alice, bob, groupID := createUsersAndGroups(t)
@@ -1224,6 +1243,7 @@ func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
 }
 
 func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
+	t.Parallel()
 	t.Run("two_frame_demotion_and_confirmer_removal", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 		me.networkOffline()
@@ -1358,6 +1378,7 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 }
 
 func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) {
+	t.Parallel()
 	perms := [][3]int{
 		{0, 1, 2},
 		{0, 2, 1},
@@ -1528,6 +1549,7 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 }
 
 func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing.T) {
+	t.Parallel()
 	t.Run("backdated_creator_revoke_preserves_group", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
 		me.networkOffline()
@@ -1681,6 +1703,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 }
 
 func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	me.networkOffline()
 	alice.networkOffline()
@@ -1752,6 +1775,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 }
 
 func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	snapshotGroupFrames := func(t *testing.T, src *Bounce, groupID ID) []frame {
@@ -1800,7 +1824,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		preLeaveFrames := snapshotGroupFrames(t, alice, groupID)
 
 		// Advance past the invite/accept second so the departure orders strictly after them on replay.
-		waitForTheNextSecond(t)
+		waitForTheNextSecond(t, me, alice, bob)
 
 		// Bob leaves the group; wait until all peers ack and Bob's custom-scoped leave row is deleted.
 		assert.NoError(t, bob.removeUserFromGroup(groupID, bob.currentUserID()))
@@ -1860,7 +1884,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not clear the departure tombstone")
 
 		// Genuine re-invite with a strictly later timestamp must still succeed.
-		waitForTheNextSecond(t)
+		waitForTheNextSecond(t, me, alice, bob)
 		assert.NoError(t, me.inviteUserToGroup(groupID, bob.currentUserID()))
 		deadline = time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
@@ -1899,7 +1923,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		preDeleteFrames := snapshotGroupFrames(t, alice, groupID)
 
 		// Advance past the invite/accept second so the deletion orders strictly after them on replay.
-		waitForTheNextSecond(t)
+		waitForTheNextSecond(t, me, alice, bob)
 
 		// Admin deletes the group; wait until all three devices have 0 rows for the group.
 		assert.NoError(t, me.deleteGroup(groupID))
@@ -1938,6 +1962,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 }
 
 func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	runVariant := func(t *testing.T, restricted bool) {
@@ -2000,16 +2025,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		// rejected premature removal and automatically re-offers the group via writeGroupConsensus.
 		me.networkOnline()
 		bob.networkOnline()
-		me.auditPeers()
-		bob.auditPeers()
-		deadline = time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			if me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 {
-				break
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		assert.True(t, me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0, "Me and Bob should reconnect")
+		redial(t, me, bob)
 
 		deliverStored(me, bob.localDeviceID, alice, prematureRemove, false)
 
@@ -2062,6 +2078,7 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 }
 
 func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	me, alice, bob, groupID := createUsersAndGroups(t)
@@ -2092,7 +2109,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 		time.Sleep(10 * time.Millisecond)
 	}
 	// Ensure AcceptInvite has a strictly later timestamp than InviteUser so it cannot sort before it.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, me, alice, bob, carol)
 	assert.NoError(t, carol.acceptInvite(groupID))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -2127,11 +2144,11 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	alice.networkOffline()
 	bob.networkOffline()
 	carol.networkOffline()
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, me, alice, bob, carol)
 	assert.NoError(t, me.removeUserFromGroup(groupID, aliceID))
 
 	// Removed Alice pushes SetClearBefore directly to lagging Bob BEFORE Bob learns of Alice's removal.
-	prematureClear := bnc01BuildUG(alice, aliceID, groupID, nowUnix()+5, updateGroupTypeSetClearBefore, nil)
+	prematureClear := bnc01BuildUG(alice, aliceID, groupID, alice.nowUnix()+5, updateGroupTypeSetClearBefore, nil)
 	deliverStored(bob, alice.localDeviceID, alice, prematureClear, false)
 
 	var bobMsgsAfterPrematureClear int64
@@ -2141,16 +2158,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	// Bring Me and Bob back online, wait for their connection, and let Me reject the premature clear.
 	me.networkOnline()
 	bob.networkOnline()
-	me.auditPeers()
-	bob.auditPeers()
-	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	assert.True(t, me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0, "Me and Bob should reconnect")
+	redial(t, me, bob)
 
 	deliverStored(me, bob.localDeviceID, alice, prematureClear, false)
 
@@ -2174,6 +2182,7 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 }
 
 func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	alice := newBounceUser("Alice")
@@ -2220,7 +2229,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		ID:        ownGroupID,
 		Name:      "My Own Group",
 		CreatedBy: myID,
-		CreatedAt: nowUnix(),
+		CreatedAt: me.nowUnix(),
 		Admins:    myID.String(),
 	}
 	ownState := groupState{
@@ -2237,7 +2246,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		ID:        reinvitedGroupID,
 		Name:      "Reinvited Group",
 		CreatedBy: myID,
-		CreatedAt: nowUnix(),
+		CreatedAt: me.nowUnix(),
 		Admins:    aliceID.String(),
 	}
 	reinvitedState := groupState{
@@ -2256,7 +2265,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		ID:        readdedGroupID,
 		Name:      "Readded Group",
 		CreatedBy: myID,
-		CreatedAt: nowUnix(),
+		CreatedAt: me.nowUnix(),
 		Admins:    aliceID.String(),
 	}
 	readdedState := groupState{
@@ -2274,7 +2283,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 		ID:        otherGroupID,
 		Name:      "Alice Group",
 		CreatedBy: aliceID,
-		CreatedAt: nowUnix(),
+		CreatedAt: me.nowUnix(),
 		Admins:    aliceID.String(),
 	}
 	otherState := groupState{
@@ -2288,6 +2297,7 @@ func TestGroupCreationNotificationExcludesOwnGroupUnlessReinvited(t *testing.T) 
 }
 
 func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T) {
+	t.Parallel()
 	buildSockpuppetAttack := func(t *testing.T, attacker *Bounce, groupID ID, base int64, count int) (invites []*updateGroup, accepts []frame, delUG *updateGroup, sockConfs []frame) {
 		t.Helper()
 		attackerID := attacker.currentUserID()
@@ -2431,6 +2441,7 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 }
 
 func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	me.networkOffline()
 	alice.networkOffline()

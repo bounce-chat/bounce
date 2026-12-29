@@ -207,7 +207,7 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 	b.consensusStore.Unlock()
 	if !stillTracked {
 		b.clearGroupKeyRequestCooldown(groupID)
-		go b.refreshMailboxRequests()
+		b.background(b.refreshMailboxRequests)
 	}
 
 	// Apply carried device revocations and signed user updates outside the consensus lock (updateDeviceState can
@@ -217,9 +217,9 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 		b.applyCarriedUserUpdates(NilID, u)
 	}
 	for _, id := range followUp.newUserIDs {
-		updateDMMutex.Lock()
+		b.locks.updateDM.Lock()
 		b.updateDMState(id)
-		updateDMMutex.Unlock()
+		b.locks.updateDM.Unlock()
 	}
 	for _, u := range followUp.carriedUsers {
 		b.userConnectionDesired(u.ID)
@@ -350,7 +350,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 	// Find any canonical update groups that have not been applied and make them as applied and inform the UI if needed
 	canonical := make(map[ID]bool)
-	everInGroup := make(map[ID]bool)
+	newlyInvitedUsers := make(map[ID]bool)
 	ugsToNotify := []updateGroup{}
 	for i, gs := range cs.history[1:] {
 		canonical[gs.ug.ID] = true
@@ -396,6 +396,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 			if (!wasApplied && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID))) || missingUsers[newUser.ID] {
 				allUsers = append(allUsers, newUser)
+				if !wasApplied && newUser.ID != b.currentUserID() && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID)) {
+					newlyInvitedUsers[newUser.ID] = true
+				}
 				if _, seen := userInvitedAt[newUser.ID]; !seen {
 					userInvitedAt[newUser.ID] = gs.ug.Timestamp
 				}
@@ -411,13 +414,6 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					return err
 				}
 			}
-		}
-
-		for _, member := range gs.users {
-			everInGroup[member] = true
-		}
-		for _, member := range gs.invites {
-			everInGroup[member] = true
 		}
 	}
 
@@ -809,13 +805,13 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 	// If this group contains a blocked user, leave the group if we're in it, or reject it if we're invited
 	hasBlockedUser := false
 	for _, userID := range finalState.users {
-		if blockedUser(userID) {
+		if b.blockedUser(userID) {
 			hasBlockedUser = true
 			break
 		}
 	}
 	for _, userID := range finalState.invites {
-		if blockedUser(userID) {
+		if b.blockedUser(userID) {
 			hasBlockedUser = true
 			break
 		}
@@ -829,7 +825,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: nowUnix(),
+				Timestamp: b.nowUnix(),
 				Type:      updateGroupTypeRemoveUser,
 				Data:      currentUserID[:],
 			}
@@ -838,7 +834,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				Nonce:     newNonce(),
 				Actor:     b.currentUserID(),
 				Target:    groupID,
-				Timestamp: nowUnix(),
+				Timestamp: b.nowUnix(),
 				Type:      updateGroupTypeRespondToInvite,
 				Data:      []byte{rejectInvite},
 			}
@@ -926,7 +922,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			if u.ProfileSettings.AutoJoinGroups == AlwaysAutoJoinGroups || (u.ProfileSettings.AutoJoinGroups == OnlyAutoJoinGroupsWithNoNewUsers && !unacceptedUsers) {
 				// Place the auto-accept strictly after the invite's timestamp so same-second hash tie-breaks
 				// never sort the acceptance ahead of the invite that introduced our device into the group.
-				acceptTS := nowUnix()
+				acceptTS := b.nowUnix()
 				if acceptTS == finalState.invitedAt {
 					acceptTS++
 				}
@@ -986,13 +982,11 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		return err
 	}
 
-	// Clear delivery records for users that were removed in the final state only after group_users has been
-	// updated, so concurrent reference-offer generation never sees a removed user still in group_users with
-	// empty delivery records.
-	for userID := range everInGroup {
-		if !finalState.isMember(userID) && !finalState.isInvited(userID) {
-			b.clearGroupDeliveryRecordsForUser(userID, groupID)
-		}
+	// Clear delivery records for newly invited users (so a previously departed user who is re-invited
+	// receives the full group history again) without wiping delivery records while a user is departed,
+	// which would cause getUpdateGroupsToOffer to re-offer pre-departure updates without a group creation.
+	for userID := range newlyInvitedUsers {
+		b.clearGroupDeliveryRecordsForUser(userID, groupID)
 	}
 
 	return nil
@@ -1048,7 +1042,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			// since invited or re-added us to it.
 			selfCreated := initialGroup.CreatedBy == b.currentUserID() && (gs.invitedBy == NilID || gs.invitedBy == b.currentUserID())
 			if !selfCreated {
-				deferToAnotherDevice := !uiIsInForeground.Load() && anotherDeviceIsActive.Load()
+				deferToAnotherDevice := !b.ephemeral.uiIsInForeground.Load() && b.ephemeral.anotherDeviceIsActive.Load()
 				if !deferToAnotherDevice && b.waitingForInitialSyncFrom() == NilID {
 					if gs.isMember(b.currentUserID()) {
 						b.emit(PostNotification{
@@ -1346,9 +1340,9 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 			if followUp != nil {
 				followUp.newUserIDs = append(followUp.newUserIDs, id)
 			} else {
-				updateDMMutex.Lock()
+				b.locks.updateDM.Lock()
 				b.updateDMState(id)
-				updateDMMutex.Unlock()
+				b.locks.updateDM.Unlock()
 			}
 		}
 	}
@@ -1423,8 +1417,8 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID, introducedAt int64) b
 }
 
 func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	// Get the user
 	var u user
@@ -1674,8 +1668,8 @@ func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
 }
 
 func (b *Bounce) clearGroupMessageDeliveryRecordsBefore(groupID ID, clearBefore int64) {
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	gms := []groupMessage{}
 	err := b.database.Select("id").Where("destination = ? AND written_at <= ?", groupID, clearBefore).Find(&gms).Error
@@ -1750,8 +1744,8 @@ func (b *Bounce) clearGroupMessageDeliveryRecordsBefore(groupID ID, clearBefore 
 }
 
 func (b *Bounce) clearDeliveryRecordsForFailedDelete(groupID, updateGroupID ID, followUp *consensusWriteFollowUp) {
-	deliveryRecordMutex.Lock()
-	defer deliveryRecordMutex.Unlock()
+	b.locks.deliveryRecord.Lock()
+	defer b.locks.deliveryRecord.Unlock()
 
 	// Check if we've already cleared delivery records as a result of this update group
 	var g group
@@ -1921,12 +1915,12 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 		// TODO: check if blocked / revoked?
 		rd := b.getRemoteDevice(devID)
 		if rd.connectedSockets() >= 1 {
-			go b.sendReferences(devID)
+			b.scheduleSendReferences(devID)
 		}
 	}
 
 	for _, devID := range b.onlineEncryptedDevicesInGroup(groupID) {
-		go b.sendReferences(devID)
+		b.scheduleSendReferences(devID)
 	}
 }
 

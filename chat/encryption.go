@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
-	"sync"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -137,8 +136,32 @@ func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, in
 	return plaintext, true
 }
 
-var encryptedDeviceCache = map[ID]ID{}
-var encryptedDeviceCacheMutex sync.Mutex
+func (b *Bounce) isEncryptedDevice(peer ID) bool {
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	_, ok := b.contacts.encryptedDeviceCache[peer]
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
+	return ok
+}
+
+func (b *Bounce) setEncryptedDeviceOwner(deviceID, ownerID ID) {
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	if b.contacts.encryptedDeviceCache == nil {
+		b.contacts.encryptedDeviceCache = map[ID]ID{}
+	}
+	b.contacts.encryptedDeviceCache[deviceID] = ownerID
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
+	b.peerIdentitiesChanged()
+}
+
+func (b *Bounce) evictEncryptedDeviceCache(deviceID ID) (ID, bool) {
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	claimedBy, squatted := b.contacts.encryptedDeviceCache[deviceID]
+	if squatted {
+		delete(b.contacts.encryptedDeviceCache, deviceID)
+	}
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
+	return claimedBy, squatted
+}
 
 // encryptedDevice stores any known encrypted device (both our own encrypted sync devices and contacts' encrypted
 // devices, distinguished by UserID) along with its verified ML-DSA-87 signing key so frames and listener updates
@@ -306,7 +329,7 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 		}).Error("error sealing frame for encrypted device")
 		return nil
 	}
-	recordSealedCopy(ef.ID, hostID, br)
+	b.recordSealedCopy(ef.ID, hostID, br)
 	return ef
 }
 
@@ -449,7 +472,7 @@ func (b *Bounce) getUsersInScope(br broadcastable) []user {
 
 	var unblockedUsers []user
 	for _, u := range users {
-		if !blockedUser(u.ID) {
+		if !b.blockedUser(u.ID) {
 			unblockedUsers = append(unblockedUsers, u)
 		}
 	}

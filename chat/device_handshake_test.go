@@ -20,6 +20,7 @@ func newTestDeviceIdentity(t *testing.T) (ID, uint32, []byte, []byte) {
 }
 
 func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
+	t.Parallel()
 	dialerID, dialerGen, dialerPub, dialerPriv := newTestDeviceIdentity(t)
 	accepterID, accepterGen, accepterPub, accepterPriv := newTestDeviceIdentity(t)
 
@@ -35,11 +36,11 @@ func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
 	}
 	serverCh := make(chan res, 1)
 	go func() {
-		tun, err := performDeviceHandshake(serverConn, protocolGeneration, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID)
+		tun, err := performDeviceHandshake(serverConn, protocolGeneration, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, defaultProtocolHandshakeTimeout)
 		serverCh <- res{tun, err}
 	}()
 
-	clientTun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID)
+	clientTun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
 	assert.NoError(t, err)
 	serverRes := <-serverCh
 	assert.NoError(t, serverRes.err)
@@ -69,6 +70,7 @@ func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
 }
 
 func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T) {
+	t.Parallel()
 	dialerID, dialerGen, dialerPub, dialerPriv := newTestDeviceIdentity(t)
 	expectedID, _, _, _ := newTestDeviceIdentity(t)
 	malloryID, malloryGen, malloryPub, _ := newTestDeviceIdentity(t)
@@ -83,7 +85,7 @@ func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T
 	// Dialer MUST close the connection before sending any Flight 3 bytes.
 	serverSawProof := make(chan bool, 1)
 	go func() {
-		if err := exchangeProtocolGeneration(serverConn, protocolGeneration); err != nil {
+		if err := exchangeProtocolGeneration(serverConn, protocolGeneration, defaultProtocolHandshakeTimeout); err != nil {
 			serverSawProof <- false
 			return
 		}
@@ -105,7 +107,7 @@ func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T
 		serverSawProof <- (n > 0 && err == nil)
 	}()
 
-	tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, expectedID)
+	tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, expectedID, defaultProtocolHandshakeTimeout)
 	assert.True(t, tun == nil)
 	assert.True(t, errors.Is(err, errUnexpectedDeviceIdentity), "expected errUnexpectedDeviceIdentity, got %v", err)
 	assert.False(t, <-serverSawProof, "dialer must close before sending Flight 3 proof when accepter identity mismatches")
@@ -113,6 +115,7 @@ func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T
 }
 
 func TestDeviceHandshakeRejectsTamperedProofAndRoleSwap(t *testing.T) {
+	t.Parallel()
 	dialerID, dialerGen, dialerPub, dialerPriv := newTestDeviceIdentity(t)
 	accepterID, accepterGen, accepterPub, accepterPriv := newTestDeviceIdentity(t)
 
@@ -122,7 +125,7 @@ func TestDeviceHandshakeRejectsTamperedProofAndRoleSwap(t *testing.T) {
 		defer serverConn.Close()
 
 		go func() {
-			if err := exchangeProtocolGeneration(serverConn, protocolGeneration); err != nil {
+			if err := exchangeProtocolGeneration(serverConn, protocolGeneration, defaultProtocolHandshakeTimeout); err != nil {
 				return
 			}
 			accepterChal := make([]byte, deviceHandshakeChallengeSize)
@@ -145,7 +148,7 @@ func TestDeviceHandshakeRejectsTamperedProofAndRoleSwap(t *testing.T) {
 			_, _ = exchangeHandshakeMessage(serverConn, proofBytes, maxDeviceHandshakeProofSize)
 		}()
 
-		tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID)
+		tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
 		assert.True(t, tun == nil)
 		assert.True(t, errors.Is(err, errInvalidDeviceHandshake), "expected errInvalidDeviceHandshake, got %v", err)
 	}
@@ -169,6 +172,7 @@ func TestDeviceHandshakeRejectsTamperedProofAndRoleSwap(t *testing.T) {
 }
 
 func TestDeviceHandshakeRejectsSelfConnection(t *testing.T) {
+	t.Parallel()
 	devID, gen, pub, priv := newTestDeviceIdentity(t)
 
 	clientConn, serverConn := net.Pipe()
@@ -179,17 +183,18 @@ func TestDeviceHandshakeRejectsSelfConnection(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := performDeviceHandshake(serverConn, protocolGeneration, handshakeRoleAccepter, devID, gen, pub, priv, NilID)
+		_, err := performDeviceHandshake(serverConn, protocolGeneration, handshakeRoleAccepter, devID, gen, pub, priv, NilID, defaultProtocolHandshakeTimeout)
 		errCh <- err
 	}()
 
-	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, devID, gen, pub, priv, NilID)
+	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, devID, gen, pub, priv, NilID, defaultProtocolHandshakeTimeout)
 	serverErr := <-errCh
 	assert.True(t, errors.Is(clientErr, errSelfConnection))
 	assert.True(t, errors.Is(serverErr, errSelfConnection))
 }
 
 func TestDeviceHandshakeProtocolGenerationMismatchFailsFast(t *testing.T) {
+	t.Parallel()
 	dialerID, dialerGen, dialerPub, dialerPriv := newTestDeviceIdentity(t)
 	accepterID, accepterGen, accepterPub, accepterPriv := newTestDeviceIdentity(t)
 
@@ -201,17 +206,18 @@ func TestDeviceHandshakeProtocolGenerationMismatchFailsFast(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := performDeviceHandshake(serverConn, protocolGeneration+1, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID)
+		_, err := performDeviceHandshake(serverConn, protocolGeneration+1, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, defaultProtocolHandshakeTimeout)
 		errCh <- err
 	}()
 
-	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID)
+	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
 	serverErr := <-errCh
 	assert.True(t, errors.Is(clientErr, ErrIncompatibleProtocol))
 	assert.True(t, errors.Is(serverErr, ErrIncompatibleProtocol))
 }
 
 func TestSyncStringIncludesDeviceIDAndPinsHandshake(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	alice := newBounceUser("Alice")

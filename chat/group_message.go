@@ -127,10 +127,10 @@ func (gm *groupMessage) empty() bool {
 }
 
 func (b *Bounce) handleGroupMessage(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	groupMutex.Lock()
-	defer groupMutex.Unlock()
-	readReceiptMutex.Lock()
-	defer readReceiptMutex.Unlock()
+	b.locks.group.Lock()
+	defer b.locks.group.Unlock()
+	b.locks.readReceipt.Lock()
+	defer b.locks.readReceipt.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -219,14 +219,14 @@ func (b *Bounce) handleGroupMessage(peer ID, payload []byte, sig *signature, cat
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(gm.getAuthor()) {
+	if b.blockedUser(gm.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     gm.ID,
 			"author": gm.getAuthor(),
 		}).Warn("ignoring group message from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				b.rejectMessage(peer, typeGroupMessage, gm.ID)
 			}
 		}
@@ -418,11 +418,11 @@ func (b *Bounce) shouldNotifyGM(gm *groupMessage) bool {
 		return false
 	}
 
-	if anotherDeviceIsActive.Load() && !uiIsInForeground.Load() {
+	if b.ephemeral.anotherDeviceIsActive.Load() && !b.ephemeral.uiIsInForeground.Load() {
 		return false
 	}
 
-	if uiIsInForeground.Load() && autoscrolling(gm.Destination) {
+	if b.ephemeral.uiIsInForeground.Load() && b.autoscrolling(gm.Destination) {
 		return false
 	}
 
@@ -586,6 +586,6 @@ func (b *Bounce) sendGroupMessage(thread ID, text string, attachments []Outgoing
 		ActionID:         actionID,
 	}})
 
-	go b.broadcast(gm)
+	b.background(func() { b.broadcast(gm) })
 	return nil
 }

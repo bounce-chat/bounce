@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
+	t.Parallel()
 	me, _, bob, groupID := createUsersAndGroups(t)
 	data := []byte("the original attachment")
 	assert.NoError(t, me.sendGroupMessage(groupID, "original", []OutgoingAttachment{{
@@ -54,6 +55,7 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 }
 
 func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
+	t.Parallel()
 	me, _, bob, groupID := createUsersAndGroups(t)
 	data := []byte("the original image")
 	assert.NoError(t, me.sendGroupMessage(groupID, "original image", []OutgoingAttachment{{
@@ -94,6 +96,7 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 }
 
 func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	invalid := fileAttachment{FileID: NewID(), Name: "invalid.txt", Size: -1}
 
@@ -122,6 +125,7 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 }
 
 func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	dm := directMessage{
 		Signer: alice.localDeviceID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
@@ -143,6 +147,7 @@ func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
 }
 
 func TestValidatingMessageAttachments(t *testing.T) {
+	t.Parallel()
 	validFile := fileAttachment{FileID: NewID(), Name: strings.Repeat("é", maximumAttachmentNameLength), Size: 0}
 	validImage := imageAttachment{
 		FileID: NewID(), Name: strings.Repeat("n", maximumAttachmentNameLength), Size: 0,
@@ -226,6 +231,7 @@ func TestValidatingMessageAttachments(t *testing.T) {
 }
 
 func TestSendingRejectsInvalidAttachments(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	tooMany := make([]OutgoingAttachment, MaximumFileAttachments+1)
 	for i := range tooMany {
@@ -253,6 +259,7 @@ func TestSendingRejectsInvalidAttachments(t *testing.T) {
 }
 
 func TestALargeAttachmentIsServedFromWhereTheUserKeepsIt(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	source, data := largeSourceFile(t)
@@ -287,6 +294,7 @@ func TestALargeAttachmentIsServedFromWhereTheUserKeepsIt(t *testing.T) {
 }
 
 func TestALargeAttachmentCanBeCopiedIntoTheBlobsDirectory(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	data := make([]byte, EmbeddedFileLimit+fileChunkSize/2)
@@ -357,6 +365,7 @@ func (r *countingReader) Read(p []byte) (int, error) {
 }
 
 func TestAnAttachmentWithNowhereToBeServedFromIsOnlyReadAsFarAsTheEmbeddedLimit(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	data := make([]byte, EmbeddedFileLimit+3*fileChunkSize)
 	counted := &countingReader{source: bytes.NewReader(data)}

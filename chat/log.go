@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"sync"
@@ -95,19 +96,26 @@ func sanitizeLogEntry(e *log.Entry) *log.Entry {
 	return sanitised
 }
 
-type filehook struct{}
+type filehook struct {
+	unsanitized bool
+	writer      io.Writer
+}
 
 func (h *filehook) Levels() []log.Level {
 	return log.AllLevels
 }
 
 func (h *filehook) Fire(e *log.Entry) error {
-	if !unsanitizedLogs {
+	if !unsanitizedLogs && !h.unsanitized {
 		e = sanitizeLogEntry(e)
 	}
 	line, err := nocolor.Format(e)
 	if err == nil {
-		logfile.Write(line)
+		w := h.writer
+		if w == nil {
+			w = logfile
+		}
+		w.Write(line)
 	}
 	return nil
 }
@@ -136,6 +144,14 @@ var logHooksInstalled sync.Once
 // log file as the warning it is turned into.
 func installLogHooks(configDirectory string) {
 	logHooksInstalled.Do(func() {
+		if os.Getenv("REPORT_CALLER") == "true" {
+			log.SetReportCaller(true)
+		}
+		if os.Getenv("DEBUG") == "true" {
+			log.SetLevel(log.DebugLevel)
+		} else {
+			log.SetLevel(log.InfoLevel)
+		}
 		logfile.Filename = configDirectory + "/bounce-log.txt"
 		log.SetFormatter(&sanitizingFormatter{inner: log.StandardLogger().Formatter})
 		log.AddHook(&shutdownFatalHook{})

@@ -13,6 +13,7 @@ import (
 )
 
 func TestSignatureAlgorithmRoundTripAndValidation(t *testing.T) {
+	t.Parallel()
 	algo, ok := signatureAlgorithm(signatureGenerationMLDSA87)
 	assert.True(t, ok)
 	assert.Equal(t, uint32(signatureGenerationMLDSA87), algo.Version())
@@ -62,6 +63,7 @@ func TestSignatureAlgorithmRoundTripAndValidation(t *testing.T) {
 }
 
 func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
+	t.Parallel()
 	// 1. 14-byte big-endian header round-trip for unsigned and signed frames.
 	t.Run("RoundTrip", func(t *testing.T) {
 		server, client := net.Pipe()
@@ -199,6 +201,7 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 }
 
 func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// Persist a directMessage without a signature row.
@@ -255,6 +258,7 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 }
 
 func TestReadSideEnforcementDropsUnsignedOrTamperedSignedFrames(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	dm := directMessage{
@@ -290,6 +294,7 @@ func TestReadSideEnforcementDropsUnsignedOrTamperedSignedFrames(t *testing.T) {
 }
 
 func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	sigCount := func(b *Bounce, frameID ID, frameType uint16) int64 {
@@ -427,6 +432,7 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 }
 
 func TestEmbeddedSignatureEnvelopesCatchUpSealedAndCarried(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// 1. catchUp with an unknown signature version alongside a valid signed frame:
@@ -455,16 +461,16 @@ func TestEmbeddedSignatureEnvelopesCatchUpSealedAndCarried(t *testing.T) {
 	validDM.ID = validDM.generateID()
 	validSig := testSignStruct(alice, typeDirectMessage, validDM)
 
-	referenceRequestMutex.Lock()
+	me.locks.referenceRequest.Lock()
 	assert.NoError(t, me.referenceDatabase.Create(&frameReference{
 		FrameID:    unknownDM.ID,
 		Type:       typeDirectMessage,
 		Peer:       alice.localDeviceID,
 		KnownPeer:  true,
 		State:      referenceStateRequested,
-		LastAction: nowUnix(),
+		LastAction: me.nowUnix(),
 	}).Error)
-	referenceRequestMutex.Unlock()
+	me.locks.referenceRequest.Unlock()
 
 	cu := catchUp{
 		Frames: []frame{
@@ -519,6 +525,7 @@ func TestEmbeddedSignatureEnvelopesCatchUpSealedAndCarried(t *testing.T) {
 }
 
 func TestDeferredVerificationGroupCreationAndCatchUpUpdateGroup(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// 1. Stranger groupCreation: Carol is completely unknown to Me.

@@ -11,6 +11,7 @@ import (
 )
 
 func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice1 := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -91,21 +92,21 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 }
 
 func TestMultiNetworkListenerFailover(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice", "net-a", "net-b")
 	bob := newUser(t, mesh, "Bob", "net-a", "net-b")
 	addContact(t, alice, bob)
 
-	// Both devices should advertise listeners on both networks.
-	aliceInit := alice.InitialState()
-	_ = aliceInit
+	// Drop net-a without firing Bounce's global NetworkOffline, then restart Alice so her
+	// fresh dial attempt tries net-a first and fails over to net-b.
+	bob.networks[0].DropNetwork()
+	alice.networks[0].DropNetwork()
+
+	// Both devices should still advertise listeners on both networks across restart.
 	alice.Restart(t, "")
 	assert.Equal(t, 1, len(alice.InitialState().SyncDevices))
 	assert.Equal(t, 2, len(alice.InitialState().SyncDevices[0].Listeners))
-
-	// Drop net-a without firing Bounce's global NetworkOffline; Alice fails over to net-b.
-	bob.networks[0].DropNetwork()
-	alice.networks[0].DropNetwork()
 
 	fromBob := bob.Mark()
 	alice.MustAction(t, func(id chat.ID) {
@@ -118,6 +119,7 @@ func TestMultiNetworkListenerFailover(t *testing.T) {
 }
 
 func TestBackgroundSyncWaitForSync(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice1 := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -148,6 +150,7 @@ func TestBackgroundSyncWaitForSync(t *testing.T) {
 }
 
 func TestSyncDeviceWrongSecretRejected(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	fresh := openTestClient(t, mesh, clientOptions{withKeystore: true})

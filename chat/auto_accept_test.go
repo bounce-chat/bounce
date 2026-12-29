@@ -13,11 +13,11 @@ import (
 
 // setAutoJoin applies the setting and advances the test clock by one second: the setting only governs invitations
 // that arrive after it was changed, and both are stamped in whole seconds
-func setAutoJoin(t *testing.T, b *Bounce, value int) {
+func setAutoJoin(t *testing.T, b *Bounce, value int, others ...*Bounce) {
 	t.Helper()
 	b.SetAutoJoinGroups(value)
 	drainActions(t, b)
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, append([]*Bounce{b}, others...)...)
 }
 
 // inviteToNewGroup has the creator make a group inviting the given users, and waits until the invitee holds its
@@ -46,9 +46,10 @@ func acceptances(b *Bounce, groupID, by ID) int64 {
 }
 
 func TestAnAutomaticAcceptanceIsBroadcastAndAcceptsTheMembers(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, _, bob, _ := createUsersAndGroups(t)
-	setAutoJoin(t, bob, AlwaysAutoJoinGroups)
+	setAutoJoin(t, bob, AlwaysAutoJoinGroups, me)
 	assert.NoError(t, bob.database.Table("users").Where("id = ?", me.currentUserID()).Update("accepted", false).Error)
 
 	groupID := inviteToNewGroup(t, me, bob, "Auto", bob.currentUserID())

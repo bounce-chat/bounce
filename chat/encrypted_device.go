@@ -2,13 +2,13 @@ package chat
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
@@ -24,15 +24,7 @@ import (
 const referenceOfferChallengeContext = "bounce-reference-offer-challenge"
 const manageEncryptedDeviceContext = "bounce-manage-encrypted-device"
 
-// The encrypted devices we have asked to manage, and when.  An answer is only taken from a device asked within
-// wantToManageWindow; entries are compared against the clock rather than removed by a timer, so asking again
-// restarts the window instead of being cut short by the first request's expiry.
-var wantToManage = map[ID]time.Time{}
-var wantToManageMutex sync.Mutex
-
 const wantToManageWindow = 5 * time.Minute
-
-var encryptedDeviceManagementMutex sync.Mutex
 
 // EncryptedDevice is a running headless store-and-forward Bounce node.
 type EncryptedDevice interface {
@@ -51,9 +43,9 @@ func (b *Bounce) DeviceID() ID {
 }
 
 func (b *Bounce) SetupString() string {
-	encryptedDeviceManagementMutex.Lock()
-	key := b.encryptedSetupKey
-	encryptedDeviceManagementMutex.Unlock()
+	b.encryptedHost.managementMutex.Lock()
+	key := b.encryptedHost.setupKey
+	b.encryptedHost.managementMutex.Unlock()
 	if key == "" {
 		return ""
 	}
@@ -61,14 +53,14 @@ func (b *Bounce) SetupString() string {
 }
 
 func (b *Bounce) Wait() {
-	if b.primaryNetworkDone != nil {
+	if b.lifecycle.primaryNetworkDone != nil {
 		select {
-		case <-b.primaryNetworkDone:
-		case <-b.done:
+		case <-b.lifecycle.primaryNetworkDone:
+		case <-b.lifecycle.done:
 		}
 		return
 	}
-	<-b.done
+	<-b.lifecycle.done
 }
 
 type authorizedUser struct {
@@ -80,12 +72,6 @@ type authorizedUser struct {
 // OS signal handlers or printing to stdout. Callers can inspect SetupString(), wait with Wait(), and
 // stop the node cleanly with Shutdown().
 func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice, error) {
-	if os.Getenv("DEBUG") == "true" {
-		log.SetLevel(log.DebugLevel)
-		log.SetReportCaller(true)
-	} else {
-		log.SetLevel(log.InfoLevel)
-	}
 	nets, err := validateNetworks(networks)
 	if err != nil {
 		return nil, err
@@ -94,16 +80,22 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	runningEngines.Add(1)
 
 	b := &Bounce{
-		encrypted:                 true,
-		platform:                  platform,
-		network:                   nets[0],
-		networks:                  nets,
-		referenceState:            newReferenceState(),
-		devicePool:                newDevicePool(),
-		done:                      make(chan struct{}),
-		primaryNetworkDone:        make(chan struct{}),
-		handlerSlots:              make(chan struct{}, maximumRunningHandlersGlobal),
-		encryptedChunkRequestWake: make(chan struct{}, 1),
+		encrypted:      true,
+		platform:       platform,
+		network:        nets[0],
+		networks:       nets,
+		referenceState: newReferenceState(),
+		devicePool:     newDevicePool(),
+		lifecycle: engineLifecycle{
+			done:               make(chan struct{}),
+			primaryNetworkDone: make(chan struct{}),
+			handlerSlots:       make(chan struct{}, maximumRunningHandlersGlobal),
+		},
+		contacts:      newContactState(),
+		pairing:       newPairingState(time.Duration(defaultAddUserOfferValidForSeconds)*time.Second, time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second),
+		ephemeral:     newEphemeralState(),
+		files:         newFileState(),
+		encryptedHost: newEncryptedHostState(true),
 	}
 	b.ensureOnlyOneInstance()
 
@@ -136,9 +128,9 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	if !b.encryptedManagerProvisioned() {
 		secretBytes := make([]byte, 16)
 		rand.Read(secretBytes)
-		encryptedDeviceManagementMutex.Lock()
-		b.encryptedSetupKey = fmt.Sprintf("%x", secretBytes)
-		encryptedDeviceManagementMutex.Unlock()
+		b.encryptedHost.managementMutex.Lock()
+		b.encryptedHost.setupKey = fmt.Sprintf("%x", secretBytes)
+		b.encryptedHost.managementMutex.Unlock()
 	}
 
 	b.background(b.keepEncryptedDevicePruned)
@@ -155,7 +147,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 		go netProvider.Start(callbacks)
 	}
 	go func() {
-		defer close(b.primaryNetworkDone)
+		defer close(b.lifecycle.primaryNetworkDone)
 		b.network.Start(callbacks)
 	}()
 
@@ -198,7 +190,7 @@ func (b *Bounce) keepEncryptedDevicePruned() {
 
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case <-ticker.C:
 		}
@@ -208,7 +200,7 @@ func (b *Bounce) keepEncryptedDevicePruned() {
 
 func (b *Bounce) pruneEncryptedDevice() {
 	now := time.Now().Unix()
-	cutoff := time.Now().Add(-encryptedHostRetention).Unix()
+	cutoff := time.Now().Add(-b.limits.getEncryptedHostRetention()).Unix()
 	err := deleteEach[encryptedFrame](b.database, "(delete_at != 0 AND delete_at <= ?) OR (expires = ? AND saved_at < ?)", now, true, cutoff)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -239,39 +231,39 @@ func (b *Bounce) forgetDepartedPeers() {
 		return inPool && rd.connectedSockets() > 0
 	}
 
-	peerUserKeyMutex.Lock()
-	for peer := range peerUserKeys {
+	b.encryptedHost.peerUserKeyMutex.Lock()
+	for peer := range b.encryptedHost.peerUserKeys {
 		if !connected(peer) {
-			delete(peerUserKeys, peer)
+			delete(b.encryptedHost.peerUserKeys, peer)
 		}
 	}
-	peerUserKeyMutex.Unlock()
+	b.encryptedHost.peerUserKeyMutex.Unlock()
 
-	b.peerMailboxLabelsMutex.Lock()
-	for peer := range b.peerMailboxLabels {
+	b.encryptedHost.peerMailboxLabelsMutex.Lock()
+	for peer := range b.encryptedHost.peerMailboxLabels {
 		if !connected(peer) {
-			delete(b.peerMailboxLabels, peer)
-			delete(b.peerMailboxGeneration, peer)
+			delete(b.encryptedHost.peerMailboxLabels, peer)
+			delete(b.encryptedHost.peerMailboxGeneration, peer)
 		}
 	}
-	b.peerMailboxLabelsMutex.Unlock()
+	b.encryptedHost.peerMailboxLabelsMutex.Unlock()
 
-	lastERORTimeMutex.Lock()
-	for peer := range lastERORTime {
+	b.encryptedHost.lastERORTimeMutex.Lock()
+	for peer := range b.encryptedHost.lastERORTime {
 		if !connected(peer) {
-			delete(lastERORTime, peer)
+			delete(b.encryptedHost.lastERORTime, peer)
 		}
 	}
-	lastERORTimeMutex.Unlock()
+	b.encryptedHost.lastERORTimeMutex.Unlock()
 
-	referenceOfferChallengeMutex.Lock()
-	for peer := range referenceOfferChallengeTime {
+	b.encryptedHost.referenceOfferChallengeMutex.Lock()
+	for peer := range b.encryptedHost.referenceOfferChallengeTime {
 		if !connected(peer) {
-			delete(referenceOfferChallengeTime, peer)
-			delete(referenceOfferChallengeMap, peer)
+			delete(b.encryptedHost.referenceOfferChallengeTime, peer)
+			delete(b.encryptedHost.referenceOfferChallengeMap, peer)
 		}
 	}
-	referenceOfferChallengeMutex.Unlock()
+	b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 }
 
 func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
@@ -306,6 +298,9 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 	}
 	restrictDatabaseFiles(databasePath)
 	b.requireEncryptedDatabase()
+	dbCtx := context.WithValue(context.Background(), platformContextKey{}, b.platform)
+	dbCtx = context.WithValue(dbCtx, bounceContextKey{}, b)
+	b.database = b.database.WithContext(dbCtx)
 
 	// Set max connections to 1 to avoid locks
 	sqliteDB, err := b.database.DB()
@@ -437,8 +432,8 @@ func (edmr *encryptedDeviceManagementRequest) getPayload() []byte {
 }
 
 func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	encryptedDeviceManagementMutex.Lock()
-	defer encryptedDeviceManagementMutex.Unlock()
+	b.encryptedHost.managementMutex.Lock()
+	defer b.encryptedHost.managementMutex.Unlock()
 
 	if b.encryptedManagerProvisioned() {
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{Accepted: false})
@@ -464,7 +459,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 		return nil, false
 	}
 
-	if b.encryptedSetupKey != "" && subtle.ConstantTimeCompare([]byte(edmr.Secret), []byte(b.encryptedSetupKey)) == 1 {
+	if b.encryptedHost.setupKey != "" && subtle.ConstantTimeCompare([]byte(edmr.Secret), []byte(b.encryptedHost.setupKey)) == 1 {
 		au := authorizedUser{
 			ID:         NewID(),
 			SigningKey: edmr.SigningKey,
@@ -475,7 +470,11 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 				"error": err.Error(),
 			}).Fatal("database error creating authorized user")
 		}
-		b.encryptedSetupKey = ""
+		b.encryptedHost.setupKey = ""
+
+		// If the claiming peer already answered the connection challenge before this request ran,
+		// register any mailboxes it already asked for now that authorized_users holds its key.
+		b.registerOwnerMailboxes(peer)
 
 		sig := b.signAsLocalDevice(encryptedDeviceBindingHash(b.localDeviceID, edmr.UserID), encryptedDeviceBindContext)
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{
@@ -523,14 +522,17 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 		Secret:     secret,
 	}
 
-	wantToManageMutex.Lock()
-	for asked, at := range wantToManage {
+	b.encryptedHost.wantToManageMutex.Lock()
+	if b.encryptedHost.wantToManage == nil {
+		b.encryptedHost.wantToManage = map[ID]time.Time{}
+	}
+	for asked, at := range b.encryptedHost.wantToManage {
 		if time.Since(at) > wantToManageWindow {
-			delete(wantToManage, asked)
+			delete(b.encryptedHost.wantToManage, asked)
 		}
 	}
-	wantToManage[deviceID] = time.Now()
-	wantToManageMutex.Unlock()
+	b.encryptedHost.wantToManage[deviceID] = time.Now()
+	b.encryptedHost.wantToManageMutex.Unlock()
 
 	go b.sendDirect(deviceID, &edmr)
 
@@ -569,12 +571,12 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 		return nil, false
 	}
 
-	wantToManageMutex.Lock()
-	asked, ok := wantToManage[peer]
+	b.encryptedHost.wantToManageMutex.Lock()
+	asked, ok := b.encryptedHost.wantToManage[peer]
 	if ok && time.Since(asked) <= wantToManageWindow {
-		delete(wantToManage, peer)
+		delete(b.encryptedHost.wantToManage, peer)
 	}
-	wantToManageMutex.Unlock()
+	b.encryptedHost.wantToManageMutex.Unlock()
 	if !ok || time.Since(asked) > wantToManageWindow {
 		log.Warn("received encrypted device management response from peer that we did not request to manage recently")
 		return nil, false
@@ -631,7 +633,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 
 			// It was a stranger when we connected to it, so it was told nothing then.  Now that it is ours, tell it
 			// which mailboxes we can read; once it answers with its offer we will upload what we hold.
-			go b.sendMailboxRequest(peer)
+			b.background(func() { b.sendMailboxRequest(peer) })
 		}
 	} else {
 		b.emit(EncryptedDeviceRejected{})
@@ -744,11 +746,9 @@ func (ef encryptedFrame) getPayload() []byte {
 	return bytes
 }
 
-var encryptedFrameMutex sync.Mutex
-
 func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	encryptedFrameMutex.Lock()
-	defer encryptedFrameMutex.Unlock()
+	b.encryptedHost.frameMutex.Lock()
+	defer b.encryptedHost.frameMutex.Unlock()
 
 	var ef encryptedFrame
 	err := unmarshalMsgpack(payload, &ef)
@@ -920,16 +920,16 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 	b.markFrameDelivered(ef.ID, typeEncryptedFrame, peer)
 	go b.sendAck(peer, typeEncryptedFrame, ef.ID)
 
-	go b.encryptedBroadcast(ef)
+	b.background(func() { b.encryptedBroadcast(ef) })
 
 	return nil, false
 }
 
 // encryptedBroadcast pushes a newly stored frame to every connected peer that has asked for one of its mailboxes
 func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
-	b.peerMailboxLabelsMutex.Lock()
+	b.encryptedHost.peerMailboxLabelsMutex.Lock()
 	readers := map[ID]mailboxEntry{}
-	for peer, labels := range b.peerMailboxLabels {
+	for peer, labels := range b.encryptedHost.peerMailboxLabels {
 		for _, entry := range ef.Mailboxes {
 			if labels[string(entry.Label)] {
 				readers[peer] = entry
@@ -937,7 +937,7 @@ func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
 			}
 		}
 	}
-	b.peerMailboxLabelsMutex.Unlock()
+	b.encryptedHost.peerMailboxLabelsMutex.Unlock()
 
 	for peer, entry := range readers {
 		var dr deliveryRecord
@@ -1103,22 +1103,22 @@ func (b *Bounce) updateEncryptedClearBefore(thread ID, timestamp int64) {
 		return
 	}
 
-	encryptedDeviceCacheMutex.Lock()
-	for peerID := range encryptedDeviceCache {
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	for peerID := range b.contacts.encryptedDeviceCache {
 		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
-			go b.sendEncryptedClearBefores(peerID)
+			b.background(func() { b.sendEncryptedClearBefores(peerID) })
 		}
 	}
-	encryptedDeviceCacheMutex.Unlock()
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
 }
 
 // sendEncryptedClearBefores sends an encrypted device every clear it has not yet received, as mailbox labels.  Our
 // own encrypted devices get every clear; another user's encrypted device gets the clears for the conversations we
 // share with that user.
 func (b *Bounce) sendEncryptedClearBefores(peer ID) {
-	encryptedDeviceCacheMutex.Lock()
-	ownerID, ok := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	ownerID, ok := b.contacts.encryptedDeviceCache[peer]
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
 	if !ok {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -1237,33 +1237,27 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 
 	// The challenge is an encrypted device asking who we are; one we know of is also told what we can read.  Anyone
 	// can pose a challenge, and our mailboxes are not for anyone who asks.
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
-	if encryptedPeer {
-		go b.sendMailboxRequest(peer)
+	if b.isEncryptedDevice(peer) {
+		b.background(func() { b.sendMailboxRequest(peer) })
 	}
 
 	return nil, false
 }
 
-var referenceOfferChallengeMutex sync.Mutex
-var referenceOfferChallengeMap = map[ID][]byte{}
-var referenceOfferChallengeTime = map[ID]int64{}
-var peerUserKeys = map[ID][]byte{}
-var peerUserKeyMutex sync.Mutex
-
-var lastERORTime = map[ID]int64{}
-var lastERORTimeMutex sync.Mutex
-
 func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer ID) {
 	challenge := make([]byte, 32)
 	rand.Read(challenge)
 
-	referenceOfferChallengeMutex.Lock()
-	referenceOfferChallengeMap[peer] = challenge
-	referenceOfferChallengeTime[peer] = time.Now().Unix()
-	referenceOfferChallengeMutex.Unlock()
+	b.encryptedHost.referenceOfferChallengeMutex.Lock()
+	if b.encryptedHost.referenceOfferChallengeMap == nil {
+		b.encryptedHost.referenceOfferChallengeMap = map[ID][]byte{}
+	}
+	if b.encryptedHost.referenceOfferChallengeTime == nil {
+		b.encryptedHost.referenceOfferChallengeTime = map[ID]int64{}
+	}
+	b.encryptedHost.referenceOfferChallengeMap[peer] = challenge
+	b.encryptedHost.referenceOfferChallengeTime[peer] = time.Now().Unix()
+	b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 
 	start := time.Now().Unix()
 	b.background(func() {
@@ -1274,14 +1268,14 @@ func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer ID) {
 			})
 
 			select {
-			case <-b.done:
+			case <-b.lifecycle.done:
 				return
 			case <-time.After(5 * time.Second):
 			}
 
-			lastERORTimeMutex.Lock()
-			t, ok := lastERORTime[peer]
-			lastERORTimeMutex.Unlock()
+			b.encryptedHost.lastERORTimeMutex.Lock()
+			t, ok := b.encryptedHost.lastERORTime[peer]
+			b.encryptedHost.lastERORTimeMutex.Unlock()
 			if ok && t >= start {
 				success = true
 				break
@@ -1315,9 +1309,12 @@ func (eroc *encryptedReferenceOfferResponse) getPayload() []byte {
 }
 
 func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	lastERORTimeMutex.Lock()
-	lastERORTime[peer] = time.Now().Unix()
-	lastERORTimeMutex.Unlock()
+	b.encryptedHost.lastERORTimeMutex.Lock()
+	if b.encryptedHost.lastERORTime == nil {
+		b.encryptedHost.lastERORTime = map[ID]int64{}
+	}
+	b.encryptedHost.lastERORTime[peer] = time.Now().Unix()
+	b.encryptedHost.lastERORTimeMutex.Unlock()
 
 	var eror encryptedReferenceOfferResponse
 	err := unmarshalMsgpack(payload, &eror)
@@ -1329,15 +1326,15 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 	}
 
 	// Make sure that we offered a challenge to this device recently
-	referenceOfferChallengeMutex.Lock()
-	for p, ts := range referenceOfferChallengeTime {
+	b.encryptedHost.referenceOfferChallengeMutex.Lock()
+	for p, ts := range b.encryptedHost.referenceOfferChallengeTime {
 		if ts < time.Now().Add(-5*time.Minute).Unix() {
-			delete(referenceOfferChallengeTime, p)
-			delete(referenceOfferChallengeMap, p)
+			delete(b.encryptedHost.referenceOfferChallengeTime, p)
+			delete(b.encryptedHost.referenceOfferChallengeMap, p)
 		}
 	}
-	challenge, ok := referenceOfferChallengeMap[peer]
-	referenceOfferChallengeMutex.Unlock()
+	challenge, ok := b.encryptedHost.referenceOfferChallengeMap[peer]
+	b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 	if !ok {
 		// A slow peer answering a challenge that has since expired does this routinely
 		log.WithFields(log.Fields{
@@ -1349,14 +1346,17 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 	message := referenceOfferChallengeMessage(challenge, b.localDeviceID, peer)
 	if verifyWithSigningKey(eror.SigningKey, message, eror.Signature, referenceOfferChallengeContext) {
 		// Discard the single-use challenge immediately
-		referenceOfferChallengeMutex.Lock()
-		delete(referenceOfferChallengeTime, peer)
-		delete(referenceOfferChallengeMap, peer)
-		referenceOfferChallengeMutex.Unlock()
+		b.encryptedHost.referenceOfferChallengeMutex.Lock()
+		delete(b.encryptedHost.referenceOfferChallengeTime, peer)
+		delete(b.encryptedHost.referenceOfferChallengeMap, peer)
+		b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 
-		peerUserKeyMutex.Lock()
-		peerUserKeys[peer] = eror.SigningKey
-		peerUserKeyMutex.Unlock()
+		b.encryptedHost.peerUserKeyMutex.Lock()
+		if b.encryptedHost.peerUserKeys == nil {
+			b.encryptedHost.peerUserKeys = map[ID][]byte{}
+		}
+		b.encryptedHost.peerUserKeys[peer] = eror.SigningKey
+		b.encryptedHost.peerUserKeyMutex.Unlock()
 
 		// The peer proved who it is; what it can read is decided by the mailboxes it asks for.  If it already
 		// asked before proving itself, register those as the owner's and answer now.
@@ -1482,14 +1482,14 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 			// revoked devices cannot keep owner privileges on an existing connection while legitimate devices
 			// with the new key re-prove ownership.
 			rechallenge := []ID{}
-			peerUserKeyMutex.Lock()
-			for peerID, key := range peerUserKeys {
+			b.encryptedHost.peerUserKeyMutex.Lock()
+			for peerID, key := range b.encryptedHost.peerUserKeys {
 				if bytes.Equal(key, au.SigningKey) {
-					delete(peerUserKeys, peerID)
+					delete(b.encryptedHost.peerUserKeys, peerID)
 					rechallenge = append(rechallenge, peerID)
 				}
 			}
-			peerUserKeyMutex.Unlock()
+			b.encryptedHost.peerUserKeyMutex.Unlock()
 			for _, peerID := range rechallenge {
 				if b.getRemoteDevice(peerID).connectedSockets() > 0 {
 					b.challengeUnencryptedPeerForReferenceOffer(peerID)

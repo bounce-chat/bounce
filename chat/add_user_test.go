@@ -43,6 +43,7 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 }
 
 func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	mallory := newBounceUser("Mallory")
@@ -109,6 +110,7 @@ func TestAddUserCannotBeReMintedOrDeliveredByUnauthorizedPeer(t *testing.T) {
 }
 
 func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	mallory := newBounceUser("Mallory")
@@ -150,11 +152,6 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	// Block Mallory, wait for the async updateDM to persist, and remove the existing add_users row
 	// so the block check itself is exercised.
 	assert.NoError(t, me.blockUser(mallory.currentUserID()))
-	t.Cleanup(func() {
-		blockedUsersMutex.Lock()
-		delete(blockedUsers, mallory.currentUserID())
-		blockedUsersMutex.Unlock()
-	})
 	var blockUD updateDM
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -164,7 +161,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	assert.NotEqual(t, NilID, blockUD.ID)
-	assert.True(t, blockedUser(mallory.currentUserID()))
+	assert.True(t, me.blockedUser(mallory.currentUserID()))
 	assert.NoError(t, me.database.Delete(&origAU).Error)
 
 	// Re-delivering from Mallory's device while Mallory is blocked must be dropped without storing.
@@ -206,6 +203,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 }
 
 func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	cu, ok := me.currentUser()
@@ -261,6 +259,7 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 }
 
 func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 
@@ -287,7 +286,7 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	// Expired offers are pruned when creating a new one.
 	expiredSecret := "expired-add-user-secret"
 	assert.NoError(t, me.database.Create(&addUserOffer{
-		Timestamp: time.Now().Unix() - addUserOfferValidForSeconds - 10,
+		Timestamp: time.Now().Unix() - defaultAddUserOfferValidForSeconds - 10,
 		Secret:    expiredSecret,
 	}).Error)
 

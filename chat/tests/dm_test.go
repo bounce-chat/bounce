@@ -11,6 +11,7 @@ import (
 )
 
 func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -64,9 +65,26 @@ func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
 		return ev.Target == sent2.ID
 	})
 
-	// Typing indicator per-DM override updates DMState and persists across restart.
-	// (Live cross-engine typing delivery uses package-level typingIndicatorSeen/typingState,
-	// slated to move onto Bounce in Phase 2.)
+	// Live cross-engine typing indicator: Alice typing shows on Bob, and sending a DM clears it.
+	fromBob = bob.Mark()
+	alice.Engine().TypingInDirectMessage(bob.UserID())
+	show := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.ShowTypingIndicator) bool {
+		return ev.UserID == alice.UserID() && ev.ThreadID == alice.UserID()
+	})
+	assert.Equal(t, alice.UserID(), show.UserID)
+
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "finished typing", nil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "finished typing"
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.HideTypingIndicator) bool {
+		return ev.UserID == alice.UserID() && ev.ThreadID == alice.UserID()
+	})
+
+	// Typing indicator per-DM override updates DMState and suppresses sending indicators.
 	fromAlice = alice.Mark()
 	alice.MustAction(t, func(id chat.ID) {
 		alice.Engine().SetDMTypingIndicatorSettings(bob.UserID(), true, false, id)
@@ -75,9 +93,16 @@ func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
 		return ev.ID == bob.UserID() && ev.State.OverrideTypingIndicatorSetting
 	})
 	assert.False(t, st.State.TypingIndicatorsEnabled)
+
+	fromBob = bob.Mark()
+	alice.Engine().TypingInDirectMessage(bob.UserID())
+	assertNoEventFrom(t, bob, fromBob, 300*time.Millisecond, func(ev chat.ShowTypingIndicator) bool {
+		return ev.UserID == alice.UserID() && ev.ThreadID == alice.UserID()
+	})
 }
 
 func TestNoteToSelfAndDMStatePersistence(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 
@@ -115,6 +140,7 @@ func TestNoteToSelfAndDMStatePersistence(t *testing.T) {
 }
 
 func TestDMRetentionClearHistoryMuteAndCloseOpen(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -180,6 +206,7 @@ func TestDMRetentionClearHistoryMuteAndCloseOpen(t *testing.T) {
 }
 
 func TestDMThreadHistoryPagination(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")
@@ -231,34 +258,49 @@ func TestDMThreadHistoryPagination(t *testing.T) {
 	}
 }
 
-func TestDraftPersistsAcrossRestart(t *testing.T) {
-	// Live multi-engine draft sync shares package-level draftCache (Phase 2).
-	// Single-engine draft persistence and clearing are verified end to end here.
+func TestDraftSyncsAcrossDevicesAndPersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
-	alice := newUser(t, mesh, "Alice")
+	alice1 := newUser(t, mesh, "Alice")
+	alice2 := pairSyncDevice(t, alice1, mesh)
 
-	alice.Engine().UpdateDraft(alice.UserID(), "half typed draft")
-	alice.Restart(t, "")
+	// Non-empty drafts flush on the 5s draft-sync ticker and propagate to sibling devices.
+	from2 := alice2.Mark()
+	alice1.Engine().UpdateDraft(alice1.UserID(), "half typed draft")
+	synced := awaitEventFrom(t, alice2, from2, 10*time.Second, func(ev chat.SetDraft) bool {
+		return ev.Draft.Thread == alice1.UserID() && ev.Draft.Text == "half typed draft"
+	})
+	assert.Equal(t, "half typed draft", synced.Draft.Text)
+
+	// Draft persists across restart on both devices.
+	alice1.Restart(t, "")
 	found := false
-	for _, d := range alice.InitialState().Drafts {
-		if d.Thread == alice.UserID() && d.Text == "half typed draft" {
+	for _, d := range alice1.InitialState().Drafts {
+		if d.Thread == alice1.UserID() && d.Text == "half typed draft" {
 			found = true
 			break
 		}
 	}
 	assert.True(t, found)
 
-	// Clearing the draft persists across restart too.
-	alice.Engine().UpdateDraft(alice.UserID(), "")
-	alice.Restart(t, "")
-	for _, d := range alice.InitialState().Drafts {
-		if d.Thread == alice.UserID() {
+	// Clearing the draft syncs immediately to the sibling device and persists across restart.
+	from2 = alice2.Mark()
+	alice1.Engine().UpdateDraft(alice1.UserID(), "")
+	cleared := awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.SetDraft) bool {
+		return ev.Draft.Thread == alice1.UserID() && ev.Draft.Text == ""
+	})
+	assert.Equal(t, "", cleared.Draft.Text)
+
+	alice1.Restart(t, "")
+	for _, d := range alice1.InitialState().Drafts {
+		if d.Thread == alice1.UserID() {
 			assert.Equal(t, "", d.Text)
 		}
 	}
 }
 
 func TestDMNotificationsAndMarkAllAsRead(t *testing.T) {
+	t.Parallel()
 	mesh := newTestMesh()
 	alice := newUser(t, mesh, "Alice")
 	bob := newUser(t, mesh, "Bob")

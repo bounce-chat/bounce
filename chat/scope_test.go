@@ -9,6 +9,7 @@ import (
 )
 
 func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 
 	// Create a new user Carol who only I know

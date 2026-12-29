@@ -198,7 +198,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]I
 				}
 			}
 
-			if !hasRevoked && len(mergedIDs) <= maximumDevicesPerUser {
+			if !hasRevoked && len(mergedIDs) <= b.limits.getMaximumDevicesPerUser() {
 				addressMap := make(map[ID]ID, len(mergedIDs))
 				revokedMap := make(map[ID]int64, len(mergedIDs))
 				if len(devs) > 0 {
