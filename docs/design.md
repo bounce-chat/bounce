@@ -53,20 +53,7 @@ Losing control over device keys can destroy a device group.  If a bad actor stea
 
 ## Frames
 
-All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack and sent on the wire via a 14-byte big-endian Type-Length-Value-Signature (TLV-S) header followed by the payload and optional signature bytes:
-
-```
-[type: uint16 BE][payloadLen: uint32 BE][sigVersion: uint32 BE][sigLen: uint32 BE][payload][sigData]
-```
-
-### Frame Signatures
-
-Frame signing is handled at the protocol envelope rather than embedded inside individual frame structs.  A `sigVersion` of `0` (requiring `sigLen == 0`) indicates an unsigned frame, used for control, reference-flow, pairing/sync, and encrypted-host transport frames.  A non-zero `sigVersion` identifies a `SignatureAlgorithm` implementation (`version = 1` is ML-DSA-87 over a domain-separated BLAKE3 hash of `(frameType, payload)`), and `sigData` carries `DeviceID (32 bytes) || RawSignature`.
-
-- **Incoming verification:** Live socket reads, `catchUp` batches, `sealedFrame` payloads from encrypted hosts, and carried `signedFrameBlob` updates (`CarriedAddListeners`, `DeviceRevocations`, `UserUpdates`, and `departedGroup` tombstones) all pass through the same signature parser before reaching handlers.  Signed frame types arriving unsigned or with an invalid signature are dropped without acknowledgment.
-- **Forward compatibility:** If a frame declares an unknown non-zero `sigVersion` with `sigLen` within the maximum signature size (64 KiB), the wire reader skips its payload and signature bytes without closing the socket and drops the frame without acknowledging or refusing it, so peers re-offer it once the client upgrades.  (Frames with `sigVersion == 0` and `sigLen != 0`, or with `sigLen` exceeding the cap, are protocol errors and close the connection.)
-- **Deferred verification:** Only `groupCreation` (which carries its creator's device keys) and `updateGroup` frames inside a catch-up (which may precede the invite introducing their signer) may reach their handler before the signer's key is locally known; they are verified once those keys are available.
-- **Persistence and write enforcement:** Verified (and permitted deferred) signatures are stored atomically in a dedicated `signatures` table together with the exact signed wire payload and deleted automatically when their owning frame is deleted.  When writing a signed frame type on the wire or into a catch-up/sealed envelope, Bounce loads its signature from storage (or from memory for ephemeral frames such as typing indicators) and refuses to emit the frame if the signature is missing.
+All communication between Bounce instances occurs by sending frames, defined as golang structs.  Frames do not have a request-response cycle, all communication is asynchronous and event-driven.  When a frame is received, it is sent to a corresponding handler function for processing.  Frames are encoded with msgpack and sent on the wire via a 14-byte Type-Length-Value-Signature header followed by the payload and optional signature bytes.
 
 ## Scopes
 
