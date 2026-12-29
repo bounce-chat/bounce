@@ -91,6 +91,11 @@ type Bounce struct {
 	// stored.  See wakeEncryptedChunkRequests.
 	encryptedChunkRequestWake chan struct{}
 
+	// encryptedSetupKey holds the one-time setup secret for an unclaimed encrypted device (guarded by
+	// encryptedDeviceManagementMutex). primaryNetworkDone is closed when the primary network's Start loop exits.
+	encryptedSetupKey  string
+	primaryNetworkDone chan struct{}
+
 	// messageTimerWake wakes the single next-deadline message timer goroutine whenever a new expiring or
 	// outgoing message is saved.
 	messageTimerWake chan struct{}

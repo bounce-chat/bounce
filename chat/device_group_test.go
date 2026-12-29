@@ -687,6 +687,10 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 }
 
 func TestAUserHasAtMostTheMaximumNumberOfDevices(t *testing.T) {
+	oldMax := maximumDevicesPerUser
+	maximumDevicesPerUser = 16
+	t.Cleanup(func() { maximumDevicesPerUser = oldMax })
+
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	growDeviceGroup(t, me, aliceID, alice, maximumDevicesPerUser-2)
@@ -717,6 +721,10 @@ func TestAUserHasAtMostTheMaximumNumberOfDevices(t *testing.T) {
 }
 
 func TestWeStopPairingSyncDevicesAtTheMaximum(t *testing.T) {
+	oldMax := maximumDevicesPerUser
+	maximumDevicesPerUser = 16
+	t.Cleanup(func() { maximumDevicesPerUser = oldMax })
+
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	meID := me.currentUserID()

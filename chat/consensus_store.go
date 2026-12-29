@@ -924,12 +924,18 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 
 			if u.ProfileSettings.AutoJoinGroups == AlwaysAutoJoinGroups || (u.ProfileSettings.AutoJoinGroups == OnlyAutoJoinGroupsWithNoNewUsers && !unacceptedUsers) {
+				// Place the auto-accept strictly after the invite's timestamp so same-second hash tie-breaks
+				// never sort the acceptance ahead of the invite that introduced our device into the group.
+				acceptTS := nowUnix()
+				if acceptTS == finalState.invitedAt {
+					acceptTS++
+				}
 				// Create an update group to auto-accept
 				accept := updateGroup{
 					Nonce:     newNonce(),
 					Actor:     b.currentUserID(),
 					Target:    groupID,
-					Timestamp: nowUnix(),
+					Timestamp: acceptTS,
 					Type:      updateGroupTypeRespondToInvite,
 					Data:      []byte{acceptInvite},
 				}
@@ -956,13 +962,16 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				}
 
 				b.acceptUsersOf(finalState)
-				b.broadcast(&accept)
 
 				err = cs.push(accept)
 				if err != nil {
 					log.Error("error pushing group invite auto-accept into canonical stack")
+					b.broadcast(&accept)
 				} else {
-					return b.setRollbacksApplicationsAndGroupState(groupID, cs, append(ugs, accept), followUp)
+					// Write the group row first so b.broadcast finds the group's members instead of falling back to sync scope.
+					err = b.setRollbacksApplicationsAndGroupState(groupID, cs, append(ugs, accept), followUp)
+					b.broadcast(&accept)
+					return err
 				}
 			}
 		}

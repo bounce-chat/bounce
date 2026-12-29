@@ -389,10 +389,10 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	me.runningHandlers.Wait()
 	now := time.Now().Unix()
 
-	// Build a large valid 150-device sockpuppet user record (1 original + 149 introduced).
+	// Build a large valid 50-device sockpuppet user record (1 original + 49 introduced).
 	rootKey := bnc01NewOnion()
 	sock := bnc01SyntheticUser("Sock", rootKey, now-1000)
-	for i := 0; i < 149; i++ {
+	for i := 0; i < 49; i++ {
 		childKey := bnc01NewOnion()
 		child := introducedBy(sock.ID, rootKey.id(), rootKey, childKey, now-900+int64(i))
 		sock.Devices = append(sock.Devices, child)

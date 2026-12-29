@@ -488,7 +488,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		},
 	)
 
-	go func() {
+	b.background(func() {
 		b.updateSettingsState()
 		b.renameDevice(d.ID, deviceName)
 		b.shareDeviceKEMKey(d.ID, d.PublicKEMKey)
@@ -521,7 +521,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 				"error": err.Error(),
 			}).Error("failed to set initial keys in an updateUser")
 		}
-	}()
+	})
 	return nil
 }
 

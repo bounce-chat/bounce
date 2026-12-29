@@ -682,11 +682,15 @@ func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
 	assert.NoError(t, me.database.Model(&groupCreation{}).Where("id = ?", oversized.ID).Count(&stored).Error)
 	assert.Equal(t, int64(0), stored)
 
-	// The largest legitimate creation, a creator with the maximum devices and the longest names, is well under it
+	// The largest legitimate creation, a creator with the maximum devices and the longest names, is well under it.
+	// Clone a realistic introduced device template to measure exact wire headroom without generating 1,023 ML-DSA keys.
 	creator, _ := alice.currentUser()
 	alice.attachUserDeviceListeners(&creator)
+	sample := introducedByBounce(creator.ID, alice, bnc01NewOnion(), time.Now().Unix())
 	for i := 1; i < maximumDevicesPerUser; i++ {
-		creator.Devices = append(creator.Devices, introducedByBounce(creator.ID, alice, bnc01NewOnion(), time.Now().Unix()))
+		d := sample
+		d.ID = NewID()
+		creator.Devices = append(creator.Devices, d)
 	}
 	creator.Name = strings.Repeat("名", MaximumNameLength)
 	largest, err := msgpack.Marshal(group{

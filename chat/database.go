@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -80,9 +81,18 @@ func restrictDatabaseFiles(dsn string) {
 // platformContextKey is where the install's Platform is kept in the context of the engine's database
 type platformContextKey struct{}
 
+// In tests, cache the exact DDL produced by GORM's AutoMigrate on the first empty database so
+// subsequent brand-new test databases replay the identical schema in one SQLite transaction.
+var (
+	testSchemaDDLMu sync.Mutex
+	testSchemaDDL   []string
+)
+
 // The DSN a database is opened with holds its key, so only the path is ever logged
 func (b *Bounce) openDatabase(databaseKey []byte) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.db"
+	_, statErr := os.Stat(databasePath)
+	isNewDB := errors.Is(statErr, os.ErrNotExist)
 	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
 	if testing.Testing() {
 		databaseFile += "&_synchronous=OFF"
@@ -135,75 +145,111 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	sqliteDB.SetMaxOpenConns(4)
 	sqliteDB.SetMaxIdleConns(4)
 
-	// Migrate
-	err = b.database.AutoMigrate(
-		&localDeviceIdentity{},
-		&user{},
-		&device{},
-		&listener{},
-		&encryptedDevice{},
-		&introductionSignature{},
-		&directMessage{},
-		&syncDeviceOffer{},
-		&deliveryRecord{},
-		&updateDM{},
-		&groupCreation{},
-		&group{},
-		&groupMessage{},
-		&updateGroup{},
-		&addUser{},
-		&addUserOffer{},
-		&customScope{},
-		&departedGroup{},
-		&confirmation{},
-		&profileSettings{},
-		&updateUser{},
-		&updateDevice{},
-		&readReceipt{},
-		&updateSettings{},
-		&file{},
-		&chunk{},
-		&chunkOffer{},
-		&imageAttachment{},
-		&fileAttachment{},
-		&draft{},
-		&encryptedChunkOffer{},
-		&encryptedClearBefore{},
-		&groupKey{},
-		&dmKey{},
-		&userKeyHistory{},
-		&signature{},
-	)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error migrating the database")
+	// Migrate (under testing.Testing(), replay the cached DDL for brand-new empty DBs in one transaction)
+	usedCachedSchema := false
+	if testing.Testing() && isNewDB {
+		testSchemaDDLMu.Lock()
+		cached := testSchemaDDL
+		testSchemaDDLMu.Unlock()
+		if len(cached) > 0 {
+			err = b.database.Transaction(func(tx *gorm.DB) error {
+				for _, stmt := range cached {
+					if err := tx.Exec(stmt).Error; err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error replaying cached test database schema")
+			}
+			usedCachedSchema = true
+		}
 	}
 
-	// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
-	// fast unread counts, fast delivery/receipt lookups, and startup pruning.
-	indexes := []string{
-		"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
-		"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
-		"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
-		"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
-		"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_pending_undeliverable ON group_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
-		"CREATE INDEX IF NOT EXISTS idx_udm_target_order ON update_dms (target, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_ug_target_order ON update_groups (target, applied, custom_scope, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
-		"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
-		"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
-	}
-	for _, stmt := range indexes {
-		if err := b.database.Exec(stmt).Error; err != nil {
+	if !usedCachedSchema {
+		err = b.database.AutoMigrate(
+			&localDeviceIdentity{},
+			&user{},
+			&device{},
+			&listener{},
+			&encryptedDevice{},
+			&introductionSignature{},
+			&directMessage{},
+			&syncDeviceOffer{},
+			&deliveryRecord{},
+			&updateDM{},
+			&groupCreation{},
+			&group{},
+			&groupMessage{},
+			&updateGroup{},
+			&addUser{},
+			&addUserOffer{},
+			&customScope{},
+			&departedGroup{},
+			&confirmation{},
+			&profileSettings{},
+			&updateUser{},
+			&updateDevice{},
+			&readReceipt{},
+			&updateSettings{},
+			&file{},
+			&chunk{},
+			&chunkOffer{},
+			&imageAttachment{},
+			&fileAttachment{},
+			&draft{},
+			&encryptedChunkOffer{},
+			&encryptedClearBefore{},
+			&groupKey{},
+			&dmKey{},
+			&userKeyHistory{},
+			&signature{},
+		)
+		if err != nil {
 			log.WithFields(log.Fields{
-				"sql":   stmt,
 				"error": err.Error(),
-			}).Fatal("error creating database index")
+			}).Fatal("error migrating the database")
+		}
+
+		// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
+		// fast unread counts, fast delivery/receipt lookups, and startup pruning.
+		indexes := []string{
+			"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
+			"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
+			"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
+			"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
+			"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_pending_undeliverable ON group_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+			"CREATE INDEX IF NOT EXISTS idx_udm_target_order ON update_dms (target, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_ug_target_order ON update_groups (target, applied, custom_scope, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
+			"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
+			"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
+		}
+		for _, stmt := range indexes {
+			if err := b.database.Exec(stmt).Error; err != nil {
+				log.WithFields(log.Fields{
+					"sql":   stmt,
+					"error": err.Error(),
+				}).Fatal("error creating database index")
+			}
+		}
+
+		if testing.Testing() && isNewDB {
+			var ddl []string
+			if err := b.database.Raw("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid").Scan(&ddl).Error; err == nil && len(ddl) > 0 {
+				testSchemaDDLMu.Lock()
+				if len(testSchemaDDL) == 0 {
+					testSchemaDDL = ddl
+				}
+				testSchemaDDLMu.Unlock()
+			}
 		}
 	}
 

@@ -32,7 +32,7 @@ func dfs(n *node) {
 }
 
 // Maximum number of devices that can ever be associated with a profile for the lifetime of that profile
-const maximumDevicesPerUser = 1024
+var maximumDevicesPerUser = 1024
 
 // A new device can be added to a device group if:
 //  1. it belongs to the user, its ID matches its signing key, its self-signature is valid, and it carries >=1 valid listener

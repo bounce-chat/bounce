@@ -32,15 +32,54 @@ var wantToManageMutex sync.Mutex
 
 const wantToManageWindow = 5 * time.Minute
 
-var setupKey string
 var encryptedDeviceManagementMutex sync.Mutex
+
+// EncryptedDevice is a running headless store-and-forward Bounce node.
+type EncryptedDevice interface {
+	// DeviceID returns this encrypted device's Bounce device ID.
+	DeviceID() ID
+	// SetupString returns the pairing string needed to claim this device, or "" if it is already claimed.
+	SetupString() string
+	// Wait blocks until the encrypted device stops (either via Shutdown or when its primary network exits).
+	Wait()
+	// Shutdown stops the encrypted device cleanly.
+	Shutdown()
+}
+
+func (b *Bounce) DeviceID() ID {
+	return b.localDeviceID
+}
+
+func (b *Bounce) SetupString() string {
+	encryptedDeviceManagementMutex.Lock()
+	key := b.encryptedSetupKey
+	encryptedDeviceManagementMutex.Unlock()
+	if key == "" {
+		return ""
+	}
+	return b.buildSyncString(key)
+}
+
+func (b *Bounce) Wait() {
+	if b.primaryNetworkDone != nil {
+		select {
+		case <-b.primaryNetworkDone:
+		case <-b.done:
+		}
+		return
+	}
+	<-b.done
+}
 
 type authorizedUser struct {
 	ID         ID `gorm:"primary_key;"`
 	SigningKey []byte
 }
 
-func StartEncryptedDevice(networks []Network, platform Platform) {
+// OpenEncryptedDevice opens and starts a headless encrypted store-and-forward device without installing
+// OS signal handlers or printing to stdout. Callers can inspect SetupString(), wait with Wait(), and
+// stop the node cleanly with Shutdown().
+func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice, error) {
 	if os.Getenv("DEBUG") == "true" {
 		log.SetLevel(log.DebugLevel)
 		log.SetReportCaller(true)
@@ -49,9 +88,7 @@ func StartEncryptedDevice(networks []Network, platform Platform) {
 	}
 	nets, err := validateNetworks(networks)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("invalid network configuration for encrypted device")
+		return nil, err
 	}
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
@@ -64,6 +101,7 @@ func StartEncryptedDevice(networks []Network, platform Platform) {
 		referenceState:            newReferenceState(),
 		devicePool:                newDevicePool(),
 		done:                      make(chan struct{}),
+		primaryNetworkDone:        make(chan struct{}),
 		handlerSlots:              make(chan struct{}, maximumRunningHandlersGlobal),
 		encryptedChunkRequestWake: make(chan struct{}, 1),
 	}
@@ -78,16 +116,12 @@ func StartEncryptedDevice(networks []Network, platform Platform) {
 	kf, keys, err := unlock(platform, b.platform.ConfigDirectory+"/bounce.enc.db", "")
 	if err != nil {
 		b.releaseInstance()
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("this encrypted device could not be unlocked")
+		runningEngines.Add(-1)
+		return nil, err
 	}
 	if !kf.wrapped() {
 		log.Warn("the data in this install is not protected on this device: it has no keystore")
 	}
-
-	registerFatalShutdown(b)
-	go b.handleInterrupts()
 
 	b.openEncryptedDatabase(keys.databaseKey())
 	for _, netProvider := range b.networks {
@@ -96,24 +130,15 @@ func StartEncryptedDevice(networks []Network, platform Platform) {
 	b.ensureLocalListeners()
 	b.openReferenceDatabase()
 
-	go b.recheckEncryptedBlobStorageSize()
+	b.background(b.recheckEncryptedBlobStorageSize)
 	b.recheckUntrustedEncryptedFrameStorage()
 
 	if !b.encryptedManagerProvisioned() {
 		secretBytes := make([]byte, 16)
 		rand.Read(secretBytes)
-		setupKey = fmt.Sprintf("%x", secretBytes)
-		fmt.Println("Welcome to Bounce!  This encrypted device is currently unmanaged.  Use the following setup key on an existing device to manage this encrypted device:")
-		fmt.Printf("\n%s\n\n", b.buildSyncString(setupKey))
-		config := qrterminal.Config{
-			Level:     qrterminal.L,
-			Writer:    os.Stdout,
-			BlackChar: qrterminal.BLACK,
-			WhiteChar: qrterminal.WHITE,
-			QuietZone: 1,
-		}
-		qrterminal.GenerateWithConfig(b.buildSyncString(setupKey), config)
-		fmt.Print("\n\n")
+		encryptedDeviceManagementMutex.Lock()
+		b.encryptedSetupKey = fmt.Sprintf("%x", secretBytes)
+		encryptedDeviceManagementMutex.Unlock()
 	}
 
 	b.background(b.keepEncryptedDevicePruned)
@@ -129,7 +154,40 @@ func StartEncryptedDevice(networks []Network, platform Platform) {
 		}
 		go netProvider.Start(callbacks)
 	}
-	b.network.Start(callbacks)
+	go func() {
+		defer close(b.primaryNetworkDone)
+		b.network.Start(callbacks)
+	}()
+
+	return b, nil
+}
+
+func StartEncryptedDevice(networks []Network, platform Platform) {
+	ed, err := OpenEncryptedDevice(networks, platform)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("this encrypted device could not be started")
+	}
+	b := ed.(*Bounce)
+	registerFatalShutdown(b)
+	go b.handleInterrupts()
+
+	if setupStr := ed.SetupString(); setupStr != "" {
+		fmt.Println("Welcome to Bounce!  This encrypted device is currently unmanaged.  Use the following setup key on an existing device to manage this encrypted device:")
+		fmt.Printf("\n%s\n\n", setupStr)
+		config := qrterminal.Config{
+			Level:     qrterminal.L,
+			Writer:    os.Stdout,
+			BlackChar: qrterminal.BLACK,
+			WhiteChar: qrterminal.WHITE,
+			QuietZone: 1,
+		}
+		qrterminal.GenerateWithConfig(setupStr, config)
+		fmt.Print("\n\n")
+	}
+
+	ed.Wait()
 }
 
 // keepEncryptedDevicePruned is the encrypted device's housekeeping: what has expired is deleted, and what is only
@@ -406,7 +464,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 		return nil, false
 	}
 
-	if setupKey != "" && subtle.ConstantTimeCompare([]byte(edmr.Secret), []byte(setupKey)) == 1 {
+	if b.encryptedSetupKey != "" && subtle.ConstantTimeCompare([]byte(edmr.Secret), []byte(b.encryptedSetupKey)) == 1 {
 		au := authorizedUser{
 			ID:         NewID(),
 			SigningKey: edmr.SigningKey,
@@ -417,7 +475,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 				"error": err.Error(),
 			}).Fatal("database error creating authorized user")
 		}
-		setupKey = ""
+		b.encryptedSetupKey = ""
 
 		sig := b.signAsLocalDevice(encryptedDeviceBindingHash(b.localDeviceID, edmr.UserID), encryptedDeviceBindContext)
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{

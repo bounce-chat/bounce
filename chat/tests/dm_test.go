@@ -1,0 +1,258 @@
+package tests
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat"
+)
+
+func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+
+	fromAlice := alice.Mark()
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "hello bob", nil, id)
+	})
+
+	sent := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+		return ev.Text == "hello bob"
+	})
+	recv := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.ID == sent.ID
+	})
+	assert.Equal(t, alice.UserID(), recv.Author)
+	assert.Equal(t, "hello bob", recv.Text)
+
+	// Delivery receipt back to Alice.
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.MessageDelivered) bool {
+		return ev.MessageID == sent.ID && ev.UserID == bob.UserID()
+	})
+
+	// Bob marks the message read -> Alice receives a read receipt.
+	fromAlice = alice.Mark()
+	bob.Engine().MarkAsRead(recv.ID, chat.TypeDirectMessage)
+	rr := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent.ID && ev.Actor == bob.UserID()
+	})
+	assert.Equal(t, sent.ID, rr.Target)
+
+	// Bob disables read receipts for this DM -> next message is not acknowledged with a receipt.
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SetDMReadReceiptSettings(alice.UserID(), true, false, id)
+	})
+	fromAlice = alice.Mark()
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "quiet read", nil, id)
+	})
+	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+		return ev.Text == "quiet read"
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.ID == sent2.ID
+	})
+	bob.Engine().MarkAsRead(sent2.ID, chat.TypeDirectMessage)
+	assertNoEventFrom(t, alice, fromAlice, 300*time.Millisecond, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent2.ID
+	})
+
+	// Typing indicator per-DM override updates DMState and persists across restart.
+	// (Live cross-engine typing delivery uses package-level typingIndicatorSeen/typingState,
+	// slated to move onto Bounce in Phase 2.)
+	fromAlice = alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetDMTypingIndicatorSettings(bob.UserID(), true, false, id)
+	})
+	st := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SetDMState) bool {
+		return ev.ID == bob.UserID() && ev.State.OverrideTypingIndicatorSetting
+	})
+	assert.False(t, st.State.TypingIndicatorsEnabled)
+}
+
+func TestNoteToSelfAndDMStatePersistence(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+
+	from := alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetOpenDM(alice.UserID(), true, id)
+	})
+	awaitEventFrom(t, alice, from, defaultTimeout, func(ev chat.SetDMState) bool {
+		return ev.ID == alice.UserID() && ev.State.Open
+	})
+
+	from = alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(alice.UserID(), "remember milk", nil, id)
+	})
+	sent := awaitEventFrom(t, alice, from, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+		return ev.Text == "remember milk"
+	})
+	assert.Equal(t, alice.UserID(), sent.Thread)
+
+	// Restarting keeps Note to Self open and preserves its message.
+	alice.Restart(t, "")
+	init := alice.InitialState()
+	assert.True(t, init.Profile != nil)
+	assert.True(t, init.Profile.State.Open)
+
+	found := false
+	for _, dm := range init.DirectMessages {
+		if dm.ID == sent.ID && dm.Text == "remember milk" {
+			found = true
+			break
+		}
+	}
+	assert.True(t, found)
+}
+
+func TestDMRetentionClearHistoryMuteAndCloseOpen(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+
+	// Send an initial message so there is history to load / clear.
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "before clear", nil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "before clear"
+	})
+
+	// Update retention -> both sides see UpdateDMRetention.
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetDMRetention(bob.UserID(), 3600, id)
+	})
+	ret := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.UpdateDMRetention) bool {
+		return ev.Thread == alice.UserID()
+	})
+	assert.Equal(t, int64(3600), ret.Retention)
+
+	// Mute DM -> SetDMState reflects MutedUntil.
+	muteUntil := time.Now().Add(time.Hour).Unix()
+	fromAlice := alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetDMMutedUntil(bob.UserID(), muteUntil, id)
+	})
+	dmState := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SetDMState) bool {
+		return ev.ID == bob.UserID() && ev.State.MutedUntil == muteUntil
+	})
+	assert.Equal(t, muteUntil, dmState.State.MutedUntil)
+
+	// Close and re-open DM -> DMHistory event is emitted.
+	fromAlice = alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetOpenDM(bob.UserID(), false, id)
+	})
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SetDMState) bool {
+		return ev.ID == bob.UserID() && !ev.State.Open
+	})
+
+	fromAlice = alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SetOpenDM(bob.UserID(), true, id)
+	})
+	hist := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DMHistory) bool {
+		return ev.UserID == bob.UserID()
+	})
+	assert.True(t, len(hist.History.DirectMessages) >= 1)
+
+	// Clear DM history -> Bob receives UpdateDMClearHistory.
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().ClearDMChatHistory(bob.UserID(), id)
+	})
+	clr := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.UpdateDMClearHistory) bool {
+		return ev.Thread == alice.UserID()
+	})
+	assert.Equal(t, alice.UserID(), clr.Actor)
+}
+
+func TestDMThreadHistoryPagination(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+
+	// Send 5 messages sequentially so we can page 2 at a time.
+	const total = 5
+	sentIDs := make([]chat.ID, 0, total)
+	for i := 0; i < total; i++ {
+		text := fmt.Sprintf("msg-%d", i)
+		from := alice.Mark()
+		alice.MustAction(t, func(id chat.ID) {
+			alice.Engine().SendDirectMessage(bob.UserID(), text, nil, id)
+		})
+		ev := awaitEventFrom(t, alice, from, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+			return ev.Text == text
+		})
+		sentIDs = append(sentIDs, ev.ID)
+	}
+
+	// Page backwards using LoadThreadHistory with limit=2 until HasMore is false.
+	var cursor chat.HistoryCursor
+	var collected []chat.ID
+	for pageNum := 0; pageNum < 10; pageNum++ {
+		from := alice.Mark()
+		alice.Engine().LoadThreadHistory(bob.UserID(), false, cursor.Timestamp, cursor.SavedAt, cursor.ID, 2)
+		page := awaitEventFrom(t, alice, from, defaultTimeout, func(ev chat.ThreadHistoryPage) bool {
+			return ev.Thread == bob.UserID() && !ev.IsGroup
+		})
+		for _, dm := range page.History.DirectMessages {
+			collected = append(collected, dm.ID)
+		}
+		if !page.HasMore {
+			break
+		}
+		assert.True(t, page.NextCursor.IsSet())
+		cursor = page.NextCursor
+	}
+	assert.Equal(t, total, len(collected))
+	for _, id := range sentIDs {
+		found := false
+		for _, got := range collected {
+			if got == id {
+				found = true
+				break
+			}
+		}
+		assert.True(t, found)
+	}
+}
+
+func TestDraftPersistsAcrossRestart(t *testing.T) {
+	// Live multi-engine draft sync shares package-level draftCache (Phase 2).
+	// Single-engine draft persistence and clearing are verified end to end here.
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+
+	alice.Engine().UpdateDraft(alice.UserID(), "half typed draft")
+	alice.Restart(t, "")
+	found := false
+	for _, d := range alice.InitialState().Drafts {
+		if d.Thread == alice.UserID() && d.Text == "half typed draft" {
+			found = true
+			break
+		}
+	}
+	assert.True(t, found)
+
+	// Clearing the draft persists across restart too.
+	alice.Engine().UpdateDraft(alice.UserID(), "")
+	alice.Restart(t, "")
+	for _, d := range alice.InitialState().Drafts {
+		if d.Thread == alice.UserID() {
+			assert.Equal(t, "", d.Text)
+		}
+	}
+}

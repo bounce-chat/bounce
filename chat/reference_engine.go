@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -27,7 +28,11 @@ var referenceStateRefused = 2 // the peer served it and we would not take it; do
 // are still reading it.
 var referenceRetryMillis = func() *atomic.Int64 {
 	millis := &atomic.Int64{}
-	millis.Store(30_000)
+	if testing.Testing() {
+		millis.Store(250)
+	} else {
+		millis.Store(30_000)
+	}
 	return millis
 }()
 
@@ -55,6 +60,11 @@ func (fr *frameReference) BeforeCreate(tx *gorm.DB) error {
 	fr.CreatedAt = time.Now().Unix()
 	return nil
 }
+
+var (
+	testRefSchemaDDLMu sync.Mutex
+	testRefSchemaDDL   []string
+)
 
 func (b *Bounce) openReferenceDatabase() {
 	gormLogger := logger.New(
@@ -84,13 +94,47 @@ func (b *Bounce) openReferenceDatabase() {
 	}
 	sqliteDB.SetMaxOpenConns(1)
 
-	err = b.referenceDatabase.AutoMigrate(
-		&frameReference{},
-	)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error migrating the reference database")
+	usedCached := false
+	if testing.Testing() {
+		testRefSchemaDDLMu.Lock()
+		cached := testRefSchemaDDL
+		testRefSchemaDDLMu.Unlock()
+		if len(cached) > 0 {
+			err = b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+				for _, stmt := range cached {
+					if err := tx.Exec(stmt).Error; err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error replaying cached reference database schema")
+			}
+			usedCached = true
+		}
+	}
+	if !usedCached {
+		err = b.referenceDatabase.AutoMigrate(
+			&frameReference{},
+		)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error migrating the reference database")
+		}
+		if testing.Testing() {
+			var ddl []string
+			if err := b.referenceDatabase.Raw("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid").Scan(&ddl).Error; err == nil && len(ddl) > 0 {
+				testRefSchemaDDLMu.Lock()
+				if len(testRefSchemaDDL) == 0 {
+					testRefSchemaDDL = ddl
+				}
+				testRefSchemaDDLMu.Unlock()
+			}
+		}
 	}
 
 	b.background(b.keepReferenceDatabasePruned)

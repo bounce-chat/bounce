@@ -1597,6 +1597,7 @@ func (b *Bounce) AcceptInvite(groupID ID, actionID ID) {
 }
 
 func (b *Bounce) acceptInvite(groupID ID) error {
+	ts := nowUnix()
 	gs, err := b.currentGroupState(groupID)
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -1605,12 +1606,15 @@ func (b *Bounce) acceptInvite(groupID ID) error {
 		}).Error("error getting current group state")
 	} else {
 		b.acceptUsersOf(gs)
+		if ts == gs.invitedAt {
+			ts++
+		}
 	}
 
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: ts,
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{acceptInvite},
 	})
@@ -1641,10 +1645,14 @@ func (b *Bounce) RejectInvite(groupID ID, actionID ID) {
 }
 
 func (b *Bounce) rejectInvite(groupID ID) error {
+	ts := nowUnix()
+	if gs, err := b.currentGroupState(groupID); err == nil && ts == gs.invitedAt {
+		ts++
+	}
 	return b.applyAndBroadcastUpdateGroup(&updateGroup{
 		Actor:     b.currentUserID(),
 		Target:    groupID,
-		Timestamp: nowUnix(),
+		Timestamp: ts,
 		Type:      updateGroupTypeRespondToInvite,
 		Data:      []byte{rejectInvite},
 	})

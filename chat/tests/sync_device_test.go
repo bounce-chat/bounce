@@ -1,0 +1,147 @@
+package tests
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat"
+)
+
+func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
+	mesh := newTestMesh()
+	alice1 := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice1, bob)
+
+	// Exchange a DM before pairing so initial sync has history to transfer.
+	fromBob := bob.Mark()
+	alice1.MustAction(t, func(id chat.ID) {
+		alice1.Engine().SendDirectMessage(bob.UserID(), "pre-sync message", nil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "pre-sync message"
+	})
+
+	alice2 := pairSyncDevice(t, alice1, mesh)
+	assert.Equal(t, alice1.UserID(), alice2.UserID())
+
+	// Second device receives the synced DM history via CatchUpMessages or InitialState after restart.
+	alice2.Restart(t, "")
+	init2 := alice2.InitialState()
+	foundHistory := false
+	for _, dm := range init2.DirectMessages {
+		if dm.Text == "pre-sync message" {
+			foundHistory = true
+			break
+		}
+	}
+	assert.True(t, foundHistory)
+
+	// Live messages sent by Bob arrive on both of Alice's devices.
+	from1 := alice1.Mark()
+	from2 := alice2.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SendDirectMessage(alice1.UserID(), "to both devices", nil, id)
+	})
+	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "to both devices"
+	})
+	awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "to both devices"
+	})
+
+	// Activity signal propagates between sync devices.
+	from2 = alice2.Mark()
+	alice1.Engine().CurrentDeviceActive()
+	awaitEventFrom(t, alice2, from2, defaultTimeout, func(chat.AnotherDeviceActive) bool { return true })
+
+	// Rename device propagates to sibling device.
+	from2 = alice2.Mark()
+	alice1.MustAction(t, func(id chat.ID) {
+		alice1.Engine().RenameDevice(alice2.DeviceID(), "Alice Tablet", id)
+	})
+	renamed := awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DeviceRenamed) bool {
+		return ev.ID == alice2.DeviceID()
+	})
+	assert.Equal(t, "Alice Tablet", renamed.Name)
+
+	// Revoke second device -> second device learns it is revoked and stops receiving new messages.
+	from2 = alice2.Mark()
+	alice1.MustAction(t, func(id chat.ID) {
+		alice1.Engine().RevokeDevice(alice2.DeviceID(), id)
+	})
+	awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DeviceRevoked) bool {
+		return ev.ID == alice2.DeviceID()
+	})
+
+	from1 = alice1.Mark()
+	from2 = alice2.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SendDirectMessage(alice1.UserID(), "after revoke", nil, id)
+	})
+	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "after revoke"
+	})
+	assertNoEventFrom(t, alice2, from2, 300*time.Millisecond, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "after revoke"
+	})
+}
+
+func TestMultiNetworkListenerFailover(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice", "net-a", "net-b")
+	bob := newUser(t, mesh, "Bob", "net-a", "net-b")
+	addContact(t, alice, bob)
+
+	// Both devices should advertise listeners on both networks.
+	aliceInit := alice.InitialState()
+	_ = aliceInit
+	alice.Restart(t, "")
+	assert.Equal(t, 1, len(alice.InitialState().SyncDevices))
+	assert.Equal(t, 2, len(alice.InitialState().SyncDevices[0].Listeners))
+
+	// Drop net-a without firing Bounce's global NetworkOffline; Alice fails over to net-b.
+	bob.networks[0].DropNetwork()
+	alice.networks[0].DropNetwork()
+
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "delivered over net-b", nil, id)
+	})
+	dm := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "delivered over net-b"
+	})
+	assert.Equal(t, "delivered over net-b", dm.Text)
+}
+
+func TestBackgroundSyncWaitForSync(t *testing.T) {
+	mesh := newTestMesh()
+	alice1 := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice1, bob)
+	alice2 := pairSyncDevice(t, alice1, mesh)
+
+	// Take alice2 offline while Bob sends a message.
+	alice2.SetOffline(true)
+	from1 := alice1.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SendDirectMessage(alice1.UserID(), "queued while offline", nil, id)
+	})
+	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "queued while offline"
+	})
+
+	// Bring alice2 back online and WaitForSync should settle and receive the message.
+	from2 := alice2.Mark()
+	alice2.SetOffline(false)
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	synced := alice2.Engine().WaitForSync(ctx)
+	assert.True(t, synced)
+
+	awaitDMFrom(t, alice2, from2, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "queued while offline"
+	})
+}

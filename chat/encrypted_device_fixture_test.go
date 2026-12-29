@@ -1,58 +1,32 @@
 package chat
 
 import (
-	"crypto/rand"
-	"fmt"
 	"os"
 	"testing"
 	"time"
 )
 
 // newEncryptedDevice runs an encrypted device (a store-and-forward host that cannot read what it stores) on the
-// test network, the way StartEncryptedDevice would minus the setup QR code.  It returns the engine and the setup
-// key a user needs to claim it.
+// test network via OpenEncryptedDevice.  It returns the engine and the setup key a user needs to claim it.
 func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 	t.Helper()
-	network := newTestnet()
+	network := newEngineTestnet("testnet")
 	dir := os.TempDir() + "/bounce-encrypted-test-" + NewID().String()
 	os.MkdirAll(dir+"/blobs/", 0700)
 	t.Cleanup(func() { os.RemoveAll(dir) })
 
 	platform := Platform{ConfigDirectory: dir, Secrets: &testSecretStore{}, Files: &testFileStore{}}
-	b := &Bounce{
-		encrypted:                 true,
-		platform:                  platform,
-		network:                   network,
-		networks:                  []Network{network},
-		referenceState:            newReferenceState(),
-		devicePool:                newDevicePool(),
-		done:                      make(chan struct{}),
-		handlerSlots:              make(chan struct{}, maximumRunningHandlersGlobal),
-		encryptedChunkRequestWake: make(chan struct{}, 1),
-	}
-	installLogHooks(dir)
-	runningEngines.Add(1)
-	_, keys, err := unlock(platform, dir+"/bounce.enc.db", "")
+	dev, err := OpenEncryptedDevice([]Network{network}, platform)
 	if err != nil {
-		t.Fatalf("unlocking the encrypted device: %v", err)
+		t.Fatalf("opening encrypted device: %v", err)
 	}
-	b.openEncryptedDatabase(keys.databaseKey())
-	b.network.Load(dir, keys.networkKey())
-	b.ensureLocalListeners()
-	b.openReferenceDatabase()
-	b.recheckUntrustedEncryptedFrameStorage()
-	b.background(b.keepEncryptedChunksRequested)
-
-	secretBytes := make([]byte, 16)
-	rand.Read(secretBytes)
-	key := fmt.Sprintf("%x", secretBytes)
-	setupKey = key
-
-	go b.network.Start(NetworkCallbacks{
-		NetworkOnline:  b.networkOnline,
-		NetworkOffline: b.networkOffline,
-	})
+	b := dev.(*Bounce)
+	<-network.online
 	t.Cleanup(b.Shutdown)
+
+	encryptedDeviceManagementMutex.Lock()
+	key := b.encryptedSetupKey
+	encryptedDeviceManagementMutex.Unlock()
 	return b, key
 }
 
