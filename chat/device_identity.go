@@ -196,8 +196,9 @@ func (b *Bounce) lookupDeviceSigningKeyAndOwner(deviceID ID) (uint32, []byte, ID
 	}
 	if deviceID == b.localDeviceID && len(b.localPublicSignKey) > 0 {
 		if !b.encrypted {
-			uid := b.currentUserID()
-			return b.localSigGen, b.localPublicSignKey, uid, uid != NilID, true
+			if u, ok := b.currentUser(); ok {
+				return b.localSigGen, b.localPublicSignKey, u.ID, true, true
+			}
 		}
 		return b.localSigGen, b.localPublicSignKey, NilID, false, true
 	}
