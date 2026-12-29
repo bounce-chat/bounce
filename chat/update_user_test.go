@@ -339,7 +339,7 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 
 	// Pair honest sibling alice2 on a persistent install
 	alice2Platform, alice2Net := newPersistentTestInstall(t)
-	e2, err := Open([]Network{alice2Net}, []string{alice2Net.Name()}, alice2Platform, "")
+	e2, err := Open([]Network{alice2Net}, alice2Platform, "")
 	assert.NoError(t, err)
 	alice2 := e2.(*Bounce)
 	attachTestRecorder(alice2)
@@ -414,8 +414,7 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	alice1.Shutdown()
 	offlineTestnet(alice1.network.Address())
 
-	reopenedAlice2Net := reopenTestnet(t, alice2Net)
-	alice2Reopened, err := Open([]Network{reopenedAlice2Net}, []string{reopenedAlice2Net.Name()}, alice2Platform, "")
+	alice2Reopened, err := Open([]Network{reopenTestnet(t, alice2Net)}, alice2Platform, "")
 	assert.NoError(t, err)
 	t.Cleanup(alice2Reopened.Shutdown)
 	alice2Live := alice2Reopened.(*Bounce)

@@ -1659,7 +1659,7 @@ func TestAddUserEstablishesSharedDMKeyForEncryptedHost(t *testing.T) {
 	})
 
 	bobPlatform, bobNet := newPersistentTestInstall(t)
-	bobEngine, err := Open([]Network{bobNet}, []string{bobNet.Name()}, bobPlatform, "")
+	bobEngine, err := Open([]Network{bobNet}, bobPlatform, "")
 	assert.NoError(t, err)
 	bob := bobEngine.(*Bounce)
 	bobDown := false
@@ -1722,8 +1722,7 @@ func TestAddUserEstablishesSharedDMKeyForEncryptedHost(t *testing.T) {
 	alice.Shutdown()
 	offlineTestnet(alice.network.Address())
 
-	reopenedBobNet := reopenTestnet(t, bobNet)
-	bobReopened, err := Open([]Network{reopenedBobNet}, []string{reopenedBobNet.Name()}, bobPlatform, "")
+	bobReopened, err := Open([]Network{reopenTestnet(t, bobNet)}, bobPlatform, "")
 	assert.NoError(t, err)
 	t.Cleanup(bobReopened.Shutdown)
 	bob2 := bobReopened.(*Bounce)
@@ -1757,7 +1756,7 @@ func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
 	})
 
 	bobPlatform, bobNet := newPersistentTestInstall(t)
-	bobEngine, err := Open([]Network{bobNet}, []string{bobNet.Name()}, bobPlatform, "")
+	bobEngine, err := Open([]Network{bobNet}, bobPlatform, "")
 	assert.NoError(t, err)
 	bob := bobEngine.(*Bounce)
 	bobDown := false
@@ -1872,8 +1871,7 @@ func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
 	carol.Shutdown()
 	offlineTestnet(carol.network.Address())
 
-	reopenedBobNet := reopenTestnet(t, bobNet)
-	bobReopened, err := Open([]Network{reopenedBobNet}, []string{reopenedBobNet.Name()}, bobPlatform, "")
+	bobReopened, err := Open([]Network{reopenTestnet(t, bobNet)}, bobPlatform, "")
 	assert.NoError(t, err)
 	t.Cleanup(bobReopened.Shutdown)
 	bob2 := bobReopened.(*Bounce)
@@ -1911,7 +1909,7 @@ func TestDMKeyRotatesOnDeviceRevocationAndLocksOutRevokedDevice(t *testing.T) {
 	})
 
 	bobPlatform, bobNet := newPersistentTestInstall(t)
-	bobEngine, err := Open([]Network{bobNet}, []string{bobNet.Name()}, bobPlatform, "")
+	bobEngine, err := Open([]Network{bobNet}, bobPlatform, "")
 	assert.NoError(t, err)
 	bob := bobEngine.(*Bounce)
 	bobDown := false
@@ -2022,8 +2020,7 @@ func TestDMKeyRotatesOnDeviceRevocationAndLocksOutRevokedDevice(t *testing.T) {
 	alice1.Shutdown()
 	offlineTestnet(alice1.network.Address())
 
-	reopenedBobNet := reopenTestnet(t, bobNet)
-	bobReopened, err := Open([]Network{reopenedBobNet}, []string{reopenedBobNet.Name()}, bobPlatform, "")
+	bobReopened, err := Open([]Network{reopenTestnet(t, bobNet)}, bobPlatform, "")
 	assert.NoError(t, err)
 	t.Cleanup(bobReopened.Shutdown)
 	bob2 := bobReopened.(*Bounce)

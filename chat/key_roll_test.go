@@ -529,7 +529,7 @@ func TestOpenReplacesTheMasterKeyBeforeItOpensTheDatabase(t *testing.T) {
 	// This start finds a keystore that works
 	store := &testSecretStore{}
 	network := &rekeyTestnet{testnet: newTestnet()}
-	engine, err := Open([]Network{network}, []string{network.Name()}, Platform{ConfigDirectory: directory, Secrets: store}, "")
+	engine, err := Open([]Network{network}, Platform{ConfigDirectory: directory, Secrets: store}, "")
 	assert.NoError(t, err)
 	t.Cleanup(engine.Shutdown)
 	b := engine.(*Bounce)

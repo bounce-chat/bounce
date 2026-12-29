@@ -40,14 +40,14 @@ type authorizedUser struct {
 	SigningKey []byte
 }
 
-func StartEncryptedDevice(networks []Network, networkPreference []string, platform Platform) {
+func StartEncryptedDevice(networks []Network, platform Platform) {
 	if os.Getenv("DEBUG") == "true" {
 		log.SetLevel(log.DebugLevel)
 		log.SetReportCaller(true)
 	} else {
 		log.SetLevel(log.InfoLevel)
 	}
-	primaryNet, nets, prefs, err := validateNetworks(networks, networkPreference)
+	nets, err := validateNetworks(networks)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -59,9 +59,8 @@ func StartEncryptedDevice(networks []Network, networkPreference []string, platfo
 	b := &Bounce{
 		encrypted:                 true,
 		platform:                  platform,
-		network:                   primaryNet,
+		network:                   nets[0],
 		networks:                  nets,
-		networkPreference:         prefs,
 		referenceState:            newReferenceState(),
 		devicePool:                newDevicePool(),
 		done:                      make(chan struct{}),

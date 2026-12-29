@@ -148,7 +148,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 	// and Alice initially on "testnet" only so we can test appending "testnet2" dynamically.
 	meNet1 := newTestnet()
 	meNet2 := newNamedTestnet("testnet2")
-	me := newBounceOnNetworks([]Network{meNet1, meNet2}, []string{"testnet"})
+	me := newBounceOnNetworks([]Network{meNet1, meNet2})
 	t.Cleanup(me.Shutdown)
 	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
 
@@ -257,7 +257,7 @@ func TestListenerAppendOnlyAndUniquePerNetwork(t *testing.T) {
 func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 	meNet1 := newTestnet()
 	meNet2 := newNamedTestnet("testnet2")
-	me := newBounceOnNetworks([]Network{meNet1, meNet2}, []string{"testnet", "testnet2"})
+	me := newBounceOnNetworks([]Network{meNet1, meNet2})
 	t.Cleanup(me.Shutdown)
 	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
 
@@ -293,13 +293,13 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	meNet1 := newTestnet()
 	meNet2 := newNamedTestnet("testnet2")
-	me := newBounceOnNetworks([]Network{meNet1, meNet2}, []string{"testnet", "testnet2"})
+	me := newBounceOnNetworks([]Network{meNet1, meNet2})
 	t.Cleanup(me.Shutdown)
 	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
 
 	aliceNet1 := newTestnet()
 	aliceNet2 := newNamedTestnet("testnet2")
-	alice := newBounceOnNetworks([]Network{aliceNet1, aliceNet2}, []string{"testnet", "testnet2"})
+	alice := newBounceOnNetworks([]Network{aliceNet1, aliceNet2})
 	t.Cleanup(alice.Shutdown)
 	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
 
@@ -356,74 +356,50 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	rd.Unlock()
 }
 
-func TestOpenValidatesNetworksAndSupportsListenOnlyNetworks(t *testing.T) {
+func TestOpenValidatesNetworksAndCreatesListenersOnUpgrade(t *testing.T) {
 	dir := os.TempDir() + "/bounce-test-" + NewID().String()
 	assert.NoError(t, os.MkdirAll(dir+"/blobs", 0700))
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	plat := Platform{ConfigDirectory: dir, Secrets: &testSecretStore{}, Files: &testFileStore{}}
 
 	net1 := newTestnet()
+
+	// Empty networks, nil entry, and duplicate network names are rejected
+	_, err := Open(nil, plat, "")
+	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
+	_, err = Open([]Network{nil}, plat, "")
+	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
+	_, err = Open([]Network{net1, newTestnet()}, plat, "")
+	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
+
+	// Open with a single network ("testnet"), create a profile, then shut down
+	eng1, err := Open([]Network{net1}, plat, "")
+	assert.NoError(t, err)
+	b1 := eng1.(*Bounce)
+	assert.NoError(t, b1.setProfile("Me", []byte{}, "me-device"))
+	profileID := b1.currentUserID()
+	assert.Equal(t, 1, len(b1.deviceListeners(b1.localDeviceID)))
+	b1.Shutdown()
+
+	// Reopen the same install with a newly added preferred network ("testnet2") first in the slice:
+	// b.network becomes net2, defaultNetworkPreference follows slice order ["testnet2", "testnet"],
+	// and ensureLocalListeners creates the new listener + updateDevice with Author == profileID.
 	net2 := newNamedTestnet("testnet2")
+	eng2, err := Open([]Network{net2, reopenTestnet(t, net1)}, plat, "")
+	assert.NoError(t, err)
+	t.Cleanup(eng2.Shutdown)
+	b2 := eng2.(*Bounce)
 
-	// Empty networks or empty preference rejected
-	_, err := Open(nil, []string{"testnet"}, plat, "")
-	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
-	_, err = Open([]Network{net1}, nil, plat, "")
-	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
+	assert.Equal(t, net2.Address(), b2.network.Address())
+	assert.Equal(t, []string{"testnet2", "testnet"}, b2.defaultNetworkPreference())
+	assert.Equal(t, 2, len(b2.deviceListeners(b2.localDeviceID)))
 
-	// Preferred network not present in networks rejected
-	_, err = Open([]Network{net1}, []string{"testnet", "missing"}, plat, "")
-	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
-
-	// Duplicate network or duplicate preference rejected
-	_, err = Open([]Network{net1, newTestnet()}, []string{"testnet"}, plat, "")
-	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
-	_, err = Open([]Network{net1}, []string{"testnet", "testnet"}, plat, "")
-	assert.True(t, errors.Is(err, errInvalidNetworkConfig))
-
-	// Listen-only network: "testnet2" is in networks but omitted from networkPreference.
-	// Me prefers "testnet" (b.network == net1), publishes listeners for both, accepts on "testnet2",
-	// and never dials "testnet2" under default preferences.
-	me := newBounceOnNetworks([]Network{net1, net2}, []string{"testnet"})
-	t.Cleanup(me.Shutdown)
-	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
-	assert.Equal(t, net1.Address(), me.network.Address())
-	assert.Equal(t, []string{"testnet"}, me.defaultNetworkPreference())
-	assert.Equal(t, 2, len(me.deviceListeners(me.localDeviceID)))
-
-	// Alice has both networks preferred and introduces with Me
-	aliceNet1 := newTestnet()
-	aliceNet2 := newNamedTestnet("testnet2")
-	alice := newBounceOnNetworks([]Network{aliceNet1, aliceNet2}, []string{"testnet", "testnet2"})
-	t.Cleanup(alice.Shutdown)
-	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
-	introduce(t, me, alice)
-
-	disconnectFrom(t, me, alice)
-	disconnectFrom(t, alice, me)
-
-	// Take Alice's "testnet" offline: Me's default preference ["testnet"] must NOT dial "testnet2"
-	aliceNet1.setOffline(true)
-	t.Cleanup(func() { aliceNet1.setOffline(false) })
-	me.devicePool.lastDialMutex.Lock()
-	delete(me.devicePool.lastDial, alice.localDeviceID)
-	delete(me.devicePool.lastFailedDial, alice.localDeviceID)
-	me.devicePool.lastDialMutex.Unlock()
-	assert.False(t, me.tryDialing(alice.localDeviceID, nil))
-
-	// Meanwhile, Me IS listening on "testnet2", so Alice CAN dial Me over "testnet2" even with Me's "testnet" offline
-	net1.setOffline(true)
-	t.Cleanup(func() { net1.setOffline(false) })
-	alice.devicePool.lastDialMutex.Lock()
-	delete(alice.devicePool.lastDial, me.localDeviceID)
-	delete(alice.devicePool.lastFailedDial, me.localDeviceID)
-	alice.devicePool.lastDialMutex.Unlock()
-	assert.True(t, alice.tryDialing(me.localDeviceID, nil))
-	rd := alice.getRemoteDevice(me.localDeviceID)
-	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	assert.Equal(t, "testnet2", rd.sockets[0].underlying.underlyingNet)
-	rd.Unlock()
+	var updates []updateDevice
+	assert.NoError(t, b2.database.Where("target = ? AND type = ?", b2.localDeviceID, updateDeviceTypeAddListener).Find(&updates).Error)
+	assert.Equal(t, 2, len(updates))
+	for _, ud := range updates {
+		assert.Equal(t, profileID, ud.Author, "every local addListener updateDevice must carry Author == profileID")
+	}
 }
 
 func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {

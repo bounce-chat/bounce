@@ -125,44 +125,27 @@ func parseAddListenerPayload(data []byte) (addListenerPayload, error) {
 	return p, nil
 }
 
-// validateNetworks verifies that networks is non-empty with unique non-nil providers, networkPreference is
-// non-empty with unique entries, and every preferred network name matches a configured network.  Networks not
-// listed in networkPreference are allowed (they are started and advertised as listeners, but never dialed).
-func validateNetworks(networks []Network, networkPreference []string) (Network, []Network, []string, error) {
+// validateNetworks verifies that networks is non-empty and every provider is non-nil with a unique non-empty name.
+// Slice order determines default dial preference, with networks[0] as the primary network (used for sync strings).
+func validateNetworks(networks []Network) ([]Network, error) {
 	if len(networks) == 0 {
-		return nil, nil, nil, fmt.Errorf("%w: at least one network is required", errInvalidNetworkConfig)
-	}
-	if len(networkPreference) == 0 {
-		return nil, nil, nil, fmt.Errorf("%w: at least one preferred network is required", errInvalidNetworkConfig)
+		return nil, fmt.Errorf("%w: at least one network is required", errInvalidNetworkConfig)
 	}
 
-	byName := make(map[string]Network, len(networks))
+	seen := make(map[string]bool, len(networks))
 	nets := make([]Network, 0, len(networks))
 	for _, n := range networks {
 		if n == nil || n.Name() == "" {
-			return nil, nil, nil, fmt.Errorf("%w: network must be non-nil with a non-empty name", errInvalidNetworkConfig)
+			return nil, fmt.Errorf("%w: network must be non-nil with a non-empty name", errInvalidNetworkConfig)
 		}
-		if _, dup := byName[n.Name()]; dup {
-			return nil, nil, nil, fmt.Errorf("%w: duplicate network %q", errInvalidNetworkConfig, n.Name())
+		if seen[n.Name()] {
+			return nil, fmt.Errorf("%w: duplicate network %q", errInvalidNetworkConfig, n.Name())
 		}
-		byName[n.Name()] = n
+		seen[n.Name()] = true
 		nets = append(nets, n)
 	}
 
-	seenPref := make(map[string]bool, len(networkPreference))
-	prefs := make([]string, 0, len(networkPreference))
-	for _, name := range networkPreference {
-		if _, ok := byName[name]; !ok {
-			return nil, nil, nil, fmt.Errorf("%w: preferred network %q is not configured", errInvalidNetworkConfig, name)
-		}
-		if seenPref[name] {
-			return nil, nil, nil, fmt.Errorf("%w: duplicate preferred network %q", errInvalidNetworkConfig, name)
-		}
-		seenPref[name] = true
-		prefs = append(prefs, name)
-	}
-
-	return byName[prefs[0]], nets, prefs, nil
+	return nets, nil
 }
 
 func (b *Bounce) localNetworks() []Network {
@@ -185,13 +168,12 @@ func (b *Bounce) networkFor(name string) (Network, bool) {
 }
 
 func (b *Bounce) defaultNetworkPreference() []string {
-	if len(b.networkPreference) > 0 {
-		return b.networkPreference
+	nets := b.localNetworks()
+	prefs := make([]string, 0, len(nets))
+	for _, n := range nets {
+		prefs = append(prefs, n.Name())
 	}
-	if b.network != nil {
-		return []string{b.network.Name()}
-	}
-	return nil
+	return prefs
 }
 
 // verifyAddListenerUpdate verifies a raw signed-container updateDeviceTypeAddListener frame against the
@@ -355,6 +337,13 @@ func (b *Bounce) ensureLocalListeners() {
 		}
 
 		ud, l := b.createLocalAddListenerUpdate(netProvider)
+		hasProfile := false
+		if !b.encrypted {
+			if cu, ok := b.currentUser(); ok {
+				ud.Author = cu.ID
+				hasProfile = true
+			}
+		}
 		err = b.database.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&ud).Error; err != nil {
 				return err
@@ -368,10 +357,8 @@ func (b *Bounce) ensureLocalListeners() {
 			}).Fatal("database error saving local listener")
 		}
 
-		if !b.encrypted {
-			if _, hasProfile := b.currentUser(); hasProfile {
-				b.broadcast(&ud)
-			}
+		if hasProfile {
+			b.broadcast(&ud)
 		}
 	}
 }

@@ -300,7 +300,7 @@ func awaitNotificationWithContent(r *testEventRecorder, substr string) bool {
 }
 
 func runBackgroundSync(network Network, platform Platform, timeout time.Duration) (*testEventRecorder, bool, error) {
-	engine, err := Open([]Network{network}, []string{network.Name()}, platform, "")
+	engine, err := Open([]Network{network}, platform, "")
 	if err != nil {
 		return nil, false, err
 	}
@@ -315,7 +315,7 @@ func runBackgroundSync(network Network, platform Platform, timeout time.Duration
 
 func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open([]Network{netw}, []string{netw.Name()}, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e.(*Bounce))
 	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Me", []byte{}, "Phone", id) })
@@ -330,7 +330,7 @@ func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 
 func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open([]Network{netw}, []string{netw.Name()}, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e.(*Bounce))
 	mustAction(t, e.(*Bounce), func(id ID) { e.SetProfile("Solo", []byte{}, "Phone", id) })
@@ -386,7 +386,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 
 	// Pair a second device (me2) on a persistent install so we can shut it down and reopen via Sync
 	platform, me2Net := newPersistentTestInstall(t)
-	e2, err := Open([]Network{me2Net}, []string{me2Net.Name()}, platform, "")
+	e2, err := Open([]Network{me2Net}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
 	syncOffer := getSyncString(t, me1)
@@ -439,7 +439,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	me1Testnet.setOffline(true)
 
 	offlineNet := reopenTestnet(t, me2Net)
-	e2Offline, err := Open([]Network{offlineNet}, []string{offlineNet.Name()}, platform, "")
+	e2Offline, err := Open([]Network{offlineNet}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2Offline.(*Bounce))
 	mustAction(t, e2Offline.(*Bounce), func(id ID) { e2Offline.SendDirectMessage(alice.currentUserID(), "from me2 offline", nil, id) })
@@ -460,8 +460,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 	var me1Copy directMessage
 	assert.NoError(t, me1.database.First(&me1Copy, "id = ?", outboundDM.ID).Error, "me1 must have received me2's outbound DM before Sync returned")
 
-	verifyNet := reopenTestnet(t, me2Net)
-	verifyEngine, err := Open([]Network{verifyNet}, []string{verifyNet.Name()}, platform, "")
+	verifyEngine, err := Open([]Network{reopenTestnet(t, me2Net)}, platform, "")
 	assert.NoError(t, err)
 	defer verifyEngine.Shutdown()
 	var me2Copy directMessage
@@ -502,7 +501,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 	// Pair me2 on a persistent install so it inherits the encrypted sync device
 	platform, me2Net := newPersistentTestInstall(t)
-	e2, err := Open([]Network{me2Net}, []string{me2Net.Name()}, platform, "")
+	e2, err := Open([]Network{me2Net}, platform, "")
 	assert.NoError(t, err)
 	attachTestRecorder(e2.(*Bounce))
 	syncOffer := getSyncString(t, me1)
@@ -577,8 +576,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 	assert.True(t, awaitNotificationWithContent(syncRec, "dm via encrypted host"), "Sync should notify on DM from encrypted host")
 
 	// Verify both the DM and the group message inside the newly discovered group were saved before Sync returned
-	verifyNet := reopenTestnet(t, me2Net)
-	verifyEngine, err := Open([]Network{verifyNet}, []string{verifyNet.Name()}, platform, "")
+	verifyEngine, err := Open([]Network{reopenTestnet(t, me2Net)}, platform, "")
 	assert.NoError(t, err)
 	verifyClosed := false
 	t.Cleanup(func() {
@@ -604,7 +602,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 
 func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 	platform, netw := newPersistentTestInstall(t)
-	e, err := Open([]Network{netw}, []string{netw.Name()}, platform, "")
+	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
 	defer e.Shutdown()
 	attachTestRecorder(e.(*Bounce))

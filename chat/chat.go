@@ -45,7 +45,6 @@ type Bounce struct {
 	referenceDatabase    *gorm.DB
 	network              Network
 	networks             []Network
-	networkPreference    []string
 	localDeviceID        ID
 	localSigGen          uint32
 	localPublicSignKey   []byte
@@ -218,8 +217,8 @@ func unregisterFatalShutdown(b *Bounce) {
 // ErrKeystoreUnavailable, ErrKeyFileMissing and ErrKeyFileDamaged, matched with errors.Is.  When Open returns an
 // error nothing has been started and it can simply be called again, which is how a password is asked for: call it
 // with an empty password first, and again with what the user typed after ErrPasswordRequired.
-func Open(networks []Network, networkPreference []string, platform Platform, password string) (Engine, error) {
-	primaryNet, nets, prefs, err := validateNetworks(networks, networkPreference)
+func Open(networks []Network, platform Platform, password string) (Engine, error) {
+	nets, err := validateNetworks(networks)
 	if err != nil {
 		return nil, err
 	}
@@ -237,12 +236,11 @@ func Open(networks []Network, networkPreference []string, platform Platform, pas
 	runningEngines.Add(1)
 
 	b := &Bounce{
-		platform:          platform,
-		network:           primaryNet,
-		networks:          nets,
-		networkPreference: prefs,
-		referenceState:    newReferenceState(),
-		devicePool:        newDevicePool(),
+		platform:       platform,
+		network:        nets[0],
+		networks:       nets,
+		referenceState: newReferenceState(),
+		devicePool:     newDevicePool(),
 		consensusStore: &consensusStore{
 			groups:       make(map[ID]*canonicalStack),
 			invitesDirty: make(map[ID]bool),

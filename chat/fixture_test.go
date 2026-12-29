@@ -777,16 +777,16 @@ func newBounce() *Bounce {
 
 // newBounceOnNetwork opens an engine on a network the test made, for tests that stand in the network's way
 func newBounceOnNetwork(network Network) *Bounce {
-	return newBounceOnNetworks([]Network{network}, []string{network.Name()})
+	return newBounceOnNetworks([]Network{network})
 }
 
-// newBounceOnNetworks opens an engine with an explicit set of networks and dial preference order.
-func newBounceOnNetworks(networks []Network, preference []string) *Bounce {
+// newBounceOnNetworks opens an engine with an ordered list of networks (slice order is dial preference).
+func newBounceOnNetworks(networks []Network) *Bounce {
 	configDirectory := os.TempDir() + "/bounce-test-" + NewID().String()
 	os.MkdirAll(configDirectory, 0700)
 	os.MkdirAll(configDirectory+"/blobs/", 0700)
 
-	engine, err := Open(networks, preference, Platform{ConfigDirectory: configDirectory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
+	engine, err := Open(networks, Platform{ConfigDirectory: configDirectory, Secrets: &testSecretStore{}, Files: &testFileStore{}}, "")
 	if err != nil {
 		panic("the test engine could not be opened: " + err.Error())
 	}
