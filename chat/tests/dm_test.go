@@ -2,6 +2,7 @@ package tests
 
 import (
 	"fmt"
+	"image/color"
 	"testing"
 	"time"
 
@@ -255,4 +256,85 @@ func TestDraftPersistsAcrossRestart(t *testing.T) {
 			assert.Equal(t, "", d.Text)
 		}
 	}
+}
+
+func TestDMNotificationsAndMarkAllAsRead(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+	t.Cleanup(func() {
+		if eng := bob.Engine(); eng != nil {
+			eng.SetForeground(false)
+			eng.SetActiveThread(chat.NilID)
+		}
+	})
+
+	// Background Bob with a custom notification icon for Alice's thread.
+	icon := tinyPNG(t, 4, 4, color.RGBA{R: 20, G: 90, B: 200, A: 255})
+	bob.Engine().SetForeground(false)
+	bob.Engine().SetActiveThread(chat.NilID)
+	bob.Engine().SetNotificationIcon(alice.UserID().String(), icon)
+	// Synchronize Bob's action queue before Alice sends.
+	bob.MustAction(t, func(id chat.ID) { bob.Engine().SetOpenDM(alice.UserID(), true, id) })
+
+	fromAlice := alice.Mark()
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "first unread", nil, id)
+	})
+	sent1 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+		return ev.Text == "first unread"
+	})
+	notif1 := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.PostNotification) bool {
+		return ev.Kind == chat.NotificationDirectMessage && ev.Text == "first unread"
+	})
+	assert.Equal(t, alice.UserID(), notif1.AuthorID)
+	assert.Equal(t, icon, notif1.Icon)
+
+	fromAlice = alice.Mark()
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "second unread", nil, id)
+	})
+	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
+		return ev.Text == "second unread"
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.ID == sent2.ID
+	})
+
+	// MarkAllDirectMessagesAsRead sends read receipts for both unread messages.
+	fromAlice = alice.Mark()
+	bob.Engine().MarkAllDirectMessagesAsRead(alice.UserID())
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent1.ID && ev.Actor == bob.UserID()
+	})
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent2.ID && ev.Actor == bob.UserID()
+	})
+
+	// MarkAsRead emits ClearNotification for the specific message ID.
+	fromBob = bob.Mark()
+	bob.Engine().MarkAsRead(sent1.ID, chat.TypeDirectMessage)
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.ClearNotification) bool {
+		return ev.ID == notif1.ID
+	})
+
+	// Foreground + active thread scrolled down suppresses notifications.
+	bob.Engine().SetForeground(true)
+	bob.Engine().SetActiveThread(alice.UserID())
+	bob.Engine().SetScrolledDown(alice.UserID(), true)
+	bob.MustAction(t, func(id chat.ID) { bob.Engine().SetOpenDM(alice.UserID(), true, id) })
+
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "while viewing", nil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
+		return ev.Text == "while viewing"
+	})
+	assertNoEventFrom(t, bob, fromBob, 250*time.Millisecond, func(ev chat.PostNotification) bool {
+		return ev.Text == "while viewing"
+	})
 }

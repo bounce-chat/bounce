@@ -1013,6 +1013,12 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 		b.setWaitingForInitialSyncFrom(NilID)
 		b.emit(InitialSyncComplete{})
 	}
+	for _, otherPeer := range completedPeers {
+		if b.waitingForInitialSyncFrom() == otherPeer {
+			b.setWaitingForInitialSyncFrom(NilID)
+			b.emit(InitialSyncComplete{})
+		}
+	}
 
 	// If this is an encrypted device (and we aren't), check if we manage it, and if so check if we need to re-key it,
 	// send any pending history clears it has not received yet, and once we have drained everything the host had for

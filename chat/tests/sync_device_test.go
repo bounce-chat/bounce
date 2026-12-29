@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,4 +145,29 @@ func TestBackgroundSyncWaitForSync(t *testing.T) {
 	awaitDMFrom(t, alice2, from2, defaultTimeout, func(dm chat.DirectMessage) bool {
 		return dm.Text == "queued while offline"
 	})
+}
+
+func TestSyncDeviceWrongSecretRejected(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	fresh := openTestClient(t, mesh, clientOptions{withKeystore: true})
+	awaitEvent(t, fresh, func(chat.NetworkOnline) bool { return true })
+
+	fromAlice := alice.Mark()
+	reqID := chat.NewID()
+	alice.Engine().RequestSyncString(reqID)
+	syncStr := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SyncString) bool {
+		return ev.ActionID == reqID
+	})
+
+	lastColon := strings.LastIndex(syncStr.Value, ":")
+	assert.True(t, lastColon > 0)
+	badSecret := syncStr.Value[:lastColon+1] + "00000000000000000000000000000000"
+
+	fromFresh := fresh.Mark()
+	fresh.MustAction(t, func(id chat.ID) {
+		fresh.Engine().RequestToSync(badSecret, id)
+	})
+	rej := awaitEventFrom(t, fresh, fromFresh, defaultTimeout, func(chat.SyncDeviceRequestRejected) bool { return true })
+	assert.True(t, rej.Peer != "")
 }

@@ -411,3 +411,90 @@ func TestGroupThreadHistoryPagination(t *testing.T) {
 		assert.True(t, found)
 	}
 }
+
+func TestGroupNotificationsMuteAndMarkAllAsRead(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+	t.Cleanup(func() {
+		if eng := bob.Engine(); eng != nil {
+			eng.SetForeground(false)
+			eng.SetActiveThread(chat.NilID)
+		}
+	})
+
+	fromAlice := alice.Mark()
+	gID := createGroup(t, alice, "Alerts Group", bob)
+	accepted := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.UpdateGroupInviteAccepted) bool {
+		return ev.Thread == gID && ev.Actor == bob.UserID()
+	})
+	waitAfterTimestamp(accepted.Timestamp)
+
+	bob.Engine().SetForeground(false)
+	bob.Engine().SetActiveThread(chat.NilID)
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SetGroupReadReceiptSettings(gID, true, true, id)
+	})
+
+	fromAlice = alice.Mark()
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendGroupMessage(gID, "group ping 1", nil, id)
+	})
+	sent1 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
+		return ev.Text == "group ping 1"
+	})
+	notif := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.PostNotification) bool {
+		return ev.Kind == chat.NotificationGroupMessage && ev.Text == "group ping 1"
+	})
+	assert.Equal(t, "Alerts Group", notif.GroupName)
+
+	fromAlice = alice.Mark()
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendGroupMessage(gID, "group ping 2", nil, id)
+	})
+	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
+		return ev.Text == "group ping 2"
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayGroupMessage) bool {
+		return ev.ID == sent2.ID
+	})
+
+	// MarkAllGroupMessagesAsRead sends read receipts for both unread messages.
+	fromAlice = alice.Mark()
+	bob.Engine().MarkAllGroupMessagesAsRead(gID)
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent1.ID && ev.Actor == bob.UserID()
+	})
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sent2.ID && ev.Actor == bob.UserID()
+	})
+	fromBob = bob.Mark()
+	bob.Engine().MarkAsRead(sent1.ID, chat.TypeGroupMessage)
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.ClearNotification) bool {
+		return ev.ID == notif.ID
+	})
+
+	// Muting the group suppresses subsequent notifications.
+	muteUntil := time.Now().Add(time.Hour).Unix()
+	fromBob = bob.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SetGroupMutedUntil(gID, muteUntil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.SetGroupState) bool {
+		return ev.ID == gID && ev.MutedUntil == muteUntil
+	})
+
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendGroupMessage(gID, "while muted", nil, id)
+	})
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayGroupMessage) bool {
+		return ev.Text == "while muted"
+	})
+	assertNoEventFrom(t, bob, fromBob, 250*time.Millisecond, func(ev chat.PostNotification) bool {
+		return ev.Text == "while muted"
+	})
+}

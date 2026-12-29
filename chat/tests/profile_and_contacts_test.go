@@ -2,6 +2,7 @@ package tests
 
 import (
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,4 +167,66 @@ func TestContactAliasNotesAndBlockUnblock(t *testing.T) {
 		return dm.Text == "back online"
 	})
 	assert.Equal(t, bob.UserID(), dm.Author)
+}
+
+func TestAddUserWrongSecretRejected(t *testing.T) {
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+
+	fromAlice := alice.Mark()
+	reqID := chat.NewID()
+	alice.Engine().RequestAddUserString(reqID)
+	addStr := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.AddUserString) bool {
+		return ev.ActionID == reqID
+	})
+
+	lastColon := strings.LastIndex(addStr.Value, ":")
+	assert.True(t, lastColon > 0)
+	badSecret := addStr.Value[:lastColon+1] + "00000000000000000000000000000000"
+
+	fromBob := bob.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().RequestToAddUser(badSecret, id)
+	})
+	rej := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(chat.AddUserRequestRejected) bool { return true })
+	assert.True(t, rej.Peer != "")
+}
+
+func TestProfileSettingsSyncAndPersist(t *testing.T) {
+	mesh := newTestMesh()
+	alice1 := newUser(t, mesh, "Alice")
+	alice2 := pairSyncDevice(t, alice1, mesh)
+
+	from1 := alice1.Mark()
+	from2 := alice2.Mark()
+	alice1.Engine().SetNewDMRetention(3600)
+	alice1.Engine().SetNewGroupRetention(7200)
+	alice1.Engine().SetReadReceiptsByDefault(false)
+	alice1.Engine().SetTypingIndicatorsByDefault(false)
+	alice1.Engine().SetNewGroupRestrictUserManagement(false)
+	alice1.Engine().SetNewGroupRestrictGroupEdits(true)
+	alice1.Engine().SetNewGroupRestrictPosting(true)
+
+	matchesAll := func(ev chat.SetSettings) bool {
+		return ev.DefaultDMRetention == 3600 &&
+			ev.DefaultGroupRetention == 7200 &&
+			!ev.DefaultSendReadReceipts &&
+			!ev.DefaultSendTypingIndicators &&
+			!ev.NewGroupRestrictUserManagement &&
+			ev.NewGroupRestrictGroupEdits &&
+			ev.NewGroupRestrictPosting
+	}
+	awaitEventFrom(t, alice1, from1, defaultTimeout, matchesAll)
+	awaitEventFrom(t, alice2, from2, defaultTimeout, matchesAll)
+
+	alice1.Restart(t, "")
+	s := alice1.InitialState().Settings
+	assert.Equal(t, int64(3600), s.DefaultDMRetention)
+	assert.Equal(t, int64(7200), s.DefaultGroupRetention)
+	assert.False(t, s.DefaultSendReadReceipts)
+	assert.False(t, s.DefaultSendTypingIndicators)
+	assert.False(t, s.NewGroupRestrictUserManagement)
+	assert.True(t, s.NewGroupRestrictGroupEdits)
+	assert.True(t, s.NewGroupRestrictPosting)
 }
