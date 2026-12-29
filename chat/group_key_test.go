@@ -369,9 +369,16 @@ func TestConcurrentRotationsKeepEveryIntermediateKeyReachable(t *testing.T) {
 	// Me and Alice both rotate at once.  Consensus orders the two rotations, but Alice sealed a frame under the
 	// key she had after applying only her own rotation, which is not on the canonical chain.  Every member can
 	// still reconstruct it, because every secret is wrapped for every member.
-	me, alice, _, groupID := createUsersAndGroups(t)
+	me, alice, bob, groupID := createUsersAndGroups(t)
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
+	// Deliver rotations manually without live reference/key-sync traffic racing intermediate assertions.
+	offlineTestnet(me.network.Address())
+	offlineTestnet(alice.network.Address())
+	offlineTestnet(bob.network.Address())
+	sever(t, me, alice)
+	sever(t, me, bob)
+	sever(t, alice, bob)
 
 	meState, _ := me.currentGroupState(groupID)
 	meRotates := &updateGroup{Actor: me.currentUserID(), Target: groupID, Timestamp: nowUnix(), Type: updateGroupTypeRotateKey}
@@ -409,9 +416,17 @@ func TestConcurrentRotationsKeepEveryIntermediateKeyReachable(t *testing.T) {
 func TestAMemberGivenADifferentSecretDetectsTheFork(t *testing.T) {
 	// A malicious admin wraps one secret for Me and another for Alice.  The frame commits to one hash, so
 	// whoever got the other secret notices and refuses to advance their chain.
-	me, alice, _, groupID := createUsersAndGroups(t)
+	me, alice, bob, groupID := createUsersAndGroups(t)
 	waitForGroupKeys(t, me, groupID, 1)
 	waitForGroupKeys(t, alice, groupID, 1)
+	// Isolate Alice from Me before delivering the forked rotation so Alice's automatic groupKeyRequest
+	// cannot recover Me's honest epoch 2 key over the live socket before we assert Alice refused to advance.
+	offlineTestnet(me.network.Address())
+	offlineTestnet(alice.network.Address())
+	offlineTestnet(bob.network.Address())
+	sever(t, me, alice)
+	sever(t, me, bob)
+	sever(t, alice, bob)
 
 	meUser, _ := me.currentUser()
 	aliceUser, _ := alice.currentUser()
