@@ -92,40 +92,6 @@ type broadcastable interface {
 	getTimestamp() int64
 }
 
-type sortableCatchUpAbles []catchUpAble
-
-func (scua sortableCatchUpAbles) Len() int {
-	return len(scua)
-}
-func (scua sortableCatchUpAbles) Swap(i, j int) {
-	scua[i], scua[j] = scua[j], scua[i]
-}
-func (scua sortableCatchUpAbles) Less(i, j int) bool {
-	if scua[i].getSavedAt() == scua[j].getSavedAt() {
-		iType := scua[i].getType()
-		jType := scua[j].getType()
-
-		iOrder, ok := catchUpOrder[iType]
-		if !ok {
-			log.WithFields(log.Fields{
-				"type": iType,
-			}).Error("catch up type cannot be ordered")
-			return false
-		}
-		jOrder, ok := catchUpOrder[jType]
-		if !ok {
-			log.WithFields(log.Fields{
-				"type": jType,
-			}).Error("catch up type cannot be ordered")
-			return false
-		}
-
-		return iOrder < jOrder
-	}
-
-	return scua[i].getSavedAt() < scua[j].getSavedAt()
-}
-
 func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool) {
 	if encrypted {
 		return map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool){

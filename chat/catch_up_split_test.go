@@ -51,17 +51,28 @@ func saveTestDirectMessages(t *testing.T, b *Bounce, dms []*directMessage) {
 func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 12)
+	savedAts := make([]int64, len(dms))
+	for i, dm := range dms {
+		savedAts[i] = dm.SavedAt
+	}
 	saveTestDirectMessages(t, me, dms)
+	for i, dm := range dms {
+		assert.NoError(t, me.database.Model(&directMessage{}).Where("id = ?", dm.ID).Update("saved_at", savedAts[i]).Error)
+	}
 	sample := testFrameFor(me, dms[0])
 	oneFrame := len(sample.Payload) + len(sample.SignatureData)
 	smallBudget(t, 5*oneFrame)
 
-	// Stage one: the earliest five, and a flag
-	var sendables sortableCatchUpAbles
-	for _, dm := range dms {
-		sendables = append(sendables, dm)
+	refsFor := func(msgs []*directMessage) referenceRequest {
+		refs := make([]frameReference, len(msgs))
+		for i, dm := range msgs {
+			refs[i] = frameReference{FrameID: dm.ID, Type: typeDirectMessage}
+		}
+		return referenceRequest{References: refs}
 	}
-	cu := me.packCatchUp(sendables)
+
+	// Stage one: the earliest five, and a flag
+	cu := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms))
 	var stage catchUp
 	assert.NoError(t, msgpack.Unmarshal(cu.getPayload(), &stage))
 	assert.True(t, stage.Incomplete)
@@ -71,26 +82,18 @@ func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	}
 
 	// Later stages: what was left, until it all fits
-	var remainingSendables sortableCatchUpAbles
-	for _, dm := range dms[5:] {
-		remainingSendables = append(remainingSendables, dm)
-	}
-	remaining := me.packCatchUp(remainingSendables)
+	remaining := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[5:]))
 	assert.NoError(t, msgpack.Unmarshal(remaining.getPayload(), &stage))
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, dms[5].ID, stage.Frames[0].ID)
-	var lastSendables sortableCatchUpAbles
-	for _, dm := range dms[10:] {
-		lastSendables = append(lastSendables, dm)
-	}
-	last := me.packCatchUp(lastSendables)
+	last := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[10:]))
 	assert.NoError(t, msgpack.Unmarshal(last.getPayload(), &stage))
 	assert.False(t, stage.Incomplete)
 	assert.Equal(t, 2, len(stage.Frames))
 
 	// A single frame larger than the whole budget still goes, alone, rather than never
 	smallBudget(t, oneFrame/2)
-	alone := me.packCatchUp(sortableCatchUpAbles{dms[0], dms[1]})
+	alone := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[:2]))
 	assert.NoError(t, msgpack.Unmarshal(alone.getPayload(), &stage))
 	assert.Equal(t, 1, len(stage.Frames))
 	assert.True(t, stage.Incomplete)

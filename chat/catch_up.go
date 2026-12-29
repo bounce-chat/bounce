@@ -56,33 +56,6 @@ func (cu *catchUp) complete() {
 	}
 }
 
-func (b *Bounce) packCatchUp(sendables sortableCatchUpAbles) *catchUp {
-	sort.Sort(sendables)
-	cu := &catchUp{Frames: []frame{}}
-	total := 0
-	budget := currentCatchUpPayloadBudget()
-	for _, br := range sendables {
-		frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
-		if !ok {
-			continue
-		}
-		size := len(payload) + len(sigData)
-		if len(cu.Frames) > 0 && total+size > budget {
-			cu.Incomplete = true
-			break
-		}
-		cu.Frames = append(cu.Frames, frame{
-			ID:               br.getID(),
-			Type:             frameType,
-			Payload:          payload,
-			SignatureVersion: sigVersion,
-			SignatureData:    sigData,
-		})
-		total += size
-	}
-	return cu
-}
-
 func (cu *catchUp) getPayload() []byte {
 	bytes, err := msgpack.Marshal(cu)
 	if err != nil {
