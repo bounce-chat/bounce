@@ -285,21 +285,3 @@ func (b *Bounce) lookupGroupDeviceSigningKey(groupID, deviceID ID) (uint32, []by
 
 	return 0, nil, false
 }
-
-func (b *Bounce) unpackGroupSignedContainer(frameType uint16, groupID ID, payload []byte) (*signedContainer, error) {
-	var sc signedContainer
-	if err := unmarshalMsgpack(payload, &sc); err != nil {
-		return nil, err
-	}
-	if sc.Signer == NilID {
-		return nil, errSignedContainerHasInvalidSignature
-	}
-	sigGen, pubKey, ok := b.lookupGroupDeviceSigningKey(groupID, sc.Signer)
-	if !ok || deviceIDFromSigningKey(sigGen, pubKey) != sc.Signer {
-		return nil, errSignedContainerHasInvalidSignature
-	}
-	if !verifyWithDeviceKey(sigGen, pubKey, signedContainerHash(frameType, sc.Payload), sc.Signature, deviceSignedContainerContext) {
-		return nil, errSignedContainerHasInvalidSignature
-	}
-	return &sc, nil
-}
