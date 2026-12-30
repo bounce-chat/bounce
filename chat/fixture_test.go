@@ -2,10 +2,8 @@ package chat
 
 import (
 	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"runtime"
@@ -30,6 +28,16 @@ var networkWaiting = map[string]chan bool{}
 var acked = map[string][]frameReference{}
 
 var errTestnetClosed = errors.New("testnet shut down")
+
+func init() {
+	onWriteFrame = func(conn net.Conn, frameType uint16, payload []byte) {
+		if tun, ok := conn.(*deviceTunnel); ok && tun.conn != nil {
+			if la := tun.conn.LocalAddr(); la != nil && tun.underlyingAddr != "" {
+				written(la.String(), tun.underlyingAddr, frameType, payload)
+			}
+		}
+	}
+}
 
 type testnet struct {
 	name        string
@@ -149,35 +157,6 @@ func (t *testnet) carriedAddListener() []byte {
 	return marshalSignedFrameBlob(sig)
 }
 
-func copyHandshakeMessage(dst io.Writer, src io.Reader, maxSize uint32) error {
-	var lenBuf [4]byte
-	if _, err := io.ReadFull(src, lenBuf[:]); err != nil {
-		return err
-	}
-	size := binary.BigEndian.Uint32(lenBuf[:])
-	if size == 0 || size > maxSize {
-		return errInvalidDeviceHandshake
-	}
-	if err := writeAll(dst.(net.Conn), lenBuf[:]); err != nil {
-		return err
-	}
-	_, err := io.CopyN(dst, src, int64(size))
-	return err
-}
-
-func copyDeviceHandshake(dst, src net.Conn) error {
-	if _, err := io.CopyN(dst, src, int64(protocolHandshakeSize)); err != nil {
-		return err
-	}
-	if err := copyHandshakeMessage(dst, src, maxDeviceHandshakeHelloSize); err != nil {
-		return err
-	}
-	if err := copyHandshakeMessage(dst, src, maxDeviceHandshakeProofSize); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (t *testnet) Load(_ string, _ []byte) {}
 
 func (t *testnet) Rekey(_ string, _ []byte, _ []byte) error { return nil }
@@ -263,43 +242,7 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 		return nil, errors.New("remote testnet is offline")
 	}
 
-	dialerUnderlying, dialerIntercept := net.Pipe()
-	listenerUnderlying, listenerIntercept := net.Pipe()
-
-	go func() {
-		defer listenerIntercept.Close()
-		if err := copyDeviceHandshake(listenerIntercept, dialerIntercept); err != nil {
-			return
-		}
-		for {
-			frameType, payload, sigVersion, sigData, err := readFrame(dialerIntercept, true)
-			if err != nil {
-				return
-			}
-			err = writeFrame(listenerIntercept, frameType, payload, sigVersion, sigData)
-			if err != nil {
-				return
-			}
-			written(t.Address(), address, frameType, payload)
-		}
-	}()
-	go func() {
-		defer dialerIntercept.Close()
-		if err := copyDeviceHandshake(dialerIntercept, listenerIntercept); err != nil {
-			return
-		}
-		for {
-			frameType, payload, sigVersion, sigData, err := readFrame(listenerIntercept, true)
-			if err != nil {
-				return
-			}
-			err = writeFrame(dialerIntercept, frameType, payload, sigVersion, sigData)
-			if err != nil {
-				return
-			}
-			written(address, t.Address(), frameType, payload)
-		}
-	}()
+	dialerUnderlying, listenerUnderlying := net.Pipe()
 
 	dialer := &testnetConnection{
 		underlying: dialerUnderlying,

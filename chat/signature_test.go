@@ -231,12 +231,9 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 	assert.False(t, ok, "resolveWireFrame must refuse an ephemeral signed frame without an attached signature")
 
 	// Sending unsignedDM followed by a valid keepAlive through writeFrames must emit ONLY the keepAlive.
-	server, client := net.Pipe()
-	defer server.Close()
-	defer client.Close()
+	clientTunnel, serverTunnel := newTestDeviceTunnelPair(t, me.localDeviceID, alice.localDeviceID)
 
-	tunnel := &deviceTunnel{Conn: client, localID: me.localDeviceID, remoteID: alice.localDeviceID}
-	sock := &socket{underlying: tunnel, closer: make(chan struct{}), lastRead: time.Now()}
+	sock := &socket{underlying: clientTunnel, closer: make(chan struct{}), lastRead: time.Now()}
 	rd := &remoteDevice{
 		peerID:   alice.localDeviceID,
 		messages: make(chan sendable, 4),
@@ -255,8 +252,8 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 	rd.messages <- &unsignedDM
 	rd.messages <- &keepAlive{}
 
-	server.SetReadDeadline(time.Now().Add(time.Second))
-	ft, _, ver, sig, err := readFrame(server, true)
+	serverTunnel.SetReadDeadline(time.Now().Add(time.Second))
+	ft, _, ver, sig, err := readFrame(serverTunnel, true)
 	assert.NoError(t, err)
 	assert.Equal(t, uint16(typeKeepAlive), ft, "unsigned directMessage must not have been written to the wire")
 	assert.Equal(t, uint32(0), ver)

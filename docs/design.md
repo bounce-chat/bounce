@@ -4,15 +4,16 @@ This document will build Bounce up from basic components.  It's a high-level ove
 
 ## The Network and Device Handshake
 
-Bounce instances communicate with each other via one or more embedded overlay networks.  Tor is used currently, and devices can attach additional networks over time.  Overlay network keys are only ever used to sign a network address's consent to serve as a listener for a Bounce device; all Bounce protocol frames are signed by the device's own ML-DSA-87 signing key.
+Bounce instances communicate with each other via one or more embedded overlay networks.  Tor is used currently, and devices can attach additional networks over time.  Overlay network keys are only ever used to sign a network address's consent to serve as a listener for a Bounce device; all Bounce protocol frames are signed by the device's own hybrid post-quantum signing key (`ML-DSA-87-MAYO-5`), and all traffic over every socket is encrypted by Bounce itself rather than trusting the underlying network provider.
 
-Every network connection undergoes a bidirectional **device handshake** before any Bounce frames are exchanged:
+Every network connection undergoes an identity-hiding, bidirectional **device handshake** before any Bounce frames are exchanged:
 
 1. **Protocol generation banner:** Both sides exchange a fixed header (`"bounce"` + big-endian uint32 protocol generation) and immediately disconnect if their generations differ.
-2. **Identity and challenge exchange:** Both sides send their signing key generation, ML-DSA-87 public signing key, and a 32-byte random challenge.  Each side derives the peer's device ID from `(SignatureGeneration, PublicSigningKey)`.  When dialing a known device or pairing sync string, the dialer checks that the accepter's derived device ID matches the expected device ID and closes the connection before sending its own proof if it does not.
-3. **Transcript-bound ownership proof:** Both sides sign a BLAKE3 transcript binding the protocol generation, signer role (dialer vs. accepter), both device IDs, and both challenges with their ML-DSA-87 private key and verify the peer's proof.
+2. **Ephemeral post-quantum key exchange:** Before either device reveals its identity, the dialer sends a 32-byte challenge and a fresh ephemeral `ML-KEM-1024-HQC-5` public key; the accepter replies with its 32-byte challenge and KEM ciphertext.  Both sides derive directional 64-byte handshake keys via `HKDF-SHA256-BLAKE3` bound to the KEM transcript hash and immediately switch to fixed-size encrypted 8 KiB `deviceTunnel` cells (`AES-256-GCM-ChaCha20-Poly1305`) so neither peer's public key nor signature crosses the wire in cleartext.
+3. **Encrypted mutual identity & ownership proofs:** Inside the encrypted tunnel, the accepter first presents its signing key and a transcript-bound `ML-DSA-87-MAYO-5` proof.  When dialing a known device or pairing sync string, the dialer verifies the accepter's proof and checks that the derived device ID matches the expected device ID, closing the connection before revealing its own identity if it does not.  Only after the accepter is verified does the dialer send its own encrypted signing key and proof binding both device IDs and the KEM transcript.
+4. **Application transport keys:** Both sides rekey the `deviceTunnel` onto fresh directional 64-byte application keys derived from the shared secret and the full identity transcript hash, wiping the ephemeral KEM private key and shared secret.
 
-Once the handshake succeeds, the connection is wrapped in a `deviceTunnel` whose local and remote addresses are the authenticated Bounce device IDs.  All higher-level engine logic identifies connected peers by device ID rather than by overlay network address.
+Once the handshake succeeds, the `deviceTunnel` implements `net.Conn` directly (keeping the underlying network `net.Conn` unexported) and transports all Bounce protocol bytes inside fixed-size **8 KiB encrypted cells** (`AES-256-GCM-ChaCha20-Poly1305` with monotonic 64-bit counter nonces, silent deterministic rekeying every $2^{20}$ cells, and zero-filled inner padding after a 2-byte payload length).  Cells carrying a 0-byte payload length are discarded transparently on read, enabling future chaff traffic and write-delay shaping without changing the wire format.  All higher-level engine logic identifies connected peers by their authenticated Bounce device ID rather than by overlay network address.
 
 ## User Identities
 
@@ -20,7 +21,7 @@ A user has a few basic properties like a name and profile image, and a collectio
 
 ### Device Identities and Listeners
 
-Every device (both regular and encrypted) generates a persistent ML-DSA-87 signing keypair (`SignatureGeneration = 1`).  A device's Bounce ID is deterministically derived from a domain-separated BLAKE3 hash of its `SignatureGeneration` and `PublicSigningKey`, and its `SelfSignature` commits to all wire fields of the device record.
+Every device (both regular and encrypted) generates a persistent hybrid post-quantum signing keypair (`ML-DSA-87-MAYO-5`, `SignatureGeneration = 2`).  A device's Bounce ID is deterministically derived from a domain-separated `SHA-256-BLAKE3-256` hash of its `SignatureGeneration` and `PublicSigningKey`, and its `SelfSignature` commits to all wire fields of the device record.
 
 Network reachability is represented separately by **Listeners** (`Network`, `Address`, `Timestamp`).  A device attaches a listener by broadcasting an `updateDevice` of type `updateDeviceTypeAddListener` whose payload carries the network name, overlay address, and a `NetworkSignature` produced by that network's key over `(deviceID, network, address, timestamp)`.  The enclosing `updateDevice` frame is signed by the device's own ML-DSA-87 key, providing mutual consent between the device and the network address.
 

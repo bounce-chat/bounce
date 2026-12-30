@@ -732,9 +732,9 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 	defer client.Close()
 	defer server.Close()
 
-	stale := time.Now().Add(-2 * time.Minute)
+	stale := time.Now().Add(-socketIdleTimeout - time.Minute)
 	sock := &socket{
-		underlying: &deviceTunnel{Conn: server, localID: NewID(), remoteID: NewID()},
+		underlying: &deviceTunnel{conn: server, localID: NewID(), remoteID: NewID()},
 		alive:      true,
 		lastRead:   stale,
 		closer:     make(chan struct{}),
@@ -900,7 +900,7 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 		_ = server.Close()
 		_ = client.Close()
 	})
-	sock := &socket{underlying: &deviceTunnel{Conn: server, localID: alice.localDeviceID, remoteID: peer}, lastRead: time.Now()}
+	sock := &socket{underlying: &deviceTunnel{conn: server, localID: alice.localDeviceID, remoteID: peer}, lastRead: time.Now()}
 	tracked := &readTrackingConn{Conn: server, sock: sock, bounce: alice, peer: peer}
 
 	payload := bytes.Repeat([]byte("c"), 1024)

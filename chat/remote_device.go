@@ -9,7 +9,8 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-const keepAliveFrequency = time.Duration(15 * time.Second)
+const keepAliveFrequency = 45 * time.Second
+const socketIdleTimeout = 135 * time.Second
 
 const lastSeenUpdateInterval = time.Minute
 const sendTimeout = time.Duration(15 * time.Second)
@@ -143,7 +144,7 @@ func (rd *remoteDevice) connectedSockets() int {
 	count := 0
 	for _, s := range rd.sockets {
 		s.Lock()
-		if s.alive && time.Since(s.lastRead) < 60*time.Second {
+		if s.alive && time.Since(s.lastRead) < socketIdleTimeout {
 			count += 1
 		}
 		s.Unlock()
@@ -159,7 +160,7 @@ func (rd *remoteDevice) pruneSockets() {
 	for _, s := range rd.sockets {
 		s.Lock()
 		alive := s.alive
-		recentRead := time.Since(s.lastRead) < 60*time.Second
+		recentRead := time.Since(s.lastRead) < socketIdleTimeout
 		s.Unlock()
 		if alive && recentRead {
 			aliveSockets = append(aliveSockets, s)
@@ -201,7 +202,7 @@ func (rd *remoteDevice) addTunnel(tunnel *deviceTunnel) (*socket, bool) {
 	wasDisconnected := true
 	for _, existing := range rd.sockets {
 		existing.Lock()
-		alive := existing.alive && time.Since(existing.lastRead) < 60*time.Second
+		alive := existing.alive && time.Since(existing.lastRead) < socketIdleTimeout
 		existing.Unlock()
 		if alive {
 			wasDisconnected = false
