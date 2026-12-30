@@ -48,16 +48,14 @@ Bounce uses submodules, and should be cloned with:
 
 #### Linux / BSD / macOS
 
-Build the two static native libraries for your platform from the repository root (`gmake` on BSD systems):
+Build the two static native libraries for your platform (`gmake` on BSD systems):
 
 ```bash
-make -C network/tor/go-arti lib   # Arti (requires a Rust toolchain)
-make -C encryption/oqs lib        # liboqs minimal build: HQC-5 + MAYO-5 (requires cmake + C compiler)
+make -C network/tor/go-arti lib
+make -C encryption/oqs lib
 ```
 
-For cross-compiling `liboqs` from Linux/macOS: `make oqs-windows` (MinGW) or `make oqs-android` (Android NDK).
-
-Development builds of the desktop app can be built with `go build`.  Pass `-tags fyne` to build the Fyne UI.
+Development builds of the desktop app can be built with `go build`.
 
 #### Windows
 

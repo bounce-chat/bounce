@@ -50,7 +50,7 @@ func benchmarkDSA(b *testing.B, algo dsa.Algorithm) {
 	})
 }
 
-func benchmarkKEMAndHPKE(b *testing.B, algo kem.Algorithm, sym symmetric.Algorithm) {
+func benchmarkKEMAndHPKE(b *testing.B, algo kem.Algorithm, kdf hashing.KDF, sym symmetric.Algorithm) {
 	b.Run(algo.Name()+"/KeyGen", func(b *testing.B) {
 		for b.Loop() {
 			_, _, err := algo.GenerateKey()
@@ -85,7 +85,7 @@ func benchmarkKEMAndHPKE(b *testing.B, algo kem.Algorithm, sym symmetric.Algorit
 		}
 	})
 
-	scheme := hpke.Scheme{KEM: algo, KDF: hashing.HKDFSHA256, Symmetric: sym}
+	scheme := hpke.Scheme{KEM: algo, KDF: kdf, Symmetric: sym}
 	secret := make([]byte, sym.KeySize())
 	_, _ = rand.Read(secret)
 	aad := []byte("bounce-group-key-wrap-aad")
@@ -117,8 +117,8 @@ func BenchmarkDSA(b *testing.B) {
 }
 
 func BenchmarkKEM(b *testing.B) {
-	benchmarkKEMAndHPKE(b, kem.MLKEM1024, symmetric.AES256GCM)
-	benchmarkKEMAndHPKE(b, kem.MLKEM1024HQC5, symmetric.AES256GCMChaCha20Poly1305)
+	benchmarkKEMAndHPKE(b, kem.MLKEM1024, hashing.HKDFSHA256, symmetric.AES256GCM)
+	benchmarkKEMAndHPKE(b, kem.MLKEM1024HQC5, hashing.HKDFSHA256BLAKE3, symmetric.AES256GCMChaCha20Poly1305)
 }
 
 func BenchmarkHashing(b *testing.B) {

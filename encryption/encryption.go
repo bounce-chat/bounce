@@ -19,7 +19,7 @@ const (
 
 	// EncapsulationGenerationMLKEM1024 identifies Bounce's v1 ML-KEM-1024 + HKDF-SHA256 + AES-256-GCM HPKE scheme.
 	EncapsulationGenerationMLKEM1024 uint32 = 1
-	// EncapsulationGenerationMLKEM1024HQC5 identifies Bounce's v2 ML-KEM-1024-HQC-5 + HKDF-SHA256 + AES-256-GCM-ChaCha20-Poly1305 HPKE scheme.
+	// EncapsulationGenerationMLKEM1024HQC5 identifies Bounce's v2 ML-KEM-1024-HQC-5 + HKDF-SHA256-BLAKE3 + AES-256-GCM-ChaCha20-Poly1305 HPKE scheme.
 	EncapsulationGenerationMLKEM1024HQC5 uint32 = 2
 	CurrentEncapsulationGeneration              = EncapsulationGenerationMLKEM1024HQC5
 
@@ -58,7 +58,7 @@ var encapsulationSchemes = map[uint32]hpke.Scheme{
 	},
 	EncapsulationGenerationMLKEM1024HQC5: {
 		KEM:       kem.MLKEM1024HQC5,
-		KDF:       hashing.HKDFSHA256,
+		KDF:       hashing.HKDFSHA256BLAKE3,
 		Symmetric: symmetric.AES256GCMChaCha20Poly1305,
 	},
 }
@@ -83,7 +83,7 @@ var protocolSuites = map[uint32]*CipherSuite{
 		DSA:                            dsa.MLDSA87MAYO5,
 		KEM:                            kem.MLKEM1024HQC5,
 		Hash:                           hashing.SHA256BLAKE3,
-		KDF:                            hashing.HKDFSHA256,
+		KDF:                            hashing.HKDFSHA256BLAKE3,
 		PasswordKDF:                    hashing.Argon2ID,
 		Symmetric:                      symmetric.AES256GCMChaCha20Poly1305,
 		HPKE:                           encapsulationSchemes[EncapsulationGenerationMLKEM1024HQC5],
