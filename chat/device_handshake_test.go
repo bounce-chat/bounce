@@ -14,9 +14,9 @@ import (
 
 func newTestDeviceIdentity(t *testing.T) (ID, uint32, []byte, []byte) {
 	t.Helper()
-	pub, priv, err := generateSigningKey()
+	sigGen, pub, priv, err := generateSigningKey()
 	assert.NoError(t, err)
-	return deviceIDFromSigningKey(signatureGenerationMLDSA87, pub), signatureGenerationMLDSA87, pub, priv
+	return deviceIDFromSigningKey(sigGen, pub), sigGen, pub, priv
 }
 
 func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {

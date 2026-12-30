@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -133,7 +132,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 		key := make([]byte, 32)
 		_, err := crand.Read(key)
 		assert.NoError(t, err)
-		hash := blake3.Sum256(data)
+		hash := protocolSuite.Hash.Sum(data)
 		f := &file{
 			Signer:             author.localDeviceID,
 			Nonce:              newNonce(),

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
-	"github.com/zeebo/blake3"
+	"github.com/bounce-chat/bounce/encryption"
 )
 
 type handshakeRole uint8
@@ -22,9 +22,12 @@ const (
 
 const (
 	deviceHandshakeChallengeSize    = 32
-	maxDeviceHandshakeHelloSize     = 4096
-	maxDeviceHandshakeProofSize     = 8192
 	deviceHandshakeTranscriptDomain = "bounce-device-handshake-transcript:"
+)
+
+var (
+	maxDeviceHandshakeHelloSize = uint32(encryption.MaxSignaturePublicKeySize() + deviceHandshakeChallengeSize + 1024)
+	maxDeviceHandshakeProofSize = uint32(encryption.MaxSignatureSize() + 1024)
 )
 
 var (
@@ -93,7 +96,7 @@ func exchangeHandshakeMessage(conn net.Conn, outgoing []byte, maxIncoming uint32
 }
 
 func deviceHandshakeTranscript(generation uint32, signerRole handshakeRole, dialerID, accepterID ID, dialerChallenge, accepterChallenge []byte) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(deviceHandshakeTranscriptDomain))
 	hasher.Write(binary.BigEndian.AppendUint32(nil, generation))
 	hasher.Write([]byte{byte(signerRole)})

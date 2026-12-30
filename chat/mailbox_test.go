@@ -12,7 +12,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 // These tests describe how frames are stored on encrypted devices (mailbox.go): addressed to mailboxes derived
@@ -309,9 +308,9 @@ func TestHostRetentionExpiresOnlyMessagesAndAttachmentsWhileKeepingState(t *test
 
 	// Store an expired attachment chunk (CanBatchDelete=true), an expired icon chunk (CanBatchDelete=false), and a fresh attachment chunk
 	dmLabel := oldDM.Mailboxes[0].Label
-	oldAttachHash := hashString(blake3.Sum256([]byte("expired-attachment")))
-	oldIconHash := hashString(blake3.Sum256([]byte("persistent-icon")))
-	freshAttachHash := hashString(blake3.Sum256([]byte("fresh-attachment")))
+	oldAttachHash := hashString(protocolSuite.Hash.Sum([]byte("expired-attachment")))
+	oldIconHash := hashString(protocolSuite.Hash.Sum([]byte("persistent-icon")))
+	freshAttachHash := hashString(protocolSuite.Hash.Sum([]byte("fresh-attachment")))
 	oldAttachPath := host.platform.ConfigDirectory + "/blobs/" + oldAttachHash
 	oldIconPath := host.platform.ConfigDirectory + "/blobs/" + oldIconHash
 	freshAttachPath := host.platform.ConfigDirectory + "/blobs/" + freshAttachHash
@@ -921,16 +920,18 @@ func TestAReKeyFrameIsWrappedPerDeviceAndSealedToSyncMailboxes(t *testing.T) {
 	t.Parallel()
 	me, _, _, _ := createUsersAndGroups(t)
 
-	// Give me a legitimate sibling device and a revoked device, each with its own ML-KEM keypair
-	siblingPub, siblingPriv, err := generateKEMKey()
+	// Give me a legitimate sibling device and a revoked device, each with its own KEM keypair
+	siblingGen, siblingPub, siblingPriv, err := generateKEMKey()
 	assert.NoError(t, err)
 	sibling := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
+	sibling.KEMGeneration = siblingGen
 	sibling.PublicKEMKey = siblingPub
 	assert.NoError(t, me.database.Create(&sibling).Error)
 
-	revokedPub, revokedPriv, err := generateKEMKey()
+	revokedGen, revokedPub, revokedPriv, err := generateKEMKey()
 	assert.NoError(t, err)
 	revoked := introducedByBounce(me.currentUserID(), me, bnc01NewOnion(), time.Now().Unix())
+	revoked.KEMGeneration = revokedGen
 	revoked.PublicKEMKey = revokedPub
 	assert.NoError(t, me.database.Create(&revoked).Error)
 	assert.NoError(t, me.database.Model(&revoked).Update("revoked_at", time.Now().Unix()).Error)
@@ -981,12 +982,13 @@ func TestAReKeyFrameIsWrappedPerDeviceAndSealedToSyncMailboxes(t *testing.T) {
 	}
 
 	// The legitimate sibling decapsulates the new user keys; the revoked device cannot
-	unwrapped, ok := unwrapKeySetForDevice(reKey.Data, sibling.ID, siblingPriv)
+	unwrapped, ok := unwrapKeySetForDevice(reKey.Data, sibling.ID, siblingGen, siblingPriv)
 	assert.True(t, ok, "unrevoked sibling device must decapsulate the new user keySet")
+	assert.Equal(t, after.KEMGeneration, unwrapped.KEMGeneration)
 	assert.Equal(t, after.PrivateKEMKey, unwrapped.PrivateKEMKey)
 	assert.Equal(t, after.PrivateSigningKey, unwrapped.PrivateSigningKey)
 
-	_, revokedOK := unwrapKeySetForDevice(reKey.Data, revoked.ID, revokedPriv)
+	_, revokedOK := unwrapKeySetForDevice(reKey.Data, revoked.ID, revokedGen, revokedPriv)
 	assert.False(t, revokedOK, "revoked device must not be able to decapsulate the new user keySet")
 
 	// Every host gets a copy of its own, so two hosts cannot tell they hold the same frame
@@ -1718,7 +1720,10 @@ func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
 	assert.NoError(t, host.database.First(&au).Error)
 	disconnectFrom(t, owner, host)
 	host.encryptedHost.peerUserKeyMutex.Lock()
-	host.encryptedHost.peerUserKeys[owner.localDeviceID] = au.SigningKey
+	host.encryptedHost.peerUserKeys[owner.localDeviceID] = verifiedUserKey{
+		generation: au.SigningGeneration,
+		publicKey:  au.SigningKey,
+	}
 	host.encryptedHost.peerUserKeyMutex.Unlock()
 
 	// Clear any initial rows from claiming so we control the exact 4 labels
@@ -1914,7 +1919,7 @@ func TestDMKeyBootstrapsThroughSharedGroupMailbox(t *testing.T) {
 		_, bHasGK := bob.currentGroupKey(grp.ID)
 		_, cHasGK := carol.currentGroupKey(grp.ID)
 		var bobOnCarol user
-		hasBob := carol.database.First(&bobOnCarol, "id = ?", bob.currentUserID()).Error == nil && validKEMPublicKey(bobOnCarol.PublicKEMKey)
+		hasBob := carol.database.First(&bobOnCarol, "id = ?", bob.currentUserID()).Error == nil && validKEMPublicKey(bobOnCarol.KEMGeneration, bobOnCarol.PublicKEMKey)
 		if bErr == nil && cErr == nil && hasBob && bHasGK && cHasGK &&
 			bGS.isMember(bob.currentUserID()) && bGS.isMember(carol.currentUserID()) &&
 			cGS.isMember(bob.currentUserID()) && cGS.isMember(carol.currentUserID()) {

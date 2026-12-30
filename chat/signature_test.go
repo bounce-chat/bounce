@@ -22,9 +22,9 @@ func TestSignatureAlgorithmRoundTripAndValidation(t *testing.T) {
 	_, unknownOK := signatureAlgorithm(99)
 	assert.False(t, unknownOK)
 
-	pubKey, privKey, err := generateSigningKey()
+	sigGen, pubKey, privKey, err := generateSigningKey()
 	assert.NoError(t, err)
-	devID := deviceIDFromSigningKey(signatureGenerationMLDSA87, pubKey)
+	devID := deviceIDFromSigningKey(sigGen, pubKey)
 
 	payload := []byte("frame-payload-bytes")
 	rawSig, err := algo.Sign(privKey, typeDirectMessage, payload)
@@ -121,7 +121,7 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 			binary.BigEndian.PutUint16(header[0:2], typeDirectMessage)
 			binary.BigEndian.PutUint32(header[2:6], 4)
 			binary.BigEndian.PutUint32(header[6:10], 99)
-			binary.BigEndian.PutUint32(header[10:14], maxSignatureSize+1)
+			binary.BigEndian.PutUint32(header[10:14], uint32(maxSignatureSize+1))
 			_, _ = client.Write(header)
 		}()
 

@@ -132,8 +132,8 @@ func (ud *updateDevice) validPayload() error {
 			return errInvalidDeviceName
 		}
 	case updateDeviceTypeSetPublicKey:
-		if !validKEMPublicKey(ud.Data) {
-			return errInvalidKeyMaterial
+		if _, _, err := parseKEMPublicKeyPayload(ud.Data); err != nil {
+			return err
 		}
 	case updateDeviceTypeRevoke:
 		_, err := introducedDevicesToKeep(*ud)
@@ -470,6 +470,7 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	}
 	name := d.Name
 	revokedAt := d.RevokedAt
+	kemGeneration := d.KEMGeneration
 	publicKey := []byte{}
 
 	var uds []updateDevice
@@ -509,7 +510,10 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 			}
 		case updateDeviceTypeSetPublicKey:
 			if ud.Signer == d.ID {
-				publicKey = ud.Data
+				if gen, pub, err := parseKEMPublicKeyPayload(ud.Data); err == nil {
+					kemGeneration = gen
+					publicKey = pub
+				}
 			}
 		}
 	}
@@ -579,7 +583,10 @@ func (b *Bounce) updateDeviceState(deviceID ID) {
 	}
 
 	if len(publicKey) > 0 && d.ID != b.localDeviceID {
-		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{"public_kem_key": publicKey}).Error
+		err := b.database.Table("devices").Where("id = ?", deviceID).Updates(map[string]interface{}{
+			"kem_generation": kemGeneration,
+			"public_kem_key": publicKey,
+		}).Error
 		if err != nil {
 			b.locks.updateDevice.Unlock()
 			log.WithFields(log.Fields{
@@ -884,12 +891,18 @@ func (b *Bounce) revokeDevice(deviceID ID) error {
 	return nil
 }
 
-func (b *Bounce) shareDeviceKEMKey(deviceID ID, publicKeyBytes []byte) {
+func (b *Bounce) shareDeviceKEMKey(deviceID ID, kemGen uint32, publicKeyBytes []byte) {
+	payload, err := marshalKEMPublicKeyPayload(kemGen, publicKeyBytes)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error marshalling device KEM public key payload")
+	}
 	b.applyAndBroadcastUpdateDevice(updateDevice{
 		Nonce:     newNonce(),
 		Target:    deviceID,
 		Type:      updateDeviceTypeSetPublicKey,
-		Data:      publicKeyBytes,
+		Data:      payload,
 		Timestamp: time.Now().Unix(),
 		Author:    b.currentUserID(),
 	})
@@ -902,21 +915,25 @@ func (b *Bounce) createAndShareDeviceKEMKey() {
 		return
 	}
 
-	publicKeyBytes, privateKeyBytes, err := generateKEMKey()
+	kemGen, publicKeyBytes, privateKeyBytes, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating device ML-KEM keypair")
+		}).Fatal("error generating device KEM keypair")
 	}
 
-	err = b.database.Table("devices").Where("id = ?", b.localDeviceID).Updates(map[string]interface{}{"public_kem_key": publicKeyBytes, "private_kem_key": privateKeyBytes}).Error
+	err = b.database.Table("devices").Where("id = ?", b.localDeviceID).Updates(map[string]interface{}{
+		"kem_generation":  kemGen,
+		"public_kem_key":  publicKeyBytes,
+		"private_kem_key": privateKeyBytes,
+	}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error setting device KEM key")
 	}
 
-	b.shareDeviceKEMKey(d.ID, publicKeyBytes)
+	b.shareDeviceKEMKey(d.ID, kemGen, publicKeyBytes)
 }
 
 func (b *Bounce) applyAndBroadcastUpdateDevice(ud updateDevice) error {

@@ -14,7 +14,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 // A content addressed frame's ID commits its author to one definition of the frame.  These tests pin the packing,
@@ -222,7 +221,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
 	foreign := groupCreation{Signer: me.localDeviceID, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
 		KeySecretHash: original.KeySecretHash,
-		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
+		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), Generation: original.KeyWraps[0].Generation, KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
 	foreign.ID = foreign.generateID()
 	foreignPayload, foreignSig := signedFrame(t, me, typeGroupCreation, foreign)
 	_, accepted := deliverSigned(bob, me.localDeviceID, foreignPayload, foreignSig, false)
@@ -651,7 +650,7 @@ func TestAFileCannotBeRedefinedUnderItsID(t *testing.T) {
 
 	// The same file ID claiming different data is refused, even signed by the real author
 	other := f
-	other.Hash = hashString(blake3.Sum256([]byte("different minutes")))
+	other.Hash = hashString(protocolSuite.Hash.Sum([]byte("different minutes")))
 	otherPayload, otherSig := signedFrame(t, me, typeFile, other)
 	_, accepted := deliverSigned(alice, me.localDeviceID, otherPayload, otherSig, false)
 	assert.False(t, accepted)

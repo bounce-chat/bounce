@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/encryption"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
 const maximumUpdateUserHistoryPerType = 100
-const maximumReplaceKeysDataSize = 2 * 1024 * 1024
+
+var maximumReplaceKeysDataSize = max(2*1024*1024, maximumWrappedKeySetPayloadBytes+defaultMaximumDevicesPerUser*(len(ID{})+kemCiphertextSize+sealedSymmetricKeySize+64))
 
 type updateUserRateKey struct {
 	receiver ID
@@ -155,8 +157,8 @@ func (uu *updateUser) validPayload() error {
 	case updateUserTypeReplaceKeys:
 		return validWrappedKeySet(uu.Data)
 	case updateUserTypeReplaceKEMPublicKey:
-		if !validKEMPublicKey(uu.Data) {
-			return errInvalidKeyMaterial
+		if _, _, err := parseKEMPublicKeyPayload(uu.Data); err != nil {
+			return err
 		}
 	default:
 		return errUnsupportedUpdateUserType
@@ -204,6 +206,13 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 		return nil, false
 	}
 	maxPayload := maximumSmallControlFramePayload
+	if uu.Type == updateUserTypeReplaceKeys && b.wrappedKeySetHasUnsupportedGeneration(uu.Data) {
+		log.WithFields(log.Fields{
+			"id":      uu.ID,
+			"user_id": uu.Target,
+		}).Warn("dropping replace keys update carrying unsupported encapsulation generation without acking")
+		return nil, false
+	}
 	if uu.Type == updateUserTypeAddEncryptedDevice {
 		maxPayload = maximumDeviceFramePayload
 	}
@@ -311,6 +320,13 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 		}).Error("error validating update user payload")
 		return nil, false
 	}
+	if uu.Type == updateUserTypeReplaceKeys && b.wrappedKeySetHasUnsupportedGeneration(uu.Data) {
+		log.WithFields(log.Fields{
+			"id":      uu.ID,
+			"user_id": uu.Target,
+		}).Warn("dropping replace keys update carrying unsupported encapsulation generation without acking")
+		return nil, false
+	}
 	if uu.Type == updateUserTypeAddEncryptedDevice {
 		if _, _, _, _, err = b.verifyAddEncryptedDeviceBinding(uu); err != nil {
 			log.WithFields(log.Fields{
@@ -405,6 +421,9 @@ func (b *Bounce) saveAndDisplayUpdateUser(uu updateUser, sig *signature) error {
 	err := uu.validPayload()
 	if err != nil {
 		return err
+	}
+	if uu.Type == updateUserTypeReplaceKeys && b.wrappedKeySetHasUnsupportedGeneration(uu.Data) {
+		return errUnsupportedEncapsulationGeneration
 	}
 	if uu.Type == updateUserTypeAddEncryptedDevice {
 		if _, _, _, _, err := b.verifyAddEncryptedDeviceBinding(uu); err != nil {
@@ -576,8 +595,10 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 	}
 	encryptedDevices := map[ID]bool{}
 	encryptedDeviceNames := map[ID]string{}
+	signingGeneration := u.SigningGeneration
 	privateSigning := u.PrivateSigningKey
 	publicSigning := u.PublicSigningKey
+	kemGeneration := u.KEMGeneration
 	privateKEM := u.PrivateKEMKey
 	publicKEM := u.PublicKEMKey
 
@@ -698,12 +719,19 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 				continue
 			}
 			b.storeUserKeyHistory(ks)
+			signingGeneration = ks.SigningGeneration
 			publicSigning = ks.PublicSigningKey
 			privateSigning = ks.PrivateSigningKey
+			kemGeneration = ks.KEMGeneration
 			publicKEM = ks.PublicKEMKey
 			privateKEM = ks.PrivateKEMKey
 		case updateUserTypeReplaceKEMPublicKey:
-			publicKEM = uu.Data
+			gen, pub, err := parseKEMPublicKeyPayload(uu.Data)
+			if err != nil {
+				continue
+			}
+			kemGeneration = gen
+			publicKEM = pub
 		default:
 			log.WithFields(log.Fields{
 				"id":      uu.ID,
@@ -895,8 +923,11 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(publicSigning, u.PublicSigningKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_signing_key": publicSigning}).Error
+	if signingGeneration != u.SigningGeneration || !bytes.Equal(publicSigning, u.PublicSigningKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{
+			"signing_generation": signingGeneration,
+			"public_signing_key": publicSigning,
+		}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -916,8 +947,11 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(publicKEM, u.PublicKEMKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_kem_key": publicKEM}).Error
+	if kemGeneration != u.KEMGeneration || !bytes.Equal(publicKEM, u.PublicKEMKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{
+			"kem_generation": kemGeneration,
+			"public_kem_key": publicKEM,
+		}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -1018,38 +1052,47 @@ func (b *Bounce) addEncryptedDevice(sigGen uint32, publicSigningKey []byte, carr
 }
 
 func (b *Bounce) rollKeys() error {
+	b.encryptedHost.keyRollMutex.Lock()
+
 	// Cache the current signing key that is about to be replaced
 	cu, ok := b.currentUser()
 	if !ok {
+		b.encryptedHost.keyRollMutex.Unlock()
 		return errors.New("cannot roll keys without existing current user")
 	}
+	oldSigningGen := cu.SigningGeneration
 	oldSigningKey := cu.PrivateSigningKey
 
-	// Generate new user ML-KEM-1024 and ML-DSA-87 keys
-	publicKEMKey, privateKEMKey, err := generateKEMKey()
+	// Generate new user KEM and signing keys
+	kemGen, publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating user ML-KEM keypair")
+		}).Fatal("error generating user KEM keypair")
 	}
-	publicSigningKey, privateSigningKey, err := generateSigningKey()
+	sigGen, publicSigningKey, privateSigningKey, err := generateSigningKey()
 	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating user ML-DSA keypair")
+		}).Fatal("error generating user signing keypair")
 	}
-	kek := make([]byte, 32)
+	kek := make([]byte, protocolSuite.Symmetric.KeySize())
 	rand.Read(kek)
 
 	ks := keySet{
+		SigningGeneration: sigGen,
 		PublicSigningKey:  publicSigningKey,
 		PrivateSigningKey: privateSigningKey,
+		KEMGeneration:     kemGen,
 		PublicKEMKey:      publicKEMKey,
 		PrivateKEMKey:     privateKEMKey,
 		Kek:               kek,
 	}
 	keySetData, err := b.wrapKeySetForOwnDevices(ks)
 	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("failed to wrap key set")
@@ -1057,20 +1100,7 @@ func (b *Bounce) rollKeys() error {
 	}
 
 	// Ensure the rolled key updates sort strictly after any prior key update (including SetProfile's initial key).
-	rollTimestamp := b.nowUnix()
-	var latestKeyUpdate updateUser
-	err = b.database.
-		Select("timestamp").
-		Where("target = ? AND type IN ?", b.currentUserID(), []uint16{updateUserTypeReplaceKeys, updateUserTypeReplaceKEMPublicKey}).
-		Order("timestamp DESC").
-		Take(&latestKeyUpdate).Error
-	if err == nil && latestKeyUpdate.Timestamp >= rollTimestamp {
-		rollTimestamp = latestKeyUpdate.Timestamp + 1
-	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up latest key update timestamp")
-	}
+	rollTimestamp := b.nextUserKeyUpdateTimestamp()
 
 	b.storeUserKeyHistory(ks)
 
@@ -1084,9 +1114,18 @@ func (b *Bounce) rollKeys() error {
 		Data:      keySetData,
 	})
 	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("failed to apply and broadcast new key set")
+		return err
+	}
+	kemPublicPayload, err := marshalKEMPublicKeyPayload(kemGen, publicKEMKey)
+	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("failed to marshal new KEM public key payload")
 		return err
 	}
 	err = b.applyAndBroadcastUpdateUser(updateUser{
@@ -1094,8 +1133,9 @@ func (b *Bounce) rollKeys() error {
 		Target:    b.currentUserID(),
 		Timestamp: rollTimestamp,
 		Type:      updateUserTypeReplaceKEMPublicKey,
-		Data:      publicKEMKey,
+		Data:      kemPublicPayload,
 	})
+	b.encryptedHost.keyRollMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1118,47 +1158,177 @@ func (b *Bounce) rollKeys() error {
 	for _, ed := range allEDs {
 		rd := b.getRemoteDevice(ed.ID)
 		if rd.connectedSockets() > 0 {
-			esdks := keySet{
-				PublicSigningKey: ks.PublicSigningKey,
-			}
-			esdKeySetData, err := msgpack.Marshal(&esdks)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("failed to marshal key set")
-				continue
-			}
-
-			edma := encryptedDeviceManagementAction{
-				ActionType: actionTypeChangeManagementKey,
-				Data:       esdKeySetData,
-			}
-			encoded, err := msgpack.Marshal(&edma)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error encoding encrypted device management action")
-				continue
-			}
-			signature, err := signWithSigningKey(oldSigningKey, encoded, manageEncryptedDeviceContext)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error signing encrypted device management action")
-				continue
-			}
-
-			med := manageEncryptedDevice{
-				ID:        NewID(),
-				Action:    encoded,
-				Signature: signature,
-			}
-
-			b.sendDirect(ed.ID, &med)
+			b.sendChangeManagementKey(ed.ID, oldSigningGen, oldSigningKey, ks.SigningGeneration, ks.PublicSigningKey)
 		}
 	}
 
 	return nil
+}
+
+func (b *Bounce) nextUserKeyUpdateTimestamp() int64 {
+	rollTimestamp := b.nowUnix()
+	var latestKeyUpdate updateUser
+	err := b.database.
+		Select("timestamp").
+		Where("target = ? AND type IN ?", b.currentUserID(), []uint16{updateUserTypeReplaceKeys, updateUserTypeReplaceKEMPublicKey}).
+		Order("timestamp DESC").
+		Take(&latestKeyUpdate).Error
+	if err == nil && latestKeyUpdate.Timestamp >= rollTimestamp {
+		return latestKeyUpdate.Timestamp + 1
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error looking up latest key update timestamp")
+	}
+	return rollTimestamp
+}
+
+// rollManagementKeyTo upgrades only the user's encrypted-device management signing key to targetGen,
+// preserving the user's KEM keys and DM secrets.  It is a no-op if the current user is already at or
+// above targetGen.
+func (b *Bounce) rollManagementKeyTo(targetGen uint32) error {
+	b.encryptedHost.keyRollMutex.Lock()
+	defer b.encryptedHost.keyRollMutex.Unlock()
+
+	cu, ok := b.currentUser()
+	if !ok {
+		return errors.New("cannot upgrade management key without existing current user")
+	}
+	if cu.SigningGeneration >= targetGen {
+		return nil
+	}
+
+	publicSigningKey, privateSigningKey, err := generateSigningKeyForGeneration(targetGen)
+	if err != nil {
+		return err
+	}
+	kek := make([]byte, protocolSuite.Symmetric.KeySize())
+	if _, err := rand.Read(kek); err != nil {
+		return err
+	}
+
+	ks := keySet{
+		SigningGeneration: targetGen,
+		PublicSigningKey:  publicSigningKey,
+		PrivateSigningKey: privateSigningKey,
+		KEMGeneration:     cu.KEMGeneration,
+		PublicKEMKey:      cu.PublicKEMKey,
+		PrivateKEMKey:     cu.PrivateKEMKey,
+		Kek:               kek,
+	}
+	keySetData, err := b.wrapKeySetForOwnDevices(ks)
+	if err != nil {
+		return err
+	}
+
+	rollTimestamp := b.nextUserKeyUpdateTimestamp()
+	b.storeUserKeyHistory(ks)
+
+	return b.applyAndBroadcastUpdateUser(updateUser{
+		Nonce:     newNonce(),
+		Target:    b.currentUserID(),
+		Timestamp: rollTimestamp,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      keySetData,
+	})
+}
+
+// rollUserKEMKeyTo upgrades only the user's KEM keypair to targetGen, preserving the encrypted-device
+// management signing key, and rotates all DM mailbox secrets so future DM traffic is wrapped under the
+// new generation.  It is a no-op if the current user is already at or above targetGen.
+func (b *Bounce) rollUserKEMKeyTo(targetGen uint32) error {
+	b.encryptedHost.keyRollMutex.Lock()
+
+	cu, ok := b.currentUser()
+	if !ok {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return errors.New("cannot upgrade user KEM key without existing current user")
+	}
+	if b.deviceIsRevoked() || cu.KEMGeneration >= targetGen {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return nil
+	}
+
+	publicKEMKey, privateKEMKey, err := generateKEMKeyForGeneration(targetGen)
+	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return err
+	}
+	kek := make([]byte, protocolSuite.Symmetric.KeySize())
+	if _, err := rand.Read(kek); err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return err
+	}
+
+	ks := keySet{
+		SigningGeneration: cu.SigningGeneration,
+		PublicSigningKey:  cu.PublicSigningKey,
+		PrivateSigningKey: cu.PrivateSigningKey,
+		KEMGeneration:     targetGen,
+		PublicKEMKey:      publicKEMKey,
+		PrivateKEMKey:     privateKEMKey,
+		Kek:               kek,
+	}
+	keySetData, err := b.wrapKeySetForOwnDevices(ks)
+	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return err
+	}
+
+	kemPublicPayload, err := marshalKEMPublicKeyPayload(targetGen, publicKEMKey)
+	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return err
+	}
+
+	rollTimestamp := b.nextUserKeyUpdateTimestamp()
+	b.storeUserKeyHistory(ks)
+
+	err = b.applyAndBroadcastUpdateUser(updateUser{
+		Nonce:     newNonce(),
+		Target:    b.currentUserID(),
+		Timestamp: rollTimestamp,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      keySetData,
+	})
+	if err != nil {
+		b.encryptedHost.keyRollMutex.Unlock()
+		return err
+	}
+	err = b.applyAndBroadcastUpdateUser(updateUser{
+		Nonce:     newNonce(),
+		Target:    b.currentUserID(),
+		Timestamp: rollTimestamp,
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      kemPublicPayload,
+	})
+	b.encryptedHost.keyRollMutex.Unlock()
+	if err != nil {
+		return err
+	}
+
+	b.rotateAllDMKeys()
+	return nil
+}
+
+// ensureUserKEMGenerationCurrent upgrades our user KEM key on startup when this build supports a
+// newer encapsulation generation than the one currently stored on our profile.
+func (b *Bounce) ensureUserKEMGenerationCurrent() {
+	if b.encrypted || b.deviceIsRevoked() || b.waitingForInitialSyncFrom() != NilID {
+		return
+	}
+	cu, ok := b.currentUser()
+	if !ok || cu.KEMGeneration >= encryption.CurrentEncapsulationGeneration {
+		return
+	}
+	if err := b.rollUserKEMKeyTo(encryption.CurrentEncapsulationGeneration); err != nil {
+		log.WithFields(log.Fields{
+			"current_generation": cu.KEMGeneration,
+			"target_generation":  encryption.CurrentEncapsulationGeneration,
+			"error":              err.Error(),
+		}).Warn("failed to upgrade user KEM key to current generation")
+	}
 }
 
 func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
@@ -1232,7 +1402,11 @@ func (b *Bounce) attachUserUpdates(u *user) {
 			if haveKey {
 				continue
 			}
-			if len(u.PublicKEMKey) > 0 && !bytes.Equal(uu.Data, u.PublicKEMKey) {
+			gen, pub, err := parseKEMPublicKeyPayload(uu.Data)
+			if err != nil {
+				continue
+			}
+			if len(u.PublicKEMKey) > 0 && (gen != u.KEMGeneration || !bytes.Equal(pub, u.PublicKEMKey)) {
 				continue
 			}
 			haveKey = true

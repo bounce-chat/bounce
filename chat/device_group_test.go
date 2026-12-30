@@ -1624,7 +1624,9 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	origPubKey := append([]byte(nil), thirdDev.PublicKEMKey...)
 
 	// Second (a compromised sibling device of the same user) tries to overwrite Third's KEM public key.
-	attackerPub, _, err := generateKEMKey()
+	attackerGen, attackerPub, _, err := generateKEMKey()
+	assert.NoError(t, err)
+	attackerPayload, err := marshalKEMPublicKeyPayload(attackerGen, attackerPub)
 	assert.NoError(t, err)
 
 	forged := updateDevice{
@@ -1632,7 +1634,7 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 		Nonce:     newNonce(),
 		Target:    thirdDev.ID,
 		Type:      updateDeviceTypeSetPublicKey,
-		Data:      attackerPub,
+		Data:      attackerPayload,
 		Timestamp: time.Now().Unix() + 10,
 		Author:    alice.currentUserID(),
 	}
@@ -1658,7 +1660,9 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.Equal(t, origPubKey, afterReplay.PublicKEMKey)
 
 	// Control: Third itself can still rotate its own KEM public key.
-	rotatedPub, _, err := generateKEMKey()
+	rotatedGen, rotatedPub, _, err := generateKEMKey()
+	assert.NoError(t, err)
+	rotatedPayload, err := marshalKEMPublicKeyPayload(rotatedGen, rotatedPub)
 	assert.NoError(t, err)
 
 	valid := updateDevice{
@@ -1666,7 +1670,7 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 		Nonce:     newNonce(),
 		Target:    thirdDev.ID,
 		Type:      updateDeviceTypeSetPublicKey,
-		Data:      rotatedPub,
+		Data:      rotatedPayload,
 		Timestamp: time.Now().Unix() + 20,
 		Author:    alice.currentUserID(),
 	}
@@ -1677,5 +1681,6 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.True(t, accepted, "the target device must be able to update its own KEM public key")
 	afterRotate, ok := alice.getDeviceByID(third.localDeviceID)
 	assert.True(t, ok)
+	assert.Equal(t, rotatedGen, afterRotate.KEMGeneration)
 	assert.Equal(t, rotatedPub, afterRotate.PublicKEMKey)
 }

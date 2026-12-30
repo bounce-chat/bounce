@@ -1384,6 +1384,7 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID, introducedAt int64) (bool, 
 	u.IntroductionTime = introducedAt
 	u.IntroductionMetadata = groupID
 	u.EncryptedDevices = ""
+	u.KEMGeneration = 0
 	u.PublicKEMKey = nil
 	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Devices").Create(&u)
 	if res.Error != nil {

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/encryption"
 	"github.com/mdp/qrterminal/v3"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -64,8 +64,9 @@ func (b *Bounce) Wait() {
 }
 
 type authorizedUser struct {
-	ID         ID `gorm:"primary_key;"`
-	SigningKey []byte
+	ID                ID `gorm:"primary_key;"`
+	SigningGeneration uint32
+	SigningKey        []byte
 }
 
 // OpenEncryptedDevice opens and starts a headless encrypted store-and-forward device without installing
@@ -364,10 +365,10 @@ func (b *Bounce) encryptedManagerProvisioned() bool {
 	return err == nil
 }
 
-// validManagementSigningKey reports whether an ML-DSA-87 public key is usable as the key of the user who manages an
-// encrypted device.
-func validManagementSigningKey(signingKey []byte) bool {
-	return validSigningPublicKey(signingKey)
+// validManagementSigningKey reports whether a signing public key under sigGen is usable as the key of the user
+// who manages an encrypted device.
+func validManagementSigningKey(sigGen uint32, signingKey []byte) bool {
+	return validSigningPublicKey(sigGen, signingKey)
 }
 
 const encryptedDeviceBindingDomain = "bounce-encrypted-device-binding:"
@@ -380,7 +381,7 @@ type addEncryptedDevicePayload struct {
 }
 
 func encryptedDeviceBindingHash(deviceID ID, userID ID) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(encryptedDeviceBindingDomain))
 	hasher.Write(deviceID[:])
 	hasher.Write(userID[:])
@@ -412,9 +413,10 @@ func parseAddEncryptedDevicePayload(data []byte) (addEncryptedDevicePayload, ID,
 }
 
 type encryptedDeviceManagementRequest struct {
-	UserID     ID
-	Secret     string
-	SigningKey []byte
+	UserID            ID
+	Secret            string
+	SigningGeneration uint32
+	SigningKey        []byte
 }
 
 func (edmr *encryptedDeviceManagementRequest) getType() uint16 {
@@ -451,7 +453,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 
 	// This is the key every later proof of ownership and management action is checked against, so a key that could
 	// never check anything is refused here rather than stored
-	if edmr.UserID == NilID || !validManagementSigningKey(edmr.SigningKey) {
+	if edmr.UserID == NilID || !validManagementSigningKey(edmr.SigningGeneration, edmr.SigningKey) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("invalid user ID or signing key in encrypted device management request")
@@ -461,8 +463,9 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 
 	if b.encryptedHost.setupKey != "" && subtle.ConstantTimeCompare([]byte(edmr.Secret), []byte(b.encryptedHost.setupKey)) == 1 {
 		au := authorizedUser{
-			ID:         NewID(),
-			SigningKey: edmr.SigningKey,
+			ID:                NewID(),
+			SigningGeneration: edmr.SigningGeneration,
+			SigningKey:        edmr.SigningKey,
 		}
 		err = b.database.Create(&au).Error
 		if err != nil {
@@ -517,9 +520,10 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 	}
 
 	edmr := encryptedDeviceManagementRequest{
-		UserID:     currentUser.ID,
-		SigningKey: currentUser.PublicSigningKey,
-		Secret:     secret,
+		UserID:            currentUser.ID,
+		SigningGeneration: currentUser.SigningGeneration,
+		SigningKey:        currentUser.PublicSigningKey,
+		Secret:            secret,
 	}
 
 	b.encryptedHost.wantToManageMutex.Lock()
@@ -673,8 +677,8 @@ func (entry *mailboxEntry) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// A wrapped DEK is a 32 byte key sealed with AES-GCM, sixty bytes; anything much larger is not one
-const maximumWrappedDEKBytes = 128
+// A wrapped DEK is a symmetric key sealed with the protocol AEAD; anything larger is not one
+var maximumWrappedDEKBytes = sealedSymmetricKeySize
 
 var errInvalidEncryptedFrame = errors.New("invalid encrypted frame")
 
@@ -1221,8 +1225,20 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 		return nil, false
 	}
 
+	sigGen := currentUser.SigningGeneration
+	pubKey := currentUser.PublicSigningKey
+	privKey := currentUser.PrivateSigningKey
+	var ed encryptedDevice
+	if err := b.database.Select("management_key_hash").Where("id = ? AND user_id = ?", peer, currentUser.ID).First(&ed).Error; err == nil && ed.ManagementKeyHash != "" {
+		if oldKey, ok := b.managementKeyHistory()[ed.ManagementKeyHash]; ok {
+			sigGen = oldKey.generation
+			pubKey = oldKey.publicKey
+			privKey = oldKey.privateKey
+		}
+	}
+
 	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.localDeviceID)
-	signature, err := signWithSigningKey(currentUser.PrivateSigningKey, message, referenceOfferChallengeContext)
+	signature, err := signWithSigningKey(sigGen, privKey, message, referenceOfferChallengeContext)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -1231,8 +1247,9 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 	}
 
 	go b.sendDirect(peer, &encryptedReferenceOfferResponse{
-		SigningKey: currentUser.PublicSigningKey,
-		Signature:  signature,
+		SigningGeneration: sigGen,
+		SigningKey:        pubKey,
+		Signature:         signature,
 	})
 
 	// The challenge is an encrypted device asking who we are; one we know of is also told what we can read.  Anyone
@@ -1290,8 +1307,9 @@ func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer ID) {
 }
 
 type encryptedReferenceOfferResponse struct {
-	SigningKey []byte
-	Signature  []byte
+	SigningGeneration uint32
+	SigningKey        []byte
+	Signature         []byte
 }
 
 func (eroc *encryptedReferenceOfferResponse) getType() uint16 {
@@ -1344,7 +1362,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 	}
 
 	message := referenceOfferChallengeMessage(challenge, b.localDeviceID, peer)
-	if verifyWithSigningKey(eror.SigningKey, message, eror.Signature, referenceOfferChallengeContext) {
+	if verifyWithSigningKey(eror.SigningGeneration, eror.SigningKey, message, eror.Signature, referenceOfferChallengeContext) {
 		// Discard the single-use challenge immediately
 		b.encryptedHost.referenceOfferChallengeMutex.Lock()
 		delete(b.encryptedHost.referenceOfferChallengeTime, peer)
@@ -1353,9 +1371,12 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 
 		b.encryptedHost.peerUserKeyMutex.Lock()
 		if b.encryptedHost.peerUserKeys == nil {
-			b.encryptedHost.peerUserKeys = map[ID][]byte{}
+			b.encryptedHost.peerUserKeys = map[ID]verifiedUserKey{}
 		}
-		b.encryptedHost.peerUserKeys[peer] = eror.SigningKey
+		b.encryptedHost.peerUserKeys[peer] = verifiedUserKey{
+			generation: eror.SigningGeneration,
+			publicKey:  eror.SigningKey,
+		}
 		b.encryptedHost.peerUserKeyMutex.Unlock()
 
 		// The peer proved who it is; what it can read is decided by the mailboxes it asks for.  If it already
@@ -1427,17 +1448,17 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 		return nil, false
 	}
 
-	if !validManagementSigningKey(au.SigningKey) {
+	if !validManagementSigningKey(au.SigningGeneration, au.SigningKey) {
 		log.WithFields(log.Fields{
-			"peer":     peer,
-			"length":   len(au.SigningKey),
-			"expected": signingPublicKeySize,
+			"peer":       peer,
+			"generation": au.SigningGeneration,
+			"length":     len(au.SigningKey),
 		}).Error("invalid signing key in manage encrypted device frame")
 		go b.sendDirect(peer, &response)
 		return nil, false
 	}
 
-	if !verifyWithSigningKey(au.SigningKey, med.Action, med.Signature, manageEncryptedDeviceContext) {
+	if !verifyWithSigningKey(au.SigningGeneration, au.SigningKey, med.Action, med.Signature, manageEncryptedDeviceContext) {
 		log.Warn("manage encrypted device has invalid signature with authorized user key")
 		go b.sendDirect(peer, &response)
 		return nil, false
@@ -1462,7 +1483,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 		// checked first: a key that could never verify anything would leave the device unmanageable for good
 		var ks keySet
 		err = unmarshalMsgpack(edma.Data, &ks)
-		if err != nil || !validManagementSigningKey(ks.PublicSigningKey) {
+		if err != nil || !validManagementSigningKey(ks.SigningGeneration, ks.PublicSigningKey) {
 			log.WithFields(log.Fields{
 				"peer": peer,
 			}).Error("invalid key set in manage encrypted device")
@@ -1471,7 +1492,10 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 		}
 
 		// Update the key in the database before revoking active owner sessions for the old key
-		err = b.database.Table("authorized_users").Where("id = ?", au.ID).Updates(map[string]interface{}{"signing_key": ks.PublicSigningKey}).Error
+		err = b.database.Table("authorized_users").Where("id = ?", au.ID).Updates(map[string]interface{}{
+			"signing_generation": ks.SigningGeneration,
+			"signing_key":        ks.PublicSigningKey,
+		}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1484,7 +1508,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 			rechallenge := []ID{}
 			b.encryptedHost.peerUserKeyMutex.Lock()
 			for peerID, key := range b.encryptedHost.peerUserKeys {
-				if bytes.Equal(key, au.SigningKey) {
+				if key.generation == au.SigningGeneration && bytes.Equal(key.publicKey, au.SigningKey) {
 					delete(b.encryptedHost.peerUserKeys, peerID)
 					rechallenge = append(rechallenge, peerID)
 				}
@@ -1547,12 +1571,77 @@ func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer ID, payload 
 	// A key change the device authorized but could not apply leaves it on a key we no longer use, which is as
 	// unmanageable as one that would not authorize us at all
 	manageable := edmr.Authorized
-	if edmr.Type == actionTypeChangeManagementKey && !edmr.Applied {
-		manageable = false
+	if edmr.Type == actionTypeChangeManagementKey {
+		if edmr.Authorized && edmr.Applied {
+			b.setEncryptedDeviceManagementKeyHash(peer, "")
+		} else if !edmr.Applied {
+			manageable = false
+		}
 	}
 	b.updateManageableWarning(peer, manageable)
 
 	return nil, false
+}
+
+func (b *Bounce) setEncryptedDeviceManagementKeyHash(peer ID, keyHash string) {
+	cuID := b.currentUserID()
+	if cuID == NilID {
+		return
+	}
+	_ = b.database.Table("encrypted_devices").
+		Where("id = ? AND user_id = ?", peer, cuID).
+		Update("management_key_hash", keyHash).Error
+}
+
+func highestCommonSignatureGeneration(peerSupported []uint32) uint32 {
+	var best uint32
+	for _, gen := range peerSupported {
+		if _, ok := encryption.SignatureAlgorithm(gen); ok && gen > best {
+			best = gen
+		}
+	}
+	return best
+}
+
+func (b *Bounce) sendChangeManagementKey(peer ID, oldSigGen uint32, oldPrivKey []byte, newSigGen uint32, newPubKey []byte) bool {
+	ks := keySet{
+		SigningGeneration: newSigGen,
+		PublicSigningKey:  newPubKey,
+	}
+	keySetData, err := msgpack.Marshal(&ks)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("failed to marshal key set")
+		return false
+	}
+
+	edma := encryptedDeviceManagementAction{
+		ActionType: actionTypeChangeManagementKey,
+		Data:       keySetData,
+	}
+	encoded, err := msgpack.Marshal(&edma)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("error encoding encrypted device management action")
+		return false
+	}
+	signature, err := signWithSigningKey(oldSigGen, oldPrivKey, encoded, manageEncryptedDeviceContext)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Error("error signing encrypted device management action")
+		return false
+	}
+
+	med := manageEncryptedDevice{
+		ID:        NewID(),
+		Action:    encoded,
+		Signature: signature,
+	}
+	go b.sendDirect(peer, &med)
+	return true
 }
 
 type getManagementKeyHash struct{}
@@ -1573,7 +1662,11 @@ func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ *signatur
 		return nil, false
 	}
 
-	go b.sendDirect(peer, &managementKeyHashResponse{Hash: hashString(blake3.Sum256(au.SigningKey))})
+	go b.sendDirect(peer, &managementKeyHashResponse{
+		Hash:                          hashString(protocolSuite.Hash.Sum(au.SigningKey)),
+		SigningGeneration:             au.SigningGeneration,
+		SupportedSignatureGenerations: encryption.SupportedSignatureGenerations(),
+	})
 
 	return nil, false
 }
@@ -1599,7 +1692,9 @@ func (b *Bounce) getManagementKeyHash(peer ID) {
 }
 
 type managementKeyHashResponse struct {
-	Hash string
+	Hash                          string
+	SigningGeneration             uint32
+	SupportedSignatureGenerations []uint32
 }
 
 func (mkhr *managementKeyHashResponse) getPayload() []byte {
@@ -1622,7 +1717,7 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 	var ed encryptedDevice
-	if err := b.database.Select("id").Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error; err != nil {
+	if err := b.database.Select("id", "management_key_hash").Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error; err != nil {
 		return nil, false
 	}
 
@@ -1635,52 +1730,48 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 
-	if mkhr.Hash == hashString(blake3.Sum256(cu.PublicSigningKey)) {
-		// Keys already match, clear any unmanageable warning
+	currentKeyHash := hashString(protocolSuite.Hash.Sum(cu.PublicSigningKey))
+	if mkhr.Hash == currentKeyHash {
+		if ed.ManagementKeyHash != "" {
+			b.setEncryptedDeviceManagementKeyHash(peer, "")
+		}
+
+		// If both this device and this encrypted host support a newer signature generation,
+		// upgrade the management key now and push it to this host.
+		if targetGen := highestCommonSignatureGeneration(mkhr.SupportedSignatureGenerations); targetGen > cu.SigningGeneration {
+			if err := b.rollManagementKeyTo(targetGen); err != nil {
+				log.WithFields(log.Fields{
+					"peer":       peer,
+					"generation": targetGen,
+					"error":      err.Error(),
+				}).Warn("failed to upgrade management signing key")
+			} else if updatedUser, ok := b.currentUser(); ok && updatedUser.SigningGeneration == targetGen {
+				if oldKey, ok := b.managementKeyHistory()[mkhr.Hash]; ok {
+					b.sendChangeManagementKey(peer, oldKey.generation, oldKey.privateKey, updatedUser.SigningGeneration, updatedUser.PublicSigningKey)
+				}
+			}
+		}
+
 		b.updateManageableWarning(peer, true)
 		return nil, false
 	}
 
 	oldKeys := b.managementKeyHistory()
-	if private, ok := oldKeys[mkhr.Hash]; ok {
-		ks := keySet{
-			PublicSigningKey: cu.PublicSigningKey,
-		}
-		keySetData, err := msgpack.Marshal(&ks)
-		if err != nil {
+	if oldKey, ok := oldKeys[mkhr.Hash]; ok {
+		if len(mkhr.SupportedSignatureGenerations) == 0 || slices.Contains(mkhr.SupportedSignatureGenerations, cu.SigningGeneration) {
+			b.sendChangeManagementKey(peer, oldKey.generation, oldKey.privateKey, cu.SigningGeneration, cu.PublicSigningKey)
+		} else {
+			// This encrypted host does not support our newer management key generation yet.
+			// Keep authenticating to it with the historical key it holds until it upgrades.
+			if ed.ManagementKeyHash != mkhr.Hash {
+				b.setEncryptedDeviceManagementKeyHash(peer, mkhr.Hash)
+			}
 			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("failed to marshal key set")
-			return nil, false
+				"peer":            peer,
+				"host_generation": oldKey.generation,
+				"user_generation": cu.SigningGeneration,
+			}).Warn("encrypted device does not support current management key generation yet; continuing with prior key until upgraded")
 		}
-
-		edma := encryptedDeviceManagementAction{
-			ActionType: actionTypeChangeManagementKey,
-			Data:       keySetData,
-		}
-		encoded, err := msgpack.Marshal(&edma)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error encoding encrypted device management action")
-			return nil, false
-		}
-		signature, err := signWithSigningKey(private, encoded, manageEncryptedDeviceContext)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error signing encrypted device management action")
-			return nil, false
-		}
-
-		med := manageEncryptedDevice{
-			ID:        NewID(),
-			Action:    encoded,
-			Signature: signature,
-		}
-
-		go b.sendDirect(peer, &med)
-
 		b.updateManageableWarning(peer, true)
 	} else {
 		log.WithFields(log.Fields{
@@ -1716,9 +1807,15 @@ func (b *Bounce) updateManageableWarning(peer ID, manageable bool) {
 	}
 }
 
-// Create a map from public signing key hash to private signing seed for all encrypted device management keys we've ever used
-func (b *Bounce) managementKeyHistory() map[string][]byte {
-	results := make(map[string][]byte)
+type storedSigningKey struct {
+	generation uint32
+	publicKey  []byte
+	privateKey []byte
+}
+
+// Create a map from public signing key hash to stored signing keypair for all encrypted device management keys we've ever used
+func (b *Bounce) managementKeyHistory() map[string]storedSigningKey {
+	results := make(map[string]storedSigningKey)
 
 	var u user
 	err := b.database.Where("id = ?", b.currentUserID()).First(&u).Error
@@ -1735,13 +1832,21 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 		}
 	}
 
-	if len(u.PublicSigningKey) > 0 && len(u.PrivateSigningKey) > 0 {
-		results[hashString(blake3.Sum256(u.PublicSigningKey))] = u.PrivateSigningKey
+	if u.SigningGeneration != 0 && len(u.PublicSigningKey) > 0 && len(u.PrivateSigningKey) > 0 {
+		results[hashString(protocolSuite.Hash.Sum(u.PublicSigningKey))] = storedSigningKey{
+			generation: u.SigningGeneration,
+			publicKey:  u.PublicSigningKey,
+			privateKey: u.PrivateSigningKey,
+		}
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
-		if len(ks.PublicSigningKey) > 0 && len(ks.PrivateSigningKey) > 0 {
-			results[hashString(blake3.Sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+		if ks.SigningGeneration != 0 && len(ks.PublicSigningKey) > 0 && len(ks.PrivateSigningKey) > 0 {
+			results[hashString(protocolSuite.Hash.Sum(ks.PublicSigningKey))] = storedSigningKey{
+				generation: ks.SigningGeneration,
+				publicKey:  ks.PublicSigningKey,
+				privateKey: ks.PrivateSigningKey,
+			}
 		}
 	}
 
@@ -1757,14 +1862,23 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(blake3.Sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+		results[hashString(protocolSuite.Hash.Sum(ks.PublicSigningKey))] = storedSigningKey{
+			generation: ks.SigningGeneration,
+			publicKey:  ks.PublicSigningKey,
+			privateKey: ks.PrivateSigningKey,
+		}
 	}
 
 	return results
 }
 
-func (b *Bounce) encryptionKeyHistory() map[string][]byte {
-	results := make(map[string][]byte)
+type storedKEMKey struct {
+	generation uint32
+	privateKey []byte
+}
+
+func (b *Bounce) encryptionKeyHistory() map[string]storedKEMKey {
+	results := make(map[string]storedKEMKey)
 
 	var u user
 	err := b.database.Where("id = ?", b.currentUserID()).First(&u).Error
@@ -1781,13 +1895,19 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		}
 	}
 
-	if len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
-		results[hashString(blake3.Sum256(u.PublicKEMKey))] = u.PrivateKEMKey
+	if u.KEMGeneration != 0 && len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
+		results[hashString(protocolSuite.Hash.Sum(u.PublicKEMKey))] = storedKEMKey{
+			generation: u.KEMGeneration,
+			privateKey: u.PrivateKEMKey,
+		}
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
-		if len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
-			results[hashString(blake3.Sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		if ks.KEMGeneration != 0 && len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
+			results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = storedKEMKey{
+				generation: ks.KEMGeneration,
+				privateKey: ks.PrivateKEMKey,
+			}
 		}
 	}
 
@@ -1803,7 +1923,10 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(blake3.Sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = storedKEMKey{
+			generation: ks.KEMGeneration,
+			privateKey: ks.PrivateKEMKey,
+		}
 	}
 
 	return results

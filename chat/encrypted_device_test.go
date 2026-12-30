@@ -11,7 +11,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 // readUntil reads frames from a connection until one of the wanted type arrives, and returns its payload
@@ -58,13 +57,14 @@ func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
 		assert.NotEqual(t, typeMailboxRequest, frameType, "a stranger was told which mailboxes we can read")
 	}
 
+	assert.Equal(t, meUser.SigningGeneration, response.SigningGeneration)
 	assert.Equal(t, meUser.PublicSigningKey, response.SigningKey)
 	msg := referenceOfferChallengeMessage(chosen, stranger.deviceID, me.localDeviceID)
-	assert.True(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, referenceOfferChallengeContext))
-	assert.False(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, manageEncryptedDeviceContext), "challenge signature must not verify under management context")
-	assert.False(t, verifyWithSigningKey(response.SigningKey, msg, response.Signature, ""), "challenge signature must not verify with empty context")
+	assert.True(t, verifyWithSigningKey(response.SigningGeneration, response.SigningKey, msg, response.Signature, referenceOfferChallengeContext))
+	assert.False(t, verifyWithSigningKey(response.SigningGeneration, response.SigningKey, msg, response.Signature, manageEncryptedDeviceContext), "challenge signature must not verify under management context")
+	assert.False(t, verifyWithSigningKey(response.SigningGeneration, response.SigningKey, msg, response.Signature, ""), "challenge signature must not verify with empty context")
 	wrongHost := referenceOfferChallengeMessage(chosen, newTestnet().deviceID, me.localDeviceID)
-	assert.False(t, verifyWithSigningKey(response.SigningKey, wrongHost, response.Signature, referenceOfferChallengeContext), "challenge signature must be bound to the host device ID")
+	assert.False(t, verifyWithSigningKey(response.SigningGeneration, response.SigningKey, wrongHost, response.Signature, referenceOfferChallengeContext), "challenge signature must be bound to the host device ID")
 }
 
 // newEncryptedDeviceDatabase opens the database an encrypted device runs on, in a temporary directory with a blobs
@@ -276,7 +276,10 @@ func TestAChunkStorageRequestIsCheckedTheSameOnBothPaths(t *testing.T) {
 	assert.NoError(t, host.database.First(&owner).Error)
 	ownersDevice := newTestnet().deviceID
 	host.encryptedHost.peerUserKeyMutex.Lock()
-	host.encryptedHost.peerUserKeys[ownersDevice] = owner.SigningKey
+	host.encryptedHost.peerUserKeys[ownersDevice] = verifiedUserKey{
+		generation: owner.SigningGeneration,
+		publicKey:  owner.SigningKey,
+	}
 	host.encryptedHost.peerUserKeyMutex.Unlock()
 	assert.True(t, host.peerIsOwner(ownersDevice))
 	for i, deliver := range []func(ID, encryptedChunkStorageRequest){inside, alone} {
@@ -379,7 +382,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	manager := newTestnet()
 	conn := dialTestPeer(t, manager, host.network.Address())
 
-	signingPublic, signingPrivate, err := generateSigningKey()
+	signingGen, signingPublic, signingPrivate, err := generateSigningKey()
 	assert.NoError(t, err)
 
 	claim := func(request encryptedDeviceManagementRequest) encryptedDeviceManagementResponse {
@@ -389,16 +392,18 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 		return response
 	}
 	ownerID := NewID()
-	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: []byte("not a key")}).Accepted)
-	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: NilID, Secret: setup, SigningKey: signingPublic}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningGeneration: signingGen, SigningKey: []byte("not a key")}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningGeneration: 0, SigningKey: signingPublic}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningGeneration: 99, SigningKey: signingPublic}).Accepted)
+	assert.False(t, claim(encryptedDeviceManagementRequest{UserID: NilID, Secret: setup, SigningGeneration: signingGen, SigningKey: signingPublic}).Accepted)
 	assert.False(t, host.encryptedManagerProvisioned(), "a device was claimed with a key nobody could ever prove they hold")
-	accepted := claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningKey: signingPublic})
+	accepted := claim(encryptedDeviceManagementRequest{UserID: ownerID, Secret: setup, SigningGeneration: signingGen, SigningKey: signingPublic})
 	assert.True(t, accepted.Accepted)
 	assert.Equal(t, host.localDeviceID, deviceIDFromSigningKey(accepted.SignatureGeneration, accepted.PublicSigningKey))
 	assert.True(t, verifyWithDeviceKey(accepted.SignatureGeneration, accepted.PublicSigningKey, encryptedDeviceBindingHash(host.localDeviceID, ownerID), accepted.Signature, encryptedDeviceBindContext))
 
 	act := func(action []byte) encryptedDeviceManagementActionResponse {
-		sig, err := signWithSigningKey(signingPrivate, action, manageEncryptedDeviceContext)
+		sig, err := signWithSigningKey(signingGen, signingPrivate, action, manageEncryptedDeviceContext)
 		assert.NoError(t, err)
 		med := manageEncryptedDevice{ID: NewID(), Action: action, Signature: sig}
 		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, med.getPayload(), 0, nil))
@@ -425,11 +430,13 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	assert.True(t, response.Authorized)
 	assert.False(t, response.Applied)
 
-	// A change to a key that could verify nothing is refused, and the device stays on the key it had
-	newSigningPublic, _, err := generateSigningKey()
+	// A change to a key that could verify nothing (or carries an unsupported generation) is refused, and the device stays on the key it had
+	newSigningGen, newSigningPublic, _, err := generateSigningKey()
 	assert.NoError(t, err)
 	for _, unusable := range []keySet{
-		{PublicSigningKey: []byte("short")},
+		{SigningGeneration: newSigningGen, PublicSigningKey: []byte("short")},
+		{SigningGeneration: 0, PublicSigningKey: newSigningPublic},
+		{SigningGeneration: 99, PublicSigningKey: newSigningPublic},
 		{},
 	} {
 		response = act(changeKeyTo(unusable))
@@ -439,9 +446,10 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	}
 
 	// A real change is applied
-	response = act(changeKeyTo(keySet{PublicSigningKey: newSigningPublic}))
+	response = act(changeKeyTo(keySet{SigningGeneration: newSigningGen, PublicSigningKey: newSigningPublic}))
 	assert.True(t, response.Authorized)
 	assert.True(t, response.Applied)
+	assert.Equal(t, newSigningGen, storedKeys().SigningGeneration)
 	assert.Equal(t, newSigningPublic, storedKeys().SigningKey)
 }
 
@@ -716,7 +724,7 @@ func TestAHostFetchesAPeersChunksOneAfterAnother(t *testing.T) {
 	conn := dialTestPeer(t, source, host.network.Address())
 	chunks := map[string][]byte{}
 	for _, data := range [][]byte{[]byte("the first chunk"), []byte("the second chunk"), []byte("the third chunk")} {
-		hash := hashString(blake3.Sum256(data))
+		hash := hashString(protocolSuite.Hash.Sum(data))
 		chunks[hash] = data
 		payload, err := msgpack.Marshal(encryptedChunkStorageRequest{Hash: hash, Labels: [][]byte{owners.Label}})
 		assert.NoError(t, err)
@@ -952,18 +960,17 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	dek := make([]byte, 32)
 	_, err = rand.Read(dek)
 	assert.NoError(t, err)
-	dekGCM, err := newGCM(dek)
+	ciphertext, err := protocolSuite.Symmetric.Seal(dek, sealedPayload, sealedFrameAdditionalData(hostID))
 	assert.NoError(t, err)
-	ciphertext := dekGCM.Seal(nil, []byte{}, sealedPayload, sealedFrameAdditionalData(hostID))
 
 	label := mailboxLabel(secret)
-	wrapGCM, err := newGCM(mailboxWrapKey(secret, hostID))
+	wrappedDEK, err := protocolSuite.Symmetric.Seal(mailboxWrapKey(secret, hostID), dek, mailboxEntryAdditionalData(label))
 	assert.NoError(t, err)
 	er := encryptedReceive{
 		ID:         hostID,
 		Payload:    ciphertext,
 		Label:      label,
-		WrappedDEK: wrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
+		WrappedDEK: wrappedDEK,
 	}
 
 	bob.handleEncryptedReceive(host.localDeviceID, er.getPayload(), nil, false)
@@ -978,13 +985,15 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	sealedAck, err := msgpack.Marshal(sealedFrame{Type: typeAck, ID: NewID(), Payload: forgedAckPayload})
 	assert.NoError(t, err)
 	ackHostID := NewID()
-	ackWrapGCM, err := newGCM(mailboxWrapKey(secret, ackHostID))
+	ackPayloadCT, err := protocolSuite.Symmetric.Seal(dek, sealedAck, sealedFrameAdditionalData(ackHostID))
+	assert.NoError(t, err)
+	ackWrappedDEK, err := protocolSuite.Symmetric.Seal(mailboxWrapKey(secret, ackHostID), dek, mailboxEntryAdditionalData(label))
 	assert.NoError(t, err)
 	erAck := encryptedReceive{
 		ID:         ackHostID,
-		Payload:    dekGCM.Seal(nil, []byte{}, sealedAck, sealedFrameAdditionalData(ackHostID)),
+		Payload:    ackPayloadCT,
 		Label:      label,
-		WrappedDEK: ackWrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
+		WrappedDEK: ackWrappedDEK,
 	}
 	bob.handleEncryptedReceive(host.localDeviceID, erAck.getPayload(), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID), "forged ack inside encryptedReceive must never be executed")
@@ -1122,7 +1131,7 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 	t.Parallel()
 	host, _ := newEncryptedDevice(t)
 	label := mailboxLabel([]byte("secret-for-chunk-auth"))
-	hash := hashString(blake3.Sum256([]byte("chunk-auth-payload")))
+	hash := hashString(protocolSuite.Hash.Sum([]byte("chunk-auth-payload")))
 	assert.NoError(t, os.WriteFile(host.platform.ConfigDirectory+"/blobs/"+hash, []byte("chunk-auth-payload"), 0600))
 
 	sr := encryptedChunkStorageRequest{
@@ -1181,7 +1190,10 @@ func TestReKeyingAHostRevokesOwnerPrivilegesOfConnectedDevicesHoldingTheOldKey(t
 	revokedPeer := newTestnet()
 	_ = dialTestPeer(t, revokedPeer, host.network.Address())
 	host.encryptedHost.peerUserKeyMutex.Lock()
-	host.encryptedHost.peerUserKeys[revokedPeer.deviceID] = oldUser.PublicSigningKey
+	host.encryptedHost.peerUserKeys[revokedPeer.deviceID] = verifiedUserKey{
+		generation: oldUser.SigningGeneration,
+		publicKey:  oldUser.PublicSigningKey,
+	}
 	host.encryptedHost.peerUserKeyMutex.Unlock()
 	assert.True(t, host.peerIsOwner(revokedPeer.deviceID))
 
@@ -1377,7 +1389,7 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 		labels[i] = randomTestBytes(mailboxLabelSize)
 	}
 	chunkData := []byte("encrypted chunk payload for reuse and batching")
-	chunkHash := hashString(blake3.Sum256(chunkData))
+	chunkHash := hashString(protocolSuite.Hash.Sum(chunkData))
 	peerA := newTestnet().deviceID
 	peerB := newTestnet().deviceID
 	assert.NoError(t, host.database.Create(&encryptedChunkStorageRequest{
@@ -1518,11 +1530,12 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 
 	// 1. Valid ML-DSA signature over the challenge message using the WRONG context (management context instead of challenge context)
 	_, msg := seedChallenge()
-	wrongContextSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, msg, manageEncryptedDeviceContext)
+	wrongContextSig, err := signWithSigningKey(ownerUser.SigningGeneration, ownerUser.PrivateSigningKey, msg, manageEncryptedDeviceContext)
 	assert.NoError(t, err)
 	respBytes, err := msgpack.Marshal(&encryptedReferenceOfferResponse{
-		SigningKey: ownerUser.PublicSigningKey,
-		Signature:  wrongContextSig,
+		SigningGeneration: ownerUser.SigningGeneration,
+		SigningKey:        ownerUser.PublicSigningKey,
+		Signature:         wrongContextSig,
 	})
 	assert.NoError(t, err)
 	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
@@ -1531,11 +1544,12 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 	// 2. Signature bound to a different peer device ID must be rejected
 	challenge, _ := seedChallenge()
 	wrongPeerMsg := referenceOfferChallengeMessage(challenge, host.localDeviceID, newTestnet().deviceID)
-	wrongPeerSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, wrongPeerMsg, referenceOfferChallengeContext)
+	wrongPeerSig, err := signWithSigningKey(ownerUser.SigningGeneration, ownerUser.PrivateSigningKey, wrongPeerMsg, referenceOfferChallengeContext)
 	assert.NoError(t, err)
 	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
-		SigningKey: ownerUser.PublicSigningKey,
-		Signature:  wrongPeerSig,
+		SigningGeneration: ownerUser.SigningGeneration,
+		SigningKey:        ownerUser.PublicSigningKey,
+		Signature:         wrongPeerSig,
 	})
 	assert.NoError(t, err)
 	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
@@ -1543,13 +1557,14 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 
 	// 3. Signature from a non-owner ML-DSA key under the right context does not grant ownership
 	_, msg = seedChallenge()
-	strangerPub, strangerPriv, err := generateSigningKey()
+	strangerGen, strangerPub, strangerPriv, err := generateSigningKey()
 	assert.NoError(t, err)
-	strangerSig, err := signWithSigningKey(strangerPriv, msg, referenceOfferChallengeContext)
+	strangerSig, err := signWithSigningKey(strangerGen, strangerPriv, msg, referenceOfferChallengeContext)
 	assert.NoError(t, err)
 	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
-		SigningKey: strangerPub,
-		Signature:  strangerSig,
+		SigningGeneration: strangerGen,
+		SigningKey:        strangerPub,
+		Signature:         strangerSig,
 	})
 	assert.NoError(t, err)
 	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
@@ -1557,18 +1572,19 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 
 	// 4. Control: valid ML-DSA signature from the owner under the challenge context succeeds
 	_, msg = seedChallenge()
-	validSig, err := signWithSigningKey(ownerUser.PrivateSigningKey, msg, referenceOfferChallengeContext)
+	validSig, err := signWithSigningKey(ownerUser.SigningGeneration, ownerUser.PrivateSigningKey, msg, referenceOfferChallengeContext)
 	assert.NoError(t, err)
 	respBytes, err = msgpack.Marshal(&encryptedReferenceOfferResponse{
-		SigningKey: ownerUser.PublicSigningKey,
-		Signature:  validSig,
+		SigningGeneration: ownerUser.SigningGeneration,
+		SigningKey:        ownerUser.PublicSigningKey,
+		Signature:         validSig,
 	})
 	assert.NoError(t, err)
 	host.handleEncryptedReferenceOfferResponse(peer, respBytes, nil, false)
 	assert.True(t, host.peerIsOwner(peer), "valid ML-DSA challenge response from owner must succeed")
 
 	// 5. Management action signed with the challenge context instead of the management context must be rejected
-	keyPayload, err := msgpack.Marshal(keySet{PublicSigningKey: strangerPub})
+	keyPayload, err := msgpack.Marshal(keySet{SigningGeneration: strangerGen, PublicSigningKey: strangerPub})
 	assert.NoError(t, err)
 	actionBytes, err := msgpack.Marshal(encryptedDeviceManagementAction{
 		ActionType: actionTypeChangeManagementKey,
@@ -1579,7 +1595,7 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 		ID:     NewID(),
 		Action: actionBytes,
 	}
-	med.Signature, err = signWithSigningKey(ownerUser.PrivateSigningKey, med.Action, referenceOfferChallengeContext)
+	med.Signature, err = signWithSigningKey(ownerUser.SigningGeneration, ownerUser.PrivateSigningKey, med.Action, referenceOfferChallengeContext)
 	assert.NoError(t, err)
 	medBytes, err := msgpack.Marshal(&med)
 	assert.NoError(t, err)
@@ -1588,4 +1604,167 @@ func TestEncryptedDeviceRejectsWrongMLDSAContextOrBadSignature(t *testing.T) {
 	var au authorizedUser
 	assert.NoError(t, host.database.First(&au).Error)
 	assert.Equal(t, ownerUser.PublicSigningKey, au.SigningKey, "management action signed with challenge context must not rotate the owner signing key")
+}
+
+func TestManagementKeyOnlyRollAndOlderHostFallbackAndUpgrade(t *testing.T) {
+	t.Parallel()
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+	rec := attachTestRecorder(owner)
+
+	host, setup := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, host, setup)
+	waitForOwnerMailboxes(t, host)
+
+	beforeUser := mustCurrentUser(owner)
+	oldKeyHash := hashString(protocolSuite.Hash.Sum(beforeUser.PublicSigningKey))
+	var beforeKEMUpdates int64
+	assert.NoError(t, owner.database.Model(&updateUser{}).
+		Where("target = ? AND type = ?", owner.currentUserID(), updateUserTypeReplaceKEMPublicKey).
+		Count(&beforeKEMUpdates).Error)
+
+	// 1. Verify highestCommonSignatureGeneration picks only mutually supported generations
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), highestCommonSignatureGeneration([]uint32{1, 99}))
+	assert.Equal(t, uint32(0), highestCommonSignatureGeneration([]uint32{99}))
+	assert.Equal(t, uint32(0), highestCommonSignatureGeneration(nil))
+
+	// 2. Disconnect while simulating a legacy host so the real host does not answer getManagementKeyHash
+	// with gen-1 support behind our back, then upgrade only the management signing key (keeping KEM keys untouched).
+	disconnectFrom(t, owner, host)
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 0).Error)
+	assert.NoError(t, owner.rollManagementKeyTo(signatureGenerationMLDSA87))
+
+	afterUser := mustCurrentUser(owner)
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), afterUser.SigningGeneration)
+	assert.NotEqual(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing key must rotate")
+	assert.Equal(t, beforeUser.KEMGeneration, afterUser.KEMGeneration, "KEM generation must stay unchanged")
+	assert.Equal(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "KEM public key must stay unchanged")
+	assert.Equal(t, beforeUser.PrivateKEMKey, afterUser.PrivateKEMKey, "KEM private key must stay unchanged")
+
+	var afterKEMUpdates int64
+	assert.NoError(t, owner.database.Model(&updateUser{}).
+		Where("target = ? AND type = ?", owner.currentUserID(), updateUserTypeReplaceKEMPublicKey).
+		Count(&afterKEMUpdates).Error)
+	assert.Equal(t, beforeKEMUpdates, afterKEMUpdates, "management-key-only roll must not emit ReplaceKEMPublicKey")
+
+	// Both the old and new management signing keys must remain in history despite sharing the same PublicKEMHash
+	history := owner.managementKeyHistory()
+	_, hasOld := history[oldKeyHash]
+	_, hasNew := history[hashString(protocolSuite.Hash.Sum(afterUser.PublicSigningKey))]
+	assert.True(t, hasOld, "prior management key must remain in managementKeyHistory")
+	assert.True(t, hasNew, "new management key must be present in managementKeyHistory")
+
+	// 3. Simulate a second encrypted host still running an older release that does NOT advertise our new
+	// signing generation yet: owner must NOT rotate it, must record ManagementKeyHash, must keep it manageable,
+	// and must answer challenges from it using the prior management key so owner access keeps working.
+	legacyHost := fakeEncryptedDeviceOf(t, owner, owner.currentUserID())
+	assert.NoError(t, owner.database.Create(&encryptedDevice{
+		ID:                  legacyHost.deviceID,
+		UserID:              owner.currentUserID(),
+		SignatureGeneration: legacyHost.sigGen,
+		PublicSigningKey:    legacyHost.pubSignKey,
+	}).Error)
+	rec.reset()
+	legacyResp, err := msgpack.Marshal(&managementKeyHashResponse{
+		Hash:                          oldKeyHash,
+		SigningGeneration:             beforeUser.SigningGeneration,
+		SupportedSignatureGenerations: []uint32{99}, // simulates not supporting afterUser.SigningGeneration
+	})
+	assert.NoError(t, err)
+	owner.handleManagementKeyHashResponse(legacyHost.deviceID, legacyResp, nil, false)
+	owner.handleManagementKeyHashResponse(host.localDeviceID, legacyResp, nil, false)
+
+	var ed encryptedDevice
+	assert.NoError(t, owner.database.Where("id = ? AND user_id = ?", legacyHost.deviceID, owner.currentUserID()).First(&ed).Error)
+	assert.Equal(t, oldKeyHash, ed.ManagementKeyHash, "owner must remember the legacy host's active management key hash")
+
+	var au authorizedUser
+	assert.NoError(t, host.database.First(&au).Error)
+	assert.Equal(t, beforeUser.PublicSigningKey, au.SigningKey, "legacy host must stay on its prior management key until upgraded")
+
+	for _, ev := range rec.snapshot() {
+		_, isUnmanageable := ev.(EncryptedDeviceUnmanageable)
+		assert.False(t, isUnmanageable, "a legacy host still manageable with a prior key must not emit EncryptedDeviceUnmanageable")
+	}
+
+	// Verify owner signs a reference offer challenge from the legacy host with its historical key (K1)
+	// rather than the newer user key (K2), so the legacy host still accepts owner proof.
+	legacyConn := dialTestPeer(t, legacyHost, owner.network.Address())
+	chosenChallenge := randomTestBytes(32)
+	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: chosenChallenge}).getPayload(), 0, nil))
+	erorPayload := readUntil(t, legacyConn, typeEncryptedReferenceOfferResponse)
+	var eror encryptedReferenceOfferResponse
+	assert.NoError(t, msgpack.Unmarshal(erorPayload, &eror))
+	assert.Equal(t, beforeUser.SigningGeneration, eror.SigningGeneration)
+	assert.Equal(t, beforeUser.PublicSigningKey, eror.SigningKey, "owner must answer legacy host challenge with its prior management key")
+	legacyMsg := referenceOfferChallengeMessage(chosenChallenge, legacyHost.deviceID, owner.localDeviceID)
+	assert.True(t, verifyWithSigningKey(eror.SigningGeneration, eror.SigningKey, legacyMsg, eror.Signature, referenceOfferChallengeContext))
+
+	// 4. Now reconnect to the real (upgraded) host: when it answers getManagementKeyHash advertising
+	// support for afterUser.SigningGeneration, owner automatically pushes the new key signed by the old key,
+	// host applies it, and ManagementKeyHash clears.
+	connectTo(t, owner, host.localDeviceID)
+	owner.getManagementKeyHash(host.localDeviceID)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var curAU authorizedUser
+		var curED encryptedDevice
+		if host.database.First(&curAU).Error == nil &&
+			owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&curED).Error == nil &&
+			bytes.Equal(curAU.SigningKey, afterUser.PublicSigningKey) &&
+			curED.ManagementKeyHash == "" {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.NoError(t, host.database.First(&au).Error)
+	assert.Equal(t, afterUser.SigningGeneration, au.SigningGeneration)
+	assert.Equal(t, afterUser.PublicSigningKey, au.SigningKey, "upgraded host must receive and apply the new management key")
+	var hostED encryptedDevice
+	assert.NoError(t, owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&hostED).Error)
+	assert.Equal(t, "", hostED.ManagementKeyHash, "ManagementKeyHash must clear once the host applies the current key")
+}
+
+func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
+	t.Parallel()
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+
+	host, setup := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, host, setup)
+	waitForOwnerMailboxes(t, host)
+
+	beforeUser := mustCurrentUser(owner)
+	// Simulate an older persisted SigningGeneration (0) while the host already holds our current
+	// PublicSigningKey (and user_key_histories holds the gen-1 signing key under that hash).
+	// When the host answers getManagementKeyHash advertising support for gen 1, handleManagementKeyHashResponse
+	// must automatically roll the management key to gen 1 and push it to the host.
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 0).Error)
+
+	owner.getManagementKeyHash(host.localDeviceID)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		u, exists := owner.currentUser()
+		var curAU authorizedUser
+		if exists && u.SigningGeneration == signatureGenerationMLDSA87 &&
+			!bytes.Equal(u.PublicSigningKey, beforeUser.PublicSigningKey) &&
+			host.database.First(&curAU).Error == nil &&
+			bytes.Equal(curAU.SigningKey, u.PublicSigningKey) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	afterUser := mustCurrentUser(owner)
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), afterUser.SigningGeneration)
+	assert.NotEqual(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing key must auto-roll on matching host capability")
+	assert.Equal(t, beforeUser.KEMGeneration, afterUser.KEMGeneration, "auto management key upgrade must preserve user KEM generation")
+	assert.Equal(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "auto management key upgrade must preserve user KEM public key")
+
+	var au authorizedUser
+	assert.NoError(t, host.database.First(&au).Error)
+	assert.Equal(t, afterUser.SigningGeneration, au.SigningGeneration)
+	assert.Equal(t, afterUser.PublicSigningKey, au.SigningKey, "host must receive and apply the auto-upgraded management key")
 }

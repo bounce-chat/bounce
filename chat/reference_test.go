@@ -10,7 +10,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
@@ -19,7 +18,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 
 	// Create a new file for my profile picture
 	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}
-	hash := blake3.Sum256(data)
+	hash := protocolSuite.Hash.Sum(data)
 	key := make([]byte, 32)
 	crand.Read(key)
 	_, hashList, encryptedHashList := splitChunks(NilID, data, key)

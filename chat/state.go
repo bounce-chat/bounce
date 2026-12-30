@@ -509,6 +509,11 @@ func newFileState() fileState {
 	}
 }
 
+type verifiedUserKey struct {
+	generation uint32
+	publicKey  []byte
+}
+
 // encryptedHostState groups both encrypted-device host runtime state and client-side
 // encrypted-host sealing/mailbox state.
 type encryptedHostState struct {
@@ -527,7 +532,9 @@ type encryptedHostState struct {
 	referenceOfferChallengeTime  map[ID]int64
 
 	peerUserKeyMutex sync.Mutex
-	peerUserKeys     map[ID][]byte
+	peerUserKeys     map[ID]verifiedUserKey
+
+	keyRollMutex sync.Mutex
 
 	lastERORTimeMutex sync.Mutex
 	lastERORTime      map[ID]int64
@@ -569,7 +576,7 @@ func newEncryptedHostState(isEncryptedHost bool) encryptedHostState {
 		wantToManage:                map[ID]time.Time{},
 		referenceOfferChallengeMap:  map[ID][]byte{},
 		referenceOfferChallengeTime: map[ID]int64{},
-		peerUserKeys:                map[ID][]byte{},
+		peerUserKeys:                map[ID]verifiedUserKey{},
 		lastERORTime:                map[ID]int64{},
 		peerMailboxLabels:           map[ID]map[string]bool{},
 		peerMailboxGeneration:       map[ID]uint64{},

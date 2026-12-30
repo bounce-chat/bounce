@@ -9,7 +9,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -28,7 +27,7 @@ func verifyListenerConsentCached(netProvider Network, network, address string, c
 	if len(sig) == 0 {
 		return false
 	}
-	h := blake3.New()
+	h := newHasher()
 	h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(network))))
 	h.Write([]byte(network))
 	h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(address))))
@@ -37,7 +36,7 @@ func verifyListenerConsentCached(netProvider Network, network, address string, c
 	h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(sig))))
 	h.Write(sig)
 	var key [32]byte
-	h.Sum(key[:0])
+	copy(key[:], h.Sum(nil))
 
 	verifiedListenerConsentsMutex.RLock()
 	_, cached := verifiedListenerConsents[key]
@@ -100,7 +99,7 @@ type addListenerPayload struct {
 }
 
 func listenerNetworkConsentHash(deviceID ID, network, address string, timestamp int64) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(listenerConsentDomain))
 	hasher.Write(deviceID[:])
 	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(network))))

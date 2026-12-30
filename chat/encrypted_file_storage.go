@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -632,14 +631,12 @@ func (b *Bounce) handleEncryptedChunkStorageRequest(peer ID, payload []byte, _ *
 	return nil, false
 }
 
-var encryptedChunkHashFormat = regexp.MustCompile("^[a-f0-9]{64}$")
-
 // storeEncryptedChunkStorageRequest records a peer's request that we fetch a chunk from it and keep it for the
 // readers of some mailboxes, and reports whether there is now something new to fetch.  A request arrives on its own
 // or inside a storage reference request; both come through here, so a chunk is taken on the same terms either way:
 // the owner may store anything, and anyone else only chunks addressed to one of the owner's mailboxes.
 func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageRequest, peer ID) bool {
-	if !encryptedChunkHashFormat.MatchString(sr.Hash) {
+	if !isLowerHexHash(sr.Hash) {
 		log.WithFields(log.Fields{
 			"hash": sr.Hash,
 			"peer": peer,

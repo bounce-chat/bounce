@@ -6,8 +6,8 @@ import (
 	"encoding/binary"
 	"fmt"
 
+	"github.com/bounce-chat/bounce/encryption/hashing"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 )
 
 // In order to prevent a frame from being broadcast with the same ID but different content, frames that do not
@@ -77,11 +77,11 @@ func (nonce) GormDataType() string {
 // An contentHasher accumulates the preimage of a content ID: the domain, the frame type and the nonce, then each field in
 // a fixed order with a length in front of anything variable, so no arrangement of fields can produce another's bytes.
 type contentHasher struct {
-	hasher *blake3.Hasher
+	hasher hashing.Hasher
 }
 
 func newContentHasher(frameType uint16, n nonce) *contentHasher {
-	ch := &contentHasher{hasher: blake3.New()}
+	ch := &contentHasher{hasher: newHasher()}
 	ch.hasher.Write([]byte(contentIDDomain))
 	ch.hasher.Write(binary.BigEndian.AppendUint16(nil, frameType))
 	ch.hasher.Write(n[:])
@@ -104,6 +104,11 @@ func (ch *contentHasher) uint16(value uint16) *contentHasher {
 	return ch
 }
 
+func (ch *contentHasher) uint32(value uint32) *contentHasher {
+	ch.hasher.Write(binary.BigEndian.AppendUint32(nil, value))
+	return ch
+}
+
 func (ch *contentHasher) int64(value int64) *contentHasher {
 	ch.hasher.Write(binary.BigEndian.AppendUint64(nil, uint64(value)))
 	return ch
@@ -111,7 +116,7 @@ func (ch *contentHasher) int64(value int64) *contentHasher {
 
 func (ch *contentHasher) generate() ID {
 	var id ID
-	ch.hasher.Sum(id[:0])
+	copy(id[:], ch.hasher.Sum(nil))
 	return id
 }
 
