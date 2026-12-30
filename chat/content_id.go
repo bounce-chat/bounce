@@ -104,6 +104,11 @@ func (ch *contentHasher) uint16(value uint16) *contentHasher {
 	return ch
 }
 
+func (ch *contentHasher) uint32(value uint32) *contentHasher {
+	ch.hasher.Write(binary.BigEndian.AppendUint32(nil, value))
+	return ch
+}
+
 func (ch *contentHasher) int64(value int64) *contentHasher {
 	ch.hasher.Write(binary.BigEndian.AppendUint64(nil, uint64(value)))
 	return ch

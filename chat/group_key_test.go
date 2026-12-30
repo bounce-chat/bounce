@@ -208,7 +208,7 @@ func TestRemovingAUserRotatesTheKeyAwayFromThem(t *testing.T) {
 
 	// Bob cannot unwrap the rotation secret, and once he applies his removal his group keys are cleared
 	bobUser, _ := bob.currentUser()
-	_, ok := bob.unwrapGroupKeyMaterial(removal.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
+	_, ok := bob.unwrapGroupKeyMaterial(removal.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.KEMGeneration, bobUser.PrivateKEMKey)
 	assert.False(t, ok)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && len(bob.groupKeyChain(groupID)) > 0 {
@@ -285,16 +285,16 @@ func TestConcurrentRemovalsComposeUnderConsensus(t *testing.T) {
 	// their group keys.
 	final := mine[len(mine)-1].Key
 	bobUser, _ := bob.currentUser()
-	bobSecret, bobCanUnwrapAlice := bob.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
+	bobSecret, bobCanUnwrapAlice := bob.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.KEMGeneration, bobUser.PrivateKEMKey)
 	assert.True(t, bobCanUnwrapAlice)
-	_, bobCanUnwrapMe := bob.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.PrivateKEMKey)
+	_, bobCanUnwrapMe := bob.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.KEMGeneration, bobUser.PrivateKEMKey)
 	assert.False(t, bobCanUnwrapMe)
 	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, bobSecret), final))
 
 	carolUser, _ := carol.currentUser()
-	carolSecret, carolCanUnwrapMe := carol.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateKEMKey)
+	carolSecret, carolCanUnwrapMe := carol.unwrapGroupKeyMaterial(meRemovesBob.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.KEMGeneration, carolUser.PrivateKEMKey)
 	assert.True(t, carolCanUnwrapMe)
-	_, carolCanUnwrapAlice := carol.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.PrivateKEMKey)
+	_, carolCanUnwrapAlice := carol.unwrapGroupKeyMaterial(aliceRemovesCarol.KeyWraps, groupKeyDomainSecret, groupID, carolUser.ID, carolUser.KEMGeneration, carolUser.PrivateKEMKey)
 	assert.False(t, carolCanUnwrapAlice)
 	assert.False(t, bytes.Equal(ratchetGroupKey(base[len(base)-1].Key, carolSecret), final))
 
@@ -445,8 +445,8 @@ func TestAMemberGivenADifferentSecretDetectsTheFork(t *testing.T) {
 	meUser, _ := me.currentUser()
 	aliceUser, _ := alice.currentUser()
 	var meRow, aliceRow user
-	me.database.Select("id", "public_kem_key").First(&meRow, "id = ?", meUser.ID)
-	me.database.Select("id", "public_kem_key").First(&aliceRow, "id = ?", aliceUser.ID)
+	me.database.Select("id", "kem_generation", "public_kem_key").First(&meRow, "id = ?", meUser.ID)
+	me.database.Select("id", "kem_generation", "public_kem_key").First(&aliceRow, "id = ?", aliceUser.ID)
 
 	honest, hash := newGroupKeySecret()
 	forged, _ := newGroupKeySecret()
@@ -509,7 +509,7 @@ func TestAGroupKeyResponseCannotOverwriteExistingKeysOrInjectEpochs(t *testing.T
 	// Alice sends an unsolicited key response attempting both to overwrite our canonical initial key and to inject
 	// a bogus high-index epoch.
 	var meRow user
-	assert.NoError(t, alice.database.Select("id", "public_kem_key").First(&meRow, "id = ?", me.currentUserID()).Error)
+	assert.NoError(t, alice.database.Select("id", "kem_generation", "public_kem_key").First(&meRow, "id = ?", me.currentUserID()).Error)
 	forgedInitial, _ := newGroupKeySecret()
 	forgedExtra, _ := newGroupKeySecret()
 	bogusEpoch := NewID()
@@ -816,7 +816,7 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		bobUser, ok := bob.currentUser()
 		assert.True(t, ok)
 		poisonSecret, poisonHash := newGroupKeySecret()
-		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicKEMKey: bobUser.PublicKEMKey}})
+		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, KEMGeneration: bobUser.KEMGeneration, PublicKEMKey: bobUser.PublicKEMKey}})
 		assert.NoError(t, err)
 
 		waitForTheNextSecond(t, me, alice, bob)
@@ -882,7 +882,7 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 		bobUser, ok := bob.currentUser()
 		assert.True(t, ok)
 		poisonSecret, poisonHash := newGroupKeySecret()
-		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, PublicKEMKey: bobUser.PublicKEMKey}})
+		bobOnlyWraps, err := wrapGroupKeyMaterial(poisonSecret, groupKeyDomainSecret, groupID, []user{{ID: bobUser.ID, KEMGeneration: bobUser.KEMGeneration, PublicKEMKey: bobUser.PublicKEMKey}})
 		assert.NoError(t, err)
 
 		waitForTheNextSecond(t, me, alice, bob)
@@ -980,4 +980,102 @@ func TestGroupKeyWrapCannotBeReplayedAcrossGroups(t *testing.T) {
 
 	// Group A's wrap AAD is bound to Group A, so Me must fail to unwrap it in Group B and refuse to advance Group B's chain.
 	assert.Equal(t, 1, len(me.groupKeyChain(groupB)), "key wraps from Group A must not decrypt when replayed into Group B")
+}
+
+func TestMixedAndUnknownEncapsulationGenerationsInGroupAndDMWraps(t *testing.T) {
+	t.Parallel()
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	for _, b := range []*Bounce{me, alice, bob} {
+		waitForGroupKeys(t, b, groupID, 1)
+	}
+
+	// Build a genuine group rotation, then replace Alice's wrap with an unknown future generation (99).
+	// Bob (only knowing gen 1) must still accept the consensus frame, unwrap his own gen-1 wrap,
+	// and advance his group key chain.
+	waitForTheNextSecond(t, me, alice, bob)
+	gs, err := me.currentGroupState(groupID)
+	assert.NoError(t, err)
+	rot := &updateGroup{
+		Actor:     me.currentUserID(),
+		Target:    groupID,
+		Timestamp: me.nowUnix(),
+		Type:      updateGroupTypeRotateKey,
+	}
+	assert.NoError(t, me.attachGroupKeySecret(rot, gs, NilID))
+
+	// Generation is bound into the content ID
+	rot.Nonce = newNonce()
+	idBefore := rot.generateID()
+	replacedAlice := false
+	for i := range rot.KeyWraps {
+		if rot.KeyWraps[i].UserID == alice.currentUserID() {
+			rot.KeyWraps[i].Generation = 99
+			rot.KeyWraps[i].KEMCiphertext = make([]byte, 2048)
+			replacedAlice = true
+		}
+	}
+	assert.True(t, replacedAlice)
+	assert.NotEqual(t, idBefore, rot.generateID(), "mutating a wrap generation must change the frame content ID")
+
+	rotPayload, rotSig := signUpdateGroup(me, rot)
+	_, accepted := deliverSigned(bob, me.localDeviceID, rotPayload, rotSig, false)
+	assert.True(t, accepted, "an older client must accept a consensus rotation carrying an unknown wrap generation for another member")
+	waitForGroupKeys(t, bob, groupID, 2)
+
+	// Generation 0 and oversized unknown-generation ciphertexts are still rejected
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        alice.currentUserID(),
+		Generation:    0,
+		KEMCiphertext: make([]byte, kemCiphertextSize),
+		Ciphertext:    make([]byte, sealedSymmetricKeySize),
+	}}, nil))
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        alice.currentUserID(),
+		Generation:    99,
+		KEMCiphertext: make([]byte, maximumUnknownKEMCiphertextBytes+1),
+		Ciphertext:    make([]byte, sealedSymmetricKeySize),
+	}}, nil))
+
+	// DM secret payload with a gen-1 wrap for Bob and an unknown gen-99 wrap for Alice:
+	// Bob must validate the payload and unwrap his own gen-1 secret cleanly.
+	bobUser, ok := bob.currentUser()
+	assert.True(t, ok)
+	thread := xor(alice.currentUserID(), bobUser.ID)
+	secret, hash := newDMSecret()
+	bobKEMCT, bobCT, err := kemSeal(bobUser.KEMGeneration, bobUser.PublicKEMKey, secret, dmKeyWrapAdditionalData(thread, bobUser.ID), dmKeyWrapInfo)
+	assert.NoError(t, err)
+	mixedDMBytes, err := msgpack.Marshal(dmSecretPayload{
+		SecretHash: hash,
+		Wraps: []dmKeyWrap{
+			{UserID: alice.currentUserID(), Generation: 99, KEMCiphertext: make([]byte, 2048), Ciphertext: make([]byte, 80)},
+			{UserID: bobUser.ID, Generation: bobUser.KEMGeneration, KEMCiphertext: bobKEMCT, Ciphertext: bobCT},
+		},
+	})
+	assert.NoError(t, err)
+	unwrapped, ok := bob.unwrapDMSecret(mixedDMBytes, thread)
+	assert.True(t, ok, "Bob must unwrap his own gen-1 DM wrap alongside Alice's unknown gen-99 wrap")
+	assert.Equal(t, secret, unwrapped)
+
+	// DM wrap with generation 0 or oversized unknown ciphertext must be rejected
+	zeroGenDM, err := msgpack.Marshal(dmSecretPayload{
+		SecretHash: hash,
+		Wraps: []dmKeyWrap{
+			{UserID: alice.currentUserID(), Generation: 0, KEMCiphertext: make([]byte, kemCiphertextSize), Ciphertext: make([]byte, sealedSymmetricKeySize)},
+			{UserID: bobUser.ID, Generation: bobUser.KEMGeneration, KEMCiphertext: bobKEMCT, Ciphertext: bobCT},
+		},
+	})
+	assert.NoError(t, err)
+	_, err = validDMSecretPayload(zeroGenDM)
+	assert.Error(t, err)
+
+	oversizedUnknownDM, err := msgpack.Marshal(dmSecretPayload{
+		SecretHash: hash,
+		Wraps: []dmKeyWrap{
+			{UserID: alice.currentUserID(), Generation: 99, KEMCiphertext: make([]byte, maximumUnknownKEMCiphertextBytes+1), Ciphertext: make([]byte, 80)},
+			{UserID: bobUser.ID, Generation: bobUser.KEMGeneration, KEMCiphertext: bobKEMCT, Ciphertext: bobCT},
+		},
+	})
+	assert.NoError(t, err)
+	_, err = validDMSecretPayload(oversizedUnknownDM)
+	assert.Error(t, err)
 }

@@ -16,11 +16,12 @@ func makeValidWrappedKeySet(t *testing.T, owner *Bounce, kek []byte) []byte {
 	t.Helper()
 	pubSign, privSign, err := generateSigningKey()
 	assert.NoError(t, err)
-	pubKEM, privKEM, err := generateKEMKey()
+	kemGen, pubKEM, privKEM, err := generateKEMKey()
 	assert.NoError(t, err)
 	ks := keySet{
 		PrivateSigningKey: privSign,
 		PublicSigningKey:  pubSign,
+		KEMGeneration:     kemGen,
 		PrivateKEMKey:     privKEM,
 		PublicKEMKey:      pubKEM,
 		Kek:               kek,
@@ -75,8 +76,8 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	assert.False(t, unwrappedOK)
 
 	bloatedPayload, err := msgpack.Marshal(wrappedKeySet{
-		Payload: make([]byte, 32*1024),
-		Wraps:   []deviceKeyWrap{{DeviceID: NewID(), KEMCiphertext: make([]byte, kemCiphertextSize), Ciphertext: make([]byte, 60)}},
+		Payload: make([]byte, maximumWrappedKeySetPayloadBytes+1),
+		Wraps:   []deviceKeyWrap{{DeviceID: NewID(), Generation: 1, KEMCiphertext: make([]byte, kemCiphertextSize), Ciphertext: make([]byte, 60)}},
 	})
 	assert.NoError(t, err)
 	hugeKek := updateUser{
@@ -288,7 +289,7 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 
 	// Alice (malicious group inviter) crafts a carried user record for Carol with an attacker KEM public key
 	// and a squatted encrypted device ID, without any signed updateUser from Carol.
-	attackerPub, _, err := generateKEMKey()
+	_, attackerPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
 	squattedHost := bnc01NewOnion().id().String()
 
@@ -366,14 +367,14 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 		a2Dev, a1KnowsA2 := alice1.getDeviceByID(alice2.localDeviceID)
 		var ed encryptedDevice
 		a2KnowsHost := alice2.database.Where("id = ? AND user_id = ?", alicesHost.localDeviceID, alice1.currentUserID()).First(&ed).Error == nil
-		if a1KnowsA2 && validKEMPublicKey(a2Dev.PublicKEMKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
+		if a1KnowsA2 && validKEMPublicKey(a2Dev.KEMGeneration, a2Dev.PublicKEMKey) && a2KnowsHost && alice2.waitingForInitialSyncFrom() == NilID {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
 	a2Dev, ok := alice1.getDeviceByID(alice2.localDeviceID)
 	assert.True(t, ok)
-	assert.True(t, validKEMPublicKey(a2Dev.PublicKEMKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
+	assert.True(t, validKEMPublicKey(a2Dev.KEMGeneration, a2Dev.PublicKEMKey), "alice1 must hold alice2's device ML-KEM public key before revoking alice3")
 
 	// Pair alice3 (to be revoked)
 	alice3 := newBounce()
@@ -454,4 +455,104 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	var histCount int64
 	assert.NoError(t, alice2Live.database.Model(&userKeyHistory{}).Where("private_kem_key = ?", oldUser.PrivateKEMKey).Count(&histCount).Error)
 	assert.True(t, histCount >= 1, "previous user ML-KEM private key must remain in user_key_histories")
+}
+
+func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) {
+	t.Parallel()
+	me, alice, _, _ := createUsersAndGroups(t)
+
+	// Record Alice's existing valid gen-1 KEM public key on Me
+	var aliceBefore user
+	assert.NoError(t, me.database.First(&aliceBefore, "id = ?", alice.currentUserID()).Error)
+	assert.True(t, validKEMPublicKey(aliceBefore.KEMGeneration, aliceBefore.PublicKEMKey))
+
+	// 1. ReplaceKEMPublicKey with an unknown generation (99) is dropped without storing or overwriting gen 1
+	futurePubPayload, err := marshalKEMPublicKeyPayload(99, make([]byte, 2048))
+	assert.NoError(t, err)
+	futureUserKey := updateUser{
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.currentUserID(),
+		Timestamp: time.Now().Unix() + 10,
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      futurePubPayload,
+	}
+	futureUserKey.ID = futureUserKey.generateID()
+	assert.Error(t, futureUserKey.validPayload())
+	fukPayload, fukSig := signedFrame(t, alice, typeUpdateUser, futureUserKey)
+	br, accepted := deliverSigned(me, alice.localDeviceID, fukPayload, fukSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+	assert.Equal(t, int64(0), countWhere(t, me, &updateUser{}, "id = ?", futureUserKey.ID))
+
+	var aliceAfter user
+	assert.NoError(t, me.database.First(&aliceAfter, "id = ?", alice.currentUserID()).Error)
+	assert.Equal(t, aliceBefore.KEMGeneration, aliceAfter.KEMGeneration)
+	assert.Equal(t, aliceBefore.PublicKEMKey, aliceAfter.PublicKEMKey)
+
+	// 2. Device SetPublicKey with an unknown generation (99) is dropped without storing
+	futureDevKey := updateDevice{
+		Signer:    alice.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    alice.localDeviceID,
+		Type:      updateDeviceTypeSetPublicKey,
+		Data:      futurePubPayload,
+		Timestamp: time.Now().Unix() + 10,
+		Author:    alice.currentUserID(),
+	}
+	futureDevKey.ID = futureDevKey.generateID()
+	assert.Error(t, futureDevKey.validPayload())
+	fdkPayload, fdkSig := signedFrame(t, alice, typeUpdateDevice, futureDevKey)
+	br, accepted = deliverSigned(me, alice.localDeviceID, fdkPayload, fdkSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+	assert.Equal(t, int64(0), countWhere(t, me, &updateDevice{}, "id = ?", futureDevKey.ID))
+
+	// 3. ReplaceKeys wrapping an unknown-generation user keySet for our own device (alongside an
+	// unknown-generation wrap for another sibling) passes shape validation, is detected as unsupported,
+	// and is dropped without storing or mutating our existing user KEM key.
+	meBefore := mustCurrentUser(me)
+	pubSign, privSign, err := generateSigningKey()
+	assert.NoError(t, err)
+	futureKS := keySet{
+		PrivateSigningKey: privSign,
+		PublicSigningKey:  pubSign,
+		KEMGeneration:     99,
+		PrivateKEMKey:     make([]byte, 128),
+		PublicKEMKey:      make([]byte, 2048),
+	}
+	wksBytes, err := me.wrapKeySetForOwnDevices(futureKS)
+	assert.NoError(t, err)
+	var wks wrappedKeySet
+	assert.NoError(t, unmarshalMsgpack(wksBytes, &wks))
+	wks.Wraps = append(wks.Wraps, deviceKeyWrap{
+		DeviceID:      NewID(),
+		Generation:    99,
+		KEMCiphertext: make([]byte, 2048),
+		Ciphertext:    make([]byte, 80),
+	})
+	mixedWKSBytes, err := msgpack.Marshal(wks)
+	assert.NoError(t, err)
+	assert.NoError(t, validWrappedKeySet(mixedWKSBytes), "wrappedKeySet must tolerate unknown-generation sibling wraps")
+	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(mixedWKSBytes))
+
+	futureReplace := updateUser{
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    me.currentUserID(),
+		Timestamp: time.Now().Unix() + 10,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      mixedWKSBytes,
+	}
+	futureReplace.ID = futureReplace.generateID()
+	frPayload, frSig := signedFrame(t, me, typeUpdateUser, futureReplace)
+	br, accepted = deliverSigned(me, me.localDeviceID, frPayload, frSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+	assert.Equal(t, int64(0), countWhere(t, me, &updateUser{}, "id = ?", futureReplace.ID))
+
+	meAfter := mustCurrentUser(me)
+	assert.Equal(t, meBefore.KEMGeneration, meAfter.KEMGeneration)
+	assert.Equal(t, meBefore.PublicKEMKey, meAfter.PublicKEMKey)
+	assert.Equal(t, meBefore.PrivateKEMKey, meAfter.PrivateKEMKey)
 }

@@ -198,6 +198,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
 			Profile:           profile,
+			KEMGeneration:     profile.KEMGeneration,
 			PrivateKEMKey:     profile.PrivateKEMKey,
 			PublicKEMKey:      profile.PublicKEMKey,
 			PrivateSigningKey: profile.PrivateSigningKey,

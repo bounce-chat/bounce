@@ -353,7 +353,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 		if scope == scopeGroupWithInvites {
 			if gs, err := b.currentGroupState(groupID); err == nil && len(gs.invites) > 0 {
 				var invitees []user
-				err := b.database.Select("id", "public_kem_key").Where("id IN ?", gs.invites).Find(&invitees).Error
+				err := b.database.Select("id", "kem_generation", "public_kem_key").Where("id IN ?", gs.invites).Find(&invitees).Error
 				if err != nil {
 					log.WithFields(log.Fields{
 						"error": err.Error(),
@@ -487,10 +487,10 @@ func (b *Bounce) ownPrivateKEMKeys(current []byte) [][]byte {
 		keys = append(keys, current)
 	}
 	for _, old := range b.encryptionKeyHistory() {
-		if len(old) == 0 || bytes.Equal(old, current) {
+		if len(old.privateKey) == 0 || bytes.Equal(old.privateKey, current) {
 			continue
 		}
-		keys = append(keys, old)
+		keys = append(keys, old.privateKey)
 	}
 	return keys
 }

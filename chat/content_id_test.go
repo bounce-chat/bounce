@@ -221,7 +221,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
 	foreign := groupCreation{Signer: me.localDeviceID, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
 		KeySecretHash: original.KeySecretHash,
-		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
+		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), Generation: original.KeyWraps[0].Generation, KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
 	foreign.ID = foreign.generateID()
 	foreignPayload, foreignSig := signedFrame(t, me, typeGroupCreation, foreign)
 	_, accepted := deliverSigned(bob, me.localDeviceID, foreignPayload, foreignSig, false)

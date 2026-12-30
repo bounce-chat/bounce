@@ -27,6 +27,7 @@ type device struct {
 	SavedAt             int64  `msgpack:"-"`
 	LastSeen            int64  `msgpack:"-"`
 	RevokedAt           int64  `msgpack:"-"`
+	KEMGeneration       uint32 `msgpack:"-"`
 	PublicKEMKey        []byte `msgpack:"-"`
 	PrivateKEMKey       []byte `msgpack:"-"`
 	Signature           *introductionSignature

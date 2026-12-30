@@ -1762,8 +1762,13 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 	return results
 }
 
-func (b *Bounce) encryptionKeyHistory() map[string][]byte {
-	results := make(map[string][]byte)
+type storedKEMKey struct {
+	generation uint32
+	privateKey []byte
+}
+
+func (b *Bounce) encryptionKeyHistory() map[string]storedKEMKey {
+	results := make(map[string]storedKEMKey)
 
 	var u user
 	err := b.database.Where("id = ?", b.currentUserID()).First(&u).Error
@@ -1780,13 +1785,19 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		}
 	}
 
-	if len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
-		results[hashString(protocolSuite.Hash.Sum(u.PublicKEMKey))] = u.PrivateKEMKey
+	if u.KEMGeneration != 0 && len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
+		results[hashString(protocolSuite.Hash.Sum(u.PublicKEMKey))] = storedKEMKey{
+			generation: u.KEMGeneration,
+			privateKey: u.PrivateKEMKey,
+		}
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
-		if len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
-			results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		if ks.KEMGeneration != 0 && len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
+			results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = storedKEMKey{
+				generation: ks.KEMGeneration,
+				privateKey: ks.PrivateKEMKey,
+			}
 		}
 	}
 
@@ -1802,7 +1813,10 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = storedKEMKey{
+			generation: ks.KEMGeneration,
+			privateKey: ks.PrivateKEMKey,
+		}
 	}
 
 	return results

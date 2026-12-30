@@ -13,6 +13,7 @@ func TestSuiteAndSignatureGenerationRegistry(t *testing.T) {
 	assert.NotZero(t, suite)
 	assert.Equal(t, CurrentProtocolGeneration, suite.Generation)
 	assert.Equal(t, CurrentSignatureGeneration, suite.DefaultSignatureGeneration)
+	assert.Equal(t, CurrentEncapsulationGeneration, suite.DefaultEncapsulationGeneration)
 
 	lookedUp, ok := Suite(ProtocolGeneration1)
 	assert.True(t, ok)
@@ -30,6 +31,17 @@ func TestSuiteAndSignatureGenerationRegistry(t *testing.T) {
 
 	assert.Equal(t, sigAlgo.PublicKeySize(), MaxSignaturePublicKeySize())
 	assert.Equal(t, sigAlgo.SignatureSize(), MaxSignatureSize())
+
+	kemScheme, ok := EncapsulationScheme(EncapsulationGenerationMLKEM1024)
+	assert.True(t, ok)
+	assert.Equal(t, suite.KEM.Name(), kemScheme.KEM.Name())
+
+	_, ok = EncapsulationScheme(999)
+	assert.False(t, ok)
+
+	assert.Equal(t, kemScheme.KEM.PublicKeySize(), MaxKEMPublicKeySize())
+	assert.Equal(t, kemScheme.KEM.PrivateKeySize(), MaxKEMPrivateKeySize())
+	assert.Equal(t, kemScheme.KEM.CiphertextSize(), MaxKEMCiphertextSize())
 
 	// Smoke-test every primitive exposed by the current ciphersuite
 	signPub, signPriv, err := suite.DSA.GenerateKey()

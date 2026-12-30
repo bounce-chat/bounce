@@ -36,6 +36,7 @@ type user struct {
 	EncryptedDevices           string `msgpack:"-"`
 	PublicSigningKey           []byte `msgpack:"-"`
 	PrivateSigningKey          []byte `msgpack:"-"`
+	KEMGeneration              uint32 `msgpack:"-"`
 	PublicKEMKey               []byte `msgpack:"-"`
 	PrivateKEMKey              []byte `msgpack:"-"`
 	OpenDM                     bool   `msgpack:"-"`
@@ -128,7 +129,7 @@ func validUserRecord(u user) error {
 	if !validEncryptedDeviceList(u.EncryptedDevices) {
 		return errInvalidEncryptedDevices
 	}
-	if len(u.PublicKEMKey) != 0 && !validKEMPublicKey(u.PublicKEMKey) {
+	if len(u.PublicKEMKey) != 0 && !validKEMPublicKey(u.KEMGeneration, u.PublicKEMKey) {
 		return errInvalidKeyMaterial
 	}
 	if len(u.DeviceRevocations) > defaultMaximumDevicesPerUser {
@@ -358,20 +359,21 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		}
 	}
 
-	deviceKEMPublicKey, deviceKEMPrivateKey, err := generateKEMKey()
+	deviceKEMGen, deviceKEMPublicKey, deviceKEMPrivateKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating device ML-KEM keypair")
+		}).Fatal("error generating device KEM keypair")
 	}
+	d.KEMGeneration = deviceKEMGen
 	d.PublicKEMKey = deviceKEMPublicKey
 	d.PrivateKEMKey = deviceKEMPrivateKey
 
-	publicKEMKey, privateKEMKey, err := generateKEMKey()
+	userKEMGen, publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating user ML-KEM keypair")
+		}).Fatal("error generating user KEM keypair")
 	}
 	publicSigningKey, privateSigningKey, err := generateSigningKey()
 	if err != nil {
@@ -386,6 +388,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		Profile:            true,
 		PublicSigningKey:   publicSigningKey,
 		PrivateSigningKey:  privateSigningKey,
+		KEMGeneration:      userKEMGen,
 		PublicKEMKey:       publicKEMKey,
 		PrivateKEMKey:      privateKEMKey,
 		OpenDM:             true,
@@ -415,19 +418,26 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	b.storeUserKeyHistory(keySet{
 		PublicSigningKey:  u.PublicSigningKey,
 		PrivateSigningKey: u.PrivateSigningKey,
+		KEMGeneration:     u.KEMGeneration,
 		PublicKEMKey:      u.PublicKEMKey,
 		PrivateKEMKey:     u.PrivateKEMKey,
 	})
 
 	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
 	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
+	initialKEMData, err := marshalKEMPublicKeyPayload(u.KEMGeneration, u.PublicKEMKey)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error marshalling initial KEM public key payload")
+	}
 	initialKEM := updateUser{
 		Signer:    b.localDeviceID,
 		Nonce:     newNonce(),
 		Target:    u.ID,
 		Timestamp: d.Timestamp,
 		Type:      updateUserTypeReplaceKEMPublicKey,
-		Data:      u.PublicKEMKey,
+		Data:      initialKEMData,
 	}
 	initialKEM.ID = initialKEM.generateID()
 	initialKEMPayload, err := msgpack.Marshal(&initialKEM)
@@ -484,13 +494,14 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	b.background(func() {
 		b.updateSettingsState()
 		b.renameDevice(d.ID, deviceName)
-		b.shareDeviceKEMKey(d.ID, d.PublicKEMKey)
+		b.shareDeviceKEMKey(d.ID, d.KEMGeneration, d.PublicKEMKey)
 
 		// Set the keys to their current values in an updateUser, wrapped for our own device, to keep a
 		// permanent copy in update_users as well
 		ks := keySet{
 			PublicSigningKey:  u.PublicSigningKey,
 			PrivateSigningKey: u.PrivateSigningKey,
+			KEMGeneration:     u.KEMGeneration,
 			PublicKEMKey:      u.PublicKEMKey,
 			PrivateKEMKey:     u.PrivateKEMKey,
 		}

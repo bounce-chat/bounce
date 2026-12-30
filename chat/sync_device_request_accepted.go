@@ -13,6 +13,7 @@ import (
 // requester device in the device group.
 type syncDeviceRequestAccepted struct {
 	Profile           user
+	KEMGeneration     uint32
 	PrivateKEMKey     []byte
 	PublicKEMKey      []byte
 	PrivateSigningKey []byte
@@ -76,7 +77,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 
-	if !validSigningPrivateKey(sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.PublicKEMKey) {
+	if !validSigningPrivateKey(sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.KEMGeneration, sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.KEMGeneration, sdra.PublicKEMKey) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Error("sdra contains invalid key sizes")
@@ -86,6 +87,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 
 	// Profile is excluded in msgpack, make sure it is set here
 	sdra.Profile.Profile = true
+	sdra.Profile.KEMGeneration = sdra.KEMGeneration
 	sdra.Profile.PrivateKEMKey = sdra.PrivateKEMKey
 	sdra.Profile.PublicKEMKey = sdra.PublicKEMKey
 	sdra.Profile.PrivateSigningKey = sdra.PrivateSigningKey
@@ -218,6 +220,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	b.storeUserKeyHistory(keySet{
 		PublicSigningKey:  sdra.PublicSigningKey,
 		PrivateSigningKey: sdra.PrivateSigningKey,
+		KEMGeneration:     sdra.KEMGeneration,
 		PublicKEMKey:      sdra.PublicKEMKey,
 		PrivateKEMKey:     sdra.PrivateKEMKey,
 	})

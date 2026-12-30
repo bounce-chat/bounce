@@ -34,7 +34,7 @@ var dmKeySize = protocolSuite.Symmetric.KeySize()
 const dmKeyWrapInfo = "bounce-dm-key-wrap"
 const dmKeyDomainSecret = "bounce-dm-key-secret"
 
-var maximumDMSecretPayloadBytes = protocolSuite.Hash.Size() + 2*(len(ID{})+kemCiphertextSize+sealedSymmetricKeySize) + 1024
+var maximumDMSecretPayloadBytes = max(32*1024, protocolSuite.Hash.Size()+2*(len(ID{})+kemCiphertextSize+sealedSymmetricKeySize)+1024)
 
 var errInvalidDMSecretPayload = errors.New("invalid DM secret payload")
 var errDMKeyUnavailable = errors.New("DM key not available")
@@ -60,6 +60,7 @@ func (dk *dmKey) BeforeCreate(tx *gorm.DB) error {
 
 type dmKeyWrap struct {
 	UserID        ID
+	Generation    uint32
 	KEMCiphertext []byte
 	Ciphertext    []byte
 }
@@ -106,7 +107,7 @@ func validDMSecretPayload(data []byte) (dmSecretPayload, error) {
 		return dmSecretPayload{}, errInvalidDMSecretPayload
 	}
 	for _, w := range p.Wraps {
-		if len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > sealedSymmetricKeySize {
+		if !validWrappedKeyShape(w.Generation, w.KEMCiphertext, w.Ciphertext) {
 			return dmSecretPayload{}, errInvalidDMSecretPayload
 		}
 	}
@@ -125,18 +126,19 @@ func createDMSecretPayload(thread ID, first user, second user) ([]byte, []byte, 
 	if first.ID == NilID || second.ID == NilID || first.ID == second.ID {
 		return nil, nil, errInvalidDMSecretPayload
 	}
-	if !validKEMPublicKey(first.PublicKEMKey) || !validKEMPublicKey(second.PublicKEMKey) {
+	if !validKEMPublicKey(first.KEMGeneration, first.PublicKEMKey) || !validKEMPublicKey(second.KEMGeneration, second.PublicKEMKey) {
 		return nil, nil, errInvalidKeyMaterial
 	}
 	secret, hash := newDMSecret()
 	wraps := make([]dmKeyWrap, 0, 2)
 	for _, recipient := range []user{first, second} {
-		kemCT, ct, err := kemSeal(recipient.PublicKEMKey, secret, dmKeyWrapAdditionalData(thread, recipient.ID), dmKeyWrapInfo)
+		kemCT, ct, err := kemSeal(recipient.KEMGeneration, recipient.PublicKEMKey, secret, dmKeyWrapAdditionalData(thread, recipient.ID), dmKeyWrapInfo)
 		if err != nil {
 			return nil, nil, err
 		}
 		wraps = append(wraps, dmKeyWrap{
 			UserID:        recipient.ID,
+			Generation:    recipient.KEMGeneration,
 			KEMCiphertext: kemCT,
 			Ciphertext:    ct,
 		})
@@ -151,7 +153,7 @@ func createDMSecretPayload(thread ID, first user, second user) ([]byte, []byte, 
 	return secret, payload, nil
 }
 
-func unwrapDMSecretWithKey(p dmSecretPayload, thread ID, userID ID, privateKey []byte) ([]byte, bool) {
+func unwrapDMSecretWithKey(p dmSecretPayload, thread ID, userID ID, privateKeyGen uint32, privateKey []byte) ([]byte, bool) {
 	var mine *dmKeyWrap
 	for i := range p.Wraps {
 		if p.Wraps[i].UserID == userID {
@@ -159,10 +161,10 @@ func unwrapDMSecretWithKey(p dmSecretPayload, thread ID, userID ID, privateKey [
 			break
 		}
 	}
-	if mine == nil {
+	if mine == nil || mine.Generation != privateKeyGen {
 		return nil, false
 	}
-	secret, ok := kemOpen(privateKey, mine.KEMCiphertext, mine.Ciphertext, dmKeyWrapAdditionalData(thread, userID), dmKeyWrapInfo)
+	secret, ok := kemOpen(mine.Generation, privateKey, mine.KEMCiphertext, mine.Ciphertext, dmKeyWrapAdditionalData(thread, userID), dmKeyWrapInfo)
 	if !ok || len(secret) != dmKeySize || !dmSecretMatchesHash(secret, p.SecretHash) {
 		return nil, false
 	}
@@ -178,14 +180,14 @@ func (b *Bounce) unwrapDMSecret(data []byte, thread ID) ([]byte, bool) {
 	if !ok || len(me.PrivateKEMKey) == 0 {
 		return nil, false
 	}
-	if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, me.PrivateKEMKey); ok {
+	if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, me.KEMGeneration, me.PrivateKEMKey); ok {
 		return secret, true
 	}
 	for _, old := range b.encryptionKeyHistory() {
-		if bytes.Equal(old, me.PrivateKEMKey) {
+		if old.generation == me.KEMGeneration && bytes.Equal(old.privateKey, me.PrivateKEMKey) {
 			continue
 		}
-		if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, old); ok {
+		if secret, ok := unwrapDMSecretWithKey(p, thread, me.ID, old.generation, old.privateKey); ok {
 			return secret, true
 		}
 	}
@@ -333,18 +335,18 @@ func (b *Bounce) rotateDMKey(counterpartyID ID) (dmKey, error) {
 
 func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) {
 	me, ok := b.currentUser()
-	if !ok || !validKEMPublicKey(me.PublicKEMKey) {
+	if !ok || !validKEMPublicKey(me.KEMGeneration, me.PublicKEMKey) {
 		return nil, dmKey{}, errUserNotFound
 	}
 	if counterpartyID == NilID || counterpartyID == me.ID {
 		return nil, dmKey{}, errDMKeyUnavailable
 	}
 	var counterparty user
-	err := b.database.Select("id", "public_kem_key").First(&counterparty, "id = ?", counterpartyID).Error
+	err := b.database.Select("id", "kem_generation", "public_kem_key").First(&counterparty, "id = ?", counterpartyID).Error
 	if err != nil {
 		return nil, dmKey{}, err
 	}
-	if !validKEMPublicKey(counterparty.PublicKEMKey) {
+	if !validKEMPublicKey(counterparty.KEMGeneration, counterparty.PublicKEMKey) {
 		return nil, dmKey{}, errDMKeyUnavailable
 	}
 
@@ -508,10 +510,10 @@ func (b *Bounce) sharedGroupKeysWith(counterpartyID ID) []threadSecret {
 }
 
 // extractAuthenticatedKEMPublicKey inspects the signed updateUser frames carried on a wire user record and returns
-// the newest valid ReplaceKEMPublicKey signed by one of the user's devices.
-func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
+// the newest valid supported ReplaceKEMPublicKey signed by one of the user's devices.
+func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) (uint32, []byte) {
 	if len(u.UserUpdates) == 0 {
-		return nil
+		return 0, nil
 	}
 	userDevices := make(map[ID]device, len(u.Devices))
 	for _, d := range u.Devices {
@@ -520,6 +522,7 @@ func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
 	limit := min(len(u.UserUpdates), maximumCarriedUserUpdates)
 	var bestTimestamp int64
 	var bestID ID
+	var bestGen uint32
 	var bestKey []byte
 	for _, raw := range u.UserUpdates[:limit] {
 		var blob signedFrameBlob
@@ -549,14 +552,16 @@ func (b *Bounce) extractAuthenticatedKEMPublicKey(u user) []byte {
 		if uu.Target != u.ID || uu.Type != updateUserTypeReplaceKEMPublicKey || !idMatchesContent(&uu) {
 			continue
 		}
-		if !validKEMPublicKey(uu.Data) {
+		kemGen, pubKey, err := parseKEMPublicKeyPayload(uu.Data)
+		if err != nil {
 			continue
 		}
 		if bestKey == nil || uu.Timestamp > bestTimestamp || (uu.Timestamp == bestTimestamp && bytes.Compare(uu.ID[:], bestID[:]) > 0) {
 			bestTimestamp = uu.Timestamp
 			bestID = uu.ID
-			bestKey = uu.Data
+			bestGen = kemGen
+			bestKey = pubKey
 		}
 	}
-	return bestKey
+	return bestGen, bestKey
 }

@@ -3,8 +3,10 @@ package chat
 import (
 	"errors"
 
+	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/bounce-chat/bounce/encryption"
 	"github.com/bounce-chat/bounce/encryption/hashing"
+	"github.com/bounce-chat/bounce/encryption/hpke"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -13,14 +15,58 @@ import (
 var (
 	protocolSuite = encryption.CurrentSuite()
 
-	kemPublicKeySize       = protocolSuite.KEM.PublicKeySize()
-	kemPrivateKeySize      = protocolSuite.KEM.PrivateKeySize()
-	kemCiphertextSize      = protocolSuite.KEM.CiphertextSize()
+	kemPublicKeySize       = encryption.MaxKEMPublicKeySize()
+	kemPrivateKeySize      = encryption.MaxKEMPrivateKeySize()
+	kemCiphertextSize      = encryption.MaxKEMCiphertextSize()
 	signingPublicKeySize   = protocolSuite.DSA.PublicKeySize()
 	signingPrivateKeySize  = protocolSuite.DSA.PrivateKeySize()
 	signingSignatureSize   = protocolSuite.DSA.SignatureSize()
 	sealedSymmetricKeySize = protocolSuite.Symmetric.KeySize() + protocolSuite.Symmetric.NonceSize() + protocolSuite.Symmetric.Overhead()
+
+	// Bounds for wraps carrying an unknown future encapsulation generation, so older clients
+	// can skip wraps addressed to upgraded peers without rejecting consensus or DM frames.
+	maximumUnknownKEMCiphertextBytes        = max(64*1024, encryption.MaxKEMCiphertextSize())
+	maximumUnknownWrappedKeyCiphertextBytes = max(256, sealedSymmetricKeySize)
+
+	errUnsupportedEncapsulationGeneration = errors.New("unsupported encapsulation generation")
 )
+
+type kemPublicKeyPayload struct {
+	Generation uint32
+	PublicKey  []byte
+}
+
+func marshalKEMPublicKeyPayload(kemGen uint32, publicKey []byte) ([]byte, error) {
+	return msgpack.Marshal(kemPublicKeyPayload{
+		Generation: kemGen,
+		PublicKey:  publicKey,
+	})
+}
+
+func parseKEMPublicKeyPayload(data []byte) (uint32, []byte, error) {
+	var p kemPublicKeyPayload
+	if err := unmarshalMsgpack(data, &p); err != nil {
+		return 0, nil, errInvalidKeyMaterial
+	}
+	if !validKEMPublicKey(p.Generation, p.PublicKey) {
+		return 0, nil, errInvalidKeyMaterial
+	}
+	return p.Generation, p.PublicKey, nil
+}
+
+func maxWrappedKeyCiphertextSize(scheme hpke.Scheme) int {
+	return protocolSuite.Symmetric.KeySize() + scheme.Symmetric.NonceSize() + scheme.Symmetric.Overhead()
+}
+
+func validWrappedKeyShape(gen uint32, kemCT, ct []byte) bool {
+	if gen == 0 || len(kemCT) == 0 || len(ct) == 0 {
+		return false
+	}
+	if scheme, ok := encryption.EncapsulationScheme(gen); ok {
+		return len(kemCT) == scheme.KEM.CiphertextSize() && len(ct) <= maxWrappedKeyCiphertextSize(scheme)
+	}
+	return len(kemCT) <= maximumUnknownKEMCiphertextBytes && len(ct) <= maximumUnknownWrappedKeyCiphertextBytes
+}
 
 func newHasher() hashing.Hasher {
 	return protocolSuite.Hash.New()
@@ -32,16 +78,30 @@ func hashID(data []byte) ID {
 	return id
 }
 
-func generateKEMKey() (publicKey []byte, privateSeed []byte, err error) {
-	return protocolSuite.KEM.GenerateKey()
+func generateKEMKey() (kemGen uint32, publicKey []byte, privateSeed []byte, err error) {
+	kemGen = encryption.CurrentEncapsulationGeneration
+	scheme, ok := encryption.EncapsulationScheme(kemGen)
+	if !ok {
+		return 0, nil, nil, errUnsupportedEncapsulationGeneration
+	}
+	publicKey, privateSeed, err = scheme.KEM.GenerateKey()
+	return kemGen, publicKey, privateSeed, err
 }
 
-func validKEMPublicKey(key []byte) bool {
-	return protocolSuite.KEM.ValidPublicKey(key)
+func validKEMPublicKey(kemGen uint32, key []byte) bool {
+	scheme, ok := encryption.EncapsulationScheme(kemGen)
+	if !ok {
+		return false
+	}
+	return scheme.KEM.ValidPublicKey(key)
 }
 
-func validKEMPrivateKey(seed []byte) bool {
-	return protocolSuite.KEM.ValidPrivateKey(seed)
+func validKEMPrivateKey(kemGen uint32, seed []byte) bool {
+	scheme, ok := encryption.EncapsulationScheme(kemGen)
+	if !ok {
+		return false
+	}
+	return scheme.KEM.ValidPrivateKey(seed)
 }
 
 func generateSigningKey() (publicKey []byte, privateSeed []byte, err error) {
@@ -64,15 +124,23 @@ func verifyWithSigningKey(publicKey []byte, message []byte, signature []byte, co
 	return protocolSuite.DSA.Verify(publicKey, message, signature, context)
 }
 
-// kemSeal encapsulates a fresh shared key to recipientPublicKey, derives a symmetric key bound to the
-// KEM ciphertext and domain info, and seals plaintext with aad.
-func kemSeal(recipientPublicKey []byte, plaintext []byte, aad []byte, info string) ([]byte, []byte, error) {
-	return protocolSuite.HPKE.Seal(recipientPublicKey, plaintext, aad, info)
+// kemSeal encapsulates a fresh shared key to recipientPublicKey under kemGen, derives a symmetric key
+// bound to the KEM ciphertext and domain info, and seals plaintext with aad.
+func kemSeal(kemGen uint32, recipientPublicKey []byte, plaintext []byte, aad []byte, info string) ([]byte, []byte, error) {
+	scheme, ok := encryption.EncapsulationScheme(kemGen)
+	if !ok {
+		return nil, nil, errUnsupportedEncapsulationGeneration
+	}
+	return scheme.Seal(recipientPublicKey, plaintext, aad, info)
 }
 
-// kemOpen decapsulates kemCT with privateSeed and opens ciphertext under the derived symmetric key and aad.
-func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, info string) ([]byte, bool) {
-	return protocolSuite.HPKE.Open(privateSeed, kemCT, ciphertext, aad, info)
+// kemOpen decapsulates kemCT with privateSeed under kemGen and opens ciphertext under the derived symmetric key and aad.
+func kemOpen(kemGen uint32, privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, info string) ([]byte, bool) {
+	scheme, ok := encryption.EncapsulationScheme(kemGen)
+	if !ok {
+		return nil, false
+	}
+	return scheme.Open(privateSeed, kemCT, ciphertext, aad, info)
 }
 
 func (b *Bounce) isEncryptedDevice(peer ID) bool {

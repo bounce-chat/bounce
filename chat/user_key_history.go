@@ -15,6 +15,7 @@ type userKeyHistory struct {
 	PublicKEMHash     string `gorm:"uniqueIndex"`
 	PublicSigningKey  []byte
 	PrivateSigningKey []byte
+	KEMGeneration     uint32
 	PublicKEMKey      []byte
 	PrivateKEMKey     []byte
 	SavedAt           int64
@@ -36,6 +37,7 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 		PublicKEMHash:     hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey)),
 		PublicSigningKey:  ks.PublicSigningKey,
 		PrivateSigningKey: ks.PrivateSigningKey,
+		KEMGeneration:     ks.KEMGeneration,
 		PublicKEMKey:      ks.PublicKEMKey,
 		PrivateKEMKey:     ks.PrivateKEMKey,
 	}
@@ -63,6 +65,7 @@ func (b *Bounce) loadUserKeyHistory() []keySet {
 		history = append(history, keySet{
 			PublicSigningKey:  r.PublicSigningKey,
 			PrivateSigningKey: r.PrivateSigningKey,
+			KEMGeneration:     r.KEMGeneration,
 			PublicKEMKey:      r.PublicKEMKey,
 			PrivateKEMKey:     r.PrivateKEMKey,
 		})

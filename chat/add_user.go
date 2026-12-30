@@ -552,6 +552,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 		counterparty.Accepted = true
 		counterparty.Blocked = b.blockedUser(counterparty.ID)
 		counterparty.EncryptedDevices = ""
+		counterparty.KEMGeneration = 0
 		counterparty.PublicKEMKey = nil
 		err = b.database.Omit("Devices").Create(&counterparty).Error
 		if err != nil {

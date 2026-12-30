@@ -185,9 +185,13 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 	auNonce := newNonce()
 	auTimestamp := time.Now().Unix()
 	var dmKeyData []byte
-	requesterKEMPub := b.extractAuthenticatedKEMPublicKey(requesterUser)
-	if validKEMPublicKey(offerUser.PublicKEMKey) && validKEMPublicKey(requesterKEMPub) {
-		_, dmKeyData, err = createDMSecretPayload(xor(offerUser.ID, requesterUser.ID), offerUser, user{ID: requesterUser.ID, PublicKEMKey: requesterKEMPub})
+	requesterKEMGen, requesterKEMPub := b.extractAuthenticatedKEMPublicKey(requesterUser)
+	if validKEMPublicKey(offerUser.KEMGeneration, offerUser.PublicKEMKey) && validKEMPublicKey(requesterKEMGen, requesterKEMPub) {
+		_, dmKeyData, err = createDMSecretPayload(xor(offerUser.ID, requesterUser.ID), offerUser, user{
+			ID:            requesterUser.ID,
+			KEMGeneration: requesterKEMGen,
+			PublicKEMKey:  requesterKEMPub,
+		})
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

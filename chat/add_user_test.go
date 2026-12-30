@@ -232,12 +232,17 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 	cu.EncryptedDevices = ""
 
 	// PublicKEMKey validation
-	validPub, _, err := generateKEMKey()
+	validGen, validPub, _, err := generateKEMKey()
 	assert.NoError(t, err)
+	cu.KEMGeneration = validGen
 	cu.PublicKEMKey = validPub
 	assert.NoError(t, validUserRecord(cu))
+	cu.KEMGeneration = 0
+	assert.Error(t, validUserRecord(cu))
+	cu.KEMGeneration = validGen
 	cu.PublicKEMKey = make([]byte, 64)
 	assert.Error(t, validUserRecord(cu))
+	cu.KEMGeneration = 0
 	cu.PublicKEMKey = nil
 
 	// Oversized OfferUser / RequesterUser rejected before unmarshalling in handleAddUser
