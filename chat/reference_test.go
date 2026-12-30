@@ -19,7 +19,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 	// Create a new file for my profile picture
 	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06}
 	hash := protocolSuite.Hash.Sum(data)
-	key := make([]byte, 32)
+	key := make([]byte, protocolSuite.Symmetric.KeySize())
 	crand.Read(key)
 	_, hashList, encryptedHashList := splitChunks(NilID, data, key)
 	f := &file{

@@ -13,15 +13,21 @@ import (
 const (
 	// SignatureGenerationMLDSA87 identifies FIPS 204 ML-DSA-87 device/frame signatures.
 	SignatureGenerationMLDSA87 uint32 = 1
-	CurrentSignatureGeneration        = SignatureGenerationMLDSA87
+	// SignatureGenerationMLDSA87MAYO5 identifies composite ML-DSA-87 + MAYO-5 (NIST Level 5) signatures.
+	SignatureGenerationMLDSA87MAYO5 uint32 = 2
+	CurrentSignatureGeneration             = SignatureGenerationMLDSA87MAYO5
 
 	// EncapsulationGenerationMLKEM1024 identifies Bounce's v1 ML-KEM-1024 + HKDF-SHA256 + AES-256-GCM HPKE scheme.
 	EncapsulationGenerationMLKEM1024 uint32 = 1
-	CurrentEncapsulationGeneration          = EncapsulationGenerationMLKEM1024
+	// EncapsulationGenerationMLKEM1024HQC5 identifies Bounce's v2 ML-KEM-1024-HQC-5 + HKDF-SHA256 + AES-256-GCM-ChaCha20-Poly1305 HPKE scheme.
+	EncapsulationGenerationMLKEM1024HQC5 uint32 = 2
+	CurrentEncapsulationGeneration              = EncapsulationGenerationMLKEM1024HQC5
 
-	// ProtocolGeneration1 identifies Bounce's v1 protocol ciphersuite.
-	ProtocolGeneration1       uint32 = 1
-	CurrentProtocolGeneration        = ProtocolGeneration1
+	// ProtocolGeneration1 identifies Bounce's v1 single-algorithm PQ ciphersuite.
+	ProtocolGeneration1 uint32 = 1
+	// ProtocolGeneration2 identifies Bounce's v2 hybrid PQ+PQ NIST Level 5 ciphersuite.
+	ProtocolGeneration2       uint32 = 2
+	CurrentProtocolGeneration        = ProtocolGeneration2
 )
 
 // CipherSuite bundles every cryptographic primitive used by a Bounce protocol generation.
@@ -40,7 +46,8 @@ type CipherSuite struct {
 }
 
 var signatureAlgorithms = map[uint32]dsa.Algorithm{
-	SignatureGenerationMLDSA87: dsa.MLDSA87,
+	SignatureGenerationMLDSA87:      dsa.MLDSA87,
+	SignatureGenerationMLDSA87MAYO5: dsa.MLDSA87MAYO5,
 }
 
 var encapsulationSchemes = map[uint32]hpke.Scheme{
@@ -48,6 +55,11 @@ var encapsulationSchemes = map[uint32]hpke.Scheme{
 		KEM:       kem.MLKEM1024,
 		KDF:       hashing.HKDFSHA256,
 		Symmetric: symmetric.AES256GCM,
+	},
+	EncapsulationGenerationMLKEM1024HQC5: {
+		KEM:       kem.MLKEM1024HQC5,
+		KDF:       hashing.HKDFSHA256,
+		Symmetric: symmetric.AES256GCMChaCha20Poly1305,
 	},
 }
 
@@ -63,6 +75,18 @@ var protocolSuites = map[uint32]*CipherSuite{
 		PasswordKDF:                    hashing.Argon2ID,
 		Symmetric:                      symmetric.AES256GCM,
 		HPKE:                           encapsulationSchemes[EncapsulationGenerationMLKEM1024],
+	},
+	ProtocolGeneration2: {
+		Generation:                     ProtocolGeneration2,
+		DefaultSignatureGeneration:     SignatureGenerationMLDSA87MAYO5,
+		DefaultEncapsulationGeneration: EncapsulationGenerationMLKEM1024HQC5,
+		DSA:                            dsa.MLDSA87MAYO5,
+		KEM:                            kem.MLKEM1024HQC5,
+		Hash:                           hashing.SHA256BLAKE3,
+		KDF:                            hashing.HKDFSHA256,
+		PasswordKDF:                    hashing.Argon2ID,
+		Symmetric:                      symmetric.AES256GCMChaCha20Poly1305,
+		HPKE:                           encapsulationSchemes[EncapsulationGenerationMLKEM1024HQC5],
 	},
 }
 

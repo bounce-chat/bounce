@@ -27,6 +27,8 @@ pkg/debian
 /ui/android/app/build
 /ui/windows/Bounce/Native/bounce_engine.dll
 /ui/windows/Bounce/Native/bounce_engine.h
+/encryption/oqs/lib
+/encryption/oqs/build
 /ui/windows/Bounce/bin
 /ui/windows/Bounce/obj
 /ui/windows/Bounce.Tests/bin

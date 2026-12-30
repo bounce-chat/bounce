@@ -1,6 +1,7 @@
 package hashing
 
 import (
+	"crypto/sha256"
 	"testing"
 
 	"github.com/alecthomas/assert/v2"
@@ -76,4 +77,32 @@ func TestArgon2ID(t *testing.T) {
 
 	k3 := Argon2ID.Derive([]byte("other"), salt, 1, 64, 1, 32)
 	assert.NotEqual(t, k1, k3)
+}
+
+func TestHybridHashes(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("hybrid post-quantum hash combiner test payload")
+
+	// SHA-256 || BLAKE3-256 (64 bytes)
+	assert.Equal(t, "SHA-256-BLAKE3-256", SHA256BLAKE3.Name())
+	assert.Equal(t, 64, SHA256BLAKE3.Size())
+	sum1 := SHA256BLAKE3.Sum(data)
+	assert.Equal(t, 64, len(sum1))
+	wantSHA256 := sha256.Sum256(data)
+	wantBLAKE3 := BLAKE3.Sum256(data)
+	assert.Equal(t, append(wantSHA256[:], wantBLAKE3[:]...), sum1)
+
+	h1 := SHA256BLAKE3.New()
+	assert.Equal(t, 64, h1.Size())
+	assert.True(t, h1.BlockSize() > 0)
+	_, err := h1.Write(data[:10])
+	assert.NoError(t, err)
+	_, err = h1.Write(data[10:])
+	assert.NoError(t, err)
+	assert.Equal(t, sum1, h1.Sum(nil))
+	h1.Reset()
+	_, err = h1.Write(data)
+	assert.NoError(t, err)
+	assert.Equal(t, sum1, h1.Sum(nil))
 }

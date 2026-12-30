@@ -39,7 +39,7 @@ const acceptInvite = 0x01
 
 // A user record, with its device group, travels inside group invites and group creations.  Both are capped here to
 // prevent a disk filling attack; the largest legitimate record (1024 devices, longest names) is a little over half.
-const maximumUserRecordBytes = 40 * 1024 * 1024
+const maximumUserRecordBytes = 64 * 1024 * 1024
 
 var errUpdateGroupWithUnknownType = errors.New("update group has unknown update type")
 var errInvalidGroupName = errors.New("invalid group name")

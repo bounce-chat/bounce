@@ -145,7 +145,7 @@ func TestGroupCreatorHoldsTheInitialKey(t *testing.T) {
 	assert.NoError(t, me.database.First(&gc, "id = ?", groupID).Error)
 	assert.Equal(t, 1, len(gc.KeyWraps))
 	assert.Equal(t, me.currentUserID(), gc.KeyWraps[0].UserID)
-	assert.Equal(t, 32, len(gc.KeySecretHash))
+	assert.Equal(t, protocolSuite.Hash.Size(), len(gc.KeySecretHash))
 }
 
 func TestMembersWithoutTheChainRecoverItFromAnotherMember(t *testing.T) {

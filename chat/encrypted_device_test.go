@@ -3,9 +3,11 @@ package chat
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -264,9 +266,10 @@ func TestAChunkStorageRequestIsCheckedTheSameOnBothPaths(t *testing.T) {
 		payload, _ := msgpack.Marshal(sr)
 		host.handleEncryptedChunkStorageRequest(peer, payload, nil, false)
 	}
+	hashHexLen := hex.EncodedLen(protocolSuite.Hash.Size())
 	hashes := []string{
-		"1111111111111111111111111111111111111111111111111111111111111111",
-		"2222222222222222222222222222222222222222222222222222222222222222",
+		strings.Repeat("1", hashHexLen),
+		strings.Repeat("2", hashHexLen),
 	}
 
 	// The owner's requests come from a device of his that has proven his key to the host and is not connected now.
@@ -957,7 +960,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	assert.NoError(t, err)
 
 	hostID := NewID()
-	dek := make([]byte, 32)
+	dek := make([]byte, protocolSuite.Symmetric.KeySize())
 	_, err = rand.Read(dek)
 	assert.NoError(t, err)
 	ciphertext, err := protocolSuite.Symmetric.Seal(dek, sealedPayload, sealedFrameAdditionalData(hostID))
@@ -1624,18 +1627,19 @@ func TestManagementKeyOnlyRollAndOlderHostFallbackAndUpgrade(t *testing.T) {
 		Count(&beforeKEMUpdates).Error)
 
 	// 1. Verify highestCommonSignatureGeneration picks only mutually supported generations
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, highestCommonSignatureGeneration([]uint32{1, 2, 99}))
 	assert.Equal(t, uint32(signatureGenerationMLDSA87), highestCommonSignatureGeneration([]uint32{1, 99}))
 	assert.Equal(t, uint32(0), highestCommonSignatureGeneration([]uint32{99}))
 	assert.Equal(t, uint32(0), highestCommonSignatureGeneration(nil))
 
 	// 2. Disconnect while simulating a legacy host so the real host does not answer getManagementKeyHash
-	// with gen-1 support behind our back, then upgrade only the management signing key (keeping KEM keys untouched).
+	// with gen-2 support behind our back, then upgrade only the management signing key (keeping KEM keys untouched).
 	disconnectFrom(t, owner, host)
-	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 0).Error)
-	assert.NoError(t, owner.rollManagementKeyTo(signatureGenerationMLDSA87))
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 1).Error)
+	assert.NoError(t, owner.rollManagementKeyTo(protocolSuite.DefaultSignatureGeneration))
 
 	afterUser := mustCurrentUser(owner)
-	assert.Equal(t, uint32(signatureGenerationMLDSA87), afterUser.SigningGeneration)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, afterUser.SigningGeneration)
 	assert.NotEqual(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing key must rotate")
 	assert.Equal(t, beforeUser.KEMGeneration, afterUser.KEMGeneration, "KEM generation must stay unchanged")
 	assert.Equal(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "KEM public key must stay unchanged")
@@ -1736,11 +1740,11 @@ func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
 	waitForOwnerMailboxes(t, host)
 
 	beforeUser := mustCurrentUser(owner)
-	// Simulate an older persisted SigningGeneration (0) while the host already holds our current
-	// PublicSigningKey (and user_key_histories holds the gen-1 signing key under that hash).
-	// When the host answers getManagementKeyHash advertising support for gen 1, handleManagementKeyHashResponse
-	// must automatically roll the management key to gen 1 and push it to the host.
-	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 0).Error)
+	// Simulate an older persisted SigningGeneration (1) while the host already holds our current
+	// PublicSigningKey (and user_key_histories holds the key under that hash).
+	// When the host answers getManagementKeyHash advertising support for gen 2, handleManagementKeyHashResponse
+	// must automatically roll the management key to gen 2 and push it to the host.
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 1).Error)
 
 	owner.getManagementKeyHash(host.localDeviceID)
 
@@ -1748,7 +1752,7 @@ func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
 	for time.Now().Before(deadline) {
 		u, exists := owner.currentUser()
 		var curAU authorizedUser
-		if exists && u.SigningGeneration == signatureGenerationMLDSA87 &&
+		if exists && u.SigningGeneration == protocolSuite.DefaultSignatureGeneration &&
 			!bytes.Equal(u.PublicSigningKey, beforeUser.PublicSigningKey) &&
 			host.database.First(&curAU).Error == nil &&
 			bytes.Equal(curAU.SigningKey, u.PublicSigningKey) {
@@ -1758,7 +1762,7 @@ func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
 	}
 
 	afterUser := mustCurrentUser(owner)
-	assert.Equal(t, uint32(signatureGenerationMLDSA87), afterUser.SigningGeneration)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, afterUser.SigningGeneration)
 	assert.NotEqual(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing key must auto-roll on matching host capability")
 	assert.Equal(t, beforeUser.KEMGeneration, afterUser.KEMGeneration, "auto management key upgrade must preserve user KEM generation")
 	assert.Equal(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "auto management key upgrade must preserve user KEM public key")

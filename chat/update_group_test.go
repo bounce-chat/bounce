@@ -142,7 +142,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	me.limits.maximumUnappliedUpdateGroupsPerActor.Store(4)
-	me.limits.maximumUnappliedUpdateGroupBytesPerActor.Store(40 * 1024)
+	me.limits.maximumUnappliedUpdateGroupBytesPerActor.Store(128 * 1024)
 
 	// Remove Bob from the group and wait until he is no longer a member or invitee in Me's consensus state.
 	assert.NoError(t, me.removeUserFromGroup(groupID, bob.currentUserID()))
@@ -215,6 +215,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	validInviteTarget.Images = strings.Join(imgList, ",")
 	validInviteBytes, err := msgpack.Marshal(validInviteTarget)
 	assert.NoError(t, err)
+	me.limits.maximumUnappliedUpdateGroupBytesPerActor.Store(int64(len(validInviteBytes)*2 + 1024))
 
 	bobInviteIDs := make([]ID, 0, 4)
 	for i := 0; i < 4; i++ {

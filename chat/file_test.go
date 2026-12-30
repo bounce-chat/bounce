@@ -129,7 +129,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 
 	makeSignedFile := func(author *Bounce, scope, fileType int, dest ID) (*file, []byte, *signature) {
 		data := []byte("scope auth test payload " + NewID().String())
-		key := make([]byte, 32)
+		key := make([]byte, protocolSuite.Symmetric.KeySize())
 		_, err := crand.Read(key)
 		assert.NoError(t, err)
 		hash := protocolSuite.Hash.Sum(data)
@@ -373,7 +373,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 
 	// Alice (not party to Me-Bob's DM) declares a valid DM wrapper file naming secretHash.
 	makeWrapper := func(author *Bounce, dest ID, chunkHash string, size int64) (*file, []byte, *signature) {
-		key := make([]byte, 32)
+		key := make([]byte, protocolSuite.Symmetric.KeySize())
 		_, err := crand.Read(key)
 		assert.NoError(t, err)
 		f := &file{

@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const maximumAddUserRecordSize = 40 * 1024 * 1024
+const maximumAddUserRecordSize = 64 * 1024 * 1024
 const addUserSignatureDomain = "bounce-add-user-signature:"
 
 // addUserSignatureDigest binds both user records, the nonce, timestamp, DM key material, and both signing device

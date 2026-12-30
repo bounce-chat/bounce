@@ -2,7 +2,7 @@
 .PHONY: macos-release
 .PHONY: linux-arch-release linux-debian-release linux-debian-release-docker
 .PHONY: android-bind android android-release android-clean
-.PHONY: clean check-version
+.PHONY: clean check-version oqs oqs-windows oqs-android
 -include .env
 
 # Stamped into the Debian control file and every release asset filename.
@@ -169,3 +169,12 @@ android-clean:
 clean: android-clean
 	rm -r releases/*
 	rm -r build/*
+
+oqs:
+	$(MAKE) -C encryption/oqs lib
+
+oqs-windows:
+	$(MAKE) -C encryption/oqs lib GOOS=windows GOARCH=$(WINDOWS_GOARCH)
+
+oqs-android:
+	$(MAKE) -C encryption/oqs android

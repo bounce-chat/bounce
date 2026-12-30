@@ -11,6 +11,7 @@ type Algorithm interface {
 	KeySize() int
 	NonceSize() int
 	Overhead() int
+	SealOverhead() int
 	NewAEAD(key []byte) (AEAD, error)
 	Seal(key, plaintext, aad []byte) ([]byte, error)
 	Open(key, ciphertext, aad []byte) ([]byte, error)

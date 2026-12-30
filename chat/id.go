@@ -11,14 +11,14 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// An ID identifies a frame, a user, a group or a file.  It is 32 bytes so that it can hold a whole blake3 hash: frames
-// whose content never changes once stored take the hash of that content as their ID, which means an ID commits to one
-// definition of the thing it names and nobody can hand two peers different content under one ID.  Everything else
-// gets a random ID.  Either way an ID is opaque to everyone outside this package, and crosses the UI boundary as a
-// lowercase hex string.
-type ID [32]byte
+// An ID identifies a frame, a user, a group or a file.  It is 64 bytes so that it can hold a full hybrid
+// SHA-256-BLAKE3-256 hash without truncation: frames whose content never changes once stored take the hash of that
+// content as their ID, which means an ID commits to one definition of the thing it names and nobody can hand two peers
+// different content under one ID.  Everything else gets a random ID.  Either way an ID is opaque to everyone outside
+// this package, and crosses the UI boundary as a lowercase hex string.
+type ID [64]byte
 
-const idSize = 32
+const idSize = 64
 
 // NilID is the zero ID, which nothing real ever has
 var NilID = ID{}

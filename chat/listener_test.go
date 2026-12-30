@@ -466,9 +466,9 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	alice, bob := connectUsers(t)
 	host, setupKey := newEncryptedDevice(t)
 
-	// Encrypted device has its own ML-DSA-87 identity and a verified local listener
+	// Encrypted device has its own signing identity and a verified local listener
 	assert.NotEqual(t, NilID, host.localDeviceID)
-	assert.Equal(t, uint32(signatureGenerationMLDSA87), host.localSigGen)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, host.localSigGen)
 	hostListeners := host.deviceListeners(host.localDeviceID)
 	assert.Equal(t, 1, len(hostListeners))
 	assert.Equal(t, "testnet", hostListeners[0].Network)
