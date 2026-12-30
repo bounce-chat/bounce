@@ -1,139 +1,77 @@
 package chat
 
 import (
-	"crypto/hkdf"
-	"crypto/mldsa"
-	"crypto/mlkem"
-	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 
+	"github.com/bounce-chat/bounce/encryption"
+	"github.com/bounce-chat/bounce/encryption/hashing"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-const (
-	kemPublicKeySize      = mlkem.EncapsulationKeySize1024
-	kemPrivateKeySize     = mlkem.SeedSize
-	kemCiphertextSize     = mlkem.CiphertextSize1024
-	signingPublicKeySize  = mldsa.MLDSA87PublicKeySize
-	signingPrivateKeySize = mldsa.PrivateKeySize
-	signingSignatureSize  = mldsa.MLDSA87SignatureSize
+var (
+	protocolSuite = encryption.CurrentSuite()
+
+	kemPublicKeySize      = protocolSuite.KEM.PublicKeySize()
+	kemPrivateKeySize     = protocolSuite.KEM.PrivateKeySize()
+	kemCiphertextSize     = protocolSuite.KEM.CiphertextSize()
+	signingPublicKeySize  = protocolSuite.DSA.PublicKeySize()
+	signingPrivateKeySize = protocolSuite.DSA.PrivateKeySize()
+	signingSignatureSize  = protocolSuite.DSA.SignatureSize()
 )
 
+func newHasher() hashing.Hasher {
+	return protocolSuite.Hash.New()
+}
+
+func sum256(data []byte) [32]byte {
+	var out [32]byte
+	copy(out[:], protocolSuite.Hash.Sum(data))
+	return out
+}
+
 func generateKEMKey() (publicKey []byte, privateSeed []byte, err error) {
-	dk, err := mlkem.GenerateKey1024()
-	if err != nil {
-		return nil, nil, err
-	}
-	return dk.EncapsulationKey().Bytes(), dk.Bytes(), nil
+	return protocolSuite.KEM.GenerateKey()
 }
 
 func validKEMPublicKey(key []byte) bool {
-	if len(key) != kemPublicKeySize {
-		return false
-	}
-	_, err := mlkem.NewEncapsulationKey1024(key)
-	return err == nil
+	return protocolSuite.KEM.ValidPublicKey(key)
 }
 
 func validKEMPrivateKey(seed []byte) bool {
-	if len(seed) != kemPrivateKeySize {
-		return false
-	}
-	_, err := mlkem.NewDecapsulationKey1024(seed)
-	return err == nil
+	return protocolSuite.KEM.ValidPrivateKey(seed)
 }
 
 func generateSigningKey() (publicKey []byte, privateSeed []byte, err error) {
-	sk, err := mldsa.GenerateKey(mldsa.MLDSA87())
-	if err != nil {
-		return nil, nil, err
-	}
-	return sk.PublicKey().Bytes(), sk.Bytes(), nil
+	return protocolSuite.DSA.GenerateKey()
 }
 
 func validSigningPublicKey(key []byte) bool {
-	if len(key) != signingPublicKeySize {
-		return false
-	}
-	_, err := mldsa.NewPublicKey(mldsa.MLDSA87(), key)
-	return err == nil
+	return protocolSuite.DSA.ValidPublicKey(key)
 }
 
 func validSigningPrivateKey(seed []byte) bool {
-	if len(seed) != signingPrivateKeySize {
-		return false
-	}
-	_, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
-	return err == nil
+	return protocolSuite.DSA.ValidPrivateKey(seed)
 }
 
 func signWithSigningKey(privateSeed []byte, message []byte, context string) ([]byte, error) {
-	sk, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), privateSeed)
-	if err != nil {
-		return nil, err
-	}
-	return sk.Sign(rand.Reader, message, &mldsa.Options{Context: context})
+	return protocolSuite.DSA.Sign(privateSeed, message, context)
 }
 
 func verifyWithSigningKey(publicKey []byte, message []byte, signature []byte, context string) bool {
-	if len(signature) != signingSignatureSize {
-		return false
-	}
-	pk, err := mldsa.NewPublicKey(mldsa.MLDSA87(), publicKey)
-	if err != nil {
-		return false
-	}
-	return mldsa.Verify(pk, message, signature, &mldsa.Options{Context: context}) == nil
+	return protocolSuite.DSA.Verify(publicKey, message, signature, context)
 }
 
-// kemSeal encapsulates a fresh ML-KEM-1024 shared key to recipientPublicKey, derives an AES-256-GCM key bound to the
+// kemSeal encapsulates a fresh shared key to recipientPublicKey, derives a symmetric key bound to the
 // KEM ciphertext and domain info, and seals plaintext with aad.
 func kemSeal(recipientPublicKey []byte, plaintext []byte, aad []byte, info string) ([]byte, []byte, error) {
-	ek, err := mlkem.NewEncapsulationKey1024(recipientPublicKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	shared, kemCT := ek.Encapsulate()
-	kek, err := hkdf.Key(sha256.New, shared, kemCT, info, 32)
-	if err != nil {
-		return nil, nil, err
-	}
-	gcm, err := newGCM(kek)
-	if err != nil {
-		return nil, nil, err
-	}
-	return kemCT, gcm.Seal(nil, []byte{}, plaintext, aad), nil
+	return protocolSuite.HPKE.Seal(recipientPublicKey, plaintext, aad, info)
 }
 
-// kemOpen decapsulates kemCT with privateSeed and opens ciphertext under the derived AES-256-GCM key and aad.
+// kemOpen decapsulates kemCT with privateSeed and opens ciphertext under the derived symmetric key and aad.
 func kemOpen(privateSeed []byte, kemCT []byte, ciphertext []byte, aad []byte, info string) ([]byte, bool) {
-	if len(kemCT) != kemCiphertextSize || len(ciphertext) == 0 {
-		return nil, false
-	}
-	dk, err := mlkem.NewDecapsulationKey1024(privateSeed)
-	if err != nil {
-		return nil, false
-	}
-	shared, err := dk.Decapsulate(kemCT)
-	if err != nil {
-		return nil, false
-	}
-	kek, err := hkdf.Key(sha256.New, shared, kemCT, info, 32)
-	if err != nil {
-		return nil, false
-	}
-	gcm, err := newGCM(kek)
-	if err != nil {
-		return nil, false
-	}
-	plaintext, err := gcm.Open(nil, []byte{}, ciphertext, aad)
-	if err != nil {
-		return nil, false
-	}
-	return plaintext, true
+	return protocolSuite.HPKE.Open(privateSeed, kemCT, ciphertext, aad, info)
 }
 
 func (b *Bounce) isEncryptedDevice(peer ID) bool {

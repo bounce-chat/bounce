@@ -8,7 +8,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 )
 
@@ -18,7 +17,7 @@ const addUserSignatureDomain = "bounce-add-user-signature:"
 // addUserSignatureDigest binds both user records, the nonce, timestamp, DM key material, and both signing device
 // IDs under a domain tag so neither party can re-mint an addUser frame unilaterally.
 func addUserSignatureDigest(n nonce, timestamp int64, offerUser, requesterUser []byte, offerDevice, requesterDevice ID, dmKeyData []byte) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(addUserSignatureDomain))
 	hasher.Write(n[:])
 	hasher.Write(binary.BigEndian.AppendUint64(nil, uint64(timestamp)))

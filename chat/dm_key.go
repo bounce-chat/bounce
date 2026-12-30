@@ -8,7 +8,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -83,12 +82,12 @@ func newDMSecret() ([]byte, []byte) {
 			"error": err.Error(),
 		}).Fatal("error generating DM key secret")
 	}
-	hash := blake3.Sum256(secret)
+	hash := sum256(secret)
 	return secret, hash[:]
 }
 
 func dmSecretMatchesHash(secret []byte, hash []byte) bool {
-	sum := blake3.Sum256(secret)
+	sum := sum256(secret)
 	return bytes.Equal(sum[:], hash)
 }
 

@@ -15,7 +15,6 @@ import (
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/mdp/qrterminal/v3"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -380,7 +379,7 @@ type addEncryptedDevicePayload struct {
 }
 
 func encryptedDeviceBindingHash(deviceID ID, userID ID) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(encryptedDeviceBindingDomain))
 	hasher.Write(deviceID[:])
 	hasher.Write(userID[:])
@@ -1573,7 +1572,7 @@ func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ *signatur
 		return nil, false
 	}
 
-	go b.sendDirect(peer, &managementKeyHashResponse{Hash: hashString(blake3.Sum256(au.SigningKey))})
+	go b.sendDirect(peer, &managementKeyHashResponse{Hash: hashString(sum256(au.SigningKey))})
 
 	return nil, false
 }
@@ -1635,7 +1634,7 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 
-	if mkhr.Hash == hashString(blake3.Sum256(cu.PublicSigningKey)) {
+	if mkhr.Hash == hashString(sum256(cu.PublicSigningKey)) {
 		// Keys already match, clear any unmanageable warning
 		b.updateManageableWarning(peer, true)
 		return nil, false
@@ -1736,12 +1735,12 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 	}
 
 	if len(u.PublicSigningKey) > 0 && len(u.PrivateSigningKey) > 0 {
-		results[hashString(blake3.Sum256(u.PublicSigningKey))] = u.PrivateSigningKey
+		results[hashString(sum256(u.PublicSigningKey))] = u.PrivateSigningKey
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
 		if len(ks.PublicSigningKey) > 0 && len(ks.PrivateSigningKey) > 0 {
-			results[hashString(blake3.Sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+			results[hashString(sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
 		}
 	}
 
@@ -1757,7 +1756,7 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(blake3.Sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+		results[hashString(sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
 	}
 
 	return results
@@ -1782,12 +1781,12 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 	}
 
 	if len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
-		results[hashString(blake3.Sum256(u.PublicKEMKey))] = u.PrivateKEMKey
+		results[hashString(sum256(u.PublicKEMKey))] = u.PrivateKEMKey
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
 		if len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
-			results[hashString(blake3.Sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+			results[hashString(sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
 		}
 	}
 
@@ -1803,7 +1802,7 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(blake3.Sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		results[hashString(sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
 	}
 
 	return results

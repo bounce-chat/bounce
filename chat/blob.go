@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
 	crand "crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bounce-chat/bounce/encryption/symmetric"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -85,25 +84,21 @@ func newLocalKey() []byte {
 	return key
 }
 
-func blobCipher(localKey []byte) (cipher.AEAD, error) {
-	if len(localKey) != 32 {
+func blobCipher(localKey []byte) (symmetric.AEAD, error) {
+	if len(localKey) != symmetric.AES256GCM.KeySize() {
 		return nil, errNoLocalKey
 	}
-	block, err := aes.NewCipher(localKey)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCM(block)
+	return symmetric.AES256GCM.NewAEAD(localKey)
 }
 
-func sealChunk(blob cipher.AEAD, index int, data []byte) []byte {
+func sealChunk(blob symmetric.AEAD, index int, data []byte) []byte {
 	nonce := make([]byte, blob.NonceSize())
 	binary.LittleEndian.PutUint32(nonce, uint32(index))
 	return blob.Seal(nil, nonce, data, nil)
 }
 
 // openChunk opens a sealed chunk onto the end of a buffer, which is returned with the chunk added
-func openChunk(blob cipher.AEAD, index int, sealed []byte, onto []byte) ([]byte, error) {
+func openChunk(blob symmetric.AEAD, index int, sealed []byte, onto []byte) ([]byte, error) {
 	nonce := make([]byte, blob.NonceSize())
 	binary.LittleEndian.PutUint32(nonce, uint32(index))
 	return blob.Open(onto, nonce, sealed, nil)
@@ -150,7 +145,7 @@ func writeSealedChunk(fh *os.File, localKey []byte, index int, data []byte) erro
 // asks for it a small piece at a time and would otherwise have each chunk opened many times over.
 type blobReader struct {
 	file *os.File
-	blob cipher.AEAD
+	blob symmetric.AEAD
 	size int64
 
 	heldChunkMutex sync.Mutex

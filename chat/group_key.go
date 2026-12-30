@@ -2,15 +2,12 @@ package chat
 
 import (
 	"bytes"
-	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -140,7 +137,7 @@ type groupKeyChainExport struct {
 }
 
 func initialGroupKey(secret []byte) []byte {
-	key, err := hkdf.Key(sha256.New, secret, nil, groupKeyInitialInfo, groupKeySize)
+	key, err := protocolSuite.KDF.Derive(secret, nil, groupKeyInitialInfo, groupKeySize)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -150,7 +147,7 @@ func initialGroupKey(secret []byte) []byte {
 }
 
 func ratchetGroupKey(previous []byte, secret []byte) []byte {
-	key, err := hkdf.Key(sha256.New, previous, secret, groupKeyRatchetInfo, groupKeySize)
+	key, err := protocolSuite.KDF.Derive(previous, secret, groupKeyRatchetInfo, groupKeySize)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -168,12 +165,12 @@ func newGroupKeySecret() ([]byte, []byte) {
 			"error": err.Error(),
 		}).Fatal("error generating group key secret")
 	}
-	hash := blake3.Sum256(secret)
+	hash := sum256(secret)
 	return secret, hash[:]
 }
 
 func groupKeySecretMatchesHash(secret []byte, hash []byte) bool {
-	sum := blake3.Sum256(secret)
+	sum := sum256(secret)
 	return bytes.Equal(sum[:], hash)
 }
 
@@ -286,7 +283,7 @@ func (b *Bounce) groupKeyRecipients(gs groupState, exclude ID) []user {
 // called before the creation is signed.
 func (b *Bounce) attachInitialGroupKey(gc *groupCreation, creator user) error {
 	secret, hash := newGroupKeySecret()
-	wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainInitialSecret, ID(blake3.Sum256(gc.Nonce[:])), []user{creator})
+	wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainInitialSecret, ID(sum256(gc.Nonce[:])), []user{creator})
 	if err != nil {
 		return err
 	}
@@ -601,7 +598,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 		var gc groupCreation
 		err := b.database.Where("id = ?", groupID).First(&gc).Error
 		if err == nil {
-			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyWraps, groupKeyDomainInitialSecret, ID(blake3.Sum256(gc.Nonce[:])), me.ID, me.PrivateKEMKey); ok {
+			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyWraps, groupKeyDomainInitialSecret, ID(sum256(gc.Nonce[:])), me.ID, me.PrivateKEMKey); ok {
 				if len(gc.KeySecretHash) == 0 || groupKeySecretMatchesHash(secret, gc.KeySecretHash) {
 					held[groupID] = groupKey{Epoch: groupID, Index: 0, Key: initialGroupKey(secret), Secret: nil}
 				}

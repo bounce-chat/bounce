@@ -4,7 +4,6 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -34,7 +33,7 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 		return
 	}
 	row := userKeyHistory{
-		PublicKEMHash:     hashString(blake3.Sum256(ks.PublicKEMKey)),
+		PublicKEMHash:     hashString(sum256(ks.PublicKEMKey)),
 		PublicSigningKey:  ks.PublicSigningKey,
 		PrivateSigningKey: ks.PrivateSigningKey,
 		PublicKEMKey:      ks.PublicKEMKey,

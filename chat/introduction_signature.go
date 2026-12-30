@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +16,7 @@ const (
 
 // deviceIntroductionRequestHash binds a pairing requester's consent signature to both device IDs.
 func deviceIntroductionRequestHash(newDevice, preexistingDevice ID) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(deviceIntroductionRequestDomain))
 	hasher.Write(newDevice[:])
 	hasher.Write(preexistingDevice[:])
@@ -28,7 +27,7 @@ func deviceIntroductionRequestHash(newDevice, preexistingDevice ID) []byte {
 // except SignatureOfNewDevice itself, so an introduced device cannot re-mint a second record under the same
 // introduction.
 func deviceIntroductionHash(d device) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(deviceIntroductionDomain))
 	hasher.Write(d.Nonce[:])
 	hasher.Write(d.UserID[:])

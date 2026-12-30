@@ -952,18 +952,17 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	dek := make([]byte, 32)
 	_, err = rand.Read(dek)
 	assert.NoError(t, err)
-	dekGCM, err := newGCM(dek)
+	ciphertext, err := protocolSuite.Symmetric.Seal(dek, sealedPayload, sealedFrameAdditionalData(hostID))
 	assert.NoError(t, err)
-	ciphertext := dekGCM.Seal(nil, []byte{}, sealedPayload, sealedFrameAdditionalData(hostID))
 
 	label := mailboxLabel(secret)
-	wrapGCM, err := newGCM(mailboxWrapKey(secret, hostID))
+	wrappedDEK, err := protocolSuite.Symmetric.Seal(mailboxWrapKey(secret, hostID), dek, mailboxEntryAdditionalData(label))
 	assert.NoError(t, err)
 	er := encryptedReceive{
 		ID:         hostID,
 		Payload:    ciphertext,
 		Label:      label,
-		WrappedDEK: wrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
+		WrappedDEK: wrappedDEK,
 	}
 
 	bob.handleEncryptedReceive(host.localDeviceID, er.getPayload(), nil, false)
@@ -978,13 +977,15 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	sealedAck, err := msgpack.Marshal(sealedFrame{Type: typeAck, ID: NewID(), Payload: forgedAckPayload})
 	assert.NoError(t, err)
 	ackHostID := NewID()
-	ackWrapGCM, err := newGCM(mailboxWrapKey(secret, ackHostID))
+	ackPayloadCT, err := protocolSuite.Symmetric.Seal(dek, sealedAck, sealedFrameAdditionalData(ackHostID))
+	assert.NoError(t, err)
+	ackWrappedDEK, err := protocolSuite.Symmetric.Seal(mailboxWrapKey(secret, ackHostID), dek, mailboxEntryAdditionalData(label))
 	assert.NoError(t, err)
 	erAck := encryptedReceive{
 		ID:         ackHostID,
-		Payload:    dekGCM.Seal(nil, []byte{}, sealedAck, sealedFrameAdditionalData(ackHostID)),
+		Payload:    ackPayloadCT,
 		Label:      label,
-		WrappedDEK: ackWrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
+		WrappedDEK: ackWrappedDEK,
 	}
 	bob.handleEncryptedReceive(host.localDeviceID, erAck.getPayload(), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID), "forged ack inside encryptedReceive must never be executed")

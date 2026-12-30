@@ -12,7 +12,6 @@ import (
 
 	"github.com/DeRuina/timberjack"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 )
 
 const redactedLogValue = "[redacted]"
@@ -71,7 +70,7 @@ var pseudonymKey = func() []byte {
 }()
 
 func addressPseudonym(address string) string {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write(pseudonymKey)
 	hasher.Write([]byte(address))
 	return "onion~" + hex.EncodeToString(hasher.Sum(nil))[:8]

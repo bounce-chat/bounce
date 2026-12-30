@@ -9,7 +9,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -46,7 +45,7 @@ func (d *device) generateID() ID {
 }
 
 func deviceSelfSignatureDigest(d device) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(deviceSelfSignatureDomain))
 	hasher.Write(d.ID[:])
 	hasher.Write(d.Nonce[:])

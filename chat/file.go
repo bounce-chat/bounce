@@ -2,8 +2,6 @@ package chat
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	crand "crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -21,7 +19,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -1319,14 +1316,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 				return nil, false
 			}
 
-			block, err := aes.NewCipher(f.EncryptedDeviceKey)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error creating encryption block")
-				return nil, false
-			}
-			gcm, err := cipher.NewGCM(block)
+			gcm, err := protocolSuite.Symmetric.NewAEAD(f.EncryptedDeviceKey)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
@@ -1449,11 +1439,11 @@ func (b *Bounce) readChunkFromFile(f file, c chunk) ([]byte, error) {
 		return nil, err
 	}
 
-	if c.Hash != hashString(blake3.Sum256(data)) {
+	if c.Hash != hashString(sum256(data)) {
 		log.WithFields(log.Fields{
 			"chunk":  c.ID,
 			"hash":   c.Hash,
-			"actual": hashString(blake3.Sum256(data)),
+			"actual": hashString(sum256(data)),
 			"length": len(data),
 			"file":   c.FileID,
 		}).Warn("chunk data does not match hash")
@@ -1565,7 +1555,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 	// Decrypt the data if this peer is encrypted; otherwise the frame is prefixed with the file ID
 	encryptedPeer := b.isEncryptedDevice(peer)
 	if encryptedPeer {
-		hash = hashString(blake3.Sum256(payload))
+		hash = hashString(sum256(payload))
 		var encryptedChunk chunk
 		err := b.database.Where("encrypted_hash = ?", hash).Take(&encryptedChunk).Error
 		if err != nil {
@@ -1588,14 +1578,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 			return nil, false
 		}
 
-		block, err := aes.NewCipher(f.EncryptedDeviceKey)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error creating block")
-			return nil, false
-		}
-		gcm, err := cipher.NewGCM(block)
+		gcm, err := protocolSuite.Symmetric.NewAEAD(f.EncryptedDeviceKey)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
@@ -1619,7 +1602,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 
 		fileID = encryptedChunk.FileID
 		payload = decrypted
-		hash = hashString(blake3.Sum256(payload))
+		hash = hashString(sum256(payload))
 	} else {
 		if len(payload) <= len(ID{}) {
 			log.WithFields(log.Fields{
@@ -1638,7 +1621,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 			return nil, false
 		}
 		payload = payload[len(ID{}):]
-		hash = hashString(blake3.Sum256(payload))
+		hash = hashString(sum256(payload))
 	}
 
 	// Find any chunks in this file that have this hash and are empty
@@ -1725,7 +1708,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	defer b.encryptedHost.chunkRequestMutex.Unlock()
 
 	// Confirm that we have a valid request to store this chunk from this peer
-	hash := hashString(blake3.Sum256(payload))
+	hash := hashString(sum256(payload))
 	var ecsr encryptedChunkStorageRequest
 	err := b.database.Select("id").Where("hash = ? AND source = ?", hash, peer).Take(&ecsr).Error
 	if err != nil {
@@ -2040,9 +2023,9 @@ func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int,
 		return nil, ErrFileEmpty
 	}
 
-	key := make([]byte, 32)
+	key := make([]byte, protocolSuite.Symmetric.KeySize())
 	crand.Read(key)
-	hash := blake3.Sum256(data)
+	hash := sum256(data)
 	chunks, hashList, encryptedHashList := splitChunks(NilID, data, key)
 
 	f := &file{
@@ -2097,7 +2080,7 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 
 	chunks := []chunk{}
 	hashList := []string{}
-	hasher := blake3.New()
+	hasher := newHasher()
 	read := int64(0)
 	for i := 0; read < info.Size(); i++ {
 		// Exactly a chunk, or what is left: a single Read may return less on some storage and would hash wrong
@@ -2108,12 +2091,12 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 		read += int64(len(chunkData))
 
 		hasher.Write(chunkData)
-		chunkHash := hashString(blake3.Sum256(chunkData))
+		chunkHash := hashString(sum256(chunkData))
 		chunks = append(chunks, chunk{Hash: chunkHash, Index: i, Downloaded: true})
 		hashList = append(hashList, chunkHash)
 	}
 	var allDataHash [32]byte
-	hasher.Digest().Read(allDataHash[:])
+	hasher.Sum(allDataHash[:0])
 
 	f := &file{
 		Nonce:      newNonce(),
@@ -2155,7 +2138,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 
 	chunks := []chunk{}
 	hashList := []string{}
-	hasher := blake3.New()
+	hasher := newHasher()
 	size := int64(0)
 	chunkData := make([]byte, fileChunkSize)
 	for i := 0; ; i++ {
@@ -2171,7 +2154,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 			size += int64(read)
 
 			hasher.Write(chunkData[:read])
-			chunkHash := hashString(blake3.Sum256(chunkData[:read]))
+			chunkHash := hashString(sum256(chunkData[:read]))
 			chunks = append(chunks, chunk{Hash: chunkHash, Index: i, Downloaded: true})
 			hashList = append(hashList, chunkHash)
 		}
@@ -2194,7 +2177,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 		return nil, ErrFileEmpty
 	}
 	var allDataHash [32]byte
-	hasher.Digest().Read(allDataHash[:])
+	hasher.Sum(allDataHash[:0])
 
 	f := &file{
 		Nonce:      newNonce(),
@@ -2529,7 +2512,7 @@ func (b *Bounce) hashFileAt(f file, location string) (bool, string) {
 	}
 	defer reader.Close()
 
-	hasher := blake3.New()
+	hasher := newHasher()
 	chunkData := make([]byte, fileChunkSize)
 	for read := int64(0); read < reader.Size(); {
 		length := min(int64(fileChunkSize), reader.Size()-read)
@@ -2540,9 +2523,9 @@ func (b *Bounce) hashFileAt(f file, location string) (bool, string) {
 		hasher.Write(chunkData[:length])
 	}
 
-	allDataHash := make([]byte, 32)
-	hasher.Digest().Read(allDataHash)
-	return true, hashString([32]byte(allDataHash[:32]))
+	var allDataHash [32]byte
+	hasher.Sum(allDataHash[:0])
+	return true, hashString(allDataHash)
 }
 
 func (b *Bounce) CancelDownload(fileID ID) {
@@ -2927,16 +2910,10 @@ func splitChunks(fileID ID, data, key []byte) ([]chunk, string, string) {
 }
 
 func makeChunk(fileID ID, index int, data, key []byte) chunk {
-	hash := blake3.Sum256(data)
+	hash := sum256(data)
 	chunkID := ID(hash)
 
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error encrypting chunk")
-	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := protocolSuite.Symmetric.NewAEAD(key)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -2945,7 +2922,7 @@ func makeChunk(fileID ID, index int, data, key []byte) chunk {
 
 	indexBytes := encryptedChunkNonce(gcm.NonceSize(), index)
 	ciphertext := gcm.Seal(nil, indexBytes, data, nil)
-	encryptedHash := blake3.Sum256(ciphertext)
+	encryptedHash := sum256(ciphertext)
 
 	return chunk{
 		ID:            xor(fileID, chunkID),

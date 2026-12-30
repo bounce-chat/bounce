@@ -2,8 +2,6 @@ package chat
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base32"
 	"encoding/binary"
@@ -14,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/Basekick-Labs/msgpack/v6"
-	"github.com/zeebo/blake3"
-	"golang.org/x/crypto/argon2"
+	"github.com/bounce-chat/bounce/encryption/hashing"
+	"github.com/bounce-chat/bounce/encryption/symmetric"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -75,7 +73,7 @@ var errSlotNotOpened = errors.New("the key file slot does not open with this key
 
 func deriveKey(context string, material []byte) []byte {
 	key := make([]byte, 32)
-	blake3.DeriveKey(context, material, key)
+	hashing.BLAKE3.DeriveKey(context, material, key)
 	return key
 }
 
@@ -105,27 +103,11 @@ func parseMasterKeySet(data []byte) (masterKeySet, error) {
 }
 
 func sealMasterKeySet(keys masterKeySet, wrappingKey []byte, associatedData []byte) ([]byte, error) {
-	block, err := aes.NewCipher(wrappingKey)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return nil, err
-	}
-	return gcm.Seal(nil, nil, keys.bytes(), associatedData), nil
+	return symmetric.AES256GCM.Seal(wrappingKey, keys.bytes(), associatedData)
 }
 
 func openMasterKeySet(sealed []byte, wrappingKey []byte, associatedData []byte) (masterKeySet, error) {
-	block, err := aes.NewCipher(wrappingKey)
-	if err != nil {
-		return masterKeySet{}, err
-	}
-	gcm, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return masterKeySet{}, err
-	}
-	opened, err := gcm.Open(nil, nil, sealed, associatedData)
+	opened, err := symmetric.AES256GCM.Open(wrappingKey, sealed, associatedData)
 	if err != nil {
 		return masterKeySet{}, errSlotNotOpened
 	}
@@ -253,7 +235,7 @@ func (kf *keyFile) primaryWrappingKey(keystoreSecret []byte, password string) []
 		material = append(material, keystoreSecret...)
 	}
 	if kf.PasswordUsed {
-		stretched := argon2.IDKey(norm.NFKC.Bytes([]byte(password)), kf.PasswordSalt, kf.PasswordPasses, kf.PasswordMemoryKiB, kf.PasswordLanes, 32)
+		stretched := hashing.Argon2ID.Derive(norm.NFKC.Bytes([]byte(password)), kf.PasswordSalt, kf.PasswordPasses, kf.PasswordMemoryKiB, kf.PasswordLanes, 32)
 		material = append(material, stretched...)
 	}
 	return deriveKey(primarySlotContext, material)

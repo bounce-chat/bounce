@@ -8,7 +8,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -66,7 +65,7 @@ type user struct {
 const userIDDomain = "bounce-user-id:"
 
 func generateUserID(n nonce, originalDeviceID ID) ID {
-	ch := &contentHasher{hasher: blake3.New()}
+	ch := &contentHasher{hasher: newHasher()}
 	ch.hasher.Write([]byte(userIDDomain))
 	ch.hasher.Write(n[:])
 	ch.id(originalDeviceID)

@@ -69,15 +69,14 @@ func (b *Bounce) wrapKeySetForOwnDevices(ks keySet) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	dek := make([]byte, 32)
+	dek := make([]byte, protocolSuite.Symmetric.KeySize())
 	if _, err := rand.Read(dek); err != nil {
 		return nil, err
 	}
-	payloadGCM, err := newGCM(dek)
+	payloadCT, err := protocolSuite.Symmetric.Seal(dek, plaintext, []byte(replaceKeysPayloadDomain))
 	if err != nil {
 		return nil, err
 	}
-	payloadCT := payloadGCM.Seal(nil, []byte{}, plaintext, []byte(replaceKeysPayloadDomain))
 
 	var devices []device
 	err = b.database.Where("user_id = ? AND revoked_at = 0", b.currentUserID()).Find(&devices).Error
@@ -129,14 +128,10 @@ func unwrapKeySetForDevice(data []byte, deviceID ID, devicePrivateKEMKey []byte)
 	}
 	aad := append([]byte(replaceKeysDEKDomain), deviceID[:]...)
 	dek, ok := kemOpen(devicePrivateKEMKey, mine.KEMCiphertext, mine.Ciphertext, aad, replaceKeysWrapInfo)
-	if !ok || len(dek) != 32 {
+	if !ok || len(dek) != protocolSuite.Symmetric.KeySize() {
 		return keySet{}, false
 	}
-	payloadGCM, err := newGCM(dek)
-	if err != nil {
-		return keySet{}, false
-	}
-	plaintext, err := payloadGCM.Open(nil, []byte{}, wks.Payload, []byte(replaceKeysPayloadDomain))
+	plaintext, err := protocolSuite.Symmetric.Open(dek, wks.Payload, []byte(replaceKeysPayloadDomain))
 	if err != nil {
 		return keySet{}, false
 	}

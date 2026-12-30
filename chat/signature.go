@@ -5,8 +5,9 @@ import (
 	"errors"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/encryption"
+	"github.com/bounce-chat/bounce/encryption/dsa"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 )
 
@@ -36,24 +37,27 @@ type SignatureAlgorithm interface {
 }
 
 func signedFrameHash(frameType uint16, payload []byte) []byte {
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(signedFrameHashDomain))
 	hasher.Write(binary.BigEndian.AppendUint16(nil, frameType))
 	hasher.Write(payload)
 	return hasher.Sum(nil)
 }
 
-type mlDSA87SignatureAlgorithm struct{}
-
-func (mlDSA87SignatureAlgorithm) Version() uint32 {
-	return signatureGenerationMLDSA87
+type frameSignatureAlgorithm struct {
+	version uint32
+	algo    dsa.Algorithm
 }
 
-func (mlDSA87SignatureAlgorithm) Size() int {
-	return len(ID{}) + signingSignatureSize
+func (a frameSignatureAlgorithm) Version() uint32 {
+	return a.version
 }
 
-func (a mlDSA87SignatureAlgorithm) Parse(data []byte) (ID, []byte, error) {
+func (a frameSignatureAlgorithm) Size() int {
+	return len(ID{}) + a.algo.SignatureSize()
+}
+
+func (a frameSignatureAlgorithm) Parse(data []byte) (ID, []byte, error) {
 	if len(data) != a.Size() {
 		return NilID, nil, errInvalidSignatureLength
 	}
@@ -62,26 +66,25 @@ func (a mlDSA87SignatureAlgorithm) Parse(data []byte) (ID, []byte, error) {
 	if deviceID == NilID {
 		return NilID, nil, errInvalidSignature
 	}
-	rawSig := make([]byte, signingSignatureSize)
+	rawSig := make([]byte, a.algo.SignatureSize())
 	copy(rawSig, data[len(ID{}):])
 	return deviceID, rawSig, nil
 }
 
-func (mlDSA87SignatureAlgorithm) Sign(privateKey []byte, frameType uint16, payload []byte) ([]byte, error) {
-	return signWithDeviceKey(signatureGenerationMLDSA87, privateKey, signedFrameHash(frameType, payload), deviceSignedContainerContext)
+func (a frameSignatureAlgorithm) Sign(privateKey []byte, frameType uint16, payload []byte) ([]byte, error) {
+	return signWithDeviceKey(a.version, privateKey, signedFrameHash(frameType, payload), deviceSignedContainerContext)
 }
 
-func (mlDSA87SignatureAlgorithm) Verify(publicKey []byte, frameType uint16, payload []byte, sig []byte) bool {
-	return verifyWithDeviceKey(signatureGenerationMLDSA87, publicKey, signedFrameHash(frameType, payload), sig, deviceSignedContainerContext)
-}
-
-var signatureAlgorithms = map[uint32]SignatureAlgorithm{
-	signatureGenerationMLDSA87: mlDSA87SignatureAlgorithm{},
+func (a frameSignatureAlgorithm) Verify(publicKey []byte, frameType uint16, payload []byte, sig []byte) bool {
+	return verifyWithDeviceKey(a.version, publicKey, signedFrameHash(frameType, payload), sig, deviceSignedContainerContext)
 }
 
 func signatureAlgorithm(version uint32) (SignatureAlgorithm, bool) {
-	algo, ok := signatureAlgorithms[version]
-	return algo, ok
+	algo, ok := encryption.SignatureAlgorithm(version)
+	if !ok {
+		return nil, false
+	}
+	return frameSignatureAlgorithm{version: version, algo: algo}, true
 }
 
 // signedFrameTypes lists every frame type that must carry a non-zero signature header on the wire

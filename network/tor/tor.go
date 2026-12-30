@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"container/list"
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha512"
@@ -21,6 +19,7 @@ import (
 	"time"
 
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/encryption/symmetric"
 	arti "github.com/bounce-chat/go-arti"
 	log "github.com/sirupsen/logrus"
 )
@@ -357,31 +356,18 @@ func (bounceTor *Network) hiddenServiceKey(key []byte) (ed25519.PublicKey, []byt
 // might ever seal can be put in the file's place
 var privateKeyFileDomain = "bounce-tor-private-key"
 
-func privateKeyCipher(key []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCMWithRandomNonce(block)
-}
-
 func openSealedPrivateKey(sealed []byte, key []byte) ([]byte, error) {
-	gcm, err := privateKeyCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return gcm.Open(nil, nil, sealed, []byte(privateKeyFileDomain))
+	return symmetric.AES256GCM.Open(key, sealed, []byte(privateKeyFileDomain))
 }
 
 // writeSealedPrivateKey seals the private key and puts it in place of whatever the file held.  The file is the
 // user's identity, so the sealed key is written beside it, synced, and read back and opened again before it is
 // renamed over the old file.
 func writeSealedPrivateKey(privateKeyFile string, privateKey []byte, key []byte) error {
-	gcm, err := privateKeyCipher(key)
+	sealed, err := symmetric.AES256GCM.Seal(key, privateKey, []byte(privateKeyFileDomain))
 	if err != nil {
 		return err
 	}
-	sealed := gcm.Seal(nil, nil, privateKey, []byte(privateKeyFileDomain))
 
 	temporaryFile := privateKeyFile + ".tmp"
 	err = os.Remove(temporaryFile)

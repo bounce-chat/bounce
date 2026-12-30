@@ -6,13 +6,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bounce-chat/bounce/encryption"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm"
 )
 
 const (
-	signatureGenerationMLDSA87 uint32 = 1
+	signatureGenerationMLDSA87 uint32 = encryption.SignatureGenerationMLDSA87
 
 	deviceIDDomain               = "bounce-device-id:"
 	deviceSelfSignatureDomain    = "bounce-device-self-signature:"
@@ -46,21 +46,19 @@ type localDeviceIdentity struct {
 }
 
 func validDeviceSigningPublicKey(sigGen uint32, key []byte) bool {
-	switch sigGen {
-	case signatureGenerationMLDSA87:
-		return validSigningPublicKey(key)
-	default:
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	if !ok {
 		return false
 	}
+	return algo.ValidPublicKey(key)
 }
 
 func validDeviceSigningPrivateKey(sigGen uint32, seed []byte) bool {
-	switch sigGen {
-	case signatureGenerationMLDSA87:
-		return validSigningPrivateKey(seed)
-	default:
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	if !ok {
 		return false
 	}
+	return algo.ValidPrivateKey(seed)
 }
 
 // deviceIDFromSigningKey derives the canonical 32-byte device ID directly from its signature generation and
@@ -70,7 +68,7 @@ func deviceIDFromSigningKey(sigGen uint32, publicKey []byte) ID {
 	if len(publicKey) == 0 {
 		return NilID
 	}
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write([]byte(deviceIDDomain))
 	hasher.Write(binary.BigEndian.AppendUint32(nil, sigGen))
 	hasher.Write(publicKey)
@@ -80,12 +78,11 @@ func deviceIDFromSigningKey(sigGen uint32, publicKey []byte) ID {
 }
 
 func signWithDeviceKey(sigGen uint32, privateSeed, message []byte, context string) ([]byte, error) {
-	switch sigGen {
-	case signatureGenerationMLDSA87:
-		return signWithSigningKey(privateSeed, message, context)
-	default:
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	if !ok {
 		return nil, errUnsupportedSignatureGeneration
 	}
+	return algo.Sign(privateSeed, message, context)
 }
 
 // verifyWithDeviceKey verifies a device signature and memoizes valid results.  Cryptographic signature
@@ -96,8 +93,12 @@ func verifyWithDeviceKey(sigGen uint32, publicKey, message, signature []byte, co
 	if len(publicKey) == 0 || len(signature) == 0 {
 		return false
 	}
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	if !ok {
+		return false
+	}
 
-	hasher := blake3.New()
+	hasher := newHasher()
 	hasher.Write(binary.BigEndian.AppendUint32(nil, sigGen))
 	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(publicKey))))
 	hasher.Write(publicKey)
@@ -117,14 +118,7 @@ func verifyWithDeviceKey(sigGen uint32, publicKey, message, signature []byte, co
 		return true
 	}
 
-	var ok bool
-	switch sigGen {
-	case signatureGenerationMLDSA87:
-		ok = verifyWithSigningKey(publicKey, message, signature, context)
-	default:
-		return false
-	}
-	if !ok {
+	if !algo.Verify(publicKey, message, signature, context) {
 		return false
 	}
 

@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/encryption"
 	log "github.com/sirupsen/logrus"
 )
 
 const (
 	protocolHandshakeMagic        = "bounce"
-	protocolGeneration     uint32 = 1
+	protocolGeneration     uint32 = encryption.CurrentProtocolGeneration
 	protocolHandshakeSize         = len(protocolHandshakeMagic) + 4
 )
 

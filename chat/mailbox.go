@@ -2,18 +2,13 @@ package chat
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"sort"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
-	"github.com/zeebo/blake3"
 	"gorm.io/gorm/clause"
 )
 
@@ -91,7 +86,7 @@ func (mi *mailboxIndex) lookup(label []byte) (mailbox, bool) {
 }
 
 func mailboxLabel(secret []byte) []byte {
-	label, err := hkdf.Key(sha256.New, secret, nil, mailboxLabelInfo, mailboxLabelSize)
+	label, err := protocolSuite.KDF.Derive(secret, nil, mailboxLabelInfo, mailboxLabelSize)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -103,7 +98,7 @@ func mailboxLabel(secret []byte) []byte {
 // mailboxWrapKey derives a unique per-copy key for wrapping a frame's DEK, salted with the copy's random host ID so
 // that every copy uses a distinct AES-GCM key and a wrapped DEK is bound to its copy ID as well as its label.
 func mailboxWrapKey(secret []byte, hostID ID) []byte {
-	key, err := hkdf.Key(sha256.New, secret, hostID[:], mailboxWrapInfo, 32)
+	key, err := protocolSuite.KDF.Derive(secret, hostID[:], mailboxWrapInfo, protocolSuite.Symmetric.KeySize())
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -114,7 +109,7 @@ func mailboxWrapKey(secret []byte, hostID ID) []byte {
 
 // mailboxTag identifies one frame within one mailbox across copies, to anyone holding the secret
 func mailboxTag(secret []byte, frameID ID) []byte {
-	tag, err := hkdf.Key(sha256.New, secret, frameID[:], mailboxTagInfo, mailboxTagSize)
+	tag, err := protocolSuite.KDF.Derive(secret, frameID[:], mailboxTagInfo, mailboxTagSize)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -124,7 +119,7 @@ func mailboxTag(secret []byte, frameID ID) []byte {
 }
 
 func deriveThreadSecret(shared []byte, info string) []byte {
-	secret, err := hkdf.Key(sha256.New, shared, nil, info, 32)
+	secret, err := protocolSuite.KDF.Derive(shared, nil, info, protocolSuite.Symmetric.KeySize())
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -630,14 +625,6 @@ func mailboxEntryAdditionalData(label []byte) []byte {
 	return append([]byte("bounce-mailbox-entry"), label...)
 }
 
-func newGCM(key []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCMWithRandomNonce(block)
-}
-
 // Slots
 //
 // Every copy on a host occupies a slot, and a host keeps at most one owner frame per slot: a newer version replaces
@@ -665,7 +652,7 @@ type copySettings struct {
 }
 
 func draftSlot(syncSecret []byte, thread ID) []byte {
-	slot, err := hkdf.Key(sha256.New, syncSecret, thread[:], draftSlotInfo, slotSize)
+	slot, err := protocolSuite.KDF.Derive(syncSecret, thread[:], draftSlotInfo, slotSize)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -703,15 +690,14 @@ func (b *Bounce) sealFrame(br broadcastable, secrets [][]byte, settings copySett
 		return nil, err
 	}
 
-	dek := make([]byte, 32)
+	dek := make([]byte, protocolSuite.Symmetric.KeySize())
 	if _, err := rand.Read(dek); err != nil {
 		return nil, err
 	}
-	dekGCM, err := newGCM(dek)
+	ciphertext, err := protocolSuite.Symmetric.Seal(dek, plaintext, sealedFrameAdditionalData(hostID))
 	if err != nil {
 		return nil, err
 	}
-	ciphertext := dekGCM.Seal(nil, []byte{}, plaintext, sealedFrameAdditionalData(hostID))
 
 	entries := []mailboxEntry{}
 	seen := map[string]bool{}
@@ -721,14 +707,14 @@ func (b *Bounce) sealFrame(br broadcastable, secrets [][]byte, settings copySett
 			continue
 		}
 		seen[string(label)] = true
-		wrapGCM, err := newGCM(mailboxWrapKey(secret, hostID))
+		wrappedDEK, err := protocolSuite.Symmetric.Seal(mailboxWrapKey(secret, hostID), dek, mailboxEntryAdditionalData(label))
 		if err != nil {
 			return nil, err
 		}
 		entries = append(entries, mailboxEntry{
 			Label:      label,
 			Tag:        mailboxTag(secret, br.getID()),
-			WrappedDEK: wrapGCM.Seal(nil, []byte{}, dek, mailboxEntryAdditionalData(label)),
+			WrappedDEK: wrappedDEK,
 		})
 	}
 	if len(entries) == 0 {
@@ -757,19 +743,11 @@ func (mi *mailboxIndex) open(er encryptedReceive) (frame, error) {
 	if !ok {
 		return empty, errNoMailboxForLabel
 	}
-	wrapGCM, err := newGCM(mailboxWrapKey(mb.Secret, er.ID))
+	dek, err := protocolSuite.Symmetric.Open(mailboxWrapKey(mb.Secret, er.ID), er.WrappedDEK, mailboxEntryAdditionalData(er.Label))
 	if err != nil {
 		return empty, err
 	}
-	dek, err := wrapGCM.Open(nil, []byte{}, er.WrappedDEK, mailboxEntryAdditionalData(er.Label))
-	if err != nil {
-		return empty, err
-	}
-	dekGCM, err := newGCM(dek)
-	if err != nil {
-		return empty, err
-	}
-	plaintext, err := dekGCM.Open(nil, []byte{}, er.Payload, sealedFrameAdditionalData(er.ID))
+	plaintext, err := protocolSuite.Symmetric.Open(dek, er.Payload, sealedFrameAdditionalData(er.ID))
 	if err != nil {
 		return empty, err
 	}
@@ -906,7 +884,7 @@ func (b *Bounce) ownerCanReadAnyLabel(labels [][]byte) bool {
 func (mi *mailboxIndex) digest() [32]byte {
 	labels := mi.labels()
 	sort.Slice(labels, func(i, j int) bool { return bytes.Compare(labels[i], labels[j]) < 0 })
-	hasher := blake3.New()
+	hasher := newHasher()
 	for _, label := range labels {
 		hasher.Write(label)
 	}
