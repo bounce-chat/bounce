@@ -13,6 +13,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/encryption"
 )
 
 // readUntil reads frames from a connection until one of the wanted type arrives, and returns its payload
@@ -1771,4 +1772,171 @@ func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
 	assert.NoError(t, host.database.First(&au).Error)
 	assert.Equal(t, afterUser.SigningGeneration, au.SigningGeneration)
 	assert.Equal(t, afterUser.PublicSigningKey, au.SigningKey, "host must receive and apply the auto-upgraded management key")
+}
+
+func TestRealGen1ToGen2ManagementKeyUpgradeAcrossHosts(t *testing.T) {
+	t.Parallel()
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+
+	// Downgrade owner to a real Gen-1 (ML-DSA-87) management signing keypair before claiming hosts.
+	gen1Algo, ok := encryption.SignatureAlgorithm(signatureGenerationMLDSA87)
+	assert.True(t, ok)
+	gen2Algo, ok := encryption.SignatureAlgorithm(protocolSuite.DefaultSignatureGeneration)
+	assert.True(t, ok)
+
+	gen1Pub, gen1Priv, err := generateSigningKeyForGeneration(signatureGenerationMLDSA87)
+	assert.NoError(t, err)
+	gen1Hash := hashString(protocolSuite.Hash.Sum(gen1Pub))
+	initialUser := mustCurrentUser(owner)
+	assert.NoError(t, deleteEach[updateUser](owner.database, "target = ? AND type = ?", initialUser.ID, updateUserTypeReplaceKeys))
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", initialUser.ID).Updates(map[string]interface{}{
+		"signing_generation":  uint32(signatureGenerationMLDSA87),
+		"public_signing_key":  gen1Pub,
+		"private_signing_key": gen1Priv,
+	}).Error)
+	owner.storeUserKeyHistory(keySet{
+		SigningGeneration: signatureGenerationMLDSA87,
+		PublicSigningKey:  gen1Pub,
+		PrivateSigningKey: gen1Priv,
+		KEMGeneration:     initialUser.KEMGeneration,
+		PublicKEMKey:      initialUser.PublicKEMKey,
+		PrivateKEMKey:     initialUser.PrivateKEMKey,
+	})
+
+	// Claim a real upgraded host: owner pairs with its real Gen-1 ML-DSA-87 management key; on
+	// getManagementKeyHash (where the host advertises [1, 2]) owner automatically rolls to a real
+	// Gen-2 ML-DSA-87-MAYO-5 key and pushes actionTypeChangeManagementKey signed by the old Gen-1 key.
+	upgradedHost, setup := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, upgradedHost, setup)
+	waitForOwnerMailboxes(t, upgradedHost)
+	owner.getManagementKeyHash(upgradedHost.localDeviceID)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		u, exists := owner.currentUser()
+		var curAU authorizedUser
+		if exists && u.SigningGeneration == protocolSuite.DefaultSignatureGeneration &&
+			len(u.PublicSigningKey) == gen2Algo.PublicKeySize() &&
+			upgradedHost.database.First(&curAU).Error == nil &&
+			curAU.SigningGeneration == protocolSuite.DefaultSignatureGeneration &&
+			bytes.Equal(curAU.SigningKey, u.PublicSigningKey) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	afterUser := mustCurrentUser(owner)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, afterUser.SigningGeneration)
+	assert.Equal(t, gen2Algo.PublicKeySize(), len(afterUser.PublicSigningKey))
+	assert.Equal(t, initialUser.KEMGeneration, afterUser.KEMGeneration)
+	assert.Equal(t, initialUser.PublicKEMKey, afterUser.PublicKEMKey)
+
+	var au authorizedUser
+	assert.NoError(t, upgradedHost.database.First(&au).Error)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, au.SigningGeneration)
+	assert.Equal(t, afterUser.PublicSigningKey, au.SigningKey)
+
+	// Legacy host reports holding the Gen-1 key hash and only supporting [1]: owner keeps it on Gen-1
+	// and answers its challenges with a genuine Gen-1 ML-DSA-87 signature from key history.
+	legacyHost := fakeEncryptedDeviceOf(t, owner, owner.currentUserID())
+	assert.NoError(t, owner.database.Create(&encryptedDevice{
+		ID:                  legacyHost.deviceID,
+		UserID:              owner.currentUserID(),
+		SignatureGeneration: legacyHost.sigGen,
+		PublicSigningKey:    legacyHost.pubSignKey,
+	}).Error)
+	legacyResp, err := msgpack.Marshal(&managementKeyHashResponse{
+		Hash:                          gen1Hash,
+		SigningGeneration:             signatureGenerationMLDSA87,
+		SupportedSignatureGenerations: []uint32{signatureGenerationMLDSA87},
+	})
+	assert.NoError(t, err)
+	owner.handleManagementKeyHashResponse(legacyHost.deviceID, legacyResp, nil, false)
+
+	legacyConn := dialTestPeer(t, legacyHost, owner.network.Address())
+	legacyChallenge := randomTestBytes(32)
+	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: legacyChallenge}).getPayload(), 0, nil))
+	legacyAnswerBytes := readUntil(t, legacyConn, typeEncryptedReferenceOfferResponse)
+	var legacyAnswer encryptedReferenceOfferResponse
+	assert.NoError(t, msgpack.Unmarshal(legacyAnswerBytes, &legacyAnswer))
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), legacyAnswer.SigningGeneration)
+	assert.Equal(t, gen1Algo.PublicKeySize(), len(legacyAnswer.SigningKey))
+	assert.Equal(t, gen1Algo.SignatureSize(), len(legacyAnswer.Signature))
+	assert.Equal(t, gen1Pub, legacyAnswer.SigningKey)
+	assert.True(t, verifyWithSigningKey(
+		legacyAnswer.SigningGeneration,
+		legacyAnswer.SigningKey,
+		referenceOfferChallengeMessage(legacyChallenge, legacyHost.deviceID, owner.localDeviceID),
+		legacyAnswer.Signature,
+		referenceOfferChallengeContext,
+	))
+
+	// Meanwhile a fresh host-side challenge from upgradedHost must be answered with the new Gen-2 ML-DSA-87-MAYO-5 signature.
+	upgradedPeer := fakeEncryptedDeviceOf(t, owner, owner.currentUserID())
+	upgradedConn := dialTestPeer(t, upgradedPeer, owner.network.Address())
+	upgradedChallenge := randomTestBytes(32)
+	assert.NoError(t, writeFrame(upgradedConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: upgradedChallenge}).getPayload(), 0, nil))
+	upgradedAnswerBytes := readUntil(t, upgradedConn, typeEncryptedReferenceOfferResponse)
+	var upgradedAnswer encryptedReferenceOfferResponse
+	assert.NoError(t, msgpack.Unmarshal(upgradedAnswerBytes, &upgradedAnswer))
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, upgradedAnswer.SigningGeneration)
+	assert.Equal(t, gen2Algo.PublicKeySize(), len(upgradedAnswer.SigningKey))
+	assert.Equal(t, gen2Algo.SignatureSize(), len(upgradedAnswer.Signature))
+	assert.Equal(t, afterUser.PublicSigningKey, upgradedAnswer.SigningKey)
+	assert.True(t, verifyWithSigningKey(
+		upgradedAnswer.SigningGeneration,
+		upgradedAnswer.SigningKey,
+		referenceOfferChallengeMessage(upgradedChallenge, upgradedPeer.deviceID, owner.localDeviceID),
+		upgradedAnswer.Signature,
+		referenceOfferChallengeContext,
+	))
+
+	// Regression check: if an owner device proves a newly rolled Gen-2 key and sends its mailboxRequest
+	// while the host still holds Gen-1, applying actionTypeChangeManagementKey(Gen-2) must immediately
+	// register those pending mailboxes for the newly-authorized owner session without waiting for reconnect.
+	preProvedHost, preSetup := newEncryptedDevice(t)
+	assert.NoError(t, preProvedHost.database.Exec("DELETE FROM authorized_users").Error)
+	_ = preSetup
+	assert.NoError(t, preProvedHost.database.Create(&authorizedUser{
+		ID:                NewID(),
+		SigningGeneration: signatureGenerationMLDSA87,
+		SigningKey:        gen1Pub,
+	}).Error)
+	prePeer := owner.localDeviceID
+	pendingLabel := randomTestBytes(mailboxLabelSize)
+	preProvedHost.encryptedHost.peerUserKeyMutex.Lock()
+	preProvedHost.encryptedHost.peerUserKeys = map[ID]verifiedUserKey{
+		prePeer: {
+			generation: afterUser.SigningGeneration,
+			publicKey:  afterUser.PublicSigningKey,
+		},
+	}
+	preProvedHost.encryptedHost.peerUserKeyMutex.Unlock()
+	preProvedHost.encryptedHost.peerMailboxLabelsMutex.Lock()
+	preProvedHost.encryptedHost.peerMailboxLabels = map[ID]map[string]bool{
+		prePeer: {string(pendingLabel): true},
+	}
+	preProvedHost.encryptedHost.peerMailboxLabelsMutex.Unlock()
+
+	ksBytes, err := msgpack.Marshal(&keySet{
+		SigningGeneration: afterUser.SigningGeneration,
+		PublicSigningKey:  afterUser.PublicSigningKey,
+	})
+	assert.NoError(t, err)
+	actionBytes, err := msgpack.Marshal(&encryptedDeviceManagementAction{
+		ActionType: actionTypeChangeManagementKey,
+		Data:       ksBytes,
+	})
+	assert.NoError(t, err)
+	actionSig, err := signWithSigningKey(signatureGenerationMLDSA87, gen1Priv, actionBytes, manageEncryptedDeviceContext)
+	assert.NoError(t, err)
+	medBytes, err := msgpack.Marshal(&manageEncryptedDevice{
+		ID:        NewID(),
+		Action:    actionBytes,
+		Signature: actionSig,
+	})
+	assert.NoError(t, err)
+	preProvedHost.handleManageEncryptedDevice(prePeer, medBytes, nil, false)
+	assert.True(t, ownerMailboxesRecorded(preProvedHost), "host must register pending mailboxes for peers that already proved the new management key")
 }

@@ -48,12 +48,14 @@ Bounce uses submodules, and should be cloned with:
 
 #### Linux / BSD / macOS
 
-Build the two static native libraries for your platform (`gmake` on BSD systems):
+Build the two static native libraries for your platform from the repository root (`gmake` on BSD systems):
 
 ```bash
-cd network/tor/go-arti && make lib   # Arti (requires a Rust toolchain)
-cd encryption/oqs && make lib        # liboqs minimal build: HQC-5 + MAYO-5 (requires cmake + C compiler)
+make -C network/tor/go-arti lib   # Arti (requires a Rust toolchain)
+make -C encryption/oqs lib        # liboqs minimal build: HQC-5 + MAYO-5 (requires cmake + C compiler)
 ```
+
+For cross-compiling `liboqs` from Linux/macOS: `make oqs-windows` (MinGW) or `make oqs-android` (Android NDK).
 
 Development builds of the desktop app can be built with `go build`.  Pass `-tags fyne` to build the Fyne UI.
 
@@ -77,7 +79,7 @@ Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser Rem
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-First run `make android` in `network/tor/go-arti` and `make android` in `encryption/oqs` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
+First run `make -C network/tor/go-arti android` and `make oqs-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 

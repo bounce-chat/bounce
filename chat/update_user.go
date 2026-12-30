@@ -913,45 +913,24 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 	}
 
 	privateKEMChanged := false
+	keyUpdates := map[string]interface{}{}
 	if !bytes.Equal(privateSigning, u.PrivateSigningKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_signing_key": privateSigning}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error updating user")
-		}
+		keyUpdates["private_signing_key"] = privateSigning
 	}
-
 	if signingGeneration != u.SigningGeneration || !bytes.Equal(publicSigning, u.PublicSigningKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{
-			"signing_generation": signingGeneration,
-			"public_signing_key": publicSigning,
-		}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error updating user")
-		}
+		keyUpdates["signing_generation"] = signingGeneration
+		keyUpdates["public_signing_key"] = publicSigning
 	}
-
 	if !bytes.Equal(privateKEM, u.PrivateKEMKey) {
 		privateKEMChanged = true
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"private_kem_key": privateKEM}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error updating user")
-		}
+		keyUpdates["private_kem_key"] = privateKEM
 	}
-
 	if kemGeneration != u.KEMGeneration || !bytes.Equal(publicKEM, u.PublicKEMKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{
-			"kem_generation": kemGeneration,
-			"public_kem_key": publicKEM,
-		}).Error
+		keyUpdates["kem_generation"] = kemGeneration
+		keyUpdates["public_kem_key"] = publicKEM
+	}
+	if len(keyUpdates) > 0 {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(keyUpdates).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),

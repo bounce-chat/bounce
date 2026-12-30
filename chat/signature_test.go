@@ -628,3 +628,91 @@ func TestDeferredVerificationGroupCreationAndCatchUpUpdateGroup(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "Dave Verified Name", state.name)
 }
+
+func TestCrossGenerationSignatureAndWrapMismatchRejected(t *testing.T) {
+	t.Parallel()
+	const gen1 = uint32(signatureGenerationMLDSA87)
+	gen2 := protocolSuite.DefaultSignatureGeneration
+	assert.NotEqual(t, gen1, gen2)
+
+	// 1. Real Gen-1 and Gen-2 signing keys and signatures must fail verification under the opposite generation.
+	gen1Pub, gen1Priv, err := generateSigningKeyForGeneration(gen1)
+	assert.NoError(t, err)
+	gen2Pub, gen2Priv, err := generateSigningKeyForGeneration(gen2)
+	assert.NoError(t, err)
+
+	msg := []byte("cross-generation mismatch test")
+	gen1Sig, err := signWithSigningKey(gen1, gen1Priv, msg, "ctx")
+	assert.NoError(t, err)
+	gen2Sig, err := signWithSigningKey(gen2, gen2Priv, msg, "ctx")
+	assert.NoError(t, err)
+
+	assert.True(t, verifyWithSigningKey(gen1, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.True(t, verifyWithSigningKey(gen2, gen2Pub, msg, gen2Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen2, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen1, gen2Pub, msg, gen2Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen2, gen2Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen1, gen1Pub, msg, gen2Sig, "ctx"))
+
+	// Device-key verification helper must reject mismatched generations as well.
+	assert.False(t, verifyWithDeviceKey(gen2, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithDeviceKey(gen1, gen2Pub, msg, gen2Sig, "ctx"))
+
+	// 2. Wire signed-frame verification: claiming Gen 1 for a Gen-2 signed frame (or Gen 2 for Gen 1) must fail.
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+	dm := directMessage{
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Author:    me.currentUserID(),
+		Xor:       xor(me.currentUserID(), NewID()),
+		WrittenAt: time.Now().Unix(),
+		Text:      "mismatch",
+	}
+	dm.ID = dm.generateID()
+	payload, err := msgpack.Marshal(dm)
+	assert.NoError(t, err)
+	validSig := me.signFrame(typeDirectMessage, payload)
+	assert.Equal(t, gen2, validSig.Version)
+
+	_, err = me.parseSignature(typeDirectMessage, gen1, payload, validSig.wireData())
+	assert.Error(t, err, "parsing a Gen-2 wire signature under Gen-1 version must fail")
+
+	downgradedSig := *validSig
+	downgradedSig.Version = gen1
+	assert.False(t, verifySignatureWithKey(&downgradedSig, gen2, me.localPublicSignKey))
+	assert.False(t, verifySignatureWithKey(&downgradedSig, gen1, gen1Pub))
+
+	// 3. Real Gen-1 and Gen-2 KEM wraps must reject mismatched generation tags in both validation and unwrap.
+	k1Pub, k1Priv, err := generateKEMKeyForGeneration(1)
+	assert.NoError(t, err)
+	k2Pub, k2Priv, err := generateKEMKeyForGeneration(protocolSuite.DefaultEncapsulationGeneration)
+	assert.NoError(t, err)
+
+	secret := make([]byte, protocolSuite.Symmetric.KeySize())
+	aad := []byte("wrap-aad")
+	k1CT, k1Sealed, err := kemSeal(1, k1Pub, secret, aad, groupKeyWrapInfo)
+	assert.NoError(t, err)
+	k2CT, k2Sealed, err := kemSeal(protocolSuite.DefaultEncapsulationGeneration, k2Pub, secret, aad, groupKeyWrapInfo)
+	assert.NoError(t, err)
+
+	// Swapped generation tags fail validGroupKeyMaterial (wrong ciphertext size for claimed generation)
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        me.currentUserID(),
+		Generation:    protocolSuite.DefaultEncapsulationGeneration,
+		KEMCiphertext: k1CT,
+		Ciphertext:    k1Sealed,
+	}}, nil))
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        me.currentUserID(),
+		Generation:    1,
+		KEMCiphertext: k2CT,
+		Ciphertext:    k2Sealed,
+	}}, nil))
+
+	// Swapped generation tags also fail kemOpen
+	_, ok := kemOpen(protocolSuite.DefaultEncapsulationGeneration, k2Priv, k1CT, k1Sealed, aad, groupKeyWrapInfo)
+	assert.False(t, ok)
+	_, ok = kemOpen(1, k1Priv, k2CT, k2Sealed, aad, groupKeyWrapInfo)
+	assert.False(t, ok)
+}

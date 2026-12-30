@@ -1504,13 +1504,17 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 		} else {
 			// Drop every cached owner proof under the replaced key and re-challenge connected peers so that
 			// revoked devices cannot keep owner privileges on an existing connection while legitimate devices
-			// with the new key re-prove ownership.
+			// with the new key re-prove ownership.  Peers that already proved the new key before the host
+			// learned it are now the owner, so register any mailboxes they already requested and wake sync.
 			rechallenge := []ID{}
+			newlyAuthorized := []ID{}
 			b.encryptedHost.peerUserKeyMutex.Lock()
 			for peerID, key := range b.encryptedHost.peerUserKeys {
 				if key.generation == au.SigningGeneration && bytes.Equal(key.publicKey, au.SigningKey) {
 					delete(b.encryptedHost.peerUserKeys, peerID)
 					rechallenge = append(rechallenge, peerID)
+				} else if key.generation == ks.SigningGeneration && bytes.Equal(key.publicKey, ks.PublicSigningKey) {
+					newlyAuthorized = append(newlyAuthorized, peerID)
 				}
 			}
 			b.encryptedHost.peerUserKeyMutex.Unlock()
@@ -1518,6 +1522,15 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 				if b.getRemoteDevice(peerID).connectedSockets() > 0 {
 					b.challengeUnencryptedPeerForReferenceOffer(peerID)
 				}
+			}
+			for _, peerID := range newlyAuthorized {
+				b.registerOwnerMailboxes(peerID)
+				if len(b.peerLabels(peerID)) > 0 {
+					go b.sendDirect(peerID, b.hostOfferFor(peerID))
+				}
+			}
+			if len(newlyAuthorized) > 0 {
+				b.wakeEncryptedChunkRequests()
 			}
 
 			response.Applied = true

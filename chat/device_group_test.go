@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/encryption"
 )
 
 // A device group is validated in full whenever a whole user record arrives, but a single new device is checked only
@@ -1683,4 +1685,151 @@ func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, rotatedGen, afterRotate.KEMGeneration)
 	assert.Equal(t, rotatedPub, afterRotate.PublicKEMKey)
+}
+
+func TestMixedGenerationDeviceGroupSyncAndRevoke(t *testing.T) {
+	t.Parallel()
+	quickReferenceRetries(t)
+
+	// Build a genuine Gen-1 (ML-DSA-87) Bounce install before creating a profile.
+	gen1Platform, gen1Net := newPersistentTestInstall(t)
+	eInit, err := Open([]Network{gen1Net}, gen1Platform, "")
+	assert.NoError(t, err)
+	initEngine := eInit.(*Bounce)
+
+	gen1Algo, ok := encryption.SignatureAlgorithm(signatureGenerationMLDSA87)
+	assert.True(t, ok)
+	gen1Pub, gen1Priv, err := gen1Algo.GenerateKey()
+	assert.NoError(t, err)
+	gen1ID := deviceIDFromSigningKey(signatureGenerationMLDSA87, gen1Pub)
+
+	assert.NoError(t, initEngine.database.Exec("DELETE FROM local_device_identities").Error)
+	assert.NoError(t, initEngine.database.Exec("DELETE FROM listeners").Error)
+	assert.NoError(t, initEngine.database.Exec("DELETE FROM update_devices").Error)
+	assert.NoError(t, initEngine.database.Exec("DELETE FROM signatures").Error)
+	assert.NoError(t, initEngine.database.Create(&localDeviceIdentity{
+		ID:                  gen1ID,
+		SignatureGeneration: signatureGenerationMLDSA87,
+		PublicSigningKey:    gen1Pub,
+		PrivateSigningKey:   gen1Priv,
+		CreatedAt:           time.Now().Unix(),
+	}).Error)
+	initEngine.Shutdown()
+
+	eGen1, err := Open([]Network{reopenTestnet(t, gen1Net)}, gen1Platform, "")
+	assert.NoError(t, err)
+	aliceGen1 := eGen1.(*Bounce)
+	t.Cleanup(aliceGen1.Shutdown)
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), aliceGen1.localSigGen)
+	assert.Equal(t, gen1ID, aliceGen1.localDeviceID)
+	assert.NoError(t, aliceGen1.setProfile("Alice", []byte{}, "Gen1Device"))
+
+	// Pair a genuine Gen-2 (ML-DSA-87-MAYO-5) sync device onto the Gen-1 profile.
+	aliceGen2 := newBounce()
+	t.Cleanup(aliceGen2.Shutdown)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, aliceGen2.localSigGen)
+
+	assert.NoError(t, aliceGen2.requestToSync(aliceGen1.newSyncString()))
+	awaitEventOfType(t, aliceGen2, "InitialSyncComplete", 5*time.Second)
+
+	// Both devices must hold a valid mixed-generation device group with matching user keys.
+	gen2Algo, ok := encryption.SignatureAlgorithm(protocolSuite.DefaultSignatureGeneration)
+	assert.True(t, ok)
+
+	waitForDevice := func(b *Bounce, id ID, wantGen uint32, wantPubLen int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			d, found := b.getDeviceByID(id)
+			if found && d.SignatureGeneration == wantGen && len(d.PublicSigningKey) == wantPubLen {
+				return
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("device %s (gen %d) never appeared on %s", id, wantGen, b.localDeviceID)
+	}
+	waitForDevice(aliceGen1, aliceGen2.localDeviceID, protocolSuite.DefaultSignatureGeneration, gen2Algo.PublicKeySize())
+	waitForDevice(aliceGen2, aliceGen1.localDeviceID, signatureGenerationMLDSA87, gen1Algo.PublicKeySize())
+
+	u1 := mustCurrentUser(aliceGen1)
+	u2 := mustCurrentUser(aliceGen2)
+	aliceGen1.attachUserDeviceListeners(&u1)
+	aliceGen2.attachUserDeviceListeners(&u2)
+	assert.Equal(t, u1.ID, u2.ID)
+	assert.Equal(t, u1.PrivateSigningKey, u2.PrivateSigningKey)
+	assert.Equal(t, u1.PrivateKEMKey, u2.PrivateKEMKey)
+	assert.True(t, aliceGen1.hasValidDeviceGroup(u1))
+	assert.True(t, aliceGen2.hasValidDeviceGroup(u2))
+
+	// Introduce Alice (with her mixed Gen-1 + Gen-2 device group) to Bob over the real addUser wire flow
+	// so the addUser frame syncs to Alice's Gen-1 device as well.
+	bob := newBounceUser("Bob")
+	t.Cleanup(bob.Shutdown)
+	assert.NoError(t, bob.requestToAddUser(aliceGen2.newAddUserString()))
+	waitForDevice(bob, aliceGen1.localDeviceID, signatureGenerationMLDSA87, gen1Algo.PublicKeySize())
+	waitForDevice(bob, aliceGen2.localDeviceID, protocolSuite.DefaultSignatureGeneration, gen2Algo.PublicKeySize())
+
+	// Wait until aliceGen1 also learns Bob so both devices can send DMs to him.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var u user
+		if aliceGen1.database.First(&u, "id = ?", bob.currentUserID()).Error == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	var bobOnGen1 user
+	assert.NoError(t, aliceGen1.database.First(&bobOnGen1, "id = ?", bob.currentUserID()).Error, "Gen-1 sync device must learn contact Bob")
+
+	// Send one DM from the Gen-1 device and one from the Gen-2 device; Bob must verify and store both
+	// under their respective signature generations.
+	assert.NoError(t, aliceGen1.sendDirectMessage(bob.currentUserID(), "signed with gen 1", nil, NewID()))
+	assert.NoError(t, aliceGen2.sendDirectMessage(bob.currentUserID(), "signed with gen 2", nil, NewID()))
+
+	waitForDMText := func(b *Bounce, text string, wantGen uint32) {
+		t.Helper()
+		dl := time.Now().Add(5 * time.Second)
+		for time.Now().Before(dl) {
+			var dm directMessage
+			if b.database.Where("text = ?", text).First(&dm).Error == nil {
+				sig, hasSig := b.loadSignature(dm.ID, typeDirectMessage)
+				if hasSig && sig.Version == wantGen {
+					return
+				}
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatalf("DM %q (gen %d) never arrived with expected signature generation", text, wantGen)
+	}
+	waitForDMText(bob, "signed with gen 1", signatureGenerationMLDSA87)
+	waitForDMText(bob, "signed with gen 2", protocolSuite.DefaultSignatureGeneration)
+	waitForDMText(aliceGen2, "signed with gen 1", signatureGenerationMLDSA87)
+	waitForDMText(aliceGen1, "signed with gen 2", protocolSuite.DefaultSignatureGeneration)
+
+	// Gen-2 device revokes the Gen-1 device (the cross-generation rollover revocation path).
+	waitForTheNextSecond(t, aliceGen1, aliceGen2, bob)
+	assert.NoError(t, aliceGen2.revokeDevice(aliceGen1.localDeviceID))
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		d, found := bob.getDeviceByID(aliceGen1.localDeviceID)
+		if found && d.RevokedAt != 0 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	revokedOnBob, found := bob.getDeviceByID(aliceGen1.localDeviceID)
+	assert.True(t, found)
+	assert.True(t, revokedOnBob.RevokedAt != 0, "Bob must learn that Gen-2 revoked Gen-1")
+	assert.True(t, bytes.Equal(revokedOnBob.PublicSigningKey, gen1Pub))
+
+	// Post-revocation: Bob rejects frames signed by the revoked Gen-1 device and still accepts Gen-2 frames.
+	staleDM := signedDM(aliceGen1, bob.currentUserID(), "from revoked gen 1")
+	stalePayload, staleSig := signedFrame(t, aliceGen1, typeDirectMessage, staleDM)
+	br, accepted := deliverSigned(bob, aliceGen1.localDeviceID, stalePayload, staleSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+
+	assert.NoError(t, aliceGen2.sendDirectMessage(bob.currentUserID(), "still active gen 2", nil, NewID()))
+	waitForDMText(bob, "still active gen 2", protocolSuite.DefaultSignatureGeneration)
 }
