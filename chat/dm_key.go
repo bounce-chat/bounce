@@ -82,13 +82,11 @@ func newDMSecret() ([]byte, []byte) {
 			"error": err.Error(),
 		}).Fatal("error generating DM key secret")
 	}
-	hash := sum256(secret)
-	return secret, hash[:]
+	return secret, protocolSuite.Hash.Sum(secret)
 }
 
 func dmSecretMatchesHash(secret []byte, hash []byte) bool {
-	sum := sum256(secret)
-	return bytes.Equal(sum[:], hash)
+	return bytes.Equal(protocolSuite.Hash.Sum(secret), hash)
 }
 
 func validDMSecretPayload(data []byte) (dmSecretPayload, error) {

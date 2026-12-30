@@ -33,7 +33,7 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 		return
 	}
 	row := userKeyHistory{
-		PublicKEMHash:     hashString(sum256(ks.PublicKEMKey)),
+		PublicKEMHash:     hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey)),
 		PublicSigningKey:  ks.PublicSigningKey,
 		PrivateSigningKey: ks.PrivateSigningKey,
 		PublicKEMKey:      ks.PublicKEMKey,

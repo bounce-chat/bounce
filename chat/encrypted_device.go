@@ -1572,7 +1572,7 @@ func (b *Bounce) handleGetManagementKeyHash(peer ID, payload []byte, _ *signatur
 		return nil, false
 	}
 
-	go b.sendDirect(peer, &managementKeyHashResponse{Hash: hashString(sum256(au.SigningKey))})
+	go b.sendDirect(peer, &managementKeyHashResponse{Hash: hashString(protocolSuite.Hash.Sum(au.SigningKey))})
 
 	return nil, false
 }
@@ -1634,7 +1634,7 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 
-	if mkhr.Hash == hashString(sum256(cu.PublicSigningKey)) {
+	if mkhr.Hash == hashString(protocolSuite.Hash.Sum(cu.PublicSigningKey)) {
 		// Keys already match, clear any unmanageable warning
 		b.updateManageableWarning(peer, true)
 		return nil, false
@@ -1735,12 +1735,12 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 	}
 
 	if len(u.PublicSigningKey) > 0 && len(u.PrivateSigningKey) > 0 {
-		results[hashString(sum256(u.PublicSigningKey))] = u.PrivateSigningKey
+		results[hashString(protocolSuite.Hash.Sum(u.PublicSigningKey))] = u.PrivateSigningKey
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
 		if len(ks.PublicSigningKey) > 0 && len(ks.PrivateSigningKey) > 0 {
-			results[hashString(sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+			results[hashString(protocolSuite.Hash.Sum(ks.PublicSigningKey))] = ks.PrivateSigningKey
 		}
 	}
 
@@ -1756,7 +1756,7 @@ func (b *Bounce) managementKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(sum256(ks.PublicSigningKey))] = ks.PrivateSigningKey
+		results[hashString(protocolSuite.Hash.Sum(ks.PublicSigningKey))] = ks.PrivateSigningKey
 	}
 
 	return results
@@ -1781,12 +1781,12 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 	}
 
 	if len(u.PublicKEMKey) > 0 && len(u.PrivateKEMKey) > 0 {
-		results[hashString(sum256(u.PublicKEMKey))] = u.PrivateKEMKey
+		results[hashString(protocolSuite.Hash.Sum(u.PublicKEMKey))] = u.PrivateKEMKey
 	}
 
 	for _, ks := range b.loadUserKeyHistory() {
 		if len(ks.PublicKEMKey) > 0 && len(ks.PrivateKEMKey) > 0 {
-			results[hashString(sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+			results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = ks.PrivateKEMKey
 		}
 	}
 
@@ -1802,7 +1802,7 @@ func (b *Bounce) encryptionKeyHistory() map[string][]byte {
 		if !ok {
 			continue
 		}
-		results[hashString(sum256(ks.PublicKEMKey))] = ks.PrivateKEMKey
+		results[hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey))] = ks.PrivateKEMKey
 	}
 
 	return results

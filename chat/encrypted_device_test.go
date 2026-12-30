@@ -11,7 +11,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 // readUntil reads frames from a connection until one of the wanted type arrives, and returns its payload
@@ -716,7 +715,7 @@ func TestAHostFetchesAPeersChunksOneAfterAnother(t *testing.T) {
 	conn := dialTestPeer(t, source, host.network.Address())
 	chunks := map[string][]byte{}
 	for _, data := range [][]byte{[]byte("the first chunk"), []byte("the second chunk"), []byte("the third chunk")} {
-		hash := hashString(blake3.Sum256(data))
+		hash := hashString(protocolSuite.Hash.Sum(data))
 		chunks[hash] = data
 		payload, err := msgpack.Marshal(encryptedChunkStorageRequest{Hash: hash, Labels: [][]byte{owners.Label}})
 		assert.NoError(t, err)
@@ -1123,7 +1122,7 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 	t.Parallel()
 	host, _ := newEncryptedDevice(t)
 	label := mailboxLabel([]byte("secret-for-chunk-auth"))
-	hash := hashString(blake3.Sum256([]byte("chunk-auth-payload")))
+	hash := hashString(protocolSuite.Hash.Sum([]byte("chunk-auth-payload")))
 	assert.NoError(t, os.WriteFile(host.platform.ConfigDirectory+"/blobs/"+hash, []byte("chunk-auth-payload"), 0600))
 
 	sr := encryptedChunkStorageRequest{
@@ -1378,7 +1377,7 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 		labels[i] = randomTestBytes(mailboxLabelSize)
 	}
 	chunkData := []byte("encrypted chunk payload for reuse and batching")
-	chunkHash := hashString(blake3.Sum256(chunkData))
+	chunkHash := hashString(protocolSuite.Hash.Sum(chunkData))
 	peerA := newTestnet().deviceID
 	peerB := newTestnet().deviceID
 	assert.NoError(t, host.database.Create(&encryptedChunkStorageRequest{

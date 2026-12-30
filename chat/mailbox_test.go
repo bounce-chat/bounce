@@ -12,7 +12,6 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
-	"github.com/zeebo/blake3"
 )
 
 // These tests describe how frames are stored on encrypted devices (mailbox.go): addressed to mailboxes derived
@@ -309,9 +308,9 @@ func TestHostRetentionExpiresOnlyMessagesAndAttachmentsWhileKeepingState(t *test
 
 	// Store an expired attachment chunk (CanBatchDelete=true), an expired icon chunk (CanBatchDelete=false), and a fresh attachment chunk
 	dmLabel := oldDM.Mailboxes[0].Label
-	oldAttachHash := hashString(blake3.Sum256([]byte("expired-attachment")))
-	oldIconHash := hashString(blake3.Sum256([]byte("persistent-icon")))
-	freshAttachHash := hashString(blake3.Sum256([]byte("fresh-attachment")))
+	oldAttachHash := hashString(protocolSuite.Hash.Sum([]byte("expired-attachment")))
+	oldIconHash := hashString(protocolSuite.Hash.Sum([]byte("persistent-icon")))
+	freshAttachHash := hashString(protocolSuite.Hash.Sum([]byte("fresh-attachment")))
 	oldAttachPath := host.platform.ConfigDirectory + "/blobs/" + oldAttachHash
 	oldIconPath := host.platform.ConfigDirectory + "/blobs/" + oldIconHash
 	freshAttachPath := host.platform.ConfigDirectory + "/blobs/" + freshAttachHash

@@ -165,13 +165,11 @@ func newGroupKeySecret() ([]byte, []byte) {
 			"error": err.Error(),
 		}).Fatal("error generating group key secret")
 	}
-	hash := sum256(secret)
-	return secret, hash[:]
+	return secret, protocolSuite.Hash.Sum(secret)
 }
 
 func groupKeySecretMatchesHash(secret []byte, hash []byte) bool {
-	sum := sum256(secret)
-	return bytes.Equal(sum[:], hash)
+	return bytes.Equal(protocolSuite.Hash.Sum(secret), hash)
 }
 
 // carriesGroupKeySecret reports whether this update carries a key rotation that members can ratchet on
@@ -283,7 +281,7 @@ func (b *Bounce) groupKeyRecipients(gs groupState, exclude ID) []user {
 // called before the creation is signed.
 func (b *Bounce) attachInitialGroupKey(gc *groupCreation, creator user) error {
 	secret, hash := newGroupKeySecret()
-	wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainInitialSecret, ID(sum256(gc.Nonce[:])), []user{creator})
+	wraps, err := wrapGroupKeyMaterial(secret, groupKeyDomainInitialSecret, hashID(gc.Nonce[:]), []user{creator})
 	if err != nil {
 		return err
 	}
@@ -598,7 +596,7 @@ func (b *Bounce) updateGroupKeys(groupID ID, cs *canonicalStack) {
 		var gc groupCreation
 		err := b.database.Where("id = ?", groupID).First(&gc).Error
 		if err == nil {
-			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyWraps, groupKeyDomainInitialSecret, ID(sum256(gc.Nonce[:])), me.ID, me.PrivateKEMKey); ok {
+			if secret, ok := b.unwrapGroupKeyMaterial(gc.KeyWraps, groupKeyDomainInitialSecret, hashID(gc.Nonce[:]), me.ID, me.PrivateKEMKey); ok {
 				if len(gc.KeySecretHash) == 0 || groupKeySecretMatchesHash(secret, gc.KeySecretHash) {
 					held[groupID] = groupKey{Epoch: groupID, Index: 0, Key: initialGroupKey(secret), Secret: nil}
 				}

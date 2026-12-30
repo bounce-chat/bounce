@@ -25,10 +25,10 @@ func newHasher() hashing.Hasher {
 	return protocolSuite.Hash.New()
 }
 
-func sum256(data []byte) [32]byte {
-	var out [32]byte
-	copy(out[:], protocolSuite.Hash.Sum(data))
-	return out
+func hashID(data []byte) ID {
+	var id ID
+	copy(id[:], protocolSuite.Hash.Sum(data))
+	return id
 }
 
 func generateKEMKey() (publicKey []byte, privateSeed []byte, err error) {

@@ -1439,11 +1439,11 @@ func (b *Bounce) readChunkFromFile(f file, c chunk) ([]byte, error) {
 		return nil, err
 	}
 
-	if c.Hash != hashString(sum256(data)) {
+	if c.Hash != hashString(protocolSuite.Hash.Sum(data)) {
 		log.WithFields(log.Fields{
 			"chunk":  c.ID,
 			"hash":   c.Hash,
-			"actual": hashString(sum256(data)),
+			"actual": hashString(protocolSuite.Hash.Sum(data)),
 			"length": len(data),
 			"file":   c.FileID,
 		}).Warn("chunk data does not match hash")
@@ -1555,7 +1555,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 	// Decrypt the data if this peer is encrypted; otherwise the frame is prefixed with the file ID
 	encryptedPeer := b.isEncryptedDevice(peer)
 	if encryptedPeer {
-		hash = hashString(sum256(payload))
+		hash = hashString(protocolSuite.Hash.Sum(payload))
 		var encryptedChunk chunk
 		err := b.database.Where("encrypted_hash = ?", hash).Take(&encryptedChunk).Error
 		if err != nil {
@@ -1602,7 +1602,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 
 		fileID = encryptedChunk.FileID
 		payload = decrypted
-		hash = hashString(sum256(payload))
+		hash = hashString(protocolSuite.Hash.Sum(payload))
 	} else {
 		if len(payload) <= len(ID{}) {
 			log.WithFields(log.Fields{
@@ -1621,7 +1621,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 			return nil, false
 		}
 		payload = payload[len(ID{}):]
-		hash = hashString(sum256(payload))
+		hash = hashString(protocolSuite.Hash.Sum(payload))
 	}
 
 	// Find any chunks in this file that have this hash and are empty
@@ -1708,7 +1708,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	defer b.encryptedHost.chunkRequestMutex.Unlock()
 
 	// Confirm that we have a valid request to store this chunk from this peer
-	hash := hashString(sum256(payload))
+	hash := hashString(protocolSuite.Hash.Sum(payload))
 	var ecsr encryptedChunkStorageRequest
 	err := b.database.Select("id").Where("hash = ? AND source = ?", hash, peer).Take(&ecsr).Error
 	if err != nil {
@@ -2025,7 +2025,7 @@ func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int,
 
 	key := make([]byte, protocolSuite.Symmetric.KeySize())
 	crand.Read(key)
-	hash := sum256(data)
+	hash := protocolSuite.Hash.Sum(data)
 	chunks, hashList, encryptedHashList := splitChunks(NilID, data, key)
 
 	f := &file{
@@ -2091,12 +2091,11 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 		read += int64(len(chunkData))
 
 		hasher.Write(chunkData)
-		chunkHash := hashString(sum256(chunkData))
+		chunkHash := hashString(protocolSuite.Hash.Sum(chunkData))
 		chunks = append(chunks, chunk{Hash: chunkHash, Index: i, Downloaded: true})
 		hashList = append(hashList, chunkHash)
 	}
-	var allDataHash [32]byte
-	hasher.Sum(allDataHash[:0])
+	allDataHash := hasher.Sum(nil)
 
 	f := &file{
 		Nonce:      newNonce(),
@@ -2154,7 +2153,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 			size += int64(read)
 
 			hasher.Write(chunkData[:read])
-			chunkHash := hashString(sum256(chunkData[:read]))
+			chunkHash := hashString(protocolSuite.Hash.Sum(chunkData[:read]))
 			chunks = append(chunks, chunk{Hash: chunkHash, Index: i, Downloaded: true})
 			hashList = append(hashList, chunkHash)
 		}
@@ -2176,8 +2175,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 		os.Remove(copying.Name())
 		return nil, ErrFileEmpty
 	}
-	var allDataHash [32]byte
-	hasher.Sum(allDataHash[:0])
+	allDataHash := hasher.Sum(nil)
 
 	f := &file{
 		Nonce:      newNonce(),
@@ -2523,9 +2521,7 @@ func (b *Bounce) hashFileAt(f file, location string) (bool, string) {
 		hasher.Write(chunkData[:length])
 	}
 
-	var allDataHash [32]byte
-	hasher.Sum(allDataHash[:0])
-	return true, hashString(allDataHash)
+	return true, hashString(hasher.Sum(nil))
 }
 
 func (b *Bounce) CancelDownload(fileID ID) {
@@ -2910,8 +2906,9 @@ func splitChunks(fileID ID, data, key []byte) ([]chunk, string, string) {
 }
 
 func makeChunk(fileID ID, index int, data, key []byte) chunk {
-	hash := sum256(data)
-	chunkID := ID(hash)
+	hash := protocolSuite.Hash.Sum(data)
+	var chunkID ID
+	copy(chunkID[:], hash)
 
 	gcm, err := protocolSuite.Symmetric.NewAEAD(key)
 	if err != nil {
@@ -2922,7 +2919,7 @@ func makeChunk(fileID ID, index int, data, key []byte) chunk {
 
 	indexBytes := encryptedChunkNonce(gcm.NonceSize(), index)
 	ciphertext := gcm.Seal(nil, indexBytes, data, nil)
-	encryptedHash := sum256(ciphertext)
+	encryptedHash := protocolSuite.Hash.Sum(ciphertext)
 
 	return chunk{
 		ID:            xor(fileID, chunkID),
@@ -2939,8 +2936,8 @@ func encryptedChunkNonce(nonceSize, index int) []byte {
 	return nonce
 }
 
-func hashString(hash [32]byte) string {
-	return hex.EncodeToString(hash[:])
+func hashString(hash []byte) string {
+	return hex.EncodeToString(hash)
 }
 
 func validImage(data []byte) bool {
