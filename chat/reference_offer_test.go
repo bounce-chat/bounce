@@ -60,6 +60,7 @@ func readReferenceOfferFrom(t *testing.T, conn net.Conn) referenceOffer {
 }
 
 func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
+	// Not t.Parallel(): asserts process-wide runtime.NumGoroutine() delta.
 	me, peer, conn := rawReferenceOfferPeer(t)
 	go io.Copy(io.Discard, conn)
 	time.Sleep(100 * time.Millisecond)
@@ -78,6 +79,7 @@ func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
 }
 
 func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, peer, conn := rawReferenceOfferPeer(t)
 	first := readReferenceOfferFrom(t, conn)
@@ -105,6 +107,7 @@ func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
 }
 
 func TestIncompleteOffersAreTrackedPerEngine(t *testing.T) {
+	t.Parallel()
 	me := &Bounce{referenceState: newReferenceState()}
 	other := &Bounce{referenceState: newReferenceState()}
 	peer := newTestnet().deviceID
@@ -117,6 +120,7 @@ func TestIncompleteOffersAreTrackedPerEngine(t *testing.T) {
 }
 
 func TestAlreadyHeldIncompleteOfferRequestsNextPart(t *testing.T) {
+	t.Parallel()
 	me, peer, conn := rawReferenceOfferPeer(t)
 	local, exists := me.getDeviceByID(me.localDeviceID)
 	assert.True(t, exists)
@@ -149,6 +153,7 @@ func offerContainsFrame(offer *referenceOffer, frameType uint16, id ID) bool {
 }
 
 func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
 	bobDevID := bob.localDeviceID
@@ -226,6 +231,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 }
 
 func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	meSync := newBounceUser("MeSync")
 	t.Cleanup(meSync.Shutdown)
@@ -263,19 +269,20 @@ func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
 	assert.Equal(t, total, me.countReferencesForSyncDevice(syncID, me.currentUserID()))
 
 	// Exact boundary: limit == total must NOT mark Incomplete.
-	smallOffers(t, total)
+	smallOffers(t, total, me)
 	exactOffer := me.getReferenceOfferFor(syncID)
 	assert.Equal(t, total, len(exactOffer.References))
 	assert.False(t, exactOffer.Incomplete, "offer matching maximumReferencesPerOffer exactly must not be Incomplete")
 
 	// One below total: limit == total-1 MUST mark Incomplete and stop at total-1 references.
-	smallOffers(t, total-1)
+	smallOffers(t, total-1, me)
 	splitOffer := me.getReferenceOfferFor(syncID)
 	assert.Equal(t, total-1, len(splitOffer.References))
 	assert.True(t, splitOffer.Incomplete, "offer with remaining frames beyond limit must be Incomplete")
 }
 
 func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 	disconnectFrom(t, me, alice)
 	disconnectFrom(t, me, bob)
@@ -317,7 +324,7 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 
 	// Shrink maximumReferencesPerOffer below the number of DMs to prove processReferenceOffer
 	// does not silently drop acks for already-held frames beyond the per-offer cap.
-	smallOffers(t, 2)
+	smallOffers(t, 2, me)
 
 	// 1. Sync device offers all 6 Alice DMs + 2 Bob DMs -> all 8 must be acked despite smallOffers(2).
 	var syncOffered []frameReference
@@ -354,6 +361,7 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 }
 
 func TestSplitReferenceOfferOrdersStateBeforeMessagesAndMessagesChronologically(t *testing.T) {
+	t.Parallel()
 	// Every identity, settings, and group-consensus frame must precede bulk content frames so split
 	// offers never deliver DMs/GMs before group-introduced users, confirmations, or blocked-group settings.
 	stateTypes := []uint16{

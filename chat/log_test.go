@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 // fields carrying things people wrote are redacted, before a line is written.
 
 func TestTheLogFileNamesNoAddresses(t *testing.T) {
+	t.Parallel()
 	alice := newTestnet().Address()
 	bob := newTestnet().Address()
 
@@ -46,26 +48,24 @@ func TestTheLogFileNamesNoAddresses(t *testing.T) {
 }
 
 func TestSanitisingCanBeSwitchedOffForDebugging(t *testing.T) {
+	t.Parallel()
 	address := newTestnet().Address()
 	entry := log.WithFields(log.Fields{"peer": address, "name": "Samantha"})
 
-	// The hook decides per entry, so the switch can be flipped here without restarting anything
-	unsanitizedLogs = true
-	t.Cleanup(func() { unsanitizedLogs = false })
-	hook := &filehook{}
-
 	// Format the entry the way the hook would in each mode
-	scrubbed, _ := nocolor.Format(sanitizeLogEntry(entry))
-	raw, _ := nocolor.Format(entry)
-	assert.False(t, strings.Contains(string(scrubbed), address))
-	assert.True(t, strings.Contains(string(raw), address))
-	assert.True(t, strings.Contains(string(raw), "Samantha"))
+	var scrubbedBuf, rawBuf bytes.Buffer
+	scrubbedHook := &filehook{writer: &scrubbedBuf}
+	rawHook := &filehook{unsanitized: true, writer: &rawBuf}
 
-	// And the hook itself writes without error in the unsanitised mode
-	assert.NoError(t, hook.Fire(entry))
+	assert.NoError(t, scrubbedHook.Fire(entry))
+	assert.NoError(t, rawHook.Fire(entry))
+	assert.False(t, strings.Contains(scrubbedBuf.String(), address))
+	assert.True(t, strings.Contains(rawBuf.String(), address))
+	assert.True(t, strings.Contains(rawBuf.String(), "Samantha"))
 }
 
 func TestTheLogFileCarriesNothingPeopleWrote(t *testing.T) {
+	t.Parallel()
 	entry := log.WithFields(log.Fields{
 		"name":  "Samantha",
 		"text":  "see you at the usual place",

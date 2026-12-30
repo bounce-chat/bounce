@@ -43,7 +43,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	}
 
 	// Make sure we sent a request to this peer recently
-	if !pendingAddUserRequests.isExpectedFrom(peer.String()) {
+	if b.pairing.pendingAddUserRequests == nil || !b.pairing.pendingAddUserRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("ignoring add user request accepted from a peer we did not recently send a request to")

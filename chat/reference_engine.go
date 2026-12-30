@@ -5,7 +5,7 @@ import (
 	stdlog "log"
 	"os"
 	"sync"
-	"sync/atomic"
+	"testing"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -15,25 +15,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-var referenceRequestMutex sync.Mutex
-
 var referenceStateOffered = 0
 var referenceStateRequested = 1
 var referenceStateRefused = 2 // the peer served it and we would not take it; do not ask them for it again
-
-// TODO: might make sense to dynamically retry depending on size of offer
-// How long to wait for an ack before re-sending a reference offer or request, or treating a request as failed.
-// Stored in milliseconds and atomic because tests shorten it while engine goroutines started by earlier tests
-// are still reading it.
-var referenceRetryMillis = func() *atomic.Int64 {
-	millis := &atomic.Int64{}
-	millis.Store(30_000)
-	return millis
-}()
-
-func referenceRetryInterval() time.Duration {
-	return time.Duration(referenceRetryMillis.Load()) * time.Millisecond
-}
 
 type frameReference struct {
 	ID         ID     `gorm:"primary_key;" msgpack:"-"`
@@ -55,6 +39,11 @@ func (fr *frameReference) BeforeCreate(tx *gorm.DB) error {
 	fr.CreatedAt = time.Now().Unix()
 	return nil
 }
+
+var (
+	testRefSchemaDDLMu sync.Mutex
+	testRefSchemaDDL   []string
+)
 
 func (b *Bounce) openReferenceDatabase() {
 	gormLogger := logger.New(
@@ -84,13 +73,47 @@ func (b *Bounce) openReferenceDatabase() {
 	}
 	sqliteDB.SetMaxOpenConns(1)
 
-	err = b.referenceDatabase.AutoMigrate(
-		&frameReference{},
-	)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error migrating the reference database")
+	usedCached := false
+	if testing.Testing() {
+		testRefSchemaDDLMu.Lock()
+		cached := testRefSchemaDDL
+		testRefSchemaDDLMu.Unlock()
+		if len(cached) > 0 {
+			err = b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+				for _, stmt := range cached {
+					if err := tx.Exec(stmt).Error; err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error replaying cached reference database schema")
+			}
+			usedCached = true
+		}
+	}
+	if !usedCached {
+		err = b.referenceDatabase.AutoMigrate(
+			&frameReference{},
+		)
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("error migrating the reference database")
+		}
+		if testing.Testing() {
+			var ddl []string
+			if err := b.referenceDatabase.Raw("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid").Scan(&ddl).Error; err == nil && len(ddl) > 0 {
+				testRefSchemaDDLMu.Lock()
+				if len(testRefSchemaDDL) == 0 {
+					testRefSchemaDDL = ddl
+				}
+				testRefSchemaDDLMu.Unlock()
+			}
+		}
 	}
 
 	b.background(b.keepReferenceDatabasePruned)
@@ -102,7 +125,7 @@ func (b *Bounce) keepReferenceDatabasePruned() {
 
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case <-databasePruningTicker.C:
 		}
@@ -114,13 +137,13 @@ func (b *Bounce) keepReferenceDatabasePruned() {
 // request attempts or lived past unknownReferenceLifetime, even if the peer keeps its socket alive.
 func (b *Bounce) expireUnknownReferences() {
 	nowMs := time.Now().UnixMilli()
-	retryCutoff := nowMs - referenceRetryMillis.Load()
-	ageCutoff := time.Now().Unix() - int64(unknownReferenceLifetime.Seconds())
+	retryCutoff := nowMs - b.limits.getReferenceRetryInterval().Milliseconds()
+	ageCutoff := time.Now().Unix() - int64(b.limits.getUnknownReferenceLifetime().Seconds())
 	err := b.referenceDatabase.Where(
 		"known_peer = ? AND ((state = ? AND attempts >= ? AND last_action < ?) OR created_at < ?)",
 		false,
 		referenceStateRequested,
-		maximumUnknownReferenceAttempts,
+		b.limits.getMaximumUnknownReferenceAttempts(),
 		retryCutoff,
 		ageCutoff,
 	).Delete(&frameReference{}).Error
@@ -168,7 +191,7 @@ func (b *Bounce) pruneReferences() {
 // that we do have we ack while handling the offer.  Returns how many offered
 // references were dropped for lack of room.
 func (b *Bounce) loadReferenceOffer(peer ID, ro []frameReference) int {
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 
 	log.WithFields(log.Fields{
 		"peer": peer,
@@ -185,16 +208,17 @@ func (b *Bounce) loadReferenceOffer(peer ID, ro []frameReference) int {
 	var fromPeer, total int64
 	b.referenceDatabase.Model(&frameReference{}).Where("peer = ?", peer).Count(&fromPeer)
 	b.referenceDatabase.Model(&frameReference{}).Count(&total)
-	maxPerOffer := maxReferencesPerOffer()
+	maxPerOffer := b.limits.getMaximumReferencesPerOffer()
+	maxRefs := b.limits.getMaximumReferences()
 	var room int64
 	if peerKnown {
-		room = min(int64(maxPerOffer)-fromPeer, int64(maximumReferences)-total)
+		room = min(int64(maxPerOffer)-fromPeer, int64(maxRefs)-total)
 	} else {
 		var totalUnknown int64
 		b.referenceDatabase.Model(&frameReference{}).Where("known_peer = ?", false).Count(&totalUnknown)
-		peerLimit := min(maxPerOffer, maximumUnknownReferencesPerPeer)
-		unknownLimit := min(maximumReferences, maximumUnknownReferences)
-		room = min(int64(peerLimit)-fromPeer, int64(unknownLimit)-totalUnknown, int64(maximumReferences)-total)
+		peerLimit := min(maxPerOffer, b.limits.getMaximumUnknownReferencesPerPeer())
+		unknownLimit := min(maxRefs, b.limits.getMaximumUnknownReferences())
+		room = min(int64(peerLimit)-fromPeer, int64(unknownLimit)-totalUnknown, int64(maxRefs)-total)
 	}
 	refresh := clause.OnConflict{
 		Columns:   []clause.Column{{Name: "frame_id"}, {Name: "type"}, {Name: "peer"}},
@@ -263,7 +287,7 @@ func (b *Bounce) loadReferenceOffer(peer ID, ro []frameReference) int {
 
 	b.makeReferenceRequests()
 	b.scheduleReferenceRetry()
-	referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Unlock()
 
 	return dropped
 }
@@ -278,17 +302,17 @@ func (b *Bounce) scheduleReferenceRetry() {
 	b.referenceState.referenceRetryScheduled = true
 	b.background(func() {
 		for {
-			retry := referenceRetryInterval()
+			retry := b.limits.getReferenceRetryInterval()
 			if !b.sleepOrDone(retry + min(retry, time.Second)) {
 				return
 			}
-			referenceRequestMutex.Lock()
-			// Never race an in-progress applyCatchUp (between catchUpMutex.Unlock() and
+			b.locks.referenceRequest.Lock()
+			// Never race an in-progress applyCatchUp (between b.locks.catchUp.Unlock() and
 			// loadCatchUp() / requestOutstandingReferencesFrom()): if any catch-up is
 			// actively being processed, wait for the next tick instead of blocking on
 			// catchUpMutex while holding referenceRequestMutex.
 			if len(b.referenceState.activeCatchUpPeers) > 0 {
-				referenceRequestMutex.Unlock()
+				b.locks.referenceRequest.Unlock()
 				continue
 			}
 			b.makeReferenceRequests()
@@ -298,17 +322,17 @@ func (b *Bounce) scheduleReferenceRetry() {
 				Count(&pending).Error
 			if err != nil {
 				b.referenceState.referenceRetryScheduled = false
-				referenceRequestMutex.Unlock()
+				b.locks.referenceRequest.Unlock()
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 				}).Fatal("error counting pending frame references for retry")
 			}
 			if pending == 0 {
 				b.referenceState.referenceRetryScheduled = false
-				referenceRequestMutex.Unlock()
+				b.locks.referenceRequest.Unlock()
 				return
 			}
-			referenceRequestMutex.Unlock()
+			b.locks.referenceRequest.Unlock()
 		}
 	})
 }
@@ -391,8 +415,8 @@ func (b *Bounce) loadCatchUp(peer ID, cu []frameReference) ([]ID, int64) {
 // requestOutstandingReferencesFrom is called when an incomplete catchup is finished, and is used to request the
 // next batch of data from the peer.
 func (b *Bounce) requestOutstandingReferencesFrom(peer ID) {
-	referenceRequestMutex.Lock()
-	defer referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Lock()
+	defer b.locks.referenceRequest.Unlock()
 
 	var outstanding []frameReference
 	err := b.referenceDatabase.Where("peer = ? AND state != ?", peer, referenceStateRefused).Find(&outstanding).Error
@@ -427,8 +451,8 @@ func (b *Bounce) requestOutstandingReferencesFrom(peer ID) {
 
 // forgetReferencesFrom drops everything a peer has offered us
 func (b *Bounce) forgetReferencesFrom(peer ID) {
-	referenceRequestMutex.Lock()
-	defer referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Lock()
+	defer b.locks.referenceRequest.Unlock()
 
 	err := b.referenceDatabase.Where("peer = ?", peer).Delete(&frameReference{}).Error
 	if err != nil {
@@ -472,7 +496,7 @@ func (b *Bounce) refuseReference(peer ID, frameID ID, frameType uint16) int64 {
 // retryRefusedKnownReferences re-queues previously refused references from known peers so frames
 // that were only rejected before a group was restored or a premature clear rolled back are fetched.
 func (b *Bounce) retryRefusedKnownReferences() {
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 	res := b.referenceDatabase.
 		Table("frame_references").
 		Where("known_peer = ? AND state = ?", true, referenceStateRefused).
@@ -481,25 +505,26 @@ func (b *Bounce) retryRefusedKnownReferences() {
 			"last_action": time.Now().UnixMilli(),
 		})
 	if res.Error != nil {
-		referenceRequestMutex.Unlock()
+		b.locks.referenceRequest.Unlock()
 		log.WithFields(log.Fields{
 			"error": res.Error.Error(),
 		}).Fatal("error re-queueing refused references from known peers")
 	}
 	if res.RowsAffected > 0 {
 		b.makeReferenceRequests()
+		b.scheduleReferenceRetry()
 	}
-	referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Unlock()
 }
 
 func (b *Bounce) makeReferenceRequests() {
 	b.expireUnknownReferences()
 
 	// Make sure we aren't handling a catch up while checking what we still need to request
-	catchUpMutex.Lock()
+	b.locks.catchUp.Lock()
 
 	now := time.Now().UnixMilli()
-	retryCutoff := now - referenceRetryMillis.Load()
+	retryCutoff := now - b.limits.getReferenceRetryInterval().Milliseconds()
 
 	// Get a unique list of all the frames we need to learn about and a device we can get them from.  This includes all frames that have been offered to
 	// us that we haven't requested yet (skipping peers that already have an active request in flight so catch-ups from the same peer do not race or
@@ -532,7 +557,7 @@ func (b *Bounce) makeReferenceRequests() {
 			"error": err.Error(),
 		}).Fatal("error getting frame references from reference database")
 	}
-	catchUpMutex.Unlock()
+	b.locks.catchUp.Unlock()
 
 	// Prepare reference requests for each device that is in the list of references to request
 	referenceRequests := map[ID][]frameReference{}
@@ -543,6 +568,68 @@ func (b *Bounce) makeReferenceRequests() {
 		referenceRequests[reference.Peer] = append(referenceRequests[reference.Peer], reference)
 	}
 	for peer, frs := range referenceRequests {
+		// Drop any references whose frames arrived concurrently (via catch-up or live broadcast)
+		// since this offer was loaded, so we do not loop requesting frames the peer already marked delivered.
+		if b.database != nil && !b.encrypted && !b.isEncryptedDevice(peer) {
+			stillNeeded, acks := b.processReferenceOffer(peer, frs)
+			if len(stillNeeded) < len(frs) {
+				neededSet := make(map[frameReference]bool, len(stillNeeded))
+				for _, ref := range stillNeeded {
+					neededSet[frameReference{FrameID: ref.FrameID, Type: ref.Type}] = true
+				}
+				kept := make([]frameReference, 0, len(stillNeeded))
+				staleRowIDs := make([]ID, 0, len(frs)-len(stillNeeded))
+				for _, fr := range frs {
+					if neededSet[frameReference{FrameID: fr.FrameID, Type: fr.Type}] {
+						kept = append(kept, fr)
+					} else {
+						staleRowIDs = append(staleRowIDs, fr.ID)
+					}
+				}
+				if len(staleRowIDs) > 0 {
+					err = b.referenceDatabase.Transaction(func(tx *gorm.DB) error {
+						for start := 0; start < len(staleRowIDs); start += catchUpMetadataBatchSize {
+							end := min(start+catchUpMetadataBatchSize, len(staleRowIDs))
+							if err := tx.Where("id IN ?", staleRowIDs[start:end]).Delete(&frameReference{}).Error; err != nil {
+								return err
+							}
+						}
+						return nil
+					})
+					if err != nil {
+						log.WithFields(log.Fields{
+							"error": err.Error(),
+						}).Fatal("error deleting already-received frame references")
+					}
+				}
+				requestNext := len(kept) == 0 && b.outstandingReferencesFrom(peer) == 0 && b.incompleteOfferFrom(peer)
+				if requestNext {
+					b.setIncompleteOfferFrom(peer, false)
+				}
+				if len(acks) > 0 || requestNext {
+					peerID := peer
+					peerAcks := acks
+					askNext := requestNext
+					b.background(func() {
+						if len(peerAcks) > 0 {
+							b.sendDirect(peerID, &ack{References: peerAcks})
+						}
+						if askNext {
+							b.sendDirect(peerID, requestReferenceOffer{})
+						}
+					})
+				}
+				if len(kept) == 0 {
+					if !requestNext && b.outstandingReferencesFrom(peer) == 0 {
+						peerID := peer
+						b.background(func() { b.noteSyncInboundComplete(peerID) })
+					}
+					continue
+				}
+				frs = kept
+			}
+		}
+
 		log.WithFields(log.Fields{
 			"peer": peer,
 			"len":  len(frs),

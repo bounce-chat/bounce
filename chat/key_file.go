@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"testing"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/zeebo/blake3"
@@ -33,11 +34,24 @@ const masterKeySize = 32
 const keystoreSecretSize = 32
 
 // The cost of stretching a new password with Argon2id.  The values are written into the key file beside the salt, so
-// they can be raised later without stranding a file written under these.
+// they can be raised later without stranding a file written under these.  Under go test, lower defaults keep
+// password tests fast while golden fixtures still exercise the production parameters embedded in their headers.
 const passwordSaltSize = 16
-const passwordPasses = 3
-const passwordMemoryKiB = 64 * 1024
 const passwordLanes = 4
+
+var passwordPasses uint32 = func() uint32 {
+	if testing.Testing() {
+		return 2
+	}
+	return 3
+}()
+
+var passwordMemoryKiB uint32 = func() uint32 {
+	if testing.Testing() {
+		return 128
+	}
+	return 64 * 1024
+}()
 
 // The most a key file may ask of Argon2id.  The cost is read from the file before anything authenticates it, so a
 // damaged or doctored file must not be able to ask for all of the device's memory.

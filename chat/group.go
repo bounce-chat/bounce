@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -11,8 +10,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
-
-var groupMutex sync.Mutex
 
 var errInvalidGroupImages = errors.New("group creation image is not an ID")
 var errInvalidGroupInvites = errors.New("group creation has invites")
@@ -215,7 +212,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 		imagesString = icon.ID.String()
 	}
 
-	creationTime := nowUnix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := b.nowUnix() - 1 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,
@@ -288,7 +285,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 
 	b.reloadGroupConsensus(g.ID)
 	b.deriveGroupKeys(g.ID)
-	go b.refreshMailboxRequests()
+	b.background(b.refreshMailboxRequests)
 
 	uiGroup := Group{
 		ID:                     g.ID,
@@ -308,10 +305,10 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	}
 
 	b.emit(OpenNewGroupChat{Group: uiGroup})
-	go func() {
+	b.background(func() {
 		b.broadcast(&gc)
 		b.inviteInitialUsersToGroup(g.ID, ng.InitialInvites)
-	}()
+	})
 
 	return nil
 }

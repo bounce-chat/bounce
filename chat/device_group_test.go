@@ -113,6 +113,7 @@ func deviceCount(t *testing.T, b *Bounce, owner ID) int {
 }
 
 func TestLearningADeviceCostsTheSameHoweverManyTheUserHas(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	growDeviceGroup(t, me, aliceID, alice, 200)
@@ -145,6 +146,7 @@ func TestLearningADeviceCostsTheSameHoweverManyTheUserHas(t *testing.T) {
 }
 
 func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	validator, _ := validatorFor(me)
@@ -207,6 +209,7 @@ func TestANewDeviceIsOnlyAcceptedFromOneOfTheUsersDevices(t *testing.T) {
 }
 
 func TestADeviceCannotBeReminted(t *testing.T) {
+	t.Parallel()
 	_, alice, bob, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	newKey := bnc01NewOnion()
@@ -230,6 +233,7 @@ func TestADeviceCannotBeReminted(t *testing.T) {
 }
 
 func TestADeviceCannotBeReboundToAnotherUser(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	aliceUser, ok := alice.currentUser()
 	assert.True(t, ok)
@@ -249,6 +253,7 @@ func TestADeviceCannotBeReboundToAnotherUser(t *testing.T) {
 }
 
 func TestIsValidAdditionUsesRevokeKeepList(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	validator, _ := validatorFor(me)
@@ -287,6 +292,7 @@ func TestIsValidAdditionUsesRevokeKeepList(t *testing.T) {
 }
 
 func TestRevokeDeviceListsDevicesIntroducedByTheTarget(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	aliceID := alice.currentUserID()
@@ -315,6 +321,7 @@ func TestRevokeDeviceListsDevicesIntroducedByTheTarget(t *testing.T) {
 }
 
 func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	aliceDevID := alice.localDeviceID
@@ -383,6 +390,7 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 }
 
 func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
+	t.Parallel()
 	me, _, bob, groupID := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
 	bobDevID := bob.localDeviceID
@@ -444,6 +452,7 @@ func TestCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 }
 
 func TestAddUserCannotAdoptDeviceIntroducedByRevokedSyncDevice(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	meID := me.currentUserID()
@@ -490,6 +499,7 @@ func TestAddUserCannotAdoptDeviceIntroducedByRevokedSyncDevice(t *testing.T) {
 }
 
 func TestAddUserAcceptsVerifiableUnknownSyncDevice(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	meID := me.currentUserID()
@@ -520,6 +530,7 @@ func TestAddUserAcceptsVerifiableUnknownSyncDevice(t *testing.T) {
 }
 
 func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	now := time.Now().Unix()
@@ -598,6 +609,7 @@ func TestRejectedAddUserDoesNotSaveDevicesForNewCounterparty(t *testing.T) {
 }
 
 func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
+	t.Parallel()
 	me, _, bob, _ := createUsersAndGroups(t)
 	bobID := bob.currentUserID()
 	bobDevID := bob.localDeviceID
@@ -687,41 +699,50 @@ func TestAddUserCarriedRecordsRespectRevokeKeepList(t *testing.T) {
 }
 
 func TestAUserHasAtMostTheMaximumNumberOfDevices(t *testing.T) {
+	t.Parallel()
+	const testMaxDevices = 16
+
 	me, alice, _, _ := createUsersAndGroups(t)
+	me.limits.maximumDevicesPerUser.Store(testMaxDevices)
 	aliceID := alice.currentUserID()
-	growDeviceGroup(t, me, aliceID, alice, maximumDevicesPerUser-2)
-	assert.Equal(t, maximumDevicesPerUser-1, deviceCount(t, me, aliceID))
+	growDeviceGroup(t, me, aliceID, alice, testMaxDevices-2)
+	assert.Equal(t, testMaxDevices-1, deviceCount(t, me, aliceID))
 
 	// The last device under the cap is learned, the one after it is not
 	last := introducedByBounce(aliceID, alice, bnc01NewOnion(), time.Now().Unix())
 	_, accepted := me.handleDevice(alice.localDeviceID, last.getPayload(), nil, false)
 	assert.True(t, accepted)
-	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, aliceID))
+	assert.Equal(t, testMaxDevices, deviceCount(t, me, aliceID))
 
 	oneTooMany := introducedByBounce(aliceID, alice, bnc01NewOnion(), time.Now().Unix())
 	_, accepted = me.handleDevice(alice.localDeviceID, oneTooMany.getPayload(), nil, false)
 	assert.False(t, accepted)
-	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, aliceID))
+	assert.Equal(t, testMaxDevices, deviceCount(t, me, aliceID))
 
 	// A whole record is held to the same cap: Alice's full group is valid, with one more device it is not
 	validator, counting := validatorFor(me)
+	validator.limits.maximumDevicesPerUser.Store(testMaxDevices)
 	var aliceRecord user
 	assert.NoError(t, me.database.Preload("Devices.Signature").Preload("Devices.Listeners").First(&aliceRecord, "id = ?", aliceID).Error)
 	me.attachUserDeviceListeners(&aliceRecord)
 	started := time.Now()
 	assert.True(t, validator.hasValidDeviceGroup(aliceRecord))
 	t.Logf("validating a full device group of %d devices took %s and %d network verifications",
-		maximumDevicesPerUser, time.Since(started), counting.verifications.Load())
+		testMaxDevices, time.Since(started), counting.verifications.Load())
 	aliceRecord.Devices = append(aliceRecord.Devices, oneTooMany)
 	assert.False(t, validator.hasValidDeviceGroup(aliceRecord))
 }
 
 func TestWeStopPairingSyncDevicesAtTheMaximum(t *testing.T) {
+	t.Parallel()
+	const testMaxDevices = 16
+
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
+	me.limits.maximumDevicesPerUser.Store(testMaxDevices)
 	meID := me.currentUserID()
-	growDeviceGroup(t, me, meID, me, maximumDevicesPerUser-1)
-	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, meID))
+	growDeviceGroup(t, me, meID, me, testMaxDevices-1)
+	assert.Equal(t, testMaxDevices, deviceCount(t, me, meID))
 
 	// A new device with a valid, unexpired offer and a good signature would normally be paired
 	assert.NoError(t, me.database.Create(&syncDeviceOffer{Timestamp: time.Now().Unix(), Secret: "full-house"}).Error)
@@ -738,10 +759,11 @@ func TestWeStopPairingSyncDevicesAtTheMaximum(t *testing.T) {
 
 	_, stored := me.getDeviceByID(newDevice.id())
 	assert.False(t, stored, "we would have a device group peers refuse")
-	assert.Equal(t, maximumDevicesPerUser, deviceCount(t, me, meID))
+	assert.Equal(t, testMaxDevices, deviceCount(t, me, meID))
 }
 
 func TestAWholeRecordIsStillCheckedInFull(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceID := alice.currentUserID()
 	validator, _ := validatorFor(me)
@@ -771,6 +793,7 @@ func TestAWholeRecordIsStillCheckedInFull(t *testing.T) {
 // A user record's Images field is stored exactly as a peer sent it and parsed later, so a bad value has to be refused
 // at every ingress and again at the database, and a bad row that is already present must not take the process down.
 func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 
 	carol := newBounceUser("Carol")
@@ -843,6 +866,7 @@ func TestUserRecordImagesAreValidatedBeforeTheyAreStored(t *testing.T) {
 }
 
 func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	bob := newBounceUser("Bob")
@@ -939,6 +963,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 }
 
 func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	bob := newBounceUser("Bob")
@@ -1050,6 +1075,7 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 }
 
 func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	offerID := offer.currentUserID()
@@ -1113,6 +1139,7 @@ func TestSyncDevicePairingCarriesDeviceRevocations(t *testing.T) {
 }
 
 func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	now := time.Now().Unix()
 
@@ -1167,11 +1194,12 @@ func TestCarriedDeviceRevocationsIgnoreNonRevokesAndForeignTargets(t *testing.T)
 	assert.Equal(t, int64(0), bobSecondAfter.RevokedAt, "revocations targeting another user must not apply via DeviceRevocations")
 
 	// Exceeding the cap is rejected by validUserRecord.
-	aliceRecord.DeviceRevocations = make([][]byte, maximumDevicesPerUser+1)
+	aliceRecord.DeviceRevocations = make([][]byte, defaultMaximumDevicesPerUser+1)
 	assert.Error(t, validUserRecord(aliceRecord))
 }
 
 func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
+	t.Parallel()
 	victim := newBounceUser("Victim")
 	t.Cleanup(victim.Shutdown)
 	mallory := newBounceUser("Mallory")
@@ -1238,6 +1266,7 @@ func TestUserIDSquattingViaBaitGroupIsRefused(t *testing.T) {
 }
 
 func TestUserIDDerivationAndBeforeCreateBackstop(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 
@@ -1268,6 +1297,7 @@ func TestUserIDDerivationAndBeforeCreateBackstop(t *testing.T) {
 }
 
 func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// Add Carol as a DM-only contact of Me (not sharing any group with Alice)
@@ -1389,6 +1419,7 @@ func TestDeviceFrameDoesNotLeakKnownAddresses(t *testing.T) {
 }
 
 func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *testing.T) {
+	t.Parallel()
 	_, alice, bob := bnc01ContactsNoGroup(t)
 
 	now := time.Now().Unix()
@@ -1419,7 +1450,7 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	assert.NoError(t, alice.database.Where("target = ? AND type = ?", groupID, updateGroupTypeInviteUser).First(&inviteUG).Error)
 	deliverStored(bob, alice.localDeviceID, alice, &inviteUG, false)
 	deliverStored(bob, alice.localDeviceID, alice, &gc, false)
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob)
 	assert.NoError(t, bob.acceptInvite(groupID))
 
 	// Alice's second device renames the group on Bob after the invite/accept.
@@ -1471,11 +1502,12 @@ func TestRevokingDeviceWithGroupUpdatesAndCarriedRevocationsDoesNotDeadlock(t *t
 	storedSecond, found := bob.getDeviceByID(secondDev.ID)
 	assert.True(t, found)
 	assert.True(t, storedSecond.RevokedAt != 0)
-	assert.True(t, updateDeviceMutex.TryLock(), "updateDeviceMutex must not remain locked after handleUpdateDevice")
-	updateDeviceMutex.Unlock()
+	assert.True(t, bob.locks.updateDevice.TryLock(), "updateDeviceMutex must not remain locked after handleUpdateDevice")
+	bob.locks.updateDevice.Unlock()
 }
 
 func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 	bob := newBounceUser("Bob")
@@ -1562,6 +1594,7 @@ func TestCompromisedIntroducedDeviceCannotRemintID(t *testing.T) {
 }
 
 func TestSiblingDeviceCannotOverwriteAnotherDevicesECDHPublicKey(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice")
 	t.Cleanup(alice.Shutdown)
 

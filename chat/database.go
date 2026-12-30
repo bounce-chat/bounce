@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -30,33 +31,29 @@ const (
 	maxMessageTimerSleep         = 5 * time.Minute
 )
 
-// Vars so tests can shrink the rank cutoffs without creating 100+ test users.
-var (
-	initialStateRecentMaxThreads = 30
-	initialStateWarmMaxThreads   = 100
-)
-
 // Who a peer address belongs to can only change when a device row is created, an encrypted sync device is added, or
 // the encrypted device cache is written.  Each of those bumps this generation, so a socket loop that could not place
 // its peer re-resolves it only once something that could change the answer has happened, rather than on every
 // frame.  Without that, each frame from a peer we cannot place costs several database queries, and a stream of tiny
 // frames from a stranger keeps the connection pool busy for everything else.
-var peerIdentityGeneration atomic.Uint64
-
-func peerIdentitiesChanged() {
-	peerIdentityGeneration.Add(1)
+func (b *Bounce) peerIdentitiesChanged() {
+	b.contacts.peerIdentityGeneration.Add(1)
 }
 
 type identityWatch struct {
-	seen uint64
+	generation *atomic.Uint64
+	seen       uint64
 }
 
-func watchPeerIdentities() *identityWatch {
-	return &identityWatch{seen: peerIdentityGeneration.Load()}
+func (b *Bounce) watchPeerIdentities() *identityWatch {
+	return &identityWatch{
+		generation: &b.contacts.peerIdentityGeneration,
+		seen:       b.contacts.peerIdentityGeneration.Load(),
+	}
 }
 
 func (w *identityWatch) changed() bool {
-	current := peerIdentityGeneration.Load()
+	current := w.generation.Load()
 	if current == w.seen {
 		return false
 	}
@@ -80,9 +77,18 @@ func restrictDatabaseFiles(dsn string) {
 // platformContextKey is where the install's Platform is kept in the context of the engine's database
 type platformContextKey struct{}
 
+// In tests, cache the exact DDL produced by GORM's AutoMigrate on the first empty database so
+// subsequent brand-new test databases replay the identical schema in one SQLite transaction.
+var (
+	testSchemaDDLMu sync.Mutex
+	testSchemaDDL   []string
+)
+
 // The DSN a database is opened with holds its key, so only the path is ever logged
 func (b *Bounce) openDatabase(databaseKey []byte) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.db"
+	_, statErr := os.Stat(databasePath)
+	isNewDB := errors.Is(statErr, os.ErrNotExist)
 	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
 	if testing.Testing() {
 		databaseFile += "&_synchronous=OFF"
@@ -123,7 +129,9 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	b.requireEncryptedDatabase()
 
 	// A hook on a model is handed the database and nothing else, so what a hook needs of the engine travels with it
-	b.database = b.database.WithContext(context.WithValue(context.Background(), platformContextKey{}, b.platform))
+	dbCtx := context.WithValue(context.Background(), platformContextKey{}, b.platform)
+	dbCtx = context.WithValue(dbCtx, bounceContextKey{}, b)
+	b.database = b.database.WithContext(dbCtx)
 
 	// Keep a small SQLite WAL pool (4 connections) so concurrent reads don't wait behind each other; writes still serialize via _txlock=immediate.
 	sqliteDB, err := b.database.DB()
@@ -135,75 +143,111 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	sqliteDB.SetMaxOpenConns(4)
 	sqliteDB.SetMaxIdleConns(4)
 
-	// Migrate
-	err = b.database.AutoMigrate(
-		&localDeviceIdentity{},
-		&user{},
-		&device{},
-		&listener{},
-		&encryptedDevice{},
-		&introductionSignature{},
-		&directMessage{},
-		&syncDeviceOffer{},
-		&deliveryRecord{},
-		&updateDM{},
-		&groupCreation{},
-		&group{},
-		&groupMessage{},
-		&updateGroup{},
-		&addUser{},
-		&addUserOffer{},
-		&customScope{},
-		&departedGroup{},
-		&confirmation{},
-		&profileSettings{},
-		&updateUser{},
-		&updateDevice{},
-		&readReceipt{},
-		&updateSettings{},
-		&file{},
-		&chunk{},
-		&chunkOffer{},
-		&imageAttachment{},
-		&fileAttachment{},
-		&draft{},
-		&encryptedChunkOffer{},
-		&encryptedClearBefore{},
-		&groupKey{},
-		&dmKey{},
-		&userKeyHistory{},
-		&signature{},
-	)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error migrating the database")
+	// Migrate (under testing.Testing(), replay the cached DDL for brand-new empty DBs in one transaction)
+	usedCachedSchema := false
+	if testing.Testing() && isNewDB {
+		testSchemaDDLMu.Lock()
+		cached := testSchemaDDL
+		testSchemaDDLMu.Unlock()
+		if len(cached) > 0 {
+			err = b.database.Transaction(func(tx *gorm.DB) error {
+				for _, stmt := range cached {
+					if err := tx.Exec(stmt).Error; err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("error replaying cached test database schema")
+			}
+			usedCachedSchema = true
+		}
 	}
 
-	// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
-	// fast unread counts, fast delivery/receipt lookups, and startup pruning.
-	indexes := []string{
-		"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
-		"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
-		"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
-		"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
-		"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
-		"CREATE INDEX IF NOT EXISTS idx_gm_pending_undeliverable ON group_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
-		"CREATE INDEX IF NOT EXISTS idx_udm_target_order ON update_dms (target, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_ug_target_order ON update_groups (target, applied, custom_scope, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
-		"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
-		"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
-		"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
-	}
-	for _, stmt := range indexes {
-		if err := b.database.Exec(stmt).Error; err != nil {
+	if !usedCachedSchema {
+		err = b.database.AutoMigrate(
+			&localDeviceIdentity{},
+			&user{},
+			&device{},
+			&listener{},
+			&encryptedDevice{},
+			&introductionSignature{},
+			&directMessage{},
+			&syncDeviceOffer{},
+			&deliveryRecord{},
+			&updateDM{},
+			&groupCreation{},
+			&group{},
+			&groupMessage{},
+			&updateGroup{},
+			&addUser{},
+			&addUserOffer{},
+			&customScope{},
+			&departedGroup{},
+			&confirmation{},
+			&profileSettings{},
+			&updateUser{},
+			&updateDevice{},
+			&readReceipt{},
+			&updateSettings{},
+			&file{},
+			&chunk{},
+			&chunkOffer{},
+			&imageAttachment{},
+			&fileAttachment{},
+			&draft{},
+			&encryptedChunkOffer{},
+			&encryptedClearBefore{},
+			&groupKey{},
+			&dmKey{},
+			&userKeyHistory{},
+			&signature{},
+		)
+		if err != nil {
 			log.WithFields(log.Fields{
-				"sql":   stmt,
 				"error": err.Error(),
-			}).Fatal("error creating database index")
+			}).Fatal("error migrating the database")
+		}
+
+		// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
+		// fast unread counts, fast delivery/receipt lookups, and startup pruning.
+		indexes := []string{
+			"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
+			"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
+			"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
+			"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
+			"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
+			"CREATE INDEX IF NOT EXISTS idx_gm_pending_undeliverable ON group_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+			"CREATE INDEX IF NOT EXISTS idx_udm_target_order ON update_dms (target, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_ug_target_order ON update_groups (target, applied, custom_scope, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
+			"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
+			"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
+			"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
+		}
+		for _, stmt := range indexes {
+			if err := b.database.Exec(stmt).Error; err != nil {
+				log.WithFields(log.Fields{
+					"sql":   stmt,
+					"error": err.Error(),
+				}).Fatal("error creating database index")
+			}
+		}
+
+		if testing.Testing() && isNewDB {
+			var ddl []string
+			if err := b.database.Raw("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid").Scan(&ddl).Error; err == nil && len(ddl) > 0 {
+				testSchemaDDLMu.Lock()
+				if len(testSchemaDDL) == 0 {
+					testSchemaDDL = ddl
+				}
+				testSchemaDDLMu.Unlock()
+			}
 		}
 	}
 
@@ -268,7 +312,7 @@ func (b *Bounce) pruneDirectMessages(emitEvents bool) {
 	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
+	undeliverableCutoff := now - int64(b.limits.getUndeliverableAfter().Seconds())
 	var candidateIDs []ID
 	err = b.database.
 		Table("direct_messages").
@@ -332,7 +376,7 @@ func (b *Bounce) pruneGroupMessages(emitEvents bool) {
 	}
 
 	// Mark any messages that can no longer be delivered as undeliverable
-	undeliverableCutoff := now - int64(undeliverableAfter.Seconds())
+	undeliverableCutoff := now - int64(b.limits.getUndeliverableAfter().Seconds())
 	var candidateIDs []ID
 	err = b.database.
 		Table("group_messages").
@@ -388,7 +432,7 @@ func (b *Bounce) nextMessageTimerDeadline() (int64, bool) {
 		}
 	}
 
-	undeliverableSecs := int64(undeliverableAfter.Seconds())
+	undeliverableSecs := int64(b.limits.getUndeliverableAfter().Seconds())
 
 	var dmDelete sql.NullInt64
 	if err := b.database.Raw("SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0").Scan(&dmDelete).Error; err != nil {
@@ -432,9 +476,9 @@ func (b *Bounce) runMessageTimers() {
 		nextUnix, ok := b.nextMessageTimerDeadline()
 		if !ok {
 			select {
-			case <-b.done:
+			case <-b.lifecycle.done:
 				return
-			case <-b.messageTimerWake:
+			case <-b.lifecycle.messageTimerWake:
 				continue
 			}
 		}
@@ -447,10 +491,10 @@ func (b *Bounce) runMessageTimers() {
 		if wait > 0 {
 			timer := time.NewTimer(wait)
 			select {
-			case <-b.done:
+			case <-b.lifecycle.done:
 				timer.Stop()
 				return
-			case <-b.messageTimerWake:
+			case <-b.lifecycle.messageTimerWake:
 				timer.Stop()
 				continue
 			case <-timer.C:
@@ -458,7 +502,7 @@ func (b *Bounce) runMessageTimers() {
 		}
 
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		default:
 		}
@@ -473,7 +517,7 @@ func (b *Bounce) runMessageTimers() {
 }
 
 func (b *Bounce) pruneUndeliverableCustomScopes() {
-	deleteBefore := time.Now().Unix() - int64(undeliverableAfter.Seconds())
+	deleteBefore := time.Now().Unix() - int64(b.limits.getUndeliverableAfter().Seconds())
 
 	// Prune update groups
 	err := deleteEach[updateGroup](b.database, "custom_scope != ? AND timestamp < ?", NilID, deleteBefore)
@@ -485,15 +529,15 @@ func (b *Bounce) pruneUndeliverableCustomScopes() {
 }
 
 func (b *Bounce) pruneUnverifiedUpdateGroups() {
-	groupMutex.Lock()
-	defer groupMutex.Unlock()
+	b.locks.group.Lock()
+	defer b.locks.group.Unlock()
 
 	me, ok := b.currentUser()
 	if !ok {
 		return
 	}
 
-	cutoff := time.Now().Unix() - int64(unverifiedUpdateGroupLifetime.Seconds())
+	cutoff := time.Now().Unix() - int64(b.limits.getUnverifiedUpdateGroupLifetime().Seconds())
 	var orphans []updateGroup
 	err := b.database.
 		Select("id", "actor", "target", "timestamp", "type", "data", "signer", "custom_scope").
@@ -556,7 +600,7 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 // update is kept so it can count when the update does arrive, but any known peer can sign any ID, so one that has
 // waited as long as an unverified update is allowed to is dropped in bounded batches.
 func (b *Bounce) pruneEarlyConfirmations() {
-	cutoff := time.Now().Unix() - int64(unverifiedUpdateGroupLifetime.Seconds())
+	cutoff := time.Now().Unix() - int64(b.limits.getUnverifiedUpdateGroupLifetime().Seconds())
 	for {
 		var ids []ID
 		err := b.database.Model(&confirmation{}).
@@ -604,7 +648,7 @@ func (b *Bounce) keepDatabasePruned() {
 	}
 	for _, step := range startupSteps {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		default:
 			step()
@@ -615,7 +659,7 @@ func (b *Bounce) keepDatabasePruned() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case <-ticker.C:
 			b.pruneUnverifiedUpdateGroups()
@@ -739,10 +783,7 @@ func (b *Bounce) getInitialState() InitialState {
 			}).Fatal("database error getting all encrypted sync devices")
 		}
 		for _, ed := range allEncryptedSyncDevices {
-			encryptedDeviceCacheMutex.Lock()
-			encryptedDeviceCache[ed.ID] = dbProfile.ID
-			encryptedDeviceCacheMutex.Unlock()
-			peerIdentitiesChanged()
+			b.setEncryptedDeviceOwner(ed.ID, dbProfile.ID)
 			syncDevices = append(
 				syncDevices,
 				Device{
@@ -776,7 +817,7 @@ func (b *Bounce) getInitialState() InitialState {
 		chatUsers = append(chatUsers, u.exportedUser())
 
 		if u.Blocked {
-			cacheBlockedUser(u.ID)
+			b.cacheBlockedUser(u.ID)
 		}
 
 		for _, encID := range u.encryptedDeviceIDs() {
@@ -789,8 +830,11 @@ func (b *Bounce) getInitialState() InitialState {
 				continue
 			}
 
-			encryptedDeviceCacheMutex.Lock()
-			assigned, ok := encryptedDeviceCache[encID]
+			b.contacts.encryptedDeviceCacheMutex.Lock()
+			if b.contacts.encryptedDeviceCache == nil {
+				b.contacts.encryptedDeviceCache = map[ID]ID{}
+			}
+			assigned, ok := b.contacts.encryptedDeviceCache[encID]
 			if ok {
 				if assigned != u.ID {
 					log.WithFields(log.Fields{
@@ -798,13 +842,13 @@ func (b *Bounce) getInitialState() InitialState {
 						"claiming":    u.ID,
 						"device":      encID,
 					}).Error("encrypted device already assigned to different user")
-					encryptedDeviceCacheMutex.Unlock()
+					b.contacts.encryptedDeviceCacheMutex.Unlock()
 					continue
 				}
 			}
-			encryptedDeviceCache[encID] = u.ID
-			encryptedDeviceCacheMutex.Unlock()
-			peerIdentitiesChanged()
+			b.contacts.encryptedDeviceCache[encID] = u.ID
+			b.contacts.encryptedDeviceCacheMutex.Unlock()
+			b.peerIdentitiesChanged()
 		}
 	}
 
@@ -985,12 +1029,14 @@ func (b *Bounce) getInitialState() InitialState {
 	gms := []groupMessage{}
 	ugs := []updateGroup{}
 
+	recentMaxThreads := b.limits.getInitialStateRecentMaxThreads()
+	warmMaxThreads := b.limits.getInitialStateWarmMaxThreads()
 	for rank, rt := range ranked {
 		var limit int
 		switch {
-		case rank < initialStateRecentMaxThreads && rt.lastActivity >= recentCutoff:
+		case rank < recentMaxThreads && rt.lastActivity >= recentCutoff:
 			limit = initialStateRecentLimit
-		case rank < initialStateWarmMaxThreads:
+		case rank < warmMaxThreads:
 			limit = initialStateOlderLimit
 		default:
 			limit = initialStatePreviewLimit
@@ -1119,7 +1165,10 @@ func (b *Bounce) getInitialState() InitialState {
 	}
 	for _, d := range latestDrafts {
 		exportedDrafts = append(exportedDrafts, Draft{Thread: d.Thread, Text: d.Text})
-		draftMutex.Lock()
+		b.ephemeral.draftMutex.Lock()
+		if b.ephemeral.draftCache == nil {
+			b.ephemeral.draftCache = map[ID]*draft{}
+		}
 		dr := &draft{
 			Signer:    d.Signer,
 			ID:        d.ID,
@@ -1128,8 +1177,8 @@ func (b *Bounce) getInitialState() InitialState {
 			Timestamp: d.Timestamp,
 			Saved:     true,
 		}
-		draftCache[d.Thread] = dr
-		draftMutex.Unlock()
+		b.ephemeral.draftCache[d.Thread] = dr
+		b.ephemeral.draftMutex.Unlock()
 	}
 
 	securityStatus, err := b.securityStatus()
@@ -1142,7 +1191,7 @@ func (b *Bounce) getInitialState() InitialState {
 	// Create the initial state for the UI
 	return InitialState{
 		DeviceRevoked:                          b.deviceIsRevoked(),
-		NetworkOnline:                          b.networkIsOnline.Load(),
+		NetworkOnline:                          b.lifecycle.networkIsOnline.Load(),
 		SecurityStatus:                         securityStatus,
 		Profile:                                profile,
 		Settings:                               settings,

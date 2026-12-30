@@ -106,7 +106,7 @@ func (b *Bounce) peer() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case <-ticker.C:
 			b.auditPeers()
@@ -122,7 +122,7 @@ func (b *Bounce) keepRemoteDevicesPruned() {
 
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case <-ticker.C:
 		}
@@ -160,8 +160,14 @@ func (b *Bounce) populateRevokedDevices() {
 }
 
 func (b *Bounce) makeInitialPeeringConnections() {
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.devicePool.auditing.Lock()
 	defer b.devicePool.auditing.Unlock()
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 
 	b.connectToSyncDevices()
 	b.connectToGroups(startupDialsPerThread)
@@ -170,12 +176,18 @@ func (b *Bounce) makeInitialPeeringConnections() {
 }
 
 func (b *Bounce) auditPeers() {
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.refreshMailboxRequests()
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.devicePool.auditing.Lock()
 	defer b.devicePool.auditing.Unlock()
 
-	// Skip this audit if the network isn't online
-	if !b.networkIsOnline.Load() {
+	// Skip this audit if shutting down or the network isn't online
+	if b.lifecycle.shutdownStarted.Load() || !b.lifecycle.networkIsOnline.Load() {
 		return
 	}
 
@@ -405,7 +417,7 @@ func (b *Bounce) hasUndeliveredDirectContentFor(deviceID ID, userID ID) bool {
 		Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == direct_messages.id AND delivery_records.destination == ? AND delivery_records.frame_type == ?", deviceID, typeDirectMessage).
 		Where(
 			"delivery_records.id IS NULL AND direct_messages.written_at >= ? AND direct_messages.xor = ?",
-			time.Now().Add(-undeliverableAfter).Unix(),
+			time.Now().Add(-b.limits.getUndeliverableAfter()).Unix(),
 			thread,
 		).
 		Limit(1).
@@ -686,17 +698,24 @@ func (b *Bounce) tryDialingAndAssociateWithGroup(deviceID ID, groupID ID, networ
 // tryDialing dials deviceID by loading its listeners, ordering them by networkPreference, and trying each
 // listener in order until one completes the bidirectional device handshake for deviceID.
 func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
-	if !b.networkIsOnline.Load() {
+	if !b.startHandler() {
+		return false
+	}
+	if b.lifecycle.shutdownStarted.Load() || !b.lifecycle.networkIsOnline.Load() {
+		b.lifecycle.runningHandlers.Done()
 		return false
 	}
 	if deviceID == NilID || b.shouldCooldownDial(deviceID) {
+		b.lifecycle.runningHandlers.Done()
 		return false
 	}
 	if deviceID == b.localDeviceID {
 		log.Warn("ignoring request to dial self")
+		b.lifecycle.runningHandlers.Done()
 		return false
 	}
 	if b.devicePool.isRevoked(deviceID) || b.peerIsBlocked(deviceID) {
+		b.lifecycle.runningHandlers.Done()
 		return false
 	}
 
@@ -705,6 +724,7 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 	}
 
 	listeners := sortListenersByPreference(b.deviceListeners(deviceID), networkPreference)
+	b.lifecycle.runningHandlers.Done()
 	if len(listeners) == 0 {
 		log.WithFields(log.Fields{
 			"peer": deviceID,
@@ -715,6 +735,9 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 
 	b.devicePool.updateLastDial(deviceID)
 	for _, l := range listeners {
+		if b.lifecycle.shutdownStarted.Load() {
+			return false
+		}
 		netProvider, ok := b.networkFor(l.Network)
 		if !ok {
 			continue
@@ -739,7 +762,13 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 			"network": l.Network,
 			"address": l.Address,
 		}).Debug("dialed listener")
-		if _, err := b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, deviceID); err != nil {
+		if !b.startHandler() {
+			conn.Close()
+			return false
+		}
+		_, err = b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, deviceID)
+		b.lifecycle.runningHandlers.Done()
+		if err != nil {
 			continue
 		}
 		return true
@@ -875,6 +904,14 @@ func (dp *devicePool) updateLastFailedDial(deviceID ID) {
 	defer dp.lastDialMutex.Unlock()
 
 	dp.lastFailedDial[deviceID] = time.Now()
+}
+
+func (dp *devicePool) clearDialCooldown(deviceID ID) {
+	dp.lastDialMutex.Lock()
+	defer dp.lastDialMutex.Unlock()
+
+	delete(dp.lastDial, deviceID)
+	delete(dp.lastFailedDial, deviceID)
 }
 
 func (b *Bounce) shouldCooldownDial(deviceID ID) bool {

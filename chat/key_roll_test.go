@@ -102,6 +102,7 @@ func assertRollFinished(t *testing.T, platform Platform, keys masterKeySet, rows
 }
 
 func TestAnUnprotectedInstallMovesOntoTheKeystoreWithANewMasterKey(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	_, unprotected, err := unlock(Platform{ConfigDirectory: directory}, databaseFile, "")
@@ -142,6 +143,7 @@ func TestAnUnprotectedInstallMovesOntoTheKeystoreWithANewMasterKey(t *testing.T)
 }
 
 func TestAPasswordProtectedInstallGainsTheKeystoreAndKeepsItsMasterKey(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	keys := savedTestKeyFile(t, directory, nil, "correct horse")
@@ -176,6 +178,7 @@ func TestAPasswordProtectedInstallGainsTheKeystoreAndKeepsItsMasterKey(t *testin
 }
 
 func TestAnInstallIsLeftAsItIsWhenTheKeystoreCannotBeAdded(t *testing.T) {
+	t.Parallel()
 	stores := map[string]SecretStore{
 		"no keystore":           nil,
 		"an unreachable one":    &testSecretStore{unavailable: errors.New("the keyring is locked")},
@@ -271,6 +274,7 @@ func TestAnInstallIsLeftAsItIsWhenTheKeystoreCannotBeAdded(t *testing.T) {
 // A roll can be interrupted after any of its steps, and the key file holds both master keys until the last one.  The
 // next start has to finish it from wherever it stopped, without redoing what would now fail.
 func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
+	t.Parallel()
 	t.Run("before anything was done", func(t *testing.T) {
 		platform, kf, keys, rows := rollingTestInstall(t)
 		network := &rekeyTestnet{testnet: newTestnet()}
@@ -353,6 +357,7 @@ func TestRollIsPickedUpFromWhereverItStopped(t *testing.T) {
 // A step that fails must leave the install running on whatever its files are really under, and the roll to be tried
 // again
 func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
+	t.Parallel()
 	t.Run("the database", func(t *testing.T) {
 		platform, kf, keys, _ := rollingTestInstall(t)
 		databaseFile := platform.ConfigDirectory + "/bounce.db"
@@ -431,6 +436,7 @@ func TestRollThatFailsIsLeftUnfinished(t *testing.T) {
 }
 
 func TestRekeyDatabaseLeavesAloneWhatIsNotItsToMove(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	previousKey := randomTestBytes(masterKeySize)
@@ -462,6 +468,7 @@ func TestRekeyDatabaseLeavesAloneWhatIsNotItsToMove(t *testing.T) {
 // The first password on an unprotected install is set while the engine has the database open, so the master key it
 // schedules is only put to use at the next start
 func TestAFirstPasswordReplacesTheMasterKeyAtTheNextStart(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory}
@@ -490,6 +497,7 @@ func TestAFirstPasswordReplacesTheMasterKeyAtTheNextStart(t *testing.T) {
 // An install that is unprotected again while its roll is unfinished has nowhere to keep a third master key, so a
 // password has to wait for the next start
 func TestASecondRollWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory}
@@ -517,9 +525,11 @@ func TestASecondRollWaitsForTheFirst(t *testing.T) {
 }
 
 func TestOpenReplacesTheMasterKeyBeforeItOpensTheDatabase(t *testing.T) {
-	// Not t.TempDir(): an engine keeps its database and log open after Shutdown in a test binary, and Windows
+	t.Parallel()
+	// Not t.TempDir(): the shared log file stays open in a test binary, and Windows
 	// cannot remove a directory that holds open files
 	directory := os.TempDir() + "/bounce-test-" + NewID().String()
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	databaseFile := directory + "/bounce.db"
 	_, unprotected, err := unlock(Platform{ConfigDirectory: directory}, databaseFile, "")

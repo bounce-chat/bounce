@@ -9,11 +9,6 @@ import (
 	"gorm.io/gorm"
 )
 
-var (
-	maximumEarlyConfirmationsPerAuthor = 200
-	maximumEarlyConfirmations          = 2000
-)
-
 // A confirmation is a signature of an update group from a device which is broadcast to the entire group.
 // This is used to establish which update groups are to be applied to a group in the case of a conflict
 // and reduce the risk of a malicious former admin manipulating the update history.
@@ -118,11 +113,11 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, sig *signature, cat
 	}
 
 	if !catchUp {
-		catchUpMutex.Lock()
-		defer catchUpMutex.Unlock()
+		b.locks.catchUp.Lock()
+		defer b.locks.catchUp.Unlock()
 	}
-	groupMutex.Lock()
-	defer groupMutex.Unlock()
+	b.locks.group.Lock()
+	defer b.locks.group.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -174,14 +169,14 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, sig *signature, cat
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(c.Author) {
+	if b.blockedUser(c.Author) {
 		log.WithFields(log.Fields{
 			"id":     c.ID,
 			"author": c.getAuthor(),
 		}).Warn("ignoring confirmation from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeConfirmation, c.ID)
 			}
 		}
@@ -230,7 +225,7 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, sig *signature, cat
 					"error": err.Error(),
 				}).Fatal("database error counting early confirmations for author")
 			}
-			if authorEarlyCount >= int64(maximumEarlyConfirmationsPerAuthor) {
+			if authorEarlyCount >= int64(b.limits.getMaximumEarlyConfirmationsPerAuthor()) {
 				log.WithFields(log.Fields{
 					"id":     c.ID,
 					"author": c.Author,
@@ -248,7 +243,7 @@ func (b *Bounce) handleConfirmation(peer ID, payload []byte, sig *signature, cat
 					"error": err.Error(),
 				}).Fatal("database error counting early confirmations")
 			}
-			if totalEarlyCount >= int64(maximumEarlyConfirmations) {
+			if totalEarlyCount >= int64(b.limits.getMaximumEarlyConfirmations()) {
 				log.WithFields(log.Fields{
 					"id":     c.ID,
 					"author": c.Author,

@@ -25,6 +25,7 @@ func countRecordedEvents(b *Bounce, eventType string) int {
 }
 
 func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	assert.NoError(t, offer.database.Create(&syncDeviceOffer{Timestamp: time.Now().Unix(), Secret: "pair"}).Error)
@@ -45,6 +46,7 @@ func TestSyncDeviceOfferDoesNotSaveProvisionalDevice(t *testing.T) {
 }
 
 func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
@@ -85,6 +87,7 @@ func TestSyncDevicePairingSelfSignsAndCompletesInitialSync(t *testing.T) {
 // An install whose own device record was written before device IDs changed still answers a pairing request, and the
 // device asking refuses what it is sent.  The user is waiting on that answer, so the refusal has to reach the UI.
 func TestSyncDeviceProfileThatIsRefusedIsReportedToTheUI(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
@@ -146,6 +149,7 @@ func awaitHeld(t *testing.T, n *heldNetwork, place string) {
 // A request that is cancelled while it is still dialling sends nothing: the offer it was for is still there to be
 // used, which it would not be had the request gone out.  Once an answer has been accepted there is nothing to cancel.
 func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	network := newHeldNetwork()
@@ -174,6 +178,7 @@ func TestSyncRequestCancelledWhileDiallingSendsNothing(t *testing.T) {
 
 // A request that is cancelled after it was sent has its answer ignored, and asking again afterwards still works
 func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	requester := newBounce()
@@ -183,19 +188,19 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	assert.NoError(t, err)
 
 	// The offer device is kept from answering until the request has been cancelled
-	syncDeviceRequestMutex.Lock()
+	offer.locks.syncDeviceRequest.Lock()
 	err = requester.requestToSync(code)
 	cancelled := err == nil && requester.CancelSyncRequest()
-	syncDeviceRequestMutex.Unlock()
+	offer.locks.syncDeviceRequest.Unlock()
 	assert.NoError(t, err)
 	assert.True(t, cancelled)
 
 	// Its answer goes out as soon as it has claimed the offer, and is given a moment to be handled
 	deadline := time.Now().Add(3 * time.Second)
-	for !secretRecentlyUsed("sync-device-request"+secret) && time.Now().Before(deadline) {
+	for !offer.secretRecentlyUsed("sync-device-request"+secret) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	assert.True(t, secretRecentlyUsed("sync-device-request"+secret), "the offer device never handled the request")
+	assert.True(t, offer.secretRecentlyUsed("sync-device-request"+secret), "the offer device never handled the request")
 	time.Sleep(200 * time.Millisecond)
 	_, exists := requester.currentUser()
 	assert.False(t, exists, "the answer to a cancelled request was accepted")
@@ -211,6 +216,7 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 // A cancel that arrives while the answer is being checked wins: the handler has already decided the answer is one it
 // asked for, and must still not save the profile
 func TestSyncRequestCancelledWhileItsAnswerIsCheckedSavesNothing(t *testing.T) {
+	t.Parallel()
 	offer := newBounceUser("Offer")
 	t.Cleanup(offer.Shutdown)
 	network := newHeldNetwork()
@@ -314,6 +320,7 @@ func runBackgroundSync(network Network, platform Platform, timeout time.Duration
 }
 
 func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
+	t.Parallel()
 	platform, netw := newPersistentTestInstall(t)
 	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
@@ -329,6 +336,7 @@ func TestBackgroundSyncReturnsPasswordRequiredWithoutStarting(t *testing.T) {
 }
 
 func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
+	t.Parallel()
 	platform, netw := newPersistentTestInstall(t)
 	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
@@ -358,16 +366,17 @@ func TestBackgroundSyncWithNoSyncDevicesWaitsForTimeout(t *testing.T) {
 	// Solo has no other sync devices, so Sync runs for the timeout window and picks up Alice's DM in the meantime
 	freshNet := reopenTestnet(t, netw)
 	start := time.Now()
-	rec, synced, err := runBackgroundSync(freshNet, platform, 600*time.Millisecond)
+	rec, synced, err := runBackgroundSync(freshNet, platform, 2*time.Second)
 	elapsed := time.Since(start)
 
 	assert.NoError(t, err)
 	assert.False(t, synced, "with no sync devices, Sync should wait out the timeout and report synced=false")
-	assert.True(t, elapsed >= 500*time.Millisecond, "Sync returned too early (%v) with no sync devices", elapsed)
+	assert.True(t, elapsed >= 1500*time.Millisecond, "Sync returned too early (%v) with no sync devices", elapsed)
 	assert.True(t, awaitNotificationWithContent(rec, "hello solo"), "contacts should still deliver messages during the timeout window")
 }
 
 func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
+	t.Parallel()
 	me1 := newBounceUser("Me")
 	t.Cleanup(me1.Shutdown)
 	alice := newBounceUser("Alice")
@@ -468,6 +477,7 @@ func TestBackgroundSyncWithRegularSyncDevice(t *testing.T) {
 }
 
 func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
+	t.Parallel()
 	me1 := newBounceUser("Me")
 	me1Down := false
 	t.Cleanup(func() {
@@ -601,6 +611,7 @@ func TestBackgroundSyncWithEncryptedSyncDevice(t *testing.T) {
 }
 
 func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
+	t.Parallel()
 	platform, netw := newPersistentTestInstall(t)
 	e, err := Open([]Network{netw}, platform, "")
 	assert.NoError(t, err)
@@ -630,6 +641,7 @@ func TestWaitForSyncCanBeCancelledAndEngineStaysLive(t *testing.T) {
 }
 
 func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 
@@ -656,7 +668,7 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	// Expired offers are pruned when creating a new one.
 	expiredSecret := "expired-sync-device-secret"
 	assert.NoError(t, me.database.Create(&syncDeviceOffer{
-		Timestamp: time.Now().Unix() - syncDeviceOfferValidForSeconds - 10,
+		Timestamp: time.Now().Unix() - defaultSyncDeviceOfferValidForSeconds - 10,
 		Secret:    expiredSecret,
 	}).Error)
 
@@ -681,6 +693,7 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 }
 
 func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	alice := newBounceUser("Alice")
@@ -696,7 +709,7 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	bob.SetAutoJoinGroups(NeverAutoJoinGroups)
 	drainActions(t, bob)
 
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	assert.NoError(t, alice.requestToAddUser(bob.newAddUserString()))
 	assert.NoError(t, alice.requestToAddUser(dave.newAddUserString()))
 	assert.NoError(t, alice.requestToAddUser(carol.newAddUserString()))
@@ -720,7 +733,7 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	waitForUser(bob, alice.currentUserID())
 
 	// Alice creates a group with Dave first, then invites Bob in a later second.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	assert.NoError(t, alice.createGroup(NewGroup{Name: "Club", InitialInvites: []ID{dave.currentUserID()}, Retention: 3600}))
 	var club group
 	assert.NoError(t, alice.database.Where("name = ?", "Club").First(&club).Error)
@@ -732,12 +745,12 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 		time.Sleep(15 * time.Millisecond)
 	}
 
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	assert.NoError(t, alice.inviteUserToGroup(club.ID, bob.currentUserID()))
 	bobDave := waitForUser(bob, dave.currentUserID())
 
 	// Bob accepts in a later second so gs.acceptedAt > gs.invitedAt.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	assert.NoError(t, bob.acceptInvite(club.ID))
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -749,12 +762,12 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 	assert.True(t, bob.userIsInGroup(club.ID, bob.currentUserID()))
 
 	// Carol is invited to the group after Bob has already joined.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	assert.NoError(t, alice.inviteUserToGroup(club.ID, carol.currentUserID()))
 	bobCarol := waitForUser(bob, carol.currentUserID())
 
 	// Pair bob2 in a later second so any time.Now() fallback would visibly diverge.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice, bob, carol, dave)
 	bob2 := newBounce()
 	t.Cleanup(bob2.Shutdown)
 	assert.NoError(t, bob2.requestToSync(bob.newSyncString()))
@@ -797,6 +810,7 @@ func TestSyncedDeviceMatchesIntroductionTimesAndSkipsRetentionOffers(t *testing.
 }
 
 func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	me1, alice, _, groupID := createUsersAndGroups(t)
@@ -860,7 +874,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 	}
 
 	// Revoke meOld strictly after its pre-revocation frames.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, me1, meOld)
 	assert.NoError(t, me1.revokeDevice(meOldDev.ID))
 	revokedDev, ok := me1.getDeviceByID(meOld.localDeviceID)
 	assert.True(t, ok)
@@ -868,7 +882,7 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 
 	// Pair a brand-new sync device me2 onto me1.  sdra.Profile.DeviceRevocations marks meOld revoked
 	// BEFORE initial catch-up starts; me2 must still recover all of meOld's pre-revocation history from me1.
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, me1, meOld)
 	me2 := newBounce()
 	t.Cleanup(me2.Shutdown)
 	assert.NoError(t, me2.requestToSync(me1.newSyncString()))
@@ -965,6 +979,7 @@ func (n *fatalOnStopNetwork) Shutdown() {
 }
 
 func TestGoOfflineAfterRevocationStopsAcceptLoopCleanly(t *testing.T) {
+	t.Parallel()
 	netw := &fatalOnStopNetwork{
 		testnet: newTestnet(),
 		stopped: make(chan struct{}),
@@ -973,7 +988,7 @@ func TestGoOfflineAfterRevocationStopsAcceptLoopCleanly(t *testing.T) {
 		network:    netw,
 		devicePool: newDevicePool(),
 	}
-	b.networkIsOnline.Store(true)
+	b.lifecycle.networkIsOnline.Store(true)
 
 	acceptReturned := make(chan struct{})
 	go func() {
@@ -988,8 +1003,8 @@ func TestGoOfflineAfterRevocationStopsAcceptLoopCleanly(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("acceptConnections did not return after goOfflineAfterRevocation")
 	}
-	assert.False(t, b.networkIsOnline.Load())
-	assert.True(t, b.networkStopped.Load())
+	assert.False(t, b.lifecycle.networkIsOnline.Load())
+	assert.True(t, b.lifecycle.networkStopped.Load())
 	assert.Equal(t, int32(1), netw.shutdownCalls.Load())
 
 	// Repeated shutdown must not call network.Shutdown() twice.

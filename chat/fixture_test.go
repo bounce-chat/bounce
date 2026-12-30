@@ -27,8 +27,9 @@ var hostsByNetwork = map[string]map[string]*testnet{}
 
 var networkTracking sync.Mutex
 var networkWaiting = map[string]chan bool{}
-var broadcast = map[string][]frameReference{}
 var acked = map[string][]frameReference{}
+
+var errTestnetClosed = errors.New("testnet shut down")
 
 type testnet struct {
 	name        string
@@ -37,6 +38,9 @@ type testnet struct {
 	incoming    chan net.Conn
 	offlineMu   sync.Mutex
 	offline     bool
+	closed      bool
+	done        chan struct{}
+	online      chan struct{}
 	sigGen      uint32
 	pubSignKey  []byte
 	privSignKey []byte
@@ -48,20 +52,20 @@ func newTestnet() *testnet {
 }
 
 func newNamedTestnet(name string) *testnet {
+	t := newEngineTestnet(name)
+	t.ensureSigningKey()
+	return t
+}
+
+func newEngineTestnet(name string) *testnet {
 	keypair, _ := ed25519.GenerateKey(rand.Reader)
-	pubSign, privSign, err := generateSigningKey()
-	if err != nil {
-		panic("failed to generate testnet ML-DSA key: " + err.Error())
-	}
 	t := &testnet{
-		name:        name,
-		publicKey:   keypair.PublicKey(),
-		privateKey:  keypair.PrivateKey(),
-		incoming:    make(chan net.Conn),
-		sigGen:      signatureGenerationMLDSA87,
-		pubSignKey:  pubSign,
-		privSignKey: privSign,
-		deviceID:    deviceIDFromSigningKey(signatureGenerationMLDSA87, pubSign),
+		name:       name,
+		publicKey:  keypair.PublicKey(),
+		privateKey: keypair.PrivateKey(),
+		incoming:   make(chan net.Conn, 16),
+		done:       make(chan struct{}),
+		online:     make(chan struct{}),
 	}
 	hostsMutex.Lock()
 	if hostsByNetwork[name] == nil {
@@ -71,6 +75,22 @@ func newNamedTestnet(name string) *testnet {
 	hostsMutex.Unlock()
 
 	return t
+}
+
+func (t *testnet) ensureSigningKey() {
+	t.offlineMu.Lock()
+	defer t.offlineMu.Unlock()
+	if len(t.pubSignKey) > 0 {
+		return
+	}
+	pubSign, privSign, err := generateSigningKey()
+	if err != nil {
+		panic("failed to generate testnet ML-DSA key: " + err.Error())
+	}
+	t.sigGen = signatureGenerationMLDSA87
+	t.pubSignKey = pubSign
+	t.privSignKey = privSign
+	t.deviceID = deviceIDFromSigningKey(signatureGenerationMLDSA87, pubSign)
 }
 
 func (t *testnet) setOffline(off bool) {
@@ -94,7 +114,7 @@ func (t *testnet) signAsDevice(message []byte, context string) []byte {
 }
 
 func (t *testnet) carriedAddListener() []byte {
-	ts := nowUnix()
+	ts := time.Now().Unix()
 	consent := t.Sign(listenerNetworkConsentHash(t.deviceID, t.Name(), t.Address(), ts))
 	payloadBytes, err := msgpack.Marshal(addListenerPayload{
 		Network:          t.Name(),
@@ -162,9 +182,41 @@ func (t *testnet) Load(_ string, _ []byte) {}
 
 func (t *testnet) Rekey(_ string, _ []byte, _ []byte) error { return nil }
 
+func (t *testnet) ensureChannelsLocked() {
+	if t.done == nil {
+		t.done = make(chan struct{})
+	}
+	if t.online == nil {
+		t.online = make(chan struct{})
+	}
+}
+
 func (t *testnet) Start(callbacks NetworkCallbacks) {
+	t.offlineMu.Lock()
+	if t.closed {
+		t.closed = false
+		t.done = make(chan struct{})
+		t.online = make(chan struct{})
+	}
+	t.ensureChannelsLocked()
+	done := t.done
+	online := t.online
+	t.offlineMu.Unlock()
+
+	hostsMutex.Lock()
+	if hostsByNetwork[t.Name()] == nil {
+		hostsByNetwork[t.Name()] = map[string]*testnet{}
+	}
+	hostsByNetwork[t.Name()][t.Address()] = t
+	hostsMutex.Unlock()
+
 	callbacks.NetworkOnline()
-	select {}
+	select {
+	case <-online:
+	default:
+		close(online)
+	}
+	<-done
 }
 
 func (t *testnet) Address() string {
@@ -179,8 +231,17 @@ func (t *testnet) Name() string {
 }
 
 func (t *testnet) Accept() (conn net.Conn, err error, fatal bool) {
-	c := <-t.incoming
-	return c, nil, false
+	t.offlineMu.Lock()
+	t.ensureChannelsLocked()
+	done := t.done
+	t.offlineMu.Unlock()
+
+	select {
+	case c := <-t.incoming:
+		return c, nil, false
+	case <-done:
+		return nil, errTestnetClosed, true
+	}
 }
 
 func (t *testnet) Dial(address string) (net.Conn, error) {
@@ -263,8 +324,40 @@ func (t *testnet) Dial(address string) (net.Conn, error) {
 		},
 	}
 
-	host.incoming <- listener
-	return dialer, nil
+	t.offlineMu.Lock()
+	t.ensureChannelsLocked()
+	localDone := t.done
+	localClosed := t.closed
+	t.offlineMu.Unlock()
+	if localClosed {
+		_ = dialerUnderlying.Close()
+		_ = listenerUnderlying.Close()
+		return nil, errors.New("local testnet shut down")
+	}
+
+	host.offlineMu.Lock()
+	host.ensureChannelsLocked()
+	remoteDone := host.done
+	remoteClosed := host.closed
+	host.offlineMu.Unlock()
+	if remoteClosed {
+		_ = dialerUnderlying.Close()
+		_ = listenerUnderlying.Close()
+		return nil, errors.New("remote testnet shut down")
+	}
+
+	select {
+	case host.incoming <- listener:
+		return dialer, nil
+	case <-remoteDone:
+		_ = dialerUnderlying.Close()
+		_ = listenerUnderlying.Close()
+		return nil, errors.New("remote testnet shut down")
+	case <-localDone:
+		_ = dialerUnderlying.Close()
+		_ = listenerUnderlying.Close()
+		return nil, errors.New("local testnet shut down")
+	}
 }
 
 func (t *testnet) Sign(data []byte) []byte {
@@ -282,12 +375,27 @@ func (t *testnet) VerifySignature(address string, data []byte, signature []byte)
 	return ed25519.Verify(publicKey, data, signature)
 }
 
-func (t *testnet) Shutdown() {}
+func (t *testnet) Shutdown() {
+	t.offlineMu.Lock()
+	if !t.closed {
+		t.closed = true
+		t.ensureChannelsLocked()
+		close(t.done)
+	}
+	t.offlineMu.Unlock()
+
+	hostsMutex.Lock()
+	if netHosts := hostsByNetwork[t.Name()]; netHosts != nil && netHosts[t.Address()] == t {
+		delete(netHosts, t.Address())
+	}
+	hostsMutex.Unlock()
+}
 
 // dialTestPeer dials address on a bare *testnet peer, completes the bidirectional device handshake using from's
 // ML-DSA-87 identity, and registers connection cleanup.
 func dialTestPeer(t *testing.T, from *testnet, address string) *deviceTunnel {
 	t.Helper()
+	from.ensureSigningKey()
 	conn, err := from.Dial(address)
 	assert.NoError(t, err)
 	tunnel, err := performDeviceHandshake(
@@ -299,6 +407,7 @@ func dialTestPeer(t *testing.T, from *testnet, address string) *deviceTunnel {
 		from.pubSignKey,
 		from.privSignKey,
 		NilID,
+		defaultProtocolHandshakeTimeout,
 	)
 	assert.NoError(t, err)
 	t.Cleanup(func() { tunnel.Close() })
@@ -320,6 +429,7 @@ func dialTestEngine(t *testing.T, from *Bounce, target *Bounce) *deviceTunnel {
 		from.localPublicSignKey,
 		from.localPrivateSignKey,
 		target.localDeviceID,
+		defaultProtocolHandshakeTimeout,
 	)
 	assert.NoError(t, err)
 	t.Cleanup(func() { tunnel.Close() })
@@ -381,26 +491,6 @@ func (ta *testnetAddress) String() string {
 }
 
 func written(from, to string, frameType uint16, payload []byte) {
-	//id, track, err := getID(frameType, payload)
-	//if err != nil {
-	//	log.Error(err.Error())
-	//	return
-	//}
-
-	//if track {
-	//	flow := from + to
-	//	frameReference{
-	//		Type:    frameType,
-	//		FrameID: id,
-	//	}
-	//	broadcast[flow] = append(broadcast[flow], frameReference)
-	//	// TODO write any waiters expecting this reference on this flow
-	//}
-
-	//if frameType == typeCatchUp {
-	//	// TODO: recurse
-	//}
-
 	if frameType == typeAck {
 		var a ack
 		err := msgpack.Unmarshal(payload, &a)
@@ -453,55 +543,6 @@ func awaitAck(t *testing.T, to, from *Bounce, frameType uint16, frameID ID) {
 		t.Fatal("timeout waiting for network" + details)
 	}
 }
-
-/*
-func getID(frameType uint16, payload []byte) (ID, bool, error) {
-	switch frameType {
-	case typeDirectMessage:
-		var dm directMessage
-		err := msgpack.Unmarshal(payload, &dm)
-		if err != nil {
-			return NilID, true, err
-		}
-		return dm.getID(), true, nil
-	case typeGroupMessage:
-		var gm groupMessage
-		err := msgpack.Unmarshal(payload, &gm)
-		if err != nil {
-			return NilID, true, err
-		}
-		return gm.getID(), true, nil
-	case typeReferenceOffer:
-		return NilID, false, nil
-	case typeReferenceRequest:
-		return NilID, false, nil
-	case typeCatchUp:
-		return NilID, false, nil
-	case typeAck:
-		return NilID, false, nil
-	case typeKeepAlive:
-		return NilID, false, nil
-	case typeSyncDeviceRequest:
-	case typeSyncDeviceRequestRejected:
-	case typeSyncDeviceRequestAccepted:
-	case typeDevice:
-	case typeUpdateDM:
-	case typeGroupCreation:
-	case typeUpdateGroup:
-	case typeTypingIndicator:
-	case typeAddUserRequest:
-	case typeAddUserRequestAccepted:
-	case typeAddUserRequestRejected:
-	case typeAddUser:
-	case typeConfirmation:
-	case typeUpdateUser:
-	case typeUpdateDevice:
-	case typeReadReceipt:
-	case typeUpdateSettings:
-	}
-	return NilID, false, errors.New("unknown frame type")
-}
-*/
 
 type testEventMatcher struct {
 	match func(Event) bool
@@ -772,7 +813,7 @@ func seedCarriedUser(t *testing.T, dst *Bounce, u user) {
 }
 
 func newBounce() *Bounce {
-	return newBounceOnNetwork(newTestnet())
+	return newBounceOnNetwork(newEngineTestnet("testnet"))
 }
 
 // newBounceOnNetwork opens an engine on a network the test made, for tests that stand in the network's way
@@ -780,9 +821,28 @@ func newBounceOnNetwork(network Network) *Bounce {
 	return newBounceOnNetworks([]Network{network})
 }
 
+var (
+	testEngineDirsMu sync.Mutex
+	testEngineDirs   []string
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	testEngineDirsMu.Lock()
+	dirs := append([]string(nil), testEngineDirs...)
+	testEngineDirsMu.Unlock()
+	for _, dir := range dirs {
+		_ = os.RemoveAll(dir)
+	}
+	os.Exit(code)
+}
+
 // newBounceOnNetworks opens an engine with an ordered list of networks (slice order is dial preference).
 func newBounceOnNetworks(networks []Network) *Bounce {
 	configDirectory := os.TempDir() + "/bounce-test-" + NewID().String()
+	testEngineDirsMu.Lock()
+	testEngineDirs = append(testEngineDirs, configDirectory)
+	testEngineDirsMu.Unlock()
 	os.MkdirAll(configDirectory, 0700)
 	os.MkdirAll(configDirectory+"/blobs/", 0700)
 
@@ -942,7 +1002,8 @@ func receiveFile(t *testing.T, b *Bounce, messageID ID, fileID ID) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if b.database.First(&groupMessage{}, "id = ?", messageID).Error == nil && b.database.First(&file{}, "id = ?", fileID).Error == nil {
+		var f file
+		if b.database.First(&groupMessage{}, "id = ?", messageID).Error == nil && b.database.First(&f, "id = ?", fileID).Error == nil && f.Referenced {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -968,11 +1029,20 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	meUser, ok := me.currentUser()
 	assert.True(t, ok)
 
-	alice = newBounceUser("Alice")
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		alice = newBounceUser("Alice")
+	}()
+	go func() {
+		defer wg.Done()
+		bob = newBounceUser("Bob")
+	}()
+	wg.Wait()
+
 	aliceUser, ok := alice.currentUser()
 	assert.True(t, ok)
-
-	bob = newBounceUser("Bob")
 	bobUser, ok := bob.currentUser()
 	assert.True(t, ok)
 
@@ -1004,7 +1074,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	seedPairDMKey := func(a, b *Bounce) {
 		secret, _ := newDMSecret()
 		epoch := NewID()
-		ts := nowUnix() - 4
+		ts := a.nowUnix() - 4
 		thread := xor(a.currentUserID(), b.currentUserID())
 		a.storeDMKey(thread, epoch, secret, ts)
 		b.storeDMKey(thread, epoch, secret, ts)
@@ -1018,7 +1088,7 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	})
 	groupID = gc.ID
 
-	inviteTime := nowUnix() - 2
+	inviteTime := me.nowUnix() - 2
 	acceptTime := inviteTime + 1
 
 	addAlice := &updateGroup{
@@ -1117,15 +1187,46 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 
 	me.UserConnectionDesired(aliceUser.ID)
 	me.UserConnectionDesired(bobUser.ID)
-	alice.UserConnectionDesired(meUser.ID)
 	alice.UserConnectionDesired(bobUser.ID)
-	bob.UserConnectionDesired(meUser.ID)
-	bob.UserConnectionDesired(aliceUser.ID)
+
+	connectDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(connectDeadline) {
+		if me.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 &&
+			alice.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
+			me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
+			bob.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
+			alice.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
+			bob.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 
 	t.Cleanup(func() {
-		me.Shutdown()
-		alice.Shutdown()
-		bob.Shutdown()
+		var stopWG sync.WaitGroup
+		stopWG.Add(3)
+		for _, eng := range []*Bounce{me, alice, bob} {
+			go func(e *Bounce) {
+				defer stopWG.Done()
+				e.Shutdown()
+			}(eng)
+		}
+		stopWG.Wait()
+		testRecordersMu.Lock()
+		delete(testRecorders, me)
+		delete(testRecorders, alice)
+		delete(testRecorders, bob)
+		testRecordersMu.Unlock()
+		networkTracking.Lock()
+		addrs := []string{me.network.Address(), alice.network.Address(), bob.network.Address()}
+		for _, a := range addrs {
+			for _, b := range addrs {
+				if a != b {
+					delete(acked, a+b)
+				}
+			}
+		}
+		networkTracking.Unlock()
 		os.RemoveAll(me.platform.ConfigDirectory)
 		os.RemoveAll(alice.platform.ConfigDirectory)
 		os.RemoveAll(bob.platform.ConfigDirectory)
@@ -1142,7 +1243,7 @@ func (b *Bounce) createGroupCreation(ng NewGroup) (groupCreation, *signature) {
 	profile, _ := b.currentUser()
 	b.attachUserDeviceListeners(&profile)
 	b.attachUserUpdates(&profile)
-	creationTime := nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
+	creationTime := b.nowUnix() - 3 // Subtract one second to ensure any invites are ordered after the group creation
 	g := group{
 		ID:                     NilID,
 		Name:                   ng.Name,

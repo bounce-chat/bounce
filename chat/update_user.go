@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -18,18 +17,10 @@ import (
 const maximumUpdateUserHistoryPerType = 100
 const maximumReplaceKeysDataSize = 2 * 1024 * 1024
 
-var (
-	updateUserRateLimitCount  = 30
-	updateUserRateLimitWindow = time.Minute
-)
-
 type updateUserRateKey struct {
 	receiver ID
 	target   ID
 }
-
-var updateUserMutex sync.Mutex
-var updateUserRateTimestamps = map[updateUserRateKey][]time.Time{}
 
 var updateUserTypeUpdateName = uint16(0)
 var updateUserTypeUpdateImage = uint16(1)
@@ -198,8 +189,8 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 		return nil, false
 	}
 
-	updateUserMutex.Lock()
-	defer updateUserMutex.Unlock()
+	b.locks.updateUser.Lock()
+	defer b.locks.updateUser.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -264,14 +255,14 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(uu.getAuthor()) {
+	if b.blockedUser(uu.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     uu.ID,
 			"author": uu.getAuthor(),
 		}).Warn("ignoring update user from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeUpdateUser, uu.ID)
 			}
 		}
@@ -359,20 +350,23 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 	// unthrottled so offline devices can churn through legitimate historical updates quickly.
 	if !catchUp && uu.Target != b.currentUserID() {
 		now := time.Now()
-		windowCutoff := now.Add(-updateUserRateLimitWindow)
+		windowCutoff := now.Add(-b.limits.getUpdateUserRateLimitWindow())
 		key := updateUserRateKey{
 			receiver: b.localDeviceID,
 			target:   uu.Target,
 		}
-		recent := updateUserRateTimestamps[key]
+		if b.contacts.updateUserRateTimestamps == nil {
+			b.contacts.updateUserRateTimestamps = map[updateUserRateKey][]time.Time{}
+		}
+		recent := b.contacts.updateUserRateTimestamps[key]
 		kept := recent[:0]
 		for _, ts := range recent {
 			if ts.After(windowCutoff) {
 				kept = append(kept, ts)
 			}
 		}
-		if len(kept) >= updateUserRateLimitCount {
-			updateUserRateTimestamps[key] = kept
+		if len(kept) >= b.limits.getUpdateUserRateLimitCount() {
+			b.contacts.updateUserRateTimestamps[key] = kept
 			log.WithFields(log.Fields{
 				"id":     uu.ID,
 				"target": uu.Target,
@@ -380,7 +374,7 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 			}).Warn("rate limiting live update user from remote user")
 			return nil, false
 		}
-		updateUserRateTimestamps[key] = append(kept, now)
+		b.contacts.updateUserRateTimestamps[key] = append(kept, now)
 	}
 
 	// Save this update, apply the change to the database, and inform the UI
@@ -395,12 +389,12 @@ func (b *Bounce) handleUpdateUser(peer ID, payload []byte, sig *signature, catch
 
 	// If we're learning about changes to encrypted devices, audit peers
 	if uu.Type == updateUserTypeAddEncryptedDevice || uu.Type == updateUserTypeRemoveEncryptedDevice {
-		go b.auditPeers()
+		b.background(b.auditPeers)
 	}
 
 	// If we're not in a catchup, set the state now
 	if !catchUp {
-		b.updateUserState(uu.Target)
+		b.updateUserStateLocked(uu.Target)
 	}
 
 	return &uu, true
@@ -547,6 +541,12 @@ func (b *Bounce) informUIUpdateUserUpdateImage(uu updateUser) {
 }
 
 func (b *Bounce) updateUserState(userID ID) {
+	b.locks.updateUser.Lock()
+	defer b.locks.updateUser.Unlock()
+	b.updateUserStateLocked(userID)
+}
+
+func (b *Bounce) updateUserStateLocked(userID ID) {
 	// Get the user and assign default states
 	var u user
 	err := b.database.Where("id = ?", userID).First(&u).Error
@@ -635,8 +635,8 @@ func (b *Bounce) updateUserState(userID ID) {
 				continue
 			}
 
-			encryptedDeviceCacheMutex.Lock()
-			currentUser, ok := encryptedDeviceCache[devID]
+			b.contacts.encryptedDeviceCacheMutex.Lock()
+			currentUser, ok := b.contacts.encryptedDeviceCache[devID]
 			conflict := ok && currentUser != userID
 			if conflict {
 				log.WithFields(log.Fields{
@@ -646,10 +646,10 @@ func (b *Bounce) updateUserState(userID ID) {
 				}).Error("refusing to add encrypted device that already belongs to another user")
 			} else {
 				encryptedDevices[devID] = true
-				encryptedDeviceCache[devID] = userID
-				peerIdentitiesChanged()
+				b.contacts.encryptedDeviceCache[devID] = userID
+				b.peerIdentitiesChanged()
 			}
-			encryptedDeviceCacheMutex.Unlock()
+			b.contacts.encryptedDeviceCacheMutex.Unlock()
 
 			if !conflict {
 				encryptedDeviceDetails[devID] = verifiedEncryptedDevice{
@@ -667,10 +667,10 @@ func (b *Bounce) updateUserState(userID ID) {
 			delete(encryptedDevices, devID)
 			delete(encryptedDeviceDetails, devID)
 
-			encryptedDeviceCacheMutex.Lock()
-			currentUser, ok := encryptedDeviceCache[devID]
+			b.contacts.encryptedDeviceCacheMutex.Lock()
+			currentUser, ok := b.contacts.encryptedDeviceCache[devID]
 			if ok && currentUser == userID {
-				delete(encryptedDeviceCache, devID)
+				delete(b.contacts.encryptedDeviceCache, devID)
 			} else if ok {
 				log.WithFields(log.Fields{
 					"device_id":    devID,
@@ -678,7 +678,7 @@ func (b *Bounce) updateUserState(userID ID) {
 					"removingUser": userID,
 				}).Error("refusing to remove encrypted device from cache that doesn't belong to user doing the removal")
 			}
-			encryptedDeviceCacheMutex.Unlock()
+			b.contacts.encryptedDeviceCacheMutex.Unlock()
 		case updateUserTypeSetEncryptedDeviceName:
 			idStr, name, found := strings.Cut(string(uu.Data), ":")
 			if !found {
@@ -771,7 +771,7 @@ func (b *Bounce) updateUserState(userID ID) {
 					}
 					return b.persistCarriedListeners(tx, details.listenerUpdates, details.listeners)
 				})
-				peerIdentitiesChanged()
+				b.peerIdentitiesChanged()
 				if txErr != nil {
 					log.WithFields(log.Fields{
 						"device_id": devID,
@@ -844,12 +844,12 @@ func (b *Bounce) updateUserState(userID ID) {
 					"error": err.Error(),
 				}).Error("database error deleting encrypted device")
 			} else {
-				encryptedDeviceCacheMutex.Lock()
-				if owner, ok := encryptedDeviceCache[ed.ID]; ok && owner == userID {
-					delete(encryptedDeviceCache, ed.ID)
+				b.contacts.encryptedDeviceCacheMutex.Lock()
+				if owner, ok := b.contacts.encryptedDeviceCache[ed.ID]; ok && owner == userID {
+					delete(b.contacts.encryptedDeviceCache, ed.ID)
 				}
-				encryptedDeviceCacheMutex.Unlock()
-				peerIdentitiesChanged()
+				b.contacts.encryptedDeviceCacheMutex.Unlock()
+				b.peerIdentitiesChanged()
 				if isOwnUser {
 					b.emit(DeviceRevoked{ID: ed.ID})
 				}
@@ -928,7 +928,7 @@ func (b *Bounce) updateUserState(userID ID) {
 
 	if privateKEMChanged && userID == b.currentUserID() {
 		b.syncDMKeysFromUpdates()
-		go b.refreshMailboxRequests()
+		b.background(b.refreshMailboxRequests)
 	}
 
 	// Hand the UI the row as just written
@@ -968,7 +968,7 @@ func (b *Bounce) updateProfileImage(newImage []byte) error {
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateUserTypeUpdateImage,
 		Data:      f.ID[:],
 	})
@@ -992,7 +992,7 @@ func (b *Bounce) updateProfileName(newName string) error {
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte(newName),
 	})
@@ -1011,7 +1011,7 @@ func (b *Bounce) addEncryptedDevice(sigGen uint32, publicSigningKey []byte, carr
 	return b.applyAndBroadcastUpdateUser(updateUser{
 		Nonce:     newNonce(),
 		Target:    b.currentUserID(),
-		Timestamp: nowUnix(),
+		Timestamp: b.nowUnix(),
 		Type:      updateUserTypeAddEncryptedDevice,
 		Data:      payload,
 	})
@@ -1057,7 +1057,7 @@ func (b *Bounce) rollKeys() error {
 	}
 
 	// Ensure the rolled key updates sort strictly after any prior key update (including SetProfile's initial key).
-	rollTimestamp := nowUnix()
+	rollTimestamp := b.nowUnix()
 	var latestKeyUpdate updateUser
 	err = b.database.
 		Select("timestamp").
@@ -1178,8 +1178,10 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 	}
 	sig := b.signFrame(typeUpdateUser, wirePayload)
 
+	b.locks.updateUser.Lock()
 	err = b.saveAndDisplayUpdateUser(uu, sig)
 	if err != nil {
+		b.locks.updateUser.Unlock()
 		log.WithFields(log.Fields{
 			"id":    uu.ID,
 			"error": err.Error(),
@@ -1187,7 +1189,8 @@ func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {
 		return err
 	}
 
-	b.updateUserState(uu.Target)
+	b.updateUserStateLocked(uu.Target)
+	b.locks.updateUser.Unlock()
 
 	b.broadcast(&uu)
 
@@ -1347,6 +1350,6 @@ func (b *Bounce) applyCarriedUserUpdates(peer ID, u user) {
 	}
 	if appliedAny {
 		b.updateUserState(u.ID)
-		go b.refreshMailboxRequests()
+		b.background(b.refreshMailboxRequests)
 	}
 }

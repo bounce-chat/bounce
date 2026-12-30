@@ -40,10 +40,10 @@ func (sdra *syncDeviceRequestAccepted) getPayload() []byte {
 func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	// Make sure we've sent a sync request to this peer before, and note how many requests have been cancelled as of
 	// that moment, so that one cancelled while this answer is being checked is seen before the profile is saved
-	syncRequestCancelMutex.Lock()
-	expected := pendingSyncRequests.isExpectedFrom(peer.String())
-	cancelled := syncRequestsCancelled
-	syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	expected := b.pairing.pendingSyncRequests.isExpectedFrom(peer.String())
+	cancelled := b.pairing.syncRequestsCancelled
+	b.pairing.syncRequestCancelMutex.Unlock()
 	if !expected {
 		log.WithFields(log.Fields{
 			"peer": peer,
@@ -184,9 +184,9 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		}
 	}
 	sdra.Profile.IntroductionTime = introTime
-	syncRequestCancelMutex.Lock()
-	if syncRequestsCancelled != cancelled {
-		syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	if b.pairing.syncRequestsCancelled != cancelled {
+		b.pairing.syncRequestCancelMutex.Unlock()
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Info("ignoring the answer to a sync device request that was cancelled while the answer was being checked")
@@ -200,7 +200,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		}
 		return tx.Create(&sdra.Profile).Error
 	})
-	syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),

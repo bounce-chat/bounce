@@ -295,7 +295,7 @@ func (b *Bounce) extractVerifiedCarriedListeners(targetID ID, sigGen uint32, pub
 // createLocalAddListenerUpdate constructs and signs an updateDeviceTypeAddListener frame for netProvider
 // on this local device.
 func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice, *signature, listener) {
-	ts := nowUnix()
+	ts := b.nowUnix()
 	networkName := netProvider.Name()
 	address := netProvider.Address()
 	deviceID := b.localDeviceID

@@ -3,15 +3,12 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
-
-var updateSettingsMutex sync.Mutex
 
 const disabled = 0x00
 const enabled = 0x01
@@ -178,8 +175,8 @@ func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, sig *signature, c
 		return nil, false
 	}
 
-	updateSettingsMutex.Lock()
-	defer updateSettingsMutex.Unlock()
+	b.locks.updateSettings.Lock()
+	defer b.locks.updateSettings.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -277,13 +274,19 @@ func (b *Bounce) handleUpdateSettings(peer ID, payload []byte, sig *signature, c
 
 	// Update the database state if we're not in a catch up
 	if !catchUp {
-		b.updateSettingsState()
+		b.updateSettingsStateLocked()
 	}
 
 	return &us, true
 }
 
 func (b *Bounce) updateSettingsState() {
+	b.locks.updateSettings.Lock()
+	defer b.locks.updateSettings.Unlock()
+	b.updateSettingsStateLocked()
+}
+
+func (b *Bounce) updateSettingsStateLocked() {
 	// Set initial values
 	defaultGroupRetention := int64(time.Duration(24 * time.Hour * 7 * 4).Seconds())
 	defaultSendReadReceipts := true
@@ -385,7 +388,7 @@ func (b *Bounce) SetNewGroupRetention(value int64) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetDefaultGroupRetention,
 			Data:      payload,
 		})
@@ -403,7 +406,7 @@ func (b *Bounce) SetReadReceiptsByDefault(value bool) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetDefaultReadReceipts,
 			Data:      payload,
 		})
@@ -421,7 +424,7 @@ func (b *Bounce) SetTypingIndicatorsByDefault(value bool) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetDefaultTypingIndicators,
 			Data:      payload,
 		})
@@ -439,7 +442,7 @@ func (b *Bounce) SetNewGroupRestrictUserManagement(value bool) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetNewGroupRestrictUserManagement,
 			Data:      payload,
 		})
@@ -457,7 +460,7 @@ func (b *Bounce) SetNewGroupRestrictGroupEdits(value bool) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetNewGroupRestrictGroupEdits,
 			Data:      payload,
 		})
@@ -475,7 +478,7 @@ func (b *Bounce) SetNewGroupRestrictPosting(value bool) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetNewGroupRestrictPosting,
 			Data:      payload,
 		})
@@ -486,7 +489,7 @@ func (b *Bounce) SetAutoJoinGroups(value int) {
 	b.enqueueAction(func() {
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetAutoJoinGroups,
 			Data:      []byte{byte(value)},
 		})
@@ -500,7 +503,7 @@ func (b *Bounce) SetNewDMRetention(value int64) {
 
 		b.applyAndBroadcastUpdateSettings(updateSettings{
 			Nonce:     newNonce(),
-			Timestamp: nowUnix(),
+			Timestamp: b.nowUnix(),
 			Type:      updateSettingsTypeSetDefaultDMRetention,
 			Data:      payload,
 		})
@@ -531,6 +534,7 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 	sig := b.signFrame(typeUpdateSettings, wirePayload)
 
 	// Save the update and its signature atomically
+	b.locks.updateSettings.Lock()
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&us).Error; err != nil {
 			return err
@@ -538,13 +542,15 @@ func (b *Bounce) applyAndBroadcastUpdateSettings(us updateSettings) error {
 		return saveSignature(tx, sig, us.ID)
 	})
 	if err != nil {
+		b.locks.updateSettings.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error saving update settings")
 	}
 
 	// Set the database and UI states
-	b.updateSettingsState()
+	b.updateSettingsStateLocked()
+	b.locks.updateSettings.Unlock()
 
 	// Broadcast
 	b.broadcast(&us)

@@ -209,7 +209,7 @@ func (b *Bounce) broadcast(br broadcastable) {
 	}
 
 	if br.getType() != typeTypingIndicator {
-		go b.sendToEncryptedDevices(br)
+		b.background(func() { b.sendToEncryptedDevices(br) })
 	}
 }
 
@@ -281,7 +281,7 @@ func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []ID {
 	}
 
 	// Nothing goes to a blocked user's devices, but our own devices still need anything we write about the thread
-	if blockedUser(br.getDestination(b.currentUserID())) {
+	if b.blockedUser(br.getDestination(b.currentUserID())) {
 		return b.getSyncScope(br, excludeDelivered)
 	}
 
@@ -340,7 +340,7 @@ func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []ID {
 		}
 	}
 	for _, u := range destinationGroup.Users {
-		if blockedUser(u.ID) {
+		if b.blockedUser(u.ID) {
 			continue
 		}
 
@@ -376,7 +376,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
 		}
 		// Anything global that we create can be sent to any known device but this one
 		for _, d := range allDevices {
-			if blockedUser(d.UserID) {
+			if b.blockedUser(d.UserID) {
 				continue
 			}
 			if d.ID == b.localDeviceID {
@@ -418,7 +418,7 @@ func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
 			}
 
 			for _, userID := range state.users {
-				if blockedUser(userID) {
+				if b.blockedUser(userID) {
 					continue
 				}
 
@@ -516,9 +516,7 @@ func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []ID {
 
 		// Custom scopes include encrypted device IDs for references, but we
 		// do not want to broadcast to the encrypted devices in general
-		encryptedDeviceCacheMutex.Lock()
-		_, encrypted := encryptedDeviceCache[deviceID]
-		encryptedDeviceCacheMutex.Unlock()
+		encrypted := b.isEncryptedDevice(deviceID)
 		if encrypted {
 			continue
 		}
@@ -550,7 +548,7 @@ func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered boo
 		}
 	}
 	for _, u := range destinationGroup.Users {
-		if blockedUser(u.ID) {
+		if b.blockedUser(u.ID) {
 			continue
 		}
 

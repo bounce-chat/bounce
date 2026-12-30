@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -10,17 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var syncDeviceOfferValidForSeconds = int64(300)
-var syncDeviceRequestMutex sync.Mutex
-
 var ErrSyncRequestCancelled = errors.New("the request to sync was cancelled")
-
-// syncRequestCancelMutex guards how many times a request to become a sync device has been cancelled, and with it
-// the two decisions that depend on that count: whether a request that was dialling when it changed is still sent,
-// and whether the answer to a request is still accepted.  The second is settled under the lock together with saving
-// the profile, so a cancel and an answer that cross end one way or the other, never both.
-var syncRequestCancelMutex sync.Mutex
-var syncRequestsCancelled int
 
 // A sync device request is our request to join an existing profile.  We send the offered secret, our signing key,
 // our carried addListener update(s), and our signature of the offer device's ID.
@@ -47,10 +36,10 @@ func (sdr *syncDeviceRequest) getPayload() []byte {
 }
 
 func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, found bool, repeat bool) {
-	syncDeviceRequestMutex.Lock()
-	defer syncDeviceRequestMutex.Unlock()
+	b.locks.syncDeviceRequest.Lock()
+	defer b.locks.syncDeviceRequest.Unlock()
 
-	if secretRecentlyUsed("sync-device-request" + secret) {
+	if b.secretRecentlyUsed("sync-device-request" + secret) {
 		return offer, true, true
 	}
 
@@ -64,7 +53,7 @@ func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, fou
 		}).Fatal("database error looking up sync device offer by secret")
 	}
 
-	markSecretUsed("sync-device-request"+secret, time.Duration(syncDeviceOfferValidForSeconds)*time.Second)
+	b.markSecretUsed("sync-device-request"+secret, time.Duration(b.limits.getSyncDeviceOfferValidForSeconds())*time.Second)
 
 	err = b.database.Delete(&offer).Error
 	if err != nil {
@@ -102,7 +91,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 	}
 
 	// Enforce the timestamp on the offer
-	if time.Now().Unix() > offer.Timestamp+syncDeviceOfferValidForSeconds {
+	if time.Now().Unix() > offer.Timestamp+b.limits.getSyncDeviceOfferValidForSeconds() {
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
@@ -177,7 +166,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 		})
 	} else {
 		// Enforce device cap
-		if len(profile.Devices) >= maximumDevicesPerUser {
+		if len(profile.Devices) >= b.limits.getMaximumDevicesPerUser() {
 			log.WithFields(log.Fields{
 				"peer":    peer,
 				"devices": len(profile.Devices),
@@ -204,7 +193,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 		newDevice.Signature.SignatureOfNewDevice = b.signAsLocalDevice(deviceIntroductionHash(newDevice), deviceIntroductionContext)
 		newDevice.ID = newDevice.generateID()
 		profile.Devices = append(profile.Devices, newDevice)
-		pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.localDeviceID, peer))
+		b.pairing.pendingSyncDeviceOffers.expectFrom(syncDeviceCompletionKey(b.localDeviceID, peer))
 
 		refCount := b.countReferencesForSyncDevice(peer, profile.ID)
 		b.sendDirect(peer, &syncDeviceRequestAccepted{
@@ -230,9 +219,9 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 func (b *Bounce) RequestToSync(data string, actionID ID) {
 	// Capture the cancel counter synchronously before spawning so a CancelSyncRequest called immediately after
 	// RequestToSync returns still cancels this request even before the dial goroutine begins executing.
-	syncRequestCancelMutex.Lock()
-	cancelled := syncRequestsCancelled
-	syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	cancelled := b.pairing.syncRequestsCancelled
+	b.pairing.syncRequestCancelMutex.Unlock()
 
 	b.spawnTrackedAction(actionID, func() error {
 		return b.requestToSyncFrom(data, cancelled)
@@ -240,21 +229,21 @@ func (b *Bounce) RequestToSync(data string, actionID ID) {
 }
 
 func (b *Bounce) requestToSync(data string) error {
-	syncRequestCancelMutex.Lock()
-	cancelled := syncRequestsCancelled
-	syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	cancelled := b.pairing.syncRequestsCancelled
+	b.pairing.syncRequestCancelMutex.Unlock()
 
 	return b.requestToSyncFrom(data, cancelled)
 }
 
 func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	// Bail out early if cancelled before we even started dialling
-	syncRequestCancelMutex.Lock()
-	if syncRequestsCancelled != cancelled {
-		syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	if b.pairing.syncRequestsCancelled != cancelled {
+		b.pairing.syncRequestCancelMutex.Unlock()
 		return ErrSyncRequestCancelled
 	}
-	syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Unlock()
 
 	// Make sure we don't have a profile before trying to become a sync device for another profile
 	if _, exists := b.currentUser(); exists {
@@ -277,15 +266,15 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 
 	// The dial cannot be interrupted, so a request that was cancelled while it ran ends here with nothing sent.  The
 	// connection stays in the pool, where the connection of any request goes.
-	syncRequestCancelMutex.Lock()
-	if syncRequestsCancelled != cancelled {
-		syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	if b.pairing.syncRequestsCancelled != cancelled {
+		b.pairing.syncRequestCancelMutex.Unlock()
 		return ErrSyncRequestCancelled
 	}
 
 	// Track who we are willing to accept an answer from, and for how long
-	pendingSyncRequests.expectFrom(offerDeviceID.String())
-	syncRequestCancelMutex.Unlock()
+	b.pairing.pendingSyncRequests.expectFrom(offerDeviceID.String())
+	b.pairing.syncRequestCancelMutex.Unlock()
 
 	b.ensureLocalListeners()
 
@@ -303,13 +292,13 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 
 // CancelSyncRequest gives up on the request this device made to become a sync device.
 func (b *Bounce) CancelSyncRequest() bool {
-	syncRequestCancelMutex.Lock()
-	defer syncRequestCancelMutex.Unlock()
+	b.pairing.syncRequestCancelMutex.Lock()
+	defer b.pairing.syncRequestCancelMutex.Unlock()
 
 	if _, exists := b.currentUser(); exists {
 		return false
 	}
-	syncRequestsCancelled++
-	pendingSyncRequests.forgetAll()
+	b.pairing.syncRequestsCancelled++
+	b.pairing.pendingSyncRequests.forgetAll()
 	return true
 }

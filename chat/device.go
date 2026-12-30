@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -14,8 +13,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-var handleDevicesMutex sync.Mutex
 
 // A device represents an instance of Bounce, identified across overlay networks by its ML-DSA-87 signing key.
 type device struct {
@@ -117,18 +114,15 @@ func (d *device) BeforeCreate(tx *gorm.DB) error {
 // devices.  A device row only exists once its self-signature and any required introduction have verified, so
 // when a verified device and an encrypted-device claim disagree, the verified device wins.
 func (d *device) AfterCreate(tx *gorm.DB) error {
-	peerIdentitiesChanged()
-	encryptedDeviceCacheMutex.Lock()
-	claimedBy, squatted := encryptedDeviceCache[d.ID]
-	if squatted {
-		delete(encryptedDeviceCache, d.ID)
-	}
-	encryptedDeviceCacheMutex.Unlock()
-	if squatted {
-		log.WithFields(log.Fields{
-			"device":     d.ID,
-			"claimed_by": claimedBy,
-		}).Warn("evicting encrypted device claim for a device ID that is now a verified device")
+	if b, ok := tx.Statement.Context.Value(bounceContextKey{}).(*Bounce); ok && b != nil {
+		b.peerIdentitiesChanged()
+		claimedBy, squatted := b.evictEncryptedDeviceCache(d.ID)
+		if squatted {
+			log.WithFields(log.Fields{
+				"device":     d.ID,
+				"claimed_by": claimedBy,
+			}).Warn("evicting encrypted device claim for a device ID that is now a verified device")
+		}
 	}
 
 	_ = tx.Where("id = ?", d.ID).Delete(&encryptedDevice{}).Error
@@ -351,8 +345,8 @@ func (b *Bounce) saveCarriedDevices(carriedDevices []device) []device {
 }
 
 func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	handleDevicesMutex.Lock()
-	defer handleDevicesMutex.Unlock()
+	b.locks.devices.Lock()
+	defer b.locks.devices.Unlock()
 
 	// Unmarshal the device
 	var d device
@@ -407,11 +401,11 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 		var peerUserID ID
 		peerAllowed := false
 		if peerDev, known := b.getDeviceByID(peer); known {
-			if peerDev.RevokedAt == 0 && !blockedUser(peerDev.UserID) {
+			if peerDev.RevokedAt == 0 && !b.blockedUser(peerDev.UserID) {
 				peerUserID = peerDev.UserID
 				peerAllowed = true
 			}
-		} else if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !blockedUser(encOwner) {
+		} else if encOwner := b.encryptedDeviceOwner(peer); encOwner != NilID && !b.blockedUser(encOwner) {
 			peerUserID = encOwner
 			peerAllowed = true
 		}
@@ -462,14 +456,14 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 	}
 
 	// Ignore anything from a blocked user, checked only after introduction verifies so contacts cannot probe our block list
-	if blockedUser(d.getAuthor()) {
+	if b.blockedUser(d.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     d.ID,
 			"author": d.getAuthor(),
 		}).Warn("ignoring device from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeDevice, d.ID)
 			}
 		}
@@ -501,7 +495,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 			lastSeen = time.Now().Unix()
 		}
 
-		if pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.localDeviceID, d.ID)) {
+		if b.pairing.pendingSyncDeviceOffers != nil && b.pairing.pendingSyncDeviceOffers.isExpectedFrom(syncDeviceCompletionKey(b.localDeviceID, d.ID)) {
 			b.emit(NewSyncDeviceAdded{})
 		}
 		b.emit(DeviceAdded{Device: Device{
@@ -514,7 +508,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 			Online:    online,
 		}})
 		b.updateUserOnlineStatus(d.ID)
-		go b.sendReferences(d.ID)
+		b.scheduleSendReferences(d.ID)
 	}
 
 	return &d, true

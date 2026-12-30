@@ -13,6 +13,7 @@ import (
 )
 
 func TestProtocolHandshakeEncodingBigEndian(t *testing.T) {
+	t.Parallel()
 	encoded := encodeProtocolHandshake(0x01020304)
 	assert.Equal(t, []byte{'b', 'o', 'u', 'n', 'c', 'e', 0x01, 0x02, 0x03, 0x04}, encoded)
 
@@ -42,6 +43,7 @@ func TestProtocolHandshakeEncodingBigEndian(t *testing.T) {
 }
 
 func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
+	t.Parallel()
 	leftNet := newTestnet()
 	rightNet := newTestnet()
 	left := newRemoteDevice(rightNet.deviceID)
@@ -62,7 +64,7 @@ func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
 		}
 		resCh := make(chan result, 1)
 		go func() {
-			tun, err := performDeviceHandshake(c2, protocolGeneration, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID)
+			tun, err := performDeviceHandshake(c2, protocolGeneration, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID, defaultProtocolHandshakeTimeout)
 			if err != nil {
 				resCh <- result{err: err}
 				return
@@ -71,7 +73,7 @@ func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
 			resCh <- result{sock: s, wasDisconnected: wasDisc}
 		}()
 
-		tun1, err := performDeviceHandshake(c1, protocolGeneration, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID)
+		tun1, err := performDeviceHandshake(c1, protocolGeneration, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID, defaultProtocolHandshakeTimeout)
 		assert.NoError(t, err)
 		s1, wasDisc1 := left.addTunnel(tun1)
 		r2 := <-resCh
@@ -110,6 +112,7 @@ func TestRemoteDeviceProtocolHandshakeMatchingGeneration(t *testing.T) {
 }
 
 func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		localGen  uint32
@@ -131,11 +134,11 @@ func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) 
 
 			rightErrCh := make(chan error, 1)
 			go func() {
-				_, err := performDeviceHandshake(c2, tc.remoteGen, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID)
+				_, err := performDeviceHandshake(c2, tc.remoteGen, handshakeRoleAccepter, rightNet.deviceID, rightNet.sigGen, rightNet.pubSignKey, rightNet.privSignKey, NilID, defaultProtocolHandshakeTimeout)
 				rightErrCh <- err
 			}()
 
-			tun1, leftErr := performDeviceHandshake(c1, tc.localGen, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID)
+			tun1, leftErr := performDeviceHandshake(c1, tc.localGen, handshakeRoleDialer, leftNet.deviceID, leftNet.sigGen, leftNet.pubSignKey, leftNet.privSignKey, rightNet.deviceID, defaultProtocolHandshakeTimeout)
 			rightErr := <-rightErrCh
 
 			assert.True(t, tun1 == nil)
@@ -146,6 +149,7 @@ func TestRemoteDeviceProtocolHandshakeRejectsMismatchedGeneration(t *testing.T) 
 }
 
 func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testing.T) {
+	t.Parallel()
 	localNet := newTestnet()
 
 	t.Run("legacy_frame_header", func(t *testing.T) {
@@ -161,7 +165,7 @@ func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testi
 			_ = writeFrame(client, typeKeepAlive, []byte("legacy"), 0, nil)
 		}()
 
-		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
+		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID, defaultProtocolHandshakeTimeout)
 		assert.True(t, tun == nil)
 		assert.True(t, errors.Is(err, errInvalidHandshake))
 	})
@@ -179,19 +183,14 @@ func TestRemoteDeviceProtocolHandshakeRejectsInvalidAndTruncatedStreams(t *testi
 			client.Close()
 		}()
 
-		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
+		tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID, defaultProtocolHandshakeTimeout)
 		assert.True(t, tun == nil)
 		assert.True(t, err != nil)
 	})
 }
 
 func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
-	originalTimeout := protocolHandshakeTimeout
-	protocolHandshakeTimeout = 100 * time.Millisecond
-	t.Cleanup(func() {
-		protocolHandshakeTimeout = originalTimeout
-	})
-
+	t.Parallel()
 	localNet := newTestnet()
 	server, client := net.Pipe()
 	t.Cleanup(func() {
@@ -200,7 +199,7 @@ func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
 	})
 
 	start := time.Now()
-	tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID)
+	tun, err := performDeviceHandshake(server, protocolGeneration, handshakeRoleAccepter, localNet.deviceID, localNet.sigGen, localNet.pubSignKey, localNet.privSignKey, NilID, 100*time.Millisecond)
 	elapsed := time.Since(start)
 
 	assert.True(t, tun == nil)
@@ -209,6 +208,7 @@ func TestRemoteDeviceProtocolHandshakeTimesOutSilentPeer(t *testing.T) {
 }
 
 func TestRemoteDeviceShutdownCancelsInFlightHandshake(t *testing.T) {
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	server, client := net.Pipe()
@@ -259,7 +259,7 @@ func startIncompatibleTestPeer(t *testing.T, remoteGen uint32) *testnet {
 				return
 			case conn := <-peer.incoming:
 				go func(c net.Conn) {
-					_ = exchangeProtocolGeneration(c, remoteGen)
+					_ = exchangeProtocolGeneration(c, remoteGen, defaultProtocolHandshakeTimeout)
 					c.Close()
 				}(conn)
 			}
@@ -269,6 +269,7 @@ func startIncompatibleTestPeer(t *testing.T, remoteGen uint32) *testnet {
 }
 
 func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
+	t.Parallel()
 	t.Run("inbound_mismatch_closes_without_sending_frames", func(t *testing.T) {
 		me := newBounceUser("Me")
 		t.Cleanup(me.Shutdown)
@@ -279,7 +280,7 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 		t.Cleanup(func() { conn.Close() })
 
 		// Send newer protocol generation and read server's response
-		err = exchangeProtocolGeneration(conn, protocolGeneration+1)
+		err = exchangeProtocolGeneration(conn, protocolGeneration+1, defaultProtocolHandshakeTimeout)
 		assert.True(t, err != nil)
 
 		// Give the accept goroutine a moment to settle and confirm no socket was admitted
@@ -300,7 +301,7 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 		assert.NoError(t, me.database.Create(&listener{
 			ID:        NewID(),
 			DeviceID:  incompatible.deviceID,
-			Timestamp: nowUnix(),
+			Timestamp: time.Now().Unix(),
 			Network:   incompatible.Name(),
 			Address:   incompatible.Address(),
 		}).Error)
@@ -331,6 +332,7 @@ func TestBounceRejectsIncompatibleProtocolPeers(t *testing.T) {
 }
 
 func TestWireIntegersAreBigEndian(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	// DM retention & mute payloads

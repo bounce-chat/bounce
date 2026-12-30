@@ -14,12 +14,14 @@ import (
 // is held to one offer's worth of references at a time, a frame it served that we refused is never asked of it
 // again, and a history too large for one offer comes in parts that the receiver asks for one at a time.
 
-// smallOffers shrinks reference offers, and the per peer allowance with them, for the duration of a test.  Call it
-// before creating engines so their shutdown cleanup runs before the global limit is restored.
-func smallOffers(t *testing.T, references int) {
+// smallOffers shrinks reference offers, and the per peer allowance with them, on the given engines.
+func smallOffers(t *testing.T, references int, engines ...*Bounce) {
 	t.Helper()
-	old := maximumReferencesPerOffer.Swap(int64(references))
-	t.Cleanup(func() { maximumReferencesPerOffer.Store(old) })
+	for _, b := range engines {
+		if b != nil {
+			b.limits.maximumReferencesPerOffer.Store(int64(references))
+		}
+	}
 }
 
 func referencesTo(dms []*directMessage) []frameReference {
@@ -37,6 +39,7 @@ func rowsFrom(b *Bounce, peer ID) []frameReference {
 }
 
 func TestReferencesLiveWhileThePeerIsConnectedAndGoWhenItLeaves(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	alice.loadReferenceOffer(me.localDeviceID, referencesTo(messagesFrom(me, alice.currentUserID(), 3)))
 	alice.setIncompleteOfferFrom(me.localDeviceID, true)
@@ -54,11 +57,10 @@ func TestReferencesLiveWhileThePeerIsConnectedAndGoWhenItLeaves(t *testing.T) {
 }
 
 func TestAPeerIsHeldToItsReferenceAllowance(t *testing.T) {
-	smallOffers(t, 3)
-	oldTotal := maximumReferences
-	maximumReferences = 4
-	t.Cleanup(func() { maximumReferences = oldTotal })
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	smallOffers(t, 3, me, alice)
+	alice.limits.maximumReferences.Store(4)
 	stranger := newTestnet().deviceID
 	dms := messagesFrom(me, alice.currentUserID(), 5)
 
@@ -83,6 +85,7 @@ func TestAPeerIsHeldToItsReferenceAllowance(t *testing.T) {
 }
 
 func TestARefusedFrameIsNotAskedOfThatPeerAgain(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 3)
 	alice.loadReferenceOffer(me.localDeviceID, referencesTo(dms))
@@ -119,9 +122,10 @@ func TestARefusedFrameIsNotAskedOfThatPeerAgain(t *testing.T) {
 }
 
 func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
-	quickReferenceRetries(t)
-	smallOffers(t, 4)
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	quickReferenceRetries(t, me, alice)
+	smallOffers(t, 4, me, alice)
 
 	// Alice goes offline and I write her ten messages, more than one offer names
 	sever(t, me, alice)
@@ -153,6 +157,7 @@ func TestALargeHistoryIsOfferedInPartsAndArrivesWhole(t *testing.T) {
 }
 
 func TestInitialSyncWaitsForTheFinalOfferPart(t *testing.T) {
+	t.Parallel()
 	_, alice, _, _ := createUsersAndGroups(t)
 	source := newTestnet().deviceID
 	alice.setWaitingForInitialSyncFrom(source)
@@ -173,8 +178,9 @@ func TestInitialSyncWaitsForTheFinalOfferPart(t *testing.T) {
 }
 
 func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
-	smallOffers(t, 4)
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	smallOffers(t, 4, me, alice)
 	stranger := newTestnet().deviceID
 
 	// A stranger flooding typeReferenceOffer acks must not grow referenceDatabase or pendingOfferAcks
@@ -237,20 +243,13 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 }
 
 func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
-	smallOffers(t, 10)
-	oldTotal := maximumReferences
-	oldUnknownPerPeer := maximumUnknownReferencesPerPeer
-	oldUnknownTotal := maximumUnknownReferences
-	maximumReferences = 40
-	maximumUnknownReferencesPerPeer = 4
-	maximumUnknownReferences = 10
-	t.Cleanup(func() {
-		maximumReferences = oldTotal
-		maximumUnknownReferencesPerPeer = oldUnknownPerPeer
-		maximumUnknownReferences = oldUnknownTotal
-	})
-
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	alice.limits.referenceRetryMillis.Store(60_000)
+	smallOffers(t, 10, me, alice)
+	alice.limits.maximumReferences.Store(40)
+	alice.limits.maximumUnknownReferencesPerPeer.Store(4)
+	alice.limits.maximumUnknownReferences.Store(10)
 
 	// Five unknown identities each offer 10 fake references: each gets at most 4, and all five
 	// combined get at most 10 (leaving 30 slots reserved for known peers).
@@ -283,7 +282,7 @@ func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
 		Where("peer = ?", stranger0).
 		Updates(map[string]interface{}{
 			"state":       referenceStateRequested,
-			"attempts":    maximumUnknownReferenceAttempts,
+			"attempts":    defaultMaximumUnknownReferenceAttempts,
 			"last_action": 1,
 		}).Error)
 	alice.expireUnknownReferences()
@@ -324,16 +323,7 @@ func TestUnknownPeersCannotStarveKnownPeersInReferenceEngine(t *testing.T) {
 }
 
 func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *testing.T) {
-	quickReferenceRetries(t)
-	oldUnknownPerPeer := maximumUnknownReferencesPerPeer
-	oldUnknownTotal := maximumUnknownReferences
-	maximumUnknownReferencesPerPeer = 2
-	maximumUnknownReferences = 10
-	t.Cleanup(func() {
-		maximumUnknownReferencesPerPeer = oldUnknownPerPeer
-		maximumUnknownReferences = oldUnknownTotal
-	})
-
+	t.Parallel()
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
 	alice := newBounceUser("Alice")
@@ -342,6 +332,9 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	// Pair sync device me2 onto Me, then sever Me <-> me2 so me2 does not learn about Alice from Me
 	me2 := newBounce()
 	t.Cleanup(me2.Shutdown)
+	quickReferenceRetries(t, me, alice, me2)
+	me2.limits.maximumUnknownReferencesPerPeer.Store(2)
+	me2.limits.maximumUnknownReferences.Store(10)
 	assert.NoError(t, me2.requestToSync(me.newSyncString()))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -397,4 +390,64 @@ func TestUnknownDeviceWithLargeHistoryDeliversAllFramesAfterIdentityLearned(t *t
 	assert.Equal(t, int64(6), received, "all 6 DMs must arrive after me2 learns Alice's identity from addUser and requests a fresh offer")
 	_, me2KnowsAliceAfter := me2.getDeviceByID(alice.localDeviceID)
 	assert.True(t, me2KnowsAliceAfter)
+}
+
+func TestAlreadyReceivedReferencesInOfferQueueAreDrainedAndRequestNextPart(t *testing.T) {
+	t.Parallel()
+	me, alice, _, _ := createUsersAndGroups(t)
+	quickReferenceRetries(t, me, alice)
+	smallOffers(t, 4, me, alice)
+
+	// Deliver part 1 (4 DMs) live so both Alice holds them and Me has marked them delivered to Alice.
+	for i := 0; i < 4; i++ {
+		assert.NoError(t, me.sendDirectMessage(alice.currentUserID(), fmt.Sprintf("stale part1 %02d", i), nil, NilID))
+	}
+	var part1 []directMessage
+	assert.NoError(t, me.database.Where("text LIKE ?", "stale part1%").Order("saved_at asc, id").Find(&part1).Error)
+	assert.Equal(t, 4, len(part1))
+	part1Ptrs := make([]*directMessage, len(part1))
+	for i := range part1 {
+		part1Ptrs[i] = &part1[i]
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var aliceCount int64
+		alice.database.Model(&directMessage{}).Where("text LIKE ?", "stale part1%").Count(&aliceCount)
+		allDelivered := true
+		for _, dm := range part1Ptrs {
+			if !me.frameIsDeliveredTo(dm.ID, typeDirectMessage, alice.localDeviceID) {
+				allDelivered = false
+				break
+			}
+		}
+		if aliceCount == 4 && allDelivered {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Persist part 2 (4 more DMs) on Me without broadcasting, so only a follow-up offer can deliver them.
+	part2 := messagesFrom(me, alice.currentUserID(), 4)
+	saveTestDirectMessages(t, me, part2)
+
+	// Simulate the race where a retried part-1 offer was loaded into Alice's referenceDatabase right
+	// after part 1 had already arrived and been acked to Me (so Me will not re-serve part 1).
+	alice.setIncompleteOfferFrom(me.localDeviceID, true)
+	alice.loadReferenceOffer(me.localDeviceID, referencesTo(part1Ptrs))
+
+	// Alice must drain the already-received part-1 references instead of looping forever on them,
+	// ask Me for the next offer part, and receive all 4 part-2 messages.
+	deadline = time.Now().Add(10 * time.Second)
+	var part2Count int64
+	for time.Now().Before(deadline) {
+		alice.database.Model(&directMessage{}).Where("id IN ?", []ID{part2[0].ID, part2[1].ID, part2[2].ID, part2[3].ID}).Count(&part2Count)
+		if part2Count == 4 && alice.outstandingReferencesFrom(me.localDeviceID) == 0 && !alice.incompleteOfferFrom(me.localDeviceID) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.Equal(t, int64(4), part2Count, "stale already-received references must drain and request the next offer part")
+	assert.Equal(t, int64(0), alice.outstandingReferencesFrom(me.localDeviceID))
+	assert.False(t, alice.incompleteOfferFrom(me.localDeviceID))
 }

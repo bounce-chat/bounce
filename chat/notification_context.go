@@ -1,79 +1,64 @@
 package chat
 
 import (
-	"sync"
-	"sync/atomic"
-
 	log "github.com/sirupsen/logrus"
 )
 
-var uiIsInForeground = atomic.Bool{}
-
-var activeThread ID
-var notificationContextMutex sync.Mutex
-
-var scrolledDown = make(map[ID]bool)
-
-var notificationIcons = map[string][]byte{}
-var notificationIconsMutex sync.Mutex
-
-func resetNotificationContext() {
-	uiIsInForeground.Store(false)
-	notificationContextMutex.Lock()
-	activeThread = NilID
-	scrolledDown = make(map[ID]bool)
-	notificationContextMutex.Unlock()
-}
-
 func (b *Bounce) SetForeground(value bool) {
 	b.enqueueAction(func() {
-		uiIsInForeground.Store(value)
+		b.ephemeral.uiIsInForeground.Store(value)
 	})
 }
 
 func (b *Bounce) SetActiveThread(threadID ID) {
 	b.enqueueAction(func() {
-		notificationContextMutex.Lock()
-		activeThread = threadID
-		notificationContextMutex.Unlock()
+		b.ephemeral.notificationContextMutex.Lock()
+		b.ephemeral.activeThread = threadID
+		b.ephemeral.notificationContextMutex.Unlock()
 	})
 }
 
 func (b *Bounce) SetScrolledDown(id ID, value bool) {
 	b.enqueueAction(func() {
-		notificationContextMutex.Lock()
-		scrolledDown[id] = value
-		notificationContextMutex.Unlock()
+		b.ephemeral.notificationContextMutex.Lock()
+		if b.ephemeral.scrolledDown == nil {
+			b.ephemeral.scrolledDown = map[ID]bool{}
+		}
+		b.ephemeral.scrolledDown[id] = value
+		b.ephemeral.notificationContextMutex.Unlock()
 	})
 }
 
-func autoscrolling(threadID ID) bool {
-	notificationContextMutex.Lock()
-	defer notificationContextMutex.Unlock()
+func (b *Bounce) autoscrolling(threadID ID) bool {
+	b.ephemeral.notificationContextMutex.Lock()
+	defer b.ephemeral.notificationContextMutex.Unlock()
 
-	scrolled, ok := scrolledDown[threadID]
+	scrolled, ok := b.ephemeral.scrolledDown[threadID]
 	if !ok {
 		log.WithFields(log.Fields{
 			"thread": threadID,
 		}).Debug("thread does not have record of if it is scrolled all the way down")
 	}
 
-	return threadID == activeThread && scrolled
+	return threadID == b.ephemeral.activeThread && scrolled
 }
 
 func (b *Bounce) SetNotificationIcon(threadID string, data []byte) {
 	cloned := cloneBytes(data)
 	b.enqueueAction(func() {
-		notificationIconsMutex.Lock()
-		notificationIcons[threadID] = cloned
-		notificationIconsMutex.Unlock()
+		b.ephemeral.notificationIconsMutex.Lock()
+		if b.ephemeral.notificationIcons == nil {
+			b.ephemeral.notificationIcons = map[string][]byte{}
+		}
+		b.ephemeral.notificationIcons[threadID] = cloned
+		b.ephemeral.notificationIconsMutex.Unlock()
 	})
 }
 
 func (b *Bounce) getNotificationIcon(threadID string) []byte {
-	notificationIconsMutex.Lock()
-	defer notificationIconsMutex.Unlock()
+	b.ephemeral.notificationIconsMutex.Lock()
+	defer b.ephemeral.notificationIconsMutex.Unlock()
 
-	data, _ := notificationIcons[threadID]
+	data, _ := b.ephemeral.notificationIcons[threadID]
 	return data
 }

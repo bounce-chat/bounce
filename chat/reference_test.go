@@ -14,6 +14,7 @@ import (
 )
 
 func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
+	t.Parallel()
 	b, alice, _, _ := createUsersAndGroups(t)
 
 	// Create a new file for my profile picture
@@ -79,6 +80,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 
 	// Add a new friend for just me, whose name is Carol
 	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
 	carol.attachUserDeviceListeners(&carolUser)
@@ -111,6 +113,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 // the IDs they are compared against have to be bound as IDs; bound as hex strings nothing matches, group attachments
 // are never offered to anyone who missed the live broadcast, and nothing is ever excluded as delivered.
 func TestChunkOffersAreOfferedByScopeAndExcludedOnceDelivered(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	// A real group attachment, with the chunk offer the engine creates for it

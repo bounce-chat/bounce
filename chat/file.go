@@ -17,7 +17,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -27,17 +26,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var writingChunk = map[string]bool{}
-var writingChunkMutex sync.Mutex
-var fileDataDownloaded = map[ID]int64{}
-var fileDataDownloadedMutex sync.Mutex
-
 // forgetDownloadProgress drops a file's progress once it is complete, abandoned or cancelled, so the map only holds
 // downloads that are under way
-func forgetDownloadProgress(fileID ID) {
-	fileDataDownloadedMutex.Lock()
-	delete(fileDataDownloaded, fileID)
-	fileDataDownloadedMutex.Unlock()
+func (b *Bounce) forgetDownloadProgress(fileID ID) {
+	b.files.fileDataDownloadedMutex.Lock()
+	delete(b.files.fileDataDownloaded, fileID)
+	b.files.fileDataDownloadedMutex.Unlock()
 }
 
 // chunksFor is the number of chunks a file of the given size is split into
@@ -74,17 +68,6 @@ const copyingPrefix = "copying-"
 const fileTypeGroupImage = 0
 const fileTypeUserImage = 1
 const fileTypeMessageAttachment = 2
-
-var fileMutex sync.Mutex
-var fileReferrerMutex sync.Mutex
-var chunkOfferMutex sync.Mutex
-var chunkMutex sync.Mutex
-
-// An unreferenced file frame is kept briefly in case its message or image update arrives right behind it,
-// without marking it wanted or writing anything to blobs/.  Capping the unreferenced backlog per author and
-// pruning orphans after a day stops a peer from filling disk or the files table with unreferenced small files.
-var maximumUnreferencedFilesPerAuthor = int64(128)
-var unreferencedFileLifetime = 24 * time.Hour
 
 var ErrFileTooBig = errors.New("file is too large")
 var ErrFileEmpty = errors.New("file is empty")
@@ -280,8 +263,8 @@ func (f *file) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	fileMutex.Lock()
-	defer fileMutex.Unlock()
+	b.files.fileMutex.Lock()
+	defer b.files.fileMutex.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -343,14 +326,14 @@ func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp boo
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(f.getAuthor()) {
+	if b.blockedUser(f.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     f.ID,
 			"author": f.getAuthor(),
 		}).Warn("ignoring file from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeFile, f.ID)
 			}
 		}
@@ -477,7 +460,7 @@ func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp boo
 				"group":  f.Destination,
 			}).Warn("ignoring group-scoped file from user not in group")
 			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !blockedUser(peerDev.UserID) {
+				if !b.blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeFile, f.ID)
 				}
 			}
@@ -570,19 +553,19 @@ func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp boo
 
 	// Only mark embedded files wanted once a stored message, user, or group references them.
 	// Unreferenced files are capped per author so a peer cannot flood the files table or blobs/.
-	fileReferrerMutex.Lock()
+	b.files.fileReferrerMutex.Lock()
 	f.Referenced = b.fileHasReferrer(f)
 	if !f.Referenced {
 		var unreferenced int64
 		err = b.database.Model(&file{}).Where("referenced = ? AND author = ?", false, f.Author).Count(&unreferenced).Error
 		if err != nil {
-			fileReferrerMutex.Unlock()
+			b.files.fileReferrerMutex.Unlock()
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error counting unreferenced files")
 		}
-		if unreferenced >= maximumUnreferencedFilesPerAuthor {
-			fileReferrerMutex.Unlock()
+		if unreferenced >= b.limits.getMaximumUnreferencedFilesPerAuthor() {
+			b.files.fileReferrerMutex.Unlock()
 			log.WithFields(log.Fields{
 				"id":     f.ID,
 				"author": f.Author,
@@ -602,7 +585,7 @@ func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp boo
 		}
 		return saveSignature(tx, sig, f.ID)
 	})
-	fileReferrerMutex.Unlock()
+	b.files.fileReferrerMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -626,7 +609,7 @@ func (f *file) embedded() bool {
 func (b *Bounce) startEmbeddedFileDownload(f file) {
 	for _, c := range f.Chunks {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		default:
 		}
@@ -808,20 +791,20 @@ func (b *Bounce) activateReferencedFile(fileID ID) {
 	var f file
 	startDownload := false
 
-	fileReferrerMutex.Lock()
+	b.files.fileReferrerMutex.Lock()
 	err := b.database.Preload("Chunks").Where("id = ? AND referenced = ?", fileID, false).First(&f).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		fileReferrerMutex.Unlock()
+		b.files.fileReferrerMutex.Unlock()
 		return
 	}
 	if err != nil {
-		fileReferrerMutex.Unlock()
+		b.files.fileReferrerMutex.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("database error looking up unreferenced file to activate")
 	}
 	if !b.fileHasReferrer(f) {
-		fileReferrerMutex.Unlock()
+		b.files.fileReferrerMutex.Unlock()
 		return
 	}
 
@@ -832,7 +815,7 @@ func (b *Bounce) activateReferencedFile(fileID ID) {
 		startDownload = true
 	}
 	err = b.database.Model(&file{}).Where("id = ?", f.ID).Updates(updates).Error
-	fileReferrerMutex.Unlock()
+	b.files.fileReferrerMutex.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -840,7 +823,7 @@ func (b *Bounce) activateReferencedFile(fileID ID) {
 	}
 
 	if startDownload {
-		go b.startEmbeddedFileDownload(f)
+		b.background(func() { b.startEmbeddedFileDownload(f) })
 	}
 }
 
@@ -856,7 +839,7 @@ func (b *Bounce) activateReferencedAttachments(images []imageAttachment, files [
 // pruneUnreferencedFiles drops file records (along with their chunks and chunk offers via AfterDelete)
 // that never received a matching referrer within unreferencedFileLifetime.
 func (b *Bounce) pruneUnreferencedFiles() {
-	cutoff := time.Now().Unix() - int64(unreferencedFileLifetime.Seconds())
+	cutoff := time.Now().Unix() - int64(b.limits.getUnreferencedFileLifetime().Seconds())
 	var ids []ID
 	err := b.database.Model(&file{}).
 		Where("referenced = ? AND saved_at < ?", false, cutoff).
@@ -871,14 +854,14 @@ func (b *Bounce) pruneUnreferencedFiles() {
 		var f file
 		startDownload := false
 
-		fileReferrerMutex.Lock()
+		b.files.fileReferrerMutex.Lock()
 		err := b.database.Preload("Chunks").Where("id = ? AND referenced = ?", id, false).First(&f).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			fileReferrerMutex.Unlock()
+			b.files.fileReferrerMutex.Unlock()
 			continue
 		}
 		if err != nil {
-			fileReferrerMutex.Unlock()
+			b.files.fileReferrerMutex.Unlock()
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Fatal("database error reloading unreferenced file to prune")
@@ -892,20 +875,20 @@ func (b *Bounce) pruneUnreferencedFiles() {
 				startDownload = true
 			}
 			err = b.database.Model(&file{}).Where("id = ?", f.ID).Updates(updates).Error
-			fileReferrerMutex.Unlock()
+			b.files.fileReferrerMutex.Unlock()
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 				}).Fatal("database error promoting referenced file during prune")
 			}
 			if startDownload {
-				go b.startEmbeddedFileDownload(f)
+				b.background(func() { b.startEmbeddedFileDownload(f) })
 			}
 			continue
 		}
 
 		err = deleteEach[file](b.database, "id = ?", f.ID)
-		fileReferrerMutex.Unlock()
+		b.files.fileReferrerMutex.Unlock()
 		if err != nil {
 			log.WithFields(log.Fields{
 				"id":    f.ID,
@@ -990,8 +973,8 @@ func (co *chunkOffer) getSavedAt() int64 {
 }
 
 func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	chunkOfferMutex.Lock()
-	defer chunkOfferMutex.Unlock()
+	b.files.chunkOfferMutex.Lock()
+	defer b.files.chunkOfferMutex.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -1025,14 +1008,14 @@ func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catch
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(co.getAuthor()) {
+	if b.blockedUser(co.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     co.ID,
 			"author": co.getAuthor(),
 		}).Warn("ignoring chunk offer from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeChunkOffer, co.ID)
 			}
 		}
@@ -1100,7 +1083,7 @@ func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catch
 				"group":  co.Destination,
 			}).Warn("ignoring group-scoped chunk offer from user not in group")
 			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !blockedUser(peerDev.UserID) {
+				if !b.blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeChunkOffer, co.ID)
 				}
 			}
@@ -1123,7 +1106,7 @@ func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catch
 				"group":  co.Destination,
 			}).Warn("ignoring group image chunk offer from user not in group")
 			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !blockedUser(peerDev.UserID) {
+				if !b.blockedUser(peerDev.UserID) {
 					go b.sendAck(peer, typeChunkOffer, co.ID)
 				}
 			}
@@ -1210,22 +1193,25 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 
 	// Make sure we aren't currently writing or queued to write this data to this peer already
 	writingKey := peer.String() + cr.FileID.String() + cr.Hash
-	writingChunkMutex.Lock()
-	if _, alreadyWriting := writingChunk[writingKey]; alreadyWriting {
+	b.files.writingChunkMutex.Lock()
+	if b.files.writingChunk == nil {
+		b.files.writingChunk = map[string]bool{}
+	}
+	if _, alreadyWriting := b.files.writingChunk[writingKey]; alreadyWriting {
 		log.WithFields(log.Fields{
 			"peer":    peer,
 			"file_id": cr.FileID,
 			"hash":    cr.Hash,
 		}).Debug("ignoring chunk request that is already queued")
-		writingChunkMutex.Unlock()
+		b.files.writingChunkMutex.Unlock()
 		return nil, false
 	} else {
-		writingChunk[writingKey] = true
-		writingChunkMutex.Unlock()
+		b.files.writingChunk[writingKey] = true
+		b.files.writingChunkMutex.Unlock()
 		defer func() {
-			writingChunkMutex.Lock()
-			delete(writingChunk, writingKey)
-			writingChunkMutex.Unlock()
+			b.files.writingChunkMutex.Lock()
+			delete(b.files.writingChunk, writingKey)
+			b.files.writingChunkMutex.Unlock()
 		}()
 	}
 
@@ -1280,12 +1266,12 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 			b.sendDirect(peer, &chunkUnavailable{Hash: cr.Hash})
 		}
 	} else {
-		encryptedDeviceCacheMutex.Lock()
-		encryptedUserID, encryptedPeer := encryptedDeviceCache[peer]
-		encryptedDeviceCacheMutex.Unlock()
+		b.contacts.encryptedDeviceCacheMutex.Lock()
+		encryptedUserID, encryptedPeer := b.contacts.encryptedDeviceCache[peer]
+		b.contacts.encryptedDeviceCacheMutex.Unlock()
 
 		if encryptedPeer {
-			if blockedUser(encryptedUserID) {
+			if b.blockedUser(encryptedUserID) {
 				return nil, false
 			}
 			var candidates []chunk
@@ -1354,7 +1340,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 			b.sendDirect(peer, &chunk{Data: encryptedData})
 		} else {
 			peerDev, peerKnown := b.getDeviceByID(peer)
-			if !peerKnown || peerDev.RevokedAt != 0 || blockedUser(peerDev.UserID) {
+			if !peerKnown || peerDev.RevokedAt != 0 || b.blockedUser(peerDev.UserID) {
 				log.WithFields(log.Fields{
 					"peer":    peer,
 					"file_id": cr.FileID,
@@ -1570,16 +1556,14 @@ func (c *chunk) getPayload() []byte {
 }
 
 func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	chunkMutex.Lock()
-	defer chunkMutex.Unlock()
+	b.files.chunkMutex.Lock()
+	defer b.files.chunkMutex.Unlock()
 
 	var fileID ID
 	var hash string
 
 	// Decrypt the data if this peer is encrypted; otherwise the frame is prefixed with the file ID
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	encryptedPeer := b.isEncryptedDevice(peer)
 	if encryptedPeer {
 		hash = hashString(blake3.Sum256(payload))
 		var encryptedChunk chunk
@@ -1735,10 +1719,10 @@ func (b *Bounce) chunkStorageWasRequestedByDeviceOwner(hash string) bool {
 }
 
 func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
-	chunkMutex.Lock()
-	defer chunkMutex.Unlock()
-	encryptedChunkRequestMutex.Lock()
-	defer encryptedChunkRequestMutex.Unlock()
+	b.files.chunkMutex.Lock()
+	defer b.files.chunkMutex.Unlock()
+	b.encryptedHost.chunkRequestMutex.Lock()
+	defer b.encryptedHost.chunkRequestMutex.Unlock()
 
 	// Confirm that we have a valid request to store this chunk from this peer
 	hash := hashString(blake3.Sum256(payload))
@@ -1864,13 +1848,13 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	peersToSendTo := map[ID]bool{}
 	for _, sr := range srs {
 		for _, r := range sr.RecipientUsers {
-			b.peerMailboxLabelsMutex.Lock()
-			for peerID, labels := range b.peerMailboxLabels {
+			b.encryptedHost.peerMailboxLabelsMutex.Lock()
+			for peerID, labels := range b.encryptedHost.peerMailboxLabels {
 				if labels[string(r.Label)] {
 					peersToSendTo[peerID] = true
 				}
 			}
-			b.peerMailboxLabelsMutex.Unlock()
+			b.encryptedHost.peerMailboxLabelsMutex.Unlock()
 		}
 	}
 	for peerID := range peersToSendTo {
@@ -1885,11 +1869,9 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	return nil, false
 }
 
-var chunkWritingMutex sync.Mutex
-
 func (b *Bounce) writeChunkToDisk(c chunk) {
-	chunkWritingMutex.Lock()
-	defer chunkWritingMutex.Unlock()
+	b.files.chunkWritingMutex.Lock()
+	defer b.files.chunkWritingMutex.Unlock()
 
 	// Find the file that contains this chunk
 	var f file
@@ -1956,11 +1938,14 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 	var alreadyHad int64
 	b.database.Model(&chunk{}).Where("id = ? AND downloaded = ?", c.ID, true).Count(&alreadyHad)
 	if !f.embedded() && alreadyHad == 0 {
-		fileDataDownloadedMutex.Lock()
-		progress, _ := fileDataDownloaded[c.FileID]
+		b.files.fileDataDownloadedMutex.Lock()
+		if b.files.fileDataDownloaded == nil {
+			b.files.fileDataDownloaded = map[ID]int64{}
+		}
+		progress, _ := b.files.fileDataDownloaded[c.FileID]
 		progress += int64(len(c.Data))
-		fileDataDownloaded[c.FileID] = progress
-		fileDataDownloadedMutex.Unlock()
+		b.files.fileDataDownloaded[c.FileID] = progress
+		b.files.fileDataDownloadedMutex.Unlock()
 		b.emit(FileDownloadProgress{ID: c.FileID, Progress: float64(progress) / float64(f.Size)})
 	}
 
@@ -1999,7 +1984,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 					"error": err.Error(),
 				}).Fatal("database error giving up on a corrupt file")
 			}
-			forgetDownloadProgress(c.FileID)
+			b.forgetDownloadProgress(c.FileID)
 
 			err = b.platform.Files.Remove(partial)
 			if err != nil {
@@ -2012,21 +1997,23 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 			return
 		}
 
-		err = b.database.Table("files").Where("id = ?", c.FileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error setting file as downloaded")
-		}
-		forgetDownloadProgress(c.FileID)
 		if partial != f.Path {
 			err = b.platform.Files.Rename(partial, f.Path)
 			if err != nil {
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 				}).Error("error renaming completed file")
+				return
 			}
 		}
+
+		err = b.database.Table("files").Where("id = ?", c.FileID).Update("downloaded", true).Error
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Fatal("database error setting file as downloaded")
+		}
+		b.forgetDownloadProgress(c.FileID)
 
 		b.emit(FileCompleted{ID: c.FileID})
 	}
@@ -2327,8 +2314,8 @@ func (b *Bounce) DownloadFileToDisk(fileID ID, destination string) {
 func (b *Bounce) downloadFileToDisk(fileID ID, destination string) {
 	// The file's download state is changed under the same lock that chunk writes hold, so a chunk landing while the
 	// download is set up or cancelled sees either the old state or the new, never half of each
-	chunkWritingMutex.Lock()
-	defer chunkWritingMutex.Unlock()
+	b.files.chunkWritingMutex.Lock()
+	defer b.files.chunkWritingMutex.Unlock()
 
 	// Find the file we want to download
 	var f file
@@ -2525,9 +2512,12 @@ func (b *Bounce) downloadFileToDisk(fileID ID, destination string) {
 	}
 
 	// Start requesting chunks
-	fileDataDownloadedMutex.Lock()
-	fileDataDownloaded[fileID] = 0
-	fileDataDownloadedMutex.Unlock()
+	b.files.fileDataDownloadedMutex.Lock()
+	if b.files.fileDataDownloaded == nil {
+		b.files.fileDataDownloaded = map[ID]int64{}
+	}
+	b.files.fileDataDownloaded[fileID] = 0
+	b.files.fileDataDownloadedMutex.Unlock()
 	b.emit(FileDownloadProgress{ID: fileID, Progress: 0})
 }
 
@@ -2562,9 +2552,9 @@ func (b *Bounce) CancelDownload(fileID ID) {
 }
 
 func (b *Bounce) cancelDownload(fileID ID) {
-	chunkWritingMutex.Lock()
-	defer chunkWritingMutex.Unlock()
-	forgetDownloadProgress(fileID)
+	b.files.chunkWritingMutex.Lock()
+	defer b.files.chunkWritingMutex.Unlock()
+	b.forgetDownloadProgress(fileID)
 
 	// What the file was before it is cancelled decides whether anything is removed afterwards
 	var f file
@@ -2801,9 +2791,7 @@ func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, _ *signature, c
 			}).Error("error deleting encrypted chunk storage request")
 		}
 	} else {
-		encryptedDeviceCacheMutex.Lock()
-		_, encryptedPeer := encryptedDeviceCache[peer]
-		encryptedDeviceCacheMutex.Unlock()
+		encryptedPeer := b.isEncryptedDevice(peer)
 
 		if encryptedPeer {
 			err := deleteEach[encryptedChunkOffer](b.database, "hash = ? and location = ?", cu.Hash, peer)

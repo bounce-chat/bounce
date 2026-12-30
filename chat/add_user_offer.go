@@ -49,8 +49,8 @@ func (b *Bounce) newAddUserString() string {
 	}
 	secret := fmt.Sprintf("%x", secretBytes)
 
-	addUserRequestMutex.Lock()
-	defer addUserRequestMutex.Unlock()
+	b.locks.addUserRequest.Lock()
+	defer b.locks.addUserRequest.Unlock()
 
 	now := time.Now().Unix()
 
@@ -67,7 +67,7 @@ func (b *Bounce) newAddUserString() string {
 	}
 
 	// Prune expired offers and keep only the newest maximumActiveAddUserOffers
-	cutoff := now - addUserOfferValidForSeconds
+	cutoff := now - b.limits.getAddUserOfferValidForSeconds()
 	err = b.database.Where("timestamp < ?", cutoff).Delete(&addUserOffer{}).Error
 	if err != nil {
 		log.WithFields(log.Fields{
@@ -99,10 +99,10 @@ func (b *Bounce) newAddUserString() string {
 }
 
 func (b *Bounce) pruneAddUserOffers() {
-	addUserRequestMutex.Lock()
-	defer addUserRequestMutex.Unlock()
+	b.locks.addUserRequest.Lock()
+	defer b.locks.addUserRequest.Unlock()
 
-	cutoff := time.Now().Unix() - addUserOfferValidForSeconds
+	cutoff := time.Now().Unix() - b.limits.getAddUserOfferValidForSeconds()
 	err := b.database.Where("timestamp < ?", cutoff).Delete(&addUserOffer{}).Error
 	if err != nil {
 		log.WithFields(log.Fields{

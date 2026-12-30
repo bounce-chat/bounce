@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -18,9 +17,6 @@ var ErrInstallUnwrapped = errors.New("this install has no keystore and no passwo
 // ErrRollUnfinished is returned when a first password is set on an unprotected install whose master key is still
 // being replaced.  Starting Bounce again finishes the replacement, and the password can be set after that.
 var ErrRollUnfinished = errors.New("the master key is still being replaced, which finishes the next time Bounce starts")
-
-// The key file is read, changed and saved again as one step, and two of those at once would lose one of the changes
-var keyFileMutex sync.Mutex
 
 // SecurityStatus says how an install is protected, for a user interface's security settings
 type SecurityStatus struct {
@@ -37,8 +33,8 @@ type SecurityStatus struct {
 }
 
 func (b *Bounce) securityStatus() (SecurityStatus, error) {
-	keyFileMutex.Lock()
-	defer keyFileMutex.Unlock()
+	b.locks.keyFile.Lock()
+	defer b.locks.keyFile.Unlock()
 
 	kf, err := readKeyFile(b.platform.ConfigDirectory)
 	if err != nil {
@@ -85,8 +81,8 @@ func (b *Bounce) setPassword(currentPassword string, newPassword string) error {
 }
 
 func (b *Bounce) setPasswordWithStatus(currentPassword string, newPassword string) (SecurityStatus, error) {
-	keyFileMutex.Lock()
-	defer keyFileMutex.Unlock()
+	b.locks.keyFile.Lock()
+	defer b.locks.keyFile.Unlock()
 
 	kf, err := readKeyFile(b.platform.ConfigDirectory)
 	if err != nil {
@@ -152,8 +148,8 @@ func (b *Bounce) createRecoveryCode(password string) (string, error) {
 }
 
 func (b *Bounce) createRecoveryCodeWithStatus(password string) (string, SecurityStatus, error) {
-	keyFileMutex.Lock()
-	defer keyFileMutex.Unlock()
+	b.locks.keyFile.Lock()
+	defer b.locks.keyFile.Unlock()
 
 	kf, err := readKeyFile(b.platform.ConfigDirectory)
 	if err != nil {

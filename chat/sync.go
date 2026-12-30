@@ -51,7 +51,7 @@ func (b *Bounce) WaitForSync(ctx context.Context) bool {
 			"elapsed": time.Since(started).Round(time.Millisecond).String(),
 		}).Info("background sync wait finished")
 		return true
-	case <-b.done:
+	case <-b.lifecycle.done:
 		log.WithFields(log.Fields{
 			"synced":  false,
 			"reason":  "shutdown",
@@ -164,9 +164,7 @@ func (b *Bounce) noteSyncInboundComplete(peer ID) {
 		return
 	}
 
-	encryptedDeviceCacheMutex.Lock()
-	_, encryptedPeer := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	encryptedPeer := b.isEncryptedDevice(peer)
 
 	var currentDigest [32]byte
 	if encryptedPeer {
@@ -189,7 +187,7 @@ func (b *Bounce) noteSyncInboundComplete(peer ID) {
 			needRefresh := ps.hasSentDigest && ps.sentDigest != currentDigest
 			b.referenceState.syncProgressMutex.Unlock()
 			if needRefresh {
-				go b.refreshMailboxRequests()
+				b.background(b.refreshMailboxRequests)
 			}
 			return
 		}
@@ -200,9 +198,9 @@ func (b *Bounce) noteSyncInboundComplete(peer ID) {
 	// Re-check referenceDatabase after confirming offerGen == mailboxGen so a referenceOffer that
 	// loaded new rows and updated offerGen while our caller was transitioning out of applyCatchUp
 	// cannot be missed.
-	referenceRequestMutex.Lock()
+	b.locks.referenceRequest.Lock()
 	remaining := b.outstandingReferencesFrom(peer)
-	referenceRequestMutex.Unlock()
+	b.locks.referenceRequest.Unlock()
 	if remaining > 0 || b.incompleteOfferFrom(peer) {
 		return
 	}

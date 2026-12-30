@@ -96,6 +96,7 @@ func assertDatabaseEncrypted(t *testing.T, directory string, databaseFile string
 }
 
 func TestUnlockOnAFirstRunGeneratesTheKeys(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
@@ -121,6 +122,7 @@ func TestUnlockOnAFirstRunGeneratesTheKeys(t *testing.T) {
 }
 
 func TestUnlockWithoutAKeystoreLeavesTheKeyFileUnwrapped(t *testing.T) {
+	t.Parallel()
 	stores := map[string]SecretStore{
 		"no keystore":           nil,
 		"an unreachable one":    &testSecretStore{unavailable: errors.New("the keyring is locked")},
@@ -156,6 +158,7 @@ func (s *forgetfulSecretStore) Store(secret []byte) error {
 }
 
 func TestUnlockEncryptsAnExistingDatabase(t *testing.T) {
+	t.Parallel()
 	for name, wal := range map[string]bool{"with a write-ahead log": true, "with a rollback journal": false} {
 		t.Run(name, func(t *testing.T) {
 			directory := t.TempDir()
@@ -182,6 +185,7 @@ func TestUnlockEncryptsAnExistingDatabase(t *testing.T) {
 // An interruption before the encrypted copy replaces the database leaves the key file beside a plaintext database and
 // whatever had been written of the copy
 func TestUnlockFinishesAnInterruptedEncryption(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}}
@@ -199,6 +203,7 @@ func TestUnlockFinishesAnInterruptedEncryption(t *testing.T) {
 }
 
 func TestUnlockNeverGeneratesAKeyOverAnEncryptedDatabase(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	store := &testSecretStore{}
@@ -219,6 +224,7 @@ func TestUnlockNeverGeneratesAKeyOverAnEncryptedDatabase(t *testing.T) {
 }
 
 func TestUnlockTellsALostKeystoreSecretFromAnUnreachableKeystore(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	store := &testSecretStore{}
@@ -257,6 +263,7 @@ func TestUnlockTellsALostKeystoreSecretFromAnUnreachableKeystore(t *testing.T) {
 }
 
 func TestUnlockAsksForThePasswordAndChecksIt(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	store := &testSecretStore{}
@@ -300,6 +307,7 @@ func TestUnlockAsksForThePasswordAndChecksIt(t *testing.T) {
 }
 
 func TestUnlockReportsAChangedKeyFileAsDamaged(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}}
@@ -325,6 +333,7 @@ func TestUnlockReportsAChangedKeyFileAsDamaged(t *testing.T) {
 }
 
 func TestOpenedEngineKeepsNothingReadableOnDisk(t *testing.T) {
+	t.Parallel()
 	alice := newBounceUser("Alice Unmistakable")
 	t.Cleanup(alice.Shutdown)
 
@@ -348,9 +357,10 @@ func TestOpenedEngineKeepsNothingReadableOnDisk(t *testing.T) {
 }
 
 func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
-	// Not t.TempDir(): an engine keeps its database and log open after Shutdown in a test binary, and Windows
+	// Not t.TempDir(): the shared log file stays open in a test binary, and Windows
 	// cannot remove a directory that holds open files
 	directory := os.TempDir() + "/bounce-test-" + NewID().String()
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
@@ -380,6 +390,7 @@ func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
 }
 
 func TestInstanceLockTakesOverFromAProcessThatIsGone(t *testing.T) {
+	t.Parallel()
 	// A process that has already exited, whose ID is therefore free
 	gone := exec.Command(os.Args[0], "-test.run=^$")
 	assert.NoError(t, gone.Run())
@@ -409,6 +420,7 @@ func TestInstanceLockTakesOverFromAProcessThatIsGone(t *testing.T) {
 
 // The encrypted copy replaces the only database the user has, so the check it has to pass first is tested on its own
 func TestEncryptedCopyIsCheckedBeforeItReplacesTheDatabase(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	plaintextTestDatabase(t, databaseFile, true)

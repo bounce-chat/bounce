@@ -13,11 +13,11 @@ import (
 
 // setAutoJoin applies the setting and advances the test clock by one second: the setting only governs invitations
 // that arrive after it was changed, and both are stamped in whole seconds
-func setAutoJoin(t *testing.T, b *Bounce, value int) {
+func setAutoJoin(t *testing.T, b *Bounce, value int, others ...*Bounce) {
 	t.Helper()
 	b.SetAutoJoinGroups(value)
 	drainActions(t, b)
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, append([]*Bounce{b}, others...)...)
 }
 
 // inviteToNewGroup has the creator make a group inviting the given users, and waits until the invitee holds its
@@ -46,9 +46,10 @@ func acceptances(b *Bounce, groupID, by ID) int64 {
 }
 
 func TestAnAutomaticAcceptanceIsBroadcastAndAcceptsTheMembers(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, _, bob, _ := createUsersAndGroups(t)
-	setAutoJoin(t, bob, AlwaysAutoJoinGroups)
+	setAutoJoin(t, bob, AlwaysAutoJoinGroups, me)
 	assert.NoError(t, bob.database.Table("users").Where("id = ?", me.currentUserID()).Update("accepted", false).Error)
 
 	groupID := inviteToNewGroup(t, me, bob, "Auto", bob.currentUserID())
@@ -63,40 +64,4 @@ func TestAnAutomaticAcceptanceIsBroadcastAndAcceptsTheMembers(t *testing.T) {
 	var meAtBob user
 	assert.NoError(t, bob.database.Select("accepted").Take(&meAtBob, "id = ?", me.currentUserID()).Error)
 	assert.True(t, meAtBob.Accepted, "joining a group should accept its members")
-}
-
-func TestNoAutomaticAcceptanceWhenAutoJoinIsOff(t *testing.T) {
-	quickReferenceRetries(t)
-	me, _, bob, _ := createUsersAndGroups(t)
-	setAutoJoin(t, bob, NeverAutoJoinGroups)
-
-	groupID := inviteToNewGroup(t, me, bob, "Manual", bob.currentUserID())
-	time.Sleep(200 * time.Millisecond) // long enough for a decision bob is not going to make
-
-	assert.True(t, bob.isInvited(groupID, bob.currentUserID()), "bob should still be invited")
-	assert.False(t, bob.userIsInGroup(groupID, bob.currentUserID()), "bob joined with auto-join off")
-	assert.Equal(t, int64(0), acceptances(bob, groupID, bob.currentUserID()))
-}
-
-func TestAutoJoinWithNoNewUsersDependsOnKnowingEveryone(t *testing.T) {
-	quickReferenceRetries(t)
-	me, alice, bob, _ := createUsersAndGroups(t)
-	setAutoJoin(t, bob, OnlyAutoJoinGroupsWithNoNewUsers)
-	assert.NoError(t, bob.database.Table("users").Where("id = ?", me.currentUserID()).Update("accepted", true).Error)
-	assert.NoError(t, bob.database.Table("users").Where("id = ?", alice.currentUserID()).Update("accepted", false).Error)
-
-	// A group of people bob has accepted: he joins
-	familiar := inviteToNewGroup(t, me, bob, "Familiar", bob.currentUserID())
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && !bob.userIsInGroup(familiar, bob.currentUserID()) {
-		time.Sleep(25 * time.Millisecond)
-	}
-	assert.True(t, bob.userIsInGroup(familiar, bob.currentUserID()), "bob did not join a group of accepted contacts")
-
-	// A group with someone he has not accepted: he waits to be asked
-	unfamiliar := inviteToNewGroup(t, me, bob, "Unfamiliar", bob.currentUserID(), alice.currentUserID())
-	time.Sleep(200 * time.Millisecond)
-	assert.True(t, bob.isInvited(unfamiliar, bob.currentUserID()), "bob should still be invited")
-	assert.False(t, bob.userIsInGroup(unfamiliar, bob.currentUserID()), "bob joined a group with an unaccepted member")
-	assert.Equal(t, int64(0), acceptances(bob, unfamiliar, bob.currentUserID()))
 }

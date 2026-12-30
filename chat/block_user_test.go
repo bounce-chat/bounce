@@ -14,26 +14,21 @@ import (
 
 // quickReferenceRetries keeps the reference offer loop from sleeping half a minute per retry while a peer that
 // will never ack is being tested
-func quickReferenceRetries(t *testing.T) {
+func quickReferenceRetries(t *testing.T, engines ...*Bounce) {
 	t.Helper()
-	old := referenceRetryMillis.Load()
-	referenceRetryMillis.Store(100)
-	t.Cleanup(func() { referenceRetryMillis.Store(old) })
+	for _, b := range engines {
+		if b != nil {
+			b.limits.referenceRetryMillis.Store(100)
+		}
+	}
 }
 
 // fakeEncryptedDeviceOf registers a bare test network node as an encrypted device belonging to a user, the way a
 // user record announcing it would
-func fakeEncryptedDeviceOf(t *testing.T, owner ID) *testnet {
+func fakeEncryptedDeviceOf(t *testing.T, b *Bounce, owner ID) *testnet {
 	t.Helper()
 	host := newTestnet()
-	encryptedDeviceCacheMutex.Lock()
-	encryptedDeviceCache[host.deviceID] = owner
-	encryptedDeviceCacheMutex.Unlock()
-	t.Cleanup(func() {
-		encryptedDeviceCacheMutex.Lock()
-		delete(encryptedDeviceCache, host.deviceID)
-		encryptedDeviceCacheMutex.Unlock()
-	})
+	b.setEncryptedDeviceOwner(host.deviceID, owner)
 	return host
 }
 
@@ -43,7 +38,7 @@ func dialAndCount(t *testing.T, node *testnet, b *Bounce) int {
 	conn, err := node.Dial(b.network.Address())
 	assert.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
-	tun, err := performDeviceHandshake(conn, protocolGeneration, handshakeRoleDialer, node.deviceID, node.sigGen, node.pubSignKey, node.privSignKey, b.localDeviceID)
+	tun, err := performDeviceHandshake(conn, protocolGeneration, handshakeRoleDialer, node.deviceID, node.sigGen, node.pubSignKey, node.privSignKey, b.localDeviceID, defaultProtocolHandshakeTimeout)
 	if err != nil {
 		time.Sleep(25 * time.Millisecond)
 		return b.getRemoteDevice(node.deviceID).connectedSockets()
@@ -76,9 +71,10 @@ func dialAndCount(t *testing.T, node *testnet, b *Bounce) int {
 }
 
 func TestABlockedUsersEncryptedDeviceGetsNoSocket(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, _, mallory, _ := createUsersAndGroups(t)
-	malloryHost := fakeEncryptedDeviceOf(t, mallory.currentUserID())
+	malloryHost := fakeEncryptedDeviceOf(t, me, mallory.currentUserID())
 
 	// Before the block the host is welcome, the way any contact's encrypted device is
 	assert.Equal(t, 1, dialAndCount(t, malloryHost, me))
@@ -93,6 +89,7 @@ func TestABlockedUsersEncryptedDeviceGetsNoSocket(t *testing.T) {
 }
 
 func TestBlockingACoMemberLeavesTheSharedGroup(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, alice, mallory, groupID := createUsersAndGroups(t)
 	gs, err := me.currentGroupState(groupID)
@@ -124,6 +121,7 @@ func TestBlockingACoMemberLeavesTheSharedGroup(t *testing.T) {
 }
 
 func TestNothingIsSealedForABlockedUser(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, _, mallory, _ := createUsersAndGroups(t)
 	profileUpdate := &file{ID: NewID(), Scope: scopeGlobal, Author: me.currentUserID(), Destination: me.currentUserID()}
@@ -149,6 +147,7 @@ func TestNothingIsSealedForABlockedUser(t *testing.T) {
 // fill the disk one small row at a time.
 
 func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	recorder := recorderFor(me)
 	target := xor(alice.currentUserID(), me.currentUserID())
@@ -221,6 +220,7 @@ func TestOnlyTheNewestUpdateDMsOfEachKindFromAContactAreKept(t *testing.T) {
 }
 
 func TestBlockedUserCannotUpdateDM(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 	me, _, mallory, _ := createUsersAndGroups(t)
 	malloryID := mallory.currentUserID()
@@ -232,15 +232,10 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 	assert.NoError(t, me.database.Where("xor = ?", target).First(&preBlockDM).Error)
 
 	assert.NoError(t, me.blockUser(malloryID))
-	t.Cleanup(func() {
-		blockedUsersMutex.Lock()
-		delete(blockedUsers, malloryID)
-		blockedUsersMutex.Unlock()
-	})
 
 	// Drain any pre-block handleUpdateDM from setup and wait for BlockUser's async updateDMState to settle.
-	updateDMMutex.Lock()
-	updateDMMutex.Unlock()
+	me.locks.updateDM.Lock()
+	me.locks.updateDM.Unlock()
 	var beforeUser user
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -323,6 +318,7 @@ func TestBlockedUserCannotUpdateDM(t *testing.T) {
 }
 
 func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 
 	bobDev, found := me.getDeviceByID(bob.localDeviceID)
@@ -330,7 +326,7 @@ func TestBlockListNotLeakedByUnauthenticatedAcks(t *testing.T) {
 
 	// Block Bob on Me while keeping Alice as an unblocked contact
 	assert.NoError(t, me.blockUser(bob.currentUserID()))
-	assert.True(t, blockedUser(bob.currentUserID()))
+	assert.True(t, me.blockedUser(bob.currentUserID()))
 
 	wasAcked := func(frameType uint16, frameID ID) bool {
 		flow := me.network.Address() + alice.network.Address()

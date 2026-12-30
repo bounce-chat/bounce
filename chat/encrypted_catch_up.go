@@ -92,7 +92,7 @@ func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ *signature, _
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
-	if owner := b.encryptedDeviceOwner(peer); owner == NilID || blockedUser(owner) {
+	if owner := b.encryptedDeviceOwner(peer); owner == NilID || b.blockedUser(owner) {
 		return nil, false
 	}
 
@@ -133,7 +133,7 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 	if b.peerIsBlocked(peer) {
 		return nil, false
 	}
-	if owner := b.encryptedDeviceOwner(peer); owner == NilID || blockedUser(owner) {
+	if owner := b.encryptedDeviceOwner(peer); owner == NilID || b.blockedUser(owner) {
 		return nil, false
 	}
 
@@ -178,6 +178,14 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 		return nil, false
 	}
 
+	// Pre-record delivery to this host before invoking handler so a concurrent encrypted upload
+	// catch-up cannot observe the newly saved frame without a delivery record and bounce an owner
+	// copy right back to the host that just delivered it (replacing the host's copy).
+	preMarked := decrypted.ID != NilID && !b.frameIsDeliveredTo(decrypted.ID, decrypted.Type, peer)
+	if preMarked {
+		b.markFrameDelivered(decrypted.ID, decrypted.Type, peer)
+	}
+
 	// The host is acked by the ID of its copy, never the ID of the frame inside, which is why this is done here and
 	// the frame is not handed back to the read loop to ack.  Otherwise the frame is treated as one that arrived from
 	// any other device: the host is recorded as holding it, and the first time we see it, it is passed on.
@@ -189,6 +197,8 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 		if firstTimeSeen {
 			b.broadcast(br)
 		}
+	} else if preMarked {
+		_ = b.database.Where("frame_id = ? AND frame_type = ? AND destination = ?", decrypted.ID, decrypted.Type, peer).Delete(&deliveryRecord{}).Error
 	}
 
 	return nil, false
@@ -241,8 +251,8 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer ID, rr referenceRequest) *encr
 	})
 
 	total := 0
-	budget := currentCatchUpPayloadBudget()
-	batchSize := currentCatchUpLoadBatchSize()
+	budget := b.limits.getCatchUpPayloadBudget()
+	batchSize := b.limits.getCatchUpLoadBatchSize()
 
 frames:
 	for start := 0; start < len(arrivals); start += batchSize {
@@ -314,28 +324,28 @@ func (b *Bounce) registerEncryptedUploadBatch(peer ID, copyIDs []ID) *encryptedU
 	for _, id := range copyIDs {
 		batch.remaining[id] = true
 	}
-	b.encryptedUploadBatchesMutex.Lock()
-	if b.encryptedUploadBatches == nil {
-		b.encryptedUploadBatches = map[ID]*encryptedUploadBatch{}
+	b.encryptedHost.uploadBatchesMutex.Lock()
+	if b.encryptedHost.uploadBatches == nil {
+		b.encryptedHost.uploadBatches = map[ID]*encryptedUploadBatch{}
 	}
-	b.encryptedUploadBatches[peer] = batch
-	b.encryptedUploadBatchesMutex.Unlock()
+	b.encryptedHost.uploadBatches[peer] = batch
+	b.encryptedHost.uploadBatchesMutex.Unlock()
 	return batch
 }
 
 func (b *Bounce) clearEncryptedUploadBatch(peer ID, batch *encryptedUploadBatch) int {
-	b.encryptedUploadBatchesMutex.Lock()
-	defer b.encryptedUploadBatchesMutex.Unlock()
-	if b.encryptedUploadBatches[peer] == batch {
-		delete(b.encryptedUploadBatches, peer)
+	b.encryptedHost.uploadBatchesMutex.Lock()
+	defer b.encryptedHost.uploadBatchesMutex.Unlock()
+	if b.encryptedHost.uploadBatches[peer] == batch {
+		delete(b.encryptedHost.uploadBatches, peer)
 	}
 	return batch.acked
 }
 
 func (b *Bounce) noteEncryptedUploadAck(peer ID, hostID ID) {
-	b.encryptedUploadBatchesMutex.Lock()
-	defer b.encryptedUploadBatchesMutex.Unlock()
-	batch, ok := b.encryptedUploadBatches[peer]
+	b.encryptedHost.uploadBatchesMutex.Lock()
+	defer b.encryptedHost.uploadBatchesMutex.Unlock()
+	batch, ok := b.encryptedHost.uploadBatches[peer]
 	if !ok || !batch.remaining[hostID] {
 		return
 	}
@@ -368,8 +378,8 @@ func (b *Bounce) generateEncryptedUploadCatchUpFor(peer ID, offerable *reference
 	cu := &catchUp{}
 	copyIDs := []ID{}
 	total := 0
-	budget := currentCatchUpPayloadBudget()
-	batchSize := currentCatchUpLoadBatchSize()
+	budget := b.limits.getCatchUpPayloadBudget()
+	batchSize := b.limits.getCatchUpLoadBatchSize()
 	owner, ownerKnown := b.peerOwner(peer)
 	myID := b.currentUserID()
 
@@ -419,7 +429,7 @@ frames:
 			payload := ef.getPayload()
 			if len(cu.Frames) > 0 && total+len(payload) > budget {
 				// This copy was sealed and is not being sent, so no ack will ever name it
-				forgetSealedCopy(ef.ID)
+				b.forgetSealedCopy(ef.ID)
 				cu.Incomplete = true
 				break frames
 			}
@@ -449,7 +459,7 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer ID) {
 
 	for {
 		b.runEncryptedUploadCatchUp(peer, rd)
-		if !rd.finishEncryptedUpload(!b.shutdownStarted.Load() && rd.connectedSockets() > 0) {
+		if !rd.finishEncryptedUpload(!b.lifecycle.shutdownStarted.Load() && rd.connectedSockets() > 0) {
 			done = true
 			return
 		}
@@ -459,7 +469,7 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer ID) {
 func (b *Bounce) runEncryptedUploadCatchUp(peer ID, rd *remoteDevice) {
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
-		if b.shutdownStarted.Load() || rd.connectedSockets() < 1 {
+		if b.lifecycle.shutdownStarted.Load() || rd.connectedSockets() < 1 {
 			return
 		}
 		offerable := b.getReferenceOfferFor(peer)
@@ -477,11 +487,11 @@ func (b *Bounce) runEncryptedUploadCatchUp(peer ID, rd *remoteDevice) {
 		batch := b.registerEncryptedUploadBatch(peer, copyIDs)
 		b.sendDirect(peer, cu)
 
-		timer := time.NewTimer(referenceRetryInterval())
+		timer := time.NewTimer(b.limits.getReferenceRetryInterval())
 		select {
 		case <-batch.done:
 			timer.Stop()
-		case <-b.done:
+		case <-b.lifecycle.done:
 			timer.Stop()
 			b.clearEncryptedUploadBatch(peer, batch)
 			return

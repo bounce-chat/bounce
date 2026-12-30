@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -51,8 +50,6 @@ const userNotBlocked = 0x00
 const userBlocked = 0x01
 
 const maximumUpdateDMHistoryPerType = 100
-
-var updateDMMutex sync.Mutex
 
 // An updateDM frame changes the settings of a direct message thread, such as retention or notification settings.
 // Some settings, like retention, must be observed by both participants of the DM, where others like notification
@@ -227,8 +224,8 @@ func (b *Bounce) handleUpdateDM(peer ID, payload []byte, sig *signature, catchUp
 		return nil, false
 	}
 
-	updateDMMutex.Lock()
-	defer updateDMMutex.Unlock()
+	b.locks.updateDM.Lock()
+	defer b.locks.updateDM.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -295,14 +292,14 @@ func (b *Bounce) handleUpdateDM(peer ID, payload []byte, sig *signature, catchUp
 	}
 
 	// Ignore anything from a blocked user
-	if ud.Actor != b.currentUserID() && blockedUser(ud.Actor) {
+	if ud.Actor != b.currentUserID() && b.blockedUser(ud.Actor) {
 		log.WithFields(log.Fields{
 			"id":     ud.ID,
 			"author": ud.Actor,
 		}).Warn("ignoring update DM from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				go b.sendAck(peer, typeUpdateDM, ud.ID)
 			}
 		}
@@ -630,11 +627,14 @@ func (b *Bounce) updateDMState(userID ID) {
 		}
 	}
 
-	// Capture whether the DM was previously closed so reopening it can deliver its history atomically with SetDMState.
+	// Capture whether the DM was previously closed or blocked so reopening can deliver history atomically
+	// and unblocking can immediately clear any dial cooldown for the contact's devices.
 	var prevUser user
 	wasOpen := true
-	if err := b.database.Select("open_dm").Where("id = ?", userID).Take(&prevUser).Error; err == nil {
+	wasBlocked := false
+	if err := b.database.Select("open_dm", "blocked").Where("id = ?", userID).Take(&prevUser).Error; err == nil {
 		wasOpen = prevUser.OpenDM
+		wasBlocked = prevUser.Blocked
 	}
 
 	// Set the values in the database.  An update never reports not found, only how many rows it touched.
@@ -664,9 +664,20 @@ func (b *Bounce) updateDMState(userID ID) {
 	}
 
 	if blocked {
-		cacheBlockedUser(userID)
+		b.cacheBlockedUser(userID)
 	} else {
-		cacheUnblockedUser(userID)
+		b.cacheUnblockedUser(userID)
+		if wasBlocked {
+			var uWithDevices user
+			if err := b.database.Preload("Devices").First(&uWithDevices, "id = ?", userID).Error; err == nil {
+				for _, dev := range uWithDevices.Devices {
+					b.devicePool.clearDialCooldown(dev.ID)
+				}
+				for _, encID := range uWithDevices.encryptedDeviceIDs() {
+					b.devicePool.clearDialCooldown(encID)
+				}
+			}
+		}
 	}
 
 	// Update the user in case the alias or notes changed, from the row as just written
@@ -898,7 +909,7 @@ func (b *Bounce) ClearDMChatHistory(userID ID, actionID ID) {
 }
 
 func (b *Bounce) clearDMChatHistory(userID ID) error {
-	go b.updateEncryptedClearBefore(xor(userID, b.currentUserID()), time.Now().Unix())
+	b.background(func() { b.updateEncryptedClearBefore(xor(userID, b.currentUserID()), time.Now().Unix()) })
 
 	return b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
@@ -1038,7 +1049,7 @@ func (b *Bounce) blockUser(userID ID) error {
 		return errCannotBlockSelf
 	}
 
-	cacheBlockedUser(userID)
+	b.cacheBlockedUser(userID)
 
 	err := b.applyAndBroadcastUpdateDM(&updateDM{
 		Nonce:     newNonce(),
@@ -1086,11 +1097,11 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	ud.Signer = b.localDeviceID
 	ud.ID = ud.generateID()
 
-	updateDMMutex.Lock()
+	b.locks.updateDM.Lock()
 	// Save and display the update to the UI
 	err := b.saveAndDisplayUpdateDM(ud)
 	if err != nil {
-		updateDMMutex.Unlock()
+		b.locks.updateDM.Unlock()
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Error("error applying update DM")
@@ -1099,10 +1110,10 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 
 	// Update the database
 	b.updateDMState(xor(ud.Target, b.currentUserID()))
-	updateDMMutex.Unlock()
+	b.locks.updateDM.Unlock()
 
 	// Broadcast
-	go b.broadcast(ud)
+	b.background(func() { b.broadcast(ud) })
 
 	return nil
 }

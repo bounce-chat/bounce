@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -17,9 +16,6 @@ import (
 const userIntroductionProfile = "profile"
 const userIntroductionAddUser = "add_user"
 const userIntroductionGroup = "group"
-
-var blockedUsers = map[ID]bool{}
-var blockedUsersMutex sync.Mutex
 
 const maximumUserImages = 128
 const maximumEncryptedDevicesPerUser = 100
@@ -136,7 +132,7 @@ func validUserRecord(u user) error {
 	if len(u.PublicKEMKey) != 0 && !validKEMPublicKey(u.PublicKEMKey) {
 		return errInvalidKeyMaterial
 	}
-	if len(u.DeviceRevocations) > maximumDevicesPerUser {
+	if len(u.DeviceRevocations) > defaultMaximumDevicesPerUser {
 		return errTooManyDeviceRevocations
 	}
 	for _, rev := range u.DeviceRevocations {
@@ -230,11 +226,9 @@ func (b *Bounce) CurrentUserID() ID {
 	return b.currentUserID()
 }
 
-var currentUserMutex sync.Mutex
-
 func (b *Bounce) currentUserID() ID {
-	currentUserMutex.Lock()
-	defer currentUserMutex.Unlock()
+	b.locks.currentUser.Lock()
+	defer b.locks.currentUser.Unlock()
 
 	if b.userID == NilID {
 		currentUser, ok := b.currentUser()
@@ -347,7 +341,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		Nonce:               newNonce(),
 		SignatureGeneration: b.localSigGen,
 		PublicSigningKey:    b.localPublicSignKey,
-		Timestamp:           nowUnix(),
+		Timestamp:           b.nowUnix(),
 	}
 	d.ID = d.generateID()
 	newID := generateUserID(d.Nonce, d.ID)
@@ -488,7 +482,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		},
 	)
 
-	go func() {
+	b.background(func() {
 		b.updateSettingsState()
 		b.renameDevice(d.ID, deviceName)
 		b.shareDeviceKEMKey(d.ID, d.PublicKEMKey)
@@ -512,7 +506,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		err = b.applyAndBroadcastUpdateUser(updateUser{
 			Nonce:     newNonce(),
 			Target:    b.currentUserID(),
-			Timestamp: nowUnix(),
+			Timestamp: d.Timestamp,
 			Type:      updateUserTypeReplaceKeys,
 			Data:      keySetData,
 		})
@@ -521,7 +515,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 				"error": err.Error(),
 			}).Error("failed to set initial keys in an updateUser")
 		}
-	}()
+	})
 	return nil
 }
 
@@ -610,25 +604,28 @@ func xor(one, two ID) ID {
 	return xored
 }
 
-func cacheBlockedUser(userID ID) {
-	blockedUsersMutex.Lock()
-	defer blockedUsersMutex.Unlock()
+func (b *Bounce) cacheBlockedUser(userID ID) {
+	b.contacts.blockedUsersMutex.Lock()
+	defer b.contacts.blockedUsersMutex.Unlock()
 
-	blockedUsers[userID] = true
+	if b.contacts.blockedUsers == nil {
+		b.contacts.blockedUsers = map[ID]bool{}
+	}
+	b.contacts.blockedUsers[userID] = true
 }
 
-func cacheUnblockedUser(userID ID) {
-	blockedUsersMutex.Lock()
-	defer blockedUsersMutex.Unlock()
+func (b *Bounce) cacheUnblockedUser(userID ID) {
+	b.contacts.blockedUsersMutex.Lock()
+	defer b.contacts.blockedUsersMutex.Unlock()
 
-	delete(blockedUsers, userID)
+	delete(b.contacts.blockedUsers, userID)
 }
 
-func blockedUser(userID ID) bool {
-	blockedUsersMutex.Lock()
-	defer blockedUsersMutex.Unlock()
+func (b *Bounce) blockedUser(userID ID) bool {
+	b.contacts.blockedUsersMutex.Lock()
+	defer b.contacts.blockedUsersMutex.Unlock()
 
-	_, ok := blockedUsers[userID]
+	_, ok := b.contacts.blockedUsers[userID]
 	return ok
 }
 
@@ -640,15 +637,15 @@ func (b *Bounce) peerOwner(peer ID) (ID, bool) {
 	if dev, ok := b.getDeviceByID(peer); ok {
 		return dev.UserID, true
 	}
-	encryptedDeviceCacheMutex.Lock()
-	owner, ok := encryptedDeviceCache[peer]
-	encryptedDeviceCacheMutex.Unlock()
+	b.contacts.encryptedDeviceCacheMutex.Lock()
+	owner, ok := b.contacts.encryptedDeviceCache[peer]
+	b.contacts.encryptedDeviceCacheMutex.Unlock()
 	return owner, ok
 }
 
 func (b *Bounce) peerIsBlocked(peer ID) bool {
 	owner, ok := b.peerOwner(peer)
-	return ok && blockedUser(owner)
+	return ok && b.blockedUser(owner)
 }
 
 func (b *Bounce) SetDMLastOpened(userID ID, timestamp int64) {

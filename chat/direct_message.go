@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -13,8 +12,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
-
-var directMessageMutex sync.Mutex
 
 // A direct message is a chat message from one user to another
 type directMessage struct {
@@ -132,10 +129,10 @@ func (dm *directMessage) empty() bool {
 }
 
 func (b *Bounce) handleDirectMessage(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
-	directMessageMutex.Lock()
-	defer directMessageMutex.Unlock()
-	readReceiptMutex.Lock()
-	defer readReceiptMutex.Unlock()
+	b.locks.directMessage.Lock()
+	defer b.locks.directMessage.Unlock()
+	b.locks.readReceipt.Lock()
+	defer b.locks.readReceipt.Unlock()
 
 	if sig == nil || !sig.Verified {
 		return nil, false
@@ -205,14 +202,14 @@ func (b *Bounce) handleDirectMessage(peer ID, payload []byte, sig *signature, ca
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(dm.Author) {
+	if b.blockedUser(dm.Author) {
 		log.WithFields(log.Fields{
 			"id":     dm.ID,
 			"author": dm.getAuthor(),
 		}).Warn("ignoring direct message from blocked user")
 
 		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !blockedUser(peerDev.UserID) {
+			if !b.blockedUser(peerDev.UserID) {
 				b.rejectMessage(peer, typeDirectMessage, dm.ID)
 			}
 		}
@@ -395,11 +392,11 @@ func (b *Bounce) shouldNotifyDM(dm *directMessage) bool {
 		return false
 	}
 
-	if anotherDeviceIsActive.Load() && !uiIsInForeground.Load() {
+	if b.ephemeral.anotherDeviceIsActive.Load() && !b.ephemeral.uiIsInForeground.Load() {
 		return false
 	}
 
-	if uiIsInForeground.Load() && autoscrolling(dm.getDestination(b.currentUserID())) {
+	if b.ephemeral.uiIsInForeground.Load() && b.autoscrolling(dm.getDestination(b.currentUserID())) {
 		return false
 	}
 
@@ -452,7 +449,7 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		closeAttachments(attachments)
 		return errMessageTooLong
 	}
-	if blockedUser(thread) {
+	if b.blockedUser(thread) {
 		log.WithFields(log.Fields{
 			"user_id": thread,
 		}).Warn("refusing to send DM to blocked user")
@@ -546,6 +543,6 @@ func (b *Bounce) sendDirectMessage(thread ID, text string, attachments []Outgoin
 		ActionID:         actionID,
 	}})
 
-	go b.broadcast(dm)
+	b.background(func() { b.broadcast(dm) })
 	return nil
 }

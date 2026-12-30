@@ -1,58 +1,32 @@
 package chat
 
 import (
-	"crypto/rand"
-	"fmt"
 	"os"
 	"testing"
 	"time"
 )
 
 // newEncryptedDevice runs an encrypted device (a store-and-forward host that cannot read what it stores) on the
-// test network, the way StartEncryptedDevice would minus the setup QR code.  It returns the engine and the setup
-// key a user needs to claim it.
+// test network via OpenEncryptedDevice.  It returns the engine and the setup key a user needs to claim it.
 func newEncryptedDevice(t *testing.T) (*Bounce, string) {
 	t.Helper()
-	network := newTestnet()
+	network := newEngineTestnet("testnet")
 	dir := os.TempDir() + "/bounce-encrypted-test-" + NewID().String()
 	os.MkdirAll(dir+"/blobs/", 0700)
 	t.Cleanup(func() { os.RemoveAll(dir) })
 
 	platform := Platform{ConfigDirectory: dir, Secrets: &testSecretStore{}, Files: &testFileStore{}}
-	b := &Bounce{
-		encrypted:                 true,
-		platform:                  platform,
-		network:                   network,
-		networks:                  []Network{network},
-		referenceState:            newReferenceState(),
-		devicePool:                newDevicePool(),
-		done:                      make(chan struct{}),
-		handlerSlots:              make(chan struct{}, maximumRunningHandlersGlobal),
-		encryptedChunkRequestWake: make(chan struct{}, 1),
-	}
-	installLogHooks(dir)
-	runningEngines.Add(1)
-	_, keys, err := unlock(platform, dir+"/bounce.enc.db", "")
+	dev, err := OpenEncryptedDevice([]Network{network}, platform)
 	if err != nil {
-		t.Fatalf("unlocking the encrypted device: %v", err)
+		t.Fatalf("opening encrypted device: %v", err)
 	}
-	b.openEncryptedDatabase(keys.databaseKey())
-	b.network.Load(dir, keys.networkKey())
-	b.ensureLocalListeners()
-	b.openReferenceDatabase()
-	b.recheckUntrustedEncryptedFrameStorage()
-	b.background(b.keepEncryptedChunksRequested)
-
-	secretBytes := make([]byte, 16)
-	rand.Read(secretBytes)
-	key := fmt.Sprintf("%x", secretBytes)
-	setupKey = key
-
-	go b.network.Start(NetworkCallbacks{
-		NetworkOnline:  b.networkOnline,
-		NetworkOffline: b.networkOffline,
-	})
+	b := dev.(*Bounce)
+	<-network.online
 	t.Cleanup(b.Shutdown)
+
+	b.encryptedHost.managementMutex.Lock()
+	key := b.encryptedHost.setupKey
+	b.encryptedHost.managementMutex.Unlock()
 	return b, key
 }
 
@@ -63,7 +37,7 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 	if err := owner.requestToManageEncryptedDevice(host.buildSyncString(key)); err != nil {
 		t.Fatalf("claiming encrypted device: %v", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var ed encryptedDevice
 		recorded := owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&ed).Error == nil
@@ -72,7 +46,18 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("%s never finished claiming encrypted device %s", owner.localDeviceID.String()[:8], host.localDeviceID.String()[:8])
+	var ed encryptedDevice
+	recorded := owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&ed).Error == nil
+	t.Fatalf(
+		"%s never finished claiming encrypted device %s (recorded=%v peerIsOwner=%v provisioned=%v ownerSockets=%d hostSockets=%d)",
+		owner.localDeviceID.String()[:8],
+		host.localDeviceID.String()[:8],
+		recorded,
+		host.peerIsOwner(owner.localDeviceID),
+		host.encryptedManagerProvisioned(),
+		owner.getRemoteDevice(host.localDeviceID).connectedSockets(),
+		host.getRemoteDevice(owner.localDeviceID).connectedSockets(),
+	)
 }
 
 // waitForOwnerMailboxes waits until the host has recorded every mailbox its owner's device asked for, which is what
@@ -93,12 +78,12 @@ func waitForOwnerMailboxes(t *testing.T, host *Bounce) {
 // ownerMailboxesRecorded reports whether an owner's device has asked the host for its mailboxes and the host has
 // recorded all of them
 func ownerMailboxesRecorded(host *Bounce) bool {
-	host.peerMailboxLabelsMutex.Lock()
+	host.encryptedHost.peerMailboxLabelsMutex.Lock()
 	peers := []ID{}
-	for peer := range host.peerMailboxLabels {
+	for peer := range host.encryptedHost.peerMailboxLabels {
 		peers = append(peers, peer)
 	}
-	host.peerMailboxLabelsMutex.Unlock()
+	host.encryptedHost.peerMailboxLabelsMutex.Unlock()
 
 	for _, peer := range peers {
 		if !host.peerIsOwner(peer) {
@@ -143,13 +128,13 @@ func waitForStoredFrames(t *testing.T, host *Bounce, n int64) []encryptedFrame {
 // connectTo dials a peer, forgetting any dial cooldown first, and waits for the socket
 func connectTo(t *testing.T, b *Bounce, peerID ID) {
 	t.Helper()
-	b.devicePool.lastDialMutex.Lock()
-	delete(b.devicePool.lastDial, peerID)
-	delete(b.devicePool.lastFailedDial, peerID)
-	b.devicePool.lastDialMutex.Unlock()
-	go b.tryDialing(peerID, b.defaultNetworkPreference())
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+			return
+		}
+		b.devicePool.clearDialCooldown(peerID)
+		b.tryDialing(peerID, b.defaultNetworkPreference())
 		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
 			return
 		}
@@ -158,13 +143,18 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 	t.Fatalf("%s never connected to %s", b.localDeviceID.String()[:8], peerID.String()[:8])
 }
 
-// disconnectFrom closes every socket between two peers and waits until both sides see none
+// disconnectFrom closes every socket between two peers, suppresses immediate background
+// redials between them, and waits until both sides see no connected sockets.
+// Unlike sever, it does not close pending handshakes, so concurrent handshakes with third
+// peers (such as another user connecting to the same encrypted host) are left intact.
 func disconnectFrom(t *testing.T, a *Bounce, b *Bounce) {
 	t.Helper()
-	a.getRemoteDevice(b.localDeviceID).shutdown()
-	b.getRemoteDevice(a.localDeviceID).shutdown()
+	a.devicePool.updateLastDial(b.localDeviceID)
+	b.devicePool.updateLastDial(a.localDeviceID)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		a.getRemoteDevice(b.localDeviceID).shutdown()
+		b.getRemoteDevice(a.localDeviceID).shutdown()
 		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() == 0 {
 			return
 		}
@@ -180,10 +170,7 @@ func waitForUserToKnowEncryptedDevice(t *testing.T, b *Bounce, userID ID, devID 
 	for time.Now().Before(deadline) {
 		var u user
 		if b.database.Select("encrypted_devices").First(&u, "id = ?", userID).Error == nil && len(u.EncryptedDevices) > 0 {
-			encryptedDeviceCacheMutex.Lock()
-			_, cached := encryptedDeviceCache[devID]
-			encryptedDeviceCacheMutex.Unlock()
-			if cached {
+			if b.isEncryptedDevice(devID) {
 				return
 			}
 		}

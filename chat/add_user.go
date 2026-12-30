@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -15,8 +14,6 @@ import (
 
 const maximumAddUserRecordSize = 40 * 1024 * 1024
 const addUserSignatureDomain = "bounce-add-user-signature:"
-
-var handleAddUsersMutex sync.Mutex
 
 // addUserSignatureDigest binds both user records, the nonce, timestamp, DM key material, and both signing device
 // IDs under a domain tag so neither party can re-mint an addUser frame unilaterally.
@@ -142,8 +139,8 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	// An add user we built ourselves, on accepting a request, comes through here under our own device ID so that it is
 	// saved and applied the same way; it has no peer to ack, record delivery to or offer references to
 	fromPeer := peer != b.localDeviceID
-	handleAddUsersMutex.Lock()
-	defer handleAddUsersMutex.Unlock()
+	b.locks.addUsers.Lock()
+	defer b.locks.addUsers.Unlock()
 
 	// Unmarshal the structure
 	var au addUser
@@ -426,7 +423,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 
 		// Drop addUsers for blocked counterparties unless delivered by our own sync device (needed during
 		// initial sync of a new device so the historical user row exists before the block updateDM applies).
-		if !fromOwnSyncDevice && blockedUser(counterparty.ID) {
+		if !fromOwnSyncDevice && b.blockedUser(counterparty.ID) {
 			log.WithFields(log.Fields{
 				"id":              au.ID,
 				"peer":            peer,
@@ -554,7 +551,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 		}
 		counterparty.IntroductionTime = introTime
 		counterparty.Accepted = true
-		counterparty.Blocked = blockedUser(counterparty.ID)
+		counterparty.Blocked = b.blockedUser(counterparty.ID)
 		counterparty.EncryptedDevices = ""
 		counterparty.PublicKEMKey = nil
 		err = b.database.Omit("Devices").Create(&counterparty).Error
@@ -583,13 +580,13 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 
 	// Do a reference flow with this peer
 	if fromPeer {
-		go b.sendReferences(peer)
+		b.scheduleSendReferences(peer)
 	}
 
 	// Connect to this new user if needed and tell connected encrypted devices about the new mailbox(es)
-	go b.auditPeers()
+	b.background(b.auditPeers)
 	if userIsNew || len(validDevices) > 0 {
-		go b.refreshMailboxRequests()
+		b.background(b.refreshMailboxRequests)
 	}
 
 	// Broadcast locally-created addUsers before updateDMState broadcasts OfferRetention (or the UI
@@ -601,7 +598,9 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	// Inform the UI that a new friend has been added
 	if userIsNew {
 		b.emit(UserAdded{User: counterparty.exportedUser()})
+		b.locks.updateDM.Lock()
 		b.updateDMState(counterparty.ID)
+		b.locks.updateDM.Unlock()
 	}
 
 	return &au, true

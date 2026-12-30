@@ -2,54 +2,31 @@ package chat
 
 import (
 	"os"
-	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 )
 
-// Frames can be left on an encrypted device by any peer that names the owner as a recipient.  That is how the
-// devices of contacts this encrypted device has never met deliver to the owner, so it has to stay open, but it also
-// means anyone who knows the owner's public key can write here.  Frames from peers that have not proven they are
-// the owner are the untrusted tier, and share a storage budget so that a flood cannot fill the disk.  When the
-// budget is full the oldest untrusted frames are evicted, but never ones younger than
-// untrustedEncryptedFrameEvictableAfter, so a flood cannot push out a frame a contact left recently: once the budget
-// is full of recent frames, new untrusted frames are refused and their senders will offer them again later.  Frames
-// from the owner's own devices are not counted against this budget, as with chunk storage.
-//
-// These are vars rather than consts so tests can shrink them; nothing else reassigns them.
-var untrustedEncryptedFrameStorageLimit = int64(1024 * 1024 * 1024) // 1GiB
-var untrustedEncryptedFrameCountLimit = int64(1000000)
-var untrustedEncryptedFramePayloadLimit = int64(1024 * 1024) // 1MiB, a sealed message or update is far smaller
-var untrustedEncryptedFrameEvictableAfter = 7 * 24 * time.Hour
-
 const untrustedEncryptedFrameEvictionBatch = 100
 
-// The untrusted tier's size is tracked in memory so that storing a frame does not need a query.  It is loaded from
-// the database on startup and again after each pruning pass, which corrects any drift from deletes that do not
-// adjust it.
-var untrustedEncryptedFrameStorageSize = int64(0)
-var untrustedEncryptedFrameCount = int64(0)
-var untrustedEncryptedFrameStorageMutex sync.Mutex
-
 func (b *Bounce) untrustedEncryptedFrameStorage() (int64, int64) {
-	untrustedEncryptedFrameStorageMutex.Lock()
-	defer untrustedEncryptedFrameStorageMutex.Unlock()
+	b.encryptedHost.untrustedFrameStorageMutex.Lock()
+	defer b.encryptedHost.untrustedFrameStorageMutex.Unlock()
 
-	return untrustedEncryptedFrameStorageSize, untrustedEncryptedFrameCount
+	return b.encryptedHost.untrustedFrameStorageSize, b.encryptedHost.untrustedFrameCount
 }
 
 func (b *Bounce) adjustUntrustedEncryptedFrameStorage(sizeDelta int64, countDelta int64) {
-	untrustedEncryptedFrameStorageMutex.Lock()
-	defer untrustedEncryptedFrameStorageMutex.Unlock()
+	b.encryptedHost.untrustedFrameStorageMutex.Lock()
+	defer b.encryptedHost.untrustedFrameStorageMutex.Unlock()
 
-	untrustedEncryptedFrameStorageSize += sizeDelta
-	if untrustedEncryptedFrameStorageSize < 0 {
-		untrustedEncryptedFrameStorageSize = 0
+	b.encryptedHost.untrustedFrameStorageSize += sizeDelta
+	if b.encryptedHost.untrustedFrameStorageSize < 0 {
+		b.encryptedHost.untrustedFrameStorageSize = 0
 	}
-	untrustedEncryptedFrameCount += countDelta
-	if untrustedEncryptedFrameCount < 0 {
-		untrustedEncryptedFrameCount = 0
+	b.encryptedHost.untrustedFrameCount += countDelta
+	if b.encryptedHost.untrustedFrameCount < 0 {
+		b.encryptedHost.untrustedFrameCount = 0
 	}
 }
 
@@ -72,18 +49,18 @@ func (b *Bounce) recheckUntrustedEncryptedFrameStorage() {
 		return
 	}
 
-	untrustedEncryptedFrameStorageMutex.Lock()
-	defer untrustedEncryptedFrameStorageMutex.Unlock()
+	b.encryptedHost.untrustedFrameStorageMutex.Lock()
+	defer b.encryptedHost.untrustedFrameStorageMutex.Unlock()
 
-	untrustedEncryptedFrameStorageSize = result.Size
-	untrustedEncryptedFrameCount = result.Count
+	b.encryptedHost.untrustedFrameStorageSize = result.Size
+	b.encryptedHost.untrustedFrameCount = result.Count
 }
 
 // makeRoomForUntrustedEncryptedFrame reports whether an untrusted frame may be stored, evicting old untrusted frames
 // to make room for it if needed
 func (b *Bounce) makeRoomForUntrustedEncryptedFrame(ef *encryptedFrame, peer ID) bool {
 	payloadSize := int64(len(ef.Payload))
-	if payloadSize > untrustedEncryptedFramePayloadLimit {
+	if payloadSize > b.limits.getUntrustedEncryptedFramePayloadLimit() {
 		log.WithFields(log.Fields{
 			"id":   ef.ID,
 			"peer": peer,
@@ -96,10 +73,12 @@ func (b *Bounce) makeRoomForUntrustedEncryptedFrame(ef *encryptedFrame, peer ID)
 		return true
 	}
 
-	evictableBefore := time.Now().Add(-untrustedEncryptedFrameEvictableAfter).Unix()
+	evictableBefore := time.Now().Add(-b.limits.getUntrustedEncryptedFrameEvictableAfter()).Unix()
+	storageLimit := b.limits.getUntrustedEncryptedFrameStorageLimit()
+	countLimit := b.limits.getUntrustedEncryptedFrameCountLimit()
 	for {
 		size, count := b.untrustedEncryptedFrameStorage()
-		if size+payloadSize <= untrustedEncryptedFrameStorageLimit && count+1 <= untrustedEncryptedFrameCountLimit {
+		if size+payloadSize <= storageLimit && count+1 <= countLimit {
 			return true
 		}
 

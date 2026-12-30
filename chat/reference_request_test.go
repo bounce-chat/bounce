@@ -15,6 +15,7 @@ import (
 )
 
 func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 	dms := messagesFrom(me, alice.currentUserID(), 12)
 	saveTestDirectMessages(t, me, dms)
@@ -23,9 +24,7 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		references = append(references, frameReference{FrameID: dm.ID, Type: typeDirectMessage})
 	}
 	sample := testFrameFor(me, dms[0])
-	smallBudget(t, 5*(len(sample.Payload)+len(sample.SignatureData)))
-	prevBatch := catchUpLoadBatchSize.Swap(4)
-	t.Cleanup(func() { catchUpLoadBatchSize.Store(prevBatch) })
+	budget := 5 * (len(sample.Payload) + len(sample.SignatureData))
 
 	// Open an isolated GORM handle on the same sql.DB so registering a test callback never races with
 	// background peer goroutines querying me.database.
@@ -57,6 +56,8 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		consensusStore:    me.consensusStore,
 		devicePool:        me.devicePool,
 	}
+	observer.limits.catchUpPayloadBudget.Store(int64(budget))
+	observer.limits.catchUpLoadBatchSize.Store(4)
 	cu := observer.generateCatchUpFor(alice.localDeviceID, referenceRequest{References: references})
 	assert.Equal(t, 5, len(cu.Frames))
 	assert.True(t, cu.Incomplete)
@@ -64,6 +65,7 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 }
 
 func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
+	t.Parallel()
 	b := &Bounce{encrypted: true, platform: Platform{ConfigDirectory: t.TempDir()}}
 	b.openEncryptedDatabase(randomTestBytes(masterKeySize))
 	database, err := b.database.DB()
@@ -73,11 +75,11 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	// The peer has asked for one mailbox, and every stored copy is in it
 	peer := newTestnet().deviceID
 	label := randomTestBytes(mailboxLabelSize)
-	b.peerMailboxLabelsMutex.Lock()
-	b.peerMailboxLabels = map[ID]map[string]bool{
+	b.encryptedHost.peerMailboxLabelsMutex.Lock()
+	b.encryptedHost.peerMailboxLabels = map[ID]map[string]bool{
 		peer: {string(label): true},
 	}
-	b.peerMailboxLabelsMutex.Unlock()
+	b.encryptedHost.peerMailboxLabelsMutex.Unlock()
 
 	const payloadSize = 64
 	references := []frameReference{}
@@ -95,9 +97,8 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 		assert.NoError(t, b.database.Create(&ef).Error)
 		references = append(references, frameReference{FrameID: ef.ID, Type: typeEncryptedFrame})
 	}
-	smallBudget(t, 3*payloadSize)
-	prevBatch := catchUpLoadBatchSize.Swap(2)
-	t.Cleanup(func() { catchUpLoadBatchSize.Store(prevBatch) })
+	smallBudget(t, 3*payloadSize, b)
+	b.limits.catchUpLoadBatchSize.Store(2)
 
 	var loaded atomic.Int64
 	assert.NoError(t, b.database.Callback().Query().After("gorm:query").Register(
@@ -119,6 +120,7 @@ func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 }
 
 func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
+	t.Parallel()
 	me, peer, _ := rawReferenceOfferPeer(t)
 	peerID := peer.localDeviceID
 	rd := me.getRemoteDevice(peerID)
@@ -134,6 +136,7 @@ func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
 }
 
 func TestBackedUpQueueDropsCatchUpAndReleasesSlot(t *testing.T) {
+	t.Parallel()
 	rd := newRemoteDevice(NewID())
 	rd.messages = make(chan sendable, 1)
 	rd.messages <- &keepAlive{}
@@ -148,6 +151,7 @@ func TestBackedUpQueueDropsCatchUpAndReleasesSlot(t *testing.T) {
 }
 
 func TestDisconnectReleasesQueuedCatchUp(t *testing.T) {
+	t.Parallel()
 	rd := newRemoteDevice(NewID())
 	assert.True(t, rd.beginCatchUp())
 	rd.messages <- &catchUp{onComplete: rd.finishCatchUp}
@@ -158,6 +162,7 @@ func TestDisconnectReleasesQueuedCatchUp(t *testing.T) {
 }
 
 func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, _ := createUsersAndGroups(t)
 	disconnectFrom(t, me, alice)
 	disconnectFrom(t, me, bob)
@@ -198,7 +203,7 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 
 	// Shrink maximumReferencesPerOffer below the request count to prove generateCatchUpFor
 	// does not truncate authorized requests via getReferenceOfferFor's per-offer cap.
-	smallOffers(t, 2)
+	smallOffers(t, 2, me)
 
 	var allRefs []frameReference
 	for _, dm := range aliceDMs {

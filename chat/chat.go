@@ -9,9 +9,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"syscall"
-	"testing"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -23,107 +21,59 @@ const MaximumNameLength = 128
 const MaximumMessageCharacters = 15000
 const MaximumNotesCharacters = MaximumMessageCharacters
 
-// This constant defines the amount of time a message can exist without a successful delivery
-// before the chat engine gives up and stops attempting to deliver it
-// var so tests can shrink it when testing live undeliverable deadlines.
-var undeliverableAfter = time.Duration(4 * 7 * 24 * time.Hour)
-
-var startupTime = time.Now()
-
-// testClockOffsetSeconds is zero in production; tests can increment it to get strictly increasing
-// 1-second Unix timestamps without burning wall-clock time waiting for the next second.
-var testClockOffsetSeconds atomic.Int64
-
-func nowUnix() int64 {
-	return time.Now().Unix() + testClockOffsetSeconds.Load()
+func (b *Bounce) nowUnix() int64 {
+	return time.Now().Unix() + b.lifecycle.clockOffset.Load()
 }
 
 type Bounce struct {
-	encrypted            bool
-	platform             Platform
-	database             *gorm.DB
-	referenceDatabase    *gorm.DB
-	network              Network
-	networks             []Network
-	localDeviceID        ID
-	localSigGen          uint32
-	localPublicSignKey   []byte
-	localPrivateSignKey  []byte
-	referenceState       *referenceState
-	devicePool           *devicePool
-	consensusStore       *consensusStore
-	chunkEngine          *chunkEngine
-	userID               ID
-	networkIsOnline      atomic.Bool
-	networkHasBeenOnline atomic.Bool
-	networkStopped       atomic.Bool
-	shutdownStarted      atomic.Bool
-	runningHandlers      sync.WaitGroup
-	shutdownMutex        sync.Mutex
+	encrypted         bool
+	platform          Platform
+	database          *gorm.DB
+	referenceDatabase *gorm.DB
+	network           Network
+	networks          []Network
 
-	// done is closed once, by stopBackgroundTasks, to tell every engine-lifetime
-	// loop to return. backgroundTasks counts those loops so Shutdown can join them.
-	// Registration and closing both happen under backgroundMutex so that a task
-	// starting concurrently with Shutdown can never call Add after Wait has begun.
-	done              chan struct{}
-	backgroundTasks   sync.WaitGroup
-	backgroundMutex   sync.Mutex
-	backgroundStopped bool
+	// Local cryptographic identity
+	userID              ID
+	localDeviceID       ID
+	localSigGen         uint32
+	localPublicSignKey  []byte
+	localPrivateSignKey []byte
 
-	// events carries every asynchronous engine update to the UI in FIFO order without
-	// blocking engine goroutines.  Nil on headless encrypted devices.
-	events *eventQueue
+	// Lifecycle, queues, and per-engine limits
+	lifecycle engineLifecycle
+	limits    engineLimits
+	events    *eventQueue
+	actions   *actionQueue
 
-	// actions executes UI-initiated mutations asynchronously without blocking UI callers.
-	// Nil on headless encrypted devices.
-	actions *actionQueue
+	// Core protocol engines
+	devicePool     *devicePool
+	referenceState *referenceState
+	consensusStore *consensusStore
+	chunkEngine    *chunkEngine
 
-	// handlersMutex guards registration with runningHandlers so that an Add can never
-	// overlap the Wait in Shutdown. See startHandler.
-	handlersMutex   sync.Mutex
-	handlersStopped bool
-
-	// handlerSlots bounds the number of frame handlers running at once across all peers.
-	// See maximumRunningHandlersGlobal in remote_device.go.
-	handlerSlots chan struct{}
-
-	// encryptedChunkRequestWake wakes the loop on an encrypted device that asks peers for the chunks they want
-	// stored.  See wakeEncryptedChunkRequests.
-	encryptedChunkRequestWake chan struct{}
-
-	// messageTimerWake wakes the single next-deadline message timer goroutine whenever a new expiring or
-	// outgoing message is saved.
-	messageTimerWake chan struct{}
-
-	// peerMailboxLabels tracks the mailbox labels each connected peer has requested from this host.
-	peerMailboxLabels      map[ID]map[string]bool
-	peerMailboxGeneration  map[ID]uint64
-	peerMailboxLabelsMutex sync.Mutex
-
-	// encryptedUploadBatches tracks in-flight sealed upload catch-up batches per encrypted device peer so
-	// sendEncryptedUploadCatchUp can stream the next batch as soon as the host acks the current one.
-	encryptedUploadBatches      map[ID]*encryptedUploadBatch
-	encryptedUploadBatchesMutex sync.Mutex
-
-	// pendingCatchUpNotifications buffers the newest unseen DM/GM per thread across multi-stage
-	// catch-ups (cu.Incomplete == true) so each thread notifies once when the peer's catch-up finishes.
-	pendingCatchUpNotifications      map[ID]*pendingCatchUpNotificationSet
-	pendingCatchUpNotificationsMutex sync.Mutex
+	// Per-engine subsystem state (see state.go)
+	contacts      contactState
+	pairing       pairingState
+	ephemeral     ephemeralState
+	files         fileState
+	encryptedHost encryptedHostState
+	locks         handlerLocks
 }
 
 // background starts fn as an engine-lifetime goroutine that Shutdown will wait
 // for. Tasks started after shutdown has begun are dropped rather than spawned.
 func (b *Bounce) background(fn func()) bool {
-	b.backgroundMutex.Lock()
-	if b.backgroundStopped {
-		b.backgroundMutex.Unlock()
+	b.lifecycle.backgroundMutex.Lock()
+	if b.lifecycle.backgroundStopped {
+		b.lifecycle.backgroundMutex.Unlock()
 		return false
 	}
-	b.backgroundTasks.Add(1)
-	b.backgroundMutex.Unlock()
+	b.lifecycle.backgroundTasks.Add(1)
+	b.lifecycle.backgroundMutex.Unlock()
 
 	go func() {
-		defer b.backgroundTasks.Done()
+		defer b.lifecycle.backgroundTasks.Done()
 		fn()
 	}()
 	return true
@@ -132,26 +82,26 @@ func (b *Bounce) background(fn func()) bool {
 // stopBackgroundTasks closes done, which every background loop selects on. Safe to
 // call more than once, which matters because Shutdown can be reached twice.
 func (b *Bounce) stopBackgroundTasks() {
-	b.backgroundMutex.Lock()
-	defer b.backgroundMutex.Unlock()
+	b.lifecycle.backgroundMutex.Lock()
+	defer b.lifecycle.backgroundMutex.Unlock()
 
-	if b.backgroundStopped {
+	if b.lifecycle.backgroundStopped {
 		return
 	}
-	b.backgroundStopped = true
-	close(b.done)
+	b.lifecycle.backgroundStopped = true
+	close(b.lifecycle.done)
 }
 
 // startHandler registers a frame handler with runningHandlers, returning false once
 // shutdown has begun, in which case the caller must not spawn the handler at all.
 func (b *Bounce) startHandler() bool {
-	b.handlersMutex.Lock()
-	defer b.handlersMutex.Unlock()
+	b.lifecycle.handlersMutex.Lock()
+	defer b.lifecycle.handlersMutex.Unlock()
 
-	if b.handlersStopped {
+	if b.lifecycle.handlersStopped {
 		return false
 	}
-	b.runningHandlers.Add(1)
+	b.lifecycle.runningHandlers.Add(1)
 	return true
 }
 
@@ -159,10 +109,10 @@ func (b *Bounce) startHandler() bool {
 // return before Shutdown calls runningHandlers.Wait: waiting while holding handlersMutex
 // would deadlock against a handler blocked in startHandler.
 func (b *Bounce) stopHandlers() {
-	b.handlersMutex.Lock()
-	defer b.handlersMutex.Unlock()
+	b.lifecycle.handlersMutex.Lock()
+	defer b.lifecycle.handlersMutex.Unlock()
 
-	b.handlersStopped = true
+	b.lifecycle.handlersStopped = true
 }
 
 // sleepOrDone waits for d, returning false if the engine shut down first. Used by
@@ -174,7 +124,7 @@ func (b *Bounce) sleepOrDone(d time.Duration) bool {
 	select {
 	case <-timer.C:
 		return true
-	case <-b.done:
+	case <-b.lifecycle.done:
 		return false
 	}
 }
@@ -223,15 +173,6 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 		return nil, err
 	}
 
-	if os.Getenv("REPORT_CALLER") == "true" {
-		log.SetReportCaller(true)
-
-	}
-	if os.Getenv("DEBUG") == "true" {
-		log.SetLevel(log.DebugLevel)
-	} else {
-		log.SetLevel(log.InfoLevel)
-	}
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
@@ -245,11 +186,21 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 			groups:       make(map[ID]*canonicalStack),
 			invitesDirty: make(map[ID]bool),
 		},
-		done:             make(chan struct{}),
-		messageTimerWake: make(chan struct{}, 1),
-		events:           newEventQueue(),
-		actions:          newActionQueue(),
-		handlerSlots:     make(chan struct{}, maximumRunningHandlersGlobal),
+		lifecycle: engineLifecycle{
+			done:             make(chan struct{}),
+			messageTimerWake: make(chan struct{}, 1),
+			handlerSlots:     make(chan struct{}, maximumRunningHandlersGlobal),
+		},
+		events:   newEventQueue(),
+		actions:  newActionQueue(),
+		contacts: newContactState(),
+		pairing: newPairingState(
+			time.Duration(defaultAddUserOfferValidForSeconds)*time.Second,
+			time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second,
+		),
+		ephemeral:     newEphemeralState(),
+		files:         newFileState(),
+		encryptedHost: newEncryptedHostState(false),
 	}
 	b.ensureOnlyOneInstance()
 
@@ -311,11 +262,11 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 }
 
 func (b *Bounce) wakeMessageTimers() {
-	if b.messageTimerWake == nil {
+	if b.lifecycle.messageTimerWake == nil {
 		return
 	}
 	select {
-	case b.messageTimerWake <- struct{}{}:
+	case b.lifecycle.messageTimerWake <- struct{}{}:
 	default:
 	}
 }
@@ -380,9 +331,8 @@ func (b *Bounce) emitActionResult(actionID ID, err error) {
 
 // Gracefully stop all Bounce.  Used when a fatal error is encountered or the user interface is closed
 func (b *Bounce) Shutdown() {
-	lastEngine := false
-	if b.shutdownStarted.CompareAndSwap(false, true) {
-		lastEngine = runningEngines.Add(-1) == 0
+	if b.lifecycle.shutdownStarted.CompareAndSwap(false, true) {
+		runningEngines.Add(-1)
 		engineShutdowns.Add(1)
 	}
 	unregisterFatalShutdown(b)
@@ -397,8 +347,8 @@ func (b *Bounce) Shutdown() {
 	}
 
 	// Save all drafts to the database
-	draftMutex.Lock()
-	for _, d := range draftCache {
+	b.ephemeral.draftMutex.Lock()
+	for _, d := range b.ephemeral.draftCache {
 		if !d.Saved {
 			err := deleteEach[draft](b.database, "thread = ?", d.Thread)
 			if err != nil {
@@ -417,7 +367,7 @@ func (b *Bounce) Shutdown() {
 			}
 		}
 	}
-	draftMutex.Unlock()
+	b.ephemeral.draftMutex.Unlock()
 
 	// Logrus is going to call in here on a fatal error, then os.Exit.  If multiple fatal logs occur, which
 	// is likely as the shutdown process is going to cause other fatal errors, the first one will spend some
@@ -428,13 +378,16 @@ func (b *Bounce) Shutdown() {
 	// logrus has called os.Exit, or because Start() returns).  A consequence of this locking behavior however
 	// is that fatal errors cannot be called from within this function without deadlocking the application, so
 	// any errors encountered here must be logged as errors.
-	b.shutdownMutex.Lock()
+	b.lifecycle.shutdownMutex.Lock()
 
-	// Stop any new attempts to dial
+	// Wait for any in-flight peer audit to finish.  shutdownStarted is already set, so any audit
+	// waiting on this mutex sees it after Unlock and returns immediately instead of wedging
+	// backgroundTasks.Wait.
 	log.Info("waiting for peer auditing to finish")
 	devicePoolAuditingFinished := make(chan bool, 1)
 	go func() {
 		b.devicePool.auditing.Lock()
+		b.devicePool.auditing.Unlock()
 		devicePoolAuditingFinished <- true
 	}()
 	select {
@@ -470,7 +423,7 @@ func (b *Bounce) Shutdown() {
 	b.stopHandlers()
 	handlersStopped := make(chan bool, 1)
 	go func() {
-		b.runningHandlers.Wait()
+		b.lifecycle.runningHandlers.Wait()
 		handlersStopped <- true
 	}()
 	select {
@@ -483,7 +436,7 @@ func (b *Bounce) Shutdown() {
 	log.Info("waiting for background tasks to stop")
 	backgroundTasksStopped := make(chan bool, 1)
 	go func() {
-		b.backgroundTasks.Wait()
+		b.lifecycle.backgroundTasks.Wait()
 		backgroundTasksStopped <- true
 	}()
 	select {
@@ -493,7 +446,7 @@ func (b *Bounce) Shutdown() {
 	}
 
 	// Shutdown all networks
-	if b.networkStopped.CompareAndSwap(false, true) {
+	if b.lifecycle.networkStopped.CompareAndSwap(false, true) {
 		log.Info("stopping the network")
 		networkShutdown := make(chan bool, 1)
 		go func() {
@@ -519,30 +472,31 @@ func (b *Bounce) Shutdown() {
 		b.events.close()
 	}
 
-	// Close the database
-	if !testing.Testing() {
+	// Close the databases
+	if b.database != nil {
 		log.Info("closing the database")
-		// Close the database connection
 		sqliteDB, err := b.database.DB()
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Error("error getting underlying database interface from gorm during shutdown")
-		}
-		err = sqliteDB.Close()
-		if err != nil {
+		} else if err = sqliteDB.Close(); err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Error("error closing database during shutdown")
 		}
 	}
-
-	if b.network != nil {
-		b.clearMailboxRequestDigests()
-	}
-	if lastEngine {
-		resetNotificationContext()
-		resetActiveDevices()
+	if b.referenceDatabase != nil {
+		sqliteDB, err := b.referenceDatabase.DB()
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error getting underlying reference database interface from gorm during shutdown")
+		} else if err = sqliteDB.Close(); err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error closing reference database during shutdown")
+		}
 	}
 
 	// Delete our PID file (mobile OSes manage single-instance lifecycle so no .pid file is created there)
@@ -657,7 +611,7 @@ func (b *Bounce) handleInterrupts() {
 	defer signal.Stop(c)
 	for {
 		select {
-		case <-b.done:
+		case <-b.lifecycle.done:
 			return
 		case s := <-c:
 			log.WithFields(log.Fields{

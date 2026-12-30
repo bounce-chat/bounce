@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -11,27 +10,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var indicatorAlreadySeenRetentionSeconds = int64(60)
-var sendNewTypingIndicatorCooldownSeconds = int64(3)
-var followUpTypingIndicatorUpdateInterval = 5 * time.Second
-var typingIndicatorDisplayForSeconds = int64(3)
-
-// Typing indicators aren't delivery tracked, but we want to prevent broadcast loops by checking if we've already
-// seen them.  This in-memory map stores the ID of a typing indicator, and the time it was seen, so that we can
-// prune these records after some time.
-var typingIndicatorSeen = map[ID]int64{}
-var typingIndicatorSeenMutex sync.Mutex
-
-// We only want to broadcast a typing indicator for the same thread every so often, so this map stores the last time
-// we broadcast one for each thread
-var typingIndicatorCooldown = map[ID]int64{}
-var typingIndicatorCooldownMutex sync.Mutex
-
-// The typing state is a representation of the user interface state of typing indicators.  It is a map from thread ID
-// to a map from user IDs to typing statuses.
-var typingState = map[ID]map[ID]*typingStatus{}
-var threadTypes = map[ID]uint16{}
-var typingStateMutex sync.Mutex
+const indicatorAlreadySeenRetentionSeconds = int64(60)
+const sendNewTypingIndicatorCooldownSeconds = int64(3)
+const followUpTypingIndicatorUpdateInterval = 5 * time.Second
+const typingIndicatorDisplayForSeconds = int64(3)
 
 // A typing status contains the state of a user as it relates to a thread: where in the UI we're indicating typing,
 // and the last time we updated the indication status
@@ -156,7 +138,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	}
 
 	// Ignore anything from a blocked user
-	if blockedUser(ti.getAuthor()) {
+	if b.blockedUser(ti.getAuthor()) {
 		log.WithFields(log.Fields{
 			"id":     ti.ID,
 			"author": ti.getAuthor(),
@@ -165,7 +147,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	}
 
 	// Do nothing if we've already seen this typing indicator
-	if typingIndicatorAlreadySeen(ti.ID) {
+	if b.typingIndicatorAlreadySeen(ti.ID) {
 		return nil, false
 	}
 
@@ -254,7 +236,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	// Since typing indicators don't use delivery tracking, we don't want to use the standard broadcast function.
 	// If we did, the peer we broadcast to would send the frame right back to us, which isn't needed.  Instead,
 	// we copy the scoping and broadcast functions, and use all the scoped devices except for this peer.
-	go b.manuallySendTypingIndicators(&ti, peer)
+	b.background(func() { b.manuallySendTypingIndicators(&ti, peer) })
 
 	return nil, false
 }
@@ -384,76 +366,92 @@ func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer 
 	}
 }
 
-func typingIndicatorAlreadySeen(id ID) bool {
-	typingIndicatorSeenMutex.Lock()
-	defer typingIndicatorSeenMutex.Unlock()
+func (b *Bounce) typingIndicatorAlreadySeen(id ID) bool {
+	b.ephemeral.typingIndicatorSeenMutex.Lock()
+	defer b.ephemeral.typingIndicatorSeenMutex.Unlock()
+
+	if b.ephemeral.typingIndicatorSeen == nil {
+		b.ephemeral.typingIndicatorSeen = map[ID]int64{}
+	}
 
 	// We'll want to keep this pruned to prevent a (small) memory leak,
 	// it's easy to just do that here
-	for k, v := range typingIndicatorSeen {
+	for k, v := range b.ephemeral.typingIndicatorSeen {
 		if v < time.Now().Unix()-indicatorAlreadySeenRetentionSeconds {
-			delete(typingIndicatorSeen, k)
+			delete(b.ephemeral.typingIndicatorSeen, k)
 		}
 	}
 
-	if _, exists := typingIndicatorSeen[id]; exists {
+	if _, exists := b.ephemeral.typingIndicatorSeen[id]; exists {
 		return true
 	} else {
-		typingIndicatorSeen[id] = time.Now().Unix()
+		b.ephemeral.typingIndicatorSeen[id] = time.Now().Unix()
 		return false
 	}
 }
 
-func shouldCooldownTypingIndicator(id ID) bool {
-	typingIndicatorCooldownMutex.Lock()
-	defer typingIndicatorCooldownMutex.Unlock()
+func (b *Bounce) shouldCooldownTypingIndicator(id ID) bool {
+	b.ephemeral.typingIndicatorCooldownMutex.Lock()
+	defer b.ephemeral.typingIndicatorCooldownMutex.Unlock()
 
-	if lastTime, exists := typingIndicatorCooldown[id]; exists {
+	if b.ephemeral.typingIndicatorCooldown == nil {
+		b.ephemeral.typingIndicatorCooldown = map[ID]int64{}
+	}
+
+	if lastTime, exists := b.ephemeral.typingIndicatorCooldown[id]; exists {
 		if lastTime < time.Now().Unix()-sendNewTypingIndicatorCooldownSeconds {
-			typingIndicatorCooldown[id] = time.Now().Unix()
+			b.ephemeral.typingIndicatorCooldown[id] = time.Now().Unix()
 			return false
 		} else {
 			return true
 		}
 	} else {
-		typingIndicatorCooldown[id] = time.Now().Unix()
+		b.ephemeral.typingIndicatorCooldown[id] = time.Now().Unix()
 		return false
 	}
 }
 
 func (b *Bounce) updateTypingState(ti typingIndicator) {
-	typingStateMutex.Lock()
+	b.ephemeral.typingStateMutex.Lock()
+	if b.ephemeral.typingState == nil {
+		b.ephemeral.typingState = map[ID]map[ID]*typingStatus{}
+	}
+	if b.ephemeral.threadTypes == nil {
+		b.ephemeral.threadTypes = map[ID]uint16{}
+	}
 
 	threadID := ti.Thread
 	if ti.MessageType == typeDirectMessage {
 		threadID = xor(b.currentUserID(), ti.Thread)
 	}
 
-	if _, ok := typingState[threadID]; !ok {
-		threadTypes[threadID] = ti.MessageType
-		typingState[threadID] = map[ID]*typingStatus{}
+	if _, ok := b.ephemeral.typingState[threadID]; !ok {
+		b.ephemeral.threadTypes[threadID] = ti.MessageType
+		b.ephemeral.typingState[threadID] = map[ID]*typingStatus{}
 	}
-	users := typingState[threadID]
+	users := b.ephemeral.typingState[threadID]
 
 	if _, ok := users[ti.Author]; !ok {
 		users[ti.Author] = &typingStatus{}
 	}
 
 	users[ti.Author].lastIndicated = ti.timestamp
-	typingStateMutex.Unlock()
+	b.ephemeral.typingStateMutex.Unlock()
 
 	b.updateFrontendTypingIndicators()
-	go func() {
-		time.Sleep(followUpTypingIndicatorUpdateInterval)
+	b.background(func() {
+		if !b.sleepOrDone(followUpTypingIndicatorUpdateInterval) {
+			return
+		}
 		b.updateFrontendTypingIndicators()
-	}()
+	})
 }
 
 func (b *Bounce) updateFrontendTypingIndicators() {
-	typingStateMutex.Lock()
-	defer typingStateMutex.Unlock()
+	b.ephemeral.typingStateMutex.Lock()
+	defer b.ephemeral.typingStateMutex.Unlock()
 
-	for thread, users := range typingState {
+	for thread, users := range b.ephemeral.typingState {
 		indicatingUsers := map[ID]*typingStatus{}
 
 		for u, status := range users {
@@ -476,17 +474,23 @@ func (b *Bounce) updateFrontendTypingIndicators() {
 }
 
 func (b *Bounce) clearUserTypingIndicator(userID, threadID ID, threadType uint16) {
-	typingStateMutex.Lock()
+	b.ephemeral.typingStateMutex.Lock()
+	if b.ephemeral.typingState == nil {
+		b.ephemeral.typingState = map[ID]map[ID]*typingStatus{}
+	}
+	if b.ephemeral.threadTypes == nil {
+		b.ephemeral.threadTypes = map[ID]uint16{}
+	}
 
-	_, ok := threadTypes[threadID]
+	_, ok := b.ephemeral.threadTypes[threadID]
 	if !ok {
-		threadTypes[threadID] = threadType
+		b.ephemeral.threadTypes[threadID] = threadType
 	}
 
-	if _, ok = typingState[threadID]; !ok {
-		typingState[threadID] = map[ID]*typingStatus{}
+	if _, ok = b.ephemeral.typingState[threadID]; !ok {
+		b.ephemeral.typingState[threadID] = map[ID]*typingStatus{}
 	}
-	users := typingState[threadID]
+	users := b.ephemeral.typingState[threadID]
 
 	var status *typingStatus
 	if status, ok = users[userID]; !ok {
@@ -494,13 +498,13 @@ func (b *Bounce) clearUserTypingIndicator(userID, threadID ID, threadType uint16
 	}
 
 	status.lastIndicated = 0
-	typingStateMutex.Unlock()
+	b.ephemeral.typingStateMutex.Unlock()
 
 	b.updateFrontendTypingIndicators()
 }
 
 func (b *Bounce) typingIndicatorsEnabledForThread(threadID ID) bool {
-	t, ok := threadTypes[threadID]
+	t, ok := b.ephemeral.threadTypes[threadID]
 	if !ok {
 		log.WithFields(log.Fields{
 			"thread_id": threadID,
@@ -624,7 +628,7 @@ func (b *Bounce) typingInGroup(groupID ID) {
 }
 
 func (b *Bounce) broadcastTypingIndicator(threadID ID, messageType uint16) {
-	if shouldCooldownTypingIndicator(threadID) {
+	if b.shouldCooldownTypingIndicator(threadID) {
 		return
 	}
 
@@ -644,9 +648,12 @@ func (b *Bounce) broadcastTypingIndicator(threadID ID, messageType uint16) {
 	ti.sig = b.signFrame(typeTypingIndicator, wirePayload)
 
 	// Record that we've already seen this ID before we broadcast it to avoid a broadcast loop
-	typingIndicatorSeenMutex.Lock()
-	typingIndicatorSeen[ti.ID] = time.Now().Unix()
-	typingIndicatorSeenMutex.Unlock()
+	b.ephemeral.typingIndicatorSeenMutex.Lock()
+	if b.ephemeral.typingIndicatorSeen == nil {
+		b.ephemeral.typingIndicatorSeen = map[ID]int64{}
+	}
+	b.ephemeral.typingIndicatorSeen[ti.ID] = time.Now().Unix()
+	b.ephemeral.typingIndicatorSeenMutex.Unlock()
 
 	b.broadcast(ti)
 }

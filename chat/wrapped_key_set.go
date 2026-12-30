@@ -53,7 +53,7 @@ func validWrappedKeySet(data []byte) error {
 	if len(wks.Payload) == 0 || len(wks.Payload) > 16*1024 {
 		return errInvalidKeyMaterial
 	}
-	if len(wks.Wraps) == 0 || len(wks.Wraps) > maximumDevicesPerUser {
+	if len(wks.Wraps) == 0 || len(wks.Wraps) > defaultMaximumDevicesPerUser {
 		return errInvalidKeyMaterial
 	}
 	for _, w := range wks.Wraps {

@@ -30,6 +30,17 @@ type chunkEngine struct {
 	lastRequestTime     map[chunkKey]map[ID]time.Time // From chunk key to location to time of last sent chunkRequest
 	requestCount        map[chunkKey]map[ID]int       // From chunk key to location to the number of requests we've sent
 	outstandingRequests map[ID][]chunkKey             // From location to list of chunk keys
+	wake                chan struct{}
+}
+
+func (ce *chunkEngine) signalWake() {
+	if ce == nil || ce.wake == nil {
+		return
+	}
+	select {
+	case ce.wake <- struct{}{}:
+	default:
+	}
 }
 
 func (b *Bounce) loadChunkEngine() {
@@ -41,6 +52,7 @@ func (b *Bounce) loadChunkEngine() {
 		lastRequestTime:     make(map[chunkKey]map[ID]time.Time),
 		requestCount:        make(map[chunkKey]map[ID]int),
 		outstandingRequests: make(map[ID][]chunkKey),
+		wake:                make(chan struct{}, 1),
 	}
 
 	b.chunkEngine.Lock()
@@ -93,8 +105,10 @@ func (b *Bounce) loadChunkEngine() {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-b.done:
+			case <-b.lifecycle.done:
 				return
+			case <-b.chunkEngine.wake:
+				b.makeAnyChunkRequests()
 			case <-ticker.C:
 				b.makeAnyChunkRequests()
 			}
@@ -182,9 +196,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 				continue
 			}
 
-			encryptedDeviceCacheMutex.Lock()
-			_, encrypted := encryptedDeviceCache[option]
-			encryptedDeviceCacheMutex.Unlock()
+			encrypted := b.isEncryptedDevice(option)
 			req := &chunkRequest{FileID: key.fileID, Hash: key.hash}
 			if encrypted {
 				encryptedHash, ok := b.chunkEngine.toEncryptedHash[key]
@@ -225,9 +237,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 			}
 
 			if time.Since(b.chunkEngine.getLastRequestTime(location, key)) > expectedChunkDeliverySeconds*time.Second {
-				encryptedDeviceCacheMutex.Lock()
-				_, encrypted := encryptedDeviceCache[location]
-				encryptedDeviceCacheMutex.Unlock()
+				encrypted := b.isEncryptedDevice(location)
 				req := &chunkRequest{FileID: key.fileID, Hash: key.hash}
 				if encrypted {
 					encryptedHash, ok := b.chunkEngine.toEncryptedHash[key]
@@ -347,6 +357,7 @@ func (b *Bounce) addChunkOfferToChunkEngine(co *chunkOffer) {
 	if !alreadyInLocation {
 		b.chunkEngine.byLocation[co.Location] = append(b.chunkEngine.byLocation[co.Location], key)
 	}
+	b.chunkEngine.signalWake()
 }
 
 func (b *Bounce) addEncryptedChunkOfferToChunkEngine(eco *encryptedChunkOffer) {
@@ -391,12 +402,14 @@ func (b *Bounce) addEncryptedChunkOfferToChunkEngine(eco *encryptedChunkOffer) {
 	if !alreadyInLocation {
 		b.chunkEngine.byLocation[eco.Location] = append(b.chunkEngine.byLocation[eco.Location], key)
 	}
+	b.chunkEngine.signalWake()
 }
 
 func (ce *chunkEngine) completed(target chunkKey) {
 	ce.Lock()
-	defer ce.Unlock()
 	ce.removeKey(target)
+	ce.Unlock()
+	ce.signalWake()
 }
 
 func (ce *chunkEngine) removeKey(target chunkKey) {

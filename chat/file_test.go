@@ -20,6 +20,7 @@ import (
 )
 
 func TestDeletingAMessageDeletesAllFileData(t *testing.T) {
+	t.Parallel()
 	b, _, _, groupID := createUsersAndGroups(t)
 
 	data := []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09}
@@ -71,6 +72,7 @@ func TestDeletingAMessageDeletesAllFileData(t *testing.T) {
 // delete goes through deleteEach.  Every cascade that can match more than one row is exercised here: the retention
 // prune (many messages, each with many attachments) and deleting a group (many messages, updates and files).
 func TestDeletingManyMessagesDeletesAllOfTheirFileData(t *testing.T) {
+	t.Parallel()
 	b, _, _, groupID := createUsersAndGroups(t)
 
 	sendWithTwoAttachments := func(text string) (ID, []ID) {
@@ -115,6 +117,7 @@ func TestDeletingManyMessagesDeletesAllOfTheirFileData(t *testing.T) {
 }
 
 func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Remove Bob from the shared group so he is still a known, unblocked user on Me,
@@ -274,6 +277,7 @@ func TestUnauthorizedScopeFilesAndChunkOffersAreRejected(t *testing.T) {
 }
 
 func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Alice sets a valid group icon, then Me removes Alice from the group.
@@ -335,6 +339,7 @@ func TestCanonicalGroupIconFromRemovedMemberStillAccepted(t *testing.T) {
 }
 
 func TestCrossFileChunkIsolation(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 
 	// Bob sends a private DM attachment to Me so Me holds its downloaded chunk on disk.
@@ -522,6 +527,7 @@ func TestCrossFileChunkIsolation(t *testing.T) {
 }
 
 func TestMultiChunkAndRepeatedContentFileTransfer(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// 1 MiB + 123 bytes exercises a full fileChunkSize chunk (plus FileID wire prefix) and a trailing partial chunk.
@@ -566,6 +572,7 @@ func TestMultiChunkAndRepeatedContentFileTransfer(t *testing.T) {
 }
 
 func TestDeletingAMessageLeavesTheUsersFileWhereItIs(t *testing.T) {
+	t.Parallel()
 	me, _, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	source, data := largeSourceFile(t)
@@ -588,6 +595,7 @@ func TestDeletingAMessageLeavesTheUsersFileWhereItIs(t *testing.T) {
 }
 
 func TestDeletingAMessageRemovesAnUnfinishedDownloadAndKeepsAFinishedOne(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	source, data := largeSourceFile(t)
@@ -624,6 +632,7 @@ func TestDeletingAMessageRemovesAnUnfinishedDownloadAndKeepsAFinishedOne(t *test
 }
 
 func TestDownloadingToAnotherPlaceRemovesWhatTheFirstDownloadLeft(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	source, data := largeSourceFile(t)
 	downloads := scratchDirectory(t)
@@ -657,9 +666,11 @@ func TestDownloadingToAnotherPlaceRemovesWhatTheFirstDownloadLeft(t *testing.T) 
 }
 
 func TestCopiesLeftUnfinishedAreRemovedAtStart(t *testing.T) {
-	// Not t.TempDir(): an engine keeps its database and log open after Shutdown in a test binary, and Windows
+	t.Parallel()
+	// Not t.TempDir(): the shared log file stays open in a test binary, and Windows
 	// cannot remove a directory that holds open files
 	directory := os.TempDir() + "/bounce-test-" + NewID().String()
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	unfinished := directory + "/blobs/" + copyingPrefix + "1234567890"
 	assert.NoError(t, os.WriteFile(unfinished, []byte("half of a file that was being copied in"), 0600))
@@ -695,6 +706,7 @@ func downloadTo(t *testing.T, b *Bounce, fileID ID, destination string) file {
 }
 
 func TestADownloadIsWrittenBesideItsDestinationAndRenamedWhenItCompletes(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	source, data := largeSourceFile(t)
@@ -715,6 +727,7 @@ func TestADownloadIsWrittenBesideItsDestinationAndRenamedWhenItCompletes(t *test
 }
 
 func TestADownloadIsWrittenStraightIntoAFileThatCanHaveNothingBesideIt(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	files.inPlace = true
@@ -739,6 +752,7 @@ func TestADownloadIsWrittenStraightIntoAFileThatCanHaveNothingBesideIt(t *testin
 }
 
 func TestAChunkIsServedFromADownloadBeingWrittenInPlace(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	me.platform.Files.(*testFileStore).inPlace = true
 	source, data := largeSourceFile(t)
@@ -761,6 +775,7 @@ func TestAChunkIsServedFromADownloadBeingWrittenInPlace(t *testing.T) {
 }
 
 func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 	files := me.platform.Files.(*testFileStore)
 	files.inPlace = true
@@ -809,13 +824,9 @@ func TestOnlyADownloadThatIsUnderWayIsEverRemoved(t *testing.T) {
 }
 
 func TestUnreferencedFilesAreNotWantedCappedAndPruned(t *testing.T) {
-	previousCap := maximumUnreferencedFilesPerAuthor
-	maximumUnreferencedFilesPerAuthor = 3
-	t.Cleanup(func() {
-		maximumUnreferencedFilesPerAuthor = previousCap
-	})
-
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
+	me.limits.maximumUnreferencedFilesPerAuthor.Store(3)
 	aliceXor := xor(me.currentUserID(), alice.currentUserID())
 	bobXor := xor(me.currentUserID(), bob.currentUserID())
 

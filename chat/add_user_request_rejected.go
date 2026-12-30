@@ -19,7 +19,7 @@ func (aurr *addUserRequestRejected) getPayload() []byte {
 }
 
 func (b *Bounce) handleAddUserRequestRejected(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
-	if !pendingAddUserRequests.isExpectedFrom(peer.String()) {
+	if b.pairing.pendingAddUserRequests == nil || !b.pairing.pendingAddUserRequests.isExpectedFrom(peer.String()) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Warn("ignoring add user request rejected from a peer we did not recently send a request to")

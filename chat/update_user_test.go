@@ -31,6 +31,7 @@ func makeValidWrappedKeySet(t *testing.T, owner *Bounce, kek []byte) []byte {
 }
 
 func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// A contact must not be able to push sync-scoped updateUser types (ReplaceKeys, SetEncryptedDeviceName).
@@ -108,6 +109,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 }
 
 func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	extra := 25
@@ -201,16 +203,10 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 }
 
 func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
-	origCount := updateUserRateLimitCount
-	origWindow := updateUserRateLimitWindow
-	updateUserRateLimitCount = 5
-	updateUserRateLimitWindow = 100 * time.Millisecond
-	t.Cleanup(func() {
-		updateUserRateLimitCount = origCount
-		updateUserRateLimitWindow = origWindow
-	})
-
+	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	me.limits.updateUserRateLimitCount.Store(5)
+	me.limits.updateUserRateLimitWindow.Store(int64(2 * time.Second))
 
 	// First 5 live updates succeed; subsequent live updates within the window are rate-limited.
 	for i := 0; i < 8; i++ {
@@ -252,7 +248,8 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	}
 
 	// Once the rate-limit window elapses, live updates are accepted again.
-	time.Sleep(150 * time.Millisecond)
+	me.limits.updateUserRateLimitWindow.Store(int64(10 * time.Millisecond))
+	time.Sleep(25 * time.Millisecond)
 	after := updateUser{
 		Signer:    alice.localDeviceID,
 		Nonce:     newNonce(),
@@ -269,6 +266,7 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 }
 
 func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
 
 	// Allow Alice to invite users so her invite is accepted by consensus.
@@ -304,8 +302,8 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	waitForTheNextSecond(t)
-	invite := bnc01BuildUG(alice, alice.currentUserID(), groupID, nowUnix(), updateGroupTypeInviteUser, tamperedBytes)
+	waitForTheNextSecond(t, me, alice, carol)
+	invite := bnc01BuildUG(alice, alice.currentUserID(), groupID, alice.nowUnix(), updateGroupTypeInviteUser, tamperedBytes)
 	deliverStored(me, alice.localDeviceID, alice, invite, false)
 
 	var storedCarol user
@@ -331,6 +329,7 @@ func TestCarriedUserCannotPoisonKEMKeyOrSquatEncryptedDevice(t *testing.T) {
 // our encrypted sync device, decapsulates its wrap, installs the new user ML-KEM/ML-DSA keys, and retains
 // the prior keys in user_key_histories; the revoked device cannot unwrap it.
 func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
+	t.Parallel()
 	quickReferenceRetries(t)
 
 	alice1 := newBounceUser("Alice")
@@ -352,6 +351,12 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	e2, err := Open([]Network{alice2Net}, alice2Platform, "")
 	assert.NoError(t, err)
 	alice2 := e2.(*Bounce)
+	alice2Down := false
+	t.Cleanup(func() {
+		if !alice2Down {
+			alice2.Shutdown()
+		}
+	})
 	attachTestRecorder(alice2)
 	assert.NoError(t, alice2.requestToSync(alice1.newSyncString()))
 	awaitEventOfType(t, alice2, "SyncDeviceRequestAccepted", 3*time.Second)
@@ -388,13 +393,14 @@ func TestReplaceKeysWrapsPerDeviceAndExcludesRevokedDevice(t *testing.T) {
 	assert.True(t, ok)
 
 	// Take honest alice2 offline and disconnect alice3
+	alice2Down = true
 	alice2.Shutdown()
 	offlineTestnet(alice2Net.Address())
 	disconnectFrom(t, alice3, alice1)
 	disconnectFrom(t, alice3, alicesHost)
 
 	// Revoke alice3 -> triggers rollKeys()
-	waitForTheNextSecond(t)
+	waitForTheNextSecond(t, alice1, alice2, alice3)
 	assert.NoError(t, alice1.revokeDevice(a3Dev.ID))
 
 	newUser, ok := alice1.currentUser()

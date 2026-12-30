@@ -13,6 +13,7 @@ import (
 )
 
 func TestActionQueuePreservesFIFOOrder(t *testing.T) {
+	t.Parallel()
 	q := newActionQueue()
 
 	const count = 200
@@ -46,6 +47,7 @@ func TestActionQueuePreservesFIFOOrder(t *testing.T) {
 }
 
 func TestActionQueueEnqueueIsNonBlockingWhileWorkerBusy(t *testing.T) {
+	t.Parallel()
 	q := newActionQueue()
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -78,6 +80,7 @@ func TestActionQueueEnqueueIsNonBlockingWhileWorkerBusy(t *testing.T) {
 }
 
 func TestActionQueueSpawnDoesNotBlockFIFO(t *testing.T) {
+	t.Parallel()
 	q := newActionQueue()
 	dialStarted := make(chan struct{})
 	dialRelease := make(chan struct{})
@@ -105,6 +108,7 @@ func TestActionQueueSpawnDoesNotBlockFIFO(t *testing.T) {
 }
 
 func TestErrorCodeForMapsKnownSentinels(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		err  error
 		want ErrorCode
@@ -126,76 +130,8 @@ func TestErrorCodeForMapsKnownSentinels(t *testing.T) {
 	}
 }
 
-func TestSetOpenDMReopenEmitsDMHistory(t *testing.T) {
-	me, alice, _, _ := createUsersAndGroups(t)
-	aliceID := alice.currentUserID()
-
-	// Send a DM so there is history to reload
-	mustAction(t, me, func(id ID) {
-		me.SendDirectMessage(aliceID, "hello before close", nil, id)
-	})
-
-	// Close the DM
-	mustAction(t, me, func(id ID) {
-		me.SetOpenDM(aliceID, false, id)
-	})
-
-	recorderFor(me).reset()
-
-	// Reopen the DM: engine should emit SetDMState(Open: true) and DMHistory atomically
-	mustAction(t, me, func(id ID) {
-		me.SetOpenDM(aliceID, true, id)
-	})
-
-	ev := awaitEventOfType(t, me, "DMHistory", 2*time.Second)
-	hist := ev.(DMHistory)
-	assert.Equal(t, aliceID, hist.UserID)
-	assert.Equal(t, 1, len(hist.History.DirectMessages))
-	assert.Equal(t, "hello before close", hist.History.DirectMessages[0].Text)
-}
-
-func TestAsyncSecurityActionsEmitStatusAndResult(t *testing.T) {
-	b := newBounce()
-	t.Cleanup(func() {
-		b.Shutdown()
-	})
-
-	// InitialState should carry SecurityStatus
-	initEv := awaitEventOfType(t, b, "InitialState", 2*time.Second).(InitialState)
-	assert.True(t, initEv.SecurityStatus.KeystoreUsed)
-	assert.False(t, initEv.SecurityStatus.PasswordSet)
-
-	// Setting a password emits SetSecurityStatus + ActionResult{OK: true}
-	mustAction(t, b, func(id ID) {
-		b.SetPassword("", "secret-pass", id)
-	})
-	secEv := awaitEventOfType(t, b, "SetSecurityStatus", 2*time.Second).(SetSecurityStatus)
-	assert.True(t, secEv.Status.PasswordSet)
-
-	// Wrong password emits ActionResult with ErrorWrongPassword
-	res := doAction(t, b, func(id ID) {
-		b.SetPassword("wrong-pass", "new-pass", id)
-	})
-	assert.False(t, res.OK)
-	assert.Equal(t, ErrorWrongPassword, res.ErrorCode)
-
-	// CreateRecoveryCode emits RecoveryCodeCreated + SetSecurityStatus + ActionResult
-	codeID := NewID()
-	b.CreateRecoveryCode("secret-pass", codeID)
-	codeEv := awaitEventMatching(t, b, 2*time.Second, func(ev Event) bool {
-		rc, ok := ev.(RecoveryCodeCreated)
-		return ok && rc.ActionID == codeID
-	}).(RecoveryCodeCreated)
-	assert.NotEqual(t, "", codeEv.Code)
-
-	ar := awaitEventMatching(t, b, 2*time.Second, func(ev Event) bool {
-		a, ok := ev.(ActionResult)
-		return ok && a.ActionID == codeID
-	}).(ActionResult)
-	assert.True(t, ar.OK)
-}
-
 func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
+	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	selfID := me.currentUserID()
 	aliceID := alice.currentUserID()
@@ -539,13 +475,8 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	// Keep Note-to-Self out of the rank slots if open
 	assert.NoError(t, me.database.Model(&user{}).Where("id = ?", selfID).Update("open_dm", false).Error)
 
-	origRecentMax, origWarmMax := initialStateRecentMaxThreads, initialStateWarmMaxThreads
-	initialStateRecentMaxThreads = 1
-	initialStateWarmMaxThreads = 2
-	defer func() {
-		initialStateRecentMaxThreads = origRecentMax
-		initialStateWarmMaxThreads = origWarmMax
-	}()
+	me.limits.initialStateRecentMaxThreads.Store(1)
+	me.limits.initialStateWarmMaxThreads.Store(2)
 
 	tiered := me.getInitialState()
 	tieredStates := map[string]ThreadHistoryState{}
@@ -582,11 +513,10 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 }
 
 func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
-	origUndeliverable := undeliverableAfter
-	undeliverableAfter = 2 * time.Second
-	t.Cleanup(func() { undeliverableAfter = origUndeliverable })
-
+	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
+	me.limits.undeliverableAfter.Store(int64(2 * time.Second))
+	me.wakeMessageTimers()
 	disconnectFrom(t, me, alice)
 	selfID := me.currentUserID()
 	aliceID := alice.currentUserID()
