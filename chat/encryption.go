@@ -13,12 +13,13 @@ import (
 var (
 	protocolSuite = encryption.CurrentSuite()
 
-	kemPublicKeySize      = protocolSuite.KEM.PublicKeySize()
-	kemPrivateKeySize     = protocolSuite.KEM.PrivateKeySize()
-	kemCiphertextSize     = protocolSuite.KEM.CiphertextSize()
-	signingPublicKeySize  = protocolSuite.DSA.PublicKeySize()
-	signingPrivateKeySize = protocolSuite.DSA.PrivateKeySize()
-	signingSignatureSize  = protocolSuite.DSA.SignatureSize()
+	kemPublicKeySize       = protocolSuite.KEM.PublicKeySize()
+	kemPrivateKeySize      = protocolSuite.KEM.PrivateKeySize()
+	kemCiphertextSize      = protocolSuite.KEM.CiphertextSize()
+	signingPublicKeySize   = protocolSuite.DSA.PublicKeySize()
+	signingPrivateKeySize  = protocolSuite.DSA.PrivateKeySize()
+	signingSignatureSize   = protocolSuite.DSA.SignatureSize()
+	sealedSymmetricKeySize = protocolSuite.Symmetric.KeySize() + protocolSuite.Symmetric.NonceSize() + protocolSuite.Symmetric.Overhead()
 )
 
 func newHasher() hashing.Hasher {

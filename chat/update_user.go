@@ -15,7 +15,8 @@ import (
 )
 
 const maximumUpdateUserHistoryPerType = 100
-const maximumReplaceKeysDataSize = 2 * 1024 * 1024
+
+var maximumReplaceKeysDataSize = max(2*1024*1024, maximumWrappedKeySetPayloadBytes+defaultMaximumDevicesPerUser*(len(ID{})+kemCiphertextSize+sealedSymmetricKeySize+64))
 
 type updateUserRateKey struct {
 	receiver ID
@@ -1038,7 +1039,7 @@ func (b *Bounce) rollKeys() error {
 			"error": err.Error(),
 		}).Fatal("error generating user ML-DSA keypair")
 	}
-	kek := make([]byte, 32)
+	kek := make([]byte, protocolSuite.Symmetric.KeySize())
 	rand.Read(kek)
 
 	ks := keySet{

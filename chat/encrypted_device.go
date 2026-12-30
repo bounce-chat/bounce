@@ -672,8 +672,8 @@ func (entry *mailboxEntry) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// A wrapped DEK is a 32 byte key sealed with AES-GCM, sixty bytes; anything much larger is not one
-const maximumWrappedDEKBytes = 128
+// A wrapped DEK is a symmetric key sealed with the protocol AEAD; anything larger is not one
+var maximumWrappedDEKBytes = sealedSymmetricKeySize
 
 var errInvalidEncryptedFrame = errors.New("invalid encrypted frame")
 

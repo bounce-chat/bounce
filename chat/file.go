@@ -519,19 +519,21 @@ func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp boo
 
 	// Create the chunks
 	for i, chunkHash := range chunkList {
-		if !isLowerHex64(chunkHash) {
+		if !isLowerHexHash(chunkHash) {
 			log.WithFields(log.Fields{
 				"hash": chunkHash,
 			}).Error("ignoring file that contains chunk with invalid hash")
 			return nil, false
 		}
-		chunkID, err := ParseID(chunkHash)
+		hashBytes, err := hex.DecodeString(chunkHash)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"hash": chunkHash,
 			}).Error("ignoring file that contains chunk with invalid hash")
 			return nil, false
 		}
+		var chunkID ID
+		copy(chunkID[:], hashBytes)
 		encryptedHash, _ := encryptedHashes[i]
 		c := chunk{
 			ID:            xor(f.ID, chunkID),
@@ -1214,8 +1216,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 
 	if b.encrypted {
 		// Make sure the chunk string is safe to pass to the filesystem call
-		allowed := encryptedChunkHashFormat.MatchString(cr.Hash)
-		if !allowed {
+		if !isLowerHexHash(cr.Hash) {
 			log.WithFields(log.Fields{
 				"chunk": cr.Hash,
 			}).Error("refusing to attempt filesystem read for encrypted chunk in unexpected format")
@@ -1230,7 +1231,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 			}).Fatal("database error looking up encrypted chunk storage requests")
 		}
 
-		allowed = false
+		allowed := false
 		for _, sr := range srs {
 			for _, r := range sr.RecipientUsers {
 				if b.peerCanReadLabel(peer, r.Label) {
@@ -1508,11 +1509,11 @@ func (b *Bounce) getChunkData(hash string) ([]byte, error) {
 	return []byte{}, errChunkDataNotFound
 }
 
-func isLowerHex64(s string) bool {
-	if len(s) != 64 {
+func isLowerHexHash(s string) bool {
+	if len(s) != hex.EncodedLen(protocolSuite.Hash.Size()) {
 		return false
 	}
-	for i := 0; i < 64; i++ {
+	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
 			return false

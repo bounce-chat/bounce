@@ -70,3 +70,25 @@ func SignatureAlgorithm(sigGen uint32) (dsa.Algorithm, bool) {
 	algo, ok := signatureAlgorithms[sigGen]
 	return algo, ok
 }
+
+// MaxSignaturePublicKeySize returns the largest public key size across all registered signature algorithms.
+func MaxSignaturePublicKeySize() int {
+	best := 0
+	for _, algo := range signatureAlgorithms {
+		if size := algo.PublicKeySize(); size > best {
+			best = size
+		}
+	}
+	return best
+}
+
+// MaxSignatureSize returns the largest signature size across all registered signature algorithms.
+func MaxSignatureSize() int {
+	best := 0
+	for _, algo := range signatureAlgorithms {
+		if size := algo.SignatureSize(); size > best {
+			best = size
+		}
+	}
+	return best
+}

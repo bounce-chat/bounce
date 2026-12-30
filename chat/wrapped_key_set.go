@@ -10,6 +10,8 @@ const replaceKeysWrapInfo = "bounce-replace-keys-wrap"
 const replaceKeysPayloadDomain = "bounce-replace-keys-payload"
 const replaceKeysDEKDomain = "bounce-replace-keys-dek"
 
+var maximumWrappedKeySetPayloadBytes = signingPrivateKeySize + signingPublicKeySize + kemPrivateKeySize + kemPublicKeySize + sealedSymmetricKeySize + 1024
+
 type keySet struct {
 	PrivateSigningKey []byte
 	PublicSigningKey  []byte
@@ -36,7 +38,7 @@ func validKeySet(ks keySet) bool {
 	if !validKEMPrivateKey(ks.PrivateKEMKey) || !validKEMPublicKey(ks.PublicKEMKey) {
 		return false
 	}
-	if len(ks.Kek) != 0 && len(ks.Kek) != 32 {
+	if len(ks.Kek) != 0 && len(ks.Kek) != protocolSuite.Symmetric.KeySize() {
 		return false
 	}
 	return true
@@ -50,14 +52,14 @@ func validWrappedKeySet(data []byte) error {
 	if err := unmarshalMsgpack(data, &wks); err != nil {
 		return err
 	}
-	if len(wks.Payload) == 0 || len(wks.Payload) > 16*1024 {
+	if len(wks.Payload) == 0 || len(wks.Payload) > maximumWrappedKeySetPayloadBytes {
 		return errInvalidKeyMaterial
 	}
 	if len(wks.Wraps) == 0 || len(wks.Wraps) > defaultMaximumDevicesPerUser {
 		return errInvalidKeyMaterial
 	}
 	for _, w := range wks.Wraps {
-		if w.DeviceID == NilID || len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > 128 {
+		if w.DeviceID == NilID || len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > sealedSymmetricKeySize {
 			return errInvalidKeyMaterial
 		}
 	}

@@ -38,7 +38,7 @@ import (
 // Each frame that carries a secret also carries its hash, so a member whose unwrapped secret does not match knows
 // the author gave different members different secrets, rather than silently ending up in a forked group.
 
-const groupKeySize = 32
+var groupKeySize = protocolSuite.Symmetric.KeySize()
 
 const groupKeyInitialInfo = "bounce-group-key-initial"
 const groupKeyRatchetInfo = "bounce-group-key-ratchet"

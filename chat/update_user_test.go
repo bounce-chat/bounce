@@ -101,7 +101,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	go func() {
 		header := make([]byte, headerSize)
 		binary.BigEndian.PutUint16(header[0:2], typeUpdateUser)
-		binary.BigEndian.PutUint32(header[2:6], maximumUpdateUserFramePayload+1)
+		binary.BigEndian.PutUint32(header[2:6], uint32(maximumUpdateUserFramePayload+1))
 		_, _ = client.Write(header)
 	}()
 	_, _, _, _, err = readFrame(server, true)

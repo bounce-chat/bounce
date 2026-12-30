@@ -121,7 +121,7 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 			binary.BigEndian.PutUint16(header[0:2], typeDirectMessage)
 			binary.BigEndian.PutUint32(header[2:6], 4)
 			binary.BigEndian.PutUint32(header[6:10], 99)
-			binary.BigEndian.PutUint32(header[10:14], maxSignatureSize+1)
+			binary.BigEndian.PutUint32(header[10:14], uint32(maxSignatureSize+1))
 			_, _ = client.Write(header)
 		}()
 

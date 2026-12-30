@@ -123,56 +123,60 @@ var maximumPayloadFromNonOwnerOnEncryptedDevice = 16 * 1024 * 1024
 var maximumPayloadFromUnknownDevice = maximumAddUserFramePayload
 
 // Small update and control frames never need the 256 MiB transport cap reserved for files and catch-ups.
-const maximumSmallControlFramePayload = 64 * 1024
-const maximumDeviceFramePayload = 128 * 1024
+var maximumSmallControlFramePayload = max(64*1024, maximumDMSecretPayloadBytes+4096)
+var maximumDeviceFramePayload = max(128*1024, encryption.MaxSignaturePublicKeySize()+kemPublicKeySize+2*encryption.MaxSignatureSize()+64*1024)
+
 const maximumDraftFramePayload = 128 * 1024
 const maximumMessageFramePayload = 2 * 1024 * 1024
 const maximumFileFramePayload = 72 * 1024 * 1024
 const maximumAddUserFramePayload = 2*maximumAddUserRecordSize + 128*1024
-const maximumUpdateUserFramePayload = maximumReplaceKeysDataSize + maximumSmallControlFramePayload
+
+var maximumUpdateUserFramePayload = maximumReplaceKeysDataSize + maximumSmallControlFramePayload
+
 const maximumUpdateGroupFramePayload = maximumUserRecordBytes + maximumGroupKeyMaterialBytes + 64*1024
-const maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
+
+var maximumGroupKeyResponseFramePayload = maximumGroupKeyMaterialBytes + maximumSmallControlFramePayload
 
 var maximumPayloadByFrameType = map[uint16]uint32{
-	typeKeepAlive:                               maximumSmallControlFramePayload,
+	typeKeepAlive:                               uint32(maximumSmallControlFramePayload),
 	typeDirectMessage:                           maximumMessageFramePayload,
 	typeGroupMessage:                            maximumMessageFramePayload,
 	typeFile:                                    maximumFileFramePayload,
-	typeSyncDeviceRequest:                       maximumDeviceFramePayload,
-	typeSyncDeviceRequestRejected:               maximumSmallControlFramePayload,
+	typeSyncDeviceRequest:                       uint32(maximumDeviceFramePayload),
+	typeSyncDeviceRequestRejected:               uint32(maximumSmallControlFramePayload),
 	typeSyncDeviceRequestAccepted:               maximumUpdateGroupFramePayload,
-	typeDevice:                                  maximumDeviceFramePayload,
-	typeUpdateUser:                              maximumUpdateUserFramePayload,
-	typeUpdateDevice:                            maximumSmallControlFramePayload,
-	typeUpdateDM:                                maximumSmallControlFramePayload,
-	typeUpdateSettings:                          maximumSmallControlFramePayload,
-	typeReadReceipt:                             maximumSmallControlFramePayload,
-	typeTypingIndicator:                         maximumSmallControlFramePayload,
-	typeConfirmation:                            maximumSmallControlFramePayload,
-	typeChunkOffer:                              maximumSmallControlFramePayload,
-	typeChunkRequest:                            maximumSmallControlFramePayload,
-	typeChunkUnavailable:                        maximumSmallControlFramePayload,
-	typeActiveDevice:                            maximumSmallControlFramePayload,
-	typeRequestReferenceOffer:                   maximumSmallControlFramePayload,
-	typeAddUserRequestRejected:                  maximumSmallControlFramePayload,
+	typeDevice:                                  uint32(maximumDeviceFramePayload),
+	typeUpdateUser:                              uint32(maximumUpdateUserFramePayload),
+	typeUpdateDevice:                            uint32(maximumSmallControlFramePayload),
+	typeUpdateDM:                                uint32(maximumSmallControlFramePayload),
+	typeUpdateSettings:                          uint32(maximumSmallControlFramePayload),
+	typeReadReceipt:                             uint32(maximumSmallControlFramePayload),
+	typeTypingIndicator:                         uint32(maximumSmallControlFramePayload),
+	typeConfirmation:                            uint32(maximumSmallControlFramePayload),
+	typeChunkOffer:                              uint32(maximumSmallControlFramePayload),
+	typeChunkRequest:                            uint32(maximumSmallControlFramePayload),
+	typeChunkUnavailable:                        uint32(maximumSmallControlFramePayload),
+	typeActiveDevice:                            uint32(maximumSmallControlFramePayload),
+	typeRequestReferenceOffer:                   uint32(maximumSmallControlFramePayload),
+	typeAddUserRequestRejected:                  uint32(maximumSmallControlFramePayload),
 	typeAddUser:                                 maximumAddUserFramePayload,
 	typeAddUserRequest:                          maximumAddUserFramePayload,
 	typeAddUserRequestAccepted:                  maximumAddUserFramePayload,
 	typeGroupCreation:                           maximumUpdateGroupFramePayload,
 	typeUpdateGroup:                             maximumUpdateGroupFramePayload,
 	typeDraft:                                   maximumDraftFramePayload,
-	typeGroupKeyRequest:                         maximumSmallControlFramePayload,
-	typeGroupKeyResponse:                        maximumGroupKeyResponseFramePayload,
-	typeEncryptedChunkOffer:                     maximumSmallControlFramePayload,
-	typeEncryptedDeviceManagementRequest:        maximumSmallControlFramePayload,
-	typeEncryptedDeviceManagementResponse:       maximumDeviceFramePayload,
-	typeEncryptedReferenceOfferChallenge:        maximumSmallControlFramePayload,
-	typeEncryptedReferenceOfferResponse:         maximumSmallControlFramePayload,
-	typeManageEncryptedDevice:                   maximumSmallControlFramePayload,
-	typeEncryptedDeviceManagementActionResponse: maximumSmallControlFramePayload,
-	typeGetManagementKeyHash:                    maximumSmallControlFramePayload,
-	typeManagementKeyHashResponse:               maximumSmallControlFramePayload,
-	typeRequestECRO:                             maximumSmallControlFramePayload,
+	typeGroupKeyRequest:                         uint32(maximumSmallControlFramePayload),
+	typeGroupKeyResponse:                        uint32(maximumGroupKeyResponseFramePayload),
+	typeEncryptedChunkOffer:                     uint32(maximumSmallControlFramePayload),
+	typeEncryptedDeviceManagementRequest:        uint32(maximumSmallControlFramePayload),
+	typeEncryptedDeviceManagementResponse:       uint32(maximumDeviceFramePayload),
+	typeEncryptedReferenceOfferChallenge:        uint32(maximumSmallControlFramePayload),
+	typeEncryptedReferenceOfferResponse:         uint32(maximumSmallControlFramePayload),
+	typeManageEncryptedDevice:                   uint32(maximumSmallControlFramePayload),
+	typeEncryptedDeviceManagementActionResponse: uint32(maximumSmallControlFramePayload),
+	typeGetManagementKeyHash:                    uint32(maximumSmallControlFramePayload),
+	typeManagementKeyHashResponse:               uint32(maximumSmallControlFramePayload),
+	typeRequestECRO:                             uint32(maximumSmallControlFramePayload),
 }
 
 var errUnknownDeviceFrameTooLarge = errors.New("refusing to read frame from unknown device that is too large")
@@ -209,7 +213,7 @@ func readFrameWithLimit(conn net.Conn, maxPayload uint32) (uint16, []byte, uint3
 	sigVersion := binary.BigEndian.Uint32(header[6:10])
 	sigSize := binary.BigEndian.Uint32(header[10:14])
 
-	if typeInt == typeChunk && payloadSize > uint32(fileChunkSize+len(ID{})) {
+	if typeInt == typeChunk && payloadSize > uint32(fileChunkSize+max(len(ID{}), protocolSuite.Symmetric.Overhead())) {
 		log.WithFields(log.Fields{
 			"peer": conn.RemoteAddr().String(),
 			"size": payloadSize,

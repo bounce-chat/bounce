@@ -28,6 +28,9 @@ func TestSuiteAndSignatureGenerationRegistry(t *testing.T) {
 	_, ok = SignatureAlgorithm(999)
 	assert.False(t, ok)
 
+	assert.Equal(t, sigAlgo.PublicKeySize(), MaxSignaturePublicKeySize())
+	assert.Equal(t, sigAlgo.SignatureSize(), MaxSignatureSize())
+
 	// Smoke-test every primitive exposed by the current ciphersuite
 	signPub, signPriv, err := suite.DSA.GenerateKey()
 	assert.NoError(t, err)

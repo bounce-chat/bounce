@@ -29,10 +29,12 @@ import (
 // Every derived DM secret is kept in dm_keys so historical frames on encrypted devices remain readable across
 // rotations and concurrent setDMSecret frames.
 
-const dmKeySize = 32
+var dmKeySize = protocolSuite.Symmetric.KeySize()
+
 const dmKeyWrapInfo = "bounce-dm-key-wrap"
 const dmKeyDomainSecret = "bounce-dm-key-secret"
-const maximumDMSecretPayloadBytes = 8 * 1024
+
+var maximumDMSecretPayloadBytes = protocolSuite.Hash.Size() + 2*(len(ID{})+kemCiphertextSize+sealedSymmetricKeySize) + 1024
 
 var errInvalidDMSecretPayload = errors.New("invalid DM secret payload")
 var errDMKeyUnavailable = errors.New("DM key not available")
@@ -104,7 +106,7 @@ func validDMSecretPayload(data []byte) (dmSecretPayload, error) {
 		return dmSecretPayload{}, errInvalidDMSecretPayload
 	}
 	for _, w := range p.Wraps {
-		if len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > 128 {
+		if len(w.KEMCiphertext) != kemCiphertextSize || len(w.Ciphertext) == 0 || len(w.Ciphertext) > sealedSymmetricKeySize {
 			return dmSecretPayload{}, errInvalidDMSecretPayload
 		}
 	}

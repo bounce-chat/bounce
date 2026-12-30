@@ -11,13 +11,11 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	signedFrameHashDomain = "bounce-signed-container:"
+const signedFrameHashDomain = "bounce-signed-container:"
 
-	// maxSignatureSize bounds the signature bytes we will read and discard when a peer sends a
-	// frame carrying an unknown signature algorithm version.
-	maxSignatureSize = 64 * 1024
-)
+// maxSignatureSize bounds the signature bytes we will read and discard when a peer sends a
+// frame carrying an unknown signature algorithm version.
+var maxSignatureSize = max(64*1024, len(ID{})+encryption.MaxSignatureSize())
 
 var (
 	errUnknownSignatureAlgorithm = errors.New("unknown signature algorithm version")
