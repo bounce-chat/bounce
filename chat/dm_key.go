@@ -97,7 +97,7 @@ func validDMSecretPayload(data []byte) (dmSecretPayload, error) {
 	if err := unmarshalMsgpack(data, &p); err != nil {
 		return dmSecretPayload{}, errInvalidDMSecretPayload
 	}
-	if len(p.SecretHash) != 32 || len(p.Wraps) != 2 {
+	if len(p.SecretHash) != protocolSuite.Hash.Size() || len(p.Wraps) != 2 {
 		return dmSecretPayload{}, errInvalidDMSecretPayload
 	}
 	if p.Wraps[0].UserID == NilID || p.Wraps[1].UserID == NilID || p.Wraps[0].UserID == p.Wraps[1].UserID {

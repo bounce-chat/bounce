@@ -73,7 +73,7 @@ func deviceIDFromSigningKey(sigGen uint32, publicKey []byte) ID {
 	hasher.Write(binary.BigEndian.AppendUint32(nil, sigGen))
 	hasher.Write(publicKey)
 	var id ID
-	hasher.Sum(id[:0])
+	copy(id[:], hasher.Sum(nil))
 	return id
 }
 
@@ -109,7 +109,7 @@ func verifyWithDeviceKey(sigGen uint32, publicKey, message, signature []byte, co
 	hasher.Write(binary.BigEndian.AppendUint32(nil, uint32(len(signature))))
 	hasher.Write(signature)
 	var key [32]byte
-	hasher.Sum(key[:0])
+	copy(key[:], hasher.Sum(nil))
 
 	verifiedDeviceSignaturesMutex.RLock()
 	_, cached := verifiedDeviceSignatures[key]
@@ -141,15 +141,22 @@ func (b *Bounce) ensureLocalDeviceIdentity() {
 				"error": err.Error(),
 			}).Fatal("database error loading local device identity")
 		}
-		pub, priv, genErr := generateSigningKey()
+		sigGen := encryption.CurrentSignatureGeneration
+		algo, ok := encryption.SignatureAlgorithm(sigGen)
+		if !ok {
+			log.WithFields(log.Fields{
+				"generation": sigGen,
+			}).Fatal("unsupported current device signature generation")
+		}
+		pub, priv, genErr := algo.GenerateKey()
 		if genErr != nil {
 			log.WithFields(log.Fields{
 				"error": genErr.Error(),
 			}).Fatal("error generating local device signing key")
 		}
 		identity = localDeviceIdentity{
-			ID:                  deviceIDFromSigningKey(signatureGenerationMLDSA87, pub),
-			SignatureGeneration: signatureGenerationMLDSA87,
+			ID:                  deviceIDFromSigningKey(sigGen, pub),
+			SignatureGeneration: sigGen,
 			PublicSigningKey:    pub,
 			PrivateSigningKey:   priv,
 			CreatedAt:           time.Now().Unix(),

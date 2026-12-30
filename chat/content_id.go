@@ -111,7 +111,7 @@ func (ch *contentHasher) int64(value int64) *contentHasher {
 
 func (ch *contentHasher) generate() ID {
 	var id ID
-	ch.hasher.Sum(id[:0])
+	copy(id[:], ch.hasher.Sum(nil))
 	return id
 }
 

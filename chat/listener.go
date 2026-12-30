@@ -36,7 +36,7 @@ func verifyListenerConsentCached(netProvider Network, network, address string, c
 	h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(sig))))
 	h.Write(sig)
 	var key [32]byte
-	h.Sum(key[:0])
+	copy(key[:], h.Sum(nil))
 
 	verifiedListenerConsentsMutex.RLock()
 	_, cached := verifiedListenerConsents[key]

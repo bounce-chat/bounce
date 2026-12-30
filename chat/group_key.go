@@ -90,7 +90,7 @@ const maximumGroupKeyMaterialBytes = 8 * 1024 * 1024
 var errInvalidGroupKeyMaterial = errors.New("invalid group key material")
 
 func validGroupKeyMaterial(wraps []groupKeyWrap, secretHash []byte) error {
-	if len(secretHash) != 0 && len(secretHash) != 32 {
+	if len(secretHash) != 0 && len(secretHash) != protocolSuite.Hash.Size() {
 		return errInvalidGroupKeyMaterial
 	}
 	if len(secretHash) > 0 && len(wraps) == 0 {
@@ -174,7 +174,7 @@ func groupKeySecretMatchesHash(secret []byte, hash []byte) bool {
 
 // carriesGroupKeySecret reports whether this update carries a key rotation that members can ratchet on
 func (ug *updateGroup) carriesGroupKeySecret() bool {
-	return len(ug.KeySecretHash) == 32 && len(ug.KeyWraps) > 0
+	return len(ug.KeySecretHash) == protocolSuite.Hash.Size() && len(ug.KeyWraps) > 0
 }
 
 func groupKeyWrapAdditionalData(domain string, contextID, userID ID) []byte {
