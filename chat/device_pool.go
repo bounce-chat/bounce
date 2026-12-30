@@ -160,8 +160,14 @@ func (b *Bounce) populateRevokedDevices() {
 }
 
 func (b *Bounce) makeInitialPeeringConnections() {
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.devicePool.auditing.Lock()
 	defer b.devicePool.auditing.Unlock()
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 
 	b.connectToSyncDevices()
 	b.connectToGroups(startupDialsPerThread)
@@ -170,12 +176,18 @@ func (b *Bounce) makeInitialPeeringConnections() {
 }
 
 func (b *Bounce) auditPeers() {
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.refreshMailboxRequests()
+	if b.lifecycle.shutdownStarted.Load() {
+		return
+	}
 	b.devicePool.auditing.Lock()
 	defer b.devicePool.auditing.Unlock()
 
-	// Skip this audit if the network isn't online
-	if !b.lifecycle.networkIsOnline.Load() {
+	// Skip this audit if shutting down or the network isn't online
+	if b.lifecycle.shutdownStarted.Load() || !b.lifecycle.networkIsOnline.Load() {
 		return
 	}
 

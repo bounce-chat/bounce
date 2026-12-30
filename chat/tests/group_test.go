@@ -69,8 +69,8 @@ func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
 	sent := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
 		return ev.Thread == groupID && ev.Text == "welcome to core"
 	})
-	recv := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayGroupMessage) bool {
-		return ev.ID == sent.ID
+	recv := awaitGroupMessageFrom(t, bob, fromBob, defaultTimeout, func(gm chat.GroupMessage) bool {
+		return gm.ID == sent.ID
 	})
 	assert.Equal(t, alice.UserID(), recv.Author)
 	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.HideTypingIndicator) bool {
@@ -91,6 +91,12 @@ func TestGroupLifecycleMessagesAdminRolesAndPermissions(t *testing.T) {
 		return ev.ID == groupID && ev.OverrideTypingIndicatorSetting
 	})
 	assert.False(t, tState.TypingIndicatorsEnabled)
+
+	fromAlice = alice.Mark()
+	bob.Engine().TypingInGroup(groupID)
+	assertNoEventFrom(t, alice, fromAlice, 300*time.Millisecond, func(ev chat.ShowTypingIndicator) bool {
+		return ev.UserID == bob.UserID() && ev.ThreadID == groupID
+	})
 
 	// Rename group and change group image.
 	fromBob = bob.Mark()
@@ -371,6 +377,50 @@ func TestGroupRejectInviteLeaveAndBlock(t *testing.T) {
 	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.UserBlockedGroup) bool {
 		return ev.Thread == g2 && ev.Actor == bob.UserID()
 	})
+
+	// Join then leave group voluntarily (self-removal).
+	fromBob = bob.Mark()
+	fromAlice = alice.Mark()
+	g3 := createGroup(t, alice, "Leave Me", bob)
+	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.SetGroupState) bool {
+		return ev.ID == g3 && groupHasInvite(ev.Group, bob.UserID())
+	})
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().AcceptInvite(g3, id)
+	})
+	accepted3 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.UpdateGroupInviteAccepted) bool {
+		return ev.Thread == g3 && ev.Actor == bob.UserID()
+	})
+	waitAfterTimestamp(accepted3.Timestamp)
+
+	// Reconnect after offline via GroupConnectionDesired before leaving.
+	bob.SetOffline(true)
+	fromAlice = alice.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendGroupMessage(g3, "while bob offline", nil, id)
+	})
+	sentOffline := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
+		return ev.Thread == g3 && ev.Text == "while bob offline"
+	})
+	fromBob = bob.Mark()
+	bob.SetOffline(false)
+	bob.Engine().GroupConnectionDesired(g3)
+	awaitGroupMessageFrom(t, bob, fromBob, defaultTimeout, func(gm chat.GroupMessage) bool {
+		return gm.ID == sentOffline.ID
+	})
+
+	fromAlice = alice.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().RemoveUserFromGroup(g3, bob.UserID(), id)
+	})
+	left := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.UpdateGroupRemoveUser) bool {
+		return ev.Thread == g3 && ev.Actor == bob.UserID() && ev.User == bob.UserID()
+	})
+	assert.Equal(t, bob.UserID(), left.User)
+	bob.Restart(t, "")
+	for _, g := range bob.InitialState().Groups {
+		assert.NotEqual(t, g3, g.ID)
+	}
 }
 
 func TestGroupThreadHistoryPagination(t *testing.T) {
@@ -476,8 +526,8 @@ func TestGroupNotificationsMuteAndMarkAllAsRead(t *testing.T) {
 	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
 		return ev.Text == "group ping 2"
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayGroupMessage) bool {
-		return ev.ID == sent2.ID
+	awaitGroupMessageFrom(t, bob, fromBob, defaultTimeout, func(gm chat.GroupMessage) bool {
+		return gm.ID == sent2.ID
 	})
 
 	// MarkAllGroupMessagesAsRead sends read receipts for both unread messages.
@@ -509,10 +559,49 @@ func TestGroupNotificationsMuteAndMarkAllAsRead(t *testing.T) {
 	alice.MustAction(t, func(id chat.ID) {
 		alice.Engine().SendGroupMessage(gID, "while muted", nil, id)
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayGroupMessage) bool {
-		return ev.Text == "while muted"
+	awaitGroupMessageFrom(t, bob, fromBob, defaultTimeout, func(gm chat.GroupMessage) bool {
+		return gm.Text == "while muted"
 	})
 	assertNoEventFrom(t, bob, fromBob, 250*time.Millisecond, func(ev chat.PostNotification) bool {
 		return ev.Text == "while muted"
 	})
+
+	// Disabling group read receipts via per-group override suppresses outgoing receipts.
+	waitNextSecond()
+	fromBob = bob.Mark()
+	bob.MustAction(t, func(id chat.ID) {
+		bob.Engine().SetGroupReadReceiptSettings(gID, true, false, id)
+	})
+	rrState := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.SetGroupState) bool {
+		return ev.ID == gID && ev.OverrideReadReceiptSetting && !ev.ReadReceiptsEnabled
+	})
+	assert.False(t, rrState.ReadReceiptsEnabled)
+	fromAlice = alice.Mark()
+	fromBob = bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendGroupMessage(gID, "quiet group read", nil, id)
+	})
+	sentQuiet := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentGroupMessage) bool {
+		return ev.Text == "quiet group read"
+	})
+	awaitGroupMessageFrom(t, bob, fromBob, defaultTimeout, func(gm chat.GroupMessage) bool {
+		return gm.ID == sentQuiet.ID
+	})
+	bob.Engine().MarkAsRead(sentQuiet.ID, chat.TypeGroupMessage)
+	assertNoEventFrom(t, alice, fromAlice, 300*time.Millisecond, func(ev chat.ReceivedReadReceipt) bool {
+		return ev.Target == sentQuiet.ID
+	})
+
+	// SetGroupLastOpened persists across restart (Shutdown drains the action FIFO).
+	openedAt := time.Now().Unix() + 60
+	bob.Engine().SetGroupLastOpened(gID, openedAt)
+	bob.Restart(t, "")
+	foundGroup := false
+	for _, g := range bob.InitialState().Groups {
+		if g.ID == gID {
+			foundGroup = true
+			assert.Equal(t, openedAt, g.LastOpened)
+		}
+	}
+	assert.True(t, foundGroup)
 }

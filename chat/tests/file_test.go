@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/alecthomas/assert/v2"
 	"github.com/bounce-chat/bounce/chat"
@@ -47,8 +48,8 @@ func TestEmbeddedImageAndFileAttachments(t *testing.T) {
 	assert.Equal(t, 1, len(sent.ImageAttachments))
 	assert.Equal(t, 1, len(sent.FileAttachments))
 
-	recv := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.ID == sent.ID
+	recv := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.ID == sent.ID
 	})
 	assert.Equal(t, 1, len(recv.ImageAttachments))
 	assert.Equal(t, 1, len(recv.FileAttachments))
@@ -142,8 +143,8 @@ func TestLargeFileDownloadToDiskAndInPlacePartial(t *testing.T) {
 				}, id)
 			})
 
-			recv := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-				return ev.Text == "big file"
+			recv := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+				return dm.Text == "big file"
 			})
 			assert.Equal(t, 1, len(recv.FileAttachments))
 			fileID := recv.FileAttachments[0].ID
@@ -213,4 +214,83 @@ func TestEmptyAttachmentRejected(t *testing.T) {
 	})
 	assert.False(t, res.OK)
 	assert.True(t, res.Error != "")
+}
+
+func TestCancelLargeFileDownload(t *testing.T) {
+	t.Parallel()
+	const largeSize = chat.EmbeddedFileLimit + 1024
+	payload := make([]byte, largeSize)
+	_, err := rand.Read(payload)
+	assert.NoError(t, err)
+
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+	bob := newUser(t, mesh, "Bob")
+	addContact(t, alice, bob)
+
+	srcDir, err := os.MkdirTemp("", "bounce-cancel-src-*")
+	assert.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(srcDir) })
+
+	srcPath := filepath.Join(srcDir, "cancel.bin")
+	assert.NoError(t, os.WriteFile(srcPath, payload, 0600))
+
+	fromBob := bob.Mark()
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "cancelable file", []chat.OutgoingAttachment{
+			{
+				Name:   "cancel.bin",
+				Size:   largeSize,
+				Source: srcPath,
+			},
+		}, id)
+	})
+
+	recv := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "cancelable file"
+	})
+	assert.Equal(t, 1, len(recv.FileAttachments))
+	fileID := recv.FileAttachments[0].ID
+	assert.False(t, bob.Engine().FileEmbedded(fileID))
+	assert.False(t, bob.Engine().FileDownloaded(fileID))
+	assert.False(t, bob.Engine().FileWanted(fileID))
+
+	// Take Alice offline so the download starts and stays in-flight while we cancel it.
+	alice.SetOffline(true)
+
+	dstPath := filepath.Join(srcDir, "cancelled.bin")
+	bob.Engine().DownloadFileToDisk(fileID, dstPath)
+	deadline := time.Now().Add(defaultTimeout)
+	for time.Now().Before(deadline) && !bob.Engine().FileWanted(fileID) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.True(t, bob.Engine().FileWanted(fileID))
+
+	bob.Engine().CancelDownload(fileID)
+	partialPath := bob.files.Partial(dstPath)
+	deadline = time.Now().Add(defaultTimeout)
+	for time.Now().Before(deadline) {
+		_, dstErr := os.Stat(dstPath)
+		_, partialErr := os.Stat(partialPath)
+		if !bob.Engine().FileWanted(fileID) && os.IsNotExist(dstErr) && os.IsNotExist(partialErr) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	assert.False(t, bob.Engine().FileWanted(fileID))
+	assert.False(t, bob.Engine().FileDownloaded(fileID))
+	_, statErr := os.Stat(dstPath)
+	assert.True(t, os.IsNotExist(statErr))
+	_, statErr = os.Stat(partialPath)
+	assert.True(t, os.IsNotExist(statErr))
+
+	// Bringing Alice back online must not resume or complete the cancelled download.
+	fromBob = bob.Mark()
+	alice.SetOffline(false)
+	bob.Engine().UserConnectionDesired(alice.UserID())
+	assertNoEventFrom(t, bob, fromBob, 400*time.Millisecond, func(ev chat.FileCompleted) bool {
+		return ev.ID == fileID
+	})
+	assert.False(t, bob.Engine().FileWanted(fileID))
+	assert.False(t, bob.Engine().FileDownloaded(fileID))
 }

@@ -94,6 +94,15 @@ type testNetwork struct {
 	callbacks     chat.NetworkCallbacks
 	rekeyCount    int
 	lastMasterKey []byte
+	dialEntered   chan struct{}
+	dialRelease   chan struct{}
+}
+
+func (n *testNetwork) SetDialGate(entered, release chan struct{}) {
+	n.mu.Lock()
+	n.dialEntered = entered
+	n.dialRelease = release
+	n.mu.Unlock()
 }
 
 func (n *testNetwork) Load(_ string, masterKey []byte) {
@@ -150,7 +159,22 @@ func (n *testNetwork) Dial(address string) (net.Conn, error) {
 	n.mu.Lock()
 	localOffline := n.offline || n.blocked || n.closed
 	localDone := n.done
+	entered := n.dialEntered
+	release := n.dialRelease
 	n.mu.Unlock()
+	if entered != nil {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+	}
+	if release != nil {
+		select {
+		case <-release:
+		case <-localDone:
+			return nil, errNetworkClosed
+		}
+	}
 	if localOffline {
 		return nil, errors.New("local test network is offline")
 	}
@@ -1060,6 +1084,59 @@ func awaitDMFrom(t *testing.T, c *testClient, from int, timeout time.Duration, p
 		case <-ch:
 		case <-timer.C:
 			t.Fatalf("timed out waiting for direct message after %v", timeout)
+		}
+	}
+}
+
+// awaitGroupMessageFrom waits for a group message matching pred delivered either live
+// (DisplayGroupMessage / DisplaySentGroupMessage) or via catch-up (CatchUpMessages).
+func awaitGroupMessageFrom(t *testing.T, c *testClient, from int, timeout time.Duration, pred func(chat.GroupMessage) bool) chat.GroupMessage {
+	t.Helper()
+	c.mu.Lock()
+	el := c.log
+	c.mu.Unlock()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	idx := from
+	for {
+		el.mu.Lock()
+		for idx < len(el.events) {
+			ev := el.events[idx]
+			idx++
+			switch typed := ev.(type) {
+			case chat.DisplayGroupMessage:
+				if pred(typed.GroupMessage) {
+					el.mu.Unlock()
+					return typed.GroupMessage
+				}
+			case chat.DisplaySentGroupMessage:
+				if pred(typed.GroupMessage) {
+					el.mu.Unlock()
+					return typed.GroupMessage
+				}
+			case chat.CatchUpMessages:
+				for _, list := range typed.Update.GroupMessages {
+					for _, gm := range list {
+						if pred(gm) {
+							el.mu.Unlock()
+							return gm
+						}
+					}
+				}
+			}
+		}
+		if el.closed {
+			el.mu.Unlock()
+			t.Fatalf("event stream closed before receiving matching group message")
+		}
+		ch := el.notify
+		el.mu.Unlock()
+
+		select {
+		case <-ch:
+		case <-timer.C:
+			t.Fatalf("timed out waiting for group message after %v", timeout)
 		}
 	}
 }

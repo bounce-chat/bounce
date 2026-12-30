@@ -18,7 +18,13 @@ func TestEncryptedDeviceStoreAndForwardDMAndAttachment(t *testing.T) {
 	addContact(t, alice, bob)
 
 	host := newEncryptedHost(t, mesh)
+	fromAlice := alice.Mark()
 	claimEncryptedHost(t, bob, host)
+
+	// Wait until Alice receives Bob's updateUser announcing the encrypted device before taking Bob offline.
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SetUserState) bool {
+		return ev.ID == bob.UserID()
+	})
 
 	// Confirm the encrypted device shows up as a device for Bob.
 	bob.Restart(t, "")
@@ -31,8 +37,8 @@ func TestEncryptedDeviceStoreAndForwardDMAndAttachment(t *testing.T) {
 	}
 	assert.True(t, foundEnc)
 
-	// Give Alice a chance to learn about Bob's new encrypted device and connect to it, then take Bob offline.
-	fromAlice := alice.Mark()
+	// Confirm Bob's mailbox registration on the host settles, then take Bob offline.
+	fromAlice = alice.Mark()
 	bob.MustAction(t, func(id chat.ID) {
 		bob.Engine().SendDirectMessage(alice.UserID(), "ping before offline", nil, id)
 	})
@@ -60,7 +66,11 @@ func TestEncryptedDeviceStoreAndForwardDMAndAttachment(t *testing.T) {
 		return ev.Text == "hello offline bob"
 	})
 	alice.Engine().UserConnectionDesired(bob.UserID())
-	// Allow Alice's broadcast + chunk offer/data upload to Bob's encrypted host to settle.
+	// Wait for Bob's encrypted host to store and ack the sealed DM (Bob himself is offline).
+	awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.MessageDelivered) bool {
+		return ev.MessageID == sent.ID && ev.UserID == bob.UserID()
+	})
+	// Allow the small encrypted chunk transfer to the host to complete before taking Alice offline.
 	time.Sleep(500 * time.Millisecond)
 
 	// Take Alice offline before Bob comes back so delivery MUST come from the encrypted host.
@@ -116,8 +126,8 @@ func TestEncryptedDeviceSyncDeviceOfflineCatchUpAndRevocationKeyRoll(t *testing.
 	bob.MustAction(t, func(id chat.ID) {
 		bob.Engine().SendDirectMessage(alice1.UserID(), "post-roll offline message", nil, id)
 	})
-	sent := awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "post-roll offline message"
+	sent := awaitDMFrom(t, alice1, from1, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "post-roll offline message"
 	})
 
 	// Also ensure alice1 posts a Note to Self while alice2 is offline.
@@ -146,4 +156,63 @@ func TestEncryptedDeviceSyncDeviceOfflineCatchUpAndRevocationKeyRoll(t *testing.
 	awaitDMFrom(t, alice2, from2, defaultTimeout, func(dm chat.DirectMessage) bool {
 		return dm.ID == selfSent.ID
 	})
+}
+
+func TestEncryptedDeviceRenameAndRevoke(t *testing.T) {
+	t.Parallel()
+	mesh := newTestMesh()
+	alice1 := newUser(t, mesh, "Alice")
+	alice2 := pairSyncDevice(t, alice1, mesh)
+
+	host := newEncryptedHost(t, mesh)
+	from2 := alice2.Mark()
+	claimEncryptedHost(t, alice1, host)
+	awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DeviceAdded) bool {
+		return ev.Encrypted && ev.ID == host.DeviceID()
+	})
+
+	// Rename the encrypted host and verify propagation + persistence.
+	from1 := alice1.Mark()
+	from2 = alice2.Mark()
+	alice1.MustAction(t, func(id chat.ID) {
+		alice1.Engine().RenameDevice(host.DeviceID(), "Home Backup Box", id)
+	})
+	r1 := awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DeviceRenamed) bool {
+		return ev.ID == host.DeviceID() && ev.Name == "Home Backup Box"
+	})
+	assert.Equal(t, "Home Backup Box", r1.Name)
+	r2 := awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DeviceRenamed) bool {
+		return ev.ID == host.DeviceID() && ev.Name == "Home Backup Box"
+	})
+	assert.Equal(t, "Home Backup Box", r2.Name)
+
+	alice1.Restart(t, "")
+	foundName := ""
+	for _, d := range alice1.InitialState().SyncDevices {
+		if d.Encrypted && d.ID == host.DeviceID() {
+			foundName = d.Name
+			break
+		}
+	}
+	assert.Equal(t, "Home Backup Box", foundName)
+
+	// Revoke the encrypted host and verify removal on both devices + persistence.
+	// Step into the next second so RemoveEncryptedDevice sorts strictly after AddEncryptedDevice.
+	waitNextSecond()
+	from1 = alice1.Mark()
+	from2 = alice2.Mark()
+	alice1.MustAction(t, func(id chat.ID) {
+		alice1.Engine().RevokeDevice(host.DeviceID(), id)
+	})
+	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DeviceRevoked) bool {
+		return ev.ID == host.DeviceID()
+	})
+	awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DeviceRevoked) bool {
+		return ev.ID == host.DeviceID()
+	})
+
+	alice1.Restart(t, "")
+	for _, d := range alice1.InitialState().SyncDevices {
+		assert.NotEqual(t, host.DeviceID(), d.ID)
+	}
 }

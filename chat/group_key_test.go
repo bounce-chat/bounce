@@ -737,6 +737,13 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 	mine := waitForGroupKeys(t, me, groupID, 2)
 	waitForGroupKeys(t, alice, groupID, 2)
 	waitForGroupKeys(t, bob, groupID, 2)
+	// Wait for Bob's ack of the rotation to land on Me before disconnecting, so an in-flight ack cannot
+	// re-create Me's delivery record for Bob after clearDeliveryRecordsForFailedDelete wipes it.
+	ackDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(ackDeadline) && !me.frameIsDeliveredTo(mine[1].Epoch, typeUpdateGroup, bob.localDeviceID) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	assert.True(t, me.frameIsDeliveredTo(mine[1].Epoch, typeUpdateGroup, bob.localDeviceID))
 
 	// Partition Me from Bob and Alice so Bob applies Alice's deletion before seeing Me's earlier demotion of Alice
 	disconnectFrom(t, me, bob)
@@ -783,7 +790,7 @@ func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T)
 	assert.NoError(t, err)
 	_, err = me.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, bob.localDeviceID)
 	assert.NoError(t, err)
-	go me.sendReferences(bob.localDeviceID)
+	me.scheduleSendReferences(bob.localDeviceID)
 
 	// Bob revives the group and recreates the exact same 2-key chain
 	bobs := waitForGroupKeys(t, bob, groupID, 2)

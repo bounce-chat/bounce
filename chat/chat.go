@@ -380,11 +380,14 @@ func (b *Bounce) Shutdown() {
 	// any errors encountered here must be logged as errors.
 	b.lifecycle.shutdownMutex.Lock()
 
-	// Stop any new attempts to dial
+	// Wait for any in-flight peer audit to finish.  shutdownStarted is already set, so any audit
+	// waiting on this mutex sees it after Unlock and returns immediately instead of wedging
+	// backgroundTasks.Wait.
 	log.Info("waiting for peer auditing to finish")
 	devicePoolAuditingFinished := make(chan bool, 1)
 	go func() {
 		b.devicePool.auditing.Lock()
+		b.devicePool.auditing.Unlock()
 		devicePoolAuditingFinished <- true
 	}()
 	select {

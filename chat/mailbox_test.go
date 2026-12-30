@@ -786,8 +786,16 @@ func TestTheHostStoresNothingThatNamesAnyone(t *testing.T) {
 	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), host.localDeviceID)
 	connectTo(t, alice, host.localDeviceID)
 
-	// Bob stays connected to his host but not to Alice, so the only copy on the host is the one Alice sealed
+	// Bob stays connected to his host but not to Alice, so the only copy on the host is the one Alice sealed.
+	// Suppress background redials between Alice and Bob so they do not reconnect directly mid-test.
 	disconnectFrom(t, bob, alice)
+	now := time.Now()
+	alice.devicePool.lastDialMutex.Lock()
+	alice.devicePool.lastDial[bob.localDeviceID] = now
+	alice.devicePool.lastDialMutex.Unlock()
+	bob.devicePool.lastDialMutex.Lock()
+	bob.devicePool.lastDial[alice.localDeviceID] = now
+	bob.devicePool.lastDialMutex.Unlock()
 	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "stored on bob's host", nil, NilID))
 	var dm directMessage
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "stored on bob's host").Error)
@@ -850,7 +858,15 @@ func TestTheHostStoresNothingThatNamesAnyone(t *testing.T) {
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.True(t, delivered)
+	if !delivered {
+		var stillThere, bobHasDM int64
+		host.database.Model(&encryptedFrame{}).Where("id = ?", stored.ID).Count(&stillThere)
+		bob.database.Model(&directMessage{}).Where("id = ?", dm.ID).Count(&bobHasDM)
+		t.Fatalf("host never recorded delivery of %s to bob (storedStillExists=%d bobHasDM=%d hostSockets=%d bobSockets=%d)",
+			stored.ID.String()[:8], stillThere, bobHasDM,
+			host.getRemoteDevice(bob.localDeviceID).connectedSockets(),
+			bob.getRemoteDevice(host.localDeviceID).connectedSockets())
+	}
 }
 
 func TestAnOfflineOwnerReceivesThroughTheHostAfterReconnecting(t *testing.T) {

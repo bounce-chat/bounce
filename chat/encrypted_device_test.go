@@ -561,7 +561,7 @@ func TestAFramePushedByAHostIsRecordedAndPassedOn(t *testing.T) {
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "pushed through the host").Error)
 
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && !bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID) {
+	for time.Now().Before(deadline) && !(countWhere(t, bob, &directMessage{}, "id = ?", dm.ID) == 1 && bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID)) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	assert.Equal(t, int64(1), countWhere(t, bob, &directMessage{}, "id = ?", dm.ID))

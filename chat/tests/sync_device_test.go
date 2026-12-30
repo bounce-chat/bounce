@@ -22,8 +22,8 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 	alice1.MustAction(t, func(id chat.ID) {
 		alice1.Engine().SendDirectMessage(bob.UserID(), "pre-sync message", nil, id)
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "pre-sync message"
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "pre-sync message"
 	})
 
 	alice2 := pairSyncDevice(t, alice1, mesh)
@@ -47,11 +47,11 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 	bob.MustAction(t, func(id chat.ID) {
 		bob.Engine().SendDirectMessage(alice1.UserID(), "to both devices", nil, id)
 	})
-	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "to both devices"
+	awaitDMFrom(t, alice1, from1, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "to both devices"
 	})
-	awaitEventFrom(t, alice2, from2, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "to both devices"
+	awaitDMFrom(t, alice2, from2, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "to both devices"
 	})
 
 	// Activity signal propagates between sync devices.
@@ -83,8 +83,8 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 	bob.MustAction(t, func(id chat.ID) {
 		bob.Engine().SendDirectMessage(alice1.UserID(), "after revoke", nil, id)
 	})
-	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "after revoke"
+	awaitDMFrom(t, alice1, from1, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "after revoke"
 	})
 	assertNoEventFrom(t, alice2, from2, 300*time.Millisecond, func(ev chat.DisplayDirectMessage) bool {
 		return ev.Text == "after revoke"
@@ -132,8 +132,8 @@ func TestBackgroundSyncWaitForSync(t *testing.T) {
 	bob.MustAction(t, func(id chat.ID) {
 		bob.Engine().SendDirectMessage(alice1.UserID(), "queued while offline", nil, id)
 	})
-	awaitEventFrom(t, alice1, from1, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "queued while offline"
+	awaitDMFrom(t, alice1, from1, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "queued while offline"
 	})
 
 	// Bring alice2 back online and WaitForSync should settle and receive the message.
@@ -173,4 +173,53 @@ func TestSyncDeviceWrongSecretRejected(t *testing.T) {
 	})
 	rej := awaitEventFrom(t, fresh, fromFresh, defaultTimeout, func(chat.SyncDeviceRequestRejected) bool { return true })
 	assert.True(t, rej.Peer != "")
+}
+
+func TestCancelSyncRequest(t *testing.T) {
+	t.Parallel()
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice")
+
+	// Once a profile exists, CancelSyncRequest returns false.
+	assert.False(t, alice.Engine().CancelSyncRequest())
+
+	fresh := openTestClient(t, mesh, clientOptions{withKeystore: true})
+	awaitEvent(t, fresh, func(chat.NetworkOnline) bool { return true })
+
+	fromAlice := alice.Mark()
+	reqID := chat.NewID()
+	alice.Engine().RequestSyncString(reqID)
+	syncStr := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.SyncString) bool {
+		return ev.ActionID == reqID
+	})
+
+	// Hold the dial so CancelSyncRequest runs deterministically while RequestToSync is in flight.
+	dialEntered := make(chan struct{}, 1)
+	dialRelease := make(chan struct{})
+	fresh.networks[0].SetDialGate(dialEntered, dialRelease)
+	t.Cleanup(func() {
+		fresh.networks[0].SetDialGate(nil, nil)
+	})
+
+	fromFresh := fresh.Mark()
+	syncActionID := chat.NewID()
+	fresh.Engine().RequestToSync(syncStr.Value, syncActionID)
+
+	select {
+	case <-dialEntered:
+	case <-time.After(defaultTimeout):
+		t.Fatal("timed out waiting for sync request dial")
+	}
+
+	assert.True(t, fresh.Engine().CancelSyncRequest())
+	close(dialRelease)
+
+	res := awaitEventFrom(t, fresh, fromFresh, defaultTimeout, func(ev chat.ActionResult) bool {
+		return ev.ActionID == syncActionID
+	})
+	assert.False(t, res.OK)
+	assert.Equal(t, chat.ErrorSyncRequestCancelled, res.ErrorCode)
+
+	fresh.Restart(t, "")
+	assert.True(t, fresh.InitialState().Profile == nil)
 }

@@ -26,8 +26,8 @@ func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
 	sent := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
 		return ev.Text == "hello bob"
 	})
-	recv := awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.ID == sent.ID
+	recv := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.ID == sent.ID
 	})
 	assert.Equal(t, alice.UserID(), recv.Author)
 	assert.Equal(t, "hello bob", recv.Text)
@@ -57,8 +57,8 @@ func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
 	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
 		return ev.Text == "quiet read"
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.ID == sent2.ID
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.ID == sent2.ID
 	})
 	bob.Engine().MarkAsRead(sent2.ID, chat.TypeDirectMessage)
 	assertNoEventFrom(t, alice, fromAlice, 300*time.Millisecond, func(ev chat.ReceivedReadReceipt) bool {
@@ -77,8 +77,8 @@ func TestDirectMessageDeliveryReadReceiptsAndTyping(t *testing.T) {
 	alice.MustAction(t, func(id chat.ID) {
 		alice.Engine().SendDirectMessage(bob.UserID(), "finished typing", nil, id)
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "finished typing"
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "finished typing"
 	})
 	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.HideTypingIndicator) bool {
 		return ev.UserID == alice.UserID() && ev.ThreadID == alice.UserID()
@@ -151,8 +151,8 @@ func TestDMRetentionClearHistoryMuteAndCloseOpen(t *testing.T) {
 	alice.MustAction(t, func(id chat.ID) {
 		alice.Engine().SendDirectMessage(bob.UserID(), "before clear", nil, id)
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "before clear"
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "before clear"
 	})
 
 	// Update retention -> both sides see UpdateDMRetention.
@@ -203,6 +203,19 @@ func TestDMRetentionClearHistoryMuteAndCloseOpen(t *testing.T) {
 		return ev.Thread == alice.UserID()
 	})
 	assert.Equal(t, alice.UserID(), clr.Actor)
+
+	// SetDMLastOpened persists across restart (Shutdown drains the action FIFO).
+	openedAt := time.Now().Unix() + 60
+	alice.Engine().SetDMLastOpened(bob.UserID(), openedAt)
+	alice.Restart(t, "")
+	foundBob := false
+	for _, u := range alice.InitialState().Users {
+		if u.ID == bob.UserID() {
+			foundBob = true
+			assert.Equal(t, openedAt, u.State.LastOpened)
+		}
+	}
+	assert.True(t, foundBob)
 }
 
 func TestDMThreadHistoryPagination(t *testing.T) {
@@ -342,8 +355,8 @@ func TestDMNotificationsAndMarkAllAsRead(t *testing.T) {
 	sent2 := awaitEventFrom(t, alice, fromAlice, defaultTimeout, func(ev chat.DisplaySentDirectMessage) bool {
 		return ev.Text == "second unread"
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.ID == sent2.ID
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.ID == sent2.ID
 	})
 
 	// MarkAllDirectMessagesAsRead sends read receipts for both unread messages.
@@ -373,8 +386,8 @@ func TestDMNotificationsAndMarkAllAsRead(t *testing.T) {
 	alice.MustAction(t, func(id chat.ID) {
 		alice.Engine().SendDirectMessage(bob.UserID(), "while viewing", nil, id)
 	})
-	awaitEventFrom(t, bob, fromBob, defaultTimeout, func(ev chat.DisplayDirectMessage) bool {
-		return ev.Text == "while viewing"
+	awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "while viewing"
 	})
 	assertNoEventFrom(t, bob, fromBob, 250*time.Millisecond, func(ev chat.PostNotification) bool {
 		return ev.Text == "while viewing"

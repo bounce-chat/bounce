@@ -178,6 +178,14 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 		return nil, false
 	}
 
+	// Pre-record delivery to this host before invoking handler so a concurrent encrypted upload
+	// catch-up cannot observe the newly saved frame without a delivery record and bounce an owner
+	// copy right back to the host that just delivered it (replacing the host's copy).
+	preMarked := decrypted.ID != NilID && !b.frameIsDeliveredTo(decrypted.ID, decrypted.Type, peer)
+	if preMarked {
+		b.markFrameDelivered(decrypted.ID, decrypted.Type, peer)
+	}
+
 	// The host is acked by the ID of its copy, never the ID of the frame inside, which is why this is done here and
 	// the frame is not handed back to the read loop to ack.  Otherwise the frame is treated as one that arrived from
 	// any other device: the host is recorded as holding it, and the first time we see it, it is passed on.
@@ -189,6 +197,8 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 		if firstTimeSeen {
 			b.broadcast(br)
 		}
+	} else if preMarked {
+		_ = b.database.Where("frame_id = ? AND frame_type = ? AND destination = ?", decrypted.ID, decrypted.Type, peer).Delete(&deliveryRecord{}).Error
 	}
 
 	return nil, false

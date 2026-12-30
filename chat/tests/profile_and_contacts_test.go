@@ -21,6 +21,7 @@ func TestOnboardingInitialStateAndProfileSetup(t *testing.T) {
 	assert.Equal(t, 0, len(init.Groups))
 	assert.True(t, init.SecurityStatus.KeystoreUsed)
 	assert.False(t, init.SecurityStatus.PasswordSet)
+	assert.True(t, strings.HasPrefix(c.Engine().VersionString(), "Bounce "))
 
 	awaitEvent(t, c, func(chat.NetworkOnline) bool { return true })
 
