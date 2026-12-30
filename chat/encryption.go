@@ -78,13 +78,17 @@ func hashID(data []byte) ID {
 	return id
 }
 
-func generateKEMKey() (kemGen uint32, publicKey []byte, privateSeed []byte, err error) {
-	kemGen = encryption.CurrentEncapsulationGeneration
+func generateKEMKeyForGeneration(kemGen uint32) (publicKey []byte, privateSeed []byte, err error) {
 	scheme, ok := encryption.EncapsulationScheme(kemGen)
 	if !ok {
-		return 0, nil, nil, errUnsupportedEncapsulationGeneration
+		return nil, nil, errUnsupportedEncapsulationGeneration
 	}
-	publicKey, privateSeed, err = scheme.KEM.GenerateKey()
+	return scheme.KEM.GenerateKey()
+}
+
+func generateKEMKey() (kemGen uint32, publicKey []byte, privateSeed []byte, err error) {
+	kemGen = encryption.CurrentEncapsulationGeneration
+	publicKey, privateSeed, err = generateKEMKeyForGeneration(kemGen)
 	return kemGen, publicKey, privateSeed, err
 }
 

@@ -534,7 +534,7 @@ type encryptedHostState struct {
 	peerUserKeyMutex sync.Mutex
 	peerUserKeys     map[ID]verifiedUserKey
 
-	managementKeyUpgradeMutex sync.Mutex
+	keyRollMutex sync.Mutex
 
 	lastERORTimeMutex sync.Mutex
 	lastERORTime      map[ID]int64

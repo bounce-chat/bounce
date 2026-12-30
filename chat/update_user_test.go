@@ -592,3 +592,93 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.Equal(t, meBefore.PublicSigningKey, meAfterSign.PublicSigningKey)
 	assert.Equal(t, meBefore.PrivateSigningKey, meAfterSign.PrivateSigningKey)
 }
+
+func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
+	t.Parallel()
+	quickReferenceRetries(t)
+
+	alicePlatform, aliceNet := newPersistentTestInstall(t)
+	eAlice, err := Open([]Network{aliceNet}, alicePlatform, "")
+	assert.NoError(t, err)
+	alice := eAlice.(*Bounce)
+	aliceOpen := true
+	t.Cleanup(func() {
+		if aliceOpen {
+			alice.Shutdown()
+		}
+	})
+	assert.NoError(t, alice.setProfile("Alice", []byte{}, "Desktop"))
+
+	bob := newBounceUser("Bob")
+	t.Cleanup(bob.Shutdown)
+	introduce(t, alice, bob)
+
+	// Confirm an initial DM key exists between Alice and Bob
+	dmBefore, ok := alice.currentDMKey(bob.currentUserID())
+	assert.True(t, ok, "Alice and Bob should hold an initial DM key after introduce")
+	beforeUser := mustCurrentUser(alice)
+
+	// Close Alice, mark her persisted profile as having an older KEMGeneration (0), and reopen:
+	// Open's startup ensureUserKEMGenerationCurrent must automatically roll her user KEM key,
+	// keep her management signing key intact, preserve the prior KEM key in history, and rotate DM keys.
+	alice.Shutdown()
+	aliceOpen = false
+
+	// Reopen once to downgrade kem_generation in DB, then close and reopen to exercise Open startup upgrade.
+	eAliceEdit, err := Open([]Network{reopenTestnet(t, aliceNet)}, alicePlatform, "")
+	assert.NoError(t, err)
+	aliceEdit := eAliceEdit.(*Bounce)
+	assert.NoError(t, aliceEdit.database.Table("users").Where("id = ?", beforeUser.ID).Update("kem_generation", 0).Error)
+	aliceEdit.Shutdown()
+
+	waitForTheNextSecond(t, bob)
+	eAliceReopened, err := Open([]Network{reopenTestnet(t, aliceNet)}, alicePlatform, "")
+	assert.NoError(t, err)
+	aliceReopened := eAliceReopened.(*Bounce)
+	t.Cleanup(aliceReopened.Shutdown)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		u, exists := aliceReopened.currentUser()
+		dmAfter, hasDM := aliceReopened.currentDMKey(bob.currentUserID())
+		if exists && u.KEMGeneration == 1 &&
+			string(u.PublicKEMKey) != string(beforeUser.PublicKEMKey) &&
+			hasDM && dmAfter.Epoch != dmBefore.Epoch {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	afterUser := mustCurrentUser(aliceReopened)
+	assert.Equal(t, uint32(1), afterUser.KEMGeneration)
+	assert.NotEqual(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "user KEM public key must rotate on startup upgrade")
+	assert.NotEqual(t, beforeUser.PrivateKEMKey, afterUser.PrivateKEMKey, "user KEM private key must rotate on startup upgrade")
+	assert.Equal(t, beforeUser.SigningGeneration, afterUser.SigningGeneration, "management signing generation must be preserved")
+	assert.Equal(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing public key must be preserved")
+	assert.Equal(t, beforeUser.PrivateSigningKey, afterUser.PrivateSigningKey, "management signing private key must be preserved")
+
+	// Prior user KEM key must remain in encryptionKeyHistory so older wraps still open
+	kemHist := aliceReopened.encryptionKeyHistory()
+	_, hasOldKEM := kemHist[hashString(protocolSuite.Hash.Sum(beforeUser.PublicKEMKey))]
+	_, hasNewKEM := kemHist[hashString(protocolSuite.Hash.Sum(afterUser.PublicKEMKey))]
+	assert.True(t, hasOldKEM, "prior user KEM key must remain in encryptionKeyHistory")
+	assert.True(t, hasNewKEM, "new user KEM key must be present in encryptionKeyHistory")
+
+	// DM key with Bob must have rotated and Bob must receive & unwrap it
+	dmAfter, ok := aliceReopened.currentDMKey(bob.currentUserID())
+	assert.True(t, ok)
+	assert.NotEqual(t, dmBefore.Epoch, dmAfter.Epoch, "DM key must rotate after user KEM upgrade")
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		bobDM, bobHasDM := bob.currentDMKey(beforeUser.ID)
+		if bobHasDM && bobDM.Epoch == dmAfter.Epoch {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	bobDM, ok := bob.currentDMKey(beforeUser.ID)
+	assert.True(t, ok)
+	assert.Equal(t, dmAfter.Epoch, bobDM.Epoch, "Bob must receive and unwrap the rotated DM key")
+	assert.Equal(t, dmAfter.Key, bobDM.Key)
+}
