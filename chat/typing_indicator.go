@@ -236,7 +236,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	// Since typing indicators don't use delivery tracking, we don't want to use the standard broadcast function.
 	// If we did, the peer we broadcast to would send the frame right back to us, which isn't needed.  Instead,
 	// we copy the scoping and broadcast functions, and use all the scoped devices except for this peer.
-	go b.manuallySendTypingIndicators(&ti, peer)
+	b.background(func() { b.manuallySendTypingIndicators(&ti, peer) })
 
 	return nil, false
 }

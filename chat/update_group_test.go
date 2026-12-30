@@ -550,6 +550,10 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	acceptAliceUG, acceptAliceWire := makeUG(alice, alice.currentUserID(), updateGroupTypeRespondToInvite, []byte{acceptInvite})
 	inviteMeUG, inviteMeWire := makeUG(alice, alice.currentUserID(), updateGroupTypeInviteUser, meBytes)
 
+	carolUserID := carol.currentUserID()
+	daveUserID := dave.currentUserID()
+	gcFrame := testFrameFor(carol, &gc)
+
 	// Carol and Dave were only needed to mint signed frames; shut them down so me does not
 	// dial them in the background and trigger warnings on their incomplete group state.
 	stopCarol.Do(carol.Shutdown)
@@ -564,7 +568,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 			renameByDaveWire,
 			acceptDaveWire,
 			inviteDaveWire,
-			testFrameFor(carol, &gc),
+			gcFrame,
 		},
 	}
 
@@ -592,8 +596,8 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	assert.Equal(t, "Dave Renamed", g.Name)
 
 	var carolRow, daveRow user
-	assert.NoError(t, me.database.First(&carolRow, "id = ?", carol.currentUserID()).Error)
-	assert.NoError(t, me.database.First(&daveRow, "id = ?", dave.currentUserID()).Error)
+	assert.NoError(t, me.database.First(&carolRow, "id = ?", carolUserID).Error)
+	assert.NoError(t, me.database.First(&daveRow, "id = ?", daveUserID).Error)
 
 	// Also verify the known-peer initial-sync case: groupCreation arrives first, followed by
 	// out-of-order updates where an invitee's accept/rename arrive before their inviteUser.

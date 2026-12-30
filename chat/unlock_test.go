@@ -357,9 +357,10 @@ func TestOpenedEngineKeepsNothingReadableOnDisk(t *testing.T) {
 }
 
 func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
-	// Not t.TempDir(): an engine keeps its database and log open after Shutdown in a test binary, and Windows
+	// Not t.TempDir(): the shared log file stays open in a test binary, and Windows
 	// cannot remove a directory that holds open files
 	directory := os.TempDir() + "/bounce-test-" + NewID().String()
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}

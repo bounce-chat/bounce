@@ -775,7 +775,7 @@ func (b *Bounce) markAllGroupMessagesAsRead(groupID ID) {
 		}).Fatal("database error marking all group messages as seen")
 	}
 
-	go func() {
+	b.background(func() {
 		for _, gm := range gms {
 			err = b.sendReadReceipt(gm.ID, TypeGroupMessage)
 			if err != nil {
@@ -786,7 +786,7 @@ func (b *Bounce) markAllGroupMessagesAsRead(groupID ID) {
 				}).Error("error sending read receipt")
 			}
 		}
-	}()
+	})
 }
 
 func (b *Bounce) MarkAllDirectMessagesAsRead(userID ID) {
@@ -816,7 +816,7 @@ func (b *Bounce) markAllDirectMessagesAsRead(userID ID) {
 		}).Fatal("database error marking all direct messages as seen")
 	}
 
-	go func() {
+	b.background(func() {
 		for _, dm := range dms {
 			err = b.sendReadReceipt(dm.ID, TypeDirectMessage)
 			if err != nil {
@@ -827,5 +827,5 @@ func (b *Bounce) markAllDirectMessagesAsRead(userID ID) {
 				}).Error("error sending read receipt")
 			}
 		}
-	}()
+	})
 }

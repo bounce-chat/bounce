@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
-	"testing"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -470,21 +469,30 @@ func (b *Bounce) Shutdown() {
 		b.events.close()
 	}
 
-	// Close the database
-	if !testing.Testing() {
+	// Close the databases
+	if b.database != nil {
 		log.Info("closing the database")
-		// Close the database connection
 		sqliteDB, err := b.database.DB()
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Error("error getting underlying database interface from gorm during shutdown")
-		}
-		err = sqliteDB.Close()
-		if err != nil {
+		} else if err = sqliteDB.Close(); err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 			}).Error("error closing database during shutdown")
+		}
+	}
+	if b.referenceDatabase != nil {
+		sqliteDB, err := b.referenceDatabase.DB()
+		if err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error getting underlying reference database interface from gorm during shutdown")
+		} else if err = sqliteDB.Close(); err != nil {
+			log.WithFields(log.Fields{
+				"error": err.Error(),
+			}).Error("error closing reference database during shutdown")
 		}
 	}
 

@@ -667,9 +667,10 @@ func TestDownloadingToAnotherPlaceRemovesWhatTheFirstDownloadLeft(t *testing.T) 
 
 func TestCopiesLeftUnfinishedAreRemovedAtStart(t *testing.T) {
 	t.Parallel()
-	// Not t.TempDir(): an engine keeps its database and log open after Shutdown in a test binary, and Windows
+	// Not t.TempDir(): the shared log file stays open in a test binary, and Windows
 	// cannot remove a directory that holds open files
 	directory := os.TempDir() + "/bounce-test-" + NewID().String()
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	unfinished := directory + "/blobs/" + copyingPrefix + "1234567890"
 	assert.NoError(t, os.WriteFile(unfinished, []byte("half of a file that was being copied in"), 0600))

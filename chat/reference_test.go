@@ -80,6 +80,7 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 
 	// Add a new friend for just me, whose name is Carol
 	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
 	carol.attachUserDeviceListeners(&carolUser)

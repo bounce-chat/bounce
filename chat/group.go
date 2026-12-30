@@ -305,10 +305,10 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	}
 
 	b.emit(OpenNewGroupChat{Group: uiGroup})
-	go func() {
+	b.background(func() {
 		b.broadcast(&gc)
 		b.inviteInitialUsersToGroup(g.ID, ng.InitialInvites)
-	}()
+	})
 
 	return nil
 }
