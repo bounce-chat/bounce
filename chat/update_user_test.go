@@ -591,6 +591,43 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.Equal(t, meBefore.SigningGeneration, meAfterSign.SigningGeneration)
 	assert.Equal(t, meBefore.PublicSigningKey, meAfterSign.PublicSigningKey)
 	assert.Equal(t, meBefore.PrivateSigningKey, meAfterSign.PrivateSigningKey)
+
+	// 5. ReplaceKeys whose wrap for our own device uses an unknown KEM generation (99)
+	// is detected as unsupported and dropped without storing or mutating our keys.
+	unknownOwnWrapWKS, err := msgpack.Marshal(wrappedKeySet{
+		Wraps: []deviceKeyWrap{
+			{
+				DeviceID:      me.localDeviceID,
+				Generation:    99,
+				KEMCiphertext: make([]byte, 2048),
+				Ciphertext:    make([]byte, 80),
+			},
+		},
+		Payload: make([]byte, 128),
+	})
+	assert.NoError(t, err)
+	assert.NoError(t, validWrappedKeySet(unknownOwnWrapWKS))
+	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(unknownOwnWrapWKS))
+
+	unknownOwnWrapReplace := updateUser{
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    me.currentUserID(),
+		Timestamp: time.Now().Unix() + 30,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      unknownOwnWrapWKS,
+	}
+	unknownOwnWrapReplace.ID = unknownOwnWrapReplace.generateID()
+	uowPayload, uowSig := signedFrame(t, me, typeUpdateUser, unknownOwnWrapReplace)
+	br, accepted = deliverSigned(me, me.localDeviceID, uowPayload, uowSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+	assert.Equal(t, int64(0), countWhere(t, me, &updateUser{}, "id = ?", unknownOwnWrapReplace.ID))
+
+	meAfterOwnWrap := mustCurrentUser(me)
+	assert.Equal(t, meBefore.KEMGeneration, meAfterOwnWrap.KEMGeneration)
+	assert.Equal(t, meBefore.PublicKEMKey, meAfterOwnWrap.PublicKEMKey)
+	assert.Equal(t, meBefore.PrivateKEMKey, meAfterOwnWrap.PrivateKEMKey)
 }
 
 func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
@@ -681,4 +718,22 @@ func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, dmAfter.Epoch, bobDM.Epoch, "Bob must receive and unwrap the rotated DM key")
 	assert.Equal(t, dmAfter.Key, bobDM.Key)
+
+	// A peer that still holds Alice's prior KEM public key can wrap both a DM secret and a group key
+	// to the old key and Alice must still unwrap them via user_key_histories.
+	bobUser := mustCurrentUser(bob)
+	threadID := xor(beforeUser.ID, bobUser.ID)
+	legacyDMSecret, legacyDMPayload, err := createDMSecretPayload(threadID, beforeUser, bobUser)
+	assert.NoError(t, err)
+	unwrappedDM, ok := aliceReopened.unwrapDMSecret(legacyDMPayload, threadID)
+	assert.True(t, ok, "Alice must unwrap a DM secret wrapped to her prior user KEM key")
+	assert.Equal(t, legacyDMSecret, unwrappedDM)
+
+	legacyGroupSecret, _ := newGroupKeySecret()
+	groupID := NewID()
+	legacyGroupWraps, err := wrapGroupKeyMaterial(legacyGroupSecret, groupKeyDomainSecret, groupID, []user{beforeUser, bobUser})
+	assert.NoError(t, err)
+	unwrappedGroup, ok := aliceReopened.unwrapGroupKeyMaterial(legacyGroupWraps, groupKeyDomainSecret, groupID, afterUser.ID, afterUser.KEMGeneration, afterUser.PrivateKEMKey)
+	assert.True(t, ok, "Alice must unwrap a group key wrapped to her prior user KEM key")
+	assert.Equal(t, legacyGroupSecret, unwrappedGroup)
 }

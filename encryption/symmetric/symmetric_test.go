@@ -56,6 +56,20 @@ func TestAES256GCMRoundTripAndValidation(t *testing.T) {
 	_, err = algo.NewAEAD(make([]byte, 16))
 	assert.Error(t, err)
 
+	// Short or empty ciphertext must be rejected cleanly
+	_, err = algo.Open(key, nil, aad)
+	assert.Error(t, err)
+	_, err = algo.Open(key, make([]byte, algo.NonceSize()+algo.Overhead()-1), aad)
+	assert.Error(t, err)
+
+	// Empty plaintext round-trips cleanly
+	emptyCT, err := algo.Seal(key, nil, aad)
+	assert.NoError(t, err)
+	assert.Equal(t, algo.NonceSize()+algo.Overhead(), len(emptyCT))
+	emptyOpened, err := algo.Open(key, emptyCT, aad)
+	assert.NoError(t, err)
+	assert.Equal(t, 0, len(emptyOpened))
+
 	// Explicit-nonce AEAD
 	aead, err := algo.NewAEAD(key)
 	assert.NoError(t, err)

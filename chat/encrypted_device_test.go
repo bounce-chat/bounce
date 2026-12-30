@@ -1725,3 +1725,46 @@ func TestManagementKeyOnlyRollAndOlderHostFallbackAndUpgrade(t *testing.T) {
 	assert.NoError(t, owner.database.Where("id = ? AND user_id = ?", host.localDeviceID, owner.currentUserID()).First(&hostED).Error)
 	assert.Equal(t, "", hostED.ManagementKeyHash, "ManagementKeyHash must clear once the host applies the current key")
 }
+
+func TestManagementKeyHashResponseAutoUpgradesManagementKey(t *testing.T) {
+	t.Parallel()
+	owner := newBounceUser("Owner")
+	t.Cleanup(owner.Shutdown)
+
+	host, setup := newEncryptedDevice(t)
+	claimEncryptedDevice(t, owner, host, setup)
+	waitForOwnerMailboxes(t, host)
+
+	beforeUser := mustCurrentUser(owner)
+	// Simulate an older persisted SigningGeneration (0) while the host already holds our current
+	// PublicSigningKey (and user_key_histories holds the gen-1 signing key under that hash).
+	// When the host answers getManagementKeyHash advertising support for gen 1, handleManagementKeyHashResponse
+	// must automatically roll the management key to gen 1 and push it to the host.
+	assert.NoError(t, owner.database.Table("users").Where("id = ?", owner.currentUserID()).Update("signing_generation", 0).Error)
+
+	owner.getManagementKeyHash(host.localDeviceID)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		u, exists := owner.currentUser()
+		var curAU authorizedUser
+		if exists && u.SigningGeneration == signatureGenerationMLDSA87 &&
+			!bytes.Equal(u.PublicSigningKey, beforeUser.PublicSigningKey) &&
+			host.database.First(&curAU).Error == nil &&
+			bytes.Equal(curAU.SigningKey, u.PublicSigningKey) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	afterUser := mustCurrentUser(owner)
+	assert.Equal(t, uint32(signatureGenerationMLDSA87), afterUser.SigningGeneration)
+	assert.NotEqual(t, beforeUser.PublicSigningKey, afterUser.PublicSigningKey, "management signing key must auto-roll on matching host capability")
+	assert.Equal(t, beforeUser.KEMGeneration, afterUser.KEMGeneration, "auto management key upgrade must preserve user KEM generation")
+	assert.Equal(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "auto management key upgrade must preserve user KEM public key")
+
+	var au authorizedUser
+	assert.NoError(t, host.database.First(&au).Error)
+	assert.Equal(t, afterUser.SigningGeneration, au.SigningGeneration)
+	assert.Equal(t, afterUser.PublicSigningKey, au.SigningKey, "host must receive and apply the auto-upgraded management key")
+}

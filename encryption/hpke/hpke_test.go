@@ -1,6 +1,7 @@
 package hpke
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/alecthomas/assert/v2"
@@ -8,6 +9,21 @@ import (
 	"github.com/bounce-chat/bounce/encryption/kem"
 	"github.com/bounce-chat/bounce/encryption/symmetric"
 )
+
+type failingKDF struct{ err error }
+
+func (f failingKDF) Name() string { return "failing-kdf" }
+func (f failingKDF) Derive(_, _ []byte, _ string, _ int) ([]byte, error) {
+	return nil, f.err
+}
+
+type failingSymmetric struct {
+	symmetric.Algorithm
+	err error
+}
+
+func (f failingSymmetric) Seal(_, _, _ []byte) ([]byte, error) { return nil, f.err }
+func (f failingSymmetric) Open(_, _, _ []byte) ([]byte, error) { return nil, f.err }
 
 func TestSchemeSealAndOpen(t *testing.T) {
 	t.Parallel()
@@ -66,5 +82,23 @@ func TestSchemeSealAndOpen(t *testing.T) {
 	_, _, err = empty.Seal(pub, plaintext, aad, info)
 	assert.Error(t, err)
 	_, ok = empty.Open(priv, kemCT, ct, aad, info)
+	assert.False(t, ok)
+
+	// Invalid KEM keys and downstream KDF/symmetric errors must fail cleanly
+	_, _, err = scheme.Seal([]byte("bad-pub"), plaintext, aad, info)
+	assert.Error(t, err)
+	_, ok = scheme.Open([]byte("bad-priv"), kemCT, ct, aad, info)
+	assert.False(t, ok)
+
+	badKDF := Scheme{KEM: kem.MLKEM1024, KDF: failingKDF{err: errors.New("kdf failed")}, Symmetric: symmetric.AES256GCM}
+	_, _, err = badKDF.Seal(pub, plaintext, aad, info)
+	assert.Error(t, err)
+	_, ok = badKDF.Open(priv, kemCT, ct, aad, info)
+	assert.False(t, ok)
+
+	badSym := Scheme{KEM: kem.MLKEM1024, KDF: hashing.HKDFSHA256, Symmetric: failingSymmetric{Algorithm: symmetric.AES256GCM, err: errors.New("sym failed")}}
+	_, _, err = badSym.Seal(pub, plaintext, aad, info)
+	assert.Error(t, err)
+	_, ok = badSym.Open(priv, kemCT, ct, aad, info)
 	assert.False(t, ok)
 }

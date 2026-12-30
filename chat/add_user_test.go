@@ -314,3 +314,82 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 		assert.True(t, found && !repeat, "recent add-user offer within cap should remain claimable")
 	}
 }
+
+func TestAddUserIgnoresCarriedUnknownGenerationKEMUpdate(t *testing.T) {
+	t.Parallel()
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+	carol := newBounceUser("Carol")
+	t.Cleanup(carol.Shutdown)
+
+	// Build a signed ReplaceKEMPublicKey updateUser for an unknown future generation (99),
+	// timestamped newer than Carol's valid gen-1 key.
+	futurePubPayload, err := marshalKEMPublicKeyPayload(99, make([]byte, 2048))
+	assert.NoError(t, err)
+	futureUU := updateUser{
+		Signer:    carol.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    carol.currentUserID(),
+		Timestamp: time.Now().Unix() + 60,
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      futurePubPayload,
+	}
+	futureUU.ID = futureUU.generateID()
+	futurePayload, futureSig := signedFrame(t, carol, typeUpdateUser, futureUU)
+	futureBlob, err := msgpack.Marshal(&signedFrameBlob{
+		Payload:          futurePayload,
+		SignatureVersion: futureSig.Version,
+		SignatureData:    futureSig.wireData(),
+	})
+	assert.NoError(t, err)
+
+	// 1. Direct check: a user carrying ONLY an unknown-generation ReplaceKEMPublicKey returns (0, nil).
+	carolOnlyFuture := mustCurrentUser(carol)
+	carolOnlyFuture.UserUpdates = [][]byte{futureBlob}
+	gen, pub := me.extractAuthenticatedKEMPublicKey(carolOnlyFuture)
+	assert.Equal(t, uint32(0), gen)
+	assert.True(t, pub == nil)
+
+	// 2. End-to-end addUser: Carol carries both her genuine gen-1 ReplaceKEMPublicKey and the newer
+	// unknown-generation gen-99 one. Me must accept the contact add and adopt the valid gen-1 key.
+	offerUser, ok := me.currentUser()
+	assert.True(t, ok)
+	me.attachUserDeviceListeners(&offerUser)
+	me.attachUserUpdates(&offerUser)
+
+	requesterUser, ok := carol.currentUser()
+	assert.True(t, ok)
+	carol.attachUserDeviceListeners(&requesterUser)
+	carol.attachUserUpdates(&requesterUser)
+	requesterUser.UserUpdates = append(requesterUser.UserUpdates, futureBlob)
+
+	offerBytes, err := msgpack.Marshal(offerUser)
+	assert.NoError(t, err)
+	requesterBytes, err := msgpack.Marshal(requesterUser)
+	assert.NoError(t, err)
+
+	au := addUser{
+		Nonce:           newNonce(),
+		Xor:             xor(offerUser.ID, requesterUser.ID),
+		Timestamp:       time.Now().Unix(),
+		OfferUser:       offerBytes,
+		RequesterUser:   requesterBytes,
+		OfferDevice:     me.localDeviceID,
+		RequesterDevice: carol.localDeviceID,
+	}
+	digest := addUserSignatureDigest(au.Nonce, au.Timestamp, au.OfferUser, au.RequesterUser, au.OfferDevice, au.RequesterDevice, au.DMKeyData)
+	au.OfferSignature = me.signAsLocalDevice(digest, deviceAddUserContext)
+	au.RequesterSignature = carol.signAsLocalDevice(digest, deviceAddUserContext)
+	au.ID = au.generateID()
+	auPayload, err := msgpack.Marshal(&au)
+	assert.NoError(t, err)
+
+	br, accepted := me.handleAddUser(carol.localDeviceID, auPayload, nil, false)
+	assert.True(t, accepted)
+	assert.True(t, br != nil)
+
+	var savedCarol user
+	assert.NoError(t, me.database.Where("id = ?", carol.currentUserID()).First(&savedCarol).Error)
+	assert.Equal(t, requesterUser.KEMGeneration, savedCarol.KEMGeneration)
+	assert.Equal(t, requesterUser.PublicKEMKey, savedCarol.PublicKEMKey, "valid gen-1 KEM key must be adopted while unknown gen-99 carried update is skipped")
+}
