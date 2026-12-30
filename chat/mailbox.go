@@ -1077,7 +1077,7 @@ func (b *Bounce) peerIsOwner(peer ID) bool {
 		return false
 	}
 	var au authorizedUser
-	err := b.database.Take(&au, "signing_key = ?", key).Error
+	err := b.database.Take(&au, "signing_generation = ? AND signing_key = ?", key.generation, key.publicKey).Error
 	return err == nil
 }
 

@@ -12,7 +12,9 @@ import (
 // that were offline across earlier rolls, even on sibling devices that joined after an older ReplaceKeys frame.
 type userKeyHistory struct {
 	ID                ID     `gorm:"primary_key;"`
-	PublicKEMHash     string `gorm:"uniqueIndex"`
+	PublicKEMHash     string `gorm:"uniqueIndex:idx_user_key_history_keys,priority:1"`
+	PublicSigningHash string `gorm:"uniqueIndex:idx_user_key_history_keys,priority:2"`
+	SigningGeneration uint32
 	PublicSigningKey  []byte
 	PrivateSigningKey []byte
 	KEMGeneration     uint32
@@ -35,6 +37,8 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 	}
 	row := userKeyHistory{
 		PublicKEMHash:     hashString(protocolSuite.Hash.Sum(ks.PublicKEMKey)),
+		PublicSigningHash: hashString(protocolSuite.Hash.Sum(ks.PublicSigningKey)),
+		SigningGeneration: ks.SigningGeneration,
 		PublicSigningKey:  ks.PublicSigningKey,
 		PrivateSigningKey: ks.PrivateSigningKey,
 		KEMGeneration:     ks.KEMGeneration,
@@ -42,7 +46,7 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 		PrivateKEMKey:     ks.PrivateKEMKey,
 	}
 	err := b.database.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "public_kem_hash"}},
+		Columns:   []clause.Column{{Name: "public_kem_hash"}, {Name: "public_signing_hash"}},
 		DoNothing: true,
 	}).Create(&row).Error
 	if err != nil {
@@ -63,6 +67,7 @@ func (b *Bounce) loadUserKeyHistory() []keySet {
 	history := make([]keySet, 0, len(rows))
 	for _, r := range rows {
 		history = append(history, keySet{
+			SigningGeneration: r.SigningGeneration,
 			PublicSigningKey:  r.PublicSigningKey,
 			PrivateSigningKey: r.PrivateSigningKey,
 			KEMGeneration:     r.KEMGeneration,

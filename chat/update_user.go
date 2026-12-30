@@ -594,6 +594,7 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 	}
 	encryptedDevices := map[ID]bool{}
 	encryptedDeviceNames := map[ID]string{}
+	signingGeneration := u.SigningGeneration
 	privateSigning := u.PrivateSigningKey
 	publicSigning := u.PublicSigningKey
 	kemGeneration := u.KEMGeneration
@@ -717,6 +718,7 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 				continue
 			}
 			b.storeUserKeyHistory(ks)
+			signingGeneration = ks.SigningGeneration
 			publicSigning = ks.PublicSigningKey
 			privateSigning = ks.PrivateSigningKey
 			kemGeneration = ks.KEMGeneration
@@ -920,8 +922,11 @@ func (b *Bounce) updateUserStateLocked(userID ID) {
 		}
 	}
 
-	if !bytes.Equal(publicSigning, u.PublicSigningKey) {
-		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"public_signing_key": publicSigning}).Error
+	if signingGeneration != u.SigningGeneration || !bytes.Equal(publicSigning, u.PublicSigningKey) {
+		err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{
+			"signing_generation": signingGeneration,
+			"public_signing_key": publicSigning,
+		}).Error
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error":   err.Error(),
@@ -1051,25 +1056,27 @@ func (b *Bounce) rollKeys() error {
 	if !ok {
 		return errors.New("cannot roll keys without existing current user")
 	}
+	oldSigningGen := cu.SigningGeneration
 	oldSigningKey := cu.PrivateSigningKey
 
-	// Generate new user KEM and ML-DSA keys
+	// Generate new user KEM and signing keys
 	kemGen, publicKEMKey, privateKEMKey, err := generateKEMKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error generating user KEM keypair")
 	}
-	publicSigningKey, privateSigningKey, err := generateSigningKey()
+	sigGen, publicSigningKey, privateSigningKey, err := generateSigningKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating user ML-DSA keypair")
+		}).Fatal("error generating user signing keypair")
 	}
 	kek := make([]byte, protocolSuite.Symmetric.KeySize())
 	rand.Read(kek)
 
 	ks := keySet{
+		SigningGeneration: sigGen,
 		PublicSigningKey:  publicSigningKey,
 		PrivateSigningKey: privateSigningKey,
 		KEMGeneration:     kemGen,
@@ -1154,47 +1161,75 @@ func (b *Bounce) rollKeys() error {
 	for _, ed := range allEDs {
 		rd := b.getRemoteDevice(ed.ID)
 		if rd.connectedSockets() > 0 {
-			esdks := keySet{
-				PublicSigningKey: ks.PublicSigningKey,
-			}
-			esdKeySetData, err := msgpack.Marshal(&esdks)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("failed to marshal key set")
-				continue
-			}
-
-			edma := encryptedDeviceManagementAction{
-				ActionType: actionTypeChangeManagementKey,
-				Data:       esdKeySetData,
-			}
-			encoded, err := msgpack.Marshal(&edma)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error encoding encrypted device management action")
-				continue
-			}
-			signature, err := signWithSigningKey(oldSigningKey, encoded, manageEncryptedDeviceContext)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error signing encrypted device management action")
-				continue
-			}
-
-			med := manageEncryptedDevice{
-				ID:        NewID(),
-				Action:    encoded,
-				Signature: signature,
-			}
-
-			b.sendDirect(ed.ID, &med)
+			b.sendChangeManagementKey(ed.ID, oldSigningGen, oldSigningKey, ks.SigningGeneration, ks.PublicSigningKey)
 		}
 	}
 
 	return nil
+}
+
+// rollManagementKeyTo upgrades only the user's encrypted-device management signing key to targetGen,
+// preserving the user's KEM keys and DM secrets.  It is a no-op if the current user is already at or
+// above targetGen.
+func (b *Bounce) rollManagementKeyTo(targetGen uint32) error {
+	b.encryptedHost.managementKeyUpgradeMutex.Lock()
+	defer b.encryptedHost.managementKeyUpgradeMutex.Unlock()
+
+	cu, ok := b.currentUser()
+	if !ok {
+		return errors.New("cannot upgrade management key without existing current user")
+	}
+	if cu.SigningGeneration >= targetGen {
+		return nil
+	}
+
+	publicSigningKey, privateSigningKey, err := generateSigningKeyForGeneration(targetGen)
+	if err != nil {
+		return err
+	}
+	kek := make([]byte, protocolSuite.Symmetric.KeySize())
+	if _, err := rand.Read(kek); err != nil {
+		return err
+	}
+
+	ks := keySet{
+		SigningGeneration: targetGen,
+		PublicSigningKey:  publicSigningKey,
+		PrivateSigningKey: privateSigningKey,
+		KEMGeneration:     cu.KEMGeneration,
+		PublicKEMKey:      cu.PublicKEMKey,
+		PrivateKEMKey:     cu.PrivateKEMKey,
+		Kek:               kek,
+	}
+	keySetData, err := b.wrapKeySetForOwnDevices(ks)
+	if err != nil {
+		return err
+	}
+
+	rollTimestamp := b.nowUnix()
+	var latestKeyUpdate updateUser
+	err = b.database.
+		Select("timestamp").
+		Where("target = ? AND type = ?", b.currentUserID(), updateUserTypeReplaceKeys).
+		Order("timestamp DESC").
+		Take(&latestKeyUpdate).Error
+	if err == nil && latestKeyUpdate.Timestamp >= rollTimestamp {
+		rollTimestamp = latestKeyUpdate.Timestamp + 1
+	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("database error looking up latest key update timestamp")
+	}
+
+	b.storeUserKeyHistory(ks)
+
+	return b.applyAndBroadcastUpdateUser(updateUser{
+		Nonce:     newNonce(),
+		Target:    b.currentUserID(),
+		Timestamp: rollTimestamp,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      keySetData,
+	})
 }
 
 func (b *Bounce) applyAndBroadcastUpdateUser(uu updateUser) error {

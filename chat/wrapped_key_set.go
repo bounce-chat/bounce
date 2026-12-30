@@ -14,6 +14,7 @@ const replaceKeysDEKDomain = "bounce-replace-keys-dek"
 var maximumWrappedKeySetPayloadBytes = max(16*1024, signingPrivateKeySize+signingPublicKeySize+kemPrivateKeySize+kemPublicKeySize+sealedSymmetricKeySize+1024)
 
 type keySet struct {
+	SigningGeneration uint32
 	PrivateSigningKey []byte
 	PublicSigningKey  []byte
 	KEMGeneration     uint32
@@ -35,7 +36,7 @@ type wrappedKeySet struct {
 }
 
 func validKeySet(ks keySet) bool {
-	if !validSigningPrivateKey(ks.PrivateSigningKey) || !validSigningPublicKey(ks.PublicSigningKey) {
+	if !validSigningPrivateKey(ks.SigningGeneration, ks.PrivateSigningKey) || !validSigningPublicKey(ks.SigningGeneration, ks.PublicSigningKey) {
 		return false
 	}
 	if !validKEMPrivateKey(ks.KEMGeneration, ks.PrivateKEMKey) || !validKEMPublicKey(ks.KEMGeneration, ks.PublicKEMKey) {
@@ -192,9 +193,18 @@ func (b *Bounce) wrappedKeySetHasUnsupportedGeneration(data []byte) bool {
 		return false
 	}
 	var ks keySet
-	if err := unmarshalMsgpack(plaintext, &ks); err != nil || ks.KEMGeneration == 0 {
+	if err := unmarshalMsgpack(plaintext, &ks); err != nil {
 		return false
 	}
-	_, known := encryption.EncapsulationScheme(ks.KEMGeneration)
-	return !known
+	if ks.KEMGeneration != 0 {
+		if _, known := encryption.EncapsulationScheme(ks.KEMGeneration); !known {
+			return true
+		}
+	}
+	if ks.SigningGeneration != 0 {
+		if _, known := encryption.SignatureAlgorithm(ks.SigningGeneration); !known {
+			return true
+		}
+	}
+	return false
 }

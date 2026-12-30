@@ -22,9 +22,9 @@ func TestSignatureAlgorithmRoundTripAndValidation(t *testing.T) {
 	_, unknownOK := signatureAlgorithm(99)
 	assert.False(t, unknownOK)
 
-	pubKey, privKey, err := generateSigningKey()
+	sigGen, pubKey, privKey, err := generateSigningKey()
 	assert.NoError(t, err)
-	devID := deviceIDFromSigningKey(signatureGenerationMLDSA87, pubKey)
+	devID := deviceIDFromSigningKey(sigGen, pubKey)
 
 	payload := []byte("frame-payload-bytes")
 	rawSig, err := algo.Sign(privKey, typeDirectMessage, payload)

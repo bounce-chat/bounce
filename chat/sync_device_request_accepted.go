@@ -16,6 +16,7 @@ type syncDeviceRequestAccepted struct {
 	KEMGeneration     uint32
 	PrivateKEMKey     []byte
 	PublicKEMKey      []byte
+	SigningGeneration uint32
 	PrivateSigningKey []byte
 	PublicSigningKey  []byte
 	KeyHistory        []keySet
@@ -77,7 +78,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		return nil, false
 	}
 
-	if !validSigningPrivateKey(sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.KEMGeneration, sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.KEMGeneration, sdra.PublicKEMKey) {
+	if !validSigningPrivateKey(sdra.SigningGeneration, sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.SigningGeneration, sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.KEMGeneration, sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.KEMGeneration, sdra.PublicKEMKey) {
 		log.WithFields(log.Fields{
 			"peer": peer,
 		}).Error("sdra contains invalid key sizes")
@@ -90,6 +91,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	sdra.Profile.KEMGeneration = sdra.KEMGeneration
 	sdra.Profile.PrivateKEMKey = sdra.PrivateKEMKey
 	sdra.Profile.PublicKEMKey = sdra.PublicKEMKey
+	sdra.Profile.SigningGeneration = sdra.SigningGeneration
 	sdra.Profile.PrivateSigningKey = sdra.PrivateSigningKey
 	sdra.Profile.PublicSigningKey = sdra.PublicSigningKey
 
@@ -218,6 +220,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		b.activateReferencedFile(imageID)
 	}
 	b.storeUserKeyHistory(keySet{
+		SigningGeneration: sdra.SigningGeneration,
 		PublicSigningKey:  sdra.PublicSigningKey,
 		PrivateSigningKey: sdra.PrivateSigningKey,
 		KEMGeneration:     sdra.KEMGeneration,

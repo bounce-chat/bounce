@@ -83,14 +83,14 @@ func (t *testnet) ensureSigningKey() {
 	if len(t.pubSignKey) > 0 {
 		return
 	}
-	pubSign, privSign, err := generateSigningKey()
+	sigGen, pubSign, privSign, err := generateSigningKey()
 	if err != nil {
 		panic("failed to generate testnet ML-DSA key: " + err.Error())
 	}
-	t.sigGen = signatureGenerationMLDSA87
+	t.sigGen = sigGen
 	t.pubSignKey = pubSign
 	t.privSignKey = privSign
-	t.deviceID = deviceIDFromSigningKey(signatureGenerationMLDSA87, pubSign)
+	t.deviceID = deviceIDFromSigningKey(sigGen, pubSign)
 }
 
 func (t *testnet) setOffline(off bool) {

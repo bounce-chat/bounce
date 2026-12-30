@@ -18,9 +18,9 @@ var (
 	kemPublicKeySize       = encryption.MaxKEMPublicKeySize()
 	kemPrivateKeySize      = encryption.MaxKEMPrivateKeySize()
 	kemCiphertextSize      = encryption.MaxKEMCiphertextSize()
-	signingPublicKeySize   = protocolSuite.DSA.PublicKeySize()
+	signingPublicKeySize   = encryption.MaxSignaturePublicKeySize()
 	signingPrivateKeySize  = protocolSuite.DSA.PrivateKeySize()
-	signingSignatureSize   = protocolSuite.DSA.SignatureSize()
+	signingSignatureSize   = encryption.MaxSignatureSize()
 	sealedSymmetricKeySize = protocolSuite.Symmetric.KeySize() + protocolSuite.Symmetric.NonceSize() + protocolSuite.Symmetric.Overhead()
 
 	// Bounds for wraps carrying an unknown future encapsulation generation, so older clients
@@ -104,24 +104,34 @@ func validKEMPrivateKey(kemGen uint32, seed []byte) bool {
 	return scheme.KEM.ValidPrivateKey(seed)
 }
 
-func generateSigningKey() (publicKey []byte, privateSeed []byte, err error) {
-	return protocolSuite.DSA.GenerateKey()
+func generateSigningKeyForGeneration(sigGen uint32) (publicKey []byte, privateSeed []byte, err error) {
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	if !ok {
+		return nil, nil, errUnsupportedSignatureGeneration
+	}
+	return algo.GenerateKey()
 }
 
-func validSigningPublicKey(key []byte) bool {
-	return protocolSuite.DSA.ValidPublicKey(key)
+func generateSigningKey() (sigGen uint32, publicKey []byte, privateSeed []byte, err error) {
+	sigGen = encryption.CurrentSignatureGeneration
+	publicKey, privateSeed, err = generateSigningKeyForGeneration(sigGen)
+	return sigGen, publicKey, privateSeed, err
 }
 
-func validSigningPrivateKey(seed []byte) bool {
-	return protocolSuite.DSA.ValidPrivateKey(seed)
+func validSigningPublicKey(sigGen uint32, key []byte) bool {
+	return validDeviceSigningPublicKey(sigGen, key)
 }
 
-func signWithSigningKey(privateSeed []byte, message []byte, context string) ([]byte, error) {
-	return protocolSuite.DSA.Sign(privateSeed, message, context)
+func validSigningPrivateKey(sigGen uint32, seed []byte) bool {
+	return validDeviceSigningPrivateKey(sigGen, seed)
 }
 
-func verifyWithSigningKey(publicKey []byte, message []byte, signature []byte, context string) bool {
-	return protocolSuite.DSA.Verify(publicKey, message, signature, context)
+func signWithSigningKey(sigGen uint32, privateSeed []byte, message []byte, context string) ([]byte, error) {
+	return signWithDeviceKey(sigGen, privateSeed, message, context)
+}
+
+func verifyWithSigningKey(sigGen uint32, publicKey []byte, message []byte, signature []byte, context string) bool {
+	return verifyWithDeviceKey(sigGen, publicKey, message, signature, context)
 }
 
 // kemSeal encapsulates a fresh shared key to recipientPublicKey under kemGen, derives a symmetric key
@@ -178,6 +188,7 @@ type encryptedDevice struct {
 	UserID              ID `gorm:"index"`
 	SignatureGeneration uint32
 	PublicSigningKey    []byte
+	ManagementKeyHash   string // Local-only hash of the management key currently active on this host when it lags behind our current user key
 	Name                string
 	CreatedAt           int64
 	LastSeen            int64

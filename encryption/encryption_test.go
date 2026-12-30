@@ -31,6 +31,7 @@ func TestSuiteAndSignatureGenerationRegistry(t *testing.T) {
 
 	assert.Equal(t, sigAlgo.PublicKeySize(), MaxSignaturePublicKeySize())
 	assert.Equal(t, sigAlgo.SignatureSize(), MaxSignatureSize())
+	assert.Equal(t, []uint32{SignatureGenerationMLDSA87}, SupportedSignatureGenerations())
 
 	kemScheme, ok := EncapsulationScheme(EncapsulationGenerationMLKEM1024)
 	assert.True(t, ok)

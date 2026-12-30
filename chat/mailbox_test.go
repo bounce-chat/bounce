@@ -1720,7 +1720,10 @@ func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
 	assert.NoError(t, host.database.First(&au).Error)
 	disconnectFrom(t, owner, host)
 	host.encryptedHost.peerUserKeyMutex.Lock()
-	host.encryptedHost.peerUserKeys[owner.localDeviceID] = au.SigningKey
+	host.encryptedHost.peerUserKeys[owner.localDeviceID] = verifiedUserKey{
+		generation: au.SigningGeneration,
+		publicKey:  au.SigningKey,
+	}
 	host.encryptedHost.peerUserKeyMutex.Unlock()
 
 	// Clear any initial rows from claiming so we control the exact 4 labels

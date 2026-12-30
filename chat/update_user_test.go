@@ -14,11 +14,12 @@ import (
 
 func makeValidWrappedKeySet(t *testing.T, owner *Bounce, kek []byte) []byte {
 	t.Helper()
-	pubSign, privSign, err := generateSigningKey()
+	sigGen, pubSign, privSign, err := generateSigningKey()
 	assert.NoError(t, err)
 	kemGen, pubKEM, privKEM, err := generateKEMKey()
 	assert.NoError(t, err)
 	ks := keySet{
+		SigningGeneration: sigGen,
 		PrivateSigningKey: privSign,
 		PublicSigningKey:  pubSign,
 		KEMGeneration:     kemGen,
@@ -512,9 +513,10 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	// unknown-generation wrap for another sibling) passes shape validation, is detected as unsupported,
 	// and is dropped without storing or mutating our existing user KEM key.
 	meBefore := mustCurrentUser(me)
-	pubSign, privSign, err := generateSigningKey()
+	sigGen, pubSign, privSign, err := generateSigningKey()
 	assert.NoError(t, err)
 	futureKS := keySet{
+		SigningGeneration: sigGen,
 		PrivateSigningKey: privSign,
 		PublicSigningKey:  pubSign,
 		KEMGeneration:     99,
@@ -555,4 +557,38 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.Equal(t, meBefore.KEMGeneration, meAfter.KEMGeneration)
 	assert.Equal(t, meBefore.PublicKEMKey, meAfter.PublicKEMKey)
 	assert.Equal(t, meBefore.PrivateKEMKey, meAfter.PrivateKEMKey)
+
+	// 4. ReplaceKeys carrying an unsupported SigningGeneration (99) is also dropped without mutating our keys.
+	futureSignKS := keySet{
+		SigningGeneration: 99,
+		PrivateSigningKey: make([]byte, 64),
+		PublicSigningKey:  make([]byte, 2048),
+		KEMGeneration:     meBefore.KEMGeneration,
+		PrivateKEMKey:     meBefore.PrivateKEMKey,
+		PublicKEMKey:      meBefore.PublicKEMKey,
+	}
+	futureSignWKSBytes, err := me.wrapKeySetForOwnDevices(futureSignKS)
+	assert.NoError(t, err)
+	assert.NoError(t, validWrappedKeySet(futureSignWKSBytes))
+	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(futureSignWKSBytes))
+
+	futureSignReplace := updateUser{
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    me.currentUserID(),
+		Timestamp: time.Now().Unix() + 20,
+		Type:      updateUserTypeReplaceKeys,
+		Data:      futureSignWKSBytes,
+	}
+	futureSignReplace.ID = futureSignReplace.generateID()
+	fsrPayload, fsrSig := signedFrame(t, me, typeUpdateUser, futureSignReplace)
+	br, accepted = deliverSigned(me, me.localDeviceID, fsrPayload, fsrSig, false)
+	assert.False(t, accepted)
+	assert.True(t, br == nil)
+	assert.Equal(t, int64(0), countWhere(t, me, &updateUser{}, "id = ?", futureSignReplace.ID))
+
+	meAfterSign := mustCurrentUser(me)
+	assert.Equal(t, meBefore.SigningGeneration, meAfterSign.SigningGeneration)
+	assert.Equal(t, meBefore.PublicSigningKey, meAfterSign.PublicSigningKey)
+	assert.Equal(t, meBefore.PrivateSigningKey, meAfterSign.PrivateSigningKey)
 }

@@ -1,6 +1,8 @@
 package encryption
 
 import (
+	"slices"
+
 	"github.com/bounce-chat/bounce/encryption/dsa"
 	"github.com/bounce-chat/bounce/encryption/hashing"
 	"github.com/bounce-chat/bounce/encryption/hpke"
@@ -79,6 +81,16 @@ func CurrentSuite() *CipherSuite {
 func SignatureAlgorithm(sigGen uint32) (dsa.Algorithm, bool) {
 	algo, ok := signatureAlgorithms[sigGen]
 	return algo, ok
+}
+
+// SupportedSignatureGenerations returns all registered signature generations in ascending order.
+func SupportedSignatureGenerations() []uint32 {
+	gens := make([]uint32, 0, len(signatureAlgorithms))
+	for gen := range signatureAlgorithms {
+		gens = append(gens, gen)
+	}
+	slices.Sort(gens)
+	return gens
 }
 
 // MaxSignaturePublicKeySize returns the largest public key size across all registered signature algorithms.

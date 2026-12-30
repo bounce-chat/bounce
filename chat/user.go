@@ -34,6 +34,7 @@ type user struct {
 	Images                     string
 	Profile                    bool   `gorm:"index:,where:profile = true" msgpack:"-"`
 	EncryptedDevices           string `msgpack:"-"`
+	SigningGeneration          uint32 `msgpack:"-"`
 	PublicSigningKey           []byte `msgpack:"-"`
 	PrivateSigningKey          []byte `msgpack:"-"`
 	KEMGeneration              uint32 `msgpack:"-"`
@@ -375,17 +376,18 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 			"error": err.Error(),
 		}).Fatal("error generating user KEM keypair")
 	}
-	publicSigningKey, privateSigningKey, err := generateSigningKey()
+	userSigGen, publicSigningKey, privateSigningKey, err := generateSigningKey()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
-		}).Fatal("error generating user ML-DSA keypair")
+		}).Fatal("error generating user signing keypair")
 	}
 
 	u := &user{
 		ID:                 newID,
 		Name:               profileName,
 		Profile:            true,
+		SigningGeneration:  userSigGen,
 		PublicSigningKey:   publicSigningKey,
 		PrivateSigningKey:  privateSigningKey,
 		KEMGeneration:      userKEMGen,
@@ -416,6 +418,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		Update("author", u.ID).Error
 
 	b.storeUserKeyHistory(keySet{
+		SigningGeneration: u.SigningGeneration,
 		PublicSigningKey:  u.PublicSigningKey,
 		PrivateSigningKey: u.PrivateSigningKey,
 		KEMGeneration:     u.KEMGeneration,
@@ -499,6 +502,7 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		// Set the keys to their current values in an updateUser, wrapped for our own device, to keep a
 		// permanent copy in update_users as well
 		ks := keySet{
+			SigningGeneration: u.SigningGeneration,
 			PublicSigningKey:  u.PublicSigningKey,
 			PrivateSigningKey: u.PrivateSigningKey,
 			KEMGeneration:     u.KEMGeneration,
