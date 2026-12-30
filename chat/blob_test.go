@@ -263,7 +263,7 @@ func TestAFileThatEndsOnAChunkBoundaryHasNoEmptyChunkAfterIt(t *testing.T) {
 	data = append(data, make([]byte, 2*fileChunkSize-len(data))...)
 	assert.Equal(t, 2*fileChunkSize, len(data))
 
-	chunks, hashList, _ := splitChunks(NilID, data, make([]byte, 32))
+	chunks, hashList, _ := splitChunks(NilID, data, make([]byte, protocolSuite.Symmetric.KeySize()))
 	assert.Equal(t, 2, len(chunks))
 	assert.Equal(t, 2, len(strings.Split(hashList, ",")))
 

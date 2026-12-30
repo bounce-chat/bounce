@@ -2,3 +2,6 @@
 	path = network/tor/go-arti
 	url = ../go-arti
 	branch = master
+[submodule "encryption/oqs/liboqs"]
+	path = encryption/oqs/liboqs
+	url = https://github.com/open-quantum-safe/liboqs.git

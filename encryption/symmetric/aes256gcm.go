@@ -29,6 +29,10 @@ func (aes256GCM) Overhead() int {
 	return 16
 }
 
+func (a aes256GCM) SealOverhead() int {
+	return a.NonceSize() + a.Overhead()
+}
+
 func (a aes256GCM) NewAEAD(key []byte) (AEAD, error) {
 	if len(key) != a.KeySize() {
 		return nil, errInvalidKeySize

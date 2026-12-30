@@ -48,17 +48,23 @@ Bounce uses submodules, and should be cloned with:
 
 #### Linux / BSD / macOS
 
-Run `cd network/tor/go-arti && make lib` to generate a compiled arti library for your platform (`gmake` on BSD systems).  This will require the rust compiler.
+Build the two static native libraries for your platform (`gmake` on BSD systems):
 
-Development builds of the desktop app can be built with `go build`.  Pass `-tags fyne` to build the Fyne UI.
+```bash
+make -C network/tor/go-arti lib
+make -C encryption/oqs lib
+```
+
+Development builds of the desktop app can be built with `go build`.
 
 #### Windows
 
 The `make.ps1` script provides functions to build bounce on Windows.
 
 ```
-.\make.ps1 doctor   # Verify toolchains and submodule exists
+.\make.ps1 doctor   # Verify toolchains and submodules exist
 .\make.ps1 arti     # Build arti
+.\make.ps1 oqs      # Build liboqs (HQC-5 + MAYO-5)
 .\make.ps1 test     # Run binding, i18n, and UI tests
 .\make.ps1 build    # Build debug version in ui\windows\Bounce\bin\
 .\make.ps1 run      # Build debug version and immediately run it
@@ -71,7 +77,7 @@ Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser Rem
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-First run `make android` in `network/tor/go-arti` to generate shared objects for arti, then run `make android` to create `Bounce.apk`, a debuggable development build.
+First run `make -C network/tor/go-arti android` and `make oqs-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 

@@ -1791,7 +1791,7 @@ func TestAddUserEstablishesSharedDMKeyForEncryptedHost(t *testing.T) {
 	assert.True(t, bOK, "Bob must derive the DM key from addUser")
 	assert.Equal(t, aliceKey.Epoch, bobKey.Epoch)
 	assert.Equal(t, aliceKey.Key, bobKey.Key)
-	assert.Equal(t, 32, len(aliceKey.Key))
+	assert.Equal(t, dmKeySize, len(aliceKey.Key))
 
 	bobsHost, setupKey := newEncryptedDevice(t)
 	claimEncryptedDevice(t, bob, bobsHost, setupKey)

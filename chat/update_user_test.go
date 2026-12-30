@@ -72,7 +72,7 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	assert.Equal(t, int64(0), syncCount)
 
 	// ReplaceKeys with a bad inner Kek must not be applied when unwrapped, and bloated Data must fail validation.
-	badKekData := makeValidWrappedKeySet(t, me, make([]byte, 64))
+	badKekData := makeValidWrappedKeySet(t, me, make([]byte, protocolSuite.Symmetric.KeySize()+1))
 	_, unwrappedOK := me.unwrapKeySet(badKekData)
 	assert.False(t, unwrappedOK)
 
@@ -661,11 +661,29 @@ func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
 	alice.Shutdown()
 	aliceOpen = false
 
-	// Reopen once to downgrade kem_generation in DB, then close and reopen to exercise Open startup upgrade.
+	// Reopen once to downgrade Alice to a real Gen-1 ML-KEM-1024 key in DB & history,
+	// then close and reopen so Open's startup ensureUserKEMGenerationCurrent upgrades Gen 1 -> Gen 2.
+	gen1Pub, gen1Priv, err := generateKEMKeyForGeneration(1)
+	assert.NoError(t, err)
 	eAliceEdit, err := Open([]Network{reopenTestnet(t, aliceNet)}, alicePlatform, "")
 	assert.NoError(t, err)
 	aliceEdit := eAliceEdit.(*Bounce)
-	assert.NoError(t, aliceEdit.database.Table("users").Where("id = ?", beforeUser.ID).Update("kem_generation", 0).Error)
+	assert.NoError(t, aliceEdit.database.Table("users").Where("id = ?", beforeUser.ID).Updates(map[string]interface{}{
+		"kem_generation":  uint32(1),
+		"public_kem_key":  gen1Pub,
+		"private_kem_key": gen1Priv,
+	}).Error)
+	aliceEdit.storeUserKeyHistory(keySet{
+		SigningGeneration: beforeUser.SigningGeneration,
+		PublicSigningKey:  beforeUser.PublicSigningKey,
+		PrivateSigningKey: beforeUser.PrivateSigningKey,
+		KEMGeneration:     1,
+		PublicKEMKey:      gen1Pub,
+		PrivateKEMKey:     gen1Priv,
+	})
+	beforeUser.KEMGeneration = 1
+	beforeUser.PublicKEMKey = gen1Pub
+	beforeUser.PrivateKEMKey = gen1Priv
 	aliceEdit.Shutdown()
 
 	waitForTheNextSecond(t, bob)
@@ -678,7 +696,7 @@ func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
 	for time.Now().Before(deadline) {
 		u, exists := aliceReopened.currentUser()
 		dmAfter, hasDM := aliceReopened.currentDMKey(bob.currentUserID())
-		if exists && u.KEMGeneration == 1 &&
+		if exists && u.KEMGeneration == 2 &&
 			string(u.PublicKEMKey) != string(beforeUser.PublicKEMKey) &&
 			hasDM && dmAfter.Epoch != dmBefore.Epoch {
 			break
@@ -687,7 +705,7 @@ func TestUserKEMOnlyRollPreservesSigningKeyAndRotatesDMs(t *testing.T) {
 	}
 
 	afterUser := mustCurrentUser(aliceReopened)
-	assert.Equal(t, uint32(1), afterUser.KEMGeneration)
+	assert.Equal(t, uint32(2), afterUser.KEMGeneration)
 	assert.NotEqual(t, beforeUser.PublicKEMKey, afterUser.PublicKEMKey, "user KEM public key must rotate on startup upgrade")
 	assert.NotEqual(t, beforeUser.PrivateKEMKey, afterUser.PrivateKEMKey, "user KEM private key must rotate on startup upgrade")
 	assert.Equal(t, beforeUser.SigningGeneration, afterUser.SigningGeneration, "management signing generation must be preserved")

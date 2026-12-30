@@ -5,6 +5,7 @@
 .EXAMPLE
     .\make.ps1 doctor
     .\make.ps1 arti
+    .\make.ps1 oqs
     .\make.ps1 bind
     .\make.ps1 build
     .\make.ps1 build -NoBind
@@ -17,7 +18,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "doctor", "arti", "bind", "test", "build", "run", "release", "fyne", "clean")]
+    [ValidateSet("help", "doctor", "arti", "oqs", "bind", "test", "build", "run", "release", "fyne", "clean")]
     [string]$Target = "build",
 
     [ValidateSet("amd64", "arm64")]
@@ -225,6 +226,31 @@ function Invoke-Doctor {
         Write-Host ("  [INFO]    {0,-14} not built yet (run: .\make.ps1 arti)" -f "libarti_ffi.a") -ForegroundColor Yellow
     }
 
+    $cmake = Get-Command cmake -ErrorAction SilentlyContinue
+    if ($cmake) {
+        $ver = (& cmake --version 2>&1 | Select-Object -First 1)
+        Write-Host ("  [OK]      {0,-14} {1}" -f "cmake", $ver)
+    } else {
+        Write-Host ("  [MISSING] {0,-14} not on PATH (needed to build liboqs)" -f "cmake") -ForegroundColor Red
+        $ok = $false
+    }
+
+    $oqsCMake = Join-Path $RepoRoot "encryption\oqs\liboqs\CMakeLists.txt"
+    if (Test-Path $oqsCMake) {
+        Write-Host ("  [OK]      {0,-14} submodule present" -f "liboqs")
+    } else {
+        Write-Host ("  [MISSING] {0,-14} run: git submodule update --init --recursive" -f "liboqs") -ForegroundColor Red
+        $ok = $false
+    }
+
+    $oqsLib = Join-Path $RepoRoot "encryption\oqs\lib\windows_$($ArchConfig.GoArch)\liboqs.a"
+    if (Test-Path $oqsLib) {
+        $kb = [Math]::Round((Get-Item $oqsLib).Length / 1KB, 0)
+        Write-Host ("  [OK]      {0,-14} built ({1} KB)" -f "liboqs.a", $kb)
+    } else {
+        Write-Host ("  [INFO]    {0,-14} not built yet (run: .\make.ps1 oqs)" -f "liboqs.a") -ForegroundColor Yellow
+    }
+
     $iscc = Resolve-InnoSetup
     if ($iscc) {
         Write-Host ("  [OK]      {0,-14} {1}" -f "inno setup", $iscc)
@@ -293,10 +319,76 @@ function Invoke-Arti {
     }
 }
 
+function Invoke-OQS {
+    $oqsDir = Join-Path $RepoRoot "encryption\oqs"
+    $srcDir = Join-Path $oqsDir "liboqs"
+    if (-not (Test-Path (Join-Path $srcDir "CMakeLists.txt"))) {
+        throw "encryption/oqs/liboqs submodule is not initialized. Run: git submodule update --init --recursive"
+    }
+
+    $cc = Resolve-MinGWCC
+    $platform = "windows_$($ArchConfig.GoArch)"
+    $buildDir = Join-Path $oqsDir "build\$platform"
+    $outDir = Join-Path $oqsDir "lib\$platform"
+
+    $gen = if (Get-Command ninja -ErrorAction SilentlyContinue) { "Ninja" } else { "MinGW Makefiles" }
+
+    $prevGOOS = $env:GOOS
+    $prevGOARCH = $env:GOARCH
+    $prevCGO = $env:CGO_ENABLED
+    $prevGOFLAGS = $env:GOFLAGS
+
+    Push-Location $oqsDir
+    try {
+        if (Test-Path $buildDir) { Remove-Item -Recurse -Force $buildDir }
+        if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+        New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+        Invoke-Checked "cmake" @(
+            "-G", $gen,
+            "-S", $srcDir,
+            "-B", $buildDir,
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DBUILD_SHARED_LIBS=OFF",
+            "-DOQS_USE_OPENSSL=OFF",
+            "-DOQS_BUILD_ONLY_LIB=ON",
+            "-DOQS_DIST_BUILD=ON",
+            "-DOQS_MINIMAL_BUILD=KEM_hqc_5;SIG_mayo_5",
+            "-DCMAKE_C_COMPILER=$cc",
+            "-DCMAKE_INSTALL_PREFIX=$outDir"
+        )
+        Invoke-Checked "cmake" @("--build", $buildDir)
+        Invoke-Checked "cmake" @("--install", $buildDir)
+
+        $installedLib = Join-Path $outDir "lib\liboqs.a"
+        Move-Item -Force $installedLib (Join-Path $outDir "liboqs.a")
+        Remove-Item -Recurse -Force (Join-Path $outDir "lib")
+
+        Write-Host ">> wrote $(Join-Path $outDir 'liboqs.a')" -ForegroundColor Green
+
+        $env:GOOS = $null
+        $env:GOARCH = $null
+        $env:CGO_ENABLED = $null
+        $env:GOFLAGS = $null
+        Invoke-Checked "go" @("run", "./tools/stamp")
+    }
+    finally {
+        $env:GOOS = $prevGOOS
+        $env:GOARCH = $prevGOARCH
+        $env:CGO_ENABLED = $prevCGO
+        $env:GOFLAGS = $prevGOFLAGS
+        Pop-Location
+    }
+}
+
 function Invoke-Bind {
     $artiLib = Join-Path $RepoRoot "network\tor\go-arti\lib\windows_$($ArchConfig.GoArch)\libarti_ffi.a"
     if (-not (Test-Path $artiLib)) {
         throw "Missing $artiLib. Build Arti first with: .\make.ps1 arti"
+    }
+    $oqsLib = Join-Path $RepoRoot "encryption\oqs\lib\windows_$($ArchConfig.GoArch)\liboqs.a"
+    if (-not (Test-Path $oqsLib)) {
+        throw "Missing $oqsLib. Build liboqs first with: .\make.ps1 oqs"
     }
 
     $cc = Resolve-MinGWCC
@@ -542,6 +634,7 @@ switch ($Target) {
         Write-Host "Targets:"
         Write-Host "  doctor   Check installed Windows build prerequisites (git, go, gcc, rust, dotnet, inno setup)"
         Write-Host "  arti     Build network/tor/go-arti static library (libarti_ffi.a) and stamp it"
+        Write-Host "  oqs      Build encryption/oqs static library (liboqs.a) and stamp it"
         Write-Host "  bind     Build ui\windows\Bounce\Native\bounce_engine.dll"
         Write-Host "  test     Run i18n, Go bridge, and WinUI C# unit tests"
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
@@ -552,6 +645,7 @@ switch ($Target) {
     }
     "doctor"  { Invoke-Doctor }
     "arti"    { Invoke-Arti }
+    "oqs"     { Invoke-OQS }
     "bind"    { Invoke-Bind }
     "test"    { Invoke-Test }
     "build"   { Invoke-Build }

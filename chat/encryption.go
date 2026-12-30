@@ -21,7 +21,7 @@ var (
 	signingPublicKeySize   = encryption.MaxSignaturePublicKeySize()
 	signingPrivateKeySize  = protocolSuite.DSA.PrivateKeySize()
 	signingSignatureSize   = encryption.MaxSignatureSize()
-	sealedSymmetricKeySize = protocolSuite.Symmetric.KeySize() + protocolSuite.Symmetric.NonceSize() + protocolSuite.Symmetric.Overhead()
+	sealedSymmetricKeySize = protocolSuite.Symmetric.KeySize() + protocolSuite.Symmetric.SealOverhead()
 
 	// Bounds for wraps carrying an unknown future encapsulation generation, so older clients
 	// can skip wraps addressed to upgraded peers without rejecting consensus or DM frames.
@@ -55,7 +55,7 @@ func parseKEMPublicKeyPayload(data []byte) (uint32, []byte, error) {
 }
 
 func maxWrappedKeyCiphertextSize(scheme hpke.Scheme) int {
-	return protocolSuite.Symmetric.KeySize() + scheme.Symmetric.NonceSize() + scheme.Symmetric.Overhead()
+	return protocolSuite.Symmetric.KeySize() + scheme.Symmetric.SealOverhead()
 }
 
 func validWrappedKeyShape(gen uint32, kemCT, ct []byte) bool {

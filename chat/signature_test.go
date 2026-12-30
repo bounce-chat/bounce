@@ -10,56 +10,62 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/encryption"
 )
 
 func TestSignatureAlgorithmRoundTripAndValidation(t *testing.T) {
 	t.Parallel()
-	algo, ok := signatureAlgorithm(signatureGenerationMLDSA87)
-	assert.True(t, ok)
-	assert.Equal(t, uint32(signatureGenerationMLDSA87), algo.Version())
-	assert.Equal(t, len(ID{})+signingSignatureSize, algo.Size())
-
 	_, unknownOK := signatureAlgorithm(99)
 	assert.False(t, unknownOK)
 
-	sigGen, pubKey, privKey, err := generateSigningKey()
-	assert.NoError(t, err)
-	devID := deviceIDFromSigningKey(sigGen, pubKey)
-
-	payload := []byte("frame-payload-bytes")
-	rawSig, err := algo.Sign(privKey, typeDirectMessage, payload)
-	assert.NoError(t, err)
-	assert.Equal(t, signingSignatureSize, len(rawSig))
-
-	wireSig := make([]byte, algo.Size())
-	copy(wireSig[:len(ID{})], devID[:])
-	copy(wireSig[len(ID{}):], rawSig)
-
-	parsedID, parsedSig, err := algo.Parse(wireSig)
-	assert.NoError(t, err)
-	assert.Equal(t, devID, parsedID)
-	assert.Equal(t, rawSig, parsedSig)
-
-	assert.True(t, algo.Verify(pubKey, typeDirectMessage, payload, parsedSig))
-	assert.False(t, algo.Verify(pubKey, typeGroupMessage, payload, parsedSig), "wrong frame type must fail verification")
-	assert.False(t, algo.Verify(pubKey, typeDirectMessage, []byte("tampered"), parsedSig), "tampered payload must fail verification")
-
-	badSig := append([]byte(nil), parsedSig...)
-	badSig[0] ^= 0xff
-	assert.False(t, algo.Verify(pubKey, typeDirectMessage, payload, badSig), "tampered signature must fail verification")
-
-	_, _, err = algo.Parse(wireSig[:len(wireSig)-1])
-	assert.True(t, errors.Is(err, errInvalidSignatureLength))
-
-	nilIDWire := make([]byte, algo.Size())
-	copy(nilIDWire[len(ID{}):], rawSig)
-	_, _, err = algo.Parse(nilIDWire)
-	assert.True(t, errors.Is(err, errInvalidSignature))
-
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
-	_, err = me.parseSignature(typeDirectMessage, 99, payload, wireSig)
-	assert.True(t, errors.Is(err, errUnknownSignatureAlgorithm))
+
+	for _, sigGen := range encryption.SupportedSignatureGenerations() {
+		algo, ok := signatureAlgorithm(sigGen)
+		assert.True(t, ok)
+		assert.Equal(t, sigGen, algo.Version())
+		dsaAlgo, ok := encryption.SignatureAlgorithm(sigGen)
+		assert.True(t, ok)
+		assert.Equal(t, len(ID{})+dsaAlgo.SignatureSize(), algo.Size())
+
+		pubKey, privKey, err := generateSigningKeyForGeneration(sigGen)
+		assert.NoError(t, err)
+		devID := deviceIDFromSigningKey(sigGen, pubKey)
+
+		payload := []byte("frame-payload-bytes")
+		rawSig, err := algo.Sign(privKey, typeDirectMessage, payload)
+		assert.NoError(t, err)
+		assert.Equal(t, dsaAlgo.SignatureSize(), len(rawSig))
+
+		wireSig := make([]byte, algo.Size())
+		copy(wireSig[:len(ID{})], devID[:])
+		copy(wireSig[len(ID{}):], rawSig)
+
+		parsedID, parsedSig, err := algo.Parse(wireSig)
+		assert.NoError(t, err)
+		assert.Equal(t, devID, parsedID)
+		assert.Equal(t, rawSig, parsedSig)
+
+		assert.True(t, algo.Verify(pubKey, typeDirectMessage, payload, parsedSig))
+		assert.False(t, algo.Verify(pubKey, typeGroupMessage, payload, parsedSig), "wrong frame type must fail verification")
+		assert.False(t, algo.Verify(pubKey, typeDirectMessage, []byte("tampered"), parsedSig), "tampered payload must fail verification")
+
+		badSig := append([]byte(nil), parsedSig...)
+		badSig[0] ^= 0xff
+		assert.False(t, algo.Verify(pubKey, typeDirectMessage, payload, badSig), "tampered signature must fail verification")
+
+		_, _, err = algo.Parse(wireSig[:len(wireSig)-1])
+		assert.True(t, errors.Is(err, errInvalidSignatureLength))
+
+		nilIDWire := make([]byte, algo.Size())
+		copy(nilIDWire[len(ID{}):], rawSig)
+		_, _, err = algo.Parse(nilIDWire)
+		assert.True(t, errors.Is(err, errInvalidSignature))
+
+		_, err = me.parseSignature(typeDirectMessage, 99, payload, wireSig)
+		assert.True(t, errors.Is(err, errUnknownSignatureAlgorithm))
+	}
 }
 
 func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
@@ -73,7 +79,7 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 		sigData := bytes.Repeat([]byte{0xab}, len(ID{})+signingSignatureSize)
 		go func() {
 			_ = writeFrame(client, typeKeepAlive, []byte{}, 0, nil)
-			_ = writeFrame(client, typeDirectMessage, []byte("hello"), signatureGenerationMLDSA87, sigData)
+			_ = writeFrame(client, typeDirectMessage, []byte("hello"), protocolSuite.DefaultSignatureGeneration, sigData)
 		}()
 
 		ft, payload, ver, sig, err := readFrame(server, true)
@@ -87,7 +93,7 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, uint16(typeDirectMessage), ft)
 		assert.Equal(t, []byte("hello"), payload)
-		assert.Equal(t, uint32(signatureGenerationMLDSA87), ver)
+		assert.Equal(t, protocolSuite.DefaultSignatureGeneration, ver)
 		assert.Equal(t, sigData, sig)
 	})
 
@@ -502,7 +508,7 @@ func TestEmbeddedSignatureEnvelopesCatchUpSealedAndCarried(t *testing.T) {
 	ef := sealFor(t, alice, dmForHost)
 	opened, openedOK := openWith(me, ef)
 	assert.True(t, openedOK)
-	assert.Equal(t, uint32(signatureGenerationMLDSA87), opened.SignatureVersion)
+	assert.Equal(t, protocolSuite.DefaultSignatureGeneration, opened.SignatureVersion)
 	assert.Equal(t, len(ID{})+signingSignatureSize, len(opened.SignatureData))
 	br, first := deliverFrame(me, alice.localDeviceID, opened, false)
 	assert.True(t, br != nil && first)
@@ -621,4 +627,92 @@ func TestDeferredVerificationGroupCreationAndCatchUpUpdateGroup(t *testing.T) {
 	state, err = me.currentGroupState(gc.ID)
 	assert.NoError(t, err)
 	assert.Equal(t, "Dave Verified Name", state.name)
+}
+
+func TestCrossGenerationSignatureAndWrapMismatchRejected(t *testing.T) {
+	t.Parallel()
+	const gen1 = uint32(signatureGenerationMLDSA87)
+	gen2 := protocolSuite.DefaultSignatureGeneration
+	assert.NotEqual(t, gen1, gen2)
+
+	// 1. Real Gen-1 and Gen-2 signing keys and signatures must fail verification under the opposite generation.
+	gen1Pub, gen1Priv, err := generateSigningKeyForGeneration(gen1)
+	assert.NoError(t, err)
+	gen2Pub, gen2Priv, err := generateSigningKeyForGeneration(gen2)
+	assert.NoError(t, err)
+
+	msg := []byte("cross-generation mismatch test")
+	gen1Sig, err := signWithSigningKey(gen1, gen1Priv, msg, "ctx")
+	assert.NoError(t, err)
+	gen2Sig, err := signWithSigningKey(gen2, gen2Priv, msg, "ctx")
+	assert.NoError(t, err)
+
+	assert.True(t, verifyWithSigningKey(gen1, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.True(t, verifyWithSigningKey(gen2, gen2Pub, msg, gen2Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen2, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen1, gen2Pub, msg, gen2Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen2, gen2Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithSigningKey(gen1, gen1Pub, msg, gen2Sig, "ctx"))
+
+	// Device-key verification helper must reject mismatched generations as well.
+	assert.False(t, verifyWithDeviceKey(gen2, gen1Pub, msg, gen1Sig, "ctx"))
+	assert.False(t, verifyWithDeviceKey(gen1, gen2Pub, msg, gen2Sig, "ctx"))
+
+	// 2. Wire signed-frame verification: claiming Gen 1 for a Gen-2 signed frame (or Gen 2 for Gen 1) must fail.
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+	dm := directMessage{
+		Signer:    me.localDeviceID,
+		Nonce:     newNonce(),
+		Author:    me.currentUserID(),
+		Xor:       xor(me.currentUserID(), NewID()),
+		WrittenAt: time.Now().Unix(),
+		Text:      "mismatch",
+	}
+	dm.ID = dm.generateID()
+	payload, err := msgpack.Marshal(dm)
+	assert.NoError(t, err)
+	validSig := me.signFrame(typeDirectMessage, payload)
+	assert.Equal(t, gen2, validSig.Version)
+
+	_, err = me.parseSignature(typeDirectMessage, gen1, payload, validSig.wireData())
+	assert.Error(t, err, "parsing a Gen-2 wire signature under Gen-1 version must fail")
+
+	downgradedSig := *validSig
+	downgradedSig.Version = gen1
+	assert.False(t, verifySignatureWithKey(&downgradedSig, gen2, me.localPublicSignKey))
+	assert.False(t, verifySignatureWithKey(&downgradedSig, gen1, gen1Pub))
+
+	// 3. Real Gen-1 and Gen-2 KEM wraps must reject mismatched generation tags in both validation and unwrap.
+	k1Pub, k1Priv, err := generateKEMKeyForGeneration(1)
+	assert.NoError(t, err)
+	k2Pub, k2Priv, err := generateKEMKeyForGeneration(protocolSuite.DefaultEncapsulationGeneration)
+	assert.NoError(t, err)
+
+	secret := make([]byte, protocolSuite.Symmetric.KeySize())
+	aad := []byte("wrap-aad")
+	k1CT, k1Sealed, err := kemSeal(1, k1Pub, secret, aad, groupKeyWrapInfo)
+	assert.NoError(t, err)
+	k2CT, k2Sealed, err := kemSeal(protocolSuite.DefaultEncapsulationGeneration, k2Pub, secret, aad, groupKeyWrapInfo)
+	assert.NoError(t, err)
+
+	// Swapped generation tags fail validGroupKeyMaterial (wrong ciphertext size for claimed generation)
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        me.currentUserID(),
+		Generation:    protocolSuite.DefaultEncapsulationGeneration,
+		KEMCiphertext: k1CT,
+		Ciphertext:    k1Sealed,
+	}}, nil))
+	assert.Error(t, validGroupKeyMaterial([]groupKeyWrap{{
+		UserID:        me.currentUserID(),
+		Generation:    1,
+		KEMCiphertext: k2CT,
+		Ciphertext:    k2Sealed,
+	}}, nil))
+
+	// Swapped generation tags also fail kemOpen
+	_, ok := kemOpen(protocolSuite.DefaultEncapsulationGeneration, k2Priv, k1CT, k1Sealed, aad, groupKeyWrapInfo)
+	assert.False(t, ok)
+	_, ok = kemOpen(1, k1Priv, k2CT, k2Sealed, aad, groupKeyWrapInfo)
+	assert.False(t, ok)
 }

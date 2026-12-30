@@ -22,8 +22,10 @@ import (
 // IDs render as hex strings (not 32-element byte arrays), and maps keyed
 // by chat.ID render as string-keyed objects.
 
+const testHexID = "550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000"
+
 func TestIDsMarshalAsHexStrings(t *testing.T) {
-	id := chat.MustParseID("550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000")
+	id := chat.MustParseID(testHexID)
 
 	b, err := json.Marshal(chat.DirectMessage{ID: id, Author: id, Thread: id})
 	if err != nil {
@@ -31,17 +33,17 @@ func TestIDsMarshalAsHexStrings(t *testing.T) {
 	}
 
 	got := string(b)
-	if !strings.Contains(got, `"550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000"`) {
+	if !strings.Contains(got, `"`+testHexID+`"`) {
 		t.Fatalf("ID did not marshal as a hex string, got %s", got)
 	}
-	// A [32]byte that lost its TextMarshaler would come out as a JSON array.
+	// A [64]byte that lost its TextMarshaler would come out as a JSON array.
 	if strings.Contains(got, `"ID":[`) {
 		t.Fatalf("ID marshalled as a byte array, Kotlin cannot parse this: %s", got)
 	}
 }
 
 func TestBulkUpdateMapsKeyOnIDStrings(t *testing.T) {
-	id := chat.MustParseID("550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000")
+	id := chat.MustParseID(testHexID)
 
 	bu := chat.BulkUpdate{
 		Source:         id,
@@ -70,7 +72,7 @@ func TestBulkUpdateMapsKeyOnIDStrings(t *testing.T) {
 // Every DTO that crosses to Kotlin must survive a marshal/unmarshal round trip.
 // A type that fails here is a type Kotlin will silently receive as garbage.
 func TestEveryUIDTORoundTrips(t *testing.T) {
-	id := chat.MustParseID("550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000")
+	id := chat.MustParseID(testHexID)
 
 	cases := []struct {
 		name string
@@ -129,7 +131,7 @@ func TestEveryUIDTORoundTrips(t *testing.T) {
 // prepareAttachments is the one piece of real logic in the binding, so its
 // failure modes are worth pinning: a bad path must not leak open files.
 func TestPrepareAttachmentsRejectsMissingFile(t *testing.T) {
-	_, err := prepareAttachments(boundFileStore{}, `[{"id":"550e8400e29b41d4a716446655440000550e8400e29b41d4a716446655440000","location":"/nonexistent/nope","name":"nope"}]`)
+	_, err := prepareAttachments(boundFileStore{}, `[{"id":"`+testHexID+`","location":"/nonexistent/nope","name":"nope"}]`)
 	if err == nil {
 		t.Fatal("expected an error for a missing attachment path")
 	}

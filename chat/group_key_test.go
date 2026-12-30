@@ -8,6 +8,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/encryption"
 	"gorm.io/gorm"
 )
 
@@ -145,7 +146,7 @@ func TestGroupCreatorHoldsTheInitialKey(t *testing.T) {
 	assert.NoError(t, me.database.First(&gc, "id = ?", groupID).Error)
 	assert.Equal(t, 1, len(gc.KeyWraps))
 	assert.Equal(t, me.currentUserID(), gc.KeyWraps[0].UserID)
-	assert.Equal(t, 32, len(gc.KeySecretHash))
+	assert.Equal(t, protocolSuite.Hash.Size(), len(gc.KeySecretHash))
 }
 
 func TestMembersWithoutTheChainRecoverItFromAnotherMember(t *testing.T) {
@@ -1078,4 +1079,99 @@ func TestMixedAndUnknownEncapsulationGenerationsInGroupAndDMWraps(t *testing.T) 
 	assert.NoError(t, err)
 	_, err = validDMSecretPayload(oversizedUnknownDM)
 	assert.Error(t, err)
+}
+
+func TestHeterogeneousGen1AndGen2GroupKeyWraps(t *testing.T) {
+	t.Parallel()
+	me, alice, bob, groupID := createUsersAndGroups(t)
+	for _, b := range []*Bounce{me, alice, bob} {
+		waitForGroupKeys(t, b, groupID, 1)
+	}
+
+	// Give Bob a real Gen-1 (ML-KEM-1024) user KEM keypair and propagate it via a signed ReplaceKEMPublicKey update,
+	// while Me and Alice stay on Gen-2 (ML-KEM-1024-HQC-5).
+	gen1Scheme, ok := encryption.EncapsulationScheme(1)
+	assert.True(t, ok)
+	gen2Scheme, ok := encryption.EncapsulationScheme(protocolSuite.DefaultEncapsulationGeneration)
+	assert.True(t, ok)
+	gen1KEM := gen1Scheme.KEM
+	gen2KEM := gen2Scheme.KEM
+
+	gen1Pub, gen1Priv, err := generateKEMKeyForGeneration(1)
+	assert.NoError(t, err)
+	bobBefore := mustCurrentUser(bob)
+	assert.NoError(t, bob.database.Table("users").Where("id = ?", bobBefore.ID).Updates(map[string]interface{}{
+		"kem_generation":  uint32(1),
+		"public_kem_key":  gen1Pub,
+		"private_kem_key": gen1Priv,
+	}).Error)
+	bob.storeUserKeyHistory(keySet{
+		SigningGeneration: bobBefore.SigningGeneration,
+		PublicSigningKey:  bobBefore.PublicSigningKey,
+		PrivateSigningKey: bobBefore.PrivateSigningKey,
+		KEMGeneration:     1,
+		PublicKEMKey:      gen1Pub,
+		PrivateKEMKey:     gen1Priv,
+	})
+
+	waitForTheNextSecond(t, me, alice, bob)
+	kemPayload, err := marshalKEMPublicKeyPayload(1, gen1Pub)
+	assert.NoError(t, err)
+	uu := &updateUser{
+		Signer:    bob.localDeviceID,
+		Nonce:     newNonce(),
+		Target:    bob.currentUserID(),
+		Timestamp: bob.nowUnix(),
+		Type:      updateUserTypeReplaceKEMPublicKey,
+		Data:      kemPayload,
+	}
+	uu.ID = uu.generateID()
+	uuPayload, uuSig := signedFrame(t, bob, typeUpdateUser, uu)
+	for _, peer := range []*Bounce{me, alice} {
+		_, accepted := deliverSigned(peer, bob.localDeviceID, uuPayload, uuSig, false)
+		assert.True(t, accepted, "peers must accept a valid Gen-1 ReplaceKEMPublicKey update")
+		var u user
+		assert.NoError(t, peer.database.First(&u, "id = ?", bob.currentUserID()).Error)
+		assert.Equal(t, uint32(1), u.KEMGeneration)
+		assert.Equal(t, gen1Pub, u.PublicKEMKey)
+	}
+
+	// Me rotates the group key: the single updateGroup frame must wrap to Gen-1 (ML-KEM-1024) for Bob
+	// and Gen-2 (ML-KEM-1024-HQC-5) for Me and Alice.
+	waitForTheNextSecond(t, me, alice, bob)
+	assert.NoError(t, me.rotateGroupKey(groupID))
+
+	meChain := waitForGroupKeys(t, me, groupID, 2)
+	aliceChain := waitForGroupKeys(t, alice, groupID, 2)
+	bobChain := waitForGroupKeys(t, bob, groupID, 2)
+
+	assert.Equal(t, groupKeySize, len(meChain[1].Key))
+	assert.True(t, sameKeys(meChain, aliceChain), "Gen-2 Alice must derive the same rotated 64-byte group key")
+	assert.True(t, sameKeys(meChain, bobChain), "Gen-1 Bob must derive the same rotated 64-byte group key")
+
+	var rot updateGroup
+	assert.NoError(t, me.database.Where("target = ? AND type = ?", groupID, updateGroupTypeRotateKey).Order("timestamp DESC").First(&rot).Error)
+	wrapByUser := map[ID]groupKeyWrap{}
+	for _, w := range rot.KeyWraps {
+		wrapByUser[w.UserID] = w
+	}
+	assert.Equal(t, uint32(1), wrapByUser[bob.currentUserID()].Generation)
+	assert.Equal(t, gen1KEM.CiphertextSize(), len(wrapByUser[bob.currentUserID()].KEMCiphertext))
+	assert.Equal(t, protocolSuite.DefaultEncapsulationGeneration, wrapByUser[alice.currentUserID()].Generation)
+	assert.Equal(t, gen2KEM.CiphertextSize(), len(wrapByUser[alice.currentUserID()].KEMCiphertext))
+	assert.Equal(t, protocolSuite.DefaultEncapsulationGeneration, wrapByUser[me.currentUserID()].Generation)
+	assert.Equal(t, gen2KEM.CiphertextSize(), len(wrapByUser[me.currentUserID()].KEMCiphertext))
+
+	// Cross-generation group key recovery: Bob (Gen 1) and Alice (Gen 2) can each unwrap chains wrapped by the other.
+	aliceUser := mustCurrentUser(alice)
+	bobUser := mustCurrentUser(bob)
+	testSecret, _ := newGroupKeySecret()
+	wrapsFromBob, err := wrapGroupKeyMaterial(testSecret, groupKeyDomainSecret, groupID, []user{aliceUser, bobUser})
+	assert.NoError(t, err)
+	unwrappedByAlice, ok := alice.unwrapGroupKeyMaterial(wrapsFromBob, groupKeyDomainSecret, groupID, aliceUser.ID, aliceUser.KEMGeneration, aliceUser.PrivateKEMKey)
+	assert.True(t, ok)
+	assert.Equal(t, testSecret, unwrappedByAlice)
+	unwrappedByBob, ok := bob.unwrapGroupKeyMaterial(wrapsFromBob, groupKeyDomainSecret, groupID, bobUser.ID, bobUser.KEMGeneration, bobUser.PrivateKEMKey)
+	assert.True(t, ok)
+	assert.Equal(t, testSecret, unwrappedByBob)
 }

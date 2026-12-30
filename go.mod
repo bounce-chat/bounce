@@ -14,7 +14,6 @@ require (
 	github.com/cretz/bine v0.2.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/google/uuid v1.6.0
-	github.com/hako/durafmt v0.0.0-20210608085754-5c1018a4e16b
 	github.com/keybase/go-keychain v0.0.1
 	github.com/mdp/qrterminal/v3 v3.2.1
 	github.com/piglig/go-qr v1.1.0
