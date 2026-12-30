@@ -543,6 +543,8 @@ type encryptedHostState struct {
 	peerMailboxLabels      map[ID]map[string]bool
 	peerMailboxGeneration  map[ID]uint64
 
+	ownerMailboxesMutex sync.Mutex
+
 	uploadBatchesMutex sync.Mutex
 	uploadBatches      map[ID]*encryptedUploadBatch
 
@@ -584,6 +586,7 @@ type handlerLocks struct {
 	catchUp           sync.Mutex
 	currentUser       sync.Mutex
 	deliveryRecord    sync.Mutex
+	deliveryClearGen  atomic.Uint64
 	devices           sync.Mutex
 	directMessage     sync.Mutex
 	dmKey             sync.Mutex

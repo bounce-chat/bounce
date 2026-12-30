@@ -998,6 +998,9 @@ func (b *Bounce) registerOwnerMailboxes(peer ID) {
 	if len(labels) == 0 {
 		return
 	}
+	b.encryptedHost.ownerMailboxesMutex.Lock()
+	defer b.encryptedHost.ownerMailboxesMutex.Unlock()
+
 	now := time.Now().Unix()
 	rows := make([]ownerMailbox, 0, len(labels))
 	for label := range labels {

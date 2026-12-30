@@ -714,8 +714,8 @@ func TestGroupKeysStillUnwrapAfterRollingUserKEMKey(t *testing.T) {
 // the full chain from the restored history.
 func TestGroupKeysAreClearedOnDeletionAndRecreatedOnDeleteRollback(t *testing.T) {
 	t.Parallel()
-	quickReferenceRetries(t)
 	me, alice, bob, groupID := createUsersAndGroups(t)
+	quickReferenceRetries(t, me, alice, bob)
 	for _, b := range []*Bounce{me, alice, bob} {
 		waitForGroupKeys(t, b, groupID, 1)
 	}
@@ -829,6 +829,10 @@ func TestPoisonedKeyRotationCannotBrickRatchetOrPreserveRemovedMemberAccess(t *t
 			KeySecretHash: poisonHash,
 		}
 		poisonFrame, poisonSig := signUpdateGroup(bob, poison)
+		// Disconnect the attacker so Bob's honest engine does not answer Me/Alice's groupKeyRequest
+		// with the key Bob intentionally withheld from them.
+		disconnectFrom(t, me, bob)
+		disconnectFrom(t, alice, bob)
 		deliverSigned(me, bob.localDeviceID, poisonFrame, poisonSig, false)
 		deliverSigned(alice, bob.localDeviceID, poisonFrame, poisonSig, false)
 		deliverSigned(bob, bob.localDeviceID, poisonFrame, poisonSig, false)

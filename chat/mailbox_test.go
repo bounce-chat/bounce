@@ -787,15 +787,7 @@ func TestTheHostStoresNothingThatNamesAnyone(t *testing.T) {
 	connectTo(t, alice, host.localDeviceID)
 
 	// Bob stays connected to his host but not to Alice, so the only copy on the host is the one Alice sealed.
-	// Suppress background redials between Alice and Bob so they do not reconnect directly mid-test.
 	disconnectFrom(t, bob, alice)
-	now := time.Now()
-	alice.devicePool.lastDialMutex.Lock()
-	alice.devicePool.lastDial[bob.localDeviceID] = now
-	alice.devicePool.lastDialMutex.Unlock()
-	bob.devicePool.lastDialMutex.Lock()
-	bob.devicePool.lastDial[alice.localDeviceID] = now
-	bob.devicePool.lastDialMutex.Unlock()
 	assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), "stored on bob's host", nil, NilID))
 	var dm directMessage
 	assert.NoError(t, alice.database.First(&dm, "text = ?", "stored on bob's host").Error)
@@ -1720,6 +1712,14 @@ func TestOwnerMailboxesEvictLeastRecentlyRequestedAtCap(t *testing.T) {
 	host.limits.maximumOwnerMailboxes.Store(3)
 	claimEncryptedDevice(t, owner, host, key)
 	waitForOwnerMailboxes(t, host)
+
+	// Disconnect owner so a live mailboxRequest over a second socket cannot race with the synthetic labels below.
+	var au authorizedUser
+	assert.NoError(t, host.database.First(&au).Error)
+	disconnectFrom(t, owner, host)
+	host.encryptedHost.peerUserKeyMutex.Lock()
+	host.encryptedHost.peerUserKeys[owner.localDeviceID] = au.SigningKey
+	host.encryptedHost.peerUserKeyMutex.Unlock()
 
 	// Clear any initial rows from claiming so we control the exact 4 labels
 	assert.NoError(t, host.database.Where("1 = 1").Delete(&ownerMailbox{}).Error)

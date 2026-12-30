@@ -439,6 +439,8 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 	t.Parallel()
 	b, alice, bob, groupID := createUsersAndGroups(t)
+	disconnectFrom(t, alice, b)
+	disconnectFrom(t, alice, bob)
 
 	// Create an update for Alice to remove herself from the group, ensure that is gets custom scoped
 	myID := alice.currentUserID()
@@ -482,7 +484,9 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 
 func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 	t.Parallel()
-	b, alice, _, groupID := createUsersAndGroups(t)
+	b, alice, bob, groupID := createUsersAndGroups(t)
+	disconnectFrom(t, alice, b)
+	disconnectFrom(t, alice, bob)
 
 	// Create an update to remove myself from the group, ensure that is gets custom scoped
 	myID := alice.currentUserID()
@@ -2044,6 +2048,18 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		var bobGroupAfter, bobMsgAfter int64
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&bobGroupAfter).Error)
 		assert.NoError(t, bob.database.Model(&groupMessage{}).Where("id = ?", gm1.ID).Count(&bobMsgAfter).Error)
+		if bobGroupAfter != 1 || bobMsgAfter != 1 {
+			var gcCount, ugCount, dgCount, refCount, meDeliveries int64
+			bob.database.Model(&groupCreation{}).Where("id = ?", groupID).Count(&gcCount)
+			bob.database.Model(&updateGroup{}).Where("target = ?", groupID).Count(&ugCount)
+			bob.database.Model(&departedGroup{}).Where("group_id = ?", groupID).Count(&dgCount)
+			bob.referenceDatabase.Model(&frameReference{}).Where("peer = ?", me.localDeviceID).Count(&refCount)
+			me.database.Model(&deliveryRecord{}).Where("destination = ?", bob.localDeviceID).Count(&meDeliveries)
+			t.Logf("heal diag: bobGroups=%d bobMsgs=%d gc=%d ug=%d dg=%d refs=%d meDeliveries=%d meSockets=%d bobSockets=%d",
+				bobGroupAfter, bobMsgAfter, gcCount, ugCount, dgCount, refCount, meDeliveries,
+				me.getRemoteDevice(bob.localDeviceID).connectedSockets(),
+				bob.getRemoteDevice(me.localDeviceID).connectedSockets())
+		}
 		assert.Equal(t, int64(1), bobGroupAfter, "Bob must restore the group once peers re-offer it")
 		assert.Equal(t, int64(1), bobMsgAfter, "Bob must recover pre-split group messages")
 

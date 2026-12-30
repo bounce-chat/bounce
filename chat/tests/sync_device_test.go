@@ -28,8 +28,17 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 
 	alice2 := pairSyncDevice(t, alice1, mesh)
 	assert.Equal(t, alice1.UserID(), alice2.UserID())
+	awaitEventFrom(t, alice1, 0, defaultTimeout, func(ev chat.DeviceOnline) bool {
+		return ev.ID == alice2.DeviceID()
+	})
 
 	// Second device receives the synced DM history via CatchUpMessages or InitialState after restart.
+	from1Offline := alice1.Mark()
+	alice2.Shutdown()
+	awaitEventFrom(t, alice1, from1Offline, defaultTimeout, func(ev chat.DeviceOffline) bool {
+		return ev.ID == alice2.DeviceID()
+	})
+	from1Online := alice1.Mark()
 	alice2.Restart(t, "")
 	init2 := alice2.InitialState()
 	foundHistory := false
@@ -54,7 +63,14 @@ func TestSyncDevicePairingHistoryRenameRevokeAndActivity(t *testing.T) {
 		return dm.Text == "to both devices"
 	})
 
-	// Activity signal propagates between sync devices.
+	// Activity signal is ephemeral (sent only to currently connected sync devices), so wait until
+	// both devices have reconnected after the restart before signaling activity.
+	awaitEventFrom(t, alice1, from1Online, defaultTimeout, func(ev chat.DeviceOnline) bool {
+		return ev.ID == alice2.DeviceID()
+	})
+	awaitEventFrom(t, alice2, 0, defaultTimeout, func(ev chat.DeviceOnline) bool {
+		return ev.ID == alice1.DeviceID()
+	})
 	from2 = alice2.Mark()
 	alice1.Engine().CurrentDeviceActive()
 	awaitEventFrom(t, alice2, from2, defaultTimeout, func(chat.AnotherDeviceActive) bool { return true })

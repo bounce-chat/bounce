@@ -54,6 +54,8 @@ func saveTestDirectMessages(t *testing.T, b *Bounce, dms []*directMessage) {
 func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
+	// Keep me and alice disconnected so background catch-ups cannot deliver and ack dms mid-test.
+	sever(t, me, alice)
 	dms := messagesFrom(me, alice.currentUserID(), 12)
 	savedAts := make([]int64, len(dms))
 	for i, dm := range dms {
@@ -169,6 +171,8 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 // sever closes every socket between two peers and waits until both sides agree
 func sever(t *testing.T, a, b *Bounce) {
 	t.Helper()
+	a.devicePool.updateLastDial(b.localDeviceID)
+	b.devicePool.updateLastDial(a.localDeviceID)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a.devicePool.closePendingHandshakes()
@@ -183,18 +187,17 @@ func sever(t *testing.T, a, b *Bounce) {
 	t.Fatal("peers never disconnected")
 }
 
-// redial has a dial b again, ignoring the dial cooldown, and waits for the socket
+// redial has a dial b again, ignoring the dial cooldown, and waits until both sides see a connected socket
 func redial(t *testing.T, a, b *Bounce) {
 	t.Helper()
-	a.devicePool.lastDialMutex.Lock()
-	delete(a.devicePool.lastDial, b.localDeviceID)
-	delete(a.devicePool.lastFailedDial, b.localDeviceID)
-	a.devicePool.lastDialMutex.Unlock()
-	go a.tryDialing(b.localDeviceID, a.defaultNetworkPreference())
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() > 0 {
+		if a.getRemoteDevice(b.localDeviceID).connectedSockets() > 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() > 0 {
 			return
+		}
+		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 {
+			a.devicePool.clearDialCooldown(b.localDeviceID)
+			a.tryDialing(b.localDeviceID, a.defaultNetworkPreference())
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
@@ -239,6 +242,7 @@ func TestAHostServesTheEarliestCopiesThatFitAndSaysThereIsMore(t *testing.T) {
 	host, key := newEncryptedDevice(t)
 	claimEncryptedDevice(t, bob, host, key)
 	waitForOwnerMailboxes(t, host)
+	sever(t, bob, host)
 
 	// Twelve copies arrive within the same second, so nothing but their arrival tells them apart
 	requested := referenceRequest{}

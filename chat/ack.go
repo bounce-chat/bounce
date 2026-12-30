@@ -30,6 +30,10 @@ func (a *ack) getPayload() []byte {
 }
 
 func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
+	return b.handleAckWithClearGen(peer, payload, b.locks.deliveryClearGen.Load())
+}
+
+func (b *Bounce) handleAckWithClearGen(peer ID, payload []byte, clearGen uint64) (broadcastable, bool) {
 	var a ack
 	err := unmarshalMsgpack(payload, &a)
 	if err != nil {
@@ -73,7 +77,7 @@ func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broad
 	}
 
 	if len(encryptedOriginals) > 0 {
-		b.markFramesDelivered(encryptedOriginals, peer)
+		b.markFramesDeliveredIfGen(encryptedOriginals, peer, clearGen)
 		b.handleAckSideEffects(encryptedOriginals, peer)
 	}
 	for _, copyID := range encryptedCopyIDs {
@@ -83,7 +87,7 @@ func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broad
 	if len(candidates) > 0 {
 		existing := b.existingAckedFrames(candidates)
 		if len(existing) > 0 {
-			b.markFramesDelivered(existing, peer)
+			b.markFramesDeliveredIfGen(existing, peer, clearGen)
 			ackedRegularFrame = true
 
 			if !b.encrypted {
@@ -241,8 +245,27 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 				"error": err.Error(),
 			}).Fatal("database error querying for custom-scoped update groups")
 		}
+		if len(customScoped) == 0 {
+			continue
+		}
+		// Serialize custom-scope cleanup against writeGroupConsensus / rescopeIfReAddedToGroup
+		// so a concurrent re-invite clearing CustomScope and deleting the customScope row cannot
+		// cause us to delete a now-active group update.
+		b.consensusStore.Lock()
 		for i := range customScoped {
-			ug := &customScoped[i]
+			var ug updateGroup
+			if err := b.database.First(&ug, "id = ?", customScoped[i].ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					continue
+				}
+				b.consensusStore.Unlock()
+				log.WithFields(log.Fields{
+					"error": err.Error(),
+				}).Fatal("database error re-checking custom-scoped update group")
+			}
+			if ug.CustomScope == NilID {
+				continue
+			}
 			var cs customScope
 			err := b.database.First(&cs, "id = ?", ug.CustomScope).Error
 			if err != nil {
@@ -251,13 +274,15 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 						"id":   ug.ID,
 						"peer": peer,
 					}).Debug("update group missing custom scope")
-					if err = b.database.Delete(ug).Error; err != nil {
+					if err = b.database.Delete(&ug).Error; err != nil {
+						b.consensusStore.Unlock()
 						log.WithFields(log.Fields{
 							"error": err.Error(),
 						}).Fatal("database error deleting update group")
 					}
 					continue
 				}
+				b.consensusStore.Unlock()
 				log.WithFields(log.Fields{
 					"error": err.Error(),
 				}).Fatal("database error querying for custom scope")
@@ -268,19 +293,21 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 				if b.devicePool.isRevoked(devID) {
 					continue
 				}
-				if !b.isDeliveredTo(ug, devID) {
+				if !b.isDeliveredTo(&ug, devID) {
 					allDelivered = false
 				}
 			}
 
 			if allDelivered {
-				if err = b.database.Delete(ug).Error; err != nil {
+				if err = b.database.Delete(&ug).Error; err != nil {
+					b.consensusStore.Unlock()
 					log.WithFields(log.Fields{
 						"error": err.Error(),
 					}).Fatal("database error deleting update group")
 				}
 			}
 		}
+		b.consensusStore.Unlock()
 	}
 }
 

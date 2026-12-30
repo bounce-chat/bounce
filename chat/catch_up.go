@@ -988,6 +988,9 @@ func (b *Bounce) applyCatchUp(peer ID, cu catchUp, hostCopies []ID) {
 		}
 		b.makeReferenceRequests()
 		remainingFromPeer = b.outstandingReferencesFrom(peer)
+		if remainingFromPeer > 0 {
+			b.scheduleReferenceRetry()
+		}
 		b.locks.referenceRequest.Unlock()
 	}
 

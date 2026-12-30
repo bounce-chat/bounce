@@ -1645,6 +1645,7 @@ func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 			}
 		}
 	}
+	b.locks.deliveryClearGen.Add(1)
 }
 
 func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
@@ -1741,6 +1742,7 @@ func (b *Bounce) clearGroupMessageDeliveryRecordsBefore(groupID ID, clearBefore 
 			}
 		}
 	}
+	b.locks.deliveryClearGen.Add(1)
 }
 
 func (b *Bounce) clearDeliveryRecordsForFailedDelete(groupID, updateGroupID ID, followUp *consensusWriteFollowUp) {
@@ -1868,6 +1870,7 @@ func (b *Bounce) clearDeliveryRecordsForFailedDelete(groupID, updateGroupID ID, 
 			}).Fatal("database error deleting delivery records")
 		}
 
+		b.locks.deliveryClearGen.Add(1)
 		followUp.referenceGroup = true
 	}
 }

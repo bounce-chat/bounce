@@ -512,6 +512,7 @@ func (b *Bounce) retryRefusedKnownReferences() {
 	}
 	if res.RowsAffected > 0 {
 		b.makeReferenceRequests()
+		b.scheduleReferenceRetry()
 	}
 	b.locks.referenceRequest.Unlock()
 }

@@ -30,11 +30,37 @@ func (b *Bounce) markDeliveredTo(br broadcastable, destination ID) {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
 
+	b.locks.deliveryRecord.Lock()
 	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
 		Destination: destination,
 		FrameID:     br.getID(),
 		FrameType:   br.getType(),
 	}).Error
+	b.locks.deliveryRecord.Unlock()
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error creating delivery record")
+	}
+	b.markMessagesDelivered(b.database, br.getType(), []ID{br.getID()})
+}
+
+func (b *Bounce) markDeliveredToIfGen(br broadcastable, destination ID, clearGen uint64) {
+	if br.getID() == NilID {
+		log.Warn("tracking delivery of broadcastable with nil ID")
+	}
+
+	b.locks.deliveryRecord.Lock()
+	if b.locks.deliveryClearGen.Load() != clearGen {
+		b.locks.deliveryRecord.Unlock()
+		return
+	}
+	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
+		Destination: destination,
+		FrameID:     br.getID(),
+		FrameType:   br.getType(),
+	}).Error
+	b.locks.deliveryRecord.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -236,11 +262,13 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination ID) {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
 
+	b.locks.deliveryRecord.Lock()
 	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
 		Destination: destination,
 		FrameID:     id,
 		FrameType:   frameType,
 	}).Error
+	b.locks.deliveryRecord.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
@@ -250,8 +278,16 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination ID) {
 }
 
 func (b *Bounce) markFramesDelivered(refs []frameReference, destination ID) {
+	b.markFramesDeliveredLocked(refs, destination, false, 0)
+}
+
+func (b *Bounce) markFramesDeliveredIfGen(refs []frameReference, destination ID, clearGen uint64) bool {
+	return b.markFramesDeliveredLocked(refs, destination, true, clearGen)
+}
+
+func (b *Bounce) markFramesDeliveredLocked(refs []frameReference, destination ID, checkGen bool, clearGen uint64) bool {
 	if len(refs) == 0 {
-		return
+		return true
 	}
 
 	records := make([]deliveryRecord, 0, len(refs))
@@ -274,6 +310,11 @@ func (b *Bounce) markFramesDelivered(refs []frameReference, destination ID) {
 		}
 	}
 
+	b.locks.deliveryRecord.Lock()
+	if checkGen && b.locks.deliveryClearGen.Load() != clearGen {
+		b.locks.deliveryRecord.Unlock()
+		return false
+	}
 	err := b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(records, catchUpMetadataBatchSize).Error; err != nil {
 			return err
@@ -282,9 +323,11 @@ func (b *Bounce) markFramesDelivered(refs []frameReference, destination ID) {
 		b.markMessagesDelivered(tx, typeGroupMessage, gmIDs)
 		return nil
 	})
+	b.locks.deliveryRecord.Unlock()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error creating delivery records")
 	}
+	return true
 }

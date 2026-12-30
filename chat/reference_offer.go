@@ -1630,7 +1630,12 @@ func (b *Bounce) handleReferenceOffer(peer ID, payload []byte, _ *signature, cat
 		}).Warn("reference offer names more frames than we will consider at once, ignoring the rest")
 		ro.References = ro.References[:maxPerOffer]
 	}
-	b.setIncompleteOfferFrom(peer, ro.Incomplete)
+	// Only raise the incomplete-offer flag here; never clear an already-pending flag on an
+	// out-of-order or retried earlier offer whose Incomplete bit was false.  The flag is cleared
+	// once the peer's outstanding references drain and we request the next offer part (or on disconnect).
+	if ro.Incomplete && len(ro.References) > 0 {
+		b.setIncompleteOfferFrom(peer, true)
+	}
 
 	// References to frames stored on an encrypted device are opaque copy IDs.  We cannot tell from the outside whether
 	// we already hold the frame inside one, so we request every copy this host has not delivered to us before, and

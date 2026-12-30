@@ -626,6 +626,10 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 				releaseHandlerSlot(rd.handlerSlots)
 				return
 			}
+			// Snapshot the delivery-record clear generation as the frame leaves the wire so an
+			// in-flight ack or relayed frame from before a group rollback cannot resurrect delivery
+			// records that clearDeliveryRecordsForFailedDelete / clearGroupDeliveryRecordsForUser wiped.
+			clearGen := b.locks.deliveryClearGen.Load()
 			go func() {
 				defer releaseHandlerSlot(rd.handlerSlots)
 				defer releaseHandlerSlot(b.lifecycle.handlerSlots)
@@ -650,10 +654,16 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 					return
 				}
 
-				br, firstTimeSeen := handler(peer, data, sig, false)
+				var br broadcastable
+				var firstTimeSeen bool
+				if frameType == typeAck {
+					br, firstTimeSeen = b.handleAckWithClearGen(peer, data, clearGen)
+				} else {
+					br, firstTimeSeen = handler(peer, data, sig, false)
+				}
 				if br != nil {
 					go b.sendAck(peer, br.getType(), br.getID())
-					b.markDeliveredTo(br, peer)
+					b.markDeliveredToIfGen(br, peer, clearGen)
 					if firstTimeSeen {
 						b.broadcast(br)
 					}

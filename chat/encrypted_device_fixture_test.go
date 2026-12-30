@@ -128,13 +128,13 @@ func waitForStoredFrames(t *testing.T, host *Bounce, n int64) []encryptedFrame {
 // connectTo dials a peer, forgetting any dial cooldown first, and waits for the socket
 func connectTo(t *testing.T, b *Bounce, peerID ID) {
 	t.Helper()
-	b.devicePool.lastDialMutex.Lock()
-	delete(b.devicePool.lastDial, peerID)
-	delete(b.devicePool.lastFailedDial, peerID)
-	b.devicePool.lastDialMutex.Unlock()
-	go b.tryDialing(peerID, b.defaultNetworkPreference())
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+			return
+		}
+		b.devicePool.clearDialCooldown(peerID)
+		b.tryDialing(peerID, b.defaultNetworkPreference())
 		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
 			return
 		}
@@ -143,13 +143,18 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 	t.Fatalf("%s never connected to %s", b.localDeviceID.String()[:8], peerID.String()[:8])
 }
 
-// disconnectFrom closes every socket between two peers and waits until both sides see none
+// disconnectFrom closes every socket between two peers, suppresses immediate background
+// redials between them, and waits until both sides see no connected sockets.
+// Unlike sever, it does not close pending handshakes, so concurrent handshakes with third
+// peers (such as another user connecting to the same encrypted host) are left intact.
 func disconnectFrom(t *testing.T, a *Bounce, b *Bounce) {
 	t.Helper()
-	a.getRemoteDevice(b.localDeviceID).shutdown()
-	b.getRemoteDevice(a.localDeviceID).shutdown()
+	a.devicePool.updateLastDial(b.localDeviceID)
+	b.devicePool.updateLastDial(a.localDeviceID)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		a.getRemoteDevice(b.localDeviceID).shutdown()
+		b.getRemoteDevice(a.localDeviceID).shutdown()
 		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() == 0 {
 			return
 		}
