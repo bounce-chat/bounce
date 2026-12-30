@@ -47,6 +47,7 @@ package oqs
 #cgo windows        LDFLAGS: -loqs -lbcrypt -ladvapi32
 
 #include <oqs/oqs.h>
+#include "oqs_stack.h"
 */
 import "C"
 
@@ -112,7 +113,7 @@ func HQC5KeyGen() (publicKey, secretKey []byte, err error) {
 	ensureInit()
 	publicKey = make([]byte, HQC5PublicKeySize)
 	secretKey = make([]byte, HQC5SecretKeySize)
-	if C.OQS_KEM_hqc_5_keypair(bytePtr(publicKey), bytePtr(secretKey)) != C.OQS_SUCCESS {
+	if C.bounce_oqs_hqc5_keypair(bytePtr(publicKey), bytePtr(secretKey)) != C.OQS_SUCCESS {
 		return nil, nil, errHQC5KeyGen
 	}
 	return publicKey, secretKey, nil
@@ -126,7 +127,7 @@ func HQC5Encapsulate(publicKey []byte) (sharedSecret, ciphertext []byte, err err
 	}
 	ciphertext = make([]byte, HQC5CiphertextSize)
 	sharedSecret = make([]byte, HQC5SharedSecretSize)
-	if C.OQS_KEM_hqc_5_encaps(bytePtr(ciphertext), bytePtr(sharedSecret), bytePtr(publicKey)) != C.OQS_SUCCESS {
+	if C.bounce_oqs_hqc5_encaps(bytePtr(ciphertext), bytePtr(sharedSecret), bytePtr(publicKey)) != C.OQS_SUCCESS {
 		return nil, nil, errHQC5Encap
 	}
 	return sharedSecret, ciphertext, nil
@@ -142,7 +143,7 @@ func HQC5Decapsulate(secretKey, ciphertext []byte) ([]byte, error) {
 		return nil, errHQC5CTLen
 	}
 	sharedSecret := make([]byte, HQC5SharedSecretSize)
-	if C.OQS_KEM_hqc_5_decaps(bytePtr(sharedSecret), bytePtr(ciphertext), bytePtr(secretKey)) != C.OQS_SUCCESS {
+	if C.bounce_oqs_hqc5_decaps(bytePtr(sharedSecret), bytePtr(ciphertext), bytePtr(secretKey)) != C.OQS_SUCCESS {
 		return nil, errHQC5Decap
 	}
 	return sharedSecret, nil
@@ -153,7 +154,7 @@ func MAYO5KeyGen() (publicKey, secretKey []byte, err error) {
 	ensureInit()
 	publicKey = make([]byte, MAYO5PublicKeySize)
 	secretKey = make([]byte, MAYO5SecretKeySize)
-	if C.OQS_SIG_mayo_5_keypair(bytePtr(publicKey), bytePtr(secretKey)) != C.OQS_SUCCESS {
+	if C.bounce_oqs_mayo5_keypair(bytePtr(publicKey), bytePtr(secretKey)) != C.OQS_SUCCESS {
 		return nil, nil, errMAYO5KeyGen
 	}
 	return publicKey, secretKey, nil
@@ -167,7 +168,7 @@ func MAYO5Sign(secretKey, message []byte) ([]byte, error) {
 	}
 	sig := make([]byte, MAYO5SignatureSize)
 	var sigLen C.size_t
-	if C.OQS_SIG_mayo_5_sign(bytePtr(sig), &sigLen, bytePtr(message), C.size_t(len(message)), bytePtr(secretKey)) != C.OQS_SUCCESS {
+	if C.bounce_oqs_mayo5_sign(bytePtr(sig), &sigLen, bytePtr(message), C.size_t(len(message)), bytePtr(secretKey)) != C.OQS_SUCCESS {
 		return nil, errMAYO5Sign
 	}
 	if int(sigLen) != MAYO5SignatureSize {
@@ -182,7 +183,7 @@ func MAYO5Verify(publicKey, message, signature []byte) bool {
 	if len(publicKey) != MAYO5PublicKeySize || len(signature) != MAYO5SignatureSize {
 		return false
 	}
-	return C.OQS_SIG_mayo_5_verify(
+	return C.bounce_oqs_mayo5_verify(
 		bytePtr(message), C.size_t(len(message)),
 		bytePtr(signature), C.size_t(len(signature)),
 		bytePtr(publicKey),
