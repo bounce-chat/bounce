@@ -2,7 +2,7 @@
 .PHONY: macos-release
 .PHONY: linux-arch-release linux-debian-release linux-debian-release-docker
 .PHONY: android-bind android android-release android-clean
-.PHONY: clean check-version oqs oqs-windows oqs-android arti arti-windows arti-android i2pd
+.PHONY: clean check-version oqs oqs-windows oqs-android arti arti-windows arti-android i2pd i2pd-windows i2pd-android
 -include .env
 
 # Stamped into the Debian control file and every release asset filename.
@@ -49,7 +49,7 @@ windows-bind:
 	mkdir -p ui/windows/Bounce/Native
 	CC=$(WINDOWS_CC) CGO_ENABLED=1 GOOS=windows GOARCH=$(WINDOWS_GOARCH) \
 		go build -buildmode=c-shared \
-		-ldflags="-s -w -extldflags=-static-libgcc $(VERSION_LDFLAGS)" \
+		-ldflags='-s -w -extldflags "-static-libgcc -static-libstdc++ -Wl,-Bstatic -lpthread -Wl,-Bdynamic" $(VERSION_LDFLAGS)' \
 		-o ui/windows/Bounce/Native/bounce_engine.dll \
 		./ui/windows/goengine/dll
 
@@ -194,3 +194,9 @@ arti-android:
 
 i2pd:
 	$(MAKE) -C network/i2p lib
+
+i2pd-windows:
+	$(MAKE) -C network/i2p lib GOOS=windows GOARCH=$(WINDOWS_GOARCH)
+
+i2pd-android:
+	$(MAKE) -C network/i2p android

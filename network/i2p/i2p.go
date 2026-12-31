@@ -55,6 +55,11 @@ type Stats struct {
 
 // Network implements chat.Network over an embedded client-only i2pd router (C++ FFI, zero local listeners).
 type Network struct {
+	// DeferStart holds back booting the embedded i2pd router until Activate() is called.
+	// Used on mobile background polls where Tor alone handles short sync windows without
+	// spending battery and data warming up I2P tunnels unless the user opens the app.
+	DeferStart bool
+
 	// Optional tunnel tuning (0 uses Bounce defaults: 3 hops, 3 tunnels).
 	InboundLength    int
 	OutboundLength   int
@@ -80,6 +85,9 @@ type Network struct {
 
 	stopped     chan struct{}
 	stoppedOnce sync.Once
+	activateCh  chan struct{}
+	activateMu  sync.Mutex
+	activated   bool
 	wg          sync.WaitGroup
 
 	lastPeerRead      atomic.Int64
@@ -176,6 +184,31 @@ func (n *Network) Stats() Stats {
 	return ffiStatus()
 }
 
+func (n *Network) activateChannel() chan struct{} {
+	n.activateMu.Lock()
+	defer n.activateMu.Unlock()
+	if n.activateCh == nil {
+		n.activateCh = make(chan struct{})
+		if n.activated {
+			close(n.activateCh)
+		}
+	}
+	return n.activateCh
+}
+
+// Activate ends DeferStart mode and allows Start() to boot the embedded I2P router.
+// Safe to call before Start, after Start, or more than once.
+func (n *Network) Activate() {
+	n.activateMu.Lock()
+	if !n.activated {
+		n.activated = true
+		if n.activateCh != nil {
+			close(n.activateCh)
+		}
+	}
+	n.activateMu.Unlock()
+}
+
 func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 	n.callbacks = callbacks
 	ready, accepted := n.ensureChannels()
@@ -183,6 +216,14 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 
 	if n.shuttingDown() {
 		return
+	}
+	if n.DeferStart {
+		log.Info("i2p router startup deferred until activated")
+		select {
+		case <-n.activateChannel():
+		case <-stopCh:
+			return
+		}
 	}
 	if !Supported() {
 		log.Warn("embedded i2p transport is not supported on this platform")

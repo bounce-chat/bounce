@@ -1,4 +1,4 @@
-//go:build !linux || android
+//go:build !((linux && !android) || android || darwin || windows || freebsd || openbsd)
 
 package i2p
 

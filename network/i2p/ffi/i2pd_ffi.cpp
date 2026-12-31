@@ -555,10 +555,16 @@ int i2pd_start(const i2pd_config_t* cfg, char** err_out) {
 		int out_len = cfg->outbound_length > 0 ? cfg->outbound_length : 3;
 		int in_qty = cfg->inbound_quantity > 0 ? cfg->inbound_quantity : 3;
 		int out_qty = cfg->outbound_quantity > 0 ? cfg->outbound_quantity : 3;
-		params[i2p::client::I2CP_PARAM_INBOUND_TUNNEL_LENGTH] = std::to_string(in_len);
-		params[i2p::client::I2CP_PARAM_OUTBOUND_TUNNEL_LENGTH] = std::to_string(out_len);
-		params[i2p::client::I2CP_PARAM_INBOUND_TUNNELS_QUANTITY] = std::to_string(in_qty);
-		params[i2p::client::I2CP_PARAM_OUTBOUND_TUNNELS_QUANTITY] = std::to_string(out_qty);
+		// i2p::util::Mapping stores non-owning std::string_view values, so keep
+		// the backing std::strings alive across CreateLocalDestination().
+		std::string in_len_str = std::to_string(in_len);
+		std::string out_len_str = std::to_string(out_len);
+		std::string in_qty_str = std::to_string(in_qty);
+		std::string out_qty_str = std::to_string(out_qty);
+		params[i2p::client::I2CP_PARAM_INBOUND_TUNNEL_LENGTH] = in_len_str;
+		params[i2p::client::I2CP_PARAM_OUTBOUND_TUNNEL_LENGTH] = out_len_str;
+		params[i2p::client::I2CP_PARAM_INBOUND_TUNNELS_QUANTITY] = in_qty_str;
+		params[i2p::client::I2CP_PARAM_OUTBOUND_TUNNELS_QUANTITY] = out_qty_str;
 		params[i2p::client::I2CP_PARAM_LEASESET_TYPE] = "3";
 		params[i2p::client::I2CP_PARAM_LEASESET_ENCRYPTION_TYPE] = "4";
 		params[i2p::client::I2CP_PARAM_INBOUND_NICKNAME] = "bounce";

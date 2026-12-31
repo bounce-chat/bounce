@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bounce-chat/bounce/chat"
+	"github.com/bounce-chat/bounce/network/i2p"
 	"github.com/bounce-chat/bounce/network/tor"
 	"github.com/bounce-chat/bounce/platform"
 )
@@ -23,6 +24,7 @@ type Engine struct {
 	mu         sync.RWMutex
 	e          chat.Engine
 	net        *tor.Network
+	i2pNet     *i2p.Network
 	eventsDone chan struct{}
 
 	// syncMu guards syncCancel for the active WaitForSync call so
@@ -87,14 +89,21 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 
 	install := installPlatform(configDir, secrets)
 	install.Files = boundFileStore{store: files}
-	net := &tor.Network{DeferHiddenService: deferHiddenService}
-	engine, err := chat.Open([]chat.Network{net}, install, password)
+	torNet := &tor.Network{DeferHiddenService: deferHiddenService}
+	nets := []chat.Network{torNet}
+	var i2pNet *i2p.Network
+	if i2p.Supported() {
+		i2pNet = &i2p.Network{DeferStart: deferHiddenService}
+		nets = append(nets, i2pNet)
+	}
+	engine, err := chat.Open(nets, install, password)
 	if err != nil {
 		return coded(err)
 	}
 	eventsDone := make(chan struct{})
 	a.files = install.Files
-	a.net = net
+	a.net = torNet
+	a.i2pNet = i2pNet
 	a.e = engine
 	a.eventsDone = eventsDone
 	go pumpEvents(engine.Events(), events, a.setUserID, eventsDone)
@@ -107,10 +116,14 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 // when already publishing, during bootstrap, or when stopped.
 func (a *Engine) PublishHiddenService() {
 	a.mu.RLock()
-	net := a.net
+	torNet := a.net
+	i2pNet := a.i2pNet
 	a.mu.RUnlock()
-	if net != nil {
-		net.PublishHiddenService()
+	if torNet != nil {
+		torNet.PublishHiddenService()
+	}
+	if i2pNet != nil {
+		i2pNet.Activate()
 	}
 }
 

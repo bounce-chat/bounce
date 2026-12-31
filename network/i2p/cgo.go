@@ -1,14 +1,38 @@
-//go:build linux && !android
+//go:build (linux && !android) || android || darwin || windows || freebsd || openbsd
 
 package i2p
+
+// Static cgo bindings for embedded libi2pd + libi2pd_ffi.
+//
+// Run `cd network/i2p && make fetch-deps && make lib` to build the self-contained
+// static archives under lib/<goos>_<goarch>/ for the host, `make lib GOOS=windows`
+// for Windows MinGW, `make lib GOOS=linux GOARCH=arm64` for Linux ARM64, or
+// `make android` for Android ABIs.
+//
+// The `!android` and `!ios` exclusions are load-bearing: Go sets the `linux`
+// build tag for GOOS=android and `darwin` for GOOS=ios.
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/ffi
 
 #cgo linux,amd64,!android LDFLAGS: -L${SRCDIR}/lib/linux_amd64
 #cgo linux,arm64,!android LDFLAGS: -L${SRCDIR}/lib/linux_arm64
+#cgo darwin,amd64,!ios    LDFLAGS: -L${SRCDIR}/lib/darwin_amd64
+#cgo darwin,arm64,!ios    LDFLAGS: -L${SRCDIR}/lib/darwin_arm64
+#cgo windows,amd64        LDFLAGS: -L${SRCDIR}/lib/windows_amd64
+#cgo android,arm64        LDFLAGS: -L${SRCDIR}/lib/android_arm64
+#cgo android,arm          LDFLAGS: -L${SRCDIR}/lib/android_arm
+#cgo android,amd64        LDFLAGS: -L${SRCDIR}/lib/android_amd64
+#cgo android,386          LDFLAGS: -L${SRCDIR}/lib/android_386
+#cgo freebsd,amd64        LDFLAGS: -L${SRCDIR}/lib/freebsd_amd64
+#cgo openbsd,amd64        LDFLAGS: -L${SRCDIR}/lib/openbsd_amd64
 
-#cgo linux,!android LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lboost_atomic -lssl -lcrypto -lz -lstdc++ -lpthread -lm
+#cgo linux,!android LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lstdc++ -lpthread -lm -ldl
+#cgo android        LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lc++_static -lc++abi -lm -ldl -llog
+#cgo darwin,!ios    LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lc++ -framework Security -framework CoreFoundation
+#cgo windows        LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lstdc++ -lws2_32 -lwsock32 -liphlpapi -lcrypt32 -lbcrypt -lgdi32 -lole32 -luuid -lpthread
+#cgo freebsd        LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lc++ -lpthread -lm
+#cgo openbsd        LDFLAGS: -li2pd_ffi -li2pd -lboost_program_options -lssl -lcrypto -lz -lc++ -lc++abi -lpthread -lm
 
 #include <stdlib.h>
 #include "i2pd_ffi.h"

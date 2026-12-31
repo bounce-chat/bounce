@@ -21,6 +21,7 @@ const fingerprintLen = 16
 var sources = []string{
 	"Makefile",
 	"ffi",
+	"scripts",
 	"i2pd/build/CMakeLists.txt",
 	"i2pd/libi2pd",
 }
@@ -89,7 +90,7 @@ func collect(root string) ([]string, error) {
 				return nil
 			}
 			switch filepath.Ext(path) {
-			case ".c", ".cc", ".cpp", ".h", ".hpp", ".txt", ".cmake":
+			case ".c", ".cc", ".cpp", ".h", ".hpp", ".txt", ".cmake", ".sh":
 			default:
 				return nil
 			}

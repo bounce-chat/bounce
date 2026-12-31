@@ -37,7 +37,11 @@ func DefaultNetworks() []chat.Network {
 		spec = strings.TrimSpace(os.Getenv("BOUNCE_NETWORKS"))
 	}
 	if spec == "" {
-		spec = defaultNetworkSpec()
+		if i2p.Supported() {
+			spec = "tor,i2p"
+		} else {
+			spec = "tor"
+		}
 	}
 
 	return parseNetworkSpec(spec)

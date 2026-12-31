@@ -1,43 +1,34 @@
-# Builds static libi2pd.a (core router ONLY — no libi2pdclient, no daemon, no local proxies)
-# and libi2pd_ffi.a (minimal C FFI shim) that network/i2p links against via cgo.
+# Builds self-contained static archives (libi2pd.a, libi2pd_ffi.a, libboost_program_options.a,
+# libssl.a, libcrypto.a, libz.a) that network/i2p links against via cgo.
 #
-#   make lib       # build for the host (linux/amd64 or linux/arm64)
-#   make doctor    # inspect toolchain availability
-#   make clean     # remove build artifacts and lib/
+#   make fetch-deps                # download & verify OpenSSL, Boost, zlib sources once
+#   make lib                       # build for the host
+#   make lib GOOS=windows          # cross-compile Windows amd64 (MinGW)
+#   make lib GOOS=linux GOARCH=arm64 # cross-compile Linux arm64
+#   make android                   # build all Android ABIs (needs Android NDK)
+#   make all                       # build host-crossable desktop targets
+#   make doctor                    # inspect toolchain availability
+#   make clean                     # remove build artifacts and lib/
 #
-# Output lands in lib/<goos>_<goarch>/{libi2pd.a,libi2pd_ffi.a}. lib/ and build/ are gitignored.
+# Output lands in lib/<goos>_<goarch>/*.a. lib/ and build/ are gitignored.
 
 I2PD_SRC := i2pd
-FFI_SRC  := ffi
 
 GOOS   ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
 
-PLATFORM  := $(GOOS)_$(GOARCH)
-BUILD_DIR := build/$(PLATFORM)
-OUT_DIR   := lib/$(PLATFORM)
+PLATFORM := $(GOOS)_$(GOARCH)
 
-CXX ?= g++
-AR  ?= ar
+TARGETS         := linux_amd64 linux_arm64 windows_amd64
+ANDROID_TARGETS := android_arm64 android_arm android_amd64 android_386
 
-CMAKE_GEN := $(shell command -v ninja >/dev/null 2>&1 && echo "-GNinja" || echo "")
+ANDROID_API ?= 29
+ANDROID_NDK_DIR ?= $(firstword $(wildcard \
+    $(ANDROID_NDK_HOME) $(ANDROID_NDK_ROOT) $(ANDROID_NDK) \
+    $(ANDROID_HOME)/ndk/* $(ANDROID_SDK_ROOT)/ndk/* \
+    /opt/android-ndk $(HOME)/Android/Sdk/ndk/* $(HOME)/Android/sdk/ndk/*))
 
-# Build ONLY libi2pd as a static archive (-DBUILD_SHARED_LIBS=OFF) with -fPIC.
-# libi2pdclient (HTTP/SOCKS/SAM/BOB/I2CP/tunnels) and daemon (webconsole/UPnP) are NOT built.
-CMAKE_FLAGS := \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_SHARED_LIBS=OFF \
-    -DWITH_LIBRARY=ON \
-    -DWITH_BINARY=OFF \
-    -DWITH_STATIC=OFF \
-    -DWITH_UPNP=OFF \
-    -DWITH_TORRENTS=OFF \
-    -DBUILD_TESTING=OFF
-
-# Match libi2pd's C++ standard (C++23 when supported, else C++20) and OpenSSL 3+ deprecation suppression.
-FFI_CXXFLAGS := -O2 -fPIC -std=c++23 -DOPENSSL_SUPPRESS_DEPRECATED -DBOOST_ATOMIC_DYN_LINK -DBOOST_PROGRAM_OPTIONS_DYN_LINK -Wall -Wextra -Wno-unused-parameter
-
-.PHONY: lib stamp doctor clean check-submodules
+.PHONY: fetch-deps lib all android stamp doctor clean check-submodules
 
 check-submodules:
 	@test -f "$(I2PD_SRC)/build/CMakeLists.txt" || { \
@@ -46,30 +37,40 @@ check-submodules:
 	    exit 1; \
 	}
 
+fetch-deps:
+	@bash scripts/fetch_deps.sh
+
 lib: check-submodules
-	@echo ">> building libi2pd.a and libi2pd_ffi.a for $(PLATFORM)"
-	@mkdir -p "$(BUILD_DIR)" "$(OUT_DIR)"
-	cmake $(CMAKE_GEN) -S "$(I2PD_SRC)/build" -B "$(BUILD_DIR)/i2pd" $(CMAKE_FLAGS)
-	cmake --build "$(BUILD_DIR)/i2pd" --target libi2pd
-	@cp "$(BUILD_DIR)/i2pd/libi2pd.a" "$(OUT_DIR)/libi2pd.a"
-	$(CXX) $(FFI_CXXFLAGS) -I"$(I2PD_SRC)/libi2pd" -I"$(FFI_SRC)" \
-	    -c "$(FFI_SRC)/i2pd_ffi.cpp" -o "$(BUILD_DIR)/i2pd_ffi.o"
-	$(AR) rcs "$(OUT_DIR)/libi2pd_ffi.a" "$(BUILD_DIR)/i2pd_ffi.o"
-	@echo ">> wrote $(OUT_DIR)/libi2pd.a and $(OUT_DIR)/libi2pd_ffi.a"
+	@ANDROID_API="$(ANDROID_API)" ANDROID_NDK_DIR="$(ANDROID_NDK_DIR)" \
+	    bash scripts/build_target.sh "$(GOOS)" "$(GOARCH)"
 	@$(MAKE) --no-print-directory stamp
 
 stamp:
 	@GOOS= GOARCH= CGO_ENABLED= GOFLAGS= go run ./tools/stamp
 
+all:
+	@for target in $(TARGETS); do \
+	    goos=$${target%_*}; goarch=$${target#*_}; \
+	    $(MAKE) lib GOOS=$$goos GOARCH=$$goarch || exit 1; \
+	done
+
+android:
+	@for target in $(ANDROID_TARGETS); do \
+	    goos=$${target%_*}; goarch=$${target#*_}; \
+	    $(MAKE) lib GOOS=$$goos GOARCH=$$goarch || exit 1; \
+	done
+
 doctor:
-	@echo "target:    $(PLATFORM)"
-	@echo "cxx:       $$(command -v $(CXX) >/dev/null && $(CXX) --version | head -n 1 || echo MISSING)"
-	@echo "cmake:     $$(command -v cmake >/dev/null && cmake --version | head -n 1 || echo MISSING)"
-	@echo "ninja:     $$(command -v ninja >/dev/null && echo ok || echo 'not found (will use make)')"
-	@echo "openssl:   $$(pkg-config --modversion openssl 2>/dev/null || echo MISSING)"
-	@echo "zlib:      $$(pkg-config --modversion zlib 2>/dev/null || echo MISSING)"
-	@echo "boost:     $$(grep -m1 BOOST_LIB_VERSION /usr/include/boost/version.hpp 2>/dev/null || echo MISSING)"
-	@echo "submodule: $$(test -f $(I2PD_SRC)/build/CMakeLists.txt && echo ok || echo MISSING)"
+	@echo "target:        $(PLATFORM)"
+	@echo "host g++:      $$(command -v g++ >/dev/null && g++ --version | head -n 1 || echo MISSING)"
+	@echo "mingw g++:     $$(command -v x86_64-w64-mingw32-g++ >/dev/null && x86_64-w64-mingw32-g++ --version | head -n 1 || echo MISSING)"
+	@echo "aarch64 g++:   $$(command -v aarch64-linux-gnu-g++ >/dev/null && aarch64-linux-gnu-g++ --version | head -n 1 || echo MISSING)"
+	@echo "cmake:         $$(command -v cmake >/dev/null && cmake --version | head -n 1 || echo MISSING)"
+	@echo "ninja:         $$(command -v ninja >/dev/null && echo ok || echo 'not found (will use make)')"
+	@echo "perl:          $$(command -v perl >/dev/null && echo ok || echo MISSING)"
+	@echo "android ndk:   $(if $(ANDROID_NDK_DIR),$(ANDROID_NDK_DIR),none found)"
+	@echo "submodule:     $$(test -f $(I2PD_SRC)/build/CMakeLists.txt && echo ok || echo MISSING)"
+	@echo "deps cached:   $$(test -d build/src/openssl-3.5.8 && test -d build/src/boost-1.92.0 && test -d build/src/zlib-1.3.1 && echo ok || echo 'run make fetch-deps')"
 
 clean:
 	rm -rf build lib
