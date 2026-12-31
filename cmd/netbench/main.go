@@ -31,7 +31,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -275,9 +274,6 @@ func main() {
 }
 
 func runListener(netProvider chat.Network, hold time.Duration, sigCh <-chan os.Signal, appRx, appTx *atomic.Uint64) {
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-
 	go func() {
 		for {
 			conn, err, fatal := netProvider.Accept()
@@ -287,9 +283,7 @@ func runListener(netProvider chat.Network, hold time.Duration, sigCh <-chan os.S
 				}
 				continue
 			}
-			wg.Add(1)
 			go func(c net.Conn) {
-				defer wg.Done()
 				defer c.Close()
 				serveConn(c, appRx, appTx)
 			}(conn)
@@ -306,9 +300,8 @@ func runListener(netProvider chat.Network, hold time.Duration, sigCh <-chan os.S
 	} else {
 		<-sigCh
 	}
-	close(done)
-	netProvider.Shutdown()
-	wg.Wait()
+	// Leave netProvider running until main() snapshots final router stats;
+	// main's deferred Shutdown() tears down the router and unblocks Accept().
 }
 
 func serveConn(conn net.Conn, appRx, appTx *atomic.Uint64) {

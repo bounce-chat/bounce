@@ -60,7 +60,7 @@ type Network struct {
 	OutboundLength   int
 	InboundQuantity  int
 	OutboundQuantity int
-	DisableIPv6      bool
+	EnableIPv6       bool
 	LogLevel         string
 
 	routerDirectory string
@@ -76,7 +76,6 @@ type Network struct {
 	sessionMutex sync.RWMutex
 	ready        chan struct{}
 	accepted     chan *i2pConn
-	canaryCh     chan *i2pConn
 	routerUp     bool
 
 	stopped     chan struct{}
@@ -104,7 +103,7 @@ func (n *Network) shuttingDown() bool {
 	return n.shutdown
 }
 
-func (n *Network) ensureChannels() (chan struct{}, chan *i2pConn, chan *i2pConn) {
+func (n *Network) ensureChannels() (chan struct{}, chan *i2pConn) {
 	n.sessionMutex.Lock()
 	defer n.sessionMutex.Unlock()
 	if n.ready == nil {
@@ -113,10 +112,7 @@ func (n *Network) ensureChannels() (chan struct{}, chan *i2pConn, chan *i2pConn)
 	if n.accepted == nil {
 		n.accepted = make(chan *i2pConn, acceptQueueDepth)
 	}
-	if n.canaryCh == nil {
-		n.canaryCh = make(chan *i2pConn, 1)
-	}
-	return n.ready, n.accepted, n.canaryCh
+	return n.ready, n.accepted
 }
 
 func (n *Network) Load(configDirectory string, key []byte) {
@@ -182,7 +178,7 @@ func (n *Network) Stats() Stats {
 
 func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 	n.callbacks = callbacks
-	ready, accepted, canaryCh := n.ensureChannels()
+	ready, accepted := n.ensureChannels()
 	stopCh := n.stopChannel()
 
 	if n.shuttingDown() {
@@ -259,7 +255,7 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 		InboundQuantity:  inQty,
 		OutboundQuantity: outQty,
 		EnableIPv4:       true,
-		EnableIPv6:       !n.DisableIPv6,
+		EnableIPv6:       n.EnableIPv6,
 		LogLevel:         logLevel,
 	})
 	if err != nil {
@@ -288,7 +284,7 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 	n.wg.Add(1)
 	go func() {
 		defer n.wg.Done()
-		n.runAcceptPump(n.Address(), accepted, canaryCh, stopCh)
+		n.runAcceptPump(n.Address(), accepted, stopCh)
 	}()
 
 	// Wait until the local I2P destination builds its inbound/outbound tunnel pools and LeaseSet2.
@@ -312,7 +308,7 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 	n.wg.Add(1)
 	go func() {
 		defer n.wg.Done()
-		n.runLiveness(canaryCh, stopCh)
+		n.runLiveness(stopCh)
 	}()
 
 	<-stopCh
@@ -384,7 +380,7 @@ func (n *Network) pumpLogs(stopCh <-chan struct{}) {
 	}
 }
 
-func (n *Network) runAcceptPump(localAddr string, accepted chan *i2pConn, canary chan *i2pConn, stopCh <-chan struct{}) {
+func (n *Network) runAcceptPump(localAddr string, accepted chan *i2pConn, stopCh <-chan struct{}) {
 	defer close(accepted)
 	for {
 		select {
@@ -409,16 +405,8 @@ func (n *Network) runAcceptPump(localAddr string, accepted chan *i2pConn, canary
 
 		remote := stream.RemoteB32()
 		if remote == localAddr {
-			conn := newI2PConn(stream, localAddr, remote, nil)
-			if canary == nil {
-				conn.Close()
-				continue
-			}
-			select {
-			case canary <- conn:
-			default:
-				conn.Close()
-			}
+			stream.Close()
+			stream.Free()
 			continue
 		}
 
@@ -459,7 +447,7 @@ func (n *Network) isOnline() bool {
 }
 
 func (n *Network) Accept() (net.Conn, error, bool) {
-	ready, accepted, _ := n.ensureChannels()
+	ready, accepted := n.ensureChannels()
 	stopCh := n.stopChannel()
 
 	select {
@@ -522,7 +510,6 @@ func (n *Network) Shutdown() {
 	wasUp := n.routerUp
 	n.routerUp = false
 	accepted := n.accepted
-	canary := n.canaryCh
 	n.sessionMutex.Unlock()
 
 	if wasUp {
@@ -543,21 +530,8 @@ func (n *Network) Shutdown() {
 			select {
 			case conn, ok := <-accepted:
 				if !ok {
-					goto drainedAccepted
+					return
 				}
-				if conn != nil {
-					conn.Close()
-				}
-			default:
-				goto drainedAccepted
-			}
-		}
-	}
-drainedAccepted:
-	if canary != nil {
-		for {
-			select {
-			case conn := <-canary:
 				if conn != nil {
 					conn.Close()
 				}

@@ -1,57 +1,39 @@
 package i2p
 
 import (
-	"errors"
-	"net"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 )
 
-// Liveness monitoring for the embedded I2P destination.
+// Liveness monitoring for the embedded I2P router.
 //
-// Once our local destination reports ready, we wait canaryDelay for our LeaseSet2 to propagate
-// across floodfills, then dial our own .b32 address and keep a low-bandwidth self-connection open.
-// If the canary cannot be re-established within canaryRedialWindow and no peer connection has read
-// or connected recently, we report NetworkOffline, cycle i2pd's transport online state to drop
-// stale sessions and rebuild tunnels, and report NetworkOnline once the destination is ready again.
+// Unlike Arti (whose Ready flag never retracts), libi2pd continuously tests its own tunnels
+// (which expire every 10 minutes), verifies LeaseSet2 publication, and tracks live NTCP2/SSU2
+// router peers. DestinationReady becomes false automatically when our LeaseSet expires or our
+// outbound tunnel pool empties.
+//
+// Watching those router signals directly avoids wasting extra tunnels on a self-dial canary
+// (and avoids libi2pd's quirk where a ClientDestination cannot reliably look up its own
+// LeaseSet). When the router stays unhealthy continuously for livenessUnhealthyWindow and no
+// peer connection has read or connected within livenessReadWindow, we report NetworkOffline,
+// cycle i2pd's transport online state to flush dead sessions and rebuild tunnels, and report
+// NetworkOnline once DestinationReady returns.
+//
+// Durations are vars so tests can shorten them; nothing else assigns them.
 var (
-	canaryDelay             = 3 * time.Minute
-	canaryKeepAliveInterval = 15 * time.Second
-	canaryReadWindow        = 60 * time.Second
-	canaryRedialWindow      = 5 * time.Minute
-	canaryRedialPause       = 30 * time.Second
-	canaryDialTimeout       = 60 * time.Second
+	livenessCheckInterval   = 15 * time.Second
+	livenessUnhealthyWindow = 2 * time.Minute
+	livenessReadWindow      = 60 * time.Second
 	recoverPause            = 3 * time.Second
 )
 
-const canaryByte = byte(0x42)
-
-var errCanaryNotAccepted = errors.New("i2p listener never accepted canary connection")
-
-type canaryEnds struct {
-	dialled  net.Conn
-	accepted net.Conn
-}
-
-func (n *Network) runLiveness(canaryCh <-chan *i2pConn, stopCh <-chan struct{}) {
+func (n *Network) runLiveness(stopCh <-chan struct{}) {
 	n.runLivenessWith(
-		func() (net.Conn, error) { return n.dialSelf() },
-		canaryCh,
+		ffiStatus,
 		stopCh,
 		func() { n.recoverRouter(stopCh) },
 	)
-}
-
-func (n *Network) dialSelf() (net.Conn, error) {
-	if n.shuttingDown() {
-		return nil, errNetworkStopped
-	}
-	stream, err := ffiDial(n.Address(), 0, canaryDialTimeout)
-	if err != nil {
-		return nil, err
-	}
-	return newI2PConn(stream, n.Address(), n.Address(), nil), nil
 }
 
 func (n *Network) recoverRouter(stopCh <-chan struct{}) {
@@ -71,152 +53,80 @@ func (n *Network) recoverRouter(stopCh <-chan struct{}) {
 	n.setOnline(true)
 }
 
+func statsHealthy(st Stats) bool {
+	return st.RouterRunning && st.DestinationReady && st.ActivePeers > 0 && st.InboundTunnels > 0 && st.OutboundTunnels > 0
+}
+
 func (n *Network) runLivenessWith(
-	dial func() (net.Conn, error),
-	accepted <-chan *i2pConn,
+	statusFn func() Stats,
 	stopCh <-chan struct{},
 	recoverFn func(),
 ) {
-	if !sleepUnless(canaryDelay, stopCh) {
-		return
-	}
+	ticker := time.NewTicker(livenessCheckInterval)
+	defer ticker.Stop()
+
+	var unhealthySince time.Time
 
 	for {
-		ends, stopped := n.establishCanary(dial, accepted, stopCh)
-		if stopped {
+		select {
+		case <-stopCh:
+			return
+		case <-ticker.C:
+		}
+
+		if n.shuttingDown() {
 			return
 		}
-		if ends == nil {
-			if n.shuttingDown() {
-				return
-			}
-			if n.peersRecentlyActive() {
-				log.Warn("i2p self-canary failed, but peers are still active; not recovering")
-				if !sleepUnless(canaryRedialPause, stopCh) {
-					return
-				}
-				continue
-			}
-			log.Warn("i2p self-canary failed and no peer has spoken recently; recovering I2P connectivity")
-			recoverFn()
-			if !sleepUnless(canaryDelay, stopCh) {
-				return
-			}
+
+		st := statusFn()
+		if statsHealthy(st) {
+			unhealthySince = time.Time{}
 			continue
 		}
 
-		log.Info("connected to our own I2P destination, I2P is reachable")
-		if holdCanary(ends, stopCh) {
-			return
+		if n.peersRecentlyActive() {
+			unhealthySince = time.Time{}
+			log.WithFields(log.Fields{
+				"dest_ready":  st.DestinationReady,
+				"peers":       st.ActivePeers,
+				"in_tunnels":  st.InboundTunnels,
+				"out_tunnels": st.OutboundTunnels,
+			}).Debug("i2p router status degraded, but peers are still active; deferring recovery")
+			continue
 		}
-		log.Debug("i2p canary connection dropped, re-establishing")
+
+		if unhealthySince.IsZero() {
+			unhealthySince = time.Now()
+			continue
+		}
+
+		if time.Since(unhealthySince) < livenessUnhealthyWindow {
+			continue
+		}
+
+		log.WithFields(log.Fields{
+			"dest_ready":  st.DestinationReady,
+			"peers":       st.ActivePeers,
+			"in_tunnels":  st.InboundTunnels,
+			"out_tunnels": st.OutboundTunnels,
+			"unhealthy":   time.Since(unhealthySince).Round(time.Second).String(),
+		}).Warn("embedded I2P router appears offline and no peer has spoken recently; recovering connectivity")
+		unhealthySince = time.Time{}
+		recoverFn()
 	}
 }
 
 func (n *Network) peersRecentlyActive() bool {
 	now := time.Now().UnixNano()
 	lastRead := n.lastPeerRead.Load()
-	if lastRead > 0 && time.Duration(now-lastRead) < canaryReadWindow {
+	if lastRead > 0 && time.Duration(now-lastRead) < livenessReadWindow {
 		return true
 	}
 	lastAccept := n.lastInboundAccept.Load()
-	if lastAccept > 0 && time.Duration(now-lastAccept) < canaryReadWindow {
+	if lastAccept > 0 && time.Duration(now-lastAccept) < livenessReadWindow {
 		return true
 	}
 	return false
-}
-
-func (n *Network) establishCanary(
-	dial func() (net.Conn, error),
-	accepted <-chan *i2pConn,
-	stopCh <-chan struct{},
-) (*canaryEnds, bool) {
-	deadline := time.Now().Add(canaryRedialWindow)
-	for {
-		// Drain any stale accepted self-connection before dialling.
-		for {
-			select {
-			case stale := <-accepted:
-				if stale != nil {
-					stale.Close()
-				}
-			default:
-				goto drained
-			}
-		}
-	drained:
-		dialled, err := dial()
-		if err == nil {
-			// Write a canary byte immediately so the accepting side receives a packet even on lazy SYN.
-			_ = dialled.SetWriteDeadline(time.Now().Add(canaryDialTimeout))
-			_, werr := dialled.Write([]byte{canaryByte})
-			_ = dialled.SetWriteDeadline(time.Time{})
-			if werr == nil {
-				timer := time.NewTimer(canaryDialTimeout)
-				select {
-				case acc := <-accepted:
-					timer.Stop()
-					if acc != nil {
-						// Consume the initial probe byte.
-						buf := make([]byte, 1)
-						_ = acc.SetReadDeadline(time.Now().Add(canaryReadWindow))
-						_, rerr := acc.Read(buf)
-						_ = acc.SetReadDeadline(time.Time{})
-						if rerr == nil {
-							return &canaryEnds{dialled: dialled, accepted: acc}, false
-						}
-						acc.Close()
-					}
-					dialled.Close()
-				case <-timer.C:
-					dialled.Close()
-					log.WithField("error", errCanaryNotAccepted.Error()).Debug("i2p canary dial was not accepted")
-				case <-stopCh:
-					timer.Stop()
-					dialled.Close()
-					return nil, true
-				}
-			} else {
-				dialled.Close()
-			}
-		} else {
-			log.WithField("error", err.Error()).Debug("i2p canary dial failed")
-		}
-
-		if time.Now().After(deadline) {
-			return nil, false
-		}
-		if !sleepUnless(canaryRedialPause, stopCh) {
-			return nil, true
-		}
-	}
-}
-
-// holdCanary keeps an established canary connection alive until it fails (returns false)
-// or stopCh closes (returns true).
-func holdCanary(ends *canaryEnds, stopCh <-chan struct{}) bool {
-	defer ends.dialled.Close()
-	defer ends.accepted.Close()
-
-	ticker := time.NewTicker(canaryKeepAliveInterval)
-	defer ticker.Stop()
-
-	buf := make([]byte, 1)
-	for {
-		select {
-		case <-stopCh:
-			return true
-		case <-ticker.C:
-			_ = ends.dialled.SetWriteDeadline(time.Now().Add(canaryReadWindow))
-			if _, err := ends.dialled.Write([]byte{canaryByte}); err != nil {
-				return false
-			}
-			_ = ends.accepted.SetReadDeadline(time.Now().Add(canaryReadWindow))
-			if _, err := ends.accepted.Read(buf); err != nil {
-				return false
-			}
-		}
-	}
 }
 
 func sleepUnless(d time.Duration, stopCh <-chan struct{}) bool {

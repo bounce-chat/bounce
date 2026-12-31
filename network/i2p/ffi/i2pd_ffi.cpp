@@ -534,6 +534,8 @@ int i2pd_start(const i2pd_config_t* cfg, char** err_out) {
 		i2p::context.SetFloodfill(false);
 		i2p::context.SetAcceptsTunnels(false);
 		i2p::context.SetShareRatio(0);
+		i2p::context.SetSupportsV4(cfg->enable_ipv4 != 0);
+		i2p::context.SetSupportsV6(cfg->enable_ipv6 != 0);
 		i2p::tunnel::tunnels.SetMaxNumTransitTunnels(2);
 
 		i2p::data::netdb.Start();

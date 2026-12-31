@@ -140,43 +140,41 @@ func TestI2PConnReadWriteDeadlinesAndClose(t *testing.T) {
 }
 
 func TestLivenessTriggersRecoveryOnlyWhenSilent(t *testing.T) {
-	origDelay := canaryDelay
-	origKeepAlive := canaryKeepAliveInterval
-	origReadWin := canaryReadWindow
-	origRedialWin := canaryRedialWindow
-	origRedialPause := canaryRedialPause
-	origDialTimeout := canaryDialTimeout
+	origCheck := livenessCheckInterval
+	origUnhealthy := livenessUnhealthyWindow
+	origReadWin := livenessReadWindow
 	t.Cleanup(func() {
-		canaryDelay = origDelay
-		canaryKeepAliveInterval = origKeepAlive
-		canaryReadWindow = origReadWin
-		canaryRedialWindow = origRedialWin
-		canaryRedialPause = origRedialPause
-		canaryDialTimeout = origDialTimeout
+		livenessCheckInterval = origCheck
+		livenessUnhealthyWindow = origUnhealthy
+		livenessReadWindow = origReadWin
 	})
 
-	canaryDelay = 5 * time.Millisecond
-	canaryKeepAliveInterval = 10 * time.Millisecond
-	canaryReadWindow = 40 * time.Millisecond
-	canaryRedialWindow = 30 * time.Millisecond
-	canaryRedialPause = 10 * time.Millisecond
-	canaryDialTimeout = 20 * time.Millisecond
+	livenessCheckInterval = 10 * time.Millisecond
+	livenessUnhealthyWindow = 30 * time.Millisecond
+	livenessReadWindow = 40 * time.Millisecond
 
 	n := &Network{}
-	accepted := make(chan *i2pConn, 1)
 	stopCh := make(chan struct{})
 	recovered := make(chan struct{}, 1)
 
-	// 1. Recent peer activity vetoes recovery even when canary dial fails.
+	var unhealthy atomic.Bool
+	unhealthy.Store(true)
+
+	// 1. Recent peer activity vetoes recovery even when router status is unhealthy.
 	n.lastPeerRead.Store(time.Now().UnixNano())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		n.runLivenessWith(
-			func() (net.Conn, error) { return nil, errors.New("dial failed") },
-			accepted,
+			func() Stats {
+				if unhealthy.Load() {
+					return Stats{RouterRunning: true, DestinationReady: false}
+				}
+				return Stats{RouterRunning: true, DestinationReady: true, ActivePeers: 5, InboundTunnels: 3, OutboundTunnels: 3}
+			},
 			stopCh,
 			func() {
+				unhealthy.Store(false)
 				select {
 				case recovered <- struct{}{}:
 				default:
@@ -185,7 +183,7 @@ func TestLivenessTriggersRecoveryOnlyWhenSilent(t *testing.T) {
 		)
 	}()
 
-	// Wait past canaryReadWindow so peer activity ages out, then recovery must trigger.
+	// Wait past livenessReadWindow + livenessUnhealthyWindow so peer activity ages out, then recovery must trigger.
 	select {
 	case <-recovered:
 	case <-time.After(2 * time.Second):
