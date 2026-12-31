@@ -234,6 +234,13 @@ public sealed partial class MainWindow : Window
         {
             _conversationView.OpenThread(key);
             _shellView.SetDetailContent(_conversationView);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_activeSubview is null && (_overlays is null || !_overlays.HasActiveOverlay) && _ctrl.Store.ActiveThread == key)
+                {
+                    _conversationView?.FocusComposer();
+                }
+            });
         }
         _shellView.RefreshThreadList();
     }

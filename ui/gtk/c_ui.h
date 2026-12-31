@@ -410,6 +410,7 @@ void bounce_conv_scroll_to_bottom(void);
 guint bounce_conv_timeline_get_n_items(void);
 void bounce_conv_set_typing(const char *typing_text);
 void bounce_conv_set_pending_attachments(const char **names, const char **sizes, int count);
+void bounce_conv_focus_composer(void);
 void bounce_conv_clear_active(const char *select_prompt);
 void bounce_conv_show_group_invite(const char *group_id, const char *group_name,
                                    const char *invited_by_text,

@@ -890,6 +890,9 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(g_bounce.conv_composer_view));
     if (draft_text && draft_text[0]) {
         gtk_text_buffer_set_text(buf, draft_text, -1);
+        GtkTextIter end_it;
+        gtk_text_buffer_get_end_iter(buf, &end_it);
+        gtk_text_buffer_place_cursor(buf, &end_it);
     }
     g_signal_connect(buf, "changed", G_CALLBACK(on_composer_buffer_changed), NULL);
 
@@ -939,6 +942,37 @@ void bounce_conv_open_header(BounceThreadKind kind, const char *thread_id,
     if (g_bounce.is_narrow && !g_bounce.current_subview) {
         gtk_stack_set_visible_child_name(GTK_STACK(g_bounce.narrow_stack), "detail");
     }
+    bounce_conv_focus_composer();
+}
+
+static gboolean composer_focus_idle_cb(gpointer data) {
+    (void)data;
+    if (!g_bounce.conv_composer_view || !GTK_IS_TEXT_VIEW(g_bounce.conv_composer_view)) {
+        return G_SOURCE_REMOVE;
+    }
+    if (!g_bounce.conv_composer_stack ||
+        g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(g_bounce.conv_composer_stack)), "input") != 0) {
+        return G_SOURCE_REMOVE;
+    }
+    if (g_bounce.current_subview != NULL) {
+        return G_SOURCE_REMOVE;
+    }
+    if (g_bounce.modal_stack && g_bounce.modal_stack->len > 0) {
+        return G_SOURCE_REMOVE;
+    }
+    if (gtk_widget_is_visible(g_bounce.conv_composer_view) &&
+        gtk_widget_get_mapped(g_bounce.conv_composer_view)) {
+        gtk_widget_grab_focus(g_bounce.conv_composer_view);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+void bounce_conv_focus_composer(void) {
+    if (!g_bounce.conv_composer_view || !g_bounce.conv_composer_stack) return;
+    if (g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(g_bounce.conv_composer_stack)), "input") != 0) {
+        return;
+    }
+    g_idle_add(composer_focus_idle_cb, NULL);
 }
 
 // --- Timeline Rendering (virtualized GtkListView) ---

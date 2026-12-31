@@ -351,7 +351,13 @@ public sealed class ConversationView : Grid
         _narrowBackBtn.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public void FocusComposer() => _composerInput.Focus(FocusState.Programmatic);
+    public void FocusComposer()
+    {
+        if (_composerArea.Visibility == Visibility.Visible && _composerInput.IsEnabled)
+        {
+            _composerInput.Focus(FocusState.Programmatic);
+        }
+    }
 
     public void OpenThread(ThreadKey key)
     {

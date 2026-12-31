@@ -1685,4 +1685,7 @@ func (c *controller) closeSubview() {
 	c.subviewTargetID = chat.NilID
 	c.subviewStack = nil
 	C.bounce_shell_show_split()
+	if c.hasActiveThread && !c.activeShowingInvite {
+		C.bounce_conv_focus_composer()
+	}
 }

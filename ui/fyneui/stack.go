@@ -78,16 +78,18 @@ func (ui *ui) setContent(viewType int, content fyne.CanvasObject) {
 	}
 	ui.state.currentView = viewType
 
+	var focusThread thread
 	// On desktop, entering any subview clears activeThread so notifications fire normally;
 	// returning to the Main Shell restores activeThread to whichever conversation is open.
 	if !fyne.CurrentDevice().IsMobile() && ui.bounce != nil {
 		if viewType == viewTypeAllThreads {
 			if ui.state.openDesktopThread != chat.NilID {
-				if _, ok := ui.threads.get(ui.state.openDesktopThread); ok {
+				if t, ok := ui.threads.get(ui.state.openDesktopThread); ok {
 					if ui.state.activeThread != ui.state.openDesktopThread {
 						ui.state.activeThread = ui.state.openDesktopThread
 						ui.bounce.SetActiveThread(ui.state.openDesktopThread)
 					}
+					focusThread = t
 				} else {
 					ui.state.openDesktopThread = chat.NilID
 					ui.state.activeThread = chat.NilID
@@ -109,6 +111,12 @@ func (ui *ui) setContent(viewType int, content fyne.CanvasObject) {
 		}
 	} else {
 		ui.window.SetContent(content)
+	}
+
+	if focusThread != nil {
+		if entry := focusThread.getEntry(); entry != nil && entry.Visible() && !entry.Disabled() {
+			ui.window.Canvas().Focus(entry)
+		}
 	}
 }
 
