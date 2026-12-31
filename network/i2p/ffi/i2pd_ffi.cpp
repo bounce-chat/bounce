@@ -477,7 +477,7 @@ int i2pd_start(const i2pd_config_t* cfg, char** err_out) {
 		}
 
 		// Build synthetic command-line arguments so libi2pd uses strictly our directories
-		// and client-only settings, never reading /etc/i2pd or ~/.i2pd.
+		// and configured settings, never reading /etc/i2pd or ~/.i2pd.
 		// Note: bool_switch() options (notransit, ipv4, ipv6, reservedrange) take no =value;
 		// floodfill defaults to false and is also forced off via i2p::context.SetFloodfill(false).
 		std::vector<std::string> args;
@@ -486,8 +486,20 @@ int i2pd_start(const i2pd_config_t* cfg, char** err_out) {
 		if (cfg->certs_dir && cfg->certs_dir[0] != '\0') {
 			args.push_back(std::string("--certsdir=") + cfg->certs_dir);
 		}
-		args.push_back("--notransit");
-		args.push_back("--share=0");
+		if (cfg->enable_relay != 0) {
+			int bw = cfg->relay_bandwidth_kbps > 0 ? cfg->relay_bandwidth_kbps : 128;
+			int share = cfg->relay_share_ratio > 0 ? cfg->relay_share_ratio : 80;
+			if (share > 100) {
+				share = 100;
+			}
+			uint32_t max_tunnels = cfg->max_transit_tunnels > 0 ? cfg->max_transit_tunnels : 500;
+			args.push_back(std::string("--bandwidth=") + std::to_string(bw));
+			args.push_back(std::string("--share=") + std::to_string(share));
+			args.push_back(std::string("--limits.transittunnels=") + std::to_string(max_tunnels));
+		} else {
+			args.push_back("--notransit");
+			args.push_back("--share=0");
+		}
 		args.push_back("--reseed.verify=true");
 		if (cfg->enable_ipv4) {
 			args.push_back("--ipv4");
@@ -530,13 +542,27 @@ int i2pd_start(const i2pd_config_t* cfg, char** err_out) {
 		i2p::context.Init();
 		i2p::transport::InitTransports();
 
-		// Explicitly enforce client-only mode: libi2pd/api.cpp does not apply --notransit itself.
+		// Explicitly enforce relay / client-only settings: libi2pd/api.cpp does not apply
+		// --notransit, --bandwidth, --share, or --limits.transittunnels itself.
 		i2p::context.SetFloodfill(false);
-		i2p::context.SetAcceptsTunnels(false);
-		i2p::context.SetShareRatio(0);
+		if (cfg->enable_relay != 0) {
+			int bw = cfg->relay_bandwidth_kbps > 0 ? cfg->relay_bandwidth_kbps : 128;
+			int share = cfg->relay_share_ratio > 0 ? cfg->relay_share_ratio : 80;
+			if (share > 100) {
+				share = 100;
+			}
+			uint32_t max_tunnels = cfg->max_transit_tunnels > 0 ? cfg->max_transit_tunnels : 500;
+			i2p::context.SetBandwidth(bw);
+			i2p::context.SetShareRatio(share);
+			i2p::context.SetAcceptsTunnels(true);
+			i2p::tunnel::tunnels.SetMaxNumTransitTunnels(max_tunnels);
+		} else {
+			i2p::context.SetAcceptsTunnels(false);
+			i2p::context.SetShareRatio(0);
+			i2p::tunnel::tunnels.SetMaxNumTransitTunnels(2);
+		}
 		i2p::context.SetSupportsV4(cfg->enable_ipv4 != 0);
 		i2p::context.SetSupportsV6(cfg->enable_ipv6 != 0);
-		i2p::tunnel::tunnels.SetMaxNumTransitTunnels(2);
 
 		i2p::data::netdb.Start();
 		i2p::transport::transports.Start();

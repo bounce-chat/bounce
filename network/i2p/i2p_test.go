@@ -192,3 +192,14 @@ func TestLivenessTriggersRecoveryOnlyWhenSilent(t *testing.T) {
 	close(stopCh)
 	<-done
 }
+
+func TestNetworkRelayDefaultsOffAndEnablesViaRelay(t *testing.T) {
+	t.Parallel()
+	n := &Network{}
+	assert.False(t, n.relay.Load())
+	n.Relay()
+	assert.True(t, n.relay.Load())
+	assert.Equal(t, 128, relayBandwidthKBps)
+	assert.True(t, relayShareRatio > 0 && relayShareRatio <= 100)
+	assert.True(t, relayMaxTransitTunnels > 0)
+}

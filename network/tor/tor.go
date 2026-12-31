@@ -1631,6 +1631,10 @@ func (bounceTor *Network) VerifySignature(address string, data []byte, signature
 	return arti.Verify(publicKey, data, signature)
 }
 
+// Relay is intentionally a no-op for Tor: co-locating a public Tor relay with an onion service is
+// discouraged for anonymity and operational reasons, so Tor stays client + onion-service only.
+func (bounceTor *Network) Relay() {}
+
 func (bounceTor *Network) Shutdown() {
 	bounceTor.shutdownMutex.Lock()
 	if bounceTor.shutdown {

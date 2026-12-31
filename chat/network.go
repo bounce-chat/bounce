@@ -46,6 +46,12 @@ type Network interface {
 	// Verify the signature of data signed by a device with the provided address
 	VerifySignature(address string, data []byte, signature []byte) bool
 
+	// Relay enables participating/relaying traffic for the overlay network when supported and appropriate for
+	// long-lived instances (such as encrypted devices).  Providers where co-locating a relay with a client or
+	// hidden service is unsupported or discouraged (such as Tor) implement this as a no-op.  Must be called
+	// before Start.
+	Relay()
+
 	// Gracefully stop the network router
 	Shutdown()
 }

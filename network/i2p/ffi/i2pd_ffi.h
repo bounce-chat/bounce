@@ -30,6 +30,10 @@ typedef struct {
 	int outbound_quantity;
 	int enable_ipv4;
 	int enable_ipv6;
+	int enable_relay;
+	int relay_bandwidth_kbps;
+	int relay_share_ratio;
+	uint32_t max_transit_tunnels;
 	const char* log_level; // "debug", "info", "warn", "error", "none"
 } i2pd_config_t;
 

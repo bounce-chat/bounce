@@ -24,17 +24,21 @@ func Supported() bool {
 }
 
 type ffiConfig struct {
-	DataDir          string
-	CertsDir         string
-	PrivateKeys      []byte
-	LocalPort        uint16
-	InboundLength    int
-	OutboundLength   int
-	InboundQuantity  int
-	OutboundQuantity int
-	EnableIPv4       bool
-	EnableIPv6       bool
-	LogLevel         string
+	DataDir            string
+	CertsDir           string
+	PrivateKeys        []byte
+	LocalPort          uint16
+	InboundLength      int
+	OutboundLength     int
+	InboundQuantity    int
+	OutboundQuantity   int
+	EnableIPv4         bool
+	EnableIPv6         bool
+	EnableRelay        bool
+	RelayBandwidthKBps int
+	RelayShareRatio    int
+	MaxTransitTunnels  uint32
+	LogLevel           string
 }
 
 type ffiStream struct{}

@@ -3,4 +3,4 @@
 package i2p
 
 // libi2pdFingerprint identifies the libi2pd and FFI sources the linked archives were built from.
-const libi2pdFingerprint = "67378514d9d14533"
+const libi2pdFingerprint = "294ee21ee6a2da2b"

@@ -265,6 +265,8 @@ func (n *testNetwork) VerifySignature(address string, message []byte, signature 
 	return ed25519.Verify(pub, message, signature)
 }
 
+func (n *testNetwork) Relay() {}
+
 func (n *testNetwork) Shutdown() {
 	n.mu.Lock()
 	if !n.closed {

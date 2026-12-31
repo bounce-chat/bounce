@@ -32,6 +32,9 @@ var (
 	dialTimeout            = 90 * time.Second
 	readyPollInterval      = time.Second
 	progressLogInterval    = 15 * time.Second
+	relayBandwidthKBps     = 128
+	relayShareRatio        = 80
+	relayMaxTransitTunnels = uint32(500)
 	errNetworkStopped      = errors.New("i2p network is stopped")
 	errNetworkOffline      = errors.New("i2p network is offline")
 	errRouterAlreadyActive = errors.New("another embedded i2pd router is already running in this process")
@@ -92,6 +95,7 @@ type Network struct {
 
 	lastPeerRead      atomic.Int64
 	lastInboundAccept atomic.Int64
+	relay             atomic.Bool
 }
 
 var _ chat.Network = (*Network)(nil)
@@ -171,6 +175,12 @@ func (n *Network) Sign(data []byte) []byte {
 
 func (n *Network) VerifySignature(address string, data []byte, signature []byte) bool {
 	return VerifyDestinationSignature(address, data, signature)
+}
+
+// Relay enables I2P transit tunnel participation (non-floodfill) capped at relayBandwidthKBps.
+// Must be called before Start.
+func (n *Network) Relay() {
+	n.relay.Store(true)
 }
 
 // Stats returns the current embedded i2pd router status and cumulative transport bandwidth counters.
@@ -281,23 +291,37 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 		outQty = defaultTunnelQuantity
 	}
 
-	log.WithFields(log.Fields{
-		"version": ProviderVersion(),
-		"address": n.Address(),
-	}).Info("starting embedded I2P router (client-only, FFI)")
+	enableRelay := n.relay.Load()
+	if enableRelay {
+		log.WithFields(log.Fields{
+			"version":        ProviderVersion(),
+			"address":        n.Address(),
+			"bandwidth_kbps": relayBandwidthKBps,
+			"share_ratio":    relayShareRatio,
+		}).Info("starting embedded I2P router (relay, FFI)")
+	} else {
+		log.WithFields(log.Fields{
+			"version": ProviderVersion(),
+			"address": n.Address(),
+		}).Info("starting embedded I2P router (client-only, FFI)")
+	}
 
 	err = ffiStart(ffiConfig{
-		DataDir:          n.routerDirectory,
-		CertsDir:         certsDir,
-		PrivateKeys:      n.identity.PrivateKeys,
-		LocalPort:        0,
-		InboundLength:    inLen,
-		OutboundLength:   outLen,
-		InboundQuantity:  inQty,
-		OutboundQuantity: outQty,
-		EnableIPv4:       true,
-		EnableIPv6:       n.EnableIPv6,
-		LogLevel:         logLevel,
+		DataDir:            n.routerDirectory,
+		CertsDir:           certsDir,
+		PrivateKeys:        n.identity.PrivateKeys,
+		LocalPort:          0,
+		InboundLength:      inLen,
+		OutboundLength:     outLen,
+		InboundQuantity:    inQty,
+		OutboundQuantity:   outQty,
+		EnableIPv4:         true,
+		EnableIPv6:         n.EnableIPv6,
+		EnableRelay:        enableRelay,
+		RelayBandwidthKBps: relayBandwidthKBps,
+		RelayShareRatio:    relayShareRatio,
+		MaxTransitTunnels:  relayMaxTransitTunnels,
+		LogLevel:           logLevel,
 	})
 	if err != nil {
 		routerStateMutex.Lock()

@@ -318,6 +318,8 @@ func (t *testnet) VerifySignature(address string, data []byte, signature []byte)
 	return ed25519.Verify(publicKey, data, signature)
 }
 
+func (t *testnet) Relay() {}
+
 func (t *testnet) Shutdown() {
 	t.offlineMu.Lock()
 	if !t.closed {

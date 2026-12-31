@@ -64,17 +64,21 @@ func Supported() bool {
 }
 
 type ffiConfig struct {
-	DataDir          string
-	CertsDir         string
-	PrivateKeys      []byte
-	LocalPort        uint16
-	InboundLength    int
-	OutboundLength   int
-	InboundQuantity  int
-	OutboundQuantity int
-	EnableIPv4       bool
-	EnableIPv6       bool
-	LogLevel         string
+	DataDir            string
+	CertsDir           string
+	PrivateKeys        []byte
+	LocalPort          uint16
+	InboundLength      int
+	OutboundLength     int
+	InboundQuantity    int
+	OutboundQuantity   int
+	EnableIPv4         bool
+	EnableIPv6         bool
+	EnableRelay        bool
+	RelayBandwidthKBps int
+	RelayShareRatio    int
+	MaxTransitTunnels  uint32
+	LogLevel           string
 }
 
 type ffiStream struct {
@@ -118,18 +122,22 @@ func ffiStart(cfg ffiConfig) error {
 	}
 
 	cCfg := C.i2pd_config_t{
-		data_dir:          cDataDir,
-		certs_dir:         cCertsDir,
-		private_keys:      keyPtr,
-		private_keys_len:  C.size_t(len(cfg.PrivateKeys)),
-		local_port:        C.uint16_t(cfg.LocalPort),
-		inbound_length:    C.int(cfg.InboundLength),
-		outbound_length:   C.int(cfg.OutboundLength),
-		inbound_quantity:  C.int(cfg.InboundQuantity),
-		outbound_quantity: C.int(cfg.OutboundQuantity),
-		enable_ipv4:       boolToCInt(cfg.EnableIPv4),
-		enable_ipv6:       boolToCInt(cfg.EnableIPv6),
-		log_level:         cLogLevel,
+		data_dir:             cDataDir,
+		certs_dir:            cCertsDir,
+		private_keys:         keyPtr,
+		private_keys_len:     C.size_t(len(cfg.PrivateKeys)),
+		local_port:           C.uint16_t(cfg.LocalPort),
+		inbound_length:       C.int(cfg.InboundLength),
+		outbound_length:      C.int(cfg.OutboundLength),
+		inbound_quantity:     C.int(cfg.InboundQuantity),
+		outbound_quantity:    C.int(cfg.OutboundQuantity),
+		enable_ipv4:          boolToCInt(cfg.EnableIPv4),
+		enable_ipv6:          boolToCInt(cfg.EnableIPv6),
+		enable_relay:         boolToCInt(cfg.EnableRelay),
+		relay_bandwidth_kbps: C.int(cfg.RelayBandwidthKBps),
+		relay_share_ratio:    C.int(cfg.RelayShareRatio),
+		max_transit_tunnels:  C.uint32_t(cfg.MaxTransitTunnels),
+		log_level:            cLogLevel,
 	}
 
 	var cErr *C.char
