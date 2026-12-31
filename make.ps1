@@ -6,6 +6,7 @@
     .\make.ps1 doctor
     .\make.ps1 arti
     .\make.ps1 oqs
+    .\make.ps1 i2pd
     .\make.ps1 bind
     .\make.ps1 build
     .\make.ps1 build -NoBind
@@ -18,7 +19,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("help", "doctor", "arti", "oqs", "bind", "test", "build", "run", "release", "fyne", "clean")]
+    [ValidateSet("help", "doctor", "arti", "oqs", "i2pd", "bind", "test", "build", "run", "release", "fyne", "clean")]
     [string]$Target = "build",
 
     [ValidateSet("amd64", "arm64")]
@@ -82,6 +83,40 @@ function Resolve-MinGWCC {
         if ($fallback) { return $fallback.Name }
     }
     throw "MinGW C compiler not found ($($ArchConfig.PreferredCC)). Install MinGW-w64 (e.g. WinLibs or TDM-GCC-64) and ensure it is on PATH."
+}
+
+function Resolve-MinGWTool {
+    param([Parameter(Mandatory = $true)][string]$ToolName)
+    $ccCmd = Get-Command (Resolve-MinGWCC) -ErrorAction SilentlyContinue
+    if ($ccCmd) {
+        $binDir = Split-Path -Parent $ccCmd.Source
+        $candidate = Join-Path $binDir "$ToolName.exe"
+        if (Test-Path $candidate) { return $candidate }
+    }
+    $found = Get-Command $ToolName -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    throw "MinGW tool '$ToolName' not found alongside $(Resolve-MinGWCC) or on PATH."
+}
+
+function Resolve-Perl {
+    $candidates = @()
+    if ($env:PERL) { $candidates += $env:PERL }
+    $candidates += @(
+        "C:\Strawberry\perl\bin\perl.exe",
+        "C:\msys64\usr\bin\perl.exe"
+    )
+    $onPath = Get-Command perl -ErrorAction SilentlyContinue
+    if ($onPath) { $candidates += $onPath.Source }
+
+    foreach ($p in ($candidates | Select-Object -Unique)) {
+        if ($p -and (Test-Path $p)) {
+            # OpenSSL 3.x Configure requires IPC::Cmd and Locale::Maketext::Simple;
+            # Git for Windows ships a stripped perl.exe that omits them.
+            & $p -MIPC::Cmd -MLocale::Maketext::Simple -e "exit 0" 2>$null
+            if ($LASTEXITCODE -eq 0) { return $p }
+        }
+    }
+    throw "Full Perl with IPC::Cmd not found (needed to configure OpenSSL for libi2pd; Git for Windows' bundled perl is incomplete). Install Strawberry Perl (winget install StrawberryPerl.StrawberryPerl) or MSYS2 Perl (pacman -S perl)."
 }
 
 function Resolve-RustObjcopy {
@@ -251,6 +286,30 @@ function Invoke-Doctor {
         Write-Host ("  [INFO]    {0,-14} not built yet (run: .\make.ps1 oqs)" -f "liboqs.a") -ForegroundColor Yellow
     }
 
+    try {
+        $perl = Resolve-Perl
+        Write-Host ("  [OK]      {0,-14} {1}" -f "perl", $perl)
+    } catch {
+        Write-Host ("  [MISSING] {0,-14} {1}" -f "perl", $_.Exception.Message) -ForegroundColor Red
+        $ok = $false
+    }
+
+    $i2pdCMake = Join-Path $RepoRoot "network\i2p\i2pd\build\CMakeLists.txt"
+    if (Test-Path $i2pdCMake) {
+        Write-Host ("  [OK]      {0,-14} submodule present" -f "i2pd")
+    } else {
+        Write-Host ("  [MISSING] {0,-14} run: git submodule update --init --recursive" -f "i2pd") -ForegroundColor Red
+        $ok = $false
+    }
+
+    $i2pdLib = Join-Path $RepoRoot "network\i2p\lib\windows_$($ArchConfig.GoArch)\libi2pd_ffi.a"
+    if (Test-Path $i2pdLib) {
+        $mb = [Math]::Round((Get-Item (Join-Path $RepoRoot "network\i2p\lib\windows_$($ArchConfig.GoArch)\libi2pd.a")).Length / 1MB, 1)
+        Write-Host ("  [OK]      {0,-14} built ({1} MB)" -f "libi2pd.a", $mb)
+    } else {
+        Write-Host ("  [INFO]    {0,-14} not built yet (run: .\make.ps1 i2pd)" -f "libi2pd.a") -ForegroundColor Yellow
+    }
+
     $iscc = Resolve-InnoSetup
     if ($iscc) {
         Write-Host ("  [OK]      {0,-14} {1}" -f "inno setup", $iscc)
@@ -381,6 +440,276 @@ function Invoke-OQS {
     }
 }
 
+function Invoke-I2PD {
+    $i2pDir = Join-Path $RepoRoot "network\i2p"
+    $i2pdBuildCMake = Join-Path $i2pDir "i2pd\build\CMakeLists.txt"
+    if (-not (Test-Path $i2pdBuildCMake)) {
+        throw "network/i2p/i2pd submodule is not initialized. Run: git submodule update --init --recursive"
+    }
+    if ($ArchConfig.GoArch -ne "amd64") {
+        throw "Native Windows libi2pd build currently supports -Arch amd64 only (got $($ArchConfig.GoArch))."
+    }
+
+    $opensslVersion = "3.5.8"
+    $boostVersion = "1.92.0"
+    $boostSha256 = "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d"
+    $zlibVersion = "1.3.1"
+    $zlibSha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+
+    $platform = "windows_$($ArchConfig.GoArch)"
+    $srcDir = Join-Path $i2pDir "build\src"
+    $workDir = Join-Path $i2pDir "build\$platform"
+    $depsPrefix = Join-Path $workDir "deps"
+    $outDir = Join-Path $i2pDir "lib\$platform"
+    New-Item -ItemType Directory -Force -Path $srcDir, $workDir, $depsPrefix, $outDir | Out-Null
+
+    $cc = Resolve-MinGWTool "gcc"
+    $cxx = Resolve-MinGWTool "g++"
+    $ar = Resolve-MinGWTool "ar"
+    $ranlib = Resolve-MinGWTool "ranlib"
+    $mingwMake = Resolve-MinGWTool "mingw32-make"
+    $perl = Resolve-Perl
+    $jobs = [Math]::Max(1, [Environment]::ProcessorCount)
+    $gen = if (Get-Command ninja -ErrorAction SilentlyContinue) { "Ninja" } else { "MinGW Makefiles" }
+
+    $downloadAndVerify = {
+        param([string]$Url, [string]$OutFile, [string]$ExpectedSha256)
+        if (-not (Test-Path $OutFile)) {
+            Write-Host ">> downloading $Url" -ForegroundColor Cyan
+            $tmp = "$OutFile.tmp"
+            Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing
+            Move-Item -Force $tmp $OutFile
+        }
+        if ($ExpectedSha256) {
+            $actual = (Get-FileHash -Algorithm SHA256 -Path $OutFile).Hash.ToLowerInvariant()
+            if ($actual -ne $ExpectedSha256.ToLowerInvariant()) {
+                throw "SHA-256 mismatch for $OutFile (got $actual, want $ExpectedSha256)"
+            }
+            Write-Host "$(Split-Path -Leaf $OutFile): OK"
+        }
+    }
+
+    # 0. Fetch & verify OpenSSL, Boost, zlib sources into network/i2p/build/src
+    $opensslTar = Join-Path $srcDir "openssl-$opensslVersion.tar.gz"
+    $opensslShaFile = Join-Path $srcDir "openssl-$opensslVersion.tar.gz.sha256"
+    & $downloadAndVerify "https://github.com/openssl/openssl/releases/download/openssl-$opensslVersion/openssl-$opensslVersion.tar.gz.sha256" $opensslShaFile ""
+    $opensslExpected = ((Get-Content $opensslShaFile -Raw).Trim() -split '\s+')[0]
+    & $downloadAndVerify "https://github.com/openssl/openssl/releases/download/openssl-$opensslVersion/openssl-$opensslVersion.tar.gz" $opensslTar $opensslExpected
+    $opensslSrc = Join-Path $srcDir "openssl-$opensslVersion"
+    if (-not (Test-Path $opensslSrc)) {
+        Write-Host ">> extracting openssl-$opensslVersion" -ForegroundColor Cyan
+        Invoke-Checked "tar" @("-xzf", $opensslTar, "-C", $srcDir)
+    }
+
+    $boostTar = Join-Path $srcDir "boost-$boostVersion-cmake.tar.xz"
+    & $downloadAndVerify "https://github.com/boostorg/boost/releases/download/boost-$boostVersion/boost-$boostVersion-cmake.tar.xz" $boostTar $boostSha256
+    $boostSrc = Join-Path $srcDir "boost-$boostVersion"
+    if (-not (Test-Path $boostSrc)) {
+        Write-Host ">> extracting boost-$boostVersion" -ForegroundColor Cyan
+        Invoke-Checked "tar" @("-xf", $boostTar, "-C", $srcDir)
+    }
+
+    $zlibTar = Join-Path $srcDir "zlib-$zlibVersion.tar.gz"
+    & $downloadAndVerify "https://github.com/madler/zlib/releases/download/v$zlibVersion/zlib-$zlibVersion.tar.gz" $zlibTar $zlibSha256
+    $zlibSrc = Join-Path $srcDir "zlib-$zlibVersion"
+    if (-not (Test-Path $zlibSrc)) {
+        Write-Host ">> extracting zlib-$zlibVersion" -ForegroundColor Cyan
+        Invoke-Checked "tar" @("-xzf", $zlibTar, "-C", $srcDir)
+    }
+
+    $ccPosix = $cc -replace '\\', '/'
+    $cxxPosix = $cxx -replace '\\', '/'
+    $arPosix = $ar -replace '\\', '/'
+    $ranlibPosix = $ranlib -replace '\\', '/'
+    $depsPosix = $depsPrefix -replace '\\', '/'
+
+    $prevPath = $env:PATH
+    $prevGOOS = $env:GOOS
+    $prevGOARCH = $env:GOARCH
+    $prevCGO = $env:CGO_ENABLED
+    $prevGOFLAGS = $env:GOFLAGS
+
+    Push-Location $i2pDir
+    try {
+        # Ensure MinGW bin precedes Git/MSYS usr/bin (for OpenSSL's perl/sh) so gcc/ar stay MinGW.
+        $mingwBin = Split-Path -Parent $cc
+        $perlBin = Split-Path -Parent $perl
+        $env:PATH = "$mingwBin;$prevPath;$perlBin"
+
+        # 1. Static zlib
+        $zlibOutLib = Join-Path $depsPrefix "lib\libz.a"
+        if (-not (Test-Path $zlibOutLib)) {
+            Write-Host ">> [$platform] building static zlib $zlibVersion" -ForegroundColor Cyan
+            $zlibBuild = Join-Path $workDir "zlib-build"
+            if (Test-Path $zlibBuild) { Remove-Item -Recurse -Force $zlibBuild }
+            Invoke-Checked "cmake" @(
+                "-G", $gen,
+                "-S", $zlibSrc,
+                "-B", $zlibBuild,
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DBUILD_SHARED_LIBS=OFF",
+                "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+                "-DZLIB_BUILD_EXAMPLES=OFF",
+                "-DCMAKE_C_COMPILER=$ccPosix",
+                "-DCMAKE_INSTALL_PREFIX=$depsPosix"
+            )
+            Invoke-Checked "cmake" @("--build", $zlibBuild, "--target", "zlibstatic", "-j", "$jobs")
+            New-Item -ItemType Directory -Force -Path (Join-Path $depsPrefix "lib"), (Join-Path $depsPrefix "include") | Out-Null
+            if (Test-Path (Join-Path $zlibBuild "libz.a")) {
+                Copy-Item -Force (Join-Path $zlibBuild "libz.a") $zlibOutLib
+            } else {
+                Copy-Item -Force (Join-Path $zlibBuild "libzlibstatic.a") $zlibOutLib
+            }
+            Copy-Item -Force (Join-Path $zlibSrc "zlib.h") (Join-Path $depsPrefix "include\zlib.h")
+            Copy-Item -Force (Join-Path $zlibBuild "zconf.h") (Join-Path $depsPrefix "include\zconf.h")
+        }
+
+        # 2. Static OpenSSL (mingw64)
+        $sslLib = Join-Path $depsPrefix "lib\libssl.a"
+        $cryptoLib = Join-Path $depsPrefix "lib\libcrypto.a"
+        if (-not ((Test-Path $sslLib) -and (Test-Path $cryptoLib))) {
+            Write-Host ">> [$platform] building static OpenSSL $opensslVersion (mingw64)" -ForegroundColor Cyan
+            $sslBuild = Join-Path $workDir "openssl-build"
+            if (Test-Path $sslBuild) { Remove-Item -Recurse -Force $sslBuild }
+            New-Item -ItemType Directory -Force -Path $sslBuild | Out-Null
+            Push-Location $sslBuild
+            try {
+                $configureScript = (Join-Path $opensslSrc "Configure") -replace '\\', '/'
+                Invoke-Checked $perl @(
+                    $configureScript, "mingw64",
+                    "--prefix=$depsPosix",
+                    "--libdir=lib",
+                    "--openssldir=/nonexistent",
+                    "no-autoload-config", "no-shared", "no-module", "no-dso", "no-engine", "no-tests", "no-docs", "no-apps"
+                )
+                Invoke-Checked $mingwMake @("-j", "$jobs", "build_libs")
+                Invoke-Checked $mingwMake @("install_dev")
+            }
+            finally {
+                Pop-Location
+            }
+        }
+
+        # 3. Static Boost (program_options + header-only modules used by libi2pd)
+        $boostPoLib = Get-ChildItem -Path (Join-Path $depsPrefix "lib") -Filter "libboost_program_options*.a" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $boostPoLib) {
+            Write-Host ">> [$platform] building static Boost $boostVersion (program_options + headers)" -ForegroundColor Cyan
+            $boostBuild = Join-Path $workDir "boost-build"
+            if (Test-Path $boostBuild) { Remove-Item -Recurse -Force $boostBuild }
+            Invoke-Checked "cmake" @(
+                "-G", $gen,
+                "-S", $boostSrc,
+                "-B", $boostBuild,
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DBUILD_SHARED_LIBS=OFF",
+                "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+                "-DCMAKE_C_COMPILER=$ccPosix",
+                "-DCMAKE_CXX_COMPILER=$cxxPosix",
+                "-DCMAKE_INSTALL_PREFIX=$depsPosix",
+                "-DBOOST_ENABLE_CMAKE=ON",
+                "-DBOOST_INSTALL_LAYOUT=system",
+                "-DBOOST_INCLUDE_LIBRARIES=program_options;atomic;asio;beast;intrusive;property_tree;unordered;algorithm;lexical_cast;endian"
+            )
+            Invoke-Checked "cmake" @("--build", $boostBuild, "-j", "$jobs")
+            Invoke-Checked "cmake" @("--install", $boostBuild)
+            $boostPoLib = Get-ChildItem -Path (Join-Path $depsPrefix "lib") -Filter "libboost_program_options*.a" | Select-Object -First 1
+        }
+
+        $boostIncDir = Join-Path $depsPrefix "include"
+        if (-not (Test-Path (Join-Path $boostIncDir "boost"))) {
+            $versionedInc = Get-ChildItem -Path $boostIncDir -Directory -Filter "boost-*" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($versionedInc) { $boostIncDir = $versionedInc.FullName }
+        }
+
+        # 4. Static libi2pd.a (core router only)
+        Write-Host ">> [$platform] building static libi2pd.a" -ForegroundColor Cyan
+        $i2pdBuild = Join-Path $workDir "i2pd-build"
+        if (Test-Path $i2pdBuild) { Remove-Item -Recurse -Force $i2pdBuild }
+        Invoke-Checked "cmake" @(
+            "-G", $gen,
+            "-S", (Join-Path $i2pDir "i2pd\build"),
+            "-B", $i2pdBuild,
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DBUILD_SHARED_LIBS=OFF",
+            "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+            "-DWITH_LIBRARY=ON",
+            "-DWITH_BINARY=OFF",
+            "-DWITH_STATIC=ON",
+            "-DWITH_UPNP=OFF",
+            "-DWITH_TORRENTS=OFF",
+            "-DBUILD_TESTING=OFF",
+            "-DCMAKE_C_COMPILER=$ccPosix",
+            "-DCMAKE_CXX_COMPILER=$cxxPosix",
+            "-DCMAKE_AR=$arPosix",
+            "-DCMAKE_RANLIB=$ranlibPosix",
+            "-DCMAKE_PREFIX_PATH=$depsPosix",
+            "-DOPENSSL_ROOT_DIR=$depsPosix",
+            "-DOPENSSL_USE_STATIC_LIBS=ON",
+            "-DZLIB_ROOT=$depsPosix",
+            "-DZLIB_INCLUDE_DIR=$depsPosix/include",
+            "-DZLIB_LIBRARY=$depsPosix/lib/libz.a",
+            "-DBoost_DIR=$depsPosix/lib/cmake/Boost-$boostVersion",
+            "-DCMAKE_CXX_FLAGS=-fPIC -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0A00 -DNOMINMAX"
+        )
+        Invoke-Checked "cmake" @("--build", $i2pdBuild, "--target", "libi2pd", "-j", "$jobs")
+
+        # 5. Static libi2pd_ffi.a
+        Write-Host ">> [$platform] building static libi2pd_ffi.a" -ForegroundColor Cyan
+        $ffiObj = Join-Path $workDir "i2pd_ffi.o"
+        $ffiLib = Join-Path $outDir "libi2pd_ffi.a"
+        Invoke-Checked $cxx @(
+            "-O2", "-fPIC", "-std=c++23",
+            "-DOPENSSL_SUPPRESS_DEPRECATED",
+            "-Wall", "-Wextra", "-Wno-unused-parameter",
+            "-DWIN32_LEAN_AND_MEAN", "-D_WIN32_WINNT=0x0A00", "-DNOMINMAX",
+            "-I$depsPrefix\include",
+            "-I$boostIncDir",
+            "-I$i2pDir\i2pd\libi2pd",
+            "-I$i2pDir\ffi",
+            "-c", (Join-Path $i2pDir "ffi\i2pd_ffi.cpp"),
+            "-o", $ffiObj
+        )
+        Invoke-Checked $ar @("rcs", $ffiLib, $ffiObj)
+        Invoke-Checked $ranlib @($ffiLib)
+
+        # 6. Collect self-contained static archives (+ static libstdc++.a / libwinpthread.a)
+        Copy-Item -Force (Join-Path $i2pdBuild "libi2pd.a") (Join-Path $outDir "libi2pd.a")
+        Copy-Item -Force $boostPoLib.FullName (Join-Path $outDir "libboost_program_options.a")
+        Copy-Item -Force $sslLib (Join-Path $outDir "libssl.a")
+        Copy-Item -Force $cryptoLib (Join-Path $outDir "libcrypto.a")
+        Copy-Item -Force $zlibOutLib (Join-Path $outDir "libz.a")
+
+        $libstdcxx = (& $cxx "-print-file-name=libstdc++.a").Trim()
+        if ($libstdcxx -and (Test-Path $libstdcxx)) {
+            Copy-Item -Force $libstdcxx (Join-Path $outDir "libstdc++.a")
+        } else {
+            throw "Could not locate static libstdc++.a via $cxx -print-file-name=libstdc++.a (got '$libstdcxx')"
+        }
+        $libwinpthread = (& $cxx "-print-file-name=libwinpthread.a").Trim()
+        if ($libwinpthread -and (Test-Path $libwinpthread)) {
+            Copy-Item -Force $libwinpthread (Join-Path $outDir "libpthread.a")
+        } else {
+            throw "Could not locate static libwinpthread.a via $cxx -print-file-name=libwinpthread.a (got '$libwinpthread')"
+        }
+
+        Write-Host ">> wrote archives to $outDir" -ForegroundColor Green
+
+        $env:GOOS = $null
+        $env:GOARCH = $null
+        $env:CGO_ENABLED = $null
+        $env:GOFLAGS = $null
+        Invoke-Checked "go" @("run", "./tools/stamp")
+    }
+    finally {
+        $env:PATH = $prevPath
+        $env:GOOS = $prevGOOS
+        $env:GOARCH = $prevGOARCH
+        $env:CGO_ENABLED = $prevCGO
+        $env:GOFLAGS = $prevGOFLAGS
+        Pop-Location
+    }
+}
+
 function Invoke-Bind {
     $artiLib = Join-Path $RepoRoot "network\tor\go-arti\lib\windows_$($ArchConfig.GoArch)\libarti_ffi.a"
     if (-not (Test-Path $artiLib)) {
@@ -389,6 +718,10 @@ function Invoke-Bind {
     $oqsLib = Join-Path $RepoRoot "encryption\oqs\lib\windows_$($ArchConfig.GoArch)\liboqs.a"
     if (-not (Test-Path $oqsLib)) {
         throw "Missing $oqsLib. Build liboqs first with: .\make.ps1 oqs"
+    }
+    $i2pdLib = Join-Path $RepoRoot "network\i2p\lib\windows_$($ArchConfig.GoArch)\libi2pd_ffi.a"
+    if (-not (Test-Path $i2pdLib)) {
+        throw "Missing $i2pdLib. Build libi2pd first with: .\make.ps1 i2pd"
     }
 
     $cc = Resolve-MinGWCC
@@ -416,7 +749,7 @@ function Invoke-Bind {
         $env:GOOS = "windows"
         $env:GOARCH = $ArchConfig.GoArch
 
-        $ldflags = "-s -w -extldflags=-static-libgcc -X github.com/bounce-chat/bounce/chat.buildRevision=$rev -X github.com/bounce-chat/bounce/chat.buildModified=$mod"
+        $ldflags = "-s -w -extldflags '-static-libgcc -static-libstdc++ -Wl,-Bstatic -lpthread -Wl,-Bdynamic' -X github.com/bounce-chat/bounce/chat.buildRevision=$rev -X github.com/bounce-chat/bounce/chat.buildModified=$mod"
         Invoke-Checked "go" @(
             "build",
             "-buildmode=c-shared",
@@ -578,6 +911,14 @@ function Invoke-Fyne {
     if (-not (Test-Path $artiLib)) {
         throw "Missing $artiLib. Build Arti first with: .\make.ps1 arti"
     }
+    $oqsLib = Join-Path $RepoRoot "encryption\oqs\lib\windows_$($ArchConfig.GoArch)\liboqs.a"
+    if (-not (Test-Path $oqsLib)) {
+        throw "Missing $oqsLib. Build liboqs first with: .\make.ps1 oqs"
+    }
+    $i2pdLib = Join-Path $RepoRoot "network\i2p\lib\windows_$($ArchConfig.GoArch)\libi2pd_ffi.a"
+    if (-not (Test-Path $i2pdLib)) {
+        throw "Missing $i2pdLib. Build libi2pd first with: .\make.ps1 i2pd"
+    }
 
     $cc = Resolve-MinGWCC
     $prevCC = $env:CC
@@ -635,6 +976,7 @@ switch ($Target) {
         Write-Host "  doctor   Check installed Windows build prerequisites (git, go, gcc, rust, dotnet, inno setup)"
         Write-Host "  arti     Build network/tor/go-arti static library (libarti_ffi.a) and stamp it"
         Write-Host "  oqs      Build encryption/oqs static library (liboqs.a) and stamp it"
+        Write-Host "  i2pd     Build network/i2p static libraries (libi2pd.a, libi2pd_ffi.a, OpenSSL, Boost, zlib) and stamp them"
         Write-Host "  bind     Build ui\windows\Bounce\Native\bounce_engine.dll"
         Write-Host "  test     Run i18n, Go bridge, and WinUI C# unit tests"
         Write-Host "  build    Build bounce_engine.dll (unless -NoBind) and Debug WinUI 3 app"
@@ -646,6 +988,7 @@ switch ($Target) {
     "doctor"  { Invoke-Doctor }
     "arti"    { Invoke-Arti }
     "oqs"     { Invoke-OQS }
+    "i2pd"    { Invoke-I2PD }
     "bind"    { Invoke-Bind }
     "test"    { Invoke-Test }
     "build"   { Invoke-Build }
