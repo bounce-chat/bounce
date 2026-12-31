@@ -18,9 +18,11 @@ Bounce is a distributed group chat application that protects metadata, with a fa
 
 Each instance of Bounce includes a Tor hidden service, and all connections between devices occur over Tor.  Users can own multiple devices, including encrypted devices that do not have access to the message contents.  Users add contacts by scanning a code on the other person's device, or by meeting them in a group, there is no global namespace of all users.  Messages are scoped to their user or group, and gossiped between devices that are in scope and online.  Devices coming online have an efficient way to catch up.  Group states (name, admin status, etc) can survive a bad actor attempting to mess with history, so long as the majority of users are honest.  For more details, see the [goals](docs/goals.md) and [design document](docs/design.md).
 
+Bounce is crypto agile and uses hybrid post-quantum cryptography everywhere (two post-quantum algorithms for each cryptography primitive, based on different assumptions).  See [encryption](encryption/) for more details.
+
 ## Status
 
-Bounce is under active development, and some breaking changes are still expected.  Clients should all be on the latest release to communicate, and upgrade paths are not yet guaranteed.  Bounce has been thoroughly audited by Fable 5.2 and Gemini Neon and uses post-quantum cryptography in the protocol, though the Tor network is not post-quantum.  Please open an issue if a feature in the UI is not behaving as expected.
+Bounce is under active development, and some breaking changes are still expected.  Clients should all be on the latest release to communicate, and upgrade paths are not yet guaranteed.  Bounce has been thoroughly audited by Fable 5.2 and Gemini Neon.  Please open an issue if a feature in the UI is not behaving as expected.
 
 |Platform|Status|UI|Notes|
 |---|:-:|---|---|
