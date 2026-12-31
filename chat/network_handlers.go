@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"time"
-
 	log "github.com/sirupsen/logrus"
 )
 
@@ -90,10 +88,8 @@ func (b *Bounce) networkOnlineFor(netProvider Network) {
 		}
 	}
 
-	// A network just came online, so clear failed-dial cooldowns to allow immediate dialing over it.
-	b.devicePool.lastDialMutex.Lock()
-	b.devicePool.lastFailedDial = make(map[ID]time.Time)
-	b.devicePool.lastDialMutex.Unlock()
+	// A network just came online, so clear failed-dial cooldowns on that network to allow immediate dialing over it.
+	b.devicePool.clearDialCooldownForNetwork(name, true)
 
 	if !b.encrypted {
 		b.auditPeers()
@@ -122,10 +118,7 @@ func (b *Bounce) networkOfflineFor(netProvider Network) {
 	// At least one other network provider is still online: tear down only sockets that used
 	// the offline network, reset dial cooldowns, and trigger an audit to fail over onto the
 	// surviving network(s) without emitting a global NetworkOffline event.
-	b.devicePool.lastDialMutex.Lock()
-	b.devicePool.lastDial = make(map[ID]time.Time)
-	b.devicePool.lastFailedDial = make(map[ID]time.Time)
-	b.devicePool.lastDialMutex.Unlock()
+	b.devicePool.clearAllDialCooldowns()
 
 	b.devicePool.deviceMutex.Lock()
 	devices := make([]*remoteDevice, 0, len(b.devicePool.devices))
@@ -149,10 +142,7 @@ func (b *Bounce) clearAllNetworkConnections() {
 	// No network is online any more, so every remote device entry is stale. They are cleared
 	// now, along with the dial cooldowns, so that the audit run by the online report that
 	// follows a recovery dials into a pool that survives rather than one about to be thrown away.
-	b.devicePool.lastDialMutex.Lock()
-	b.devicePool.lastDial = make(map[ID]time.Time)
-	b.devicePool.lastFailedDial = make(map[ID]time.Time)
-	b.devicePool.lastDialMutex.Unlock()
+	b.devicePool.clearAllDialCooldowns()
 	b.devicePool.closePendingHandshakes()
 	b.devicePool.deviceMutex.Lock()
 	oldDevices := b.devicePool.devices

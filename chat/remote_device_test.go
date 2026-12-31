@@ -376,3 +376,115 @@ func TestWireIntegersAreBigEndian(t *testing.T) {
 	nonce := encryptedChunkNonce(12, 0x01020304)
 	assert.Equal(t, []byte{0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02, 0x03, 0x04}, nonce)
 }
+
+func newMockTunnelForNet(t *testing.T, networkName string) *deviceTunnel {
+	t.Helper()
+	c1, c2 := net.Pipe()
+	t.Cleanup(func() {
+		c1.Close()
+		c2.Close()
+	})
+	return &deviceTunnel{
+		conn:          c1,
+		underlyingNet: networkName,
+	}
+}
+
+func TestRemoteDevicePerNetworkPruningAndChunkDutyHysteresis(t *testing.T) {
+	t.Parallel()
+	rd := newRemoteDevice(NewID())
+	t.Cleanup(rd.shutdown)
+
+	// Start with 1 tor socket (200ms RTT) and 1 i2p socket (300ms RTT): tor becomes chunkNetwork.
+	tor1, wasDisc := rd.addTunnelWithRTT(newMockTunnelForNet(t, "tor"), 200*time.Millisecond)
+	assert.True(t, wasDisc)
+	assert.Equal(t, "tor", rd.chunkDutyNetwork())
+
+	i2p1, wasDisc := rd.addTunnelWithRTT(newMockTunnelForNet(t, "i2p"), 300*time.Millisecond)
+	assert.False(t, wasDisc)
+	assert.Equal(t, "tor", rd.chunkDutyNetwork())
+	assert.Equal(t, 1, rd.socketCountOnNetwork("tor"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+
+	// Adding a 2nd and 3rd tor socket keeps 2 tor sockets and NEVER evicts i2p1.
+	tor2, _ := rd.addTunnelWithRTT(newMockTunnelForNet(t, "tor"), 180*time.Millisecond)
+	tor3, _ := rd.addTunnelWithRTT(newMockTunnelForNet(t, "tor"), 220*time.Millisecond)
+	assert.Equal(t, 2, rd.socketCountOnNetwork("tor"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+	assert.Equal(t, 3, rd.connectedSockets())
+
+	tor3.Lock()
+	tor3Alive := tor3.alive
+	tor3.Unlock()
+	assert.False(t, tor3Alive, "excess 3rd tor socket must be pruned")
+
+	i2p1.Lock()
+	i2p1Alive := i2p1.alive
+	i2p1.Unlock()
+	assert.True(t, i2p1Alive, "i2p socket must not be evicted by excess tor sockets")
+
+	// Lowest-RTT socket on chunkNetwork (tor2 at 180ms vs tor1 at 200ms) holds chunkDuty.
+	tor1.Lock()
+	assert.False(t, tor1.chunkDuty)
+	tor1.Unlock()
+	tor2.Lock()
+	assert.True(t, tor2.chunkDuty)
+	tor2.Unlock()
+
+	// Hysteresis: a single fast RTT sample on i2p must NOT immediately switch chunkNetwork.
+	i2p1.Lock()
+	i2p1.rtt = 50 * time.Millisecond
+	i2p1.Unlock()
+	rd.onSocketRTTUpdated()
+	assert.Equal(t, "tor", rd.chunkDutyNetwork(), "single fast sample must not flap chunkDuty")
+
+	// A second consecutive fast sample confirms the switch to i2p, trimming tor back to 1 socket.
+	rd.onSocketRTTUpdated()
+	assert.Equal(t, "i2p", rd.chunkDutyNetwork(), "second consecutive fast sample should switch chunkDuty to i2p")
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("tor"))
+	i2p1.Lock()
+	assert.True(t, i2p1.chunkDuty)
+	i2p1.Unlock()
+
+	// Closing i2p1 immediately promotes the surviving tor socket back to chunkDuty.
+	i2p1.close()
+	rd.pruneSockets()
+	assert.Equal(t, "tor", rd.chunkDutyNetwork())
+	assert.Equal(t, 1, rd.socketCountOnNetwork("tor"))
+}
+
+func TestKeepAlivePingPongUpdatesSocketRTT(t *testing.T) {
+	t.Parallel()
+	ping, nonce := newKeepAlivePing()
+	kind, decoded, ok := decodeKeepAlivePingPong(ping.getPayload())
+	assert.True(t, ok)
+	assert.Equal(t, keepAliveKindPing, kind)
+	assert.Equal(t, nonce, decoded)
+
+	pong := newKeepAlivePong(nonce)
+	kind, decoded, ok = decodeKeepAlivePingPong(pong.getPayload())
+	assert.True(t, ok)
+	assert.Equal(t, keepAliveKindPong, kind)
+	assert.Equal(t, nonce, decoded)
+
+	// Legacy payloads are cleanly ignored by ping/pong decoder.
+	_, _, ok = decodeKeepAlivePingPong([]byte("keep-alive"))
+	assert.False(t, ok)
+
+	s := &socket{pongs: make(chan [8]byte, 4)}
+	sent := s.nextKeepAlivePing()
+	_, sentNonce, ok := decodeKeepAlivePingPong(sent.getPayload())
+	assert.True(t, ok)
+	time.Sleep(5 * time.Millisecond)
+
+	// Mismatched nonce is ignored; matching nonce updates EWMA RTT.
+	var wrongNonce [8]byte
+	wrongNonce[0] = sentNonce[0] ^ 0xff
+	assert.False(t, s.recordKeepAlivePong(wrongNonce))
+	assert.True(t, s.recordKeepAlivePong(sentNonce))
+	s.Lock()
+	rtt := s.rtt
+	s.Unlock()
+	assert.True(t, rtt >= time.Millisecond)
+}

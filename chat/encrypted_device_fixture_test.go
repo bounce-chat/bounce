@@ -149,8 +149,12 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 // peers (such as another user connecting to the same encrypted host) are left intact.
 func disconnectFrom(t *testing.T, a *Bounce, b *Bounce) {
 	t.Helper()
-	a.devicePool.updateLastDial(b.localDeviceID)
-	b.devicePool.updateLastDial(a.localDeviceID)
+	for _, n := range a.localNetworks() {
+		a.devicePool.updateLastDialOnNetwork(b.localDeviceID, n.Name())
+	}
+	for _, n := range b.localNetworks() {
+		b.devicePool.updateLastDialOnNetwork(a.localDeviceID, n.Name())
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a.getRemoteDevice(b.localDeviceID).shutdown()

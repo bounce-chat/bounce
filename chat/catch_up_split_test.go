@@ -171,8 +171,12 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 // sever closes every socket between two peers and waits until both sides agree
 func sever(t *testing.T, a, b *Bounce) {
 	t.Helper()
-	a.devicePool.updateLastDial(b.localDeviceID)
-	b.devicePool.updateLastDial(a.localDeviceID)
+	for _, n := range a.localNetworks() {
+		a.devicePool.updateLastDialOnNetwork(b.localDeviceID, n.Name())
+	}
+	for _, n := range b.localNetworks() {
+		b.devicePool.updateLastDialOnNetwork(a.localDeviceID, n.Name())
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a.devicePool.closePendingHandshakes()

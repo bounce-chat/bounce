@@ -269,7 +269,7 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	t.Cleanup(me.Shutdown)
 
 	secretOf := func(syncStr string) string {
-		_, _, _, secret, err := me.parseSyncString(syncStr)
+		_, _, secret, err := me.parseSyncString(syncStr)
 		assert.NoError(t, err)
 		return secret
 	}

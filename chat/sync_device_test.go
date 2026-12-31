@@ -184,7 +184,7 @@ func TestSyncRequestCancelledAfterSendingIgnoresTheAnswer(t *testing.T) {
 	requester := newBounce()
 	t.Cleanup(requester.Shutdown)
 	code := offer.newSyncString()
-	_, _, _, secret, err := offer.parseSyncString(code)
+	_, _, secret, err := offer.parseSyncString(code)
 	assert.NoError(t, err)
 
 	// The offer device is kept from answering until the request has been cancelled
@@ -646,7 +646,7 @@ func TestSyncDeviceOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	t.Cleanup(me.Shutdown)
 
 	secretOf := func(syncStr string) string {
-		_, _, _, secret, err := me.parseSyncString(syncStr)
+		_, _, secret, err := me.parseSyncString(syncStr)
 		assert.NoError(t, err)
 		return secret
 	}

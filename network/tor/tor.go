@@ -1070,6 +1070,13 @@ func (bounceTor *Network) setOnline(online bool) {
 	}
 }
 
+// Online reports whether the embedded Tor network currently considers itself online.
+func (bounceTor *Network) Online() bool {
+	torLock.Lock()
+	defer torLock.Unlock()
+	return bounceTor.online
+}
+
 func (bounceTor *Network) Address() string {
 	if bounceTor.address != "" {
 		return bounceTor.address

@@ -397,15 +397,16 @@ func TestSyncStringIncludesDeviceIDAndPinsHandshake(t *testing.T) {
 
 	// 4-part sync string round-trip
 	raw := alice.newSyncString()
-	netName, addr, devID, secret, err := me.parseSyncString(raw)
+	endpoints, devID, secret, err := me.parseSyncString(raw)
 	assert.NoError(t, err)
-	assert.Equal(t, alice.network.Name(), netName)
-	assert.Equal(t, alice.network.Address(), addr)
+	assert.Equal(t, 1, len(endpoints))
+	assert.Equal(t, alice.network.Name(), endpoints[0].Network)
+	assert.Equal(t, alice.network.Address(), endpoints[0].Address)
 	assert.Equal(t, alice.localDeviceID, devID)
 	assert.True(t, len(secret) > 0)
 
 	// Legacy 3-part sync string without device ID is rejected
-	_, _, _, _, err = me.parseSyncString(alice.network.Name() + "://" + alice.network.Address() + ":deadbeef")
+	_, _, _, err = me.parseSyncString(alice.network.Name() + "://" + alice.network.Address() + ":deadbeef")
 	assert.Error(t, err)
 
 	// A sync string pointing at Alice's network address but pinning a DIFFERENT device ID must fail

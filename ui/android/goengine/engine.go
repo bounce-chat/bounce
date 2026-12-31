@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bounce-chat/bounce/chat"
@@ -17,15 +20,49 @@ import (
 
 var errNotStarted = errors.New("engine not started")
 
+// backgroundI2PFallbackDelay is how long a background poll waits for Tor to complete sync before
+// activating the deferred I2P network and recording sticky fallback for subsequent wakes.
+const backgroundI2PFallbackDelay = 10 * time.Second
+
+func backgroundI2PFallbackMarker(configDir string) string {
+	return filepath.Join(configDir, "i2p", "bg_fallback")
+}
+
+func hasBackgroundI2PFallback(configDir string) bool {
+	if configDir == "" {
+		return false
+	}
+	_, err := os.Stat(backgroundI2PFallbackMarker(configDir))
+	return err == nil
+}
+
+func setBackgroundI2PFallback(configDir string, enabled bool) {
+	if configDir == "" {
+		return
+	}
+	marker := backgroundI2PFallbackMarker(configDir)
+	if !enabled {
+		_ = os.Remove(marker)
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(marker), 0700); err != nil {
+		return
+	}
+	_ = os.WriteFile(marker, []byte("1\n"), 0600)
+}
+
 // Engine is the bound handle around chat.Engine. All fields are unexported:
 // gobind generates getters and setters for exported struct fields and we want
 // none of that surface.
 type Engine struct {
-	mu         sync.RWMutex
-	e          chat.Engine
-	net        *tor.Network
-	i2pNet     *i2p.Network
-	eventsDone chan struct{}
+	mu                 sync.RWMutex
+	e                  chat.Engine
+	net                *tor.Network
+	i2pNet             *i2p.Network
+	configDir          string
+	deferHiddenService bool
+	i2pStickyFallback  bool
+	eventsDone         chan struct{}
 
 	// syncMu guards syncCancel for the active WaitForSync call so
 	// CancelWaitForSync can unblock it from another thread without taking mu.
@@ -92,8 +129,14 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	torNet := &tor.Network{DeferHiddenService: deferHiddenService}
 	nets := []chat.Network{torNet}
 	var i2pNet *i2p.Network
+	stickyFallback := false
 	if i2p.Supported() {
-		i2pNet = &i2p.Network{DeferStart: deferHiddenService}
+		if deferHiddenService {
+			stickyFallback = hasBackgroundI2PFallback(configDir)
+			i2pNet = &i2p.Network{DeferStart: !stickyFallback}
+		} else {
+			i2pNet = &i2p.Network{}
+		}
 		nets = append(nets, i2pNet)
 	}
 	engine, err := chat.Open(nets, install, password)
@@ -104,6 +147,9 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	a.files = install.Files
 	a.net = torNet
 	a.i2pNet = i2pNet
+	a.configDir = configDir
+	a.deferHiddenService = deferHiddenService
+	a.i2pStickyFallback = stickyFallback
 	a.e = engine
 	a.eventsDone = eventsDone
 	go pumpEvents(engine.Events(), events, a.setUserID, eventsDone)
@@ -136,6 +182,10 @@ func (a *Engine) Stop() {
 	eventsDone := a.eventsDone
 	a.e = nil
 	a.net = nil
+	a.i2pNet = nil
+	a.configDir = ""
+	a.deferHiddenService = false
+	a.i2pStickyFallback = false
 	a.eventsDone = nil
 	a.mu.Unlock()
 
@@ -178,7 +228,52 @@ func (a *Engine) WaitForSync(timeoutMs int64) (bool, error) {
 	a.syncCancel = cancel
 	a.syncMu.Unlock()
 
+	a.mu.RLock()
+	torNet := a.net
+	i2pNet := a.i2pNet
+	configDir := a.configDir
+	deferHiddenService := a.deferHiddenService
+	sticky := a.i2pStickyFallback
+	a.mu.RUnlock()
+
+	var fallbackActivated atomic.Bool
+	var fallbackDone chan struct{}
+	var fallbackWait sync.WaitGroup
+	if deferHiddenService && i2pNet != nil && !sticky {
+		delay := backgroundI2PFallbackDelay
+		if delay > timeout/2 {
+			delay = timeout / 2
+		}
+		fallbackDone = make(chan struct{})
+		fallbackWait.Add(1)
+		go func() {
+			defer fallbackWait.Done()
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-fallbackDone:
+				return
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+				fallbackActivated.Store(true)
+				setBackgroundI2PFallback(configDir, true)
+				i2pNet.Activate()
+			}
+		}()
+	}
+
 	synced := e.WaitForSync(ctx)
+
+	if fallbackDone != nil {
+		close(fallbackDone)
+		fallbackWait.Wait()
+	}
+
+	// Clear sticky fallback once a background poll syncs with Tor online without needing lazy I2P rescue.
+	if deferHiddenService && synced && !fallbackActivated.Load() && (torNet == nil || torNet.Online()) {
+		setBackgroundI2PFallback(configDir, false)
+	}
 
 	a.syncMu.Lock()
 	if a.syncWaitSeq == seq {

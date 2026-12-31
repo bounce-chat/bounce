@@ -15,6 +15,13 @@ const socketIdleTimeout = 135 * time.Second
 const lastSeenUpdateInterval = time.Minute
 const sendTimeout = time.Duration(15 * time.Second)
 const sendChunkTimeout = time.Duration(120 * time.Second)
+const frameWriteDeadline = 30 * time.Second
+const chunkWriteDeadline = 120 * time.Second
+
+// chunkDutySwitchRatio and chunkDutySwitchSamples add hysteresis to speed-based chunkDuty selection so
+// transient latency spikes never flap bulk transfers between overlays.
+const chunkDutySwitchRatio = 0.70
+const chunkDutySwitchSamples = 2
 
 // Frame handlers run in their own goroutines, so without a bound a peer could spawn as many as it can
 // send frames. Each remote device gets maximumRunningHandlersPerDevice concurrent handlers, and the whole engine
@@ -68,16 +75,19 @@ func isCatchUp(s sendable) bool {
 
 type remoteDevice struct {
 	sync.Mutex
-	peerID          ID
-	peerSigGen      uint32
-	peerPublicKey   []byte
-	messages        chan sendable
-	chunks          chan sendable
-	sockets         []*socket
-	handlerSlots    chan struct{}
-	catchUpMutex    sync.Mutex
-	catchUpInFlight bool
-	uploadRescan    bool
+	peerID               ID
+	peerSigGen           uint32
+	peerPublicKey        []byte
+	messages             chan sendable
+	chunks               chan sendable
+	sockets              []*socket
+	chunkNetwork         string
+	chunkSwitchCandidate string
+	chunkSwitchStreak    int
+	handlerSlots         chan struct{}
+	catchUpMutex         sync.Mutex
+	catchUpInFlight      bool
+	uploadRescan         bool
 }
 
 func (rd *remoteDevice) signingKey() (uint32, []byte) {
@@ -152,11 +162,48 @@ func (rd *remoteDevice) connectedSockets() int {
 	return count
 }
 
+func socketNetworkName(tunnel *deviceTunnel) string {
+	if tunnel == nil {
+		return ""
+	}
+	if tunnel.underlyingNet != "" {
+		return tunnel.underlyingNet
+	}
+	if tunnel.conn != nil {
+		if addr := tunnel.conn.LocalAddr(); addr != nil {
+			return addr.Network()
+		}
+	}
+	return ""
+}
+
 func (rd *remoteDevice) pruneSockets() {
 	rd.Lock()
-	defer rd.Unlock()
+	toClose := rd.rebalanceSocketsLocked(false)
+	rd.Unlock()
 
-	aliveSockets := []*socket{}
+	for _, s := range toClose {
+		s.close()
+	}
+}
+
+func (rd *remoteDevice) onSocketRTTUpdated() {
+	rd.Lock()
+	toClose := rd.rebalanceSocketsLocked(true)
+	rd.Unlock()
+
+	for _, s := range toClose {
+		s.close()
+	}
+}
+
+// rebalanceSocketsLocked prunes dead sockets, selects/maintains chunkNetwork by measured RTT with
+// hysteresis, enforces the per-network socket budget (2 on chunkNetwork, 1 on each other network),
+// and assigns chunkDuty to the lowest-RTT socket on chunkNetwork.  Callers must close returned sockets
+// after releasing rd.Mutex.
+func (rd *remoteDevice) rebalanceSocketsLocked(evaluateSwitch bool) []*socket {
+	var aliveSockets []*socket
+	var toClose []*socket
 	for _, s := range rd.sockets {
 		s.Lock()
 		alive := s.alive
@@ -165,34 +212,201 @@ func (rd *remoteDevice) pruneSockets() {
 		if alive && recentRead {
 			aliveSockets = append(aliveSockets, s)
 		} else {
-			s.close()
+			toClose = append(toClose, s)
 		}
 	}
-	rd.sockets = aliveSockets
-	for i, s := range rd.sockets {
+
+	if len(aliveSockets) == 0 {
+		rd.sockets = nil
+		rd.chunkNetwork = ""
+		rd.chunkSwitchCandidate = ""
+		rd.chunkSwitchStreak = 0
+		drain(rd.messages)
+		drain(rd.chunks)
+		return toClose
+	}
+
+	byNet := make(map[string][]*socket)
+	bestRTT := make(map[string]time.Duration)
+	for _, s := range aliveSockets {
 		s.Lock()
-		if i == 0 {
-			s.chunkDuty = true
-		} else {
-			s.chunkDuty = false
+		netName := s.network
+		rtt := s.rtt
+		s.Unlock()
+		byNet[netName] = append(byNet[netName], s)
+		if rtt > 0 {
+			if prev, ok := bestRTT[netName]; !ok || rtt < prev {
+				bestRTT[netName] = rtt
+			}
 		}
+	}
+
+	// Pick an initial chunkNetwork or fail over immediately if the current chunkNetwork lost all sockets.
+	if rd.chunkNetwork == "" || len(byNet[rd.chunkNetwork]) == 0 {
+		bestNet := ""
+		var bestNetRTT time.Duration
+		for netName := range byNet {
+			rtt := bestRTT[netName]
+			if bestNet == "" {
+				bestNet = netName
+				bestNetRTT = rtt
+				continue
+			}
+			// Prefer any network with a measured RTT over unmeasured; break ties deterministically.
+			if rtt > 0 && (bestNetRTT == 0 || rtt < bestNetRTT) {
+				bestNet = netName
+				bestNetRTT = rtt
+			} else if rtt == bestNetRTT && netName < bestNet {
+				bestNet = netName
+				bestNetRTT = rtt
+			}
+		}
+		rd.chunkNetwork = bestNet
+		rd.chunkSwitchCandidate = ""
+		rd.chunkSwitchStreak = 0
+	} else if evaluateSwitch {
+		curRTT := bestRTT[rd.chunkNetwork]
+		bestOtherNet := ""
+		var bestOtherRTT time.Duration
+		for netName := range byNet {
+			if netName == rd.chunkNetwork {
+				continue
+			}
+			rtt := bestRTT[netName]
+			if rtt == 0 {
+				continue
+			}
+			if bestOtherNet == "" || rtt < bestOtherRTT || (rtt == bestOtherRTT && netName < bestOtherNet) {
+				bestOtherNet = netName
+				bestOtherRTT = rtt
+			}
+		}
+		if bestOtherNet != "" && curRTT > 0 && float64(bestOtherRTT) < float64(curRTT)*chunkDutySwitchRatio {
+			if rd.chunkSwitchCandidate == bestOtherNet {
+				rd.chunkSwitchStreak++
+			} else {
+				rd.chunkSwitchCandidate = bestOtherNet
+				rd.chunkSwitchStreak = 1
+			}
+			if rd.chunkSwitchStreak >= chunkDutySwitchSamples {
+				rd.chunkNetwork = bestOtherNet
+				rd.chunkSwitchCandidate = ""
+				rd.chunkSwitchStreak = 0
+			}
+		} else {
+			rd.chunkSwitchCandidate = ""
+			rd.chunkSwitchStreak = 0
+		}
+	}
+
+	// Enforce per-network caps: 2 on chunkNetwork, 1 on every other network.
+	keptPerNet := make(map[string]int, len(byNet))
+	kept := make([]*socket, 0, len(aliveSockets))
+	for _, s := range aliveSockets {
+		capForNet := 1
+		if s.network == rd.chunkNetwork {
+			capForNet = connectionsPerDevice
+		}
+		if keptPerNet[s.network] < capForNet {
+			keptPerNet[s.network]++
+			kept = append(kept, s)
+		} else {
+			toClose = append(toClose, s)
+		}
+	}
+	rd.sockets = kept
+
+	// Assign chunkDuty to the lowest-RTT socket on chunkNetwork.
+	var chunkSock *socket
+	var chunkSockRTT time.Duration
+	for _, s := range rd.sockets {
+		if s.network != rd.chunkNetwork {
+			continue
+		}
+		s.Lock()
+		rtt := s.rtt
+		s.Unlock()
+		if chunkSock == nil || (rtt > 0 && (chunkSockRTT == 0 || rtt < chunkSockRTT)) {
+			chunkSock = s
+			chunkSockRTT = rtt
+		}
+	}
+	for _, s := range rd.sockets {
+		s.Lock()
+		s.chunkDuty = (s == chunkSock)
 		s.Unlock()
 	}
 
-	if len(rd.sockets) > connectionsPerDevice {
-		extra := rd.sockets[len(rd.sockets)-1]
-		rd.sockets = rd.sockets[:len(rd.sockets)-1]
-		extra.close()
+	return toClose
+}
+
+func (rd *remoteDevice) targetSocketsForNetworkLocked(netName string, onlineNetworkCount int) int {
+	if rd.chunkNetwork != "" {
+		if netName == rd.chunkNetwork {
+			return connectionsPerDevice
+		}
+		return 1
+	}
+	if onlineNetworkCount <= 1 {
+		return connectionsPerDevice
+	}
+	return 1
+}
+
+// missingNetworks returns the subset of onlineNetworks where this peer currently has fewer alive
+// sockets than its per-network target (2 on chunkNetwork, 1 on every other network).
+func (rd *remoteDevice) missingNetworks(onlineNetworks []string) []string {
+	rd.Lock()
+	defer rd.Unlock()
+
+	counts := make(map[string]int, len(onlineNetworks))
+	for _, s := range rd.sockets {
+		s.Lock()
+		alive := s.alive && time.Since(s.lastRead) < socketIdleTimeout
+		netName := s.network
+		s.Unlock()
+		if alive {
+			counts[netName]++
+		}
 	}
 
-	// Drain pending frames when no sockets are connected
-	if len(rd.sockets) == 0 {
-		drain(rd.messages)
-		drain(rd.chunks)
+	var missing []string
+	for _, netName := range onlineNetworks {
+		if counts[netName] < rd.targetSocketsForNetworkLocked(netName, len(onlineNetworks)) {
+			missing = append(missing, netName)
+		}
 	}
+	return missing
+}
+
+func (rd *remoteDevice) socketCountOnNetwork(netName string) int {
+	rd.Lock()
+	defer rd.Unlock()
+
+	count := 0
+	for _, s := range rd.sockets {
+		s.Lock()
+		alive := s.alive && time.Since(s.lastRead) < socketIdleTimeout
+		n := s.network
+		s.Unlock()
+		if alive && n == netName {
+			count++
+		}
+	}
+	return count
+}
+
+func (rd *remoteDevice) chunkDutyNetwork() string {
+	rd.Lock()
+	defer rd.Unlock()
+	return rd.chunkNetwork
 }
 
 func (rd *remoteDevice) addTunnel(tunnel *deviceTunnel) (*socket, bool) {
+	return rd.addTunnelWithRTT(tunnel, 0)
+}
+
+func (rd *remoteDevice) addTunnelWithRTT(tunnel *deviceTunnel, handshakeRTT time.Duration) (*socket, bool) {
 	rd.Lock()
 	if len(tunnel.peerPublicKey) > 0 {
 		rd.peerSigGen = tunnel.peerSigGen
@@ -212,14 +426,20 @@ func (rd *remoteDevice) addTunnel(tunnel *deviceTunnel) (*socket, bool) {
 
 	s := &socket{
 		underlying: tunnel,
+		network:    socketNetworkName(tunnel),
 		alive:      true,
 		lastRead:   time.Now(),
+		rtt:        handshakeRTT,
+		pongs:      make(chan [8]byte, 4),
 		closer:     make(chan struct{}),
 	}
 	rd.sockets = append(rd.sockets, s)
+	toClose := rd.rebalanceSocketsLocked(false)
 	rd.Unlock()
 
-	rd.pruneSockets()
+	for _, closedSock := range toClose {
+		closedSock.close()
+	}
 	return s, wasDisconnected
 }
 
@@ -237,16 +457,7 @@ func (rd *remoteDevice) closeSocketsForNetwork(networkName string) bool {
 	rd.Lock()
 	var matching []*socket
 	for _, s := range rd.sockets {
-		if s.underlying == nil {
-			continue
-		}
-		netName := s.underlying.underlyingNet
-		if netName == "" && s.underlying.conn != nil {
-			if addr := s.underlying.conn.LocalAddr(); addr != nil {
-				netName = addr.Network()
-			}
-		}
-		if netName == networkName {
+		if s.network == networkName {
 			matching = append(matching, s)
 		}
 	}
@@ -299,12 +510,71 @@ func (rd *remoteDevice) sendChunk(s sendable) {
 
 type socket struct {
 	sync.Mutex
-	underlying *deviceTunnel
-	alive      bool
-	lastRead   time.Time
-	chunkDuty  bool
-	closer     chan struct{}
-	closeOnce  sync.Once
+	underlying       *deviceTunnel
+	network          string
+	alive            bool
+	lastRead         time.Time
+	chunkDuty        bool
+	rtt              time.Duration
+	pendingPingNonce [8]byte
+	pendingPingSent  time.Time
+	hasPendingPing   bool
+	pongs            chan [8]byte
+	closer           chan struct{}
+	closeOnce        sync.Once
+}
+
+func (s *socket) nextKeepAlivePing() *keepAlive {
+	ping, nonce := newKeepAlivePing()
+	s.Lock()
+	s.pendingPingNonce = nonce
+	s.pendingPingSent = time.Now()
+	s.hasPendingPing = true
+	s.Unlock()
+	return ping
+}
+
+func (s *socket) queuePong(nonce [8]byte) {
+	if s.pongs == nil {
+		return
+	}
+	select {
+	case s.pongs <- nonce:
+	default:
+	}
+}
+
+func (s *socket) recordKeepAlivePong(nonce [8]byte) bool {
+	s.Lock()
+	if !s.hasPendingPing || s.pendingPingNonce != nonce {
+		s.Unlock()
+		return false
+	}
+	sample := time.Since(s.pendingPingSent)
+	if sample < time.Millisecond {
+		sample = time.Millisecond
+	}
+	s.hasPendingPing = false
+	if s.rtt == 0 {
+		s.rtt = sample
+	} else {
+		s.rtt = (s.rtt*7 + sample*3) / 10
+	}
+	s.Unlock()
+	return true
+}
+
+func (s *socket) recordRTTSample(sample time.Duration) {
+	if sample < time.Millisecond {
+		sample = time.Millisecond
+	}
+	s.Lock()
+	if s.rtt == 0 {
+		s.rtt = sample
+	} else {
+		s.rtt = (s.rtt*7 + sample*3) / 10
+	}
+	s.Unlock()
 }
 
 // readTrackingConn wraps a net.Conn so socket.lastRead advances whenever bytes
@@ -378,6 +648,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	}
 
 	b.devicePool.trackPendingHandshake(conn)
+	handshakeStart := time.Now()
 	tunnel, err := performDeviceHandshake(
 		conn,
 		expectedGeneration,
@@ -389,6 +660,10 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 		expectedPeerID,
 		b.limits.getProtocolHandshakeTimeout(),
 	)
+	handshakeRTT := time.Since(handshakeStart)
+	if handshakeRTT < time.Millisecond {
+		handshakeRTT = time.Millisecond
+	}
 	b.devicePool.untrackPendingHandshake(conn)
 	if err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
@@ -403,6 +678,10 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 		return nil, err
 	}
 
+	return b.admitVerifiedTunnel(tunnel, handshakeRTT)
+}
+
+func (b *Bounce) admitVerifiedTunnel(tunnel *deviceTunnel, handshakeRTT time.Duration) (*deviceTunnel, error) {
 	peer := tunnel.RemoteDeviceID()
 	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) || b.peerIsBlocked(peer) {
 		tunnel.Close()
@@ -413,7 +692,7 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	}
 
 	rd := b.getRemoteDevice(peer)
-	s, wasDisconnected := rd.addTunnel(tunnel)
+	s, wasDisconnected := rd.addTunnelWithRTT(tunnel, handshakeRTT)
 
 	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) || b.peerIsBlocked(peer) {
 		s.close()
@@ -453,17 +732,15 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 			b.insertRemoteDeviceIntoPool(peer, poolTypeUser, owner)
 		}
 
-		// If this is an encrypted device, tell it which mailboxes we can read first.  Once its offer/catch-up has
-		// landed we upload what it is missing, so we learn what it already holds and avoid re-uploading duplicates.
-		encryptedPeer := b.isEncryptedDevice(peer)
-		if encryptedPeer {
-			b.background(func() { b.sendMailboxRequest(peer) })
-		} else {
-			// Cancel any in-flight reference offer stuck waiting on an older/dead socket so
-			// this fresh connection starts a clean reference flow immediately.
-			b.cancelPendingReferenceOffers(peer)
-			b.sendReferences(peer)
-			if wasDisconnected {
+		// Only start a fresh reference / mailbox flow when transitioning from 0 -> 1 sockets so a
+		// secondary socket landing shortly afterwards on another network does not cancel an in-flight offer.
+		if wasDisconnected {
+			encryptedPeer := b.isEncryptedDevice(peer)
+			if encryptedPeer {
+				b.background(func() { b.sendMailboxRequest(peer) })
+			} else {
+				b.cancelPendingReferenceOffers(peer)
+				b.sendReferences(peer)
 				b.background(func() { b.requestMissingGroupKeysFrom(peer) })
 			}
 		}
@@ -635,6 +912,19 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			}
 		}
 
+		if frameType == typeKeepAlive {
+			if kind, nonce, ok := decodeKeepAlivePingPong(data); ok {
+				if kind == keepAliveKindPing {
+					s.queuePong(nonce)
+				} else if kind == keepAliveKindPong {
+					if s.recordKeepAlivePong(nonce) {
+						rd.onSocketRTTUpdated()
+					}
+				}
+			}
+			continue
+		}
+
 		handler, ok := handlers[frameType]
 		if !ok {
 			log.WithFields(log.Fields{
@@ -714,7 +1004,7 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 	identities := b.watchPeerIdentities()
 	ownerID, ownerKnown := b.peerOwner(peer)
 
-	writeUnderlying := func(br sendable) error {
+	writeUnderlying := func(br sendable, deadline time.Duration) error {
 		if !ownerKnown && identities.changed() {
 			ownerID, ownerKnown = b.peerOwner(peer)
 		}
@@ -751,12 +1041,19 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			return nil
 		}
 
+		if deadline > 0 {
+			_ = s.underlying.SetWriteDeadline(time.Now().Add(deadline))
+		}
 		err := writeFrame(s.underlying, frameType, payload, sigVersion, sigData)
+		if deadline > 0 {
+			_ = s.underlying.SetWriteDeadline(time.Time{})
+		}
 		if err != nil {
 			log.WithFields(log.Fields{
-				"error": err.Error(),
-				"peer":  peer,
-				"type":  br.getType(),
+				"error":   err.Error(),
+				"peer":    peer,
+				"network": s.network,
+				"type":    br.getType(),
 			}).Debug("error writing frame")
 
 			s.close()
@@ -773,6 +1070,28 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 		}
 
 		return nil
+	}
+
+	requeueOrCompleteMessage := func(br sendable, writeErr error) {
+		if writeErr == nil || errors.Is(writeErr, errUserBlocked) || rd.connectedSockets() == 0 {
+			completeSendable(br)
+			return
+		}
+		select {
+		case rd.messages <- br:
+		default:
+			completeSendable(br)
+		}
+	}
+
+	requeueChunk := func(br sendable, writeErr error) {
+		if writeErr == nil || errors.Is(writeErr, errUserBlocked) || rd.connectedSockets() == 0 {
+			return
+		}
+		select {
+		case rd.chunks <- br:
+		default:
+		}
 	}
 
 	sendKeepAlive := time.NewTicker(keepAliveFrequency)
@@ -794,21 +1113,28 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 					b.updateUserOnlineStatus(peer)
 				}
 				return
+			case nonce := <-s.pongs:
+				err := writeUnderlying(newKeepAlivePong(nonce), frameWriteDeadline)
+				if err != nil {
+					s.close()
+					return
+				}
 			case <-sendKeepAlive.C:
-				err := writeUnderlying(&keepAlive{})
+				err := writeUnderlying(s.nextKeepAlivePing(), frameWriteDeadline)
 				if err != nil {
 					s.close()
 					return
 				}
 			case br := <-rd.messages:
-				err := writeUnderlying(br)
-				completeSendable(br)
+				err := writeUnderlying(br, frameWriteDeadline)
+				requeueOrCompleteMessage(br, err)
 				if err != nil {
 					s.close()
 					return
 				}
 			case br := <-rd.chunks:
-				err := writeUnderlying(br)
+				err := writeUnderlying(br, chunkWriteDeadline)
+				requeueChunk(br, err)
 				if err != nil {
 					s.close()
 					return
@@ -824,15 +1150,21 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 					b.updateUserOnlineStatus(peer)
 				}
 				return
+			case nonce := <-s.pongs:
+				err := writeUnderlying(newKeepAlivePong(nonce), frameWriteDeadline)
+				if err != nil {
+					s.close()
+					return
+				}
 			case <-sendKeepAlive.C:
-				err := writeUnderlying(&keepAlive{})
+				err := writeUnderlying(s.nextKeepAlivePing(), frameWriteDeadline)
 				if err != nil {
 					s.close()
 					return
 				}
 			case br := <-rd.messages:
-				err := writeUnderlying(br)
-				completeSendable(br)
+				err := writeUnderlying(br, frameWriteDeadline)
+				requeueOrCompleteMessage(br, err)
 				if err != nil {
 					s.close()
 					return
