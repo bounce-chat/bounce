@@ -16,7 +16,7 @@ public static class EngineConstants
     public const int NeverAutoJoinGroups = 1;
     public const int AlwaysAutoJoinGroups = 2;
 
-    public const string NilId = "0000000000000000000000000000000000000000000000000000000000000000";
+    public const string NilId = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
     public const string TypeDirectMessage = "DirectMessage";
     public const string TypeUpdateDM = "UpdateDM";

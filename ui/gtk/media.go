@@ -343,12 +343,12 @@ func avatarInitial(name string) string {
 	return strings.ToUpper(string(r))
 }
 
-// encodeQRPNG renders text as a crisp 256x256 QR PNG for My Code / Link a Device tabs.
+// encodeQRPNG renders text as a crisp 512x512 QR PNG for My Code / Link a Device tabs.
 func encodeQRPNG(text string) ([]byte, error) {
 	if text == "" {
 		return nil, errors.New("empty QR payload")
 	}
-	return qrcode.Encode(text, qrcode.Medium, 256)
+	return qrcode.Encode(text, qrcode.Low, 512)
 }
 
 // decodeQRFromRGB scans an RGB24 camera frame for a QR code using go-qr.

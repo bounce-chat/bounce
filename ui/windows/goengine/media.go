@@ -321,9 +321,9 @@ func EncodeQRPNG(text string, size int) ([]byte, error) {
 		return nil, errors.New("empty QR payload")
 	}
 	if size <= 0 {
-		size = 256
+		size = 512
 	}
-	return qrcode.Encode(text, qrcode.Medium, size)
+	return qrcode.Encode(text, qrcode.Low, size)
 }
 
 // DecodeQRBGRA scans a tightly packed BGRA8 camera frame for a QR code.

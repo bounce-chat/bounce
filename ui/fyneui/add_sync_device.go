@@ -45,7 +45,7 @@ func (ui *ui) refreshSyncString() {
 	id := ui.onSyncString(func(newDeviceString string) {
 		ui.widgets.addSyncDevice.entry.SetText(newDeviceString)
 
-		qrData, err := qrcode.Encode(newDeviceString, qrcode.Medium, 256)
+		qrData, err := qrcode.Encode(newDeviceString, qrcode.Low, 512)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

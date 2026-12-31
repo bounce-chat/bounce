@@ -328,7 +328,7 @@ class EngineClient(
     // --- messages ----------------------------------------------------------
 
     /**
-     * [actionId] is a 64-hex-character ID of the caller's choosing, echoed back as
+     * [actionId] is a 128-hex-character ID of the caller's choosing, echoed back as
      * ActionID on both DisplaySent* and ActionResult so the caller can match
      * the outcome to the send; when empty a fresh ID is generated.
      */
@@ -494,9 +494,9 @@ class EngineClient(
 
         private val secureRandom = SecureRandom()
 
-        /** Fresh 64-hex-character engine ID for correlating async engine actions. */
+        /** Fresh 128-hex-character engine ID for correlating async engine actions. */
         fun newActionId(): String =
-            ByteArray(32).also { secureRandom.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+            ByteArray(64).also { secureRandom.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
         /**
          * ignoreUnknownKeys so a Go-side DTO that gains a field degrades to a

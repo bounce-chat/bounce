@@ -42,16 +42,16 @@ import kotlinx.coroutines.withContext
 /**
  * Renders [content] as a [sizePx] x [sizePx] QR bitmap.
  *
- * Error correction is left at M: the payload is ~95 characters (a network
- * scheme, a bare onion id and a hex secret), so a higher error-correction
- * level would push the symbol into a denser version for no practical gain,
- * and a denser symbol is harder to read off a phone screen at arm's length.
+ * Error correction is set to L: pairing codes carry a network scheme, address,
+ * 64-byte hex device ID, and hex secret (~224-256 characters), so L keeps the
+ * symbol at Version 9-10 (53-57 modules) instead of Version 11-12 (61-65
+ * modules), leaving larger modules that scan reliably off screens.
  *
  * @throws com.google.zxing.WriterException if [content] cannot be encoded.
  */
 fun encodeQr(content: String, sizePx: Int, dark: Int, light: Int): Bitmap {
     val hints = mapOf(
-        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+        EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,
         EncodeHintType.CHARACTER_SET to "UTF-8",
         // ZXing's default quiet zone is 4 modules, which wastes a lot of an
         // already small on-screen symbol. The composable draws its own white
@@ -122,13 +122,13 @@ fun QrCodeImage(content: String, modifier: Modifier = Modifier) {
 
 /**
  * Cheap shape check for the strings produced by the engine's
- * `RequestAddUserString` / `RequestSyncString`: a network scheme (`tor://`), a v3
- * onion service ID, a colon, and a hex secret.
+ * `RequestAddUserString` / `RequestSyncString`: `<network>://<address>:<deviceID>:<secret>`.
  *
  * This exists so the scanner can ignore unrelated QR codes (a Wi-Fi config, a
  * URL on a poster) and keep looking, instead of firing the one-shot result
  * callback with something the engine will only reject. Bounds are loose so a
- * change to the secret length on the Go side does not silently break scanning.
+ * change to the device ID or secret length on the Go side does not silently
+ * break scanning.
  *
  * The scheme is matched generically rather than pinned to `tor` on purpose: a
  * code for a network this client is too old to dial still looks like a Bounce
@@ -140,4 +140,4 @@ fun looksLikeBounceCode(text: String): Boolean =
     BOUNCE_CODE_SHAPE.matches(text.trim())
 
 private val BOUNCE_CODE_SHAPE =
-    Regex("^[a-z][a-z0-9+.-]*://[a-z2-7]{16,128}:[0-9a-f]{16,128}$", RegexOption.IGNORE_CASE)
+    Regex("^[a-z][a-z0-9+.-]*://[^\\s]+:[0-9a-f]{32,256}:[0-9a-f]{16,128}$", RegexOption.IGNORE_CASE)

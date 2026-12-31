@@ -99,7 +99,7 @@ public sealed class ImageCacheService
         return CreateBitmap(decoded);
     }
 
-    public static WriteableBitmap? CreateQrBitmap(string text, int size = 256)
+    public static WriteableBitmap? CreateQrBitmap(string text, int size = 512)
     {
         byte[]? png = NativeEngine.EncodeQrPng(text, size);
         if (png is null) return null;

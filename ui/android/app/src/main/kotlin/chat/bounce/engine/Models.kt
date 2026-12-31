@@ -359,7 +359,9 @@ data class HistoryCursor(
         get() = timestamp != 0L || savedAt != 0L || (id.isNotEmpty() && id != NIL_ID)
 
     companion object {
-        private const val NIL_ID = "0000000000000000000000000000000000000000000000000000000000000000"
+        private const val NIL_ID =
+            "0000000000000000000000000000000000000000000000000000000000000000" +
+                "0000000000000000000000000000000000000000000000000000000000000000"
     }
 }
 

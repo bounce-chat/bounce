@@ -44,7 +44,7 @@ func (ui *ui) refreshAddUserString() {
 	ui.widgets.addUser.displayEntry.SetText("")
 	id := ui.onAddUserString(func(newAddUserString string) {
 		ui.widgets.addUser.displayEntry.SetText(newAddUserString)
-		qrData, err := qrcode.Encode(newAddUserString, qrcode.Medium, 256)
+		qrData, err := qrcode.Encode(newAddUserString, qrcode.Low, 512)
 		if err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),

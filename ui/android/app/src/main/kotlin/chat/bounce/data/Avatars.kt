@@ -194,15 +194,16 @@ object Avatars {
     }
 
     /**
-     * The 32 raw bytes behind a 64-character hex chat.ID (matching Go's
+     * The raw bytes behind a hex chat.ID (128 hex chars = 64 bytes, matching Go's
      * chat.ParseID / idToColor). Non-ID strings still fall back to stable bytes
      * rather than crashing.
      */
     private fun idBytes(id: String): ByteArray {
-        if (id.length == 64) {
-            val out = ByteArray(32)
+        if (id.length == 128 || id.length == 64) {
+            val byteLen = id.length / 2
+            val out = ByteArray(byteLen)
             var valid = true
-            for (i in 0 until 32) {
+            for (i in 0 until byteLen) {
                 val hi = Character.digit(id[i * 2], 16)
                 val lo = Character.digit(id[i * 2 + 1], 16)
                 if (hi < 0 || lo < 0) {
@@ -213,7 +214,7 @@ object Avatars {
             }
             if (valid) return out
         }
-        return ByteArray(32) { i -> if (id.isEmpty()) 0 else id[i % id.length].code.toByte() }
+        return ByteArray(64) { i -> if (id.isEmpty()) 0 else id[i % id.length].code.toByte() }
     }
 
     private fun firstCharacter(word: String): String? {

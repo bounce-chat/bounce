@@ -367,7 +367,7 @@ public static unsafe partial class NativeEngine
         return new DecodedImage(bgra, w, h, w, h);
     }
 
-    public static byte[]? EncodeQrPng(string text, int size = 256)
+    public static byte[]? EncodeQrPng(string text, int size = 512)
     {
         if (string.IsNullOrEmpty(text)) return null;
         nint ptr = bounce_encode_qr_png(text, size, out int len);
