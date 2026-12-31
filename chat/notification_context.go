@@ -35,9 +35,7 @@ func (b *Bounce) autoscrolling(threadID ID) bool {
 
 	scrolled, ok := b.ephemeral.scrolledDown[threadID]
 	if !ok {
-		log.WithFields(log.Fields{
-			"thread": threadID,
-		}).Debug("thread does not have record of if it is scrolled all the way down")
+		log.WithField("thread", threadID).Debug("thread does not have record of if it is scrolled all the way down")
 	}
 
 	return threadID == b.ephemeral.activeThread && scrolled

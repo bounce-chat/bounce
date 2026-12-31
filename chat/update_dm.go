@@ -3,15 +3,14 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const updateDMTypeChangeMutedUntil = uint16(0)
@@ -56,20 +55,13 @@ const maximumUpdateDMHistoryPerType = 100
 // settings are only sent to sync devices.  The data field of the structure contains different data depending on
 // the type of update.
 type updateDM struct {
-	Signer    ID `msgpack:"-" gorm:"not null"`
-	ID        ID `gorm:"primary_key;"`
-	Nonce     nonce
-	Actor     ID
-	Target    ID // XOR of two users in the DM
-	Timestamp int64
-	SavedAt   int64 `msgpack:"-"`
-	Seen      bool  `msgpack:"-"`
-	Type      uint16
-	Data      []byte
-}
-
-func (ud *updateDM) getNonce() nonce {
-	return ud.Nonce
+	wire.SignedContentFrame `msgpack:",inline" gorm:"embedded"`
+	Actor                   ID
+	Target                  ID // XOR of two users in the DM
+	Timestamp               int64
+	Seen                    bool `msgpack:"-"`
+	Type                    uint16
+	Data                    []byte
 }
 
 func (ud *updateDM) generateID() ID {
@@ -84,66 +76,24 @@ func (ud *updateDM) generateID() ID {
 }
 
 func (ud *updateDM) BeforeCreate(tx *gorm.DB) error {
-	if ud.Signer == NilID || !idMatchesContent(ud) {
-		return errors.New("update DM ID is not generated from its content")
-	}
-	ud.SavedAt = time.Now().Unix()
-
-	return nil
+	return beforeCreateSignedContent(ud, "update DM")
 }
 
 func (ud *updateDM) AfterDelete(tx *gorm.DB) error {
-	if ud.ID == NilID {
-		return nil
-	}
-	if err := tx.Where("frame_id = ? AND frame_type = ?", ud.ID, typeUpdateDM).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, ud.ID, typeUpdateDM)
-}
-
-func (ud *updateDM) getID() ID {
-	return ud.ID
+	return afterDeleteFrame(tx, ud.ID, typeUpdateDM, true)
 }
 
 func (ud *updateDM) getScope(_ ID) int {
 	if ud.Target != NilID && (ud.Type == updateDMTypeChangeRetention || ud.Type == updateDMTypeSetClearBefore || ud.Type == updateDMTypeOfferRetention || ud.Type == updateDMTypeSetDMSecret) {
 		return scopeUser
 	}
-
 	return scopeSync
 }
 
-func (ud *updateDM) getDestination(myID ID) ID {
-	return xor(myID, ud.Target)
-}
-
-func (ud *updateDM) getType() uint16 {
-	return typeUpdateDM
-}
-
-func (ud *updateDM) getPayload() []byte {
-	bytes, err := msgpack.Marshal(ud)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling update direct message")
-	}
-
-	return bytes
-}
-
-func (ud *updateDM) getAuthor() ID {
-	return ud.Actor
-}
-
-func (ud *updateDM) getTimestamp() int64 {
-	return ud.Timestamp
-}
-
-func (ud *updateDM) getSavedAt() int64 {
-	return ud.SavedAt
-}
+func (ud *updateDM) getDestination(myID ID) ID { return xor(myID, ud.Target) }
+func (ud *updateDM) FrameType() uint16         { return typeUpdateDM }
+func (ud *updateDM) getAuthor() ID             { return ud.Actor }
+func (ud *updateDM) getTimestamp() int64       { return ud.Timestamp }
 
 func (ud *updateDM) validPayload() error {
 	switch ud.Type {
@@ -217,198 +167,56 @@ func (ud *updateDM) validPayload() error {
 
 func (b *Bounce) handleUpdateDM(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if len(payload) > maximumSmallControlFramePayload {
-		log.WithFields(log.Fields{
-			"peer": peer,
-			"size": len(payload),
-		}).Warn("ignoring update DM larger than maximum allowed payload size")
+		log.WithFields(log.Fields{"peer": peer, "size": len(payload)}).Warn("ignoring update DM larger than maximum allowed payload size")
 		return nil, false
 	}
 
 	b.locks.updateDM.Lock()
 	defer b.locks.updateDM.Unlock()
 
-	if sig == nil || !sig.Verified {
-		return nil, false
-	}
-	var ud updateDM
-	err := unmarshalMsgpack(payload, &ud)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling update dm")
-		return nil, false
-	}
-	ud.Signer = sig.DeviceID
-
-	// Make sure the ID is generated from the content
-	if !idMatchesContent(&ud) {
-		log.WithFields(log.Fields{
-			"peer":       peer,
-			"id":         ud.getID(),
-			"content_id": ud.generateID(),
-		}).Error("rejecting update DM with an ID not generated from its content")
-		return nil, false
-	}
-
-	// Make sure the signing device was not revoked before creating this
-	var signerDevice device
-	err = b.database.Select("revoked_at").Where("id = ?", ud.Signer).First(&signerDevice).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			entry := log.WithFields(log.Fields{
-				"signer": ud.Signer,
-			})
-			if catchUp {
-				entry.Warn("signer device not found for update DM")
-			} else {
-				entry.Debug("signer device not found for update DM")
+	return ingestSignedFrame[updateDM](b, peer, payload, sig, signedIngestOpts[updateDM]{
+		name:        "update DM",
+		frameType:   typeUpdateDM,
+		checkAuthor: func(ud *updateDM) ID { return ud.Actor },
+		validate: func(ud *updateDM) ingestAction {
+			if ud.Type == updateDMTypeSetClearBefore && ud.Timestamp > time.Now().Add(15*time.Minute).Unix() {
+				log.WithField("id", ud.ID).Warn("ignoring update DM clear before frame with timestamp too far in the future")
+				return ingestAck
 			}
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"signer": ud.Signer,
-				"error":  err.Error(),
-			}).Fatal("database error looking up signing device")
-		}
-	}
-	// Do not allow frames from revoked devices
-	if b.rejectRevokedSigner(peer, signerDevice, ud.Timestamp) {
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"signer": ud.Signer,
-		}).Warn("ignoring update DM signed by revoked device")
-		go b.sendAck(peer, typeUpdateDM, ud.ID)
-		return nil, false
-	}
-
-	// Make sure the device that signed this message belongs to the author
-	if !sig.signedByUser(ud.Actor) {
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"signer": sig.DeviceID,
-			"author": ud.Actor,
-		}).Warn("received update DM signed by a different user than the author, ignoring")
-		return nil, false
-	}
-
-	// Ignore anything from a blocked user
-	if ud.Actor != b.currentUserID() && b.blockedUser(ud.Actor) {
-		log.WithFields(log.Fields{
-			"id":     ud.ID,
-			"author": ud.Actor,
-		}).Warn("ignoring update DM from blocked user")
-
-		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !b.blockedUser(peerDev.UserID) {
-				go b.sendAck(peer, typeUpdateDM, ud.ID)
+			counterparty := xor(b.currentUserID(), ud.Target)
+			if ud.Actor != b.currentUserID() && ud.Actor != counterparty {
+				return ingestDrop
 			}
-		}
-		return nil, false
-	}
-
-	// Ignore clearBefore frames that target a time significantly in the future
-	if ud.Type == updateDMTypeSetClearBefore {
-		if ud.Timestamp > time.Now().Add(15*time.Minute).Unix() {
-			log.WithFields(log.Fields{
-				"id": ud.ID,
-			}).Warn("ignoring update DM clear before frame with timestamp too far in the future")
-			go b.sendAck(peer, typeUpdateDM, ud.ID)
-			return nil, false
-		}
-	}
-
-	// Make sure the payload of this update is valid for its type
-	counterparty := xor(b.currentUserID(), ud.Target)
-	if ud.Actor != b.currentUserID() && ud.Actor != counterparty {
-		return nil, false
-	}
-	if ud.getScope(b.currentUserID()) == scopeSync && ud.Actor != b.currentUserID() {
-		return nil, false
-	}
-	err = ud.validPayload()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"id":    ud.ID,
-			"peer":  peer,
-			"error": err,
-		}).Warn("ignoring update DM with invalid data")
-		return nil, false
-	}
-	if ud.Type == updateDMTypeSetDMSecret {
-		p, err := validDMSecretPayload(ud.Data)
-		if err != nil || !dmSecretPayloadMatchesUsers(p, b.currentUserID(), counterparty) {
-			log.WithFields(log.Fields{
-				"id":   ud.ID,
-				"peer": peer,
-			}).Warn("ignoring setDMSecret update DM whose wraps do not match participants")
-			return nil, false
-		}
-	}
-
-	// Find the user this applies to
-	var targetUser user
-	err = b.database.Preload(clause.Associations).First(&targetUser, "id = ?", counterparty).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			entry := log.WithFields(log.Fields{
-				"user_id": counterparty,
-			})
-			if catchUp {
-				entry.Warn("cannot update DM settings for unknown user")
-			} else {
-				entry.Debug("cannot update DM settings for unknown user")
+			if ud.getScope(b.currentUserID()) == scopeSync && ud.Actor != b.currentUserID() {
+				return ingestDrop
 			}
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up user for DM settings update")
-		}
-	}
-
-	// If we already have this update, we just mark that this peer has it too, ack it, and return
-	var existingUD updateDM
-	err = b.database.Where("id = ?", ud.ID).First(&existingUD).Error
-	if err == nil {
-		return &existingUD, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up update DM")
-	}
-
-	// Save the update and its signature atomically
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&ud).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, ud.ID)
+			if err := ud.validPayload(); err != nil {
+				log.WithFields(log.Fields{"id": ud.ID, "peer": peer, "error": err}).Warn("ignoring update DM with invalid data")
+				return ingestDrop
+			}
+			if ud.Type == updateDMTypeSetDMSecret {
+				p, err := validDMSecretPayload(ud.Data)
+				if err != nil || !dmSecretPayloadMatchesUsers(p, b.currentUserID(), counterparty) {
+					log.WithFields(log.Fields{"id": ud.ID, "peer": peer}).Warn("ignoring setDMSecret update DM whose wraps do not match participants")
+					return ingestDrop
+				}
+			}
+			if _, found := findOne[user](b.database, "id = ?", counterparty); !found {
+				return ingestDrop
+			}
+			return ingestAccept
+		},
+		onSaved: func(ud *updateDM) {
+			b.pruneUpdateDMHistory(ud)
+			if ud.Type == updateDMTypeSetDMSecret {
+				b.applyDMKeyPayload(ud.Target, ud.ID, ud.Timestamp, ud.Data)
+			}
+			b.informUIOfUpdateDM(ud)
+			if !catchUp || ud.Type == updateDMTypeSetBlocked {
+				b.updateDMState(xor(ud.Target, b.currentUserID()))
+			}
+		},
 	})
-	if err == nil {
-		b.pruneUpdateDMHistory(&ud)
-	}
-	if err != nil {
-		log.WithFields(log.Fields{
-			"user":  xor(ud.Target, b.currentUserID()),
-			"type":  ud.Type,
-			"error": err.Error(),
-		}).Error("error saving update DM")
-		return nil, false
-	}
-
-	if ud.Type == updateDMTypeSetDMSecret {
-		b.applyDMKeyPayload(ud.Target, ud.ID, ud.Timestamp, ud.Data)
-	}
-
-	// Inform the UI
-	b.informUIOfUpdateDM(&ud)
-
-	// If we're not in a catchup, set the state now
-	if !catchUp || ud.Type == updateDMTypeSetBlocked {
-		b.updateDMState(xor(ud.Target, b.currentUserID()))
-	}
-
-	return &ud, true
 }
 
 func (b *Bounce) updateDMState(userID ID) {
@@ -460,11 +268,7 @@ func (b *Bounce) updateDMState(userID ID) {
 	// Find all updates
 	uds := []updateDM{}
 	err = b.database.Where("target = ?", xor(userID, b.currentUserID())).Order("timestamp asc").Find(&uds).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up updateDMs")
-	}
+	mustDB(err, "database error looking up updateDMs")
 
 	// Update the DM fields in the orders of the updates
 	for _, ud := range uds {
@@ -519,9 +323,7 @@ func (b *Bounce) updateDMState(userID ID) {
 		case updateDMTypeSetDMSecret:
 			// DM mailbox keys are stored in dm_keys and do not change UI DM settings
 		default:
-			log.WithFields(log.Fields{
-				"type": ud.Type,
-			}).Warn("ignoring update DM with unknown type")
+			log.WithField("type", ud.Type).Warn("ignoring update DM with unknown type")
 		}
 	}
 
@@ -543,86 +345,29 @@ func (b *Bounce) updateDMState(userID ID) {
 				}
 
 				if myDefault < theirDefault {
-					// Set the retention to my default
-					payload := make([]byte, 8)
-					binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
-
 					set := &updateDM{
-						Signer:    b.localDeviceID,
-						Nonce:     newNonce(),
 						Actor:     b.currentUserID(),
 						Target:    xor(userID, b.currentUserID()),
 						Timestamp: time.Now().Unix(),
 						Type:      updateDMTypeChangeRetention,
-						Data:      payload,
+						Data:      encodeInt64BE(profile.ProfileSettings.DefaultDMRetention),
 					}
-
-					set.ID = set.generateID()
-					wirePayload, err := msgpack.Marshal(&set)
-					if err != nil {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("error marshalling update DM")
-					}
-					sig := b.signFrame(typeUpdateDM, wirePayload)
-
-					err = b.database.Transaction(func(tx *gorm.DB) error {
-						if err := tx.Create(set).Error; err != nil {
-							return err
-						}
-						return saveSignature(tx, sig, set.ID)
-					})
-					if err != nil {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error saving update DM")
-					}
-
-					b.broadcast(set)
+					b.publishSignedFrame(set, nil)
 					b.updateDMState(userID)
 					b.informUIUpdateDMChangeRetention(u, set)
-
 					return
 				}
 			}
 
 			if !profileOfferedRetention {
-				// Offer my retention
-				payload := make([]byte, 8)
-				binary.BigEndian.PutUint64(payload, uint64(profile.ProfileSettings.DefaultDMRetention))
-
 				offer := &updateDM{
-					Signer:    b.localDeviceID,
-					Nonce:     newNonce(),
 					Actor:     b.currentUserID(),
 					Target:    xor(userID, b.currentUserID()),
 					Timestamp: time.Now().Unix(),
 					Type:      updateDMTypeOfferRetention,
-					Data:      payload,
+					Data:      encodeInt64BE(profile.ProfileSettings.DefaultDMRetention),
 				}
-
-				offer.ID = offer.generateID()
-				wirePayload, err := msgpack.Marshal(offer)
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("error marshalling update DM")
-				}
-				sig := b.signFrame(typeUpdateDM, wirePayload)
-
-				err = b.database.Transaction(func(tx *gorm.DB) error {
-					if err := tx.Create(offer).Error; err != nil {
-						return err
-					}
-					return saveSignature(tx, sig, offer.ID)
-				})
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error saving update DM")
-				}
-
-				b.broadcast(offer)
+				b.publishSignedFrame(offer, nil)
 			}
 		}
 	}
@@ -652,14 +397,10 @@ func (b *Bounce) updateDMState(userID ID) {
 		"blocked":                      blocked,
 	})
 	if result.Error != nil {
-		log.WithFields(log.Fields{
-			"error": result.Error.Error(),
-		}).Fatal("database error updating user fields")
+		log.WithError(result.Error).Fatal("database error updating user fields")
 	}
 	if result.RowsAffected == 0 {
-		log.WithFields(log.Fields{
-			"user_id": userID,
-		}).Error("user not found when updating DM fields")
+		log.WithField("user_id", userID).Error("user not found when updating DM fields")
 		return
 	}
 
@@ -671,10 +412,10 @@ func (b *Bounce) updateDMState(userID ID) {
 			var uWithDevices user
 			if err := b.database.Preload("Devices").First(&uWithDevices, "id = ?", userID).Error; err == nil {
 				for _, dev := range uWithDevices.Devices {
-					b.devicePool.clearDialCooldown(dev.ID)
+					b.devicePool.ClearDialCooldown(dev.ID)
 				}
 				for _, encID := range uWithDevices.encryptedDeviceIDs() {
-					b.devicePool.clearDialCooldown(encID)
+					b.devicePool.ClearDialCooldown(encID)
 				}
 			}
 		}
@@ -729,33 +470,11 @@ func (b *Bounce) saveAndDisplayUpdateDM(ud *updateDM) error {
 		return err
 	}
 
-	wirePayload, err := msgpack.Marshal(&ud)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling update DM")
-	}
-	sig := b.signFrame(typeUpdateDM, wirePayload)
-
-	// Save the update DM and its signature atomically
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(ud).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, ud.ID)
-	})
-	if err == nil {
-		b.pruneUpdateDMHistory(ud)
-	}
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving update DM")
-	}
-
-	// Inform the UI
+	sig := b.signFrame(typeUpdateDM, marshalPayload(ud))
+	_, err = saveWithSignature(b.database, ud, sig, ud.ID, false, nil)
+	mustDB(err, "database error saving update DM")
+	b.pruneUpdateDMHistory(ud)
 	b.informUIOfUpdateDM(ud)
-
 	return nil
 }
 
@@ -766,14 +485,10 @@ func (b *Bounce) informUIOfUpdateDM(ud *updateDM) {
 	err := b.database.Where("id = ?", counterpartyID).First(&u).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"user_id": counterpartyID,
-			}).Error("update DM specifies user not found in database")
+			log.WithField("user_id", counterpartyID).Error("update DM specifies user not found in database")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up user")
+			log.WithError(err).Fatal("database error looking up user")
 		}
 	}
 
@@ -805,9 +520,7 @@ func (b *Bounce) informUIOfUpdateDM(ud *updateDM) {
 		// DM mailbox key rotation does not affect the UI or conversation activity order
 		return
 	default:
-		log.WithFields(log.Fields{
-			"type": ud.Type,
-		}).Warn("received update DM with unknown type")
+		log.WithField("type", ud.Type).Warn("received update DM with unknown type")
 		return
 	}
 
@@ -838,11 +551,7 @@ func (b *Bounce) informUIUpdateDMSetClearBefore(u user, ud *updateDM) {
 	// Find and delete any DMs older than the retention value
 	dms := []directMessage{}
 	err := b.database.Select("id").Where("written_at <= ? AND xor = ?", clearBefore, ud.Target).Find(&dms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting direct messages to delete while clearing chat history")
-	}
+	mustDB(err, "error selecting direct messages to delete while clearing chat history")
 	for _, dm := range dms {
 		err := b.database.Delete(&dm).Error
 		if err != nil {
@@ -862,231 +571,117 @@ func (b *Bounce) informUIUpdateDMSetClearBefore(u user, ud *updateDM) {
 	})
 }
 
-func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setDMMutedUntil(userID, mutedUntil)
-	})
+func encodeInt64BE(v int64) []byte {
+	b := make([]byte, 8)
+	binary.BigEndian.PutUint64(b, uint64(v))
+	return b
 }
 
-func (b *Bounce) setDMMutedUntil(userID ID, mutedUntil int64) error {
-	payload := make([]byte, 8)
-	binary.BigEndian.PutUint64(payload, uint64(mutedUntil))
+func encodeOverrideEnabled(override, isEnabled bool) []byte {
+	var o, e byte
+	if override {
+		o = readReceiptsOverriddenValue
+	}
+	if !isEnabled {
+		e = readReceiptsDisabledValue
+	}
+	return []byte{o, e}
+}
 
+func (b *Bounce) sendDMUpdate(userID ID, updateType uint16, data []byte) error {
 	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
 		Actor:     b.currentUserID(),
 		Target:    xor(userID, b.currentUserID()),
 		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeChangeMutedUntil,
-		Data:      payload,
+		Type:      updateType,
+		Data:      data,
 	})
+}
+
+func (b *Bounce) SetDMMutedUntil(userID ID, mutedUntil int64, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error { return b.setDMMutedUntil(userID, mutedUntil) })
+}
+func (b *Bounce) setDMMutedUntil(userID ID, mutedUntil int64) error {
+	return b.sendDMUpdate(userID, updateDMTypeChangeMutedUntil, encodeInt64BE(mutedUntil))
 }
 
 func (b *Bounce) SetDMRetention(userID ID, retention int64, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setDMRetention(userID, retention)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setDMRetention(userID, retention) })
 }
-
 func (b *Bounce) setDMRetention(userID ID, retention int64) error {
-	payload := make([]byte, 8)
-	binary.BigEndian.PutUint64(payload, uint64(retention))
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeChangeRetention,
-		Data:      payload,
-	})
+	return b.sendDMUpdate(userID, updateDMTypeChangeRetention, encodeInt64BE(retention))
 }
 
 func (b *Bounce) ClearDMChatHistory(userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.clearDMChatHistory(userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.clearDMChatHistory(userID) })
 }
-
 func (b *Bounce) clearDMChatHistory(userID ID) error {
 	b.background(func() { b.updateEncryptedClearBefore(xor(userID, b.currentUserID()), time.Now().Unix()) })
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetClearBefore,
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetClearBefore, nil)
 }
 
 func (b *Bounce) SetDMReadReceiptSettings(userID ID, override bool, enabled bool, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setDMReadReceiptSettings(userID, override, enabled)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setDMReadReceiptSettings(userID, override, enabled) })
 }
-
 func (b *Bounce) setDMReadReceiptSettings(userID ID, override bool, enabled bool) error {
-	payload := []byte{}
-	if override {
-		payload = append(payload, readReceiptsOverriddenValue)
-	} else {
-		payload = append(payload, readReceiptsDefaultValue)
-
-	}
-	if enabled {
-		payload = append(payload, readReceiptsEnabledValue)
-	} else {
-		payload = append(payload, readReceiptsDisabledValue)
-	}
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetReadReceipts,
-		Data:      payload,
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetReadReceipts, encodeOverrideEnabled(override, enabled))
 }
 
 func (b *Bounce) SetDMTypingIndicatorSettings(userID ID, override bool, enabled bool, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setDMTypingIndicatorSettings(userID, override, enabled)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setDMTypingIndicatorSettings(userID, override, enabled) })
 }
-
 func (b *Bounce) setDMTypingIndicatorSettings(userID ID, override bool, enabled bool) error {
-	payload := []byte{}
-	if override {
-		payload = append(payload, typingIndicatorsOverriddenValue)
-	} else {
-		payload = append(payload, typingIndicatorsDefaultValue)
-
-	}
-	if enabled {
-		payload = append(payload, typingIndicatorsEnabledValue)
-	} else {
-		payload = append(payload, typingIndicatorsDisabledValue)
-	}
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetTypingIndicators,
-		Data:      payload,
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetTypingIndicators, encodeOverrideEnabled(override, enabled))
 }
 
 func (b *Bounce) SetOpenDM(userID ID, open bool, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setOpenDM(userID, open)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setOpenDM(userID, open) })
 }
-
 func (b *Bounce) setOpenDM(userID ID, open bool) error {
-	payload := []byte{}
+	v := byte(dmClosed)
 	if open {
-		payload = append(payload, dmOpen)
-	} else {
-		payload = append(payload, dmClosed)
+		v = dmOpen
 	}
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetOpen,
-		Data:      payload,
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetOpen, []byte{v})
 }
 
 func (b *Bounce) AliasUser(userID ID, alias string, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.aliasUser(userID, alias)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.aliasUser(userID, alias) })
 }
-
 func (b *Bounce) aliasUser(userID ID, alias string) error {
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetAlias,
-		Data:      []byte(strings.TrimSpace(alias)),
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetAlias, []byte(strings.TrimSpace(alias)))
 }
 
 func (b *Bounce) SetUserNotes(userID ID, notes string, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setUserNotes(userID, notes)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setUserNotes(userID, notes) })
 }
-
 func (b *Bounce) setUserNotes(userID ID, notes string) error {
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetNotes,
-		Data:      []byte(notes),
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetNotes, []byte(notes))
 }
 
 func (b *Bounce) BlockUser(userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.blockUser(userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.blockUser(userID) })
 }
-
 func (b *Bounce) blockUser(userID ID) error {
 	if userID == b.currentUserID() {
 		return errCannotBlockSelf
 	}
-
 	b.cacheBlockedUser(userID)
-
-	err := b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetBlocked,
-		Data:      []byte{userBlocked},
-	})
-	if err != nil {
+	if err := b.sendDMUpdate(userID, updateDMTypeSetBlocked, []byte{userBlocked}); err != nil {
 		return err
 	}
-
 	b.updateConsensusForGroupsWithUser(userID)
-
 	return nil
 }
 
 func (b *Bounce) UnblockUser(userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.unblockUser(userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.unblockUser(userID) })
 }
-
 func (b *Bounce) unblockUser(userID ID) error {
 	if userID == b.currentUserID() {
 		return errCannotBlockSelf
 	}
-
-	return b.applyAndBroadcastUpdateDM(&updateDM{
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
-		Target:    xor(userID, b.currentUserID()),
-		Timestamp: time.Now().Unix(),
-		Type:      updateDMTypeSetBlocked,
-		Data:      []byte{userNotBlocked},
-	})
+	return b.sendDMUpdate(userID, updateDMTypeSetBlocked, []byte{userNotBlocked})
 }
 
 func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
@@ -1102,9 +697,7 @@ func (b *Bounce) applyAndBroadcastUpdateDM(ud *updateDM) error {
 	err := b.saveAndDisplayUpdateDM(ud)
 	if err != nil {
 		b.locks.updateDM.Unlock()
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error applying update DM")
+		log.WithError(err).Error("error applying update DM")
 		return err
 	}
 
@@ -1127,11 +720,7 @@ func (b *Bounce) pruneUpdateDMHistory(ud *updateDM) {
 		Offset(maximumUpdateDMHistoryPerType).
 		Limit(maximumUpdateDMHistoryPerType).
 		Find(&stale).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error selecting update DMs to prune")
-	}
+	mustDB(err, "database error selecting update DMs to prune")
 	for _, old := range stale {
 		err = b.database.Delete(&old).Error
 		if err != nil {

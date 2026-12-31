@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"sync"
 	"time"
@@ -239,9 +240,7 @@ func (b *Bounce) writeGroupConsensus(groupID ID) error {
 func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonicalStack, ugs []updateGroup, followUp *consensusWriteFollowUp) error {
 	finalState, err := cs.top()
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("no final state available when updating group consensus state")
+		log.WithError(err).Error("no final state available when updating group consensus state")
 		return err
 	}
 
@@ -273,16 +272,12 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			b.currentUserID(),
 		).Order("timestamp asc").Find(&ugs).Error
 		if ugErr != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up update groups")
+			log.WithError(err).Fatal("database error looking up update groups")
 		}
 
 		if len(ugs) == 0 {
 			// There were no blocking update groups for this group and we don't have the group creation, this is unexpected
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("no group creations or blocking updates associated with group consensus update target")
+			log.WithError(err).Error("no group creations or blocking updates associated with group consensus update target")
 			return err
 		} else {
 			for _, ug := range ugs {
@@ -389,9 +384,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			var newUser user
 			err := unmarshalMsgpack(gs.ug.Data, &newUser)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("update group add user container invalid user data")
+				log.WithError(err).Error("update group add user container invalid user data")
 				return err
 			}
 			if (!wasApplied && (finalState.isMember(newUser.ID) || finalState.isInvited(newUser.ID))) || missingUsers[newUser.ID] {
@@ -459,9 +452,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 
 				return nil
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up user")
+				log.WithError(err).Fatal("database error looking up user")
 			}
 		}
 	}
@@ -553,13 +544,9 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				err = b.database.First(&cs, "id = ?", groupID).Error
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"id": groupID,
-						}).Warn("cannot find custom scope that was just created")
+						log.WithField("id", groupID).Warn("cannot find custom scope that was just created")
 					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error querying for custom scope")
+						log.WithError(err).Fatal("database error querying for custom scope")
 					}
 				} else {
 					devIDs := cs.deviceIDs()
@@ -567,7 +554,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					for _, ug := range ugsWithAdminStatusSideEffects {
 						allDelivered := true
 						for _, devID := range devIDs {
-							if b.devicePool.isRevoked(devID) {
+							if b.devicePool.IsRevoked(devID) {
 								continue
 							}
 							if !b.isDeliveredTo(&ug, devID) {
@@ -821,18 +808,14 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 		var injectedUpdate updateGroup
 		if finalState.isMember(b.currentUserID()) {
 			currentUserID := b.currentUserID()
-			injectedUpdate = updateGroup{
-				Nonce:     newNonce(),
-				Actor:     b.currentUserID(),
+			injectedUpdate = updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: b.currentUserID(),
 				Target:    groupID,
 				Timestamp: b.nowUnix(),
 				Type:      updateGroupTypeRemoveUser,
 				Data:      currentUserID[:],
 			}
 		} else {
-			injectedUpdate = updateGroup{
-				Nonce:     newNonce(),
-				Actor:     b.currentUserID(),
+			injectedUpdate = updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: b.currentUserID(),
 				Target:    groupID,
 				Timestamp: b.nowUnix(),
 				Type:      updateGroupTypeRespondToInvite,
@@ -845,22 +828,14 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			Devices: strings.Join(finalState.scope(), ","),
 		}
 		err = b.database.Create(&scope).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error saving custom scope")
-		}
+		mustDB(err, "database error saving custom scope")
 		injectedUpdate.CustomScope = scope.ID
 
 		// Derive the ID from the content (including the signer), as every update group's is, then sign it
 		injectedUpdate.Signer = b.localDeviceID
 		injectedUpdate.ID = injectedUpdate.generateID()
 		wirePayload, err := msgpack.Marshal(injectedUpdate)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error marshalling group update")
-		}
+		mustDB(err, "error marshalling group update")
 		sig := b.signFrame(typeUpdateGroup, wirePayload)
 
 		// Save the update and its signature atomically
@@ -870,11 +845,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 			}
 			return saveSignature(tx, sig, injectedUpdate.ID)
 		})
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error saving update group")
-		}
+		mustDB(err, "database error saving update group")
 
 		// Push it onto the canonical stack
 		err = cs.push(injectedUpdate)
@@ -927,9 +898,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					acceptTS++
 				}
 				// Create an update group to auto-accept
-				accept := updateGroup{
-					Nonce:     newNonce(),
-					Actor:     b.currentUserID(),
+				accept := updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: b.currentUserID(),
 					Target:    groupID,
 					Timestamp: acceptTS,
 					Type:      updateGroupTypeRespondToInvite,
@@ -938,11 +907,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 				accept.Signer = b.localDeviceID
 				accept.ID = accept.generateID()
 				wirePayload, err := msgpack.Marshal(accept)
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("error marshalling group update")
-				}
+				mustDB(err, "error marshalling group update")
 				sig := b.signFrame(typeUpdateGroup, wirePayload)
 
 				err = b.database.Transaction(func(tx *gorm.DB) error {
@@ -951,11 +916,7 @@ func (b *Bounce) setRollbacksApplicationsAndGroupState(groupID ID, cs *canonical
 					}
 					return saveSignature(tx, sig, accept.ID)
 				})
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error saving update group")
-				}
+				mustDB(err, "database error saving update group")
 
 				b.acceptUsersOf(finalState)
 
@@ -1163,9 +1124,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 				}).Error("group final state contains user not in database")
 				continue
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up user")
+				log.WithError(err).Fatal("database error looking up user")
 			}
 		}
 		finalUsers = append(finalUsers, u.exportedUser())
@@ -1241,9 +1200,7 @@ func (b *Bounce) writeGroupStateToDatabase(initialGroup group, allUsers []user, 
 				}).Error("group final state contains invited user not in database")
 				continue
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up user")
+				log.WithError(err).Fatal("database error looking up user")
 			}
 		}
 		finalInvites = append(finalInvites, u.exportedUser())
@@ -1370,9 +1327,7 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID, introducedAt int64) (bool, 
 		return false, false
 	}
 	if !b.hasValidDeviceGroup(u) {
-		log.WithFields(log.Fields{
-			"user_id": u.ID,
-		}).Warn("refusing to save user with invalid device group")
+		log.WithField("user_id", u.ID).Warn("refusing to save user with invalid device group")
 		return false, false
 	}
 
@@ -1388,9 +1343,7 @@ func (b *Bounce) saveCarriedUser(u user, groupID ID, introducedAt int64) (bool, 
 	u.PublicKEMKey = nil
 	res := b.database.Clauses(clause.OnConflict{DoNothing: true}).Omit("Devices").Create(&u)
 	if res.Error != nil {
-		log.WithFields(log.Fields{
-			"error": res.Error.Error(),
-		}).Error("error saving user that is being added to a group")
+		log.WithError(res.Error).Error("error saving user that is being added to a group")
 		return false, false
 	}
 	if res.RowsAffected == 1 {
@@ -1417,254 +1370,81 @@ func (b *Bounce) createNewUserIfNeeded(u user, groupID ID, introducedAt int64) b
 	return created
 }
 
+func (b *Bounce) execDeleteDeliveryRecords(dests []ID, where string, args ...any) {
+	if dests == nil {
+		mustDB(b.database.Exec("DELETE FROM delivery_records WHERE "+where, args...).Error, "database error deleting delivery records")
+		return
+	}
+	forEachBatch(dests, 500, func(batch []ID) {
+		allArgs := append([]any{batch}, args...)
+		mustDB(b.database.Exec("DELETE FROM delivery_records WHERE destination IN ? AND "+where, allArgs...).Error, "database error deleting delivery records")
+	})
+}
+
+func (b *Bounce) deleteGroupMessageDeliveryRecords(dests []ID, groupID ID, clearBefore *int64, includeChunkOffers bool) {
+	msgSubquery := "SELECT id FROM group_messages WHERE destination = ?"
+	msgArgs := []any{groupID}
+	if clearBefore != nil {
+		msgSubquery += " AND written_at <= ?"
+		msgArgs = append(msgArgs, *clearBefore)
+	}
+
+	b.execDeleteDeliveryRecords(dests, "frame_type = ? AND frame_id IN ("+msgSubquery+")", append([]any{typeGroupMessage}, msgArgs...)...)
+
+	fileSubquery := "SELECT file_id FROM file_attachments WHERE message_id IN (" + msgSubquery + ") UNION SELECT file_id FROM image_attachments WHERE message_id IN (" + msgSubquery + ")"
+	fileArgs := append(append([]any{}, msgArgs...), msgArgs...)
+	b.execDeleteDeliveryRecords(dests, "frame_type = ? AND frame_id IN ("+fileSubquery+")", append([]any{typeFile}, fileArgs...)...)
+
+	if includeChunkOffers {
+		b.execDeleteDeliveryRecords(dests, "frame_type = ? AND frame_id IN (SELECT id FROM chunk_offers WHERE file_id IN ("+fileSubquery+"))", append([]any{typeChunkOffer}, fileArgs...)...)
+	}
+}
+
+func (b *Bounce) deleteGroupImageDeliveryRecords(dests []ID, imageHistory []ID, includeChunkOffers bool) {
+	forEachBatch(imageHistory, 500, func(batch []ID) {
+		b.execDeleteDeliveryRecords(dests, "frame_type = ? AND frame_id IN ?", typeFile, batch)
+		if includeChunkOffers {
+			b.execDeleteDeliveryRecords(dests, "frame_type = ? AND frame_id IN (SELECT id FROM chunk_offers WHERE file_id IN ?)", typeChunkOffer, batch)
+		}
+	})
+}
+
 func (b *Bounce) clearGroupDeliveryRecordsForUser(userID, groupID ID) {
 	b.locks.deliveryRecord.Lock()
 	defer b.locks.deliveryRecord.Unlock()
 
-	// Get the user
-	var u user
-	err := b.database.Preload(clause.Associations).Where("id = ?", userID).First(&u).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-				"user_id":  userID,
-			}).Error("user not found when attempting to delete delivery records for group user was removed from")
-			return
-		} else {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error looking up user")
-		}
+	u, found := findOnePreload[user](b.database, "id = ?", userID)
+	if !found {
+		log.WithFields(log.Fields{"group_id": groupID, "user_id": userID}).Error("user not found when attempting to delete delivery records for group user was removed from")
+		return
 	}
 
-	// Get the images in the group
 	var g group
-	err = b.database.Select("images").Where("id = ?", groupID).Find(&g).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-				"user_id":  userID,
-			}).Error("group not found when attempting to delete delivery records for group user was removed from")
-			return
-		} else {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error looking up group")
-		}
-	}
+	mustDB(b.database.Select("images").Where("id = ?", groupID).Find(&g).Error, "database error looking up group")
 	imageHistory, err := parseIDList(g.Images)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error":    err.Error(),
-			"group_id": groupID,
-		}).Error("skipping invalid IDs in group image list")
+		log.WithFields(log.Fields{"error": err.Error(), "group_id": groupID}).Error("skipping invalid IDs in group image list")
 	}
 
-	// Delete all delivery records for this user for items in this group, and send the removal directly
-	for _, dev := range u.Devices {
-		// Delete the delivery records for each group message
-		gms := []groupMessage{}
-		err = b.database.Select("id").Where("destination = ?", groupID).Find(&gms).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error looking up all group messages for a group")
-		}
-		for _, gm := range gms {
-			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeGroupMessage, gm.ID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"user_id":  userID,
-					"group_id": groupID,
-				}).Fatal("database error deleting delivery records")
-			}
-
-			// Clear delivery records for any files associated with this message
-			fas := []fileAttachment{}
-			err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&fas).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up all file attachments for a message")
-			}
-			for _, fa := range fas {
-				offers := []chunkOffer{}
-				err := b.database.Select("id").Where("file_id = ?", fa.FileID).Find(&offers).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-				for _, offer := range offers {
-					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
-					if err != nil {
-						log.WithFields(log.Fields{
-							"error":    err.Error(),
-							"user_id":  userID,
-							"group_id": groupID,
-						}).Fatal("database error deleting delivery records")
-					}
-				}
-
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeFile, fa.FileID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-
-			ias := []imageAttachment{}
-			err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&ias).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up all image attachments for a message")
-			}
-			for _, ia := range ias {
-				offers := []chunkOffer{}
-				err := b.database.Select("id").Where("file_id = ?", ia.FileID).Find(&offers).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-				for _, offer := range offers {
-					err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
-					if err != nil {
-						log.WithFields(log.Fields{
-							"error":    err.Error(),
-							"user_id":  userID,
-							"group_id": groupID,
-						}).Fatal("database error deleting delivery records")
-					}
-				}
-
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeFile, ia.FileID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-		}
-
-		// Delete the delivery records for each update group
-		ugs := []updateGroup{}
-		err = b.database.Select("id").Where("target = ?", groupID).Find(&ugs).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error looking up all updates for a group")
-		}
-		for _, ugToDelete := range ugs {
-			// Find any confirmations for this update group
-			var confirmations []confirmation
-			err = b.database.Select("id").Where("update_group_id = ?", ugToDelete.ID).Find(&confirmations).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"group_id": groupID,
-				}).Fatal("database error looking up all confirmations for an update group")
-			}
-			for _, c := range confirmations {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeConfirmation, c.ID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-
-			// Delete the delivery records for the update group
-			err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeUpdateGroup, ugToDelete.ID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"user_id":  userID,
-					"group_id": groupID,
-				}).Fatal("database error deleting delivery records")
-			}
-		}
-
-		// Delete the delivery records for the original group creation
-		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeGroupCreation, groupID).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"user_id":  userID,
-				"group_id": groupID,
-			}).Fatal("database error deleting delivery records")
-		}
-
-		// Clear delivery records for any files or file related frames for this group
-		err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id IN (?)", dev.ID, typeFile, imageHistory).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"user_id":  userID,
-				"group_id": groupID,
-			}).Fatal("database error deleting delivery records")
-		}
-
-		for _, img := range imageHistory {
-			offers := []chunkOffer{}
-			err := b.database.Select("id").Where("file_id = ?", img).Find(&offers).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"user_id":  userID,
-					"group_id": groupID,
-				}).Fatal("database error deleting delivery records")
-			}
-			for _, offer := range offers {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE destination = ? AND frame_type = ? AND frame_id = ?", dev.ID, typeChunkOffer, offer.ID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"user_id":  userID,
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-		}
+	devIDs := make([]ID, len(u.Devices))
+	for i, dev := range u.Devices {
+		devIDs[i] = dev.ID
+	}
+	if len(devIDs) > 0 {
+		b.deleteGroupMessageDeliveryRecords(devIDs, groupID, nil, true)
+		b.execDeleteDeliveryRecords(devIDs, "frame_type = ? AND frame_id IN (SELECT id FROM confirmations WHERE update_group_id IN (SELECT id FROM update_groups WHERE target = ?))", typeConfirmation, groupID)
+		b.execDeleteDeliveryRecords(devIDs, "frame_type = ? AND frame_id IN (SELECT id FROM update_groups WHERE target = ?)", typeUpdateGroup, groupID)
+		b.execDeleteDeliveryRecords(devIDs, "frame_type = ? AND frame_id = ?", typeGroupCreation, groupID)
+		b.deleteGroupImageDeliveryRecords(devIDs, imageHistory, true)
 	}
 	b.locks.deliveryClearGen.Add(1)
 }
 
 func (b *Bounce) pruneMessagesBeforeClear(clearBefore int64, groupID ID) {
-	gms := []groupMessage{}
-	err := b.database.Select("id").Where("written_at <= ? AND destination = ?", clearBefore, groupID).Find(&gms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting group messages to delete while clearing chat history")
-	}
+	var gms []groupMessage
+	mustDB(b.database.Select("id").Where("written_at <= ? AND destination = ?", clearBefore, groupID).Find(&gms).Error, "error selecting group messages to delete while clearing chat history")
 	for _, gm := range gms {
-		err := b.database.Delete(&gm).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-				"id":    gm.ID,
-			}).Fatal("error deleting group message while clearing chat history")
-		}
+		mustDB(b.database.Delete(&gm).Error, "error deleting group message while clearing chat history")
 		b.emit(DeleteItem{ID: gm.ID})
 	}
 }
@@ -1673,76 +1453,7 @@ func (b *Bounce) clearGroupMessageDeliveryRecordsBefore(groupID ID, clearBefore 
 	b.locks.deliveryRecord.Lock()
 	defer b.locks.deliveryRecord.Unlock()
 
-	gms := []groupMessage{}
-	err := b.database.Select("id").Where("destination = ? AND written_at <= ?", groupID, clearBefore).Find(&gms).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":    err.Error(),
-			"group_id": groupID,
-		}).Fatal("database error selecting group messages to clear delivery records")
-	}
-	for _, gm := range gms {
-		if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeGroupMessage, gm.ID).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error clearing delivery records for group message")
-		}
-
-		fas := []fileAttachment{}
-		if err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&fas).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file attachments while clearing delivery records")
-		}
-		for _, fa := range fas {
-			offers := []chunkOffer{}
-			if err = b.database.Select("id").Where("file_id = ?", fa.FileID).Find(&offers).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up chunk offers while clearing delivery records")
-			}
-			for _, offer := range offers {
-				if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeChunkOffer, offer.ID).Error; err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error clearing delivery records for chunk offer")
-				}
-			}
-			if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, fa.FileID).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error clearing delivery records for file")
-			}
-		}
-
-		ias := []imageAttachment{}
-		if err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&ias).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up image attachments while clearing delivery records")
-		}
-		for _, ia := range ias {
-			offers := []chunkOffer{}
-			if err = b.database.Select("id").Where("file_id = ?", ia.FileID).Find(&offers).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up chunk offers while clearing delivery records")
-			}
-			for _, offer := range offers {
-				if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeChunkOffer, offer.ID).Error; err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error clearing delivery records for chunk offer")
-				}
-			}
-			if err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, ia.FileID).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error clearing delivery records for file")
-			}
-		}
-	}
+	b.deleteGroupMessageDeliveryRecords(nil, groupID, &clearBefore, true)
 	b.locks.deliveryClearGen.Add(1)
 }
 
@@ -1750,130 +1461,31 @@ func (b *Bounce) clearDeliveryRecordsForFailedDelete(groupID, updateGroupID ID, 
 	b.locks.deliveryRecord.Lock()
 	defer b.locks.deliveryRecord.Unlock()
 
-	// Check if we've already cleared delivery records as a result of this update group
 	var g group
-	err := b.database.Select("images", "delivery_records_cleared_for").Where("id = ?", groupID).Find(&g).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":    err.Error(),
-			"group_id": groupID,
-		}).Error("error finding group while clearing delivery records after failed delete")
+	if err := b.database.Select("images", "delivery_records_cleared_for").Where("id = ?", groupID).Find(&g).Error; err != nil {
+		log.WithFields(log.Fields{"error": err.Error(), "group_id": groupID}).Error("error finding group while clearing delivery records after failed delete")
+		return
+	}
+	if g.DeliveryRecordsClearedFor == updateGroupID {
+		return
+	}
+	if err := b.database.Model(&group{}).Where("id = ?", groupID).Select("delivery_records_cleared_for").Update("delivery_records_cleared_for", updateGroupID).Error; err != nil {
+		log.WithFields(log.Fields{"group_id": groupID}).Error("error updating delivery records cleared for field on group")
 		return
 	}
 
-	if g.DeliveryRecordsClearedFor != updateGroupID {
-		// Store on the group that we've cleared delivery records as a result of this update group
-		err = b.database.Model(&group{}).Where("id = ?", groupID).Select("delivery_records_cleared_for").Update("delivery_records_cleared_for", updateGroupID).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("error updating delivery records cleared for field on group")
-			return
-		}
+	b.execDeleteDeliveryRecords(nil, "frame_type = ? AND frame_id = ?", typeGroupCreation, groupID)
+	b.execDeleteDeliveryRecords(nil, "frame_type = ? AND frame_id IN (SELECT id FROM update_groups WHERE target = ?)", typeUpdateGroup, groupID)
+	b.deleteGroupMessageDeliveryRecords(nil, groupID, nil, false)
 
-		// Clear all delivery records for this group's group creation
-		err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeGroupCreation, groupID).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error deleting delivery records")
-		}
-
-		// Clear all delivery records for all update groups in this group
-		var ugs []updateGroup
-		err = b.database.Select("id").Where("target = ?", groupID).Find(&ugs).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error getting all update groups")
-		}
-		for _, ug := range ugs {
-			err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeUpdateGroup, ug.ID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"group_id": groupID,
-				}).Fatal("database error deleting delivery records")
-
-			}
-		}
-
-		// Clear all delivery records for all group messages in this group
-		var gms []groupMessage
-		err = b.database.Select("id").Where("destination = ?", groupID).Find(&gms).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error getting all group messages")
-		}
-		for _, gm := range gms {
-			err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeGroupMessage, gm.ID).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error":    err.Error(),
-					"group_id": groupID,
-				}).Fatal("database error deleting delivery records")
-
-			}
-
-			// Clear delivery records for any files associated with this message
-			fas := []fileAttachment{}
-			err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&fas).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up all file attachments for a message")
-			}
-			for _, fa := range fas {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, fa.FileID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-
-			ias := []imageAttachment{}
-			err = b.database.Select("file_id").Where("message_id = ?", gm.ID).Find(&ias).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up all image attachments for a message")
-			}
-			for _, ia := range ias {
-				err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id = ?", typeFile, ia.FileID).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error":    err.Error(),
-						"group_id": groupID,
-					}).Fatal("database error deleting delivery records")
-				}
-			}
-		}
-
-		// Clear delivery records for any group images
-		imageHistory, err := parseIDList(g.Images)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Error("skipping invalid IDs in group image list")
-		}
-		err = b.database.Exec("DELETE FROM delivery_records WHERE frame_type = ? AND frame_id IN (?)", typeFile, imageHistory).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error deleting delivery records")
-		}
-
-		b.locks.deliveryClearGen.Add(1)
-		followUp.referenceGroup = true
+	imageHistory, err := parseIDList(g.Images)
+	if err != nil {
+		log.WithFields(log.Fields{"error": err.Error(), "group_id": groupID}).Error("skipping invalid IDs in group image list")
 	}
+	b.deleteGroupImageDeliveryRecords(nil, imageHistory, false)
+
+	b.locks.deliveryClearGen.Add(1)
+	followUp.referenceGroup = true
 }
 
 func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
@@ -1882,9 +1494,7 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 	cs, ok := b.consensusStore.groups[groupID]
 	if !ok {
 		b.consensusStore.Unlock()
-		log.WithFields(log.Fields{
-			"group_id": groupID,
-		}).Error("cannot reference online devices of group without consensus stack")
+		log.WithField("group_id", groupID).Error("cannot reference online devices of group without consensus stack")
 		return
 	}
 	gs, err := cs.top()
@@ -1908,17 +1518,13 @@ func (b *Bounce) referenceAllOnlineDevicesInGroup(groupID ID) {
 		Where("id != ? AND user_id IN (?)", b.localDeviceID, userIDs).
 		Find(&deviceIDs).
 		Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error getting device IDs in group")
-	}
+	mustDB(err, "database error getting device IDs in group")
 
 	// Send references to any online devices
 	for _, devID := range deviceIDs {
 		// TODO: check if blocked / revoked?
 		rd := b.getRemoteDevice(devID)
-		if rd.connectedSockets() >= 1 {
+		if rd.ConnectedSockets() >= 1 {
 			b.scheduleSendReferences(devID)
 		}
 	}
@@ -1940,11 +1546,7 @@ func (b *Bounce) rollbackInvitedGroup(groupID ID) {
 func (b *Bounce) cleanupRolledBackInvite(groupID ID) {
 	id := b.createCustomScopeForSync()
 	err := b.database.Model(&updateGroup{}).Where("target = ?", groupID).Select("custom_scope").Update("custom_scope", id).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error updating custom scope on update groups")
-	}
+	mustDB(err, "error updating custom scope on update groups")
 
 	var g group
 	err = b.database.First(&g, "id = ?", groupID).Error
@@ -1978,9 +1580,7 @@ func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []ID {
 	var g group
 	err := b.database.Preload(clause.Associations).Take(&g, "id = ?", groupID).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error getting group when collecting encrypted devices")
+		log.WithError(err).Error("error getting group when collecting encrypted devices")
 		return []ID{}
 	}
 	userIDs := []ID{}
@@ -2000,19 +1600,15 @@ func (b *Bounce) onlineEncryptedDevicesInGroup(groupID ID) []ID {
 		err = b.database.Select("encrypted_devices").Take(&u, "id = ?", userID).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"user_id": userID,
-				}).Error("user not found in group")
+				log.WithField("user_id", userID).Error("user not found in group")
 				continue
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error getting encrypted devices from user")
+				log.WithError(err).Fatal("database error getting encrypted devices from user")
 			}
 		}
 		for _, devID := range u.encryptedDeviceIDs() {
 			rd := b.getRemoteDevice(devID)
-			if rd.connectedSockets() >= 1 {
+			if rd.ConnectedSockets() >= 1 {
 				ids = append(ids, devID)
 			}
 		}

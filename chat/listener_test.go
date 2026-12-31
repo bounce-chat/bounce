@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"os"
 	"testing"
 	"time"
@@ -32,10 +33,8 @@ func buildSignedAddListenerFrame(
 	})
 	assert.NoError(t, err)
 
-	ud := updateDevice{
-		Signer:    deviceID,
-		Nonce:     newNonce(),
-		Target:    deviceID,
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: deviceID,
+		Nonce: newNonce()}, Target: deviceID,
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: timestamp,
@@ -133,10 +132,8 @@ func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
 
 	// 1. Direct DB persistence rejects a device with 0 listeners (BeforeCreate invariant)
 	nakedKey := bnc01NewOnion()
-	nakedDev := device{
-		ID:                  nakedKey.id(),
-		Nonce:               newNonce(),
-		UserID:              alice.currentUserID(),
+	nakedDev := device{ContentFrame: wire.ContentFrame{ID: nakedKey.id(),
+		Nonce: newNonce()}, UserID: alice.currentUserID(),
 		SignatureGeneration: nakedKey.sigGen,
 		PublicSigningKey:    nakedKey.pubSignKey,
 		Timestamp:           now,
@@ -148,7 +145,7 @@ func TestDeviceAdmissionAndPersistenceRequireValidListener(t *testing.T) {
 	noListenerDev := introducedByBounce(alice.currentUserID(), alice, bnc01NewOnion(), now)
 	noListenerDev.Listeners = nil
 	noListenerDev.CarriedAddListeners = nil
-	_, accepted := me.handleDevice(alice.localDeviceID, noListenerDev.getPayload(), nil, false)
+	_, accepted := me.handleDevice(alice.localDeviceID, marshalPayload(noListenerDev), nil, false)
 	assert.False(t, accepted)
 	_, exists := me.getDeviceByID(noListenerDev.ID)
 	assert.False(t, exists)
@@ -309,7 +306,7 @@ func TestCarriedListenersPropagateToExistingKnownDevice(t *testing.T) {
 	assert.Equal(t, 2, len(aliceDev.CarriedAddListeners))
 
 	// Deliver Alice's device frame (for an already-known device) to Me -> Me must learn "testnet2"
-	me.handleDevice(alice.localDeviceID, aliceDev.getPayload(), nil, false)
+	me.handleDevice(alice.localDeviceID, marshalPayload(aliceDev), nil, false)
 
 	gotListeners := me.deviceListeners(alice.localDeviceID)
 	assert.Equal(t, 2, len(gotListeners))
@@ -358,59 +355,59 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	assert.Equal(t, 2, len(me.deviceListeners(alice.localDeviceID)))
 
 	// Prevent Alice's background peer loop from dialing Me on an unintended network while testing Me's tryDialing.
-	alice.devicePool.lastDialMutex.Lock()
-	alice.devicePool.lastDial[me.localDeviceID] = time.Now().Add(time.Hour)
-	alice.devicePool.lastDialMutex.Unlock()
+	alice.devicePool.LastDialMutex.Lock()
+	alice.devicePool.LastDial[me.localDeviceID] = time.Now().Add(time.Hour)
+	alice.devicePool.LastDialMutex.Unlock()
 
 	clearDialCooldown := func() {
-		me.devicePool.lastDialMutex.Lock()
-		delete(me.devicePool.lastDial, alice.localDeviceID)
-		delete(me.devicePool.lastFailedDial, alice.localDeviceID)
-		me.devicePool.lastDialMutex.Unlock()
+		me.devicePool.LastDialMutex.Lock()
+		delete(me.devicePool.LastDial, alice.localDeviceID)
+		delete(me.devicePool.LastFailedDial, alice.localDeviceID)
+		me.devicePool.LastDialMutex.Unlock()
 	}
 
 	// 1. Primary "testnet" is offline on Alice -> tryDialing([]string{"testnet", "testnet2"}) fails over to "testnet2"
 	aliceNet1.setOffline(true)
 	t.Cleanup(func() { aliceNet1.setOffline(false) })
 	// Close any in-flight handshakes and wait until both sides have 0 sockets so no stale "testnet" socket lingers.
-	me.devicePool.closePendingHandshakes()
-	alice.devicePool.closePendingHandshakes()
+	me.devicePool.ClosePendingHandshakes()
+	alice.devicePool.ClosePendingHandshakes()
 	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
 	rd := me.getRemoteDevice(alice.localDeviceID)
 	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	chosenNet := rd.sockets[0].underlying.underlyingNet
-	chosenAddr := rd.sockets[0].underlying.underlyingAddr
+	assert.True(t, len(rd.Sockets) > 0)
+	chosenNet := rd.Sockets[0].Underlying.UnderlyingNet()
+	chosenAddr := rd.Sockets[0].Underlying.UnderlyingAddr()
 	rd.Unlock()
 	assert.Equal(t, "testnet2", chosenNet)
 	assert.Equal(t, aliceNet2.Address(), chosenAddr)
 
 	// 2. With both networks online, preference ["testnet2", "testnet"] dials "testnet2" first
 	aliceNet1.setOffline(false)
-	me.devicePool.closePendingHandshakes()
-	alice.devicePool.closePendingHandshakes()
+	me.devicePool.ClosePendingHandshakes()
+	alice.devicePool.ClosePendingHandshakes()
 	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet2", "testnet"}))
 	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	assert.Equal(t, "testnet2", rd.sockets[0].underlying.underlyingNet)
+	assert.True(t, len(rd.Sockets) > 0)
+	assert.Equal(t, "testnet2", rd.Sockets[0].Underlying.UnderlyingNet())
 	rd.Unlock()
 
 	// 3. Preference ["testnet", "testnet2"] dials "testnet" first when both are online
-	me.devicePool.closePendingHandshakes()
-	alice.devicePool.closePendingHandshakes()
+	me.devicePool.ClosePendingHandshakes()
+	alice.devicePool.ClosePendingHandshakes()
 	sever(t, me, alice)
 
 	clearDialCooldown()
 	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
 	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	assert.Equal(t, "testnet", rd.sockets[0].underlying.underlyingNet)
+	assert.True(t, len(rd.Sockets) > 0)
+	assert.Equal(t, "testnet", rd.Sockets[0].Underlying.UnderlyingNet())
 	rd.Unlock()
 }
 

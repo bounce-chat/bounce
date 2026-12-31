@@ -3,6 +3,7 @@ package chat
 import (
 	"errors"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"net"
 	"strings"
 	"sync"
@@ -32,18 +33,14 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 	meBytes, err := msgpack.Marshal(meRecord)
 	assert.NoError(t, err)
 
-	strangerForgedActor := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     me.currentUserID(),
+	strangerForgedActor := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: me.currentUserID(),
 		Target:    NewID(),
 		Timestamp: now,
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("forged-actor"),
 	}
 	strangerForgedActor.ID = strangerForgedActor.generateID()
-	strangerForgedInvite := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     NewID(),
+	strangerForgedInvite := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: NewID(),
 		Target:    NewID(),
 		Timestamp: now,
 		Type:      updateGroupTypeInviteUser,
@@ -57,7 +54,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 			bnc01OnionFrame(stranger, strangerForgedInvite),
 		},
 	}
-	me.handleCatchUp(stranger.id(), cu.getPayload(), nil, false)
+	me.handleCatchUp(stranger.id(), marshalPayload(cu), nil, false)
 
 	var strangerStored int64
 	assert.NoError(t, me.database.Model(&updateGroup{}).
@@ -69,9 +66,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 	aliceIDs := make([]ID, 0, 5)
 	for i := 0; i < 5; i++ {
 		throwaway := bnc01NewOnion()
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     me.currentUserID(), // forged Actor == me by unknown signer
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: me.currentUserID(), // forged Actor == me by unknown signer
 			Target:    NewID(),
 			Timestamp: now + int64(i),
 			Type:      updateGroupTypeChangeName,
@@ -91,9 +86,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 	bobIDs := make([]ID, 0, 3)
 	for i := 0; i < 3; i++ {
 		throwaway := bnc01NewOnion()
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     NewID(),
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: NewID(),
 			Target:    NewID(),
 			Timestamp: now + int64(10+i),
 			Type:      updateGroupTypeInviteUser,
@@ -112,9 +105,7 @@ func TestUnverifiedUpdateGroupQuotaGatedPerPeerEvictingAndUnforgeablePrune(t *te
 
 	// 4. Add a genuine known-signer (alice) InviteUser(me) for an unknown group, age all unverified rows past
 	// unverifiedUpdateGroupLifetime, and prune.  Forged unknown-signer exemptions must be pruned; known-signer invite kept.
-	realInvite := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	realInvite := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    NewID(),
 		Timestamp: now + 50,
 		Type:      updateGroupTypeInviteUser,
@@ -167,9 +158,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	}
 	badUserBytes, err := msgpack.Marshal(badUser)
 	assert.NoError(t, err)
-	badInvite := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     bob.currentUserID(),
+	badInvite := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: bob.currentUserID(),
 		Target:    groupID,
 		Timestamp: now + 100,
 		Type:      updateGroupTypeInviteUser,
@@ -186,9 +175,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 	// 2. Validly formatted unapplied updates from removed member Bob are capped at maximumUnappliedUpdateGroupsPerActor (4).
 	bobUpdateIDs := make([]ID, 0, 6)
 	for i := 0; i < 6; i++ {
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     bob.currentUserID(),
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: bob.currentUserID(),
 			Target:    groupID,
 			Timestamp: now + int64(200+i),
 			Type:      updateGroupTypeChangeName,
@@ -219,9 +206,7 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 
 	bobInviteIDs := make([]ID, 0, 4)
 	for i := 0; i < 4; i++ {
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     bob.currentUserID(),
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: bob.currentUserID(),
 			Target:    groupID,
 			Timestamp: now + int64(300+i),
 			Type:      updateGroupTypeInviteUser,
@@ -237,10 +222,8 @@ func TestRemovedMemberUpdateGroupsValidatedCappedAndPruned(t *testing.T) {
 
 	// 4. Pruning removes aged unapplied updates from removed member Bob, while keeping an aged unapplied update
 	// authored by current member Alice.
-	aliceUnapplied := updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	aliceUnapplied := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: now + 400,
 		Type:      updateGroupTypeChangeName,
@@ -287,9 +270,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 	meBytes, err := msgpack.Marshal(meUser)
 	assert.NoError(t, err)
 
-	addAlice := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     carol.currentUserID(),
+	addAlice := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: carol.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -298,9 +279,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 	addAliceWire := bnc01BounceFrame(carol, addAlice)
 	ts++
 
-	acceptAlice := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	acceptAlice := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeRespondToInvite,
@@ -309,9 +288,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 	acceptAliceWire := bnc01BounceFrame(alice, acceptAlice)
 	ts++
 
-	addMe := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	addMe := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -328,7 +305,7 @@ func TestStrangerCanDeliverCatchUpForContactsInvite(t *testing.T) {
 			addMeWire,
 		},
 	}
-	me.handleCatchUp(carol.localDeviceID, history.getPayload(), nil, false)
+	me.handleCatchUp(carol.localDeviceID, marshalPayload(history), nil, false)
 
 	var g group
 	var carolRow user
@@ -397,9 +374,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	assert.NoError(t, err)
 
 	// Alice invites the 150-device sockpuppet into the group so it sits on canonical history.
-	inviteSock := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	inviteSock := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: now + 10,
 		Type:      updateGroupTypeInviteUser,
@@ -413,9 +388,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	// Without caching/avoiding redundant recomputeDeviceMaps, each rename re-verifies every device and listener.
 	net.verifyCalls.Store(0)
 	for i := 0; i < 20; i++ {
-		rename := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     alice.currentUserID(),
+		rename := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 			Target:    groupID,
 			Timestamp: now + int64(20+i),
 			Type:      updateGroupTypeChangeName,
@@ -439,12 +412,10 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 	// device of Sock still causes updates signed after revocation to be rejected.
 	newSockKey := bnc01NewOnion()
 	newSockDev := introducedBy(sock.ID, rootKey.id(), rootKey, newSockKey, now+50)
-	_, accepted = me.handleDevice(alice.localDeviceID, newSockDev.getPayload(), nil, false)
+	_, accepted = me.handleDevice(alice.localDeviceID, marshalPayload(newSockDev), nil, false)
 	assert.True(t, accepted)
 
-	sockAccept := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     sock.ID,
+	sockAccept := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: sock.ID,
 		Target:    groupID,
 		Timestamp: now + 60,
 		Type:      updateGroupTypeRespondToInvite,
@@ -456,9 +427,7 @@ func TestConsensusReplayDoesNotReVerifyCanonicalInviteDeviceGroups(t *testing.T)
 
 	// Revoke newSockDev and ensure a post-revocation rename by it is rejected by consensus.
 	assert.NoError(t, me.database.Model(&device{}).Where("id = ?", newSockDev.ID).Update("revoked_at", now+65).Error)
-	postRevokeRename := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     sock.ID,
+	postRevokeRename := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: sock.ID,
 		Target:    groupID,
 		Timestamp: now + 70,
 		Type:      updateGroupTypeChangeName,
@@ -531,9 +500,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	assert.NoError(t, err)
 
 	makeUG := func(signer *Bounce, actor ID, typ uint16, data []byte) (*updateGroup, frame) {
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     actor,
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: actor,
 			Target:    gc.ID,
 			Timestamp: ts,
 			Type:      typ,
@@ -587,7 +554,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	log.AddHook(hook1)
 	t.Cleanup(func() { hook1.active.Store(false) })
 
-	me.handleCatchUp(carol.localDeviceID, history.getPayload(), nil, false)
+	me.handleCatchUp(carol.localDeviceID, marshalPayload(history), nil, false)
 	hook1.active.Store(false)
 
 	assert.Equal(t, int64(0), hook1.count.Load(), "catch-up should not log premature actor-mismatch warnings before invites settle")
@@ -618,9 +585,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	eveBytes, err := msgpack.Marshal(eveUser)
 	assert.NoError(t, err)
 	makeUG2 := func(signer *Bounce, actor ID, typ uint16, data []byte) (*updateGroup, frame) {
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     actor,
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: actor,
 			Target:    gc2.ID,
 			Timestamp: ts2,
 			Type:      typ,
@@ -656,7 +621,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 	hook2.active.Store(true)
 	log.AddHook(hook2)
 	t.Cleanup(func() { hook2.active.Store(false) })
-	me.handleCatchUp(alice.localDeviceID, syncHistory.getPayload(), nil, false)
+	me.handleCatchUp(alice.localDeviceID, marshalPayload(syncHistory), nil, false)
 	hook2.active.Store(false)
 	assert.Equal(t, int64(0), hook2.count.Load(), "out-of-order updates from a known peer must not emit premature actor-mismatch warnings")
 
@@ -666,9 +631,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 
 	// Verify an orphan updateGroup with no groupCreation in DB or catch-up is still refused (not applied or delivered).
 	orphanGroupID := NewID()
-	orphanUG := &updateGroup{
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	orphanUG := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    orphanGroupID,
 		Timestamp: ts + 10,
 		Type:      updateGroupTypeChangeName,
@@ -680,7 +643,7 @@ func TestCatchUpOrdersAndDefersGroupConsensusReplay(t *testing.T) {
 			orphanWire,
 		},
 	}
-	me.handleCatchUp(alice.localDeviceID, orphanCatchUp.getPayload(), nil, false)
+	me.handleCatchUp(alice.localDeviceID, marshalPayload(orphanCatchUp), nil, false)
 
 	var savedOrphan updateGroup
 	assert.NoError(t, me.database.First(&savedOrphan, "id = ?", orphanUG.ID).Error)
@@ -718,9 +681,7 @@ func TestUnverifiedUpdateGroupSignatureVerificationAndReplacement(t *testing.T) 
 	assert.NoError(t, err)
 
 	makeUG := func(signer *Bounce, actor ID, ts int64, typ uint16, data []byte) (*updateGroup, frame) {
-		ug := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     actor,
+		ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: actor,
 			Target:    groupID,
 			Timestamp: ts,
 			Type:      typ,

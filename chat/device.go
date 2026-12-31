@@ -3,11 +3,11 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -15,8 +15,7 @@ import (
 
 // A device represents an instance of Bounce, identified across overlay networks by its ML-DSA-87 signing key.
 type device struct {
-	ID                  ID `gorm:"primary_key;"`
-	Nonce               nonce
+	wire.ContentFrame   `msgpack:",inline" gorm:"embedded"`
 	Name                string `msgpack:"-"`
 	UserID              ID
 	SignatureGeneration uint32
@@ -24,7 +23,6 @@ type device struct {
 	Listeners           []listener `msgpack:"-" gorm:"foreignKey:DeviceID"`
 	CarriedAddListeners [][]byte   `gorm:"-"`
 	Timestamp           int64
-	SavedAt             int64  `msgpack:"-"`
 	LastSeen            int64  `msgpack:"-"`
 	RevokedAt           int64  `msgpack:"-"`
 	KEMGeneration       uint32 `msgpack:"-"`
@@ -32,10 +30,6 @@ type device struct {
 	PrivateKEMKey       []byte `msgpack:"-"`
 	Signature           *introductionSignature
 	SelfSignature       []byte
-}
-
-func (d *device) getNonce() nonce {
-	return d.Nonce
 }
 
 // A device's ID is derived directly from its SignatureGeneration and PublicSigningKey so every peer's
@@ -167,47 +161,14 @@ func (d *device) AfterDelete(tx *gorm.DB) error {
 	if err := tx.Where("device_id = ?", d.ID).Delete(&listener{}).Error; err != nil {
 		return err
 	}
-	return tx.Where("frame_id = ? AND frame_type = ?", d.ID, typeDevice).Delete(&deliveryRecord{}).Error
+	return afterDeleteFrame(tx, d.ID, typeDevice, false)
 }
 
-func (d *device) getID() ID {
-	return d.ID
-}
-
-func (d *device) getScope(myID ID) int {
-	return scopeGlobal
-}
-
-func (d *device) getDestination(myID ID) ID {
-	return NilID
-}
-
-func (d *device) getType() uint16 {
-	return typeDevice
-}
-
-func (d *device) getPayload() []byte {
-	bytes, err := msgpack.Marshal(d)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal device")
-	}
-
-	return bytes
-}
-
-func (d *device) getAuthor() ID {
-	return d.UserID
-}
-
-func (d *device) getTimestamp() int64 {
-	return d.Timestamp
-}
-
-func (d *device) getSavedAt() int64 {
-	return d.SavedAt
-}
+func (d *device) getScope(_ ID) int      { return scopeGlobal }
+func (d *device) getDestination(_ ID) ID { return NilID }
+func (d *device) FrameType() uint16      { return typeDevice }
+func (d *device) getAuthor() ID          { return d.UserID }
+func (d *device) getTimestamp() int64    { return d.Timestamp }
 
 func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 	if d.Signature == nil {
@@ -218,9 +179,7 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 	err := b.database.Select("id", "revoked_at").Where("id = ?", d.Signature.PreexistingDevice).First(&preexistingDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"preexisting_device": d.Signature.PreexistingDevice,
-			}).Error("preexisting device not found for device")
+			log.WithField("preexisting_device", d.Signature.PreexistingDevice).Error("preexisting device not found for device")
 			return false
 		} else {
 			log.WithFields(log.Fields{
@@ -234,9 +193,7 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 		err = b.database.Where("target = ? AND type = ? AND timestamp = ?", preexistingDevice.ID, updateDeviceTypeRevoke, preexistingDevice.RevokedAt).First(&revoke).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"preexisting_device": d.Signature.PreexistingDevice,
-				}).Error("revoke not found for revoked device")
+				log.WithField("preexisting_device", d.Signature.PreexistingDevice).Error("revoke not found for revoked device")
 				return false
 			} else {
 				log.WithFields(log.Fields{
@@ -261,9 +218,7 @@ func (b *Bounce) deviceIntroductionAllowed(d device) bool {
 			}
 		}
 		if !keep {
-			log.WithFields(log.Fields{
-				"signer": d.Signature.PreexistingDevice,
-			}).Warn("ignoring device introduced by revoked device")
+			log.WithField("signer", d.Signature.PreexistingDevice).Warn("ignoring device introduced by revoked device")
 			return false
 		}
 	}
@@ -352,9 +307,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 	var d device
 	err := unmarshalMsgpack(payload, &d)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling device")
+		log.WithError(err).Error("error unmarshalling device")
 		return nil, false
 	}
 
@@ -362,7 +315,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 	if !idMatchesContent(&d) {
 		log.WithFields(log.Fields{
 			"peer":       peer,
-			"id":         d.getID(),
+			"id":         d.GetID(),
 			"content_id": d.generateID(),
 		}).Error("rejecting device with an ID not derived from its signing key")
 		return nil, false
@@ -421,9 +374,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 		b.attachDeviceListeners(&existingDevice)
 		return &existingDevice, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up device")
+		log.WithError(err).Fatal("database error looking up device")
 	}
 
 	// Find the user this new device is for
@@ -438,9 +389,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 			}).Warn("rejecting received device because we do not have the specified user")
 			return nil, false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up user while receiving new device")
+			log.WithError(err).Fatal("database error looking up user while receiving new device")
 		}
 	}
 
@@ -479,9 +428,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 		return tx.Create(&d).Error
 	})
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error saving new device")
+		log.WithError(err).Error("error saving new device")
 		return nil, false
 	}
 	b.attachDeviceListeners(&d)
@@ -489,7 +436,7 @@ func (b *Bounce) handleDevice(peer ID, payload []byte, _ *signature, catchUp boo
 	// Inform the UI if this is a new sync device
 	if d.UserID == b.currentUserID() {
 		rd := b.getRemoteDevice(d.ID)
-		online := rd.connectedSockets() > 0
+		online := rd.ConnectedSockets() > 0
 		var lastSeen int64
 		if peer == d.ID {
 			lastSeen = time.Now().Unix()
@@ -524,9 +471,7 @@ func (b *Bounce) getDeviceByID(id ID) (device, bool) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return dev, false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up device")
+			log.WithError(err).Fatal("database error looking up device")
 		}
 	}
 	return dev, true

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -117,7 +118,7 @@ func TestDatabaseMigrationsAtomicRollbackResumeAndDowngrade(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := dir + "/mig.db"
 	dbKey := randomTestBytes(masterKeySize)
-	db, err := sql.Open("sqlite3", dbPath+"?_key="+sqlcipherKey(dbKey))
+	db, err := sql.Open("sqlite3", dbPath+"?_key="+storage.SQLCipherKey(dbKey))
 	assert.NoError(t, err)
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
@@ -183,7 +184,7 @@ func TestEngineMigrationsFreshIncrementalFailureRetryAndDowngrade(t *testing.T) 
 	dir := t.TempDir()
 	dbPath := dir + "/eng.db"
 	dbKey := randomTestBytes(masterKeySize)
-	gormDB, err := gorm.Open(sqlite.Open(dbPath+"?_key="+sqlcipherKey(dbKey)), &gorm.Config{})
+	gormDB, err := gorm.Open(sqlite.Open(dbPath+"?_key="+storage.SQLCipherKey(dbKey)), &gorm.Config{})
 	assert.NoError(t, err)
 	sqlDB, err := gormDB.DB()
 	assert.NoError(t, err)
@@ -271,11 +272,11 @@ func TestOpenStampsMigrationCountersAndRejectsDowngradesEndToEnd(t *testing.T) {
 	assert.NoError(t, writeStorageVersion(dir, latestStorageMigrationVersion(storageMigrations)))
 
 	// Stage 2 downgrade: PRAGMA user_version > latest fails Open cleanly before AutoMigrate.
-	kf, err := readKeyFile(dir)
+	kf, err := storage.ReadKeyFile(dir)
 	assert.NoError(t, err)
-	keys, err := openKeyFile(kf, platform, "")
+	keys, err := storage.OpenKeyFile(kf, platform, "")
 	assert.NoError(t, err)
-	rawDB, err := sql.Open("sqlite3", dir+"/bounce.db?_key="+sqlcipherKey(keys.databaseKey()))
+	rawDB, err := sql.Open("sqlite3", dir+"/bounce.db?_key="+storage.SQLCipherKey(keys.DatabaseKey()))
 	assert.NoError(t, err)
 	assert.NoError(t, stampDatabaseMigrationVersion(rawDB, latestDatabaseMigrationVersion(databaseMigrations)+1))
 	assert.NoError(t, rawDB.Close())
@@ -284,7 +285,7 @@ func TestOpenStampsMigrationCountersAndRejectsDowngradesEndToEnd(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrInstallTooNew))
 
 	// Stage 3 downgrade: engine_migrations > latest fails Open cleanly before AutoMigrate.
-	rawDB, err = sql.Open("sqlite3", dir+"/bounce.db?_key="+sqlcipherKey(keys.databaseKey()))
+	rawDB, err = sql.Open("sqlite3", dir+"/bounce.db?_key="+storage.SQLCipherKey(keys.DatabaseKey()))
 	assert.NoError(t, err)
 	assert.NoError(t, stampDatabaseMigrationVersion(rawDB, latestDatabaseMigrationVersion(databaseMigrations)))
 	assert.NoError(t, writeEngineMigrationVersion(rawDB, latestEngineMigrationVersion(engineMigrations)+1))

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"net"
 	"os"
 	"sync"
@@ -919,10 +920,8 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 
 	// Security boundaries on me2:
 	// 1. A post-revocation frame (timestamp > RevokedAt) signed by meOld is rejected even from active sync peer me1.
-	postDM := directMessage{
-		Signer:    meOld.localDeviceID,
-		Nonce:     newNonce(),
-		Author:    me1.currentUserID(),
+	postDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: meOld.localDeviceID,
+		Nonce: newNonce()}, Author: me1.currentUserID(),
 		Xor:       xor(me1.currentUserID(), alice.currentUserID()),
 		Text:      "forged after revoke",
 		WrittenAt: revokedDev.RevokedAt + 10,
@@ -935,10 +934,8 @@ func TestActiveSyncPeerRelaysPreRevocationHistoryAndRejectsUntrustedPeers(t *tes
 
 	// 2. A backdated pre-revocation frame (timestamp < RevokedAt) signed by meOld is rejected from
 	//    a contact, a stranger, meOld itself, and an encrypted host.
-	backdatedDM := directMessage{
-		Signer:    meOld.localDeviceID,
-		Nonce:     newNonce(),
-		Author:    me1.currentUserID(),
+	backdatedDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: meOld.localDeviceID,
+		Nonce: newNonce()}, Author: me1.currentUserID(),
 		Xor:       xor(me1.currentUserID(), alice.currentUserID()),
 		Text:      "backdated from untrusted peer",
 		WrittenAt: revokedDev.RevokedAt - 10,

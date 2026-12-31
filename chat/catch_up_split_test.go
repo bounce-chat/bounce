@@ -10,6 +10,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"gorm.io/gorm"
 )
 
@@ -33,7 +34,7 @@ func messagesFrom(author *Bounce, counterparty ID, n int) []*directMessage {
 	dms := []*directMessage{}
 	base := time.Now().Unix() - int64(n)
 	for i := 0; i < n; i++ {
-		dm := &directMessage{Signer: author.localDeviceID, Nonce: newNonce(), Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i), SavedAt: base + int64(i)}
+		dm := &directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: author.localDeviceID, Nonce: newNonce(), SavedAt: base + int64(i)}, Author: author.currentUserID(), Xor: xor(author.currentUserID(), counterparty), Text: fmt.Sprintf("message %02d", i), WrittenAt: base + int64(i)}
 		dm.ID = dm.generateID()
 		sig := testSignStruct(author, typeDirectMessage, dm)
 		testCacheSig(dm.ID, sig)
@@ -80,7 +81,7 @@ func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 	// Stage one: the earliest five, and a flag
 	cu := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms))
 	var stage catchUp
-	assert.NoError(t, msgpack.Unmarshal(cu.getPayload(), &stage))
+	assert.NoError(t, msgpack.Unmarshal(marshalPayload(cu), &stage))
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, 5, len(stage.Frames))
 	for i, fr := range stage.Frames {
@@ -89,18 +90,18 @@ func TestACatchUpStopsAtItsBudgetAndSaysSo(t *testing.T) {
 
 	// Later stages: what was left, until it all fits
 	remaining := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[5:]))
-	assert.NoError(t, msgpack.Unmarshal(remaining.getPayload(), &stage))
+	assert.NoError(t, msgpack.Unmarshal(marshalPayload(remaining), &stage))
 	assert.True(t, stage.Incomplete)
 	assert.Equal(t, dms[5].ID, stage.Frames[0].ID)
 	last := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[10:]))
-	assert.NoError(t, msgpack.Unmarshal(last.getPayload(), &stage))
+	assert.NoError(t, msgpack.Unmarshal(marshalPayload(last), &stage))
 	assert.False(t, stage.Incomplete)
 	assert.Equal(t, 2, len(stage.Frames))
 
 	// A single frame larger than the whole budget still goes, alone, rather than never
 	smallBudget(t, oneFrame/2, me)
 	alone := me.generateCatchUpFor(alice.localDeviceID, refsFor(dms[:2]))
-	assert.NoError(t, msgpack.Unmarshal(alone.getPayload(), &stage))
+	assert.NoError(t, msgpack.Unmarshal(marshalPayload(alone), &stage))
 	assert.Equal(t, 1, len(stage.Frames))
 	assert.True(t, stage.Incomplete)
 }
@@ -171,15 +172,15 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 // sever closes every socket between two peers and waits until both sides agree
 func sever(t *testing.T, a, b *Bounce) {
 	t.Helper()
-	a.devicePool.updateLastDial(b.localDeviceID)
-	b.devicePool.updateLastDial(a.localDeviceID)
+	a.devicePool.UpdateLastDial(b.localDeviceID)
+	b.devicePool.UpdateLastDial(a.localDeviceID)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		a.devicePool.closePendingHandshakes()
-		b.devicePool.closePendingHandshakes()
-		a.getRemoteDevice(b.localDeviceID).shutdown()
-		b.getRemoteDevice(a.localDeviceID).shutdown()
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() == 0 {
+		a.devicePool.ClosePendingHandshakes()
+		b.devicePool.ClosePendingHandshakes()
+		a.getRemoteDevice(b.localDeviceID).Shutdown()
+		b.getRemoteDevice(a.localDeviceID).Shutdown()
+		if a.getRemoteDevice(b.localDeviceID).ConnectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).ConnectedSockets() == 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -192,11 +193,11 @@ func redial(t *testing.T, a, b *Bounce) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() > 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() > 0 {
+		if a.getRemoteDevice(b.localDeviceID).ConnectedSockets() > 0 && b.getRemoteDevice(a.localDeviceID).ConnectedSockets() > 0 {
 			return
 		}
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 {
-			a.devicePool.clearDialCooldown(b.localDeviceID)
+		if a.getRemoteDevice(b.localDeviceID).ConnectedSockets() == 0 {
+			a.devicePool.ClearDialCooldown(b.localDeviceID)
 			a.tryDialing(b.localDeviceID, a.defaultNetworkPreference())
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -355,7 +356,7 @@ func TestAnOwnersBacklogReachesItsHostInStages(t *testing.T) {
 	// connect to it again
 	sample, err := bob.sealFrame(&sent[0], [][]byte{syncThreadSecret(mustCurrentUser(bob).PrivateKEMKey)}, copySettings{})
 	assert.NoError(t, err)
-	smallBudget(t, 4*len(sample.getPayload()), bob)
+	smallBudget(t, 4*len(marshalPayload(sample)), bob)
 	host, key := newEncryptedDevice(t)
 	claimEncryptedDevice(t, bob, host, key)
 
@@ -399,14 +400,12 @@ func TestLoadCatchUpFrameMetadataAcrossMultipleBatches(t *testing.T) {
 	now := time.Now().Unix()
 	uid := alice.currentUserID()
 	for i := 0; i < total; i++ {
-		dm := directMessage{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			SavedAt:   now + int64(i),
-			WrittenAt: now + int64(i),
-			Author:    uid,
-			Xor:       xor(uid, uid),
-			Text:      fmt.Sprintf("msg %d", i),
+		dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce:   newNonce(),
+			SavedAt: now + int64(i)}, WrittenAt: now + int64(i),
+			Author: uid,
+			Xor:    xor(uid, uid),
+			Text:   fmt.Sprintf("msg %d", i),
 		}
 		dm.ID = dm.generateID()
 		rows[i] = dm
@@ -572,7 +571,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 	slotDeadline := time.Now().Add(5 * time.Second)
 	held := false
 	for time.Now().Before(slotDeadline) {
-		if rd.beginCatchUp() {
+		if rd.BeginCatchUp() {
 			held = true
 			break
 		}
@@ -581,7 +580,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 	assert.True(t, held, "timed out waiting to acquire catch-up slot")
 	defer func() {
 		if held {
-			rd.finishCatchUp()
+			rd.FinishCatchUp()
 		}
 	}()
 
@@ -619,7 +618,7 @@ func TestDroppedStageReferenceRequestRetriesAutomatically(t *testing.T) {
 	assert.Equal(t, int64(3), count, "stage 2 should have been dropped while catch-up slot was busy")
 
 	// Release the stalled slot; Alice's retry timer must re-request and deliver stages 2 and 3.
-	rd.finishCatchUp()
+	rd.FinishCatchUp()
 	held = false
 
 	deadline := time.Now().Add(3 * time.Second)
@@ -734,13 +733,13 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 
 	stale := time.Now().Add(-socketIdleTimeout - time.Minute)
 	sock := &socket{
-		underlying: &deviceTunnel{conn: server, localID: NewID(), remoteID: NewID()},
-		alive:      true,
-		lastRead:   stale,
-		closer:     make(chan struct{}),
+		Underlying: wire.NewStubTunnel(server, NewID(), NewID()),
+		Alive:      true,
+		LastRead:   stale,
+		Closer:     make(chan struct{}),
 	}
 	rd := newRemoteDevice(NewID())
-	rd.sockets = append(rd.sockets, sock)
+	rd.Sockets = append(rd.Sockets, sock)
 
 	done := make(chan error, 1)
 	var gotType uint16
@@ -766,10 +765,10 @@ func TestSlowFrameReadKeepsSocketLastReadFresh(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Mid-frame bytes must have advanced lastRead so pruneSockets does not kill the live transfer.
-	rd.pruneSockets()
-	assert.Equal(t, 1, rd.connectedSockets(), "active mid-frame read must not be pruned as idle")
+	rd.PruneSockets()
+	assert.Equal(t, 1, rd.ConnectedSockets(), "active mid-frame read must not be pruned as idle")
 	sock.Lock()
-	assert.True(t, sock.lastRead.After(stale), "lastRead should advance as bytes arrive")
+	assert.True(t, sock.LastRead.After(stale), "lastRead should advance as bytes arrive")
 	sock.Unlock()
 
 	// Complete the frame and verify it arrives intact.
@@ -900,7 +899,7 @@ func TestDuplicateIncompleteCatchUpDoesNotReRequestOrBypassWireObserver(t *testi
 		_ = server.Close()
 		_ = client.Close()
 	})
-	sock := &socket{underlying: &deviceTunnel{conn: server, localID: alice.localDeviceID, remoteID: peer}, lastRead: time.Now()}
+	sock := &socket{Underlying: wire.NewStubTunnel(server, alice.localDeviceID, peer), LastRead: time.Now()}
 	tracked := &readTrackingConn{Conn: server, sock: sock, bounce: alice, peer: peer}
 
 	payload := bytes.Repeat([]byte("c"), 1024)

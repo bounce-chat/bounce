@@ -3,31 +3,12 @@ package chat
 import (
 	"errors"
 
-	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/chat/internal/references"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
-// An ack is a frame that contains any number of frame references.  Acks indicate that a peer has received
-// a frame, and are sent in response to most frames as well as to indicate that frames offered during a
-// reference offer have already been delivered to a device.
-type ack struct {
-	References []frameReference
-}
-
-func (a *ack) getType() uint16 {
-	return typeAck
-}
-
-func (a *ack) getPayload() []byte {
-	bytes, err := msgpack.Marshal(a)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal ack")
-	}
-	return bytes
-}
+type ack = references.Ack
 
 func (b *Bounce) handleAck(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	return b.handleAckWithClearGen(peer, payload, b.locks.deliveryClearGen.Load())
@@ -37,9 +18,7 @@ func (b *Bounce) handleAckWithClearGen(peer ID, payload []byte, clearGen uint64)
 	var a ack
 	err := unmarshalMsgpack(payload, &a)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling ack")
+		log.WithError(err).Error("error unmarshalling ack")
 		return nil, false
 	}
 
@@ -103,12 +82,6 @@ func (b *Bounce) handleAckWithClearGen(peer ID, payload []byte, clearGen uint64)
 	return nil, false
 }
 
-// Frames that are delivery tracked through acks but are not part of the reference flow, so they have no entry
-// in typeTable, along with the table they are stored in
-var ackedOnlyTypeTable = map[uint16]string{
-	typeEncryptedClearBefore: "encrypted_clear_befores",
-}
-
 // existingAckedFrames filters refs to those that exist in our database, deduplicated by (Type, FrameID).
 // On an encrypted device frames live in encrypted_frames keyed by the ID of the stored copy, apart from
 // encrypted chunk offers which have their own table.
@@ -135,19 +108,7 @@ func (b *Bounce) existingAckedFrames(refs []frameReference) []frameReference {
 
 		table, ok := tableForType[fr.Type]
 		if !ok {
-			if b.encrypted {
-				if fr.Type == typeEncryptedChunkOffer {
-					table = "encrypted_chunk_offers"
-				} else {
-					table = "encrypted_frames"
-				}
-				ok = true
-			} else {
-				table, ok = typeTable[fr.Type]
-				if !ok {
-					table, ok = ackedOnlyTypeTable[fr.Type]
-				}
-			}
+			table, ok = tableForAckedFrame(fr.Type, b.encrypted)
 			if !ok {
 				continue
 			}
@@ -210,18 +171,14 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
 			} else if !warnedUnknown {
 				warnedUnknown = true
-				log.WithFields(log.Fields{
-					"peer": peer,
-				}).Warn("direct message acked by unknown peer")
+				log.WithField("peer", peer).Warn("direct message acked by unknown peer")
 			}
 		case typeGroupMessage:
 			if ownerKnown {
 				deliveredEvents = append(deliveredEvents, MessageDelivered{MessageID: fr.FrameID, UserID: owner})
 			} else if !warnedUnknown {
 				warnedUnknown = true
-				log.WithFields(log.Fields{
-					"peer": peer,
-				}).Warn("group message acked by unknown peer")
+				log.WithField("peer", peer).Warn("group message acked by unknown peer")
 			}
 		case typeAddUser:
 			if !triggeredReferences {
@@ -241,9 +198,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 		end := min(start+catchUpMetadataBatchSize, len(updateGroupIDs))
 		var customScoped []updateGroup
 		if err := b.database.Where("id IN ? AND custom_scope != ?", updateGroupIDs[start:end], NilID).Find(&customScoped).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error querying for custom-scoped update groups")
+			log.WithError(err).Fatal("database error querying for custom-scoped update groups")
 		}
 		if len(customScoped) == 0 {
 			continue
@@ -259,9 +214,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 					continue
 				}
 				b.consensusStore.Unlock()
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error re-checking custom-scoped update group")
+				log.WithError(err).Fatal("database error re-checking custom-scoped update group")
 			}
 			if ug.CustomScope == NilID {
 				continue
@@ -276,21 +229,17 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 					}).Debug("update group missing custom scope")
 					if err = b.database.Delete(&ug).Error; err != nil {
 						b.consensusStore.Unlock()
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error deleting update group")
+						log.WithError(err).Fatal("database error deleting update group")
 					}
 					continue
 				}
 				b.consensusStore.Unlock()
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error querying for custom scope")
+				log.WithError(err).Fatal("database error querying for custom scope")
 			}
 
 			allDelivered := true
 			for _, devID := range cs.deviceIDs() {
-				if b.devicePool.isRevoked(devID) {
+				if b.devicePool.IsRevoked(devID) {
 					continue
 				}
 				if !b.isDeliveredTo(&ug, devID) {
@@ -301,9 +250,7 @@ func (b *Bounce) handleAckSideEffects(refs []frameReference, peer ID) {
 			if allDelivered {
 				if err = b.database.Delete(&ug).Error; err != nil {
 					b.consensusStore.Unlock()
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error deleting update group")
+					log.WithError(err).Fatal("database error deleting update group")
 				}
 			}
 		}

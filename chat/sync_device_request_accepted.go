@@ -3,7 +3,6 @@ package chat
 import (
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -25,18 +24,8 @@ type syncDeviceRequestAccepted struct {
 	ReferenceCount    int  // initial-sync frame count estimate for the progress bar
 }
 
-func (sdra *syncDeviceRequestAccepted) getType() uint16 {
+func (sdra *syncDeviceRequestAccepted) FrameType() uint16 {
 	return typeSyncDeviceRequestAccepted
-}
-
-func (sdra *syncDeviceRequestAccepted) getPayload() []byte {
-	bytes, err := msgpack.Marshal(sdra)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal sync device request accepted")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -47,9 +36,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	cancelled := b.pairing.syncRequestsCancelled
 	b.pairing.syncRequestCancelMutex.Unlock()
 	if !expected {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring sync device request accepted from a peer we did not recently make a sync request to")
+		log.WithField("peer", peer).Warn("ignoring sync device request accepted from a peer we did not recently make a sync request to")
 		return nil, false
 	}
 
@@ -57,9 +44,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	// so that nothing arriving after this device has its profile can raise that
 	_, exists := b.currentUser()
 	if exists {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("peer sent a sync device request accepted after a profile exists")
+		log.WithField("peer", peer).Warn("peer sent a sync device request accepted after a profile exists")
 		return nil, false
 	}
 
@@ -71,17 +56,13 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	var sdra syncDeviceRequestAccepted
 	err := unmarshalMsgpack(payload, &sdra)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling sync device request accepted")
+		log.WithError(err).Error("error unmarshalling sync device request accepted")
 		b.emit(SyncDeviceProfileRefused{Reason: "its answer could not be read"})
 		return nil, false
 	}
 
 	if !validSigningPrivateKey(sdra.SigningGeneration, sdra.PrivateSigningKey) || !validSigningPublicKey(sdra.SigningGeneration, sdra.PublicSigningKey) || !validKEMPrivateKey(sdra.KEMGeneration, sdra.PrivateKEMKey) || !validKEMPublicKey(sdra.KEMGeneration, sdra.PublicKEMKey) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Error("sdra contains invalid key sizes")
+		log.WithField("peer", peer).Error("sdra contains invalid key sizes")
 		b.emit(SyncDeviceProfileRefused{Reason: "its keys are not valid"})
 		return nil, false
 	}
@@ -113,9 +94,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 			continue
 		}
 		if localDeviceIndex != -1 || !idMatchesContent(dev) || dev.Signature == nil || dev.Signature.PreexistingDevice != peer {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("rejecting sync device request accepted with an invalid provisional device")
+			log.WithField("peer", peer).Warn("rejecting sync device request accepted with an invalid provisional device")
 			b.emit(SyncDeviceProfileRefused{Reason: "the record it made for this device is not valid"})
 			return nil, false
 		}
@@ -123,9 +102,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		b.signDevice(dev)
 	}
 	if localDeviceIndex == -1 {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("rejecting sync device request accepted that does not contain this device in the device group")
+		log.WithField("peer", peer).Warn("rejecting sync device request accepted that does not contain this device in the device group")
 		b.emit(SyncDeviceProfileRefused{Reason: "its profile does not include this device"})
 		return nil, false
 	}
@@ -143,9 +120,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		}
 	}
 	if !peerFound {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("rejecting sync device request accepted that does not contain the peer in the device group")
+		log.WithField("peer", peer).Warn("rejecting sync device request accepted that does not contain the peer in the device group")
 		b.emit(SyncDeviceProfileRefused{Reason: "its profile does not include the device that answered"})
 		return nil, false
 	}
@@ -191,9 +166,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	b.pairing.syncRequestCancelMutex.Lock()
 	if b.pairing.syncRequestsCancelled != cancelled {
 		b.pairing.syncRequestCancelMutex.Unlock()
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Info("ignoring the answer to a sync device request that was cancelled while the answer was being checked")
+		log.WithField("peer", peer).Info("ignoring the answer to a sync device request that was cancelled while the answer was being checked")
 		return nil, false
 	}
 	err = b.database.Transaction(func(tx *gorm.DB) error {
@@ -205,11 +178,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 		return tx.Create(&sdra.Profile).Error
 	})
 	b.pairing.syncRequestCancelMutex.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving new sync profile")
-	}
+	mustDB(err, "error saving new sync profile")
 
 	// Stamp our profile ID as the Author on any local addListener updateDevice row(s) created before syncing.
 	_ = b.database.Table("update_devices").
@@ -242,11 +211,7 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 	// Collect the sync devices for the UI from the database so any carried revocations are reflected
 	var storedDevices []device
 	err = b.database.Preload("Listeners").Where("user_id = ?", sdra.Profile.ID).Find(&storedDevices).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error loading sync devices after applying carried revocations")
-	}
+	mustDB(err, "error loading sync devices after applying carried revocations")
 	var devices []Device
 	for _, dev := range storedDevices {
 		if dev.RevokedAt == 0 {
@@ -263,9 +228,9 @@ func (b *Bounce) handleSyncDeviceRequestAccepted(peer ID, payload []byte, _ *sig
 			}
 			devices = append(devices, syncDev)
 		} else {
-			b.devicePool.revokedMutex.Lock()
-			b.devicePool.revokedDevices[dev.ID] = true
-			b.devicePool.revokedMutex.Unlock()
+			b.devicePool.RevokedMutex.Lock()
+			b.devicePool.RevokedDevices[dev.ID] = true
+			b.devicePool.RevokedMutex.Unlock()
 		}
 	}
 

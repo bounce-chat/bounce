@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"testing"
 	"time"
@@ -24,9 +25,7 @@ func makeMutuallySignedAddUser(t *testing.T, offerBounce, requesterBounce *Bounc
 	requesterBytes, err := msgpack.Marshal(requesterUser)
 	assert.NoError(t, err)
 
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(offerUser.ID, requesterUser.ID),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(offerUser.ID, requesterUser.ID),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
@@ -246,9 +245,7 @@ func TestValidUserRecordBoundsImagesEncryptedDevicesAndSize(t *testing.T) {
 	cu.PublicKEMKey = nil
 
 	// Oversized OfferUser / RequesterUser rejected before unmarshalling in handleAddUser
-	oversized := addUser{
-		Nonce:           newNonce(),
-		Xor:             NewID(),
+	oversized := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: NewID(),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       make([]byte, maximumAddUserRecordSize+1),
 		RequesterUser:   []byte("small"),
@@ -326,10 +323,8 @@ func TestAddUserIgnoresCarriedUnknownGenerationKEMUpdate(t *testing.T) {
 	// timestamped newer than Carol's valid gen-1 key.
 	futurePubPayload, err := marshalKEMPublicKeyPayload(99, make([]byte, 2048))
 	assert.NoError(t, err)
-	futureUU := updateUser{
-		Signer:    carol.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    carol.currentUserID(),
+	futureUU := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: carol.localDeviceID,
+		Nonce: newNonce()}, Target: carol.currentUserID(),
 		Timestamp: time.Now().Unix() + 60,
 		Type:      updateUserTypeReplaceKEMPublicKey,
 		Data:      futurePubPayload,
@@ -368,9 +363,7 @@ func TestAddUserIgnoresCarriedUnknownGenerationKEMUpdate(t *testing.T) {
 	requesterBytes, err := msgpack.Marshal(requesterUser)
 	assert.NoError(t, err)
 
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(offerUser.ID, requesterUser.ID),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(offerUser.ID, requesterUser.ID),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,

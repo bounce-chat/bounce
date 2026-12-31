@@ -199,15 +199,7 @@ func TestForgedReferenceOfferAcksAreIgnored(t *testing.T) {
 	}
 	assert.Equal(t, int64(0), drCount, "forged reference offer acks must not populate referenceDatabase")
 
-	me.referenceState.pendingOfferAcksMutex.Lock()
-	strangerEntries := 0
-	for key := range me.referenceState.pendingOfferAcks {
-		if key.peer == stranger {
-			strangerEntries++
-		}
-	}
-	me.referenceState.pendingOfferAcksMutex.Unlock()
-	assert.Equal(t, 0, strangerEntries, "forged reference offer acks must not add pending entries")
+	assert.Equal(t, 0, me.referenceState.offers.PendingCountForPeer(stranger), "forged reference offer acks must not add pending entries")
 
 	// Only the exact (peer, offerID) in flight is marked acked
 	inFlightID := NewID()

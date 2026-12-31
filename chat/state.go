@@ -135,266 +135,135 @@ type engineLimits struct {
 	untrustedEncryptedFrameEvictableAfter    atomic.Int64 // nanoseconds
 }
 
+func loadInt64Limit(v *atomic.Int64, def int64) int64 {
+	if n := v.Load(); n > 0 {
+		return n
+	}
+	return def
+}
+
+func loadIntLimit(v *atomic.Int64, def int) int {
+	return int(loadInt64Limit(v, int64(def)))
+}
+
+func loadDurationLimit(v *atomic.Int64, def time.Duration) time.Duration {
+	return time.Duration(loadInt64Limit(v, int64(def)))
+}
+
 func (l *engineLimits) getUndeliverableAfter() time.Duration {
-	if v := l.undeliverableAfter.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUndeliverableAfter
+	return loadDurationLimit(&l.undeliverableAfter, defaultUndeliverableAfter)
 }
-
 func (l *engineLimits) getProtocolHandshakeTimeout() time.Duration {
-	if v := l.protocolHandshakeTimeout.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultProtocolHandshakeTimeout
+	return loadDurationLimit(&l.protocolHandshakeTimeout, defaultProtocolHandshakeTimeout)
 }
-
 func (l *engineLimits) getMaximumDevicesPerUser() int {
-	if v := l.maximumDevicesPerUser.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumDevicesPerUser
+	return loadIntLimit(&l.maximumDevicesPerUser, defaultMaximumDevicesPerUser)
 }
-
 func (l *engineLimits) getInitialStateRecentMaxThreads() int {
-	if v := l.initialStateRecentMaxThreads.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultInitialStateRecentMaxThreads
+	return loadIntLimit(&l.initialStateRecentMaxThreads, defaultInitialStateRecentMaxThreads)
 }
-
 func (l *engineLimits) getInitialStateWarmMaxThreads() int {
-	if v := l.initialStateWarmMaxThreads.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultInitialStateWarmMaxThreads
+	return loadIntLimit(&l.initialStateWarmMaxThreads, defaultInitialStateWarmMaxThreads)
 }
-
 func (l *engineLimits) getAddUserOfferValidForSeconds() int64 {
-	if v := l.addUserOfferValidForSeconds.Load(); v > 0 {
-		return v
-	}
-	return defaultAddUserOfferValidForSeconds
+	return loadInt64Limit(&l.addUserOfferValidForSeconds, defaultAddUserOfferValidForSeconds)
 }
-
 func (l *engineLimits) getSyncDeviceOfferValidForSeconds() int64 {
-	if v := l.syncDeviceOfferValidForSeconds.Load(); v > 0 {
-		return v
-	}
-	return defaultSyncDeviceOfferValidForSeconds
+	return loadInt64Limit(&l.syncDeviceOfferValidForSeconds, defaultSyncDeviceOfferValidForSeconds)
 }
-
 func (l *engineLimits) getReferenceRetryInterval() time.Duration {
-	if v := l.referenceRetryMillis.Load(); v > 0 {
-		return time.Duration(v) * time.Millisecond
-	}
+	def := defaultReferenceRetryMillisProd
 	if testing.Testing() {
-		return time.Duration(defaultReferenceRetryMillisTest) * time.Millisecond
+		def = defaultReferenceRetryMillisTest
 	}
-	return time.Duration(defaultReferenceRetryMillisProd) * time.Millisecond
+	return time.Duration(loadInt64Limit(&l.referenceRetryMillis, def)) * time.Millisecond
 }
-
 func (l *engineLimits) getCatchUpPayloadBudget() int {
-	if v := l.catchUpPayloadBudget.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultCatchUpPayloadBudget
+	return loadIntLimit(&l.catchUpPayloadBudget, defaultCatchUpPayloadBudget)
 }
-
 func (l *engineLimits) getCatchUpLoadBatchSize() int {
-	if v := l.catchUpLoadBatchSize.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultCatchUpLoadBatchSize
+	return loadIntLimit(&l.catchUpLoadBatchSize, defaultCatchUpLoadBatchSize)
 }
-
 func (l *engineLimits) getMaximumReferencesPerOffer() int {
-	if v := l.maximumReferencesPerOffer.Load(); v > 0 {
-		return int(v)
-	}
-	return int(defaultMaximumReferencesPerOffer)
+	return loadIntLimit(&l.maximumReferencesPerOffer, int(defaultMaximumReferencesPerOffer))
 }
-
 func (l *engineLimits) getMaximumReferences() int {
-	if v := l.maximumReferences.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumReferences
+	return loadIntLimit(&l.maximumReferences, defaultMaximumReferences)
 }
-
 func (l *engineLimits) getMaximumUnknownReferencesPerPeer() int {
-	if v := l.maximumUnknownReferencesPerPeer.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumUnknownReferencesPerPeer
+	return loadIntLimit(&l.maximumUnknownReferencesPerPeer, defaultMaximumUnknownReferencesPerPeer)
 }
-
 func (l *engineLimits) getMaximumUnknownReferences() int {
-	if v := l.maximumUnknownReferences.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumUnknownReferences
+	return loadIntLimit(&l.maximumUnknownReferences, defaultMaximumUnknownReferences)
 }
-
 func (l *engineLimits) getMaximumUnknownReferenceAttempts() int {
-	if v := l.maximumUnknownReferenceAttempts.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumUnknownReferenceAttempts
+	return loadIntLimit(&l.maximumUnknownReferenceAttempts, defaultMaximumUnknownReferenceAttempts)
 }
-
 func (l *engineLimits) getUnknownReferenceLifetime() time.Duration {
-	if v := l.unknownReferenceLifetime.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUnknownReferenceLifetime
+	return loadDurationLimit(&l.unknownReferenceLifetime, defaultUnknownReferenceLifetime)
 }
-
 func (l *engineLimits) getMaximumEarlyConfirmationsPerAuthor() int {
-	if v := l.maximumEarlyConfirmationsPerAuthor.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumEarlyConfirmationsPerAuthor
+	return loadIntLimit(&l.maximumEarlyConfirmationsPerAuthor, defaultMaximumEarlyConfirmationsPerAuthor)
 }
-
 func (l *engineLimits) getMaximumEarlyConfirmations() int {
-	if v := l.maximumEarlyConfirmations.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumEarlyConfirmations
+	return loadIntLimit(&l.maximumEarlyConfirmations, defaultMaximumEarlyConfirmations)
 }
-
 func (l *engineLimits) getMaximumEarlyReadReceiptsPerActor() int {
-	if v := l.maximumEarlyReadReceiptsPerActor.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumEarlyReadReceiptsPerActor
+	return loadIntLimit(&l.maximumEarlyReadReceiptsPerActor, defaultMaximumEarlyReadReceiptsPerActor)
 }
-
 func (l *engineLimits) getMaximumEarlyReadReceipts() int {
-	if v := l.maximumEarlyReadReceipts.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumEarlyReadReceipts
+	return loadIntLimit(&l.maximumEarlyReadReceipts, defaultMaximumEarlyReadReceipts)
 }
-
 func (l *engineLimits) getMaximumUnreferencedFilesPerAuthor() int64 {
-	if v := l.maximumUnreferencedFilesPerAuthor.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnreferencedFilesPerAuthor
+	return loadInt64Limit(&l.maximumUnreferencedFilesPerAuthor, defaultMaximumUnreferencedFilesPerAuthor)
 }
-
 func (l *engineLimits) getUnreferencedFileLifetime() time.Duration {
-	if v := l.unreferencedFileLifetime.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUnreferencedFileLifetime
+	return loadDurationLimit(&l.unreferencedFileLifetime, defaultUnreferencedFileLifetime)
 }
-
 func (l *engineLimits) getMaximumUnverifiedUpdateGroupsPerPeer() int64 {
-	if v := l.maximumUnverifiedUpdateGroupsPerPeer.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnverifiedUpdateGroupsPerPeer
+	return loadInt64Limit(&l.maximumUnverifiedUpdateGroupsPerPeer, defaultMaximumUnverifiedUpdateGroupsPerPeer)
 }
-
 func (l *engineLimits) getMaximumUnverifiedUpdateGroupBytesPerPeer() int64 {
-	if v := l.maximumUnverifiedUpdateGroupBytesPerPeer.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnverifiedUpdateGroupBytesPerPeer
+	return loadInt64Limit(&l.maximumUnverifiedUpdateGroupBytesPerPeer, defaultMaximumUnverifiedUpdateGroupBytesPerPeer)
 }
-
 func (l *engineLimits) getMaximumUnverifiedUpdateGroups() int64 {
-	if v := l.maximumUnverifiedUpdateGroups.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnverifiedUpdateGroups
+	return loadInt64Limit(&l.maximumUnverifiedUpdateGroups, defaultMaximumUnverifiedUpdateGroups)
 }
-
 func (l *engineLimits) getMaximumUnverifiedUpdateGroupBytes() int64 {
-	if v := l.maximumUnverifiedUpdateGroupBytes.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnverifiedUpdateGroupBytes
+	return loadInt64Limit(&l.maximumUnverifiedUpdateGroupBytes, defaultMaximumUnverifiedUpdateGroupBytes)
 }
-
 func (l *engineLimits) getMaximumUnappliedUpdateGroupsPerActor() int64 {
-	if v := l.maximumUnappliedUpdateGroupsPerActor.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnappliedUpdateGroupsPerActor
+	return loadInt64Limit(&l.maximumUnappliedUpdateGroupsPerActor, defaultMaximumUnappliedUpdateGroupsPerActor)
 }
-
 func (l *engineLimits) getMaximumUnappliedUpdateGroupBytesPerActor() int64 {
-	if v := l.maximumUnappliedUpdateGroupBytesPerActor.Load(); v > 0 {
-		return v
-	}
-	return defaultMaximumUnappliedUpdateGroupBytesPerActor
+	return loadInt64Limit(&l.maximumUnappliedUpdateGroupBytesPerActor, defaultMaximumUnappliedUpdateGroupBytesPerActor)
 }
-
 func (l *engineLimits) getUnverifiedUpdateGroupLifetime() time.Duration {
-	if v := l.unverifiedUpdateGroupLifetime.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUnverifiedUpdateGroupLifetime
+	return loadDurationLimit(&l.unverifiedUpdateGroupLifetime, defaultUnverifiedUpdateGroupLifetime)
 }
-
 func (l *engineLimits) getUpdateUserRateLimitCount() int {
-	if v := l.updateUserRateLimitCount.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultUpdateUserRateLimitCount
+	return loadIntLimit(&l.updateUserRateLimitCount, defaultUpdateUserRateLimitCount)
 }
-
 func (l *engineLimits) getUpdateUserRateLimitWindow() time.Duration {
-	if v := l.updateUserRateLimitWindow.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUpdateUserRateLimitWindow
+	return loadDurationLimit(&l.updateUserRateLimitWindow, defaultUpdateUserRateLimitWindow)
 }
-
 func (l *engineLimits) getEncryptedHostRetention() time.Duration {
-	if v := l.encryptedHostRetention.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultEncryptedHostRetention
+	return loadDurationLimit(&l.encryptedHostRetention, defaultEncryptedHostRetention)
 }
-
 func (l *engineLimits) getMaximumOwnerMailboxes() int {
-	if v := l.maximumOwnerMailboxes.Load(); v > 0 {
-		return int(v)
-	}
-	return defaultMaximumOwnerMailboxes
+	return loadIntLimit(&l.maximumOwnerMailboxes, defaultMaximumOwnerMailboxes)
 }
-
 func (l *engineLimits) getUntrustedEncryptedFrameStorageLimit() int64 {
-	if v := l.untrustedEncryptedFrameStorageLimit.Load(); v > 0 {
-		return v
-	}
-	return defaultUntrustedEncryptedFrameStorageLimit
+	return loadInt64Limit(&l.untrustedEncryptedFrameStorageLimit, defaultUntrustedEncryptedFrameStorageLimit)
 }
-
 func (l *engineLimits) getUntrustedEncryptedFrameCountLimit() int64 {
-	if v := l.untrustedEncryptedFrameCountLimit.Load(); v > 0 {
-		return v
-	}
-	return defaultUntrustedEncryptedFrameCountLimit
+	return loadInt64Limit(&l.untrustedEncryptedFrameCountLimit, defaultUntrustedEncryptedFrameCountLimit)
 }
-
 func (l *engineLimits) getUntrustedEncryptedFramePayloadLimit() int64 {
-	if v := l.untrustedEncryptedFramePayloadLimit.Load(); v > 0 {
-		return v
-	}
-	return defaultUntrustedEncryptedFramePayloadLimit
+	return loadInt64Limit(&l.untrustedEncryptedFramePayloadLimit, defaultUntrustedEncryptedFramePayloadLimit)
 }
-
 func (l *engineLimits) getUntrustedEncryptedFrameEvictableAfter() time.Duration {
-	if v := l.untrustedEncryptedFrameEvictableAfter.Load(); v > 0 {
-		return time.Duration(v)
-	}
-	return defaultUntrustedEncryptedFrameEvictableAfter
+	return loadDurationLimit(&l.untrustedEncryptedFrameEvictableAfter, defaultUntrustedEncryptedFrameEvictableAfter)
 }
 
 // contactState groups per-engine peer/user caches, identity generations, and throttling state.

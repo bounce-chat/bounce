@@ -14,6 +14,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"github.com/cretz/bine/torutil"
 	"github.com/cretz/bine/torutil/ed25519"
 	log "github.com/sirupsen/logrus"
@@ -30,13 +31,35 @@ var acked = map[string][]frameReference{}
 var errTestnetClosed = errors.New("testnet shut down")
 
 func init() {
-	onWriteFrame = func(conn net.Conn, frameType uint16, payload []byte) {
-		if tun, ok := conn.(*deviceTunnel); ok && tun.conn != nil {
-			if la := tun.conn.LocalAddr(); la != nil && tun.underlyingAddr != "" {
-				written(la.String(), tun.underlyingAddr, frameType, payload)
+	wire.OnWriteFrame = func(conn net.Conn, frameType uint16, payload []byte) {
+		if tun, ok := conn.(*deviceTunnel); ok && tun.UnderlyingConn() != nil {
+			if la := tun.UnderlyingConn().LocalAddr(); la != nil && tun.UnderlyingAddr() != "" {
+				written(la.String(), tun.UnderlyingAddr(), frameType, payload)
 			}
 		}
 	}
+}
+
+func newTestDeviceTunnelPair(t *testing.T, leftID, rightID ID) (*deviceTunnel, *deviceTunnel) {
+	t.Helper()
+	leftConn, rightConn := net.Pipe()
+	t.Cleanup(func() {
+		_ = leftConn.Close()
+		_ = rightConn.Close()
+	})
+	keySize := protocolSuite.Symmetric.KeySize()
+	l2r := make([]byte, keySize)
+	r2l := make([]byte, keySize)
+	_, err := rand.Read(l2r)
+	assert.NoError(t, err)
+	_, err = rand.Read(r2l)
+	assert.NoError(t, err)
+
+	leftTun, err := newDeviceTunnel(leftConn, leftID, rightID, 0, nil, l2r, r2l)
+	assert.NoError(t, err)
+	rightTun, err := newDeviceTunnel(rightConn, rightID, leftID, 0, nil, r2l, l2r)
+	assert.NoError(t, err)
+	return leftTun, rightTun
 }
 
 type testnet struct {
@@ -132,9 +155,7 @@ func (t *testnet) carriedAddListener() []byte {
 	if err != nil {
 		panic(err)
 	}
-	ud := updateDevice{
-		Nonce:     newNonce(),
-		Target:    t.deviceID,
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Target: t.deviceID,
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: ts,
@@ -1034,10 +1055,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	inviteTime := me.nowUnix() - 2
 	acceptTime := inviteTime + 1
 
-	addAlice := &updateGroup{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     me.currentUserID(),
+	addAlice := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Actor: me.currentUserID(),
 		Target:    groupID,
 		Timestamp: inviteTime,
 		Type:      updateGroupTypeInviteUser,
@@ -1046,10 +1065,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	addAlice.ID = addAlice.generateID()
 	addAliceSig := testSignStruct(me, typeUpdateGroup, addAlice)
 
-	addBob := &updateGroup{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     me.currentUserID(),
+	addBob := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Actor: me.currentUserID(),
 		Target:    groupID,
 		Timestamp: inviteTime,
 		Type:      updateGroupTypeInviteUser,
@@ -1058,10 +1075,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	addBob.ID = addBob.generateID()
 	addBobSig := testSignStruct(me, typeUpdateGroup, addBob)
 
-	aliceAccepts := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	aliceAccepts := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: acceptTime,
 		Type:      updateGroupTypeRespondToInvite,
@@ -1070,10 +1085,8 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 	aliceAccepts.ID = aliceAccepts.generateID()
 	aliceAcceptsSig := testSignStruct(alice, typeUpdateGroup, aliceAccepts)
 
-	bobAccepts := &updateGroup{
-		Signer:    bob.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     bob.currentUserID(),
+	bobAccepts := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+		Nonce: newNonce()}, Actor: bob.currentUserID(),
 		Target:    groupID,
 		Timestamp: acceptTime,
 		Type:      updateGroupTypeRespondToInvite,
@@ -1134,12 +1147,12 @@ func createUsersAndGroupsFor(t *testing.T, me *Bounce) (_, alice, bob *Bounce, g
 
 	connectDeadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(connectDeadline) {
-		if me.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 &&
-			alice.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
-			me.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
-			bob.getRemoteDevice(me.localDeviceID).connectedSockets() > 0 &&
-			alice.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0 &&
-			bob.getRemoteDevice(alice.localDeviceID).connectedSockets() > 0 {
+		if me.getRemoteDevice(alice.localDeviceID).ConnectedSockets() > 0 &&
+			alice.getRemoteDevice(me.localDeviceID).ConnectedSockets() > 0 &&
+			me.getRemoteDevice(bob.localDeviceID).ConnectedSockets() > 0 &&
+			bob.getRemoteDevice(me.localDeviceID).ConnectedSockets() > 0 &&
+			alice.getRemoteDevice(bob.localDeviceID).ConnectedSockets() > 0 &&
+			bob.getRemoteDevice(alice.localDeviceID).ConnectedSockets() > 0 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -1209,11 +1222,9 @@ func (b *Bounce) createGroupCreation(ng NewGroup) (groupCreation, *signature) {
 		}).Fatal("cannot msgpack marshal group")
 	}
 
-	gc := groupCreation{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Timestamp: creationTime,
-		Data:      groupData,
+	gc := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Timestamp: creationTime,
+		Data: groupData,
 	}
 	err = b.attachInitialGroupKey(&gc, profile)
 	if err != nil {
@@ -1241,7 +1252,7 @@ func testSaveSignedFrame(t *testing.T, b *Bounce, f identifiable, sig *signature
 		if err := tx.Create(f).Error; err != nil {
 			return err
 		}
-		return saveSignature(tx, sig, f.getID())
+		return saveSignature(tx, sig, f.GetID())
 	}))
 }
 
@@ -1264,13 +1275,13 @@ func testCachedSig(frameID ID) (*signature, bool) {
 func testFrameFor(b *Bounce, br catchUpAble) frame {
 	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
 	if !ok {
-		if sig, cached := testCachedSig(br.getID()); cached {
-			return testFrameFromSig(br.getID(), sig)
+		if sig, cached := testCachedSig(br.GetID()); cached {
+			return testFrameFromSig(br.GetID(), sig)
 		}
 		panic("missing signature for test catchUpAble")
 	}
 	return frame{
-		ID:               br.getID(),
+		ID:               br.GetID(),
 		Type:             frameType,
 		Payload:          payload,
 		SignatureVersion: sigVersion,
@@ -1305,7 +1316,7 @@ func deliverStored(dst *Bounce, peer ID, src *Bounce, br sendable, catchUp bool)
 	frameType, payload, sigVersion, sigData, ok := src.resolveWireFrame(br)
 	if !ok {
 		if idObj, hasID := br.(identifiable); hasID {
-			if sig, cached := testCachedSig(idObj.getID()); cached {
+			if sig, cached := testCachedSig(idObj.GetID()); cached {
 				return testHandleSigned(dst, peer, sig.FrameType, sig.Payload, sig.Version, sig.wireData(), catchUp)
 			}
 		}

@@ -91,7 +91,7 @@ func (b *Bounce) isSyncDeviceID(peer ID) bool {
 	if b.encrypted || peer == NilID || peer == b.localDeviceID {
 		return false
 	}
-	if b.devicePool.isRevoked(peer) {
+	if b.devicePool.IsRevoked(peer) {
 		return false
 	}
 	u, exists := b.currentUser()

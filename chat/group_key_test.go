@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"testing"
 	"time"
 
@@ -123,7 +124,7 @@ func introduce(t *testing.T, a, b *Bounce) {
 	// creation that follows it) lands on a live socket rather than racing the dial
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() > 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() > 0 {
+		if a.getRemoteDevice(b.localDeviceID).ConnectedSockets() > 0 && b.getRemoteDevice(a.localDeviceID).ConnectedSockets() > 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -525,7 +526,7 @@ func TestAGroupKeyResponseCannotOverwriteExistingKeysOrInjectEpochs(t *testing.T
 	wraps, err := wrapGroupKeyMaterial(plaintext, groupKeyDomainResponse, groupID, []user{meRow})
 	assert.NoError(t, err)
 	response := groupKeyResponse{GroupID: groupID, Wrap: wraps[0]}
-	me.handleGroupKeyResponse(alice.localDeviceID, response.getPayload(), nil, false)
+	me.handleGroupKeyResponse(alice.localDeviceID, marshalPayload(response), nil, false)
 
 	after := me.groupKeyChain(groupID)
 	assert.True(t, sameKeys(before, after), "a group key response must not overwrite existing keys or store non-canonical epochs")
@@ -1117,10 +1118,8 @@ func TestHeterogeneousGen1AndGen2GroupKeyWraps(t *testing.T) {
 	waitForTheNextSecond(t, me, alice, bob)
 	kemPayload, err := marshalKEMPublicKeyPayload(1, gen1Pub)
 	assert.NoError(t, err)
-	uu := &updateUser{
-		Signer:    bob.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    bob.currentUserID(),
+	uu := &updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+		Nonce: newNonce()}, Target: bob.currentUserID(),
 		Timestamp: bob.nowUnix(),
 		Type:      updateUserTypeReplaceKEMPublicKey,
 		Data:      kemPayload,

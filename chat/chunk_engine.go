@@ -58,11 +58,7 @@ func (b *Bounce) loadChunkEngine() {
 	b.chunkEngine.Lock()
 	var unfinishedFiles []file
 	err := b.database.Preload(clause.Associations).Where("downloaded = ? AND wanted = ?", false, true).Find(&unfinishedFiles).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up unfinished files")
-	}
+	mustDB(err, "database error looking up unfinished files")
 
 	for _, f := range unfinishedFiles {
 		for _, c := range f.Chunks {
@@ -70,11 +66,7 @@ func (b *Bounce) loadChunkEngine() {
 				key := chunkKey{fileID: f.ID, hash: c.Hash}
 				offers := []chunkOffer{}
 				err = b.database.Where("file_id = ? AND hash = ? AND location != ?", f.ID, c.Hash, b.localDeviceID).Find(&offers).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error looking up chunk offers")
-				}
+				mustDB(err, "database error looking up chunk offers")
 				for _, co := range offers {
 					b.chunkEngine.byKey[key] = append(b.chunkEngine.byKey[key], co.Location)
 					b.chunkEngine.byLocation[co.Location] = append(b.chunkEngine.byLocation[co.Location], key)
@@ -85,11 +77,7 @@ func (b *Bounce) loadChunkEngine() {
 
 					encryptedOffers := []encryptedChunkOffer{}
 					err = b.database.Where("hash = ? AND location != ?", c.EncryptedHash, b.localDeviceID).Find(&encryptedOffers).Error
-					if err != nil {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error looking up encrypted chunk offers")
-					}
+					mustDB(err, "database error looking up encrypted chunk offers")
 					for _, eco := range encryptedOffers {
 						b.chunkEngine.byKey[key] = append(b.chunkEngine.byKey[key], eco.Location)
 						b.chunkEngine.byLocation[eco.Location] = append(b.chunkEngine.byLocation[eco.Location], key)
@@ -124,7 +112,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 	// in which case evict that outstanding request and disfavor that peer for that chunk.
 	updatedOutstandingRequests := map[ID][]chunkKey{}
 	for location, requests := range b.chunkEngine.outstandingRequests {
-		if b.getRemoteDevice(location).connectedSockets() <= 0 {
+		if b.getRemoteDevice(location).ConnectedSockets() <= 0 {
 			continue
 		}
 
@@ -192,7 +180,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 				continue
 			}
 
-			if b.getRemoteDevice(option).connectedSockets() <= 0 {
+			if b.getRemoteDevice(option).ConnectedSockets() <= 0 {
 				continue
 			}
 
@@ -227,7 +215,7 @@ func (b *Bounce) makeAnyChunkRequests() {
 
 	// Re-issue any requests that have not been downloaded by an expected time
 	for location, requests := range b.chunkEngine.outstandingRequests {
-		if b.getRemoteDevice(location).connectedSockets() <= 0 {
+		if b.getRemoteDevice(location).ConnectedSockets() <= 0 {
 			continue
 		}
 		for _, key := range requests {
@@ -368,9 +356,7 @@ func (b *Bounce) addEncryptedChunkOfferToChunkEngine(eco *encryptedChunkOffer) {
 	var c chunk
 	err := b.database.Where("encrypted_hash = ?", eco.Hash).Take(&c).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"hash": eco.Hash,
-		}).Warn("cannot add encrypted chunk offer to chunk engine for chunk we don't yet have")
+		log.WithField("hash", eco.Hash).Warn("cannot add encrypted chunk offer to chunk engine for chunk we don't yet have")
 		return
 	}
 	key := chunkKey{fileID: c.FileID, hash: c.Hash}
@@ -484,9 +470,7 @@ func (b *Bounce) chunkWanted(key chunkKey) bool {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return false
 		}
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up file")
+		log.WithError(err).Fatal("database error looking up file")
 	}
 	if !f.Wanted || f.Downloaded {
 		return false
@@ -494,10 +478,6 @@ func (b *Bounce) chunkWanted(key chunkKey) bool {
 
 	var count int64
 	err = b.database.Model(&chunk{}).Where("file_id = ? AND hash = ? AND downloaded = ?", key.fileID, key.hash, false).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
+	mustDB(err, "database error looking up chunks")
 	return count > 0
 }

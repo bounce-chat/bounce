@@ -2,28 +2,25 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const encryptedBlobStorageLimit = 1024 * 1024 * 1024 * 10 // 10GiB
 
 type encryptedChunkOffer struct {
-	Signer          ID     `msgpack:"-" gorm:"not null"`
-	ID              ID     `gorm:"primary_key;"`
+	wire.SignedBase `msgpack:",inline" gorm:"embedded"`
 	Hash            string `gorm:"index;uniqueIndex:idx_hash_location"`
 	Location        ID     `gorm:"index;uniqueIndex:idx_hash_location"`
 	Timestamp       int64
 	Author          ID    `msgpack:"-"`
 	FileID          ID    `msgpack:"-"`
-	SavedAt         int64 `msgpack:"-"`
 	Scope           int   `msgpack:"-"`
 	Destination     ID    `msgpack:"-"`
 	LastRequestTime int64 `msgpack:"-"`
@@ -35,23 +32,10 @@ func (eco *encryptedChunkOffer) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (eco *encryptedChunkOffer) AfterDelete(tx *gorm.DB) error {
-	if eco.ID == NilID {
-		return nil
-	}
-	if err := tx.Where("frame_id = ? AND frame_type = ?", eco.ID, typeEncryptedChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, eco.ID, typeEncryptedChunkOffer)
+	return afterDeleteFrame(tx, eco.ID, typeEncryptedChunkOffer, true)
 }
 
-func (eco *encryptedChunkOffer) getID() ID {
-	return eco.ID
-}
-
-func (eco *encryptedChunkOffer) getScope(myID ID) int {
-	return eco.Scope
-}
-
+func (eco *encryptedChunkOffer) getScope(_ ID) int { return eco.Scope }
 func (eco *encryptedChunkOffer) getDestination(myID ID) ID {
 	if eco.Scope == scopeSync {
 		return myID
@@ -61,33 +45,9 @@ func (eco *encryptedChunkOffer) getDestination(myID ID) ID {
 	}
 	return eco.Destination
 }
-
-func (eco *encryptedChunkOffer) getType() uint16 {
-	return typeEncryptedChunkOffer
-}
-
-func (eco *encryptedChunkOffer) getPayload() []byte {
-	bytes, err := msgpack.Marshal(eco)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling encrypted chunk offer")
-	}
-
-	return bytes
-}
-
-func (eco *encryptedChunkOffer) getAuthor() ID {
-	return eco.Author
-}
-
-func (eco *encryptedChunkOffer) getTimestamp() int64 {
-	return eco.Timestamp
-}
-
-func (eco *encryptedChunkOffer) getSavedAt() int64 {
-	return eco.SavedAt
-}
+func (eco *encryptedChunkOffer) FrameType() uint16   { return typeEncryptedChunkOffer }
+func (eco *encryptedChunkOffer) getAuthor() ID       { return eco.Author }
+func (eco *encryptedChunkOffer) getTimestamp() int64 { return eco.Timestamp }
 
 func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signature, _ bool) (broadcastable, bool) {
 	if b.peerIsBlocked(peer) {
@@ -103,9 +63,7 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 	var eco encryptedChunkOffer
 	err := unmarshalMsgpack(payload, &eco)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted chunk offer")
+		log.WithError(err).Error("error unmarshalling encrypted chunk offer")
 		return nil, false
 	}
 	eco.Signer = sig.DeviceID
@@ -152,9 +110,7 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 			}).Debug("received encrypted chunk offer before the file its chunk belongs to")
 			return nil, false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up chunk")
+			log.WithError(err).Fatal("database error looking up chunk")
 		}
 	}
 
@@ -172,9 +128,7 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 			go b.sendAck(peer, typeEncryptedChunkOffer, eco.ID)
 			return nil, false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file for encrypted chunk offer")
+			log.WithError(err).Fatal("database error looking up file for encrypted chunk offer")
 		}
 	}
 
@@ -183,21 +137,8 @@ func (b *Bounce) handleEncryptedChunkOffer(peer ID, payload []byte, sig *signatu
 	eco.Scope = f.Scope
 	eco.Destination = f.Destination
 
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&eco)
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected > 0 {
-			return saveSignature(tx, sig, eco.ID)
-		}
-		return nil
-	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving encrypted chunk offer")
-	}
+	_, err = saveWithSignature(b.database, &eco, sig, eco.ID, true, nil)
+	mustDB(err, "database error saving encrypted chunk offer")
 
 	b.addEncryptedChunkOfferToChunkEngine(&eco)
 	return &eco, true
@@ -241,11 +182,7 @@ func (b *Bounce) makeNextEncryptedChunkRequests() {
 
 	var srs []encryptedChunkStorageRequest
 	err := b.database.Where("downloaded = ?", false).Find(&srs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up encrypted chunk storage requests")
-	}
+	mustDB(err, "database error looking up encrypted chunk storage requests")
 
 	if len(srs) == 0 {
 		return
@@ -268,7 +205,7 @@ func (b *Bounce) makeNextEncryptedChunkRequests() {
 			}
 
 			rd := b.getRemoteDevice(s)
-			if rd.connectedSockets() > 0 {
+			if rd.ConnectedSockets() > 0 {
 				go b.sendDirect(s, &chunkRequest{Hash: hash})
 				alreadyHitPeer[s] = true
 				err = b.database.Table("encrypted_chunk_storage_requests").Where("source = ? AND hash = ?", s, hash).Updates(map[string]interface{}{
@@ -287,18 +224,8 @@ type encryptedStorageReferenceOffer struct {
 	ECOs []ID
 }
 
-func (esro encryptedStorageReferenceOffer) getType() uint16 {
+func (esro encryptedStorageReferenceOffer) FrameType() uint16 {
 	return typeEncryptedStorageReferenceOffer
-}
-
-func (esro encryptedStorageReferenceOffer) getPayload() []byte {
-	bytes, err := msgpack.Marshal(esro)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling encrypted storage reference offer")
-	}
-	return bytes
 }
 
 func (b *Bounce) sendEncryptedStorageReferenceOffer(peer ID) encryptedStorageReferenceOffer {
@@ -324,9 +251,7 @@ func (b *Bounce) sendEncryptedStorageReferenceOffer(peer ID) encryptedStorageRef
 			Find(&ecos).
 			Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error looking up encrypted chunk offers to reference")
+			log.WithError(err).Error("database error looking up encrypted chunk offers to reference")
 			return esro
 		}
 		for _, eco := range ecos {
@@ -349,18 +274,14 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _
 
 	ownerID := b.encryptedDeviceOwner(peer)
 	if ownerID == NilID || b.blockedUser(ownerID) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
+		log.WithField("peer", peer).Warn("could not determine unblocked owner of encrypted device that sent encrypted storage reference offer")
 		return nil, false
 	}
 
 	var esro encryptedStorageReferenceOffer
 	err := unmarshalMsgpack(payload, &esro)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted storage reference offer")
+		log.WithError(err).Error("error unmarshalling encrypted storage reference offer")
 		return nil, false
 	}
 
@@ -374,9 +295,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _
 		} else if errors.Is(err, gorm.ErrRecordNotFound) {
 			esrr.ECORequests = append(esrr.ECORequests, ecoID)
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted chunk offer")
+			log.WithError(err).Fatal("database error looking up encrypted chunk offer")
 		}
 	}
 
@@ -387,9 +306,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _
 		var f file
 		err = b.database.Take(&f, "id = ?", fileID).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"file_id": fileID,
-			}).Warn("file not found that was returned from get files to offer")
+			log.WithField("file_id", fileID).Warn("file not found that was returned from get files to offer")
 			continue
 		}
 
@@ -444,9 +361,7 @@ func (b *Bounce) handleEncryptedStorageReferenceOffer(peer ID, payload []byte, _
 				}
 			}
 		} else {
-			log.WithFields(log.Fields{
-				"file_id": f.ID,
-			}).Warn("file does not have an encrypted hash list")
+			log.WithField("file_id", f.ID).Warn("file does not have an encrypted hash list")
 		}
 	}
 
@@ -460,26 +375,15 @@ type encryptedStorageReferenceRequest struct {
 	StorageRequests []encryptedChunkStorageRequest
 }
 
-func (esrr encryptedStorageReferenceRequest) getType() uint16 {
+func (esrr encryptedStorageReferenceRequest) FrameType() uint16 {
 	return typeEncryptedStorageReferenceRequest
 }
 
-func (esrr encryptedStorageReferenceRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(esrr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling encrypted storage reference request")
-	}
-	return bytes
-}
 func (b *Bounce) handleEncryptedStorageReferenceRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var esrr encryptedStorageReferenceRequest
 	err := unmarshalMsgpack(payload, &esrr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted storage reference request")
+		log.WithError(err).Error("error unmarshalling encrypted storage reference request")
 		return nil, false
 	}
 
@@ -488,25 +392,17 @@ func (b *Bounce) handleEncryptedStorageReferenceRequest(peer ID, payload []byte,
 		err = b.database.Take(&eco, "id = ?", ecoRequest).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"encrypted_chunk_offer_id": ecoRequest,
-				}).Warn("device requested encrypted chunk offer that could not be found")
+				log.WithField("encrypted_chunk_offer_id", ecoRequest).Warn("device requested encrypted chunk offer that could not be found")
 				continue
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up encrypted chunk offer")
+				log.WithError(err).Fatal("database error looking up encrypted chunk offer")
 			}
 		}
 
 		// Only serve chunk offers for chunks addressed to a mailbox the peer has asked for
 		var recipients []encryptedChunkRecipient
 		err = b.database.Where("hash = ?", eco.Hash).Find(&recipients).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted chunk recipients")
-		}
+		mustDB(err, "database error looking up encrypted chunk recipients")
 		allowed := false
 		for _, r := range recipients {
 			if b.peerCanReadLabel(peer, r.Label) {
@@ -600,27 +496,15 @@ func (ecsr *encryptedChunkStorageRequest) AfterDelete(tx *gorm.DB) error {
 	return tx.Where("encrypted_chunk_storage_request_id = ?", ecsr.ID).Delete(&encryptedChunkRecipient{}).Error
 }
 
-func (ecsr encryptedChunkStorageRequest) getType() uint16 {
+func (ecsr encryptedChunkStorageRequest) FrameType() uint16 {
 	return typeEncryptedChunkStorageRequest
-}
-
-func (ecsr encryptedChunkStorageRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(ecsr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling encrypted chunk storage request")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleEncryptedChunkStorageRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var sr encryptedChunkStorageRequest
 	err := unmarshalMsgpack(payload, &sr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted chunk storage request")
+		log.WithError(err).Error("error unmarshalling encrypted chunk storage request")
 		return nil, false
 	}
 
@@ -644,9 +528,7 @@ func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageReque
 		return false
 	}
 	if sr.DeleteAt < 0 {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring encrypted chunk storage request with negative delete_at")
+		log.WithField("peer", peer).Warn("ignoring encrypted chunk storage request with negative delete_at")
 		return false
 	}
 	if len(sr.Labels) == 0 || len(sr.Labels) > maximumMailboxesPerCopy {
@@ -661,9 +543,7 @@ func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageReque
 	seenLabel := map[string]bool{}
 	for _, label := range sr.Labels {
 		if len(label) != mailboxLabelSize {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("ignoring encrypted chunk storage request with a malformed mailbox label")
+			log.WithField("peer", peer).Warn("ignoring encrypted chunk storage request with a malformed mailbox label")
 			return false
 		}
 		if seenLabel[string(label)] {
@@ -703,9 +583,7 @@ func (b *Bounce) storeEncryptedChunkStorageRequest(sr encryptedChunkStorageReque
 
 	err = b.database.Create(&sr).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error saving encrypted chunk storage request")
+		log.WithError(err).Error("database error saving encrypted chunk storage request")
 		return false
 	}
 	return !sr.Downloaded
@@ -720,107 +598,35 @@ type encryptedChunkRecipient struct {
 }
 
 func (b *Bounce) getFilesUserCanHaveViaEncryptedDevice(userID ID) []ID {
-	var allowedFiles []file
-
+	var ids []ID
 	if userID == b.currentUserID() {
-		err := b.database.Where("length(encrypted_hash_list) > 0").Select("files.*").Find(&allowedFiles).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error selecting files")
-		}
-	} else {
-		// Get all files where
-		//	the file has encrypted hashes
-		// 	scope is not sync AND
-		// 	scope is user and the destination is this device's user OR
-		// 	scope is group and the destination is a group that this device's user is in OR
-		//	scope is group with invites and the destination is a group that this device's user is in OR it is a group that this device's user has been invited to OR
-		// 	scope is global and the author is me or this device's user OR
-		// 	scope is global and the author is someone who shares a group with this device's user
-		err := b.database.
-			Distinct("files.id").
-			Where(
-				`
-					(
-						length(files.encrypted_hash_list) > 0
-					) AND (
-						(
-							files.scope == ? AND files.destination = ?
-						) OR (
-							files.scope = ? AND files.destination IN (?)
-						) OR (
-							files.scope = ? AND (files.destination IN (?) OR files.destination IN (?))
-						) OR (
-							files.scope == ? AND (
-								files.author == ? OR
-								files.author == ? OR
-								files.author IN (?)
-							)
-						)
-					)`,
-				scopeUser,
-				xor(b.currentUserID(), userID),
-				scopeGroup,
-				b.database.
-					Model(&group{}).
-					Distinct().
-					Select("groups.id").
-					Joins("JOIN group_users ON group_users.group_id = groups.id").
-					Where("user_id = ?", userID),
-				scopeGroupWithInvites,
-				b.database.
-					Model(&group{}).
-					Distinct().
-					Select("groups.id").
-					Joins("JOIN group_users ON group_users.group_id = groups.id").
-					Where("user_id = ?", userID),
-				b.database.
-					Model(&group{}).
-					Distinct().
-					Select("id").
-					Where("invites LIKE ?", "%"+userID.String()+"%"),
-				scopeGlobal,
-				b.currentUserID(),
-				userID,
-				b.database.
-					Model(&user{}).
-					Distinct().
-					Select("users.id").
-					Joins("JOIN group_users ON group_users.user_id = users.id").
-					Where(
-						"group_users.group_id IN (?)",
-						b.database.
-							Model(&group{}).
-							Distinct().
-							Select("groups.id").
-							Joins("JOIN group_users ON group_users.group_id = groups.id").
-							Where("user_id = ?", userID),
-					),
-			).
-			Find(&allowedFiles).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error selecting files for reference offer")
-		}
+		mustDB(b.database.Model(&file{}).Where("length(encrypted_hash_list) > 0").Pluck("id", &ids).Error, "database error selecting files")
+		return ids
 	}
 
-	ids := []ID{}
-	for _, f := range allowedFiles {
-		ids = append(ids, f.ID)
-	}
-
+	userGroups := b.userGroupIDsSubquery(userID)
+	mustDB(b.database.Model(&file{}).Distinct("files.id").Where(
+		`length(files.encrypted_hash_list) > 0 AND (
+			(files.scope = ? AND files.destination = ?) OR
+			(files.scope = ? AND files.destination IN (?)) OR
+			(files.scope = ? AND (files.destination IN (?) OR files.destination IN (?))) OR
+			(files.scope = ? AND (files.author IN (?, ?) OR files.author IN (?)))
+		)`,
+		scopeUser, xor(b.currentUserID(), userID),
+		scopeGroup, userGroups,
+		scopeGroupWithInvites, userGroups, b.userInvitedGroupIDsSubquery(userID),
+		scopeGlobal, b.currentUserID(), userID, b.userOverlapUsersSubquery(userID),
+	).Pluck("files.id", &ids).Error, "database error selecting files for reference offer")
 	return ids
 }
 
 type requestECRO struct{}
 
-func (recro requestECRO) getType() uint16 {
+func (recro requestECRO) FrameType() uint16 {
 	return typeRequestECRO
 }
 
-func (recro requestECRO) getPayload() []byte {
+func (recro requestECRO) RawPayload() []byte {
 	return []byte{}
 }
 
@@ -883,9 +689,7 @@ func (b *Bounce) recheckEncryptedBlobStorageSize() {
 			var srs []encryptedChunkStorageRequest
 			b.database.Where("hash = ?", info.Name()).Find(&srs)
 			if len(srs) == 0 {
-				log.WithFields(log.Fields{
-					"name": info.Name(),
-				}).Warn("file in blobs directory has no database record associated with it")
+				log.WithField("name", info.Name()).Warn("file in blobs directory has no database record associated with it")
 			}
 		}
 

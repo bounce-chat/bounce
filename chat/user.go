@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -67,11 +68,13 @@ type user struct {
 const userIDDomain = "bounce-user-id:"
 
 func generateUserID(n nonce, originalDeviceID ID) ID {
-	ch := &contentHasher{hasher: newHasher()}
-	ch.hasher.Write([]byte(userIDDomain))
-	ch.hasher.Write(n[:])
-	ch.id(originalDeviceID)
-	return ch.generate()
+	h := newHasher()
+	h.Write([]byte(userIDDomain))
+	h.Write(n[:])
+	h.Write(originalDeviceID[:])
+	var id ID
+	copy(id[:], h.Sum(nil))
+	return id
 }
 
 func userIDMatchesOriginalDevice(id ID, orig device) bool {
@@ -214,9 +217,7 @@ func (b *Bounce) currentUser() (user, bool) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return currentUser, false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error loading current user")
+			log.WithError(err).Fatal("error loading current user")
 		}
 	}
 
@@ -246,14 +247,10 @@ func (b *Bounce) getDMRetention(id ID) int64 {
 	err := b.database.Select("retention").First(&u, "id = ?", id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("error selecting message retention for unknown user")
+			log.WithError(err).Warn("error selecting message retention for unknown user")
 			return 0
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error selecting message retention from user")
+			log.WithError(err).Fatal("error selecting message retention from user")
 		}
 	}
 	return u.Retention
@@ -262,19 +259,13 @@ func (b *Bounce) getDMRetention(id ID) int64 {
 func (b *Bounce) addBlockedGroup(groupID ID) {
 	var joinedBlockedGroups string
 	err := b.database.Model(&profileSettings{}).Select("blocked_groups").Where("user_id = ?", b.currentUserID()).First(&joinedBlockedGroups).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting profile user blocked groups")
-	}
+	mustDB(err, "error selecting profile user blocked groups")
 
 	blocked := []string{}
 	alreadyBlocked := false
 	blockedIDs, err := parseIDList(joinedBlockedGroups)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("skipping invalid IDs in blocked groups list")
+		log.WithError(err).Error("skipping invalid IDs in blocked groups list")
 	}
 	for _, blockedID := range blockedIDs {
 		if blockedID == groupID {
@@ -287,11 +278,7 @@ func (b *Bounce) addBlockedGroup(groupID ID) {
 	}
 
 	err = b.database.Model(&profileSettings{}).Select("blocked_groups").Where("user_id = ?", b.currentUserID()).Update("blocked_groups", strings.Join(blocked, ",")).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error updating blocked groups list")
-	}
+	mustDB(err, "error updating blocked groups list")
 }
 
 func (b *Bounce) blockedGroups() []ID {
@@ -299,17 +286,11 @@ func (b *Bounce) blockedGroups() []ID {
 
 	var settings profileSettings
 	err := b.database.Select("blocked_groups").Where("user_id = ?", b.currentUserID()).First(&settings).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting profile user blocked groups")
-	}
+	mustDB(err, "error selecting profile user blocked groups")
 
 	blocked, err = parseIDList(settings.BlockedGroups)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("skipping invalid IDs in blocked groups list")
+		log.WithError(err).Error("skipping invalid IDs in blocked groups list")
 	}
 
 	return blocked
@@ -338,11 +319,9 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 
 	b.ensureLocalListeners()
 
-	d := device{
-		Nonce:               newNonce(),
-		SignatureGeneration: b.localSigGen,
-		PublicSigningKey:    b.localPublicSignKey,
-		Timestamp:           b.nowUnix(),
+	d := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, SignatureGeneration: b.localSigGen,
+		PublicSigningKey: b.localPublicSignKey,
+		Timestamp:        b.nowUnix(),
 	}
 	d.ID = d.generateID()
 	newID := generateUserID(d.Nonce, d.ID)
@@ -361,27 +340,15 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	}
 
 	deviceKEMGen, deviceKEMPublicKey, deviceKEMPrivateKey, err := generateKEMKey()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating device KEM keypair")
-	}
+	mustDB(err, "error generating device KEM keypair")
 	d.KEMGeneration = deviceKEMGen
 	d.PublicKEMKey = deviceKEMPublicKey
 	d.PrivateKEMKey = deviceKEMPrivateKey
 
 	userKEMGen, publicKEMKey, privateKEMKey, err := generateKEMKey()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating user KEM keypair")
-	}
+	mustDB(err, "error generating user KEM keypair")
 	userSigGen, publicSigningKey, privateSigningKey, err := generateSigningKey()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating user signing keypair")
-	}
+	mustDB(err, "error generating user signing keypair")
 
 	u := &user{
 		ID:                 newID,
@@ -429,26 +396,16 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 	// Persist a signed ReplaceKEMPublicKey frame synchronously so any carried user record created immediately
 	// after SetProfile authenticates our KEM public key to peers without relying on unsigned wire fields.
 	initialKEMData, err := marshalKEMPublicKeyPayload(u.KEMGeneration, u.PublicKEMKey)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling initial KEM public key payload")
-	}
-	initialKEM := updateUser{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    u.ID,
+	mustDB(err, "error marshalling initial KEM public key payload")
+	initialKEM := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Target: u.ID,
 		Timestamp: d.Timestamp,
 		Type:      updateUserTypeReplaceKEMPublicKey,
 		Data:      initialKEMData,
 	}
 	initialKEM.ID = initialKEM.generateID()
 	initialKEMPayload, err := msgpack.Marshal(&initialKEM)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling initial KEM public key update")
-	}
+	mustDB(err, "error marshalling initial KEM public key update")
 	initialKEMSig := b.signFrame(typeUpdateUser, initialKEMPayload)
 	err = b.database.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&initialKEM).Error; err != nil {
@@ -456,17 +413,11 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		}
 		return saveSignature(tx, initialKEMSig, initialKEM.ID)
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving initial KEM public key update")
-	}
+	mustDB(err, "error saving initial KEM public key update")
 	if icon != nil {
 		err := b.publishFile(icon, u.ID, u.ID)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("error creating file for new profile image")
+			log.WithError(err).Warn("error creating file for new profile image")
 		}
 	}
 
@@ -511,23 +462,17 @@ func (b *Bounce) setProfile(profileName string, image []byte, deviceName string)
 		}
 		keySetData, err := b.wrapKeySetForOwnDevices(ks)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("failed to wrap initial key set")
+			log.WithError(err).Error("failed to wrap initial key set")
 			return
 		}
 
-		err = b.applyAndBroadcastUpdateUser(updateUser{
-			Nonce:     newNonce(),
-			Target:    b.currentUserID(),
+		err = b.applyAndBroadcastUpdateUser(updateUser{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Target: b.currentUserID(),
 			Timestamp: d.Timestamp,
 			Type:      updateUserTypeReplaceKeys,
 			Data:      keySetData,
 		})
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("failed to set initial keys in an updateUser")
+			log.WithError(err).Error("failed to set initial keys in an updateUser")
 		}
 	})
 	return nil
@@ -549,9 +494,7 @@ func (b *Bounce) directMessageWrittenBeforeHistoryCleared(userID ID, messageWrit
 			}).Error("error selecting clear before for unknown user")
 			return false
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error selecting clear before from group")
+			log.WithError(err).Fatal("database error selecting clear before from group")
 		}
 	}
 
@@ -563,23 +506,17 @@ func (b *Bounce) updateLastUserActivity(userID ID, timestamp int64) {
 	err := b.database.Where("id = ?", userID).First(&u).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"user_id": userID,
-			}).Error("error finding user for last activity update")
+			log.WithField("user_id", userID).Error("error finding user for last activity update")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"user_id": userID,
-			}).Fatal("database error finding user for last activity update")
+			log.WithField("user_id", userID).Fatal("database error finding user for last activity update")
 		}
 	}
 
 	if timestamp > u.LastActivity {
 		err = b.database.Model(&u).Update("last_activity", timestamp).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"user_id": userID,
-			}).Fatal("database error updating user last activity")
+			log.WithField("user_id", userID).Fatal("database error updating user last activity")
 		}
 	}
 }
@@ -671,8 +608,6 @@ func (b *Bounce) SetDMLastOpened(userID ID, timestamp int64) {
 func (b *Bounce) setDMLastOpened(userID ID, timestamp int64) {
 	err := b.database.Table("users").Where("id = ?", userID).Updates(map[string]interface{}{"last_opened": timestamp}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error updating user last opened time")
+		log.WithError(err).Error("error updating user last opened time")
 	}
 }

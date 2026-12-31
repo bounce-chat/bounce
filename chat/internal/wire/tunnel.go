@@ -1,4 +1,4 @@
-package chat
+package wire
 
 import (
 	"encoding/binary"
@@ -12,24 +12,19 @@ import (
 )
 
 const (
-	// transportWireFrameSize is the fixed encrypted size on the wire for every deviceTunnel record.
-	// At 8 KiB (8,192 B = 8,160 B plaintext + 32 B cascaded AEAD tags, 8,158 B max payload), every
-	// KeepAlive, Ack, typing indicator, read receipt, typical Gen-2 signed message, encrypted host
-	// frame, and future chaff frame fits in a single identically-sized wire cell.
-	transportWireFrameSize   = 8 * 1024
+	TransportWireFrameSize   = 8 * 1024
 	transportInnerHeaderSize = 2
 	transportNonceSize       = 12
 	transportAADSize         = 16
-	transportRekeyInterval   = uint64(1 << 20) // silent deterministic rekey every ~8 GiB per direction
+	TransportRekeyInterval   = uint64(1 << 20) // silent deterministic rekey every ~8 GiB per direction
 	transportRekeyInfo       = "bounce-transport-rekey"
 )
 
 var (
-	errTransportDecrypt = errors.New("device tunnel decryption or framing failed")
-	errTransportKeySize = errors.New("invalid device tunnel key size")
+	ErrTransportDecrypt = errors.New("device tunnel decryption or framing failed")
+	ErrTransportKeySize = errors.New("invalid device tunnel key size")
 )
 
-// deviceAddr is the net.Addr reported by deviceTunnel, carrying the authenticated Bounce device ID.
 type deviceAddr struct {
 	id ID
 }
@@ -38,10 +33,9 @@ func (a deviceAddr) Network() string { return "bounce" }
 func (a deviceAddr) String() string  { return a.id.String() }
 func (a deviceAddr) DeviceID() ID    { return a.id }
 
-// deviceTunnel wraps a network connection with post-quantum hybrid transport encryption
-// (AES-256-GCM-ChaCha20-Poly1305) over fixed-size 8 KiB padded cells. It implements net.Conn
-// directly while keeping the underlying conn unexported so callers can never bypass encryption.
-type deviceTunnel struct {
+// DeviceTunnel wraps a network connection with post-quantum hybrid transport encryption
+// (AES-256-GCM-ChaCha20-Poly1305) over fixed-size 8 KiB padded cells.
+type DeviceTunnel struct {
 	conn           net.Conn
 	localID        ID
 	remoteID       ID
@@ -75,9 +69,9 @@ type deviceTunnel struct {
 	readPending  []byte
 }
 
-var _ net.Conn = (*deviceTunnel)(nil)
+var _ net.Conn = (*DeviceTunnel)(nil)
 
-func newDeviceTunnel(
+func NewDeviceTunnel(
 	conn net.Conn,
 	localID ID,
 	remoteID ID,
@@ -85,22 +79,22 @@ func newDeviceTunnel(
 	peerPublicKey []byte,
 	sendKey []byte,
 	recvKey []byte,
-) (*deviceTunnel, error) {
-	keySize := protocolSuite.Symmetric.KeySize()
+) (*DeviceTunnel, error) {
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	if len(sendKey) != keySize || len(recvKey) != keySize {
-		return nil, errTransportKeySize
+		return nil, ErrTransportKeySize
 	}
 
 	sendKeyCopy := append([]byte(nil), sendKey...)
 	recvKeyCopy := append([]byte(nil), recvKey...)
 
-	sendAEAD, err := protocolSuite.Symmetric.NewAEAD(sendKeyCopy)
+	sendAEAD, err := ProtocolSuite.Symmetric.NewAEAD(sendKeyCopy)
 	if err != nil {
 		clear(sendKeyCopy)
 		clear(recvKeyCopy)
 		return nil, err
 	}
-	recvAEAD, err := protocolSuite.Symmetric.NewAEAD(recvKeyCopy)
+	recvAEAD, err := ProtocolSuite.Symmetric.NewAEAD(recvKeyCopy)
 	if err != nil {
 		clear(sendKeyCopy)
 		clear(recvKeyCopy)
@@ -108,7 +102,7 @@ func newDeviceTunnel(
 	}
 
 	tagSize := sendAEAD.Overhead()
-	plainSize := transportWireFrameSize - tagSize
+	plainSize := TransportWireFrameSize - tagSize
 	maxDataSize := plainSize - transportInnerHeaderSize
 
 	var underlyingNet, underlyingAddr string
@@ -117,7 +111,7 @@ func newDeviceTunnel(
 		underlyingAddr = addr.String()
 	}
 
-	return &deviceTunnel{
+	return &DeviceTunnel{
 		conn:           conn,
 		localID:        localID,
 		remoteID:       remoteID,
@@ -127,14 +121,14 @@ func newDeviceTunnel(
 		underlyingAddr: underlyingAddr,
 		plainSize:      plainSize,
 		maxDataSize:    maxDataSize,
-		rekeyEvery:     transportRekeyInterval,
+		rekeyEvery:     TransportRekeyInterval,
 		sendKey:        sendKeyCopy,
 		sendAEAD:       sendAEAD,
 		plainWriteBuf:  make([]byte, plainSize),
-		wireWriteBuf:   make([]byte, 0, transportWireFrameSize),
+		wireWriteBuf:   make([]byte, 0, TransportWireFrameSize),
 		recvKey:        recvKeyCopy,
 		recvAEAD:       recvAEAD,
-		wireReadBuf:    make([]byte, transportWireFrameSize),
+		wireReadBuf:    make([]byte, TransportWireFrameSize),
 		plainReadBuf:   make([]byte, 0, plainSize),
 	}, nil
 }
@@ -151,11 +145,11 @@ func transportNonceAndAAD(epoch, seq uint64) ([transportNonceSize]byte, [transpo
 func ratchetTransportKey(currentKey []byte, nextEpoch uint64) ([]byte, symmetric.AEAD, error) {
 	var salt [8]byte
 	binary.BigEndian.PutUint64(salt[:], nextEpoch)
-	nextKey, err := protocolSuite.KDF.Derive(currentKey, salt[:], transportRekeyInfo, protocolSuite.Symmetric.KeySize())
+	nextKey, err := ProtocolSuite.KDF.Derive(currentKey, salt[:], transportRekeyInfo, ProtocolSuite.Symmetric.KeySize())
 	if err != nil {
 		return nil, nil, err
 	}
-	nextAEAD, err := protocolSuite.Symmetric.NewAEAD(nextKey)
+	nextAEAD, err := ProtocolSuite.Symmetric.NewAEAD(nextKey)
 	if err != nil {
 		clear(nextKey)
 		return nil, nil, err
@@ -163,12 +157,10 @@ func ratchetTransportKey(currentKey []byte, nextEpoch uint64) ([]byte, symmetric
 	return nextKey, nextAEAD, nil
 }
 
-// rekey installs fresh directional keys (used at the end of the handshake to transition from
-// handshake-encrypted identity exchange to identity-bound application transport keys).
-func (t *deviceTunnel) rekey(sendKey, recvKey []byte) error {
-	keySize := protocolSuite.Symmetric.KeySize()
+func (t *DeviceTunnel) Rekey(sendKey, recvKey []byte) error {
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	if len(sendKey) != keySize || len(recvKey) != keySize {
-		return errTransportKeySize
+		return ErrTransportKeySize
 	}
 
 	t.writeMu.Lock()
@@ -177,18 +169,18 @@ func (t *deviceTunnel) rekey(sendKey, recvKey []byte) error {
 	defer t.writeMu.Unlock()
 
 	if len(t.readPending) != 0 || t.wireReadFill != 0 {
-		return errInvalidDeviceHandshake
+		return ErrInvalidDeviceHandshake
 	}
 
 	nextSendKey := append([]byte(nil), sendKey...)
 	nextRecvKey := append([]byte(nil), recvKey...)
-	nextSendAEAD, err := protocolSuite.Symmetric.NewAEAD(nextSendKey)
+	nextSendAEAD, err := ProtocolSuite.Symmetric.NewAEAD(nextSendKey)
 	if err != nil {
 		clear(nextSendKey)
 		clear(nextRecvKey)
 		return err
 	}
-	nextRecvAEAD, err := protocolSuite.Symmetric.NewAEAD(nextRecvKey)
+	nextRecvAEAD, err := ProtocolSuite.Symmetric.NewAEAD(nextRecvKey)
 	if err != nil {
 		clear(nextSendKey)
 		clear(nextRecvKey)
@@ -209,14 +201,12 @@ func (t *deviceTunnel) rekey(sendKey, recvKey []byte) error {
 	return nil
 }
 
-// writeTransportRecord encrypts and sends a single fixed-size 8 KiB record containing data
-// (0 <= len(data) <= t.maxDataSize) with zero-filled padding. Caller must hold t.writeMu.
-func (t *deviceTunnel) writeTransportRecord(data []byte) error {
+func (t *DeviceTunnel) writeTransportRecord(data []byte) error {
 	if t.writeErr != nil {
 		return t.writeErr
 	}
 	if len(data) > t.maxDataSize {
-		t.writeErr = errTransportDecrypt
+		t.writeErr = ErrTransportDecrypt
 		_ = t.conn.Close()
 		return t.writeErr
 	}
@@ -228,7 +218,7 @@ func (t *deviceTunnel) writeTransportRecord(data []byte) error {
 	nonce, aad := transportNonceAndAAD(t.sendEpoch, t.sendSeq)
 	sealed := t.sendAEAD.Seal(t.wireWriteBuf[:0], nonce[:], t.plainWriteBuf, aad[:])
 
-	if err := writeAll(t.conn, sealed); err != nil {
+	if err := WriteAll(t.conn, sealed); err != nil {
 		t.writeErr = err
 		_ = t.conn.Close()
 		return err
@@ -252,9 +242,7 @@ func (t *deviceTunnel) writeTransportRecord(data []byte) error {
 	return nil
 }
 
-// Write encrypts p into one or more fixed-size 8 KiB padded transport cells and writes them
-// to the underlying connection.
-func (t *deviceTunnel) Write(p []byte) (int, error) {
+func (t *DeviceTunnel) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
@@ -263,10 +251,7 @@ func (t *deviceTunnel) Write(p []byte) (int, error) {
 
 	written := 0
 	for written < len(p) {
-		end := written + t.maxDataSize
-		if end > len(p) {
-			end = len(p)
-		}
+		end := min(written+t.maxDataSize, len(p))
 		if err := t.writeTransportRecord(p[written:end]); err != nil {
 			return written, err
 		}
@@ -275,17 +260,13 @@ func (t *deviceTunnel) Write(p []byte) (int, error) {
 	return written, nil
 }
 
-// SendChaff writes a fixed-size 8 KiB encrypted record containing 0 bytes of protocol data and
-// 100% encrypted padding. Receivers discard it transparently inside Read.
-func (t *deviceTunnel) SendChaff() error {
+func (t *DeviceTunnel) SendChaff() error {
 	t.writeMu.Lock()
 	defer t.writeMu.Unlock()
 	return t.writeTransportRecord(nil)
 }
 
-// Read returns decrypted Bounce protocol bytes, reading and authenticating fixed-size 8 KiB
-// transport cells from the underlying connection as needed and discarding chaff cells.
-func (t *deviceTunnel) Read(p []byte) (int, error) {
+func (t *DeviceTunnel) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
@@ -320,7 +301,7 @@ func (t *deviceTunnel) Read(p []byte) (int, error) {
 		nonce, aad := transportNonceAndAAD(t.recvEpoch, t.recvSeq)
 		plain, err := t.recvAEAD.Open(t.plainReadBuf[:0], nonce[:], t.wireReadBuf, aad[:])
 		if err != nil || len(plain) != t.plainSize {
-			t.readErr = errTransportDecrypt
+			t.readErr = ErrTransportDecrypt
 			_ = t.conn.Close()
 			return 0, t.readErr
 		}
@@ -343,7 +324,7 @@ func (t *deviceTunnel) Read(p []byte) (int, error) {
 
 		dataLen := int(binary.BigEndian.Uint16(plain[0:transportInnerHeaderSize]))
 		if dataLen > t.maxDataSize {
-			t.readErr = errTransportDecrypt
+			t.readErr = ErrTransportDecrypt
 			_ = t.conn.Close()
 			return 0, t.readErr
 		}
@@ -358,13 +339,40 @@ func (t *deviceTunnel) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func (t *deviceTunnel) Close() error                       { return t.conn.Close() }
-func (t *deviceTunnel) LocalAddr() net.Addr                { return deviceAddr{id: t.localID} }
-func (t *deviceTunnel) RemoteAddr() net.Addr               { return deviceAddr{id: t.remoteID} }
-func (t *deviceTunnel) SetDeadline(dl time.Time) error     { return t.conn.SetDeadline(dl) }
-func (t *deviceTunnel) SetReadDeadline(dl time.Time) error { return t.conn.SetReadDeadline(dl) }
-func (t *deviceTunnel) SetWriteDeadline(dl time.Time) error {
+func (t *DeviceTunnel) Close() error                       { return t.conn.Close() }
+func (t *DeviceTunnel) LocalAddr() net.Addr                { return deviceAddr{id: t.localID} }
+func (t *DeviceTunnel) RemoteAddr() net.Addr               { return deviceAddr{id: t.remoteID} }
+func (t *DeviceTunnel) SetDeadline(dl time.Time) error     { return t.conn.SetDeadline(dl) }
+func (t *DeviceTunnel) SetReadDeadline(dl time.Time) error { return t.conn.SetReadDeadline(dl) }
+func (t *DeviceTunnel) SetWriteDeadline(dl time.Time) error {
 	return t.conn.SetWriteDeadline(dl)
 }
-func (t *deviceTunnel) LocalDeviceID() ID  { return t.localID }
-func (t *deviceTunnel) RemoteDeviceID() ID { return t.remoteID }
+func (t *DeviceTunnel) LocalDeviceID() ID        { return t.localID }
+func (t *DeviceTunnel) RemoteDeviceID() ID       { return t.remoteID }
+func (t *DeviceTunnel) PeerSigGen() uint32       { return t.peerSigGen }
+func (t *DeviceTunnel) PeerPublicKey() []byte    { return t.peerPublicKey }
+func (t *DeviceTunnel) UnderlyingNet() string    { return t.underlyingNet }
+func (t *DeviceTunnel) UnderlyingAddr() string   { return t.underlyingAddr }
+func (t *DeviceTunnel) UnderlyingConn() net.Conn { return t.conn }
+func (t *DeviceTunnel) SendEpoch() uint64 {
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
+	return t.sendEpoch
+}
+func (t *DeviceTunnel) RecvEpoch() uint64 {
+	t.readMu.Lock()
+	defer t.readMu.Unlock()
+	return t.recvEpoch
+}
+func (t *DeviceTunnel) SetRekeyEvery(n uint64) {
+	t.writeMu.Lock()
+	t.readMu.Lock()
+	t.rekeyEvery = n
+	t.readMu.Unlock()
+	t.writeMu.Unlock()
+}
+
+// NewStubTunnel returns a minimal DeviceTunnel wrapping a raw connection for tests.
+func NewStubTunnel(conn net.Conn, localID, remoteID ID) *DeviceTunnel {
+	return &DeviceTunnel{conn: conn, localID: localID, remoteID: remoteID}
+}

@@ -250,9 +250,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 		if dev.Signature != nil {
 			introducer, exists := byID[dev.Signature.PreexistingDevice]
 			if !exists {
-				log.WithFields(log.Fields{
-					"signer": dev.Signature.PreexistingDevice,
-				}).Warn("introducer device missing from device group")
+				log.WithField("signer", dev.Signature.PreexistingDevice).Warn("introducer device missing from device group")
 				return false
 			}
 			dg.signatures = append(
@@ -270,23 +268,17 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 			// Make sure no devices were added by revoked devices
 			signerRevokedTime, ok := revokedTimes[dev.Signature.PreexistingDevice]
 			if !ok {
-				log.WithFields(log.Fields{
-					"signer": dev.Signature.PreexistingDevice,
-				}).Warn("no revoked time for device that added another device to a device group")
+				log.WithField("signer", dev.Signature.PreexistingDevice).Warn("no revoked time for device that added another device to a device group")
 				return false
 			}
 			if signerRevokedTime != 0 && signerRevokedTime < dev.Timestamp {
-				log.WithFields(log.Fields{
-					"user": u.ID,
-				}).Warn("a device group is invalid because a device was added by another device that had already been revoked")
+				log.WithField("user", u.ID).Warn("a device group is invalid because a device was added by another device that had already been revoked")
 				return false
 			}
 		} else {
 			if originalDevice != nil {
 				// Only one original device can lack an introduction
-				log.WithFields(log.Fields{
-					"user": u.ID,
-				}).Warn("a device group is invalid because it has more than one original device")
+				log.WithField("user", u.ID).Warn("a device group is invalid because it has more than one original device")
 				return false
 			} else {
 				orig := dev
@@ -296,9 +288,7 @@ func (b *Bounce) hasValidDeviceGroup(u user) bool {
 	}
 
 	if originalDevice == nil {
-		log.WithFields(log.Fields{
-			"user": u.ID,
-		}).Warn("a device group is invalid because it has no original device")
+		log.WithField("user", u.ID).Warn("a device group is invalid because it has no original device")
 		return false
 	}
 	if !userIDMatchesOriginalDevice(u.ID, *originalDevice) {

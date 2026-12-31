@@ -55,8 +55,8 @@ func claimEncryptedDevice(t *testing.T, owner *Bounce, host *Bounce, key string)
 		recorded,
 		host.peerIsOwner(owner.localDeviceID),
 		host.encryptedManagerProvisioned(),
-		owner.getRemoteDevice(host.localDeviceID).connectedSockets(),
-		host.getRemoteDevice(owner.localDeviceID).connectedSockets(),
+		owner.getRemoteDevice(host.localDeviceID).ConnectedSockets(),
+		host.getRemoteDevice(owner.localDeviceID).ConnectedSockets(),
 	)
 }
 
@@ -130,12 +130,12 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+		if b.getRemoteDevice(peerID).ConnectedSockets() > 0 {
 			return
 		}
-		b.devicePool.clearDialCooldown(peerID)
+		b.devicePool.ClearDialCooldown(peerID)
 		b.tryDialing(peerID, b.defaultNetworkPreference())
-		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+		if b.getRemoteDevice(peerID).ConnectedSockets() > 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -149,13 +149,13 @@ func connectTo(t *testing.T, b *Bounce, peerID ID) {
 // peers (such as another user connecting to the same encrypted host) are left intact.
 func disconnectFrom(t *testing.T, a *Bounce, b *Bounce) {
 	t.Helper()
-	a.devicePool.updateLastDial(b.localDeviceID)
-	b.devicePool.updateLastDial(a.localDeviceID)
+	a.devicePool.UpdateLastDial(b.localDeviceID)
+	b.devicePool.UpdateLastDial(a.localDeviceID)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		a.getRemoteDevice(b.localDeviceID).shutdown()
-		b.getRemoteDevice(a.localDeviceID).shutdown()
-		if a.getRemoteDevice(b.localDeviceID).connectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).connectedSockets() == 0 {
+		a.getRemoteDevice(b.localDeviceID).Shutdown()
+		b.getRemoteDevice(a.localDeviceID).Shutdown()
+		if a.getRemoteDevice(b.localDeviceID).ConnectedSockets() == 0 && b.getRemoteDevice(a.localDeviceID).ConnectedSockets() == 0 {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)

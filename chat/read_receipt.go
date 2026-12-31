@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -33,21 +34,14 @@ var errSeenTargetNotFound = errors.New("item to mark as seen not found")
 var errReadReceiptActorNotParticipant = errors.New("read receipt actor is not a participant of the thread the message belongs to")
 
 type readReceipt struct {
-	Signer      ID `msgpack:"-" gorm:"not null"`
-	ID          ID `gorm:"primary_key;"`
-	Nonce       nonce
-	Actor       ID  `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
-	Destination ID  `msgpack:"-"`
-	Scope       int `msgpack:"-"`
-	Private     bool
-	Target      ID     `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
-	TargetType  uint16 `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
-	Timestamp   int64
-	SavedAt     int64 `msgpack:"-"`
-}
-
-func (rr *readReceipt) getNonce() nonce {
-	return rr.Nonce
+	wire.SignedContentFrame `msgpack:",inline" gorm:"embedded"`
+	Actor                   ID  `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
+	Destination             ID  `msgpack:"-"`
+	Scope                   int `msgpack:"-"`
+	Private                 bool
+	Target                  ID     `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
+	TargetType              uint16 `gorm:"uniqueIndex:idx_read_receipt_actor_target"`
+	Timestamp               int64
 }
 
 func (rr *readReceipt) generateID() ID {
@@ -66,303 +60,92 @@ func (rr *readReceipt) generateID() ID {
 }
 
 func (rr *readReceipt) BeforeCreate(tx *gorm.DB) error {
-	if rr.Signer == NilID || !idMatchesContent(rr) {
-		return errors.New("read receipt ID is not generated from its content")
-	}
-	rr.SavedAt = time.Now().Unix()
-
-	return nil
+	return beforeCreateSignedContent(rr, "read receipt")
 }
 
 func (rr *readReceipt) AfterDelete(tx *gorm.DB) error {
-	if rr.ID == NilID {
-		return nil
-	}
-	if err := tx.Where("frame_id = ? AND frame_type = ?", rr.ID, typeReadReceipt).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, rr.ID, typeReadReceipt)
+	return afterDeleteFrame(tx, rr.ID, typeReadReceipt, true)
 }
 
-func (rr *readReceipt) getID() ID {
-	return rr.ID
-}
-
-func (rr *readReceipt) getScope(myID ID) int {
-	return rr.Scope
-}
-
-func (rr *readReceipt) getDestination(myID ID) ID {
-	return rr.Destination
-}
-
-func (rr *readReceipt) getType() uint16 {
-	return typeReadReceipt
-}
-
-func (rr *readReceipt) getPayload() []byte {
-	bytes, err := msgpack.Marshal(rr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling read receipt")
-	}
-
-	return bytes
-}
-
-func (rr *readReceipt) getAuthor() ID {
-	return rr.Actor
-}
-
-func (rr *readReceipt) getTimestamp() int64 {
-	return rr.Timestamp
-}
-
-func (rr *readReceipt) getSavedAt() int64 {
-	return rr.SavedAt
-}
+func (rr *readReceipt) getScope(_ ID) int      { return rr.Scope }
+func (rr *readReceipt) getDestination(_ ID) ID { return rr.Destination }
+func (rr *readReceipt) FrameType() uint16      { return typeReadReceipt }
+func (rr *readReceipt) getAuthor() ID          { return rr.Actor }
+func (rr *readReceipt) getTimestamp() int64    { return rr.Timestamp }
 
 func (b *Bounce) handleReadReceipt(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	b.locks.readReceipt.Lock()
 	defer b.locks.readReceipt.Unlock()
 
-	if sig == nil || !sig.Verified {
-		return nil, false
-	}
-	var rr readReceipt
-	err := unmarshalMsgpack(payload, &rr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling read receipt")
-		return nil, false
-	}
-	rr.Signer = sig.DeviceID
+	var targetTypeString string
+	var targetAuthor ID
+	earlySaved := false
 
-	// Make sure the signing device has not been revoked
-	var signerDevice device
-	err = b.database.Select("revoked_at").Where("id = ?", rr.Signer).First(&signerDevice).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"signer": rr.Signer,
-			}).Error("signer device not found for read receipt")
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"signer": rr.Signer,
-				"error":  err.Error(),
-			}).Fatal("database error looking up signing device")
-		}
-	}
-	if b.rejectRevokedSigner(peer, signerDevice, 0) {
-		log.WithFields(log.Fields{
-			"id":     rr.ID,
-			"signer": rr.Signer,
-		}).Warn("ignoring read receipt signed by revoked device")
-		if peer != NilID && peer != b.localDeviceID {
-			go b.sendAck(peer, typeReadReceipt, rr.ID)
-		}
-		return nil, false
-	}
-
-	// Make sure the ID is generated from the content
-	if !idMatchesContent(&rr) {
-		log.WithFields(log.Fields{
-			"peer":       peer,
-			"id":         rr.getID(),
-			"content_id": rr.generateID(),
-		}).Error("rejecting read receipt with an ID not generated from its content")
-		return nil, false
-	}
-
-	// Make sure that the user that created this signed frame is the actor
-	if !sig.signedByUser(rr.Actor) {
-		log.WithFields(log.Fields{
-			"peer":           peer,
-			"actor":          rr.Actor,
-			"signing_device": sig.DeviceID,
-		}).Warn("ignoring read receipt that was not signed by the supposed actor")
-		return nil, false
-	}
-
-	// Ignore anything from a blocked user
-	if b.blockedUser(rr.getAuthor()) {
-		log.WithFields(log.Fields{
-			"id":     rr.ID,
-			"author": rr.getAuthor(),
-		}).Warn("ignoring read receipt from blocked user")
-
-		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !b.blockedUser(peerDev.UserID) {
-				go b.sendAck(peer, typeReadReceipt, rr.ID)
+	br, created := ingestSignedFrame[readReceipt](b, peer, payload, sig, signedIngestOpts[readReceipt]{
+		name:                 "read receipt",
+		frameType:            typeReadReceipt,
+		revokedTimestampZero: true,
+		checkAuthor:          func(rr *readReceipt) ID { return rr.Actor },
+		onConflictDoNothing:  true,
+		dropOnConflict:       true,
+		validate: func(rr *readReceipt) ingestAction {
+			var ok bool
+			targetTypeString, ok = readReceiptTargetTypeString[rr.TargetType]
+			if !ok {
+				log.WithError(errUnknownReadReceiptTargetType).Error("error parsing read receipt")
+				return ingestDrop
 			}
-		}
-		return nil, false
-	}
-
-	// Check if it already exists in the database
-	var existingRR readReceipt
-	err = b.database.Where("id = ?", rr.ID).First(&existingRR).Error
-	if err == nil {
-		return &existingRR, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up read receipt")
-	}
-
-	// Assign the scope based on if read receipts are enabled
-	targetTypeString, ok := readReceiptTargetTypeString[rr.TargetType]
-	if !ok {
-		log.WithFields(log.Fields{
-			"error": errUnknownReadReceiptTargetType.Error(),
-		}).Error("error parsing read receipt")
-		return nil, false
-	}
-
-	// Only accept one read receipt per (actor, target, target_type).
-	var existingForTarget readReceipt
-	err = b.database.Select("id").Where("actor = ? AND target = ? AND target_type = ?", rr.Actor, rr.Target, rr.TargetType).First(&existingForTarget).Error
-	if err == nil {
-		log.WithFields(log.Fields{
-			"id":          rr.ID,
-			"existing_id": existingForTarget.ID,
-			"actor":       rr.Actor,
-			"target":      rr.Target,
-		}).Debug("ignoring duplicate read receipt for actor and target")
-		go b.sendAck(peer, typeReadReceipt, rr.ID)
-		return nil, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up existing read receipt for target")
-	}
-
-	destination, author, scope, err := b.getReadReceiptDestinationAuthorAndScope(rr.Target, targetTypeString, rr.Actor)
-	if err == nil {
-		if rr.Private {
-			scope = scopeSync
-		}
-		rr.Destination = destination
-		rr.Scope = scope
-
-		// Save to database atomically with signature
-		var rowsAffected int64
-		err = b.database.Transaction(func(tx *gorm.DB) error {
-			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
-			if res.Error != nil {
-				return res.Error
+			// Only accept one read receipt per (actor, target, target_type).
+			if _, exists := findOne[readReceipt](b.database, "actor = ? AND target = ? AND target_type = ?", rr.Actor, rr.Target, rr.TargetType); exists {
+				return ingestAck
 			}
-			rowsAffected = res.RowsAffected
-			if res.RowsAffected > 0 {
-				return saveSignature(tx, sig, rr.ID)
+			destination, author, scope, err := b.getReadReceiptDestinationAuthorAndScope(rr.Target, targetTypeString, rr.Actor)
+			if err == nil {
+				if rr.Private {
+					scope = scopeSync
+				}
+				rr.Destination = destination
+				rr.Scope = scope
+				targetAuthor = author
+				return ingestAccept
 			}
-			return nil
-		})
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error saving read receipt")
-		}
-		if rowsAffected == 0 {
-			go b.sendAck(peer, typeReadReceipt, rr.ID)
-			return nil, false
-		}
-
-		// Update the database and UI
-		if rr.Actor == b.currentUserID() {
-			b.markSeenInDatabase(rr.Target, targetTypeString)
-			if !catchUp {
-				b.emit(MessageSeen{ID: rr.Target})
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				if !hasEarlyFrameCapacity[readReceipt](b.database, "actor", rr.Actor, b.limits.getMaximumEarlyReadReceiptsPerActor(), b.limits.getMaximumEarlyReadReceipts()) {
+					log.WithFields(log.Fields{"id": rr.ID, "actor": rr.Actor}).Warn("dropping early read receipt: early read receipt limit reached")
+					return ingestDrop
+				}
+				_, saveErr := saveWithSignature(b.database, rr, sig, rr.ID, true, nil)
+				mustDB(saveErr, "database error saving read receipt")
+				earlySaved = true
+				return ingestAck
 			}
-			b.emit(ClearNotification{ID: rr.Target.String()})
-		} else if author == b.currentUserID() {
-			if rr.Scope != scopeSync && !catchUp {
+			if errors.Is(err, errReadReceiptActorNotParticipant) {
+				log.WithFields(log.Fields{"id": rr.ID, "actor": rr.Actor, "target": rr.Target, "peer": peer}).Warn("ignoring read receipt from a user who is not a participant of the message's thread")
+				return ingestDrop
+			}
+			log.WithError(err).Error("error parsing read receipt")
+			return ingestDrop
+		},
+		onSaved: func(rr *readReceipt) {
+			if rr.Actor == b.currentUserID() {
+				b.markSeenInDatabase(rr.Target, targetTypeString)
+				if !catchUp {
+					b.emit(MessageSeen{ID: rr.Target})
+				}
+				b.emit(ClearNotification{ID: rr.Target.String()})
+			} else if targetAuthor == b.currentUserID() && rr.Scope != scopeSync && !catchUp {
 				b.emit(ReceivedReadReceipt{ReadReceipt: ReadReceipt{
 					ID:     rr.ID,
 					Actor:  rr.Actor,
 					Target: rr.Target,
 				}})
 			}
-		}
-
-		return &rr, true
-	} else if errors.Is(err, gorm.ErrRecordNotFound) {
-		// Cap unresolved early read receipts so a peer cannot fill the table with receipts for nonexistent targets.
-		// Over-cap receipts are dropped without acking so honest out-of-order receipts can be re-offered once the
-		// message arrives.
-		var actorEarlyCount int64
-		err = b.database.Model(&readReceipt{}).
-			Where("destination = ? AND actor = ?", NilID, rr.Actor).
-			Count(&actorEarlyCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error counting early read receipts for actor")
-		}
-		if actorEarlyCount >= int64(b.limits.getMaximumEarlyReadReceiptsPerActor()) {
-			log.WithFields(log.Fields{
-				"id":    rr.ID,
-				"actor": rr.Actor,
-				"count": actorEarlyCount,
-			}).Warn("dropping early read receipt: actor early read receipt limit reached")
-			return nil, false
-		}
-
-		var totalEarlyCount int64
-		err = b.database.Model(&readReceipt{}).
-			Where("destination = ?", NilID).
-			Count(&totalEarlyCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error counting early read receipts")
-		}
-		if totalEarlyCount >= int64(b.limits.getMaximumEarlyReadReceipts()) {
-			log.WithFields(log.Fields{
-				"id":    rr.ID,
-				"actor": rr.Actor,
-				"count": totalEarlyCount,
-			}).Warn("dropping early read receipt: global early read receipt limit reached")
-			return nil, false
-		}
-
-		// A read receipt may have arrived before the message, just save it and ack but don't broadcast,
-		// additional details will be saved on this read receipt when the message arrives
-		err = b.database.Transaction(func(tx *gorm.DB) error {
-			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rr)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected > 0 {
-				return saveSignature(tx, sig, rr.ID)
-			}
-			return nil
-		})
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error saving read receipt")
-		}
-		go b.sendAck(peer, typeReadReceipt, rr.ID)
-
-		return nil, false
-	} else if errors.Is(err, errReadReceiptActorNotParticipant) {
-		log.WithFields(log.Fields{
-			"id":     rr.ID,
-			"actor":  rr.Actor,
-			"target": rr.Target,
-			"peer":   peer,
-		}).Warn("ignoring read receipt from a user who is not a participant of the message's thread")
-		return nil, false
-	} else {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error parsing read receipt")
+		},
+	})
+	if earlySaved {
 		return nil, false
 	}
+	return br, created
 }
 
 func (b *Bounce) rejectMessage(peer ID, messageType uint16, messageID ID) {
@@ -382,31 +165,21 @@ func (b *Bounce) discardEarlyReadReceiptsFor(messageID ID, messageType uint16) {
 
 func (b *Bounce) pruneEarlyReadReceipts() {
 	err := deleteEach[readReceipt](b.database, "destination = ? AND saved_at < ?", NilID, time.Now().Add(-b.limits.getUndeliverableAfter()).Unix())
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error pruning read receipts whose messages never arrived")
-	}
+	mustDB(err, "error pruning read receipts whose messages never arrived")
 }
 
 func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, notify bool) (bool, []ReadReceipt) {
 	// Find any read receipts for this message that came early, add missing data, and send to the UI
 	var rrs []readReceipt
 	err := b.database.Where("target = ? AND target_type = ?", messageID, messageType).Find(&rrs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up read receipts")
-	}
+	mustDB(err, "error looking up read receipts")
 
 	rrsToNotify := []ReadReceipt{}
 	seen := false
 	for _, rr := range rrs {
 		targetTypeString, ok := readReceiptTargetTypeString[rr.TargetType]
 		if !ok {
-			log.WithFields(log.Fields{
-				"error": errUnknownReadReceiptTargetType.Error(),
-			}).Error("error parsing read receipt that arrived before message")
+			log.WithError(errUnknownReadReceiptTargetType).Error("error parsing read receipt that arrived before message")
 
 			continue
 		}
@@ -452,9 +225,7 @@ func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, noti
 			}).Fatal("database error updating read receipt")
 		}
 		if result.RowsAffected == 0 {
-			log.WithFields(log.Fields{
-				"id": rr.ID,
-			}).Error("read receipt not found for update")
+			log.WithField("id", rr.ID).Error("read receipt not found for update")
 			continue
 		}
 
@@ -493,11 +264,7 @@ func (b *Bounce) processEarlyReadReceipts(messageID ID, messageType uint16, noti
 func (b *Bounce) getReadReceiptDestinationAuthorAndScope(id ID, frameType string, actor ID) (ID, ID, int, error) {
 	var defaultSendReadReceipts bool
 	err := b.database.Model(&profileSettings{}).Select("default_send_read_receipts").Where("user_id = ?", b.currentUserID()).First(&defaultSendReadReceipts).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting profile user default send read receipts")
-	}
+	mustDB(err, "error selecting profile user default send read receipts")
 
 	switch frameType {
 	case TypeGroupMessage:
@@ -545,9 +312,7 @@ func (b *Bounce) getReadReceiptDestinationAuthorAndScope(id ID, frameType string
 		err := b.database.Select("xor", "author").First(&dm, "id = ?", id).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"id": id,
-				}).Debug("direct message not found while marking as read")
+				log.WithField("id", id).Debug("direct message not found while marking as read")
 				return NilID, NilID, scopeSync, err
 			} else {
 				log.WithFields(log.Fields{
@@ -569,9 +334,7 @@ func (b *Bounce) getReadReceiptDestinationAuthorAndScope(id ID, frameType string
 		err = b.database.Select("read_receipts_overridden", "read_receipts_enabled").First(&u, "id = ?", userID).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"id": userID,
-				}).Error("user not found while marking as read")
+				log.WithField("id", userID).Error("user not found while marking as read")
 				return NilID, NilID, scopeSync, err
 			} else {
 				log.WithFields(log.Fields{
@@ -613,9 +376,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 	if err == nil {
 		return nil
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up existing read receipt")
+		log.WithError(err).Fatal("database error looking up existing read receipt")
 	}
 
 	destination, author, scope, err := b.getReadReceiptDestinationAuthorAndScope(id, frameType, b.currentUserID())
@@ -629,10 +390,8 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 		return nil
 	}
 
-	rr := readReceipt{
-		Signer:      b.localDeviceID,
-		Nonce:       newNonce(),
-		Actor:       b.currentUserID(),
+	rr := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Destination: destination,
 		Scope:       scope,
 		Private:     scope == scopeSync,
@@ -644,11 +403,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 
 	// Sign it
 	wirePayload, err := msgpack.Marshal(rr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling read receipt")
-	}
+	mustDB(err, "error marshalling read receipt")
 	sig := b.signFrame(typeReadReceipt, wirePayload)
 
 	// Save to database atomically with signature
@@ -664,11 +419,7 @@ func (b *Bounce) sendReadReceipt(id ID, frameType string) error {
 		}
 		return nil
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving read receipt")
-	}
+	mustDB(err, "database error saving read receipt")
 	if rowsAffected == 0 {
 		return nil
 	}

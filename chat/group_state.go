@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"maps"
+	"slices"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -73,9 +74,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[ID]ID, map
 			// This happens when we receive an update group for a group we're being added to
 			// before we receive the rest of the group information, and usually is not indicative
 			// of a bug
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Debug("group creation not found for consensus calculation")
+			log.WithField("group_id", groupID).Debug("group creation not found for consensus calculation")
 			return gs, initialDeviceMap, revokedTimeMap, err
 		} else {
 			log.WithFields(log.Fields{
@@ -88,9 +87,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[ID]ID, map
 	var g group
 	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group")
+		log.WithError(err).Error("error unmarshalling group")
 		return gs, initialDeviceMap, revokedTimeMap, err
 	}
 
@@ -127,11 +124,7 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[ID]ID, map
 		// anything in the database, if present
 		var devs []device
 		err := b.database.Where("user_id = ?", u.ID).Find(&devs).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error finding devices")
-		}
+		mustDB(err, "database error finding devices")
 		fromDB := len(devs) > 0
 		if !fromDB {
 			devs = u.Devices
@@ -164,143 +157,43 @@ func (b *Bounce) createInitialGroupState(groupID ID) (groupState, map[ID]ID, map
 	return gs, initialDeviceMap, revokedTimeMap, nil
 }
 
-func (gs groupState) equals(otherState groupState) bool {
-	if gs.name != otherState.name {
+func sameIDSet(a, b []ID) bool {
+	if len(a) != len(b) {
 		return false
 	}
-
-	if len(gs.images) != len(otherState.images) {
-		return false
-	} else {
-		for i, img := range gs.images {
-			otherImg := otherState.images[i]
-			if img != otherImg {
-				return false
-			}
-		}
-	}
-
-	if gs.mutedUntil != otherState.mutedUntil {
-		return false
-	}
-
-	if gs.retention != otherState.retention {
-		return false
-	}
-
-	if gs.clearBefore != otherState.clearBefore {
-		return false
-	}
-
-	if gs.postingRestricted != otherState.postingRestricted {
-		return false
-	}
-
-	if gs.editingRestricted != otherState.editingRestricted {
-		return false
-	}
-
-	if gs.userManagementRestricted != otherState.userManagementRestricted {
-		return false
-	}
-
-	if gs.deletedBy != otherState.deletedBy {
-		return false
-	}
-
-	if len(gs.users) != len(otherState.users) {
-		return false
-	}
-
-	for _, userID := range gs.users {
-		if !otherState.isMember(userID) {
+	for _, id := range a {
+		if !slices.Contains(b, id) {
 			return false
 		}
 	}
-
-	for _, userID := range otherState.users {
-		if !gs.isMember(userID) {
+	for _, id := range b {
+		if !slices.Contains(a, id) {
 			return false
 		}
 	}
-
-	if len(gs.admins) != len(otherState.admins) {
-		return false
-	}
-
-	for _, userID := range gs.admins {
-		if !otherState.isAdmin(userID) {
-			return false
-		}
-	}
-
-	for _, userID := range otherState.admins {
-		if !gs.isAdmin(userID) {
-			return false
-		}
-	}
-
-	if len(gs.invites) != len(otherState.invites) {
-		return false
-	}
-
-	for _, userID := range gs.invites {
-		if !otherState.isInvited(userID) {
-			return false
-		}
-	}
-
-	for _, userID := range otherState.invites {
-		if !gs.isInvited(userID) {
-			return false
-		}
-	}
-
-	if len(gs.blockedUsers) != len(otherState.blockedUsers) {
-		return false
-	}
-
-	for _, userID := range gs.blockedUsers {
-		if !otherState.isBlocked(userID) {
-			return false
-		}
-	}
-
-	for _, userID := range otherState.blockedUsers {
-		if !gs.isBlocked(userID) {
-			return false
-		}
-	}
-
-	if gs.readReceiptsOverridden != otherState.readReceiptsOverridden {
-		return false
-	}
-
-	if gs.readReceiptsEnabled != otherState.readReceiptsEnabled {
-		return false
-	}
-
-	if gs.typingIndicatorsOverridden != otherState.typingIndicatorsOverridden {
-		return false
-	}
-
-	if gs.typingIndicatorsEnabled != otherState.typingIndicatorsEnabled {
-		return false
-	}
-
-	if gs.keyStale != otherState.keyStale {
-		return false
-	}
-	if len(gs.keyEpochs) != len(otherState.keyEpochs) {
-		return false
-	}
-	for i := range gs.keyEpochs {
-		if gs.keyEpochs[i] != otherState.keyEpochs[i] {
-			return false
-		}
-	}
-
 	return true
+}
+
+func (gs groupState) equals(other groupState) bool {
+	return gs.name == other.name &&
+		gs.mutedUntil == other.mutedUntil &&
+		gs.retention == other.retention &&
+		gs.clearBefore == other.clearBefore &&
+		gs.postingRestricted == other.postingRestricted &&
+		gs.editingRestricted == other.editingRestricted &&
+		gs.userManagementRestricted == other.userManagementRestricted &&
+		gs.deletedBy == other.deletedBy &&
+		gs.readReceiptsOverridden == other.readReceiptsOverridden &&
+		gs.readReceiptsEnabled == other.readReceiptsEnabled &&
+		gs.typingIndicatorsOverridden == other.typingIndicatorsOverridden &&
+		gs.typingIndicatorsEnabled == other.typingIndicatorsEnabled &&
+		gs.keyStale == other.keyStale &&
+		slices.Equal(gs.images, other.images) &&
+		slices.Equal(gs.keyEpochs, other.keyEpochs) &&
+		sameIDSet(gs.users, other.users) &&
+		sameIDSet(gs.admins, other.admins) &&
+		sameIDSet(gs.invites, other.invites) &&
+		sameIDSet(gs.blockedUsers, other.blockedUsers)
 }
 
 // recordKeyChange notes the effect of an update on the group's key chain.  A trusted rotation is one carried by a
@@ -317,91 +210,31 @@ func (gs groupState) recordKeyChange(ug updateGroup, departed ID) groupState {
 	return gs
 }
 
-func (gs groupState) isAdmin(userID ID) bool {
-	for _, adminID := range gs.admins {
-		if adminID == userID {
-			return true
-		}
-	}
-	return false
-}
-
-func (gs groupState) isInvited(userID ID) bool {
-	for _, invitedID := range gs.invites {
-		if invitedID == userID {
-			return true
-		}
-	}
-	return false
-}
-
-func (gs groupState) isMember(userID ID) bool {
-	for _, memberID := range gs.users {
-		if memberID == userID {
-			return true
-		}
-	}
-	return false
-}
-
+func (gs groupState) isAdmin(userID ID) bool   { return slices.Contains(gs.admins, userID) }
+func (gs groupState) isInvited(userID ID) bool { return slices.Contains(gs.invites, userID) }
+func (gs groupState) isMember(userID ID) bool  { return slices.Contains(gs.users, userID) }
 func (gs groupState) isConfirmedMember(userID ID) bool {
-	for _, memberID := range gs.confirmedUsers {
-		if memberID == userID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(gs.confirmedUsers, userID)
 }
-
 func (gs groupState) isConfirmedInvited(userID ID) bool {
-	for _, invitedID := range gs.confirmedInvites {
-		if invitedID == userID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(gs.confirmedInvites, userID)
 }
-
-func (gs groupState) isBlocked(userID ID) bool {
-	for _, memberID := range gs.blockedUsers {
-		if memberID == userID {
-			return true
-		}
-	}
-	return false
-}
+func (gs groupState) isBlocked(userID ID) bool { return slices.Contains(gs.blockedUsers, userID) }
 
 func (gs groupState) scope() []string {
 	scope := []string{}
-
-	for _, id := range gs.users {
-		devs, ok := gs.devices[id]
-		if !ok {
-			log.WithFields(log.Fields{
-				"id": id,
-			}).Error("user in group state has no devices")
-			continue
-		}
-
-		for _, devID := range devs {
-			scope = append(scope, devID.String())
+	for _, list := range [][]ID{gs.users, gs.invites} {
+		for _, id := range list {
+			devs, ok := gs.devices[id]
+			if !ok {
+				log.WithFields(log.Fields{"id": id}).Error("user in group state has no devices")
+				continue
+			}
+			for _, devID := range devs {
+				scope = append(scope, devID.String())
+			}
 		}
 	}
-
-	for _, id := range gs.invites {
-		devs, ok := gs.devices[id]
-		if !ok {
-			log.WithFields(log.Fields{
-				"id": id,
-			}).Error("invited user in group state has no devices")
-			continue
-		}
-
-		for _, devID := range devs {
-			scope = append(scope, devID.String())
-		}
-	}
-
 	return scope
 }
 
@@ -608,9 +441,7 @@ func stateChangeAllowed(gs groupState, ug updateGroup, myID ID) error {
 		// Any member may add entropy to the chain, membership is checked above
 		return nil
 	default:
-		log.WithFields(log.Fields{
-			"type": ug.Type,
-		}).Warn("cannot apply update group with unknown type")
+		log.WithField("type", ug.Type).Warn("cannot apply update group with unknown type")
 		return errUpdateGroupWithUnknownType
 	}
 }
@@ -658,9 +489,7 @@ func applyUpdateGroupToState(gs groupState, ug updateGroup, myID ID) (groupState
 	case updateGroupTypeRotateKey:
 		return applyUpdateGroupRotateKeyToState(gs, ug)
 	default:
-		log.WithFields(log.Fields{
-			"type": ug.Type,
-		}).Warn("cannot apply update group with unknown type")
+		log.WithField("type", ug.Type).Warn("cannot apply update group with unknown type")
 		return gs, errUpdateGroupWithUnknownType
 	}
 }
@@ -675,9 +504,7 @@ func applyUpdateGroupRotateKeyToState(gs groupState, ug updateGroup) (groupState
 func applyUpdateGroupChangeNameToState(gs groupState, ug updateGroup) (groupState, error) {
 	newName := string(ug.Data)
 	if !validGroupName(newName) {
-		log.WithFields(log.Fields{
-			"name": newName,
-		}).Warn("cannot apply update group with invalid name")
+		log.WithField("name", newName).Warn("cannot apply update group with invalid name")
 		return gs, errInvalidGroupName
 	}
 	gs.name = newName
@@ -705,9 +532,7 @@ func applyUpdateGroupInviteUserToState(gs groupState, ug updateGroup, myID ID) (
 	var u user
 	err := unmarshalMsgpack(ug.Data, &u)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling user in update group")
+		log.WithError(err).Error("error unmarshalling user in update group")
 		return gs, err
 	}
 

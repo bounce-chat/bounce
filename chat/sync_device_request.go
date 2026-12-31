@@ -2,9 +2,9 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -21,18 +21,8 @@ type syncDeviceRequest struct {
 	Secret              string
 }
 
-func (sdr *syncDeviceRequest) getType() uint16 {
+func (sdr *syncDeviceRequest) FrameType() uint16 {
 	return typeSyncDeviceRequest
-}
-
-func (sdr *syncDeviceRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(sdr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal sync device request")
-	}
-	return bytes
 }
 
 func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, found bool, repeat bool) {
@@ -48,9 +38,7 @@ func (b *Bounce) claimSyncDeviceOffer(secret string) (offer syncDeviceOffer, fou
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return offer, false, false
 		}
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up sync device offer by secret")
+		log.WithError(err).Fatal("database error looking up sync device offer by secret")
 	}
 
 	b.markSecretUsed("sync-device-request"+secret, time.Duration(b.limits.getSyncDeviceOfferValidForSeconds())*time.Second)
@@ -70,9 +58,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 	var sdr syncDeviceRequest
 	err := unmarshalMsgpack(payload, &sdr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling sync device request")
+		log.WithError(err).Error("error unmarshalling sync device request")
 		return nil, false
 	}
 
@@ -83,9 +69,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 		return nil, false
 	}
 	if !found {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("peer sent a sync device request with an invalid secret")
+		log.WithField("peer", peer).Warn("peer sent a sync device request with an invalid secret")
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
@@ -99,16 +83,12 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 	// Verify the declared signing key matches the authenticated peer ID and signed our device ID
 	if !validDeviceSigningPublicKey(sdr.SignatureGeneration, sdr.PublicSigningKey) ||
 		deviceIDFromSigningKey(sdr.SignatureGeneration, sdr.PublicSigningKey) != peer {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("peer sent a sync device request whose public key does not match its authenticated device ID")
+		log.WithField("peer", peer).Warn("peer sent a sync device request whose public key does not match its authenticated device ID")
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
 	if !verifyWithDeviceKey(sdr.SignatureGeneration, sdr.PublicSigningKey, deviceIntroductionRequestHash(peer, b.localDeviceID), sdr.Signature, deviceIntroductionContext) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("peer sent a sync device request with a valid secret but invalid signature")
+		log.WithField("peer", peer).Warn("peer sent a sync device request with a valid secret but invalid signature")
 		b.sendDirect(peer, &syncDeviceRequestRejected{})
 		return nil, false
 	}
@@ -177,9 +157,7 @@ func (b *Bounce) handleSyncDeviceRequest(peer ID, payload []byte, _ *signature, 
 
 		// Give the requester a complete provisional record to self-sign. The offer device does not save it until
 		// the self-signed device frame comes back through handleDevice.
-		newDevice := device{
-			Nonce:               newNonce(),
-			UserID:              b.currentUserID(),
+		newDevice := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: b.currentUserID(),
 			SignatureGeneration: sdr.SignatureGeneration,
 			PublicSigningKey:    sdr.PublicSigningKey,
 			CarriedAddListeners: sdr.CarriedAddListeners,

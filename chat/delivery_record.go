@@ -26,27 +26,23 @@ func (dr *deliveryRecord) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (b *Bounce) markDeliveredTo(br broadcastable, destination ID) {
-	if br.getID() == NilID {
+	if br.GetID() == NilID {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
 
 	b.locks.deliveryRecord.Lock()
 	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
 		Destination: destination,
-		FrameID:     br.getID(),
-		FrameType:   br.getType(),
+		FrameID:     br.GetID(),
+		FrameType:   br.FrameType(),
 	}).Error
 	b.locks.deliveryRecord.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating delivery record")
-	}
-	b.markMessagesDelivered(b.database, br.getType(), []ID{br.getID()})
+	mustDB(err, "error creating delivery record")
+	b.markMessagesDelivered(b.database, br.FrameType(), []ID{br.GetID()})
 }
 
 func (b *Bounce) markDeliveredToIfGen(br broadcastable, destination ID, clearGen uint64) {
-	if br.getID() == NilID {
+	if br.GetID() == NilID {
 		log.Warn("tracking delivery of broadcastable with nil ID")
 	}
 
@@ -57,16 +53,12 @@ func (b *Bounce) markDeliveredToIfGen(br broadcastable, destination ID, clearGen
 	}
 	err := b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(&deliveryRecord{
 		Destination: destination,
-		FrameID:     br.getID(),
-		FrameType:   br.getType(),
+		FrameID:     br.GetID(),
+		FrameType:   br.FrameType(),
 	}).Error
 	b.locks.deliveryRecord.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating delivery record")
-	}
-	b.markMessagesDelivered(b.database, br.getType(), []ID{br.getID()})
+	mustDB(err, "error creating delivery record")
+	b.markMessagesDelivered(b.database, br.FrameType(), []ID{br.GetID()})
 }
 
 func (b *Bounce) markMessagesDelivered(db *gorm.DB, frameType uint16, ids []ID) {
@@ -95,17 +87,13 @@ func (b *Bounce) markMessagesDelivered(db *gorm.DB, frameType uint16, ids []ID) 
 }
 
 func (b *Bounce) isDeliveredTo(br broadcastable, destination ID) bool {
-	return b.frameIsDeliveredTo(br.getID(), br.getType(), destination)
+	return b.frameIsDeliveredTo(br.GetID(), br.FrameType(), destination)
 }
 
 func (b *Bounce) frameIsDeliveredTo(frameID ID, frameType uint16, peer ID) bool {
 	var count int64
 	err := b.database.Model(&deliveryRecord{}).Where("destination = ? AND frame_id = ? AND frame_type = ?", peer, frameID, frameType).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up delivery record")
-	}
+	mustDB(err, "database error looking up delivery record")
 	return count > 0
 }
 
@@ -126,9 +114,7 @@ func (b *Bounce) framesDeliveredTo(refs []frameReference, destination ID) map[fr
 				Model(&deliveryRecord{}).
 				Where("destination = ? AND frame_type = ? AND frame_id IN ?", destination, frameType, ids[start:end]).
 				Pluck("frame_id", &found).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up delivery records")
+				log.WithError(err).Fatal("database error looking up delivery records")
 			}
 			for _, id := range found {
 				delivered[frameReference{FrameID: id, Type: frameType}] = true
@@ -150,28 +136,20 @@ func (b *Bounce) allPeerOwners() map[ID]ID {
 	b.contacts.encryptedDeviceCacheMutex.Unlock()
 
 	rows, err := b.database.Table("devices").Select("id", "user_id").Rows()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error loading device owners")
-	}
+	mustDB(err, "error loading device owners")
 	defer rows.Close()
 
 	for rows.Next() {
 		var devID ID
 		var userID ID
 		if err := rows.Scan(&devID, &userID); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error scanning device owner")
+			log.WithError(err).Fatal("error scanning device owner")
 		}
 		// Verified devices win over encryptedDeviceCache claims (matching peerOwner)
 		owners[devID] = userID
 	}
 	if err := rows.Err(); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error iterating device owners")
+		log.WithError(err).Fatal("error iterating device owners")
 	}
 	return owners
 }
@@ -185,20 +163,14 @@ func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
 
 	consume := func(q *gorm.DB) {
 		rows, err := q.Rows()
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error looking up delivery records")
-		}
+		mustDB(err, "error looking up delivery records")
 		defer rows.Close()
 
 		for rows.Next() {
 			var frameID ID
 			var destination ID
 			if err := rows.Scan(&frameID, &destination); err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error scanning delivery record")
+				log.WithError(err).Fatal("error scanning delivery record")
 			}
 			owner, ok := owners[destination]
 			if !ok {
@@ -217,9 +189,7 @@ func (b *Bounce) deliveredUsers(frameType uint16, frameIDs []ID) map[ID][]ID {
 			}
 		}
 		if err := rows.Err(); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error iterating delivery records")
+			log.WithError(err).Fatal("error iterating delivery records")
 		}
 	}
 
@@ -246,9 +216,7 @@ func (b *Bounce) frameIDsWithDeliveryRecords(frameType uint16, frameIDs []ID) ma
 			Distinct("frame_id").
 			Where("frame_type = ? AND frame_id IN ?", frameType, batch).
 			Pluck("frame_id", &found).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error checking delivery records")
+			log.WithError(err).Fatal("error checking delivery records")
 		}
 		for _, id := range found {
 			present[id] = true
@@ -269,11 +237,7 @@ func (b *Bounce) markFrameDelivered(id ID, frameType uint16, destination ID) {
 		FrameType:   frameType,
 	}).Error
 	b.locks.deliveryRecord.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating delivery record")
-	}
+	mustDB(err, "error creating delivery record")
 	b.markMessagesDelivered(b.database, frameType, []ID{id})
 }
 
@@ -324,10 +288,6 @@ func (b *Bounce) markFramesDeliveredLocked(refs []frameReference, destination ID
 		return nil
 	})
 	b.locks.deliveryRecord.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating delivery records")
-	}
+	mustDB(err, "error creating delivery records")
 	return true
 }

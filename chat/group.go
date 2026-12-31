@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -229,20 +230,14 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	}
 
 	groupData, err := msgpack.Marshal(g)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal group")
-	}
+	mustDB(err, "cannot msgpack marshal group")
 
 	// The group creation's ID is generated from the marshalled group, which has no ID yet, the creation time, and
 	// the secret that establishes the group's first key.  That is the group's ID too, so the original state of a
 	// group cannot be modified during replication.
-	gc := groupCreation{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Timestamp: creationTime,
-		Data:      groupData,
+	gc := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Timestamp: creationTime,
+		Data: groupData,
 	}
 	err = b.attachInitialGroupKey(&gc, profile)
 	if err != nil {
@@ -259,11 +254,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 	}
 
 	wirePayload, err := msgpack.Marshal(gc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling group creation")
-	}
+	mustDB(err, "error marshalling group creation")
 	sig := b.signFrame(typeGroupCreation, wirePayload)
 
 	err = b.database.Transaction(func(tx *gorm.DB) error {
@@ -277,11 +268,7 @@ func (b *Bounce) createGroup(ng NewGroup) error {
 		}
 		return saveSignature(tx, sig, gc.ID)
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving new group and group creation")
-	}
+	mustDB(err, "error saving new group and group creation")
 
 	b.reloadGroupConsensus(g.ID)
 	b.deriveGroupKeys(g.ID)
@@ -320,11 +307,7 @@ func (b *Bounce) userIsInGroup(groupID, userID ID) bool { // TODO: replace with 
 		Where("user_id = ? AND group_id = ?", userID, groupID).
 		Find(&exists).
 		Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error checking if user is in group")
-	}
+	mustDB(err, "database error checking if user is in group")
 	return exists
 }
 
@@ -349,23 +332,17 @@ func (b *Bounce) updateLastGroupActivity(groupID ID, timestamp int64) {
 	err := b.database.Where("id = ?", groupID).First(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("error finding group for last activity update")
+			log.WithField("group_id", groupID).Error("error finding group for last activity update")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Fatal("database error finding group for last activity update")
+			log.WithField("group_id", groupID).Fatal("database error finding group for last activity update")
 		}
 	}
 
 	if timestamp > g.LastActivity {
 		err = b.database.Model(&g).Update("last_activity", timestamp).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Fatal("database error updating group last activity")
+			log.WithField("group_id", groupID).Fatal("database error updating group last activity")
 		}
 	}
 }
@@ -375,9 +352,7 @@ func (b *Bounce) isGroupAdmin(groupID, userID ID) bool {
 	err := b.database.Select("admins").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking admin membership")
+			log.WithField("group_id", groupID).Error("group not found when checking admin membership")
 			return false
 		} else {
 			log.WithFields(log.Fields{
@@ -408,9 +383,7 @@ func (b *Bounce) addGroupAdmin(groupID, userID ID) {
 	err := b.database.Select("admins").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking admin membership")
+			log.WithField("group_id", groupID).Error("group not found when checking admin membership")
 			return
 		} else {
 			log.WithFields(log.Fields{
@@ -449,14 +422,10 @@ func (b *Bounce) addGroupAdmin(groupID, userID ID) {
 	err = b.database.Model(&g).Where("id = ?", groupID).Update("admins", strings.Join(admins, ",")).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when adding admin")
+			log.WithField("group_id", groupID).Error("group not found when adding admin")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error adding group admin")
+			log.WithError(err).Fatal("database error adding group admin")
 		}
 	}
 }
@@ -466,14 +435,10 @@ func (b *Bounce) removeGroupAdmin(groupID, userID ID) {
 	err := b.database.Select("admins").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking admin membership")
+			log.WithField("group_id", groupID).Error("group not found when checking admin membership")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Fatal("database error looking up group admin membership")
+			log.WithField("group_id", groupID).Fatal("database error looking up group admin membership")
 		}
 	}
 
@@ -498,14 +463,10 @@ func (b *Bounce) removeGroupAdmin(groupID, userID ID) {
 		err = b.database.Model(&g).Where("id = ?", groupID).Update("admins", strings.Join(admins, ",")).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"group_id": groupID,
-				}).Error("group not found when removing admin")
+				log.WithField("group_id", groupID).Error("group not found when removing admin")
 				return
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error removing group admin")
+				log.WithError(err).Fatal("database error removing group admin")
 			}
 		}
 	} else {
@@ -521,9 +482,7 @@ func (b *Bounce) isBlockedFromGroup(groupID, userID ID) bool {
 	err := b.database.Select("blocked_users").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking blocked users")
+			log.WithField("group_id", groupID).Error("group not found when checking blocked users")
 			return false
 		} else {
 			log.WithFields(log.Fields{
@@ -554,9 +513,7 @@ func (b *Bounce) blockUserFromGroup(groupID, userID ID) {
 	err := b.database.Select("blocked_users").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when getting blocked users")
+			log.WithField("group_id", groupID).Error("group not found when getting blocked users")
 			return
 		} else {
 			log.WithFields(log.Fields{
@@ -595,9 +552,7 @@ func (b *Bounce) blockUserFromGroup(groupID, userID ID) {
 	err = b.database.Model(&g).Where("id = ?", groupID).Update("blocked_users", strings.Join(blocked, ",")).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when blocking user")
+			log.WithField("group_id", groupID).Error("group not found when blocking user")
 			return
 		} else {
 			log.WithFields(log.Fields{
@@ -613,9 +568,7 @@ func (b *Bounce) isInvited(groupID, userID ID) bool {
 	err := b.database.Select("invites").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking invite status")
+			log.WithField("group_id", groupID).Error("group not found when checking invite status")
 			return false
 		} else {
 			log.WithFields(log.Fields{
@@ -646,9 +599,7 @@ func (b *Bounce) addGroupInvite(groupID, userID ID) {
 	err := b.database.Select("invites").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking invite status")
+			log.WithField("group_id", groupID).Error("group not found when checking invite status")
 			return
 		} else {
 			log.WithFields(log.Fields{
@@ -687,14 +638,10 @@ func (b *Bounce) addGroupInvite(groupID, userID ID) {
 	err = b.database.Model(&g).Where("id = ?", groupID).Update("invites", strings.Join(invites, ",")).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when adding invite")
+			log.WithField("group_id", groupID).Error("group not found when adding invite")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error adding group invite")
+			log.WithError(err).Fatal("database error adding group invite")
 		}
 	}
 }
@@ -704,14 +651,10 @@ func (b *Bounce) removeGroupInvite(groupID, userID ID) {
 	err := b.database.Select("invites").Where("id = ?", groupID).Find(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("group not found when checking invite status")
+			log.WithField("group_id", groupID).Error("group not found when checking invite status")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Fatal("database error looking up group invites")
+			log.WithField("group_id", groupID).Fatal("database error looking up group invites")
 		}
 	}
 
@@ -736,14 +679,10 @@ func (b *Bounce) removeGroupInvite(groupID, userID ID) {
 		err = b.database.Model(&g).Where("id = ?", groupID).Update("invites", strings.Join(invites, ",")).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"group_id": groupID,
-				}).Error("group not found when removing invite")
+				log.WithField("group_id", groupID).Error("group not found when removing invite")
 				return
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error removing group invite")
+				log.WithError(err).Fatal("database error removing group invite")
 			}
 		}
 	} else {
@@ -782,9 +721,7 @@ func (b *Bounce) SetGroupLastOpened(groupID ID, timestamp int64) {
 func (b *Bounce) setGroupLastOpened(groupID ID, timestamp int64) {
 	err := b.database.Table("groups").Where("id = ?", groupID).Updates(map[string]interface{}{"last_opened": timestamp}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error updating group last opened time")
+		log.WithError(err).Error("error updating group last opened time")
 	}
 }
 
@@ -794,11 +731,7 @@ func (b *Bounce) usersShareGroup(userA, userB ID) bool {
 		Joins("JOIN group_users AS b ON a.group_id = b.group_id").
 		Where("a.user_id = ? AND b.user_id = ?", userA, userB).
 		Count(&shared).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error checking whether users share a group")
-	}
+	mustDB(err, "database error checking whether users share a group")
 	if shared > 0 {
 		return true
 	}
@@ -820,11 +753,7 @@ func (b *Bounce) usersShareGroup(userA, userB ID) bool {
 	err = b.database.Model(&group{}).
 		Where("invites LIKE ? OR invites LIKE ?", "%"+userA.String()+"%", "%"+userB.String()+"%").
 		Pluck("id", &invitedGroupIDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up invited groups")
-	}
+	mustDB(err, "database error looking up invited groups")
 	for _, groupID := range invitedGroupIDs {
 		gs, stateErr := b.currentGroupState(groupID)
 		if stateErr != nil {

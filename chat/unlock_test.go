@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 )
 
 const plaintextTestMarker = "a-row-that-must-not-be-readable-on-disk"
@@ -63,11 +64,11 @@ func plaintextTestDatabase(t *testing.T, databaseFile string, wal bool) int {
 // directory holds a row in the clear
 func assertDatabaseEncrypted(t *testing.T, directory string, databaseFile string, databaseKey []byte, rows int) {
 	t.Helper()
-	state, err := readDatabaseState(databaseFile)
+	state, err := storage.ReadDatabaseState(databaseFile)
 	assert.NoError(t, err)
-	assert.Equal(t, databaseEncrypted, state)
+	assert.Equal(t, storage.DatabaseEncrypted, state)
 
-	database, err := sql.Open("sqlite3", databaseFile+"?_key="+sqlcipherKey(databaseKey))
+	database, err := sql.Open("sqlite3", databaseFile+"?_key="+storage.SQLCipherKey(databaseKey))
 	assert.NoError(t, err)
 	var count int
 	assert.NoError(t, database.QueryRow("SELECT count(*) FROM messages WHERE text LIKE ?", plaintextTestMarker+"%").Scan(&count))
@@ -101,24 +102,24 @@ func TestUnlockOnAFirstRunGeneratesTheKeys(t *testing.T) {
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
 
-	_, keys, err := unlock(platform, directory+"/bounce.db", "")
+	_, keys, err := storage.Unlock(platform, directory+"/bounce.db", "")
 	assert.NoError(t, err)
-	assert.Equal(t, masterKeySize, len(keys.master))
-	assert.Equal(t, 0, len(keys.previous))
-	assert.NotEqual(t, keys.databaseKey(), keys.networkKey())
-	assert.NotEqual(t, keys.master, keys.databaseKey())
+	assert.Equal(t, storage.MasterKeySize, len(keys.Master))
+	assert.Equal(t, 0, len(keys.Previous))
+	assert.NotEqual(t, keys.DatabaseKey(), keys.NetworkKey())
+	assert.NotEqual(t, keys.Master, keys.DatabaseKey())
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
 	assert.True(t, kf.KeystoreUsed)
 	assert.False(t, kf.PasswordUsed)
-	assert.Equal(t, keystoreSecretSize, len(store.secret))
-	assert.Equal(t, keystoreCheckValue(store.secret), kf.KeystoreCheck)
+	assert.Equal(t, storage.KeystoreSecretSize, len(store.secret))
+	assert.Equal(t, storage.KeystoreCheckValue(store.secret), kf.KeystoreCheck)
 
 	// The second start opens what the first one made, with or without a database beside it
-	_, again, err := unlock(platform, directory+"/bounce.db", "")
+	_, again, err := storage.Unlock(platform, directory+"/bounce.db", "")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(keys))
+	assert.True(t, again.Equal(keys))
 }
 
 func TestUnlockWithoutAKeystoreLeavesTheKeyFileUnwrapped(t *testing.T) {
@@ -132,16 +133,16 @@ func TestUnlockWithoutAKeystoreLeavesTheKeyFileUnwrapped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			directory := t.TempDir()
 			platform := Platform{ConfigDirectory: directory, Secrets: store}
-			_, keys, err := unlock(platform, directory+"/bounce.db", "")
+			_, keys, err := storage.Unlock(platform, directory+"/bounce.db", "")
 			assert.NoError(t, err)
 
-			kf, err := readKeyFile(directory)
+			kf, err := storage.ReadKeyFile(directory)
 			assert.NoError(t, err)
-			assert.False(t, kf.wrapped())
+			assert.False(t, kf.Wrapped())
 
-			_, again, err := unlock(platform, directory+"/bounce.db", "")
+			_, again, err := storage.Unlock(platform, directory+"/bounce.db", "")
 			assert.NoError(t, err)
-			assert.True(t, again.equal(keys))
+			assert.True(t, again.Equal(keys))
 		})
 	}
 }
@@ -150,7 +151,7 @@ func TestUnlockWithoutAKeystoreLeavesTheKeyFileUnwrapped(t *testing.T) {
 type forgetfulSecretStore struct{}
 
 func (s *forgetfulSecretStore) Get() ([]byte, error) {
-	return randomTestBytes(keystoreSecretSize), nil
+	return randomTestBytes(storage.KeystoreSecretSize), nil
 }
 
 func (s *forgetfulSecretStore) Store(secret []byte) error {
@@ -164,20 +165,20 @@ func TestUnlockEncryptsAnExistingDatabase(t *testing.T) {
 			directory := t.TempDir()
 			databaseFile := directory + "/bounce.db"
 			rows := plaintextTestDatabase(t, databaseFile, wal)
-			state, err := readDatabaseState(databaseFile)
+			state, err := storage.ReadDatabaseState(databaseFile)
 			assert.NoError(t, err)
-			assert.Equal(t, databasePlaintext, state)
+			assert.Equal(t, storage.DatabasePlaintext, state)
 
 			platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}}
-			_, keys, err := unlock(platform, databaseFile, "")
+			_, keys, err := storage.Unlock(platform, databaseFile, "")
 			assert.NoError(t, err)
-			assertDatabaseEncrypted(t, directory, databaseFile, keys.databaseKey(), rows)
+			assertDatabaseEncrypted(t, directory, databaseFile, keys.DatabaseKey(), rows)
 
 			// The next start has nothing left to do
-			_, again, err := unlock(platform, databaseFile, "")
+			_, again, err := storage.Unlock(platform, databaseFile, "")
 			assert.NoError(t, err)
-			assert.True(t, again.equal(keys))
-			assertDatabaseEncrypted(t, directory, databaseFile, keys.databaseKey(), rows)
+			assert.True(t, again.Equal(keys))
+			assertDatabaseEncrypted(t, directory, databaseFile, keys.DatabaseKey(), rows)
 		})
 	}
 }
@@ -189,17 +190,17 @@ func TestUnlockFinishesAnInterruptedEncryption(t *testing.T) {
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}}
-	_, keys, err := unlock(platform, databaseFile, "")
+	_, keys, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 
 	rows := plaintextTestDatabase(t, databaseFile, true)
 	assert.NoError(t, os.WriteFile(databaseFile+".encrypting", []byte("half of an encrypted copy"), 0600))
 	assert.NoError(t, os.WriteFile(databaseFile+".encrypting-journal", []byte("and its journal"), 0600))
 
-	_, again, err := unlock(platform, databaseFile, "")
+	_, again, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(keys), "the keys made before the interruption are the ones used")
-	assertDatabaseEncrypted(t, directory, databaseFile, keys.databaseKey(), rows)
+	assert.True(t, again.Equal(keys), "the keys made before the interruption are the ones used")
+	assertDatabaseEncrypted(t, directory, databaseFile, keys.DatabaseKey(), rows)
 }
 
 func TestUnlockNeverGeneratesAKeyOverAnEncryptedDatabase(t *testing.T) {
@@ -209,18 +210,18 @@ func TestUnlockNeverGeneratesAKeyOverAnEncryptedDatabase(t *testing.T) {
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
 	rows := plaintextTestDatabase(t, databaseFile, true)
-	_, keys, err := unlock(platform, databaseFile, "")
+	_, keys, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 	secret := append([]byte{}, store.secret...)
 
-	assert.NoError(t, os.Remove(directory+"/"+keyFileName))
-	_, _, err = unlock(platform, databaseFile, "")
+	assert.NoError(t, os.Remove(directory+"/"+storage.KeyFileName))
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeyFileMissing))
 
-	_, err = os.Stat(directory + "/" + keyFileName)
+	_, err = os.Stat(directory + "/" + storage.KeyFileName)
 	assert.True(t, errors.Is(err, os.ErrNotExist), "no key file is made in the lost one's place")
 	assert.Equal(t, secret, store.secret, "the keystore secret is left alone")
-	assertDatabaseEncrypted(t, directory, databaseFile, keys.databaseKey(), rows)
+	assertDatabaseEncrypted(t, directory, databaseFile, keys.DatabaseKey(), rows)
 }
 
 func TestUnlockTellsALostKeystoreSecretFromAnUnreachableKeystore(t *testing.T) {
@@ -229,37 +230,37 @@ func TestUnlockTellsALostKeystoreSecretFromAnUnreachableKeystore(t *testing.T) {
 	databaseFile := directory + "/bounce.db"
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
-	_, keys, err := unlock(platform, databaseFile, "")
+	_, keys, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
-	before, err := os.ReadFile(directory + "/" + keyFileName)
+	before, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	secret := append([]byte{}, store.secret...)
 
 	store.unavailable = errors.New("the keyring is locked")
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeystoreUnavailable))
 	assert.True(t, strings.Contains(err.Error(), "the keyring is locked"), "the reason is kept for the log")
 	store.unavailable = nil
 
 	store.secret = nil
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing), "the keystore answered and has no secret")
 
-	store.secret = randomTestBytes(keystoreSecretSize)
-	_, _, err = unlock(platform, databaseFile, "")
+	store.secret = randomTestBytes(storage.KeystoreSecretSize)
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing), "the keystore holds another install's secret")
 
-	_, _, err = unlock(Platform{ConfigDirectory: directory}, databaseFile, "")
+	_, _, err = storage.Unlock(Platform{ConfigDirectory: directory}, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing), "the platform has no keystore at all")
 
 	// None of those failures fell back to anything: the key file is as it was, and the right secret still opens it
-	after, err := os.ReadFile(directory + "/" + keyFileName)
+	after, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
 	store.secret = secret
-	_, again, err := unlock(platform, databaseFile, "")
+	_, again, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(keys))
+	assert.True(t, again.Equal(keys))
 }
 
 func TestUnlockAsksForThePasswordAndChecksIt(t *testing.T) {
@@ -268,42 +269,42 @@ func TestUnlockAsksForThePasswordAndChecksIt(t *testing.T) {
 	databaseFile := directory + "/bounce.db"
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
-	_, keys, err := unlock(platform, databaseFile, "")
+	_, keys, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	assert.NoError(t, kf.wrapWith(store.secret, "correct horse"))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(store.secret, "correct horse"))
+	assert.NoError(t, kf.Save(directory, keys))
 
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrPasswordRequired))
-	_, _, err = unlock(platform, databaseFile, "wrong horse")
+	_, _, err = storage.Unlock(platform, databaseFile, "wrong horse")
 	assert.True(t, errors.Is(err, ErrWrongPassword))
-	_, again, err := unlock(platform, databaseFile, "correct horse")
+	_, again, err := storage.Unlock(platform, databaseFile, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(keys))
+	assert.True(t, again.Equal(keys))
 
 	// A lost keystore secret is reported before the password is asked for, since no password could help
 	secret := store.secret
 	store.secret = nil
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing))
-	_, _, err = unlock(platform, databaseFile, "correct horse")
+	_, _, err = storage.Unlock(platform, databaseFile, "correct horse")
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing))
 	store.secret = secret
 
 	// A password alone, on a device with no keystore
-	assert.NoError(t, kf.wrapWith(nil, "correct horse"))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(nil, "correct horse"))
+	assert.NoError(t, kf.Save(directory, keys))
 	noKeystore := Platform{ConfigDirectory: directory}
-	_, _, err = unlock(noKeystore, databaseFile, "")
+	_, _, err = storage.Unlock(noKeystore, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrPasswordRequired))
-	_, _, err = unlock(noKeystore, databaseFile, "wrong horse")
+	_, _, err = storage.Unlock(noKeystore, databaseFile, "wrong horse")
 	assert.True(t, errors.Is(err, ErrWrongPassword))
-	_, again, err = unlock(noKeystore, databaseFile, "correct horse")
+	_, again, err = storage.Unlock(noKeystore, databaseFile, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(keys))
+	assert.True(t, again.Equal(keys))
 }
 
 func TestUnlockReportsAChangedKeyFileAsDamaged(t *testing.T) {
@@ -311,24 +312,24 @@ func TestUnlockReportsAChangedKeyFileAsDamaged(t *testing.T) {
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{}}
-	_, _, err := unlock(platform, databaseFile, "")
+	_, _, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 
 	// With the keystore's secret right and no password involved, a slot that does not open was tampered with
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	stored, err := os.ReadFile(directory + "/" + keyFileName)
+	stored, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	position := bytes.Index(stored, kf.Primary)
 	assert.True(t, position > 0)
 	stored[position+len(kf.Primary)-1] ^= 1
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, stored, 0600))
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, stored, 0600))
 
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeyFileDamaged))
 
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, []byte("not a key file"), 0600))
-	_, _, err = unlock(platform, databaseFile, "")
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, []byte("not a key file"), 0600))
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeyFileDamaged))
 }
 
@@ -337,10 +338,10 @@ func TestOpenedEngineKeepsNothingReadableOnDisk(t *testing.T) {
 	alice := newBounceUser("Alice Unmistakable")
 	t.Cleanup(alice.Shutdown)
 
-	state, err := readDatabaseState(alice.platform.ConfigDirectory + "/bounce.db")
+	state, err := storage.ReadDatabaseState(alice.platform.ConfigDirectory + "/bounce.db")
 	assert.NoError(t, err)
-	assert.Equal(t, databaseEncrypted, state)
-	kf, err := readKeyFile(alice.platform.ConfigDirectory)
+	assert.Equal(t, storage.DatabaseEncrypted, state)
+	kf, err := storage.ReadKeyFile(alice.platform.ConfigDirectory)
 	assert.NoError(t, err)
 	assert.True(t, kf.KeystoreUsed)
 
@@ -348,7 +349,7 @@ func TestOpenedEngineKeepsNothingReadableOnDisk(t *testing.T) {
 	assert.NoError(t, alice.database.Raw("PRAGMA cipher_status").Scan(&cipherStatus).Error)
 	assert.Equal(t, "1", cipherStatus)
 
-	for _, name := range []string{"bounce.db", "bounce.db-wal", keyFileName} {
+	for _, name := range []string{"bounce.db", "bounce.db-wal", storage.KeyFileName} {
 		content, err := os.ReadFile(alice.platform.ConfigDirectory + "/" + name)
 		assert.NoError(t, err)
 		assert.False(t, bytes.Contains(content, []byte("Alice Unmistakable")), "%s holds the profile name in the clear", name)
@@ -364,12 +365,12 @@ func TestOpenReturnsWhatStoppedItAndCanBeCalledAgain(t *testing.T) {
 	assert.NoError(t, os.MkdirAll(directory+"/blobs", 0700))
 	store := &testSecretStore{}
 	platform := Platform{ConfigDirectory: directory, Secrets: store}
-	_, keys, err := unlock(platform, directory+"/bounce.db", "")
+	_, keys, err := storage.Unlock(platform, directory+"/bounce.db", "")
 	assert.NoError(t, err)
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	assert.NoError(t, kf.wrapWith(store.secret, "correct horse"))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(store.secret, "correct horse"))
+	assert.NoError(t, kf.Save(directory, keys))
 
 	running := runningEngines.Load()
 	for password, expected := range map[string]error{"": ErrPasswordRequired, "wrong horse": ErrWrongPassword} {
@@ -424,17 +425,17 @@ func TestEncryptedCopyIsCheckedBeforeItReplacesTheDatabase(t *testing.T) {
 	directory := t.TempDir()
 	databaseFile := directory + "/bounce.db"
 	plaintextTestDatabase(t, databaseFile, true)
-	_, keys, err := unlock(Platform{ConfigDirectory: directory}, databaseFile, "")
+	_, keys, err := storage.Unlock(Platform{ConfigDirectory: directory}, databaseFile, "")
 	assert.NoError(t, err)
 
 	// The test database holds one table and one index
-	assert.NoError(t, checkEncryptedCopy(databaseFile, keys.databaseKey(), 2))
-	assert.Error(t, checkEncryptedCopy(databaseFile, keys.databaseKey(), 3), "a copy that is missing a table")
-	assert.Error(t, checkEncryptedCopy(databaseFile, randomTestBytes(masterKeySize), 2), "a copy under another key")
+	assert.NoError(t, storage.CheckEncryptedCopy(databaseFile, keys.DatabaseKey(), 2))
+	assert.Error(t, storage.CheckEncryptedCopy(databaseFile, keys.DatabaseKey(), 3), "a copy that is missing a table")
+	assert.Error(t, storage.CheckEncryptedCopy(databaseFile, randomTestBytes(storage.MasterKeySize), 2), "a copy under another key")
 
 	content, err := os.ReadFile(databaseFile)
 	assert.NoError(t, err)
 	content[len(content)/2] ^= 1
 	assert.NoError(t, os.WriteFile(databaseFile, content, 0600))
-	assert.Error(t, checkEncryptedCopy(databaseFile, keys.databaseKey(), 2), "a copy with a damaged page")
+	assert.Error(t, storage.CheckEncryptedCopy(databaseFile, keys.DatabaseKey(), 2), "a copy with a damaged page")
 }

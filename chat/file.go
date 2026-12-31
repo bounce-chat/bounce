@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -17,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -73,32 +73,25 @@ var errChunkDataNotFound = errors.New("chunk data not found")
 var errInvalidImage = errors.New("invalid image data")
 
 type file struct {
-	Signer             ID `msgpack:"-" gorm:"not null"`
-	ID                 ID `gorm:"primary_key;index:idx_file_downloaded"`
-	Nonce              nonce
-	Name               string
-	Type               int
-	AttachedTo         ID
-	Hash               string
-	Size               int64
-	HashList           string
-	EncryptedHashList  string
-	EncryptedDeviceKey []byte // EncryptedDeviceKey seals the file's chunks for encrypted devices.  Everyone the file is sent to holds it.
-	LocalKey           []byte `msgpack:"-"` // LocalKey seals the file in this install's blobs directory.  It is made here and never leaves.
-	Path               string `msgpack:"-" gorm:"not null"`
-	Wanted             bool   `msgpack:"-"`
-	Downloaded         bool   `msgpack:"-" gorm:"index:idx_file_downloaded"`
-	Referenced         bool   `msgpack:"-" gorm:"index:idx_file_referenced_author,priority:1"`
-	Scope              int
-	Destination        ID
-	Author             ID `gorm:"index:idx_file_referenced_author,priority:2"`
-	Timestamp          int64
-	SavedAt            int64   `msgpack:"-"`
-	Chunks             []chunk `msgpack:"-"`
-}
-
-func (f *file) getNonce() nonce {
-	return f.Nonce
+	wire.SignedContentFrame `msgpack:",inline" gorm:"embedded"`
+	Name                    string
+	Type                    int
+	AttachedTo              ID
+	Hash                    string
+	Size                    int64
+	HashList                string
+	EncryptedHashList       string
+	EncryptedDeviceKey      []byte // EncryptedDeviceKey seals the file's chunks for encrypted devices.  Everyone the file is sent to holds it.
+	LocalKey                []byte `msgpack:"-"` // LocalKey seals the file in this install's blobs directory.  It is made here and never leaves.
+	Path                    string `msgpack:"-" gorm:"not null"`
+	Wanted                  bool   `msgpack:"-"`
+	Downloaded              bool   `msgpack:"-"`
+	Referenced              bool   `msgpack:"-" gorm:"index:idx_file_referenced_author,priority:1"`
+	Scope                   int
+	Destination             ID
+	Author                  ID `gorm:"index:idx_file_referenced_author,priority:2"`
+	Timestamp               int64
+	Chunks                  []chunk `msgpack:"-"`
 }
 
 // A file's ID is generated from the data, by its hashes, and from how it is encrypted, scoped and authored.  What
@@ -121,55 +114,23 @@ func (f *file) generateID() ID {
 }
 
 func (f *file) BeforeCreate(tx *gorm.DB) error {
-	if f.Signer == NilID || !idMatchesContent(f) {
-		return errors.New("file ID is not generated from its content")
-	}
-	f.SavedAt = time.Now().Unix()
-	return nil
+	return beforeCreateSignedContent(f, "file")
 }
 
 func (f *file) AfterDelete(tx *gorm.DB) error {
 	if f.ID == NilID {
 		return nil
 	}
-	err := tx.Where("file_id = ?", f.ID).Delete(&chunk{}).Error
-	if err != nil {
+	if err := tx.Where("file_id = ?", f.ID).Delete(&chunk{}).Error; err != nil {
 		return err
 	}
-	var chunkOfferIDs []ID
-	if err = tx.Model(&chunkOffer{}).Where("file_id = ?", f.ID).Pluck("id", &chunkOfferIDs).Error; err != nil {
+	if err := deleteOffersForFile[chunkOffer](tx, f.ID, typeChunkOffer); err != nil {
 		return err
 	}
-	if len(chunkOfferIDs) > 0 {
-		if err = tx.Where("frame_id IN ? AND frame_type = ?", chunkOfferIDs, typeChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
-			return err
-		}
-		if err = deleteSignatures(tx, chunkOfferIDs, typeChunkOffer); err != nil {
-			return err
-		}
-		if err = tx.Where("id IN ?", chunkOfferIDs).Delete(&chunkOffer{}).Error; err != nil {
-			return err
-		}
-	}
-	var encOfferIDs []ID
-	if err = tx.Model(&encryptedChunkOffer{}).Where("file_id = ?", f.ID).Pluck("id", &encOfferIDs).Error; err != nil {
+	if err := deleteOffersForFile[encryptedChunkOffer](tx, f.ID, typeEncryptedChunkOffer); err != nil {
 		return err
 	}
-	if len(encOfferIDs) > 0 {
-		if err = tx.Where("frame_id IN ? AND frame_type = ?", encOfferIDs, typeEncryptedChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
-			return err
-		}
-		if err = deleteSignatures(tx, encOfferIDs, typeEncryptedChunkOffer); err != nil {
-			return err
-		}
-		if err = tx.Where("id IN ?", encOfferIDs).Delete(&encryptedChunkOffer{}).Error; err != nil {
-			return err
-		}
-	}
-	if err = tx.Where("frame_id = ? AND frame_type = ?", f.ID, typeFile).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	if err = deleteSignature(tx, f.ID, typeFile); err != nil {
+	if err := afterDeleteFrame(tx, f.ID, typeFile, true); err != nil {
 		return err
 	}
 	if f.Path == "" {
@@ -183,9 +144,8 @@ func (f *file) AfterDelete(tx *gorm.DB) error {
 	}
 
 	// A file in the blobs directory is the engine's own copy and goes with its record
-	if platform.isBlobPath(f.Path) {
-		err = os.Remove(f.Path)
-		if err != nil && !os.IsNotExist(err) {
+	if platform.IsBlobPath(f.Path) {
+		if err := os.Remove(f.Path); err != nil && !os.IsNotExist(err) {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 				"path":  f.Path,
@@ -197,13 +157,11 @@ func (f *file) AfterDelete(tx *gorm.DB) error {
 	// A file anywhere else is where the user keeps it, and stays there.  The platform is told the engine is
 	// finished with the location, unless another record is still served from the same place.
 	var served int64
-	err = tx.Model(&file{}).Where("path = ?", f.Path).Count(&served).Error
-	if err != nil {
+	if err := tx.Model(&file{}).Where("path = ?", f.Path).Count(&served).Error; err != nil {
 		return err
 	}
 	if served == 0 && platform.Files != nil {
-		err = platform.Files.Release(f.Path)
-		if err != nil {
+		if err := platform.Files.Release(f.Path); err != nil {
 			log.WithFields(log.Fields{
 				"error": err.Error(),
 				"path":  f.Path,
@@ -214,14 +172,7 @@ func (f *file) AfterDelete(tx *gorm.DB) error {
 	return nil
 }
 
-func (f *file) getID() ID {
-	return f.ID
-}
-
-func (f *file) getScope(myID ID) int {
-	return f.Scope
-}
-
+func (f *file) getScope(_ ID) int { return f.Scope }
 func (f *file) getDestination(myID ID) ID {
 	if f.Scope == scopeSync {
 		return myID
@@ -231,375 +182,164 @@ func (f *file) getDestination(myID ID) ID {
 	}
 	return f.Destination
 }
+func (f *file) FrameType() uint16   { return typeFile }
+func (f *file) getAuthor() ID       { return f.Author }
+func (f *file) getTimestamp() int64 { return f.Timestamp }
 
-func (f *file) getType() uint16 {
-	return typeFile
-}
-
-func (f *file) getPayload() []byte {
-	bytes, err := msgpack.Marshal(f)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling file")
+func (b *Bounce) validateFileOrChunkScope(peer ID, frameType uint16, frameID ID, scope int, destination, author ID, allowGlobalReseed bool, allowGroupImageID ID) bool {
+	ackNonBlockedPeer := func() {
+		if peerDev, ok := b.getDeviceByID(peer); ok && !b.blockedUser(peerDev.UserID) {
+			go b.sendAck(peer, frameType, frameID)
+		}
 	}
-
-	return bytes
-}
-
-func (f *file) getAuthor() ID {
-	return f.Author
-}
-
-func (f *file) getTimestamp() int64 {
-	return f.Timestamp
-}
-
-func (f *file) getSavedAt() int64 {
-	return f.SavedAt
+	switch scope {
+	case scopeSync:
+		return author == b.currentUserID()
+	case scopeUser:
+		return author == b.currentUserID() || xor(destination, author) == b.currentUserID()
+	case scopeGlobal:
+		if !allowGlobalReseed {
+			return destination == author
+		}
+		return author == b.currentUserID() || destination == author || destination == b.currentUserID() || b.usersShareGroup(author, destination)
+	case scopeGroup:
+		gs, err := b.currentGroupState(destination)
+		if err != nil {
+			return false
+		}
+		if !gs.isMember(author) {
+			ackNonBlockedPeer()
+			return false
+		}
+		return true
+	case scopeGroupWithInvites:
+		gs, err := b.currentGroupState(destination)
+		if err != nil {
+			return false
+		}
+		if allowGroupImageID != NilID {
+			return gs.isMember(author) || slices.Contains(gs.images, allowGroupImageID)
+		}
+		if !gs.isMember(author) && !gs.isInvited(author) {
+			ackNonBlockedPeer()
+			return false
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (b *Bounce) handleFile(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	b.files.fileMutex.Lock()
 	defer b.files.fileMutex.Unlock()
 
-	if sig == nil || !sig.Verified {
-		return nil, false
-	}
-	var f file
-	err := unmarshalMsgpack(payload, &f)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling file")
-		return nil, false
-	}
-	f.Signer = sig.DeviceID
-
-	// Make sure the ID is generated from the content
-	if !idMatchesContent(&f) {
-		log.WithFields(log.Fields{
-			"peer":       peer,
-			"id":         f.getID(),
-			"content_id": f.generateID(),
-		}).Error("rejecting file with an ID not generated from its content")
-		return nil, false
-	}
-
-	// Make sure the signing device was not revoked before creating this
-	var signerDevice device
-	err = b.database.Select("revoked_at").Where("id = ?", f.Signer).First(&signerDevice).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"signer": f.Signer,
-			}).Error("signer device not found for file")
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"signer": f.Signer,
-				"error":  err.Error(),
-			}).Fatal("database error looking up signing device")
+	lockedReferrer := false
+	defer func() {
+		if lockedReferrer {
+			b.files.fileReferrerMutex.Unlock()
 		}
-	}
-	if b.rejectRevokedSigner(peer, signerDevice, 0) {
-		log.WithFields(log.Fields{
-			"id":     f.ID,
-			"signer": f.Signer,
-		}).Warn("ignoring file signed by revoked device")
-		go b.sendAck(peer, typeFile, f.ID)
-		return nil, false
-	}
+	}()
 
-	// Make sure the device that signed this message belongs to the author
-	if !sig.signedByUser(f.Author) {
-		log.WithFields(log.Fields{
-			"id":     f.ID,
-			"group":  f.Destination,
-			"signer": sig.DeviceID,
-			"author": f.Author,
-		}).Warn("received file signed by a different user than the author, ignoring")
-		return nil, false
-	}
-
-	// Ignore anything from a blocked user
-	if b.blockedUser(f.getAuthor()) {
-		log.WithFields(log.Fields{
-			"id":     f.ID,
-			"author": f.getAuthor(),
-		}).Warn("ignoring file from blocked user")
-
-		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !b.blockedUser(peerDev.UserID) {
-				go b.sendAck(peer, typeFile, f.ID)
+	return ingestSignedFrame[file](b, peer, payload, sig, signedIngestOpts[file]{
+		name:                 "file",
+		frameType:            typeFile,
+		revokedTimestampZero: true,
+		checkAuthor:          func(f *file) ID { return f.Author },
+		validate: func(f *file) ingestAction {
+			if len(f.HashList) == 0 || f.Size <= 0 {
+				return ingestDrop
 			}
-		}
-		return nil, false
-	}
-
-	// If we have already seen this file, all we need to do is mark that this peer has the file and ack it
-	var existingFile file
-	err = b.database.Where("id = ?", f.ID).First(&existingFile).Error
-	if err == nil {
-		return &existingFile, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up file")
-	}
-
-	// Validate the file
-	if len(f.HashList) == 0 {
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Warn("ignoring file with no hashes")
-		return nil, false
-	}
-	if f.Size <= 0 {
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Warn("ignoring empty file")
-		return nil, false
-	}
-	switch f.Type {
-	case fileTypeGroupImage:
-		if f.Scope != scopeGroupWithInvites {
-			log.WithFields(log.Fields{
-				"id":    f.ID,
-				"peer":  peer,
-				"scope": f.Scope,
-				"type":  f.Type,
-			}).Warn("ignoring group image file with unexpected scope")
-			return nil, false
-		}
-	case fileTypeUserImage:
-		if f.Scope != scopeGlobal {
-			log.WithFields(log.Fields{
-				"id":    f.ID,
-				"peer":  peer,
-				"scope": f.Scope,
-				"type":  f.Type,
-			}).Warn("ignoring user image file with unexpected scope")
-			return nil, false
-		}
-	case fileTypeMessageAttachment:
-		if f.Scope != scopeSync && f.Scope != scopeUser && f.Scope != scopeGroup {
-			log.WithFields(log.Fields{
-				"id":    f.ID,
-				"peer":  peer,
-				"scope": f.Scope,
-				"type":  f.Type,
-			}).Warn("ignoring attachment file with unexpected scope")
-			return nil, false
-		}
-	default:
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Warn("ignoring file with unknown type")
-		return nil, false
-	}
-	if (f.Type == fileTypeGroupImage || f.Type == fileTypeUserImage) && !f.embedded() {
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Warn("ignoring file too large for the type")
-		return nil, false
-	}
-
-	// Make sure the author belongs to the scope this file targets
-	switch f.Scope {
-	case scopeSync:
-		if f.Author != b.currentUserID() {
-			log.WithFields(log.Fields{
-				"id":     f.ID,
-				"peer":   peer,
-				"author": f.Author,
-			}).Warn("ignoring sync-scoped file from another user")
-			return nil, false
-		}
-	case scopeUser:
-		if !(f.Author == b.currentUserID() || xor(f.Destination, f.Author) == b.currentUserID()) {
-			log.WithFields(log.Fields{
-				"id":          f.ID,
-				"peer":        peer,
-				"author":      f.Author,
-				"destination": f.Destination,
-			}).Warn("ignoring user-scoped file whose destination does not match author")
-			return nil, false
-		}
-	case scopeGlobal:
-		if f.Destination != f.Author {
-			log.WithFields(log.Fields{
-				"id":          f.ID,
-				"peer":        peer,
-				"author":      f.Author,
-				"destination": f.Destination,
-			}).Warn("ignoring global-scoped file whose destination does not match author")
-			return nil, false
-		}
-	case scopeGroup:
-		gs, err := b.currentGroupState(f.Destination)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"id":       f.ID,
-				"group_id": f.Destination,
-				"error":    err.Error(),
-			}).Debug("ignoring group-scoped file without group state")
-			return nil, false
-		}
-		if !gs.isMember(f.Author) {
-			log.WithFields(log.Fields{
-				"id":     f.ID,
-				"author": f.Author,
-				"group":  f.Destination,
-			}).Warn("ignoring group-scoped file from user not in group")
-			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !b.blockedUser(peerDev.UserID) {
-					go b.sendAck(peer, typeFile, f.ID)
+			switch f.Type {
+			case fileTypeGroupImage:
+				if f.Scope != scopeGroupWithInvites || !f.embedded() {
+					return ingestDrop
 				}
+			case fileTypeUserImage:
+				if f.Scope != scopeGlobal || !f.embedded() {
+					return ingestDrop
+				}
+			case fileTypeMessageAttachment:
+				if f.Scope != scopeSync && f.Scope != scopeUser && f.Scope != scopeGroup {
+					return ingestDrop
+				}
+			default:
+				return ingestDrop
 			}
-			return nil, false
-		}
-	case scopeGroupWithInvites:
-		gs, err := b.currentGroupState(f.Destination)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"id":       f.ID,
-				"group_id": f.Destination,
-				"error":    err.Error(),
-			}).Debug("ignoring group image file without group state")
-			return nil, false
-		}
-		if !gs.isMember(f.Author) && !slices.Contains(gs.images, f.ID) {
-			log.WithFields(log.Fields{
-				"id":     f.ID,
-				"author": f.Author,
-				"group":  f.Destination,
-			}).Warn("ignoring group image file from user not in group")
-			return nil, false
-		}
-	}
+			if !b.validateFileOrChunkScope(peer, typeFile, f.ID, f.Scope, f.Destination, f.Author, false, f.ID) {
+				return ingestDrop
+			}
 
-	// Create the empty chunks of the file
-	var encryptedHashes = make(map[int]string)
-	for i, encryptedChunkHash := range strings.Split(f.EncryptedHashList, ",") {
-		encryptedHashes[i] = encryptedChunkHash
-	}
+			encryptedHashes := make(map[int]string)
+			for i, h := range strings.Split(f.EncryptedHashList, ",") {
+				encryptedHashes[i] = h
+			}
+			chunkList := strings.Split(f.HashList, ",")
+			if len(chunkList) > 1024*1024 || int64(len(chunkList)) != chunksFor(f.Size) {
+				return ingestDrop
+			}
+			if f.EncryptedHashList != "" && len(encryptedHashes) != len(chunkList) {
+				return ingestDrop
+			}
+			for i, chunkHash := range chunkList {
+				if !isLowerHexHash(chunkHash) {
+					return ingestDrop
+				}
+				hashBytes, err := hex.DecodeString(chunkHash)
+				if err != nil {
+					return ingestDrop
+				}
+				var chunkID ID
+				copy(chunkID[:], hashBytes)
+				f.Chunks = append(f.Chunks, chunk{
+					ID:            xor(f.ID, chunkID),
+					Hash:          chunkHash,
+					EncryptedHash: encryptedHashes[i],
+					Index:         i,
+				})
+			}
+			if f.embedded() {
+				f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
+				f.LocalKey = newLocalKey()
+			}
 
-	// Limit the amount of chunks to prevent resource exhaustion.  This cap limits
-	// total file size to 1 TiB, which would still be expensive to process, but puts
-	// an upper bound that devices should still plausibly be able to handle.
-	chunkList := strings.Split(f.HashList, ",")
-	if len(chunkList) > 1024*1024 {
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Error("ignoring file with too many chunks")
-		return nil, false
-	}
-	if int64(len(chunkList)) != chunksFor(f.Size) {
-		log.WithFields(log.Fields{
-			"id":     f.ID,
-			"peer":   peer,
-			"size":   f.Size,
-			"chunks": len(chunkList),
-		}).Warn("ignoring file whose hash list does not match its size")
-		return nil, false
-	}
-	if f.EncryptedHashList != "" && len(encryptedHashes) != len(chunkList) {
-		log.WithFields(log.Fields{
-			"id":   f.ID,
-			"peer": peer,
-		}).Warn("ignoring file whose encrypted hash list does not match its hash list")
-		return nil, false
-	}
-
-	// Create the chunks
-	for i, chunkHash := range chunkList {
-		if !isLowerHexHash(chunkHash) {
-			log.WithFields(log.Fields{
-				"hash": chunkHash,
-			}).Error("ignoring file that contains chunk with invalid hash")
-			return nil, false
-		}
-		hashBytes, err := hex.DecodeString(chunkHash)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"hash": chunkHash,
-			}).Error("ignoring file that contains chunk with invalid hash")
-			return nil, false
-		}
-		var chunkID ID
-		copy(chunkID[:], hashBytes)
-		encryptedHash, _ := encryptedHashes[i]
-		c := chunk{
-			ID:            xor(f.ID, chunkID),
-			Hash:          chunkHash,
-			EncryptedHash: encryptedHash,
-			Index:         i,
-		}
-
-		f.Chunks = append(f.Chunks, c)
-	}
-
-	if f.embedded() {
-		f.Path = b.platform.ConfigDirectory + "/blobs/" + f.ID.String()
-		f.LocalKey = newLocalKey()
-	}
-
-	// Only mark embedded files wanted once a stored message, user, or group references them.
-	// Unreferenced files are capped per author so a peer cannot flood the files table or blobs/.
-	b.files.fileReferrerMutex.Lock()
-	f.Referenced = b.fileHasReferrer(f)
-	if !f.Referenced {
-		var unreferenced int64
-		err = b.database.Model(&file{}).Where("referenced = ? AND author = ?", false, f.Author).Count(&unreferenced).Error
-		if err != nil {
-			b.files.fileReferrerMutex.Unlock()
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error counting unreferenced files")
-		}
-		if unreferenced >= b.limits.getMaximumUnreferencedFilesPerAuthor() {
-			b.files.fileReferrerMutex.Unlock()
-			log.WithFields(log.Fields{
-				"id":     f.ID,
-				"author": f.Author,
-				"peer":   peer,
-			}).Warn("ignoring unreferenced file because author reached unreferenced file cap")
-			return nil, false
-		}
-	}
-	if f.Referenced && f.embedded() {
-		f.Wanted = true
-	}
-
-	// Save the new file and its signature atomically
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&f).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, f.ID)
+			b.files.fileReferrerMutex.Lock()
+			lockedReferrer = true
+			f.Referenced = b.fileHasReferrer(*f)
+			if !f.Referenced && countRows[file](b.database, "referenced = ? AND author = ?", false, f.Author) >= b.limits.getMaximumUnreferencedFilesPerAuthor() {
+				log.WithFields(log.Fields{"id": f.ID, "author": f.Author, "peer": peer}).Warn("ignoring unreferenced file because author reached unreferenced file cap")
+				return ingestDrop
+			}
+			if f.Referenced && f.embedded() {
+				f.Wanted = true
+			}
+			return ingestAccept
+		},
+		onSaved: func(f *file) {
+			if lockedReferrer {
+				b.files.fileReferrerMutex.Unlock()
+				lockedReferrer = false
+			}
+			if f.Wanted {
+				b.background(func() { b.startEmbeddedFileDownload(*f) })
+			}
+		},
 	})
-	b.files.fileReferrerMutex.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving file")
-	}
-
-	if f.Wanted {
-		b.background(func() { b.startEmbeddedFileDownload(f) })
-	}
-
-	return &f, true
 }
 
 func (f *file) embedded() bool {
 	return f.Size <= EmbeddedFileLimit
+}
+
+func (b *Bounce) feedChunkOffersToEngine(fileID ID, c chunk) {
+	for _, co := range findAll[chunkOffer](b.database, "file_id = ? AND hash = ?", fileID, c.Hash) {
+		b.addChunkOfferToChunkEngine(&co)
+	}
+	if c.EncryptedHash != "" {
+		for _, eco := range findAll[encryptedChunkOffer](b.database, "hash = ?", c.EncryptedHash) {
+			b.addEncryptedChunkOfferToChunkEngine(&eco)
+		}
+	}
 }
 
 // startEmbeddedFileDownload fills an embedded file from local chunks (only for our own files, e.g. sync devices)
@@ -621,32 +361,7 @@ func (b *Bounce) startEmbeddedFileDownload(f file) {
 			c.Data = data
 			b.writeChunkToDisk(c)
 		} else {
-			// If we have any chunk offers that came in
-			// before the file became wanted, load them into the chunk
-			// engine now
-			var offers []chunkOffer
-			err = b.database.Where("file_id = ? AND hash = ?", f.ID, c.Hash).Find(&offers).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up chunk offers")
-			}
-			for _, co := range offers {
-				b.addChunkOfferToChunkEngine(&co)
-			}
-
-			if c.EncryptedHash != "" {
-				var encryptedOffers []encryptedChunkOffer
-				err = b.database.Where("hash = ?", c.EncryptedHash).Find(&encryptedOffers).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error looking up encrypted chunk offers")
-				}
-				for _, eco := range encryptedOffers {
-					b.addEncryptedChunkOfferToChunkEngine(&eco)
-				}
-			}
+			b.feedChunkOffersToEngine(f.ID, c)
 		}
 	}
 }
@@ -665,20 +380,12 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 			err := b.database.Model(&groupMessage{}).
 				Where("id = ? AND author = ? AND destination = ?", f.AttachedTo, f.Author, f.Destination).
 				Count(&messageCount).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error checking group message referrer for file")
-			}
+			mustDB(err, "database error checking group message referrer for file")
 		case scopeUser, scopeSync:
 			err := b.database.Model(&directMessage{}).
 				Where("id = ? AND author = ? AND xor = ?", f.AttachedTo, f.Author, f.Destination).
 				Count(&messageCount).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error checking direct message referrer for file")
-			}
+			mustDB(err, "database error checking direct message referrer for file")
 		default:
 			return false
 		}
@@ -690,11 +397,7 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 		err := b.database.Model(&imageAttachment{}).
 			Where("file_id = ? AND message_id = ?", f.ID, f.AttachedTo).
 			Count(&imageCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking image attachment referrer for file")
-		}
+		mustDB(err, "database error checking image attachment referrer for file")
 		if imageCount > 0 {
 			return true
 		}
@@ -703,11 +406,7 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 		err = b.database.Model(&fileAttachment{}).
 			Where("file_id = ? AND message_id = ?", f.ID, f.AttachedTo).
 			Count(&fileCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking file attachment referrer for file")
-		}
+		mustDB(err, "database error checking file attachment referrer for file")
 		return fileCount > 0
 
 	case fileTypeUserImage:
@@ -718,20 +417,14 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 				return true
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking user referrer for image file")
+			log.WithError(err).Fatal("database error checking user referrer for image file")
 		}
 
 		var updateCount int64
 		err = b.database.Model(&updateUser{}).
 			Where("target = ? AND type = ? AND data = ?", f.Author, updateUserTypeUpdateImage, f.ID[:]).
 			Count(&updateCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking update user referrer for image file")
-		}
+		mustDB(err, "database error checking update user referrer for image file")
 		return updateCount > 0
 
 	case fileTypeGroupImage:
@@ -743,9 +436,7 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 				return true
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking group referrer for image file")
+			log.WithError(err).Fatal("database error checking group referrer for image file")
 		}
 
 		var gc groupCreation
@@ -759,20 +450,14 @@ func (b *Bounce) fileHasReferrer(f file) bool {
 				}
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking group creation referrer for image file")
+			log.WithError(err).Fatal("database error checking group creation referrer for image file")
 		}
 
 		var updateCount int64
 		err = b.database.Model(&updateGroup{}).
 			Where("target = ? AND type = ? AND data = ? AND applied = ?", f.Destination, updateGroupTypeSetImage, f.ID[:], true).
 			Count(&updateCount).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking update group referrer for image file")
-		}
+		mustDB(err, "database error checking update group referrer for image file")
 		return updateCount > 0
 
 	default:
@@ -798,9 +483,7 @@ func (b *Bounce) activateReferencedFile(fileID ID) {
 	}
 	if err != nil {
 		b.files.fileReferrerMutex.Unlock()
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up unreferenced file to activate")
+		log.WithError(err).Fatal("database error looking up unreferenced file to activate")
 	}
 	if !b.fileHasReferrer(f) {
 		b.files.fileReferrerMutex.Unlock()
@@ -815,11 +498,7 @@ func (b *Bounce) activateReferencedFile(fileID ID) {
 	}
 	err = b.database.Model(&file{}).Where("id = ?", f.ID).Updates(updates).Error
 	b.files.fileReferrerMutex.Unlock()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error activating referenced file")
-	}
+	mustDB(err, "database error activating referenced file")
 
 	if startDownload {
 		b.background(func() { b.startEmbeddedFileDownload(f) })
@@ -843,11 +522,7 @@ func (b *Bounce) pruneUnreferencedFiles() {
 	err := b.database.Model(&file{}).
 		Where("referenced = ? AND saved_at < ?", false, cutoff).
 		Pluck("id", &ids).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error finding unreferenced files to prune")
-	}
+	mustDB(err, "database error finding unreferenced files to prune")
 
 	for _, id := range ids {
 		var f file
@@ -861,9 +536,7 @@ func (b *Bounce) pruneUnreferencedFiles() {
 		}
 		if err != nil {
 			b.files.fileReferrerMutex.Unlock()
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error reloading unreferenced file to prune")
+			log.WithError(err).Fatal("database error reloading unreferenced file to prune")
 		}
 
 		if b.fileHasReferrer(f) {
@@ -875,11 +548,7 @@ func (b *Bounce) pruneUnreferencedFiles() {
 			}
 			err = b.database.Model(&file{}).Where("id = ?", f.ID).Updates(updates).Error
 			b.files.fileReferrerMutex.Unlock()
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error promoting referenced file during prune")
-			}
+			mustDB(err, "database error promoting referenced file during prune")
 			if startDownload {
 				b.background(func() { b.startEmbeddedFileDownload(f) })
 			}
@@ -898,8 +567,7 @@ func (b *Bounce) pruneUnreferencedFiles() {
 }
 
 type chunkOffer struct {
-	Signer          ID  `msgpack:"-" gorm:"not null"`
-	ID              ID  `gorm:"primary_key;"`
+	wire.SignedBase `msgpack:",inline" gorm:"embedded"`
 	Scope           int `gorm:"index:idx_chunk_offers_scope_dest"`
 	Destination     ID  `gorm:"index:idx_chunk_offers_scope_dest"`
 	Author          ID  `gorm:"index"`
@@ -907,33 +575,16 @@ type chunkOffer struct {
 	Hash            string
 	Location        ID
 	Timestamp       int64
-	SavedAt         int64 `msgpack:"-"`
 	LastRequestTime int64 `msgpack:"-"`
 }
 
-func (co *chunkOffer) BeforeCreate(tx *gorm.DB) error {
-	co.SavedAt = time.Now().Unix()
-	return nil
-}
+func (co *chunkOffer) BeforeCreate(tx *gorm.DB) error { co.SavedAt = time.Now().Unix(); return nil }
 
 func (co *chunkOffer) AfterDelete(tx *gorm.DB) error {
-	if co.ID == NilID {
-		return nil
-	}
-	if err := tx.Where("frame_id = ? AND frame_type = ?", co.ID, typeChunkOffer).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, co.ID, typeChunkOffer)
+	return afterDeleteFrame(tx, co.ID, typeChunkOffer, true)
 }
 
-func (co *chunkOffer) getID() ID {
-	return co.ID
-}
-
-func (co *chunkOffer) getScope(myID ID) int {
-	return co.Scope
-}
-
+func (co *chunkOffer) getScope(_ ID) int { return co.Scope }
 func (co *chunkOffer) getDestination(myID ID) ID {
 	if co.Scope == scopeSync {
 		return myID
@@ -943,220 +594,37 @@ func (co *chunkOffer) getDestination(myID ID) ID {
 	}
 	return co.Destination
 }
-
-func (co *chunkOffer) getType() uint16 {
-	return typeChunkOffer
-}
-
-func (co *chunkOffer) getPayload() []byte {
-	bytes, err := msgpack.Marshal(co)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling chunk offer")
-	}
-
-	return bytes
-}
-
-func (co *chunkOffer) getAuthor() ID {
-	return co.Author
-}
-
-func (co *chunkOffer) getTimestamp() int64 {
-	return co.Timestamp
-}
-
-func (co *chunkOffer) getSavedAt() int64 {
-	return co.SavedAt
-}
+func (co *chunkOffer) FrameType() uint16   { return typeChunkOffer }
+func (co *chunkOffer) getAuthor() ID       { return co.Author }
+func (co *chunkOffer) getTimestamp() int64 { return co.Timestamp }
 
 func (b *Bounce) handleChunkOffer(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	b.files.chunkOfferMutex.Lock()
 	defer b.files.chunkOfferMutex.Unlock()
 
-	if sig == nil || !sig.Verified {
-		return nil, false
-	}
-	var co chunkOffer
-	err := unmarshalMsgpack(payload, &co)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling chunk offer")
-		return nil, false
-	}
-	co.Signer = sig.DeviceID
-
-	// Make sure that the user that signed this offer is the actor
-	if !sig.signedByUser(co.Author) {
-		log.WithFields(log.Fields{
-			"peer":           peer,
-			"author":         co.Author,
-			"signing_device": sig.DeviceID,
-		}).Warn("ignoring chunk offer that could not be signature validated")
-		return nil, false
-	}
-	if signerDevice, known := b.getDeviceByID(sig.DeviceID); known && b.rejectRevokedSigner(peer, signerDevice, 0) {
-		log.WithFields(log.Fields{
-			"id":     co.ID,
-			"signer": sig.DeviceID,
-		}).Warn("ignoring chunk offer signed by revoked device")
-		go b.sendAck(peer, typeChunkOffer, co.ID)
-		return nil, false
-	}
-
-	// Ignore anything from a blocked user
-	if b.blockedUser(co.getAuthor()) {
-		log.WithFields(log.Fields{
-			"id":     co.ID,
-			"author": co.getAuthor(),
-		}).Warn("ignoring chunk offer from blocked user")
-
-		if peerDev, ok := b.getDeviceByID(peer); ok {
-			if !b.blockedUser(peerDev.UserID) {
-				go b.sendAck(peer, typeChunkOffer, co.ID)
+	return ingestSignedFrame[chunkOffer](b, peer, payload, sig, signedIngestOpts[chunkOffer]{
+		name:                 "chunk offer",
+		frameType:            typeChunkOffer,
+		skipContentID:        true,
+		revokedTimestampZero: true,
+		checkAuthor:          func(co *chunkOffer) ID { return co.Author },
+		validate: func(co *chunkOffer) ingestAction {
+			if !b.validateFileOrChunkScope(peer, typeChunkOffer, co.ID, co.Scope, co.Destination, co.Author, true, NilID) {
+				return ingestDrop
 			}
-		}
-		return nil, false
-	}
-
-	// Check if we already have this offer
-	var existingChunkOffer chunkOffer
-	err = b.database.Where("id = ?", co.ID).First(&existingChunkOffer).Error
-	if err == nil {
-		return &existingChunkOffer, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunk offer")
-	}
-
-	// Validate the scope and make sure the author belongs to it
-	switch co.Scope {
-	case scopeSync:
-		if co.Author != b.currentUserID() {
-			log.WithFields(log.Fields{
-				"id":     co.ID,
-				"peer":   peer,
-				"author": co.Author,
-			}).Warn("ignoring sync-scoped chunk offer from another user")
-			return nil, false
-		}
-	case scopeUser:
-		if !(co.Author == b.currentUserID() || xor(co.Destination, co.Author) == b.currentUserID()) {
-			log.WithFields(log.Fields{
-				"id":          co.ID,
-				"peer":        peer,
-				"author":      co.Author,
-				"destination": co.Destination,
-			}).Warn("ignoring user-scoped chunk offer whose destination does not match author")
-			return nil, false
-		}
-	case scopeGlobal:
-		// A user may offer chunks of their own profile image, our own profile image, or (via a sync device)
-		// any profile image we hold; another user re-seeding a third user's avatar must share a group with them.
-		if co.Author != b.currentUserID() && co.Destination != co.Author && co.Destination != b.currentUserID() && !b.usersShareGroup(co.Author, co.Destination) {
-			log.WithFields(log.Fields{
-				"id":          co.ID,
-				"peer":        peer,
-				"author":      co.Author,
-				"destination": co.Destination,
-			}).Warn("ignoring global-scoped chunk offer for unrelated user")
-			return nil, false
-		}
-	case scopeGroup:
-		gs, err := b.currentGroupState(co.Destination)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"id":       co.ID,
-				"group_id": co.Destination,
-				"error":    err.Error(),
-			}).Debug("ignoring group-scoped chunk offer without group state")
-			return nil, false
-		}
-		if !gs.isMember(co.Author) {
-			log.WithFields(log.Fields{
-				"id":     co.ID,
-				"author": co.Author,
-				"group":  co.Destination,
-			}).Warn("ignoring group-scoped chunk offer from user not in group")
-			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !b.blockedUser(peerDev.UserID) {
-					go b.sendAck(peer, typeChunkOffer, co.ID)
+			return ingestAccept
+		},
+		onSaved: func(co *chunkOffer) {
+			var chunks []chunk
+			mustDB(b.database.Select("id", "downloaded").Where("file_id = ? AND hash = ?", co.FileID, co.Hash).Find(&chunks).Error, "database error looking up chunks")
+			for _, c := range chunks {
+				if !c.Downloaded {
+					b.addChunkOfferToChunkEngine(co)
+					return
 				}
 			}
-			return nil, false
-		}
-	case scopeGroupWithInvites:
-		gs, err := b.currentGroupState(co.Destination)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"id":       co.ID,
-				"group_id": co.Destination,
-				"error":    err.Error(),
-			}).Debug("ignoring group image chunk offer without group state")
-			return nil, false
-		}
-		if !gs.isMember(co.Author) && !gs.isInvited(co.Author) {
-			log.WithFields(log.Fields{
-				"id":     co.ID,
-				"author": co.Author,
-				"group":  co.Destination,
-			}).Warn("ignoring group image chunk offer from user not in group")
-			if peerDev, ok := b.getDeviceByID(peer); ok {
-				if !b.blockedUser(peerDev.UserID) {
-					go b.sendAck(peer, typeChunkOffer, co.ID)
-				}
-			}
-			return nil, false
-		}
-	default:
-		log.WithFields(log.Fields{
-			"id":    co.ID,
-			"peer":  peer,
-			"scope": co.Scope,
-		}).Warn("ignoring chunk offer with unknown scope")
-		return nil, false
-	}
-
-	// Save the offer and its signature atomically
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&co).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, co.ID)
+		},
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving chunk offer")
-	}
-
-	// Find any chunks of this file that have this hash, make requests if we're missing any of them
-	var chunks []chunk
-	err = b.database.Select("id", "downloaded").Where("file_id = ? AND hash = ?", co.FileID, co.Hash).Find(&chunks).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
-	if len(chunks) == 0 {
-		// Sometimes chunk offers come in on the wire before the files do, so we might
-		// get offers before we know about the files they are for
-		return &co, true
-	}
-	allDownloaded := true
-	for _, c := range chunks {
-		if !c.Downloaded {
-			allDownloaded = false
-			break
-		}
-	}
-	if !allDownloaded {
-		b.addChunkOfferToChunkEngine(&co)
-	}
-	return &co, true
 }
 
 type chunkRequest struct {
@@ -1164,19 +632,8 @@ type chunkRequest struct {
 	Hash   string
 }
 
-func (cr *chunkRequest) getType() uint16 {
+func (cr *chunkRequest) FrameType() uint16 {
 	return typeChunkRequest
-}
-
-func (cr *chunkRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(cr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal chunk request")
-	}
-
-	return bytes
 }
 
 func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -1184,9 +641,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 	var cr chunkRequest
 	err := unmarshalMsgpack(payload, &cr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling chunk request")
+		log.WithError(err).Error("error unmarshalling chunk request")
 		return nil, false
 	}
 
@@ -1217,19 +672,13 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 	if b.encrypted {
 		// Make sure the chunk string is safe to pass to the filesystem call
 		if !isLowerHexHash(cr.Hash) {
-			log.WithFields(log.Fields{
-				"chunk": cr.Hash,
-			}).Error("refusing to attempt filesystem read for encrypted chunk in unexpected format")
+			log.WithField("chunk", cr.Hash).Error("refusing to attempt filesystem read for encrypted chunk in unexpected format")
 			return nil, false
 		}
 
 		var srs []encryptedChunkStorageRequest
 		err = b.database.Preload(clause.Associations).Where("hash = ?", cr.Hash).Find(&srs).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted chunk storage requests")
-		}
+		mustDB(err, "database error looking up encrypted chunk storage requests")
 
 		allowed := false
 		for _, sr := range srs {
@@ -1274,9 +723,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 			}
 			var candidates []chunk
 			if err := b.database.Where("encrypted_hash = ? AND downloaded = ?", cr.Hash, true).Find(&candidates).Error; err != nil || len(candidates) == 0 {
-				log.WithFields(log.Fields{
-					"encrypted_hash": cr.Hash,
-				}).Warn("could not find chunk by encrypted hash")
+				log.WithField("encrypted_hash", cr.Hash).Warn("could not find chunk by encrypted hash")
 				b.sendDirect(peer, &chunkUnavailable{Hash: cr.Hash})
 				return nil, false
 			}
@@ -1319,9 +766,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 
 			gcm, err := protocolSuite.Symmetric.NewAEAD(f.EncryptedDeviceKey)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error encrypting chunk")
+				log.WithError(err).Error("error encrypting chunk")
 				return nil, false
 			}
 
@@ -1352,9 +797,7 @@ func (b *Bounce) handleChunkRequest(peer ID, payload []byte, _ *signature, catch
 					}).Warn("peer requested chunk for unknown file")
 					return nil, false
 				}
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up file for chunk request")
+				log.WithError(err).Fatal("database error looking up file for chunk request")
 			}
 
 			if !slices.Contains(b.getBroadcastScope(&f, false), peer) {
@@ -1425,7 +868,7 @@ func (b *Bounce) readChunkFromFile(f file, c chunk) ([]byte, error) {
 		return nil, errChunkDataNotFound
 	}
 	var data []byte
-	if b.platform.isBlobPath(f.Path) {
+	if b.platform.IsBlobPath(f.Path) {
 		data, err = readSealedChunk(fh, f.LocalKey, c.Index, want)
 	} else {
 		data = make([]byte, want)
@@ -1457,11 +900,7 @@ func (b *Bounce) readChunkFromFile(f file, c chunk) ([]byte, error) {
 func (b *Bounce) getFileChunkData(f file, hash string) ([]byte, error) {
 	var cs []chunk
 	err := b.database.Find(&cs, "file_id = ? AND hash = ? AND downloaded = ?", f.ID, hash, true).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up file chunks")
-	}
+	mustDB(err, "database error looking up file chunks")
 
 	for _, c := range cs {
 		data, err := b.readChunkFromFile(f, c)
@@ -1477,11 +916,7 @@ func (b *Bounce) getChunkData(hash string) ([]byte, error) {
 	// Find all the possible chunks with the data that is being requested
 	var cs []chunk
 	err := b.database.Find(&cs, "hash = ? AND downloaded = ?", hash, true).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
+	mustDB(err, "database error looking up chunks")
 
 	for _, c := range cs {
 		// Find the file that this chunk is a part of
@@ -1495,9 +930,7 @@ func (b *Bounce) getChunkData(hash string) ([]byte, error) {
 			}).Warn("chunk belongs to a file we no longer have")
 			continue
 		} else if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
+			log.WithError(err).Fatal("database error looking up file")
 		}
 
 		data, err := b.readChunkFromFile(f, c)
@@ -1532,11 +965,11 @@ type chunk struct {
 	Data          []byte `gorm:"-"`
 }
 
-func (c *chunk) getType() uint16 {
+func (c *chunk) FrameType() uint16 {
 	return typeChunk
 }
 
-func (c *chunk) getPayload() []byte {
+func (c *chunk) RawPayload() []byte {
 	if c.FileID == NilID {
 		return c.Data
 	}
@@ -1581,9 +1014,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 
 		gcm, err := protocolSuite.Symmetric.NewAEAD(f.EncryptedDeviceKey)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error creating gcm")
+			log.WithError(err).Error("error creating gcm")
 			return nil, false
 		}
 
@@ -1628,11 +1059,7 @@ func (b *Bounce) handleChunk(peer ID, payload []byte, _ *signature, catchUp bool
 	// Find any chunks in this file that have this hash and are empty
 	var targetChunks []chunk
 	err := b.database.Where("file_id = ? AND hash = ? AND downloaded = ?", fileID, hash, false).Find(&targetChunks).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
+	mustDB(err, "database error looking up chunks")
 	for _, c := range targetChunks {
 		c.Data = payload
 
@@ -1656,9 +1083,7 @@ func (b *Bounce) evictOldestChunk(query string, args ...interface{}) error {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up encrypted chunk storage request")
+		log.WithError(err).Fatal("database error looking up encrypted chunk storage request")
 	}
 
 	err = deleteEach[encryptedChunkStorageRequest](b.database, "hash = ?", oldest.Hash)
@@ -1669,9 +1094,7 @@ func (b *Bounce) evictOldestChunk(query string, args ...interface{}) error {
 		}).Error("error deleting storage requests for the oldest downloaded chunk")
 		return err
 	}
-	log.WithFields(log.Fields{
-		"hash": oldest.Hash,
-	}).Debug("removed old chunk to free disk space")
+	log.WithField("hash", oldest.Hash).Debug("removed old chunk to free disk space")
 	return nil
 }
 
@@ -1724,11 +1147,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	// request is just marked downloaded below
 	var alreadyStored int64
 	err = b.database.Model(&encryptedChunkStorageRequest{}).Where("hash = ? AND downloaded = ?", hash, true).Count(&alreadyStored).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error checking for a stored encrypted chunk")
-	}
+	mustDB(err, "database error checking for a stored encrypted chunk")
 
 	// Remove the oldest chunks if we're running out of allocated storage space
 	if alreadyStored == 0 && os.Getenv("UNLIMITED_STORAGE") != "true" {
@@ -1739,9 +1158,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 				// Device owners can evict any data when the disk is full
 				err := b.deleteOldestChunk()
 				if err != nil {
-					log.WithFields(log.Fields{
-						"peer": peer,
-					}).Error("unable to free enough disk space to write chunk")
+					log.WithField("peer", peer).Error("unable to free enough disk space to write chunk")
 					return nil, false
 				}
 			} else {
@@ -1749,9 +1166,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 				aWeekAgo := time.Now().Add(-7 * 24 * time.Hour).Unix()
 				err := b.deleteOldestChunkDownloadedBefore(aWeekAgo)
 				if err != nil {
-					log.WithFields(log.Fields{
-						"peer": peer,
-					}).Error("unable to free enough disk space to write chunk")
+					log.WithField("peer", peer).Error("unable to free enough disk space to write chunk")
 					return nil, false
 				}
 			}
@@ -1778,9 +1193,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 		"downloaded_at": time.Now().Unix(),
 	}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating encrypted chunk storage requests")
+		log.WithError(err).Error("database error updating encrypted chunk storage requests")
 	}
 
 	// Reuse the existing encrypted chunk offer for this (hash, location) if already stored so connected peers always
@@ -1791,43 +1204,19 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 		eco = &existingECO
 	} else {
 		eco = &encryptedChunkOffer{
-			Signer:    b.localDeviceID,
-			ID:        NewID(),
-			Hash:      hash,
-			Location:  b.localDeviceID,
-			Timestamp: time.Now().Unix(),
+			SignedBase: wire.SignedBase{Signer: b.localDeviceID, ID: NewID()},
+			Hash:       hash,
+			Location:   b.localDeviceID,
+			Timestamp:  time.Now().Unix(),
 		}
-		wirePayload, err := msgpack.Marshal(eco)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error marshalling encrypted chunk offer")
-		}
-		sig := b.signFrame(typeEncryptedChunkOffer, wirePayload)
-
-		err = b.database.Transaction(func(tx *gorm.DB) error {
-			res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(eco)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected > 0 {
-				return saveSignature(tx, sig, eco.ID)
-			}
-			return nil
-		})
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error creating encrypted chunk offer")
+		sig := b.signFrame(typeEncryptedChunkOffer, marshalPayload(eco))
+		if _, err := saveWithSignature(b.database, eco, sig, eco.ID, true, nil); err != nil {
+			log.WithError(err).Error("database error creating encrypted chunk offer")
 		}
 	}
 	var srs []encryptedChunkStorageRequest
 	err = b.database.Preload(clause.Associations).Where("hash = ?", hash).Find(&srs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up encrypted chunk storage requests")
-	}
+	mustDB(err, "database error looking up encrypted chunk storage requests")
 	// Offer the chunk to every connected peer that asked for one of the mailboxes it was stored for
 	peersToSendTo := map[ID]bool{}
 	for _, sr := range srs {
@@ -1843,7 +1232,7 @@ func (b *Bounce) handleEncryptedChunk(peer ID, payload []byte, _ *signature, cat
 	}
 	for peerID := range peersToSendTo {
 		rd := b.getRemoteDevice(peerID)
-		if rd.connectedSockets() > 0 {
+		if rd.ConnectedSockets() > 0 {
 			go b.sendDirect(peerID, eco)
 		}
 	}
@@ -1861,22 +1250,16 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 	var f file
 	err := b.database.Select("path", "size", "hash", "wanted", "local_key").Where("id = ?", c.FileID).First(&f).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"file_id": c.FileID,
-		}).Warn("file not found for chunk")
+		log.WithField("file_id", c.FileID).Warn("file not found for chunk")
 		return
 	} else if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up file")
+		log.WithError(err).Fatal("database error looking up file")
 	}
 	if !f.Wanted {
 		return
 	}
 	if f.Path == "" {
-		log.WithFields(log.Fields{
-			"file_id": c.FileID,
-		}).Warn("refusing to write to file with empty path")
+		log.WithField("file_id", c.FileID).Warn("refusing to write to file with empty path")
 		return
 	}
 
@@ -1904,7 +1287,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 	}
 	defer fh.Close()
 
-	if b.platform.isBlobPath(f.Path) {
+	if b.platform.IsBlobPath(f.Path) {
 		err = writeSealedChunk(fh, f.LocalKey, c.Index, c.Data)
 	} else {
 		_, err = fh.WriteAt(c.Data, start)
@@ -1936,9 +1319,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 	// Update the download status
 	err = b.database.Model(&c).Update("downloaded", true).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating chunk data")
+		log.WithError(err).Error("database error updating chunk data")
 	}
 
 	// Offer this chunk
@@ -1947,11 +1328,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 	// Mark the file as downloaded if this was the last chunk to get
 	var otherEmptyChunks []chunk
 	err = b.database.Where("file_id = ? AND downloaded = ?", c.FileID, false).Find(&otherEmptyChunks).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error checking for remaining empty chunks")
-	}
+	mustDB(err, "database error checking for remaining empty chunks")
 	if len(otherEmptyChunks) == 0 {
 		_, hash := b.hashFileAt(f, partial)
 		if hash != f.Hash {
@@ -1963,11 +1340,7 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 			}).Error("downloaded file does not have expected hash, giving up on it")
 
 			err = b.database.Table("files").Where("id = ?", c.FileID).Update("wanted", false).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error giving up on a corrupt file")
-			}
+			mustDB(err, "database error giving up on a corrupt file")
 			b.forgetDownloadProgress(c.FileID)
 
 			err = b.platform.Files.Remove(partial)
@@ -1984,19 +1357,13 @@ func (b *Bounce) writeChunkToDisk(c chunk) {
 		if partial != f.Path {
 			err = b.platform.Files.Rename(partial, f.Path)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error renaming completed file")
+				log.WithError(err).Error("error renaming completed file")
 				return
 			}
 		}
 
 		err = b.database.Table("files").Where("id = ?", c.FileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error setting file as downloaded")
-		}
+		mustDB(err, "database error setting file as downloaded")
 		b.forgetDownloadProgress(c.FileID)
 
 		b.emit(FileCompleted{ID: c.FileID})
@@ -2029,9 +1396,7 @@ func (b *Bounce) prepareEmbeddedFileForAuthor(author ID, data []byte, scope int,
 	hash := protocolSuite.Hash.Sum(data)
 	chunks, hashList, encryptedHashList := splitChunks(NilID, data, key)
 
-	f := &file{
-		Nonce:              newNonce(),
-		Type:               fileType,
+	f := &file{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Type: fileType,
 		Hash:               hashString(hash),
 		EncryptedDeviceKey: key,
 		LocalKey:           newLocalKey(),
@@ -2098,9 +1463,7 @@ func (b *Bounce) prepareSeededFile(path string, scope int, fileType int) (*file,
 	}
 	allDataHash := hasher.Sum(nil)
 
-	f := &file{
-		Nonce:      newNonce(),
-		Type:       fileType,
+	f := &file{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Type: fileType,
 		Path:       path,
 		Hash:       hashString(allDataHash),
 		Size:       info.Size(),
@@ -2178,9 +1541,7 @@ func (b *Bounce) prepareCopiedFile(source io.Reader, scope int, fileType int) (*
 	}
 	allDataHash := hasher.Sum(nil)
 
-	f := &file{
-		Nonce:      newNonce(),
-		Type:       fileType,
+	f := &file{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Type: fileType,
 		Hash:       hashString(allDataHash),
 		LocalKey:   localKey,
 		Size:       size,
@@ -2236,11 +1597,7 @@ func (b *Bounce) removeUnfinishedCopies() {
 func bindChunksToFile(f *file) {
 	for i := range f.Chunks {
 		chunkHash, err := ParseID(f.Chunks[i].Hash)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("prepared chunk has an invalid hash")
-		}
+		mustDB(err, "prepared chunk has an invalid hash")
 		f.Chunks[i].ID = xor(f.ID, chunkHash)
 		f.Chunks[i].FileID = f.ID
 	}
@@ -2250,31 +1607,17 @@ func bindChunksToFile(f *file) {
 func (b *Bounce) publishFile(f *file, destination ID, attachedTo ID) error {
 	f.Destination = destination
 	f.AttachedTo = attachedTo
-
 	f.Signer = b.localDeviceID
-	wirePayload, err := msgpack.Marshal(f)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling file")
-	}
-	sig := b.signFrame(typeFile, wirePayload)
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(f).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, f.ID)
-	})
-	if err != nil {
+
+	sig := b.signFrame(typeFile, marshalPayload(f))
+	if _, err := saveWithSignature(b.database, f, sig, f.ID, false, nil); err != nil {
 		return err
 	}
 
 	b.broadcast(f)
-
 	for _, c := range f.Chunks {
 		b.offerChunk(c)
 	}
-
 	return nil
 }
 
@@ -2293,207 +1636,95 @@ func (b *Bounce) DownloadFileToDisk(fileID ID, destination string) {
 	})
 }
 
+func (b *Bounce) markFileDownloadedAt(fileID ID, destination string) {
+	if err := b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", true).Error; err != nil {
+		log.WithError(err).Error("database error updating chunks")
+	}
+	if err := b.database.Table("files").Where("id = ?", fileID).Updates(map[string]any{"downloaded": true, "path": destination}).Error; err != nil {
+		log.WithError(err).Error("database error updating file")
+	}
+}
+
 func (b *Bounce) downloadFileToDisk(fileID ID, destination string) {
 	// The file's download state is changed under the same lock that chunk writes hold, so a chunk landing while the
 	// download is set up or cancelled sees either the old state or the new, never half of each
 	b.files.chunkWritingMutex.Lock()
 	defer b.files.chunkWritingMutex.Unlock()
 
-	// Find the file we want to download
-	var f file
-	err := b.database.Where("id = ?", fileID).First(&f).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"file_id": fileID,
-		}).Error("cannot download unknown file")
+	f, found := findOne[file](b.database, "id = ?", fileID)
+	if !found {
+		log.WithField("file_id", fileID).Error("cannot download unknown file")
 		return
-	} else if err != nil {
-		log.WithFields(log.Fields{
-			"file_id": fileID,
-		}).Fatal("database error looking up file")
 	}
 	if f.Wanted && !f.Downloaded && f.Path == destination {
-		// Already downloading to this very place; a second click must not throw away the chunks that have arrived
 		return
 	}
 
 	// The blobs directory is the engine's own.  What is kept there is encrypted, and a download is the user's
 	// file, written as it is.
-	if b.platform.isBlobPath(destination) {
-		log.WithFields(log.Fields{
-			"file_id": fileID,
-		}).Error("refusing to download a file into the blobs directory")
+	if b.platform.IsBlobPath(destination) {
+		log.WithField("file_id", fileID).Error("refusing to download a file into the blobs directory")
 		return
 	}
 
-	// A download still under way to some other place is abandoned once this one takes over the record.  What
-	// arrived there cannot be carried over, so it is removed when that happens.
 	abandoning := f.Wanted && !f.Downloaded
 
 	// Check if it is already on disk anywhere
 	destinationExists, destinationHash := b.hashFileAt(f, destination)
 	sourceExists, sourceHash := b.hashFileAt(f, f.Path)
 	if destinationExists && destinationHash == f.Hash {
-		// If we have the file already at the requested destination, mark it as done in the database and return
-		log.WithFields(log.Fields{
-			"path": destination,
-		}).Info("file requested for download already exists")
+		log.WithField("path", destination).Info("file requested for download already exists")
 		if abandoning {
 			removePartialDownload(b.platform, f.Path)
 		}
-		err = b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating chunks")
-		}
-		err = b.database.Table("files").Where("id = ?", fileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating file")
-		}
-		err = b.database.Table("files").Where("id = ?", fileID).Update("path", destination).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating file")
-		}
+		b.markFileDownloadedAt(fileID, destination)
 		return
 	} else if sourceExists && sourceHash == f.Hash {
-		// The file doesn't exist at the destination, but it is still on disk at the last location we had it,
-		// so we create a copy at the new destination and update the database
 		sourceHandler, err := b.readFileAt(f, f.Path)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"path":  f.Path,
-				"error": err.Error(),
-			}).Error("error opening file")
+			log.WithFields(log.Fields{"path": f.Path, "error": err.Error()}).Error("error opening file")
 			return
 		}
-
 		destinationHandler, err := b.createEmptyFile(destination)
 		if err != nil {
 			sourceHandler.Close()
-			log.WithFields(log.Fields{
-				"path":  destination,
-				"error": err.Error(),
-			}).Error("error opening file")
+			log.WithFields(log.Fields{"path": destination, "error": err.Error()}).Error("error opening file")
 			return
 		}
-
 		_, err = io.Copy(destinationHandler, io.NewSectionReader(sourceHandler, 0, sourceHandler.Size()))
 		sourceHandler.Close()
 		destinationHandler.Close()
 		if err != nil {
-			log.WithFields(log.Fields{
-				"source":      f.Path,
-				"destination": destination,
-				"error":       err.Error(),
-			}).Error("error copying data into new destination")
+			log.WithFields(log.Fields{"source": f.Path, "destination": destination, "error": err.Error()}).Error("error copying data into new destination")
 			return
 		}
-
-		err = b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating chunks")
-		}
-		err = b.database.Table("files").Where("id = ?", fileID).Update("downloaded", true).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating file")
-		}
-		err = b.database.Table("files").Where("id = ?", fileID).Update("path", destination).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error updating file")
-		}
-
+		b.markFileDownloadedAt(fileID, destination)
 		return
 	}
 
 	// Make sure we're able to create the destination file
 	testHandler, err := b.createEmptyFile(destination)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"path":  destination,
-			"error": err.Error(),
-		}).Error("error creating destination file")
+		log.WithFields(log.Fields{"path": destination, "error": err.Error()}).Error("error creating destination file")
 		return
-	} else {
-		testHandler.Close()
 	}
+	testHandler.Close()
 	if abandoning {
 		removePartialDownload(b.platform, f.Path)
 	}
 
 	// Set up the database for downloading
-	err = b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating chunks")
+	if err := b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", false).Error; err != nil {
+		log.WithError(err).Error("database error updating chunks")
 	}
-	err = b.database.Table("files").Where("id = ?", fileID).Update("downloaded", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating file")
-	}
-	err = b.database.Table("files").Where("id = ?", fileID).Update("path", destination).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating file")
-	}
-	err = b.database.Table("files").Where("id = ?", fileID).Update("wanted", true).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating file")
+	if err := b.database.Table("files").Where("id = ?", fileID).Updates(map[string]any{"downloaded": false, "path": destination, "wanted": true}).Error; err != nil {
+		log.WithError(err).Error("database error updating file")
 	}
 
-	// Make sure the chunk engine is aware of all offers
-	var allChunks []chunk
-	err = b.database.Where("file_id = ?", fileID).Find(&allChunks).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up chunks")
-	}
-	for _, c := range allChunks {
-		var allOffers []chunkOffer
-		err = b.database.Where("file_id = ? AND hash = ?", fileID, c.Hash).Find(&allOffers).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up chunk offers")
-		}
-		for i := range len(allOffers) {
-			co := allOffers[i]
-			b.addChunkOfferToChunkEngine(&co)
-		}
-
-		if c.EncryptedHash != "" {
-			var allEncryptedOffers []encryptedChunkOffer
-			err = b.database.Where("hash = ?", c.EncryptedHash).Find(&allEncryptedOffers).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up encrypted chunk offers")
-			}
-			for i := range len(allEncryptedOffers) {
-				eco := allEncryptedOffers[i]
-				b.addEncryptedChunkOfferToChunkEngine(&eco)
-			}
-		}
+	for _, c := range findAll[chunk](b.database, "file_id = ?", fileID) {
+		b.feedChunkOffersToEngine(fileID, c)
 	}
 
-	// Start requesting chunks
 	b.files.fileDataDownloadedMutex.Lock()
 	if b.files.fileDataDownloaded == nil {
 		b.files.fileDataDownloaded = map[ID]int64{}
@@ -2548,23 +1779,11 @@ func (b *Bounce) cancelDownload(fileID ID) {
 	}
 	underWay := f.Wanted && !f.Downloaded
 
-	err = b.database.Table("files").Where("id = ?", fileID).Update("wanted", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating file")
+	if err := b.database.Table("files").Where("id = ?", fileID).Updates(map[string]any{"wanted": false, "downloaded": false}).Error; err != nil {
+		log.WithError(err).Error("database error updating file")
 	}
-	err = b.database.Table("files").Where("id = ?", fileID).Update("downloaded", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating file")
-	}
-	err = b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", false).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error updating chunks")
+	if err := b.database.Table("chunks").Where("file_id = ?", fileID).Update("downloaded", false).Error; err != nil {
+		log.WithError(err).Error("database error updating chunks")
 	}
 
 	// A file that is complete is the user's, as is one this device sent, and neither is a partial download
@@ -2618,28 +1837,20 @@ func (b *Bounce) offerChunk(c chunk) {
 			}).Error("file not found when trying to offer chunk, cannot attach scope and destination to offer")
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
+			log.WithError(err).Fatal("database error looking up file")
 		}
 	}
 
 	// Return if we have already created this chunk offer
 	var offered int64
 	err = b.database.Model(&chunkOffer{}).Where("file_id = ? AND hash = ? AND location = ? AND scope = ? AND destination = ?", c.FileID, c.Hash, b.localDeviceID, f.Scope, f.Destination).Count(&offered).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up our chunk offers")
-	}
+	mustDB(err, "database error looking up our chunk offers")
 	if offered > 0 {
 		return
 	}
 
-	// Create the chunk offer
 	co := &chunkOffer{
-		Signer:      b.localDeviceID,
-		ID:          NewID(),
+		SignedBase:  wire.SignedBase{Signer: b.localDeviceID, ID: NewID()},
 		Author:      b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
@@ -2648,28 +1859,9 @@ func (b *Bounce) offerChunk(c chunk) {
 		Scope:       f.Scope,
 		Destination: f.Destination,
 	}
-
-	// Sign it
-	wirePayload, err := msgpack.Marshal(co)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling chunk offer")
-	}
-	sig := b.signFrame(typeChunkOffer, wirePayload)
-
-	// Save atomically with its signature and broadcast it
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(co).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, co.ID)
-	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving new chunk offer")
-	}
+	sig := b.signFrame(typeChunkOffer, marshalPayload(co))
+	_, err = saveWithSignature(b.database, co, sig, co.ID, false, nil)
+	mustDB(err, "error saving new chunk offer")
 	b.broadcast(co)
 
 	// A seeded file is served from where it sits on disk and has no encrypted form, so there is nothing for an
@@ -2709,9 +1901,7 @@ func (b *Bounce) getDeleteAtAndCanBatchDelete(fileID ID) (int64, bool) {
 	var f file
 	err := b.database.Take(&f, "id = ?", fileID).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("cannot find file attempting to get delete at and whether it can be batch deleted")
+		log.WithError(err).Error("cannot find file attempting to get delete at and whether it can be batch deleted")
 		return 0, false
 	}
 	if f.Type != fileTypeMessageAttachment {
@@ -2739,36 +1929,22 @@ type chunkUnavailable struct {
 	Hash   string
 }
 
-func (cu *chunkUnavailable) getType() uint16 {
+func (cu *chunkUnavailable) FrameType() uint16 {
 	return typeChunkUnavailable
-}
-
-func (cu *chunkUnavailable) getPayload() []byte {
-	bytes, err := msgpack.Marshal(cu)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal chunk unavailable")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var cu chunkUnavailable
 	err := unmarshalMsgpack(payload, &cu)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling chunk unavailable")
+		log.WithError(err).Error("error unmarshalling chunk unavailable")
 		return nil, false
 	}
 
 	if b.encrypted {
 		err := deleteEach[encryptedChunkStorageRequest](b.database, "hash = ? and source = ?", cu.Hash, peer)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error deleting encrypted chunk storage request")
+			log.WithError(err).Error("error deleting encrypted chunk storage request")
 		}
 	} else {
 		encryptedPeer := b.isEncryptedDevice(peer)
@@ -2776,9 +1952,7 @@ func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, _ *signature, c
 		if encryptedPeer {
 			err := deleteEach[encryptedChunkOffer](b.database, "hash = ? and location = ?", cu.Hash, peer)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error deleting encrypted chunk offer")
+				log.WithError(err).Error("error deleting encrypted chunk offer")
 			}
 
 			var c chunk
@@ -2789,9 +1963,7 @@ func (b *Bounce) handleChunkUnavailable(peer ID, payload []byte, _ *signature, c
 		} else {
 			err := deleteEach[chunkOffer](b.database, "file_id = ? AND hash = ? AND location = ?", cu.FileID, cu.Hash, peer)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error deleting chunk offer")
+				log.WithError(err).Error("error deleting chunk offer")
 			}
 			b.chunkEngine.remove(peer, chunkKey{fileID: cu.FileID, hash: cu.Hash})
 		}
@@ -2826,12 +1998,10 @@ func (b *Bounce) GetFilePath(fileID ID) (string, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", errFileNotFound
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
+			log.WithError(err).Fatal("database error looking up file")
 		}
 	}
-	if b.platform.isBlobPath(f.Path) {
+	if b.platform.IsBlobPath(f.Path) {
 		return "", ErrFileInBlobs
 	}
 
@@ -2839,51 +2009,18 @@ func (b *Bounce) GetFilePath(fileID ID) (string, error) {
 }
 
 func (b *Bounce) FileDownloaded(fileID ID) bool {
-	var f file
-	err := b.database.Select("downloaded").Where("id = ?", fileID).First(&f).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
-		}
-	}
-
-	return f.Downloaded
+	f, ok := findOne[file](b.database.Select("downloaded"), "id = ?", fileID)
+	return ok && f.Downloaded
 }
 
 func (b *Bounce) FileEmbedded(fileID ID) bool {
-	var f file
-	err := b.database.Select("size").Where("id = ?", fileID).First(&f).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
-		}
-	}
-
-	return f.Size <= EmbeddedFileLimit
+	f, ok := findOne[file](b.database.Select("size"), "id = ?", fileID)
+	return ok && f.Size <= EmbeddedFileLimit
 }
 
 func (b *Bounce) FileWanted(fileID ID) bool {
-	var f file
-	err := b.database.Select("wanted").Where("id = ?", fileID).First(&f).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file")
-		}
-	}
-
-	return f.Wanted
+	f, ok := findOne[file](b.database.Select("wanted"), "id = ?", fileID)
+	return ok && f.Wanted
 }
 
 func splitChunks(fileID ID, data, key []byte) ([]chunk, string, string) {
@@ -2913,9 +2050,7 @@ func makeChunk(fileID ID, index int, data, key []byte) chunk {
 
 	gcm, err := protocolSuite.Symmetric.NewAEAD(key)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error encrypting chunk")
+		log.WithError(err).Error("error encrypting chunk")
 	}
 
 	indexBytes := encryptedChunkNonce(gcm.NonceSize(), index)
@@ -2944,9 +2079,7 @@ func hashString(hash []byte) string {
 func validImage(data []byte) bool {
 	_, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Debug("invalid image data")
+		log.WithError(err).Debug("invalid image data")
 	}
 	return err == nil
 }

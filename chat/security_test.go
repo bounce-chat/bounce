@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 )
 
 // newTestInstall makes an install the way a first run leaves it, and a Bounce that carries only what the security
@@ -14,14 +15,14 @@ import (
 func newTestInstall(t *testing.T, secrets SecretStore) (*Bounce, masterKeySet) {
 	t.Helper()
 	platform := Platform{ConfigDirectory: t.TempDir(), Secrets: secrets}
-	_, keys, err := unlock(platform, platform.ConfigDirectory+"/bounce.db", "")
+	_, keys, err := storage.Unlock(platform, platform.ConfigDirectory+"/bounce.db", "")
 	assert.NoError(t, err)
 	return &Bounce{platform: platform}, keys
 }
 
 // openTestInstall is what the next start does with the key file
 func openTestInstall(b *Bounce, password string) (masterKeySet, error) {
-	_, keys, err := unlock(b.platform, b.platform.ConfigDirectory+"/bounce.db", password)
+	_, keys, err := storage.Unlock(b.platform, b.platform.ConfigDirectory+"/bounce.db", password)
 	return keys, err
 }
 
@@ -40,15 +41,15 @@ func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrPasswordRequired))
 	opened, err := openTestInstall(b, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys), "a password changes how the master key is wrapped and not the key")
+	assert.True(t, opened.Equal(keys), "a password changes how the master key is wrapped and not the key")
 
 	// The password in use has to be given to change it
-	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.True(t, errors.Is(b.setPassword("wrong horse", "battery staple"), ErrWrongPassword))
 	assert.True(t, errors.Is(b.setPassword("", "battery staple"), ErrPasswordRequired))
 	assert.True(t, errors.Is(b.setPassword("wrong horse", ""), ErrWrongPassword), "and to remove it")
-	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
 
@@ -57,7 +58,7 @@ func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrWrongPassword))
 	opened, err = openTestInstall(b, "battery staple")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 
 	assert.NoError(t, b.setPassword("battery staple", ""))
 	status, err = b.securityStatus()
@@ -65,7 +66,7 @@ func TestSetPasswordSetsChangesAndRemovesIt(t *testing.T) {
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
 	opened, err = openTestInstall(b, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 
 	assert.NoError(t, b.setPassword("", ""), "removing a password that is not set is nothing to do")
 }
@@ -74,7 +75,7 @@ func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
 	t.Parallel()
 	store := &testSecretStore{}
 	b, _ := newTestInstall(t, store)
-	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 
 	store.unavailable = errors.New("the keyring is locked")
@@ -83,7 +84,7 @@ func TestSetPasswordNeedsTheKeystoreTheInstallUses(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrKeystoreUnavailable))
 	store.unavailable = nil
 
-	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
 }
@@ -103,15 +104,15 @@ func TestFirstPasswordOnAnUnprotectedInstallSchedulesANewMasterKey(t *testing.T)
 	assert.Equal(t, SecurityStatus{PasswordSet: true}, status)
 	opened, err := openTestInstall(b, "correct horse")
 	assert.NoError(t, err)
-	assert.Equal(t, keys.master, opened.previous, "the key the data is under is kept until it has been replaced")
-	assert.Equal(t, masterKeySize, len(opened.master))
-	assert.NotEqual(t, keys.master, opened.master)
+	assert.Equal(t, keys.Master, opened.Previous, "the key the data is under is kept until it has been replaced")
+	assert.Equal(t, storage.MasterKeySize, len(opened.Master))
+	assert.NotEqual(t, keys.Master, opened.Master)
 
 	// Changing the password after that is a rewrap like any other
 	assert.NoError(t, b.setPassword("correct horse", "battery staple"))
 	again, err := openTestInstall(b, "battery staple")
 	assert.NoError(t, err)
-	assert.True(t, again.equal(opened))
+	assert.True(t, again.Equal(opened))
 }
 
 func TestRemovingTheOnlyProtectionDropsTheRecoveryCode(t *testing.T) {
@@ -170,7 +171,7 @@ func TestCreateRecoveryCodeReplacesTheCodeBefore(t *testing.T) {
 	// Making a code changes nothing about how the install opens
 	opened, err := openTestInstall(b, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 	assert.NoError(t, Recover(b.platform, third, ""))
 }
 
@@ -199,7 +200,7 @@ func TestRecoverAfterAForgottenPassword(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrWrongPassword))
 	opened, err := openTestInstall(b, "battery staple")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys), "recovering wraps the same master key again, so nothing is lost")
+	assert.True(t, opened.Equal(keys), "recovering wraps the same master key again, so nothing is lost")
 	_, err = os.Stat(b.platform.ConfigDirectory + "/.pid")
 	assert.True(t, errors.Is(err, os.ErrNotExist), "the instance lock is given back")
 
@@ -213,7 +214,7 @@ func TestRecoverAfterAForgottenPassword(t *testing.T) {
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true, RecoveryCodeCreatedAt: created.RecoveryCodeCreatedAt}, status)
 	opened, err = openTestInstall(b, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 }
 
 func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
@@ -229,11 +230,11 @@ func TestRecoverAfterTheKeystoreLostItsSecret(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrKeystoreSecretMissing))
 
 	assert.NoError(t, Recover(b.platform, code, ""))
-	assert.Equal(t, keystoreSecretSize, len(store.secret))
+	assert.Equal(t, storage.KeystoreSecretSize, len(store.secret))
 	assert.NotEqual(t, lost, store.secret, "the keystore is given a new secret, as on a first run")
 	opened, err := openTestInstall(b, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 }
 
 // A data folder moved to a device with no keystore opens with the recovery code and a password, or with the code
@@ -255,7 +256,7 @@ func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
 	assert.True(t, status.RecoveryCodeCreatedAt > 0)
 	opened, err := openTestInstall(b, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 
 	assert.NoError(t, Recover(b.platform, code, ""))
 	status, err = b.securityStatus()
@@ -263,7 +264,7 @@ func TestRecoverOnADeviceWithNoKeystore(t *testing.T) {
 	assert.Equal(t, SecurityStatus{}, status, "with nothing protecting the install the code is dropped")
 	opened, err = openTestInstall(b, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 	assert.True(t, errors.Is(Recover(b.platform, code, ""), ErrNoRecoveryCode))
 }
 
@@ -273,13 +274,13 @@ func TestRecoverChangesNothingWithoutTheRightCode(t *testing.T) {
 	b, _ := newTestInstall(t, store)
 	assert.True(t, errors.Is(Recover(b.platform, "0000-0000-0000-0000-0000-0000-0000-0000", ""), ErrMistypedRecoveryCode))
 
-	other, _, err := newRecoveryCode()
+	other, _, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
 	assert.True(t, errors.Is(Recover(b.platform, other, ""), ErrNoRecoveryCode), "an install that never had a code")
 
 	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
-	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	before, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	secret := append([]byte{}, store.secret...)
 
@@ -292,14 +293,14 @@ func TestRecoverChangesNothingWithoutTheRightCode(t *testing.T) {
 	}
 	assert.True(t, errors.Is(Recover(b.platform, string(mistyped), "correct horse"), ErrMistypedRecoveryCode))
 
-	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + keyFileName)
+	after, err := os.ReadFile(b.platform.ConfigDirectory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
 	assert.Equal(t, secret, store.secret, "the keystore secret the key file depends on is left alone")
 	_, err = os.Stat(b.platform.ConfigDirectory + "/.pid")
 	assert.True(t, errors.Is(err, os.ErrNotExist), "the instance lock is given back")
 
-	assert.NoError(t, os.Remove(b.platform.ConfigDirectory+"/"+keyFileName))
+	assert.NoError(t, os.Remove(b.platform.ConfigDirectory+"/"+storage.KeyFileName))
 	assert.True(t, errors.Is(Recover(b.platform, code, ""), ErrKeyFileMissing))
 }
 
@@ -314,19 +315,19 @@ func TestRecoverWithACodeFromBeforeTheRollFinished(t *testing.T) {
 	code, err := b.createRecoveryCode("")
 	assert.NoError(t, err)
 
-	kf, keys, err = unlock(platform, databaseFile, "")
+	kf, keys, err = storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 	network := &rekeyTestnet{testnet: newTestnet()}
 	rollMasterKey(kf, platform, []Network{network}, databaseFile, keys)
 	assertRollFinished(t, platform, keys, rows)
 
 	assert.NoError(t, Recover(platform, code, ""))
-	kf, recovered, err := unlock(platform, databaseFile, "")
+	kf, recovered, err := storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
-	assert.True(t, recovered.equal(keys))
+	assert.True(t, recovered.Equal(keys))
 	databaseKey, networkKey := rollMasterKey(kf, platform, []Network{network}, databaseFile, recovered)
-	assert.Equal(t, masterKeySet{master: keys.master}.databaseKey(), databaseKey)
-	assert.Equal(t, masterKeySet{master: keys.master}.networkKey(), networkKey)
+	assert.Equal(t, masterKeySet{Master: keys.Master}.DatabaseKey(), databaseKey)
+	assert.Equal(t, masterKeySet{Master: keys.Master}.NetworkKey(), networkKey)
 	assertRollFinished(t, platform, keys, rows)
 }
 
@@ -359,7 +360,7 @@ func TestResetDeletesTheInstallAndTheNextStartIsAFirstRun(t *testing.T) {
 
 	fresh, err := openTestInstall(b, "")
 	assert.NoError(t, err)
-	assert.False(t, fresh.equal(keys), "the new install has a master key of its own")
+	assert.False(t, fresh.Equal(keys), "the new install has a master key of its own")
 	status, err := b.securityStatus()
 	assert.NoError(t, err)
 	assert.Equal(t, SecurityStatus{KeystoreUsed: true}, status)
@@ -371,10 +372,10 @@ func TestResetWorksOnAnInstallWithNoKeyFile(t *testing.T) {
 	platform := Platform{ConfigDirectory: t.TempDir()}
 	databaseFile := platform.ConfigDirectory + "/bounce.db"
 	keyedTestDatabase(t, databaseFile, make([]byte, 64))
-	_, _, err := unlock(platform, databaseFile, "")
+	_, _, err := storage.Unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeyFileMissing))
 
 	assert.NoError(t, Reset(platform))
-	_, _, err = unlock(platform, databaseFile, "")
+	_, _, err = storage.Unlock(platform, databaseFile, "")
 	assert.NoError(t, err)
 }

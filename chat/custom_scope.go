@@ -41,9 +41,7 @@ func (cs *customScope) BeforeCreate(tx *gorm.DB) error {
 
 func (cs *customScope) deviceIDs() []ID {
 	if len(cs.Devices) == 0 {
-		log.WithFields(log.Fields{
-			"id": cs.ID,
-		}).Error("custom scope has no devices")
+		log.WithField("id", cs.ID).Error("custom scope has no devices")
 		return []ID{}
 	}
 
@@ -62,9 +60,7 @@ func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
 	err := b.database.Where("id = ?", groupID).First(&gc).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": groupID,
-			}).Error("cannot create custom scope for unknown group")
+			log.WithField("group_id", groupID).Error("cannot create custom scope for unknown group")
 			return err
 		} else {
 			log.WithFields(log.Fields{
@@ -95,17 +91,13 @@ func (b *Bounce) createCustomScopeFromGroup(groupID ID) error {
 	}
 
 	err = b.database.Clauses(clause.OnConflict{DoNothing: true}).Create(cs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating custom scope")
-	}
+	mustDB(err, "error creating custom scope")
 
 	return nil
 }
 
 func (b *Bounce) createCustomScopeForSync() ID {
-	syncIDs := b.getSyncScope(nil, false)
+	syncIDs := b.getSyncScope(nil, scopeOptions{})
 	deviceStrings := make([]string, 0, len(syncIDs))
 	for _, id := range syncIDs {
 		deviceStrings = append(deviceStrings, id.String())
@@ -117,11 +109,7 @@ func (b *Bounce) createCustomScopeForSync() ID {
 	}
 
 	err := b.database.Create(cs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error creating custom scope")
-	}
+	mustDB(err, "error creating custom scope")
 
 	return cs.ID
 }

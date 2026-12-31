@@ -16,18 +16,8 @@ type addUserRequest struct {
 	RequesterUser []byte
 }
 
-func (aur *addUserRequest) getType() uint16 {
+func (aur *addUserRequest) FrameType() uint16 {
 	return typeAddUserRequest
-}
-
-func (aur *addUserRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(aur)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal add user request")
-	}
-	return bytes
 }
 
 func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found bool, repeat bool) {
@@ -43,9 +33,7 @@ func (b *Bounce) claimAddUserOffer(secret string) (offer addUserOffer, found boo
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return offer, false, false
 		}
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up add user offer by secret")
+		log.WithError(err).Fatal("database error looking up add user offer by secret")
 	}
 
 	b.markSecretUsed("add-user-request"+secret, time.Duration(b.limits.getAddUserOfferValidForSeconds())*time.Second)
@@ -73,9 +61,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 	var aur addUserRequest
 	err := unmarshalMsgpack(payload, &aur)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling add user request")
+		log.WithError(err).Error("error unmarshalling add user request")
 		return nil, false
 	}
 
@@ -94,9 +80,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 		return nil, false
 	}
 	if !found {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("peer sent an add user request with an invalid secret")
+		log.WithField("peer", peer).Warn("peer sent an add user request with an invalid secret")
 		b.sendDirect(peer, &addUserRequestRejected{})
 		return nil, false
 	}
@@ -111,9 +95,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 	var requesterUser user
 	err = unmarshalMsgpack(aur.RequesterUser, &requesterUser)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling requester user while handling user request")
+		log.WithError(err).Error("error unmarshalling requester user while handling user request")
 		b.sendDirect(peer, &addUserRequestRejected{})
 		return nil, false
 	}
@@ -177,11 +159,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 	b.attachDeviceRevocations(&offerUser)
 	b.attachUserUpdates(&offerUser)
 	offerBytes, err := msgpack.Marshal(offerUser)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal offer user while handling user request")
-	}
+	mustDB(err, "cannot msgpack marshal offer user while handling user request")
 	auNonce := newNonce()
 	auTimestamp := time.Now().Unix()
 	var dmKeyData []byte
@@ -193,9 +171,7 @@ func (b *Bounce) handleAddUserRequest(peer ID, payload []byte, _ *signature, _ b
 			PublicKEMKey:  requesterKEMPub,
 		})
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("could not wrap initial DM key for add user")
+			log.WithError(err).Warn("could not wrap initial DM key for add user")
 			dmKeyData = nil
 		}
 	}
@@ -243,11 +219,7 @@ func (b *Bounce) requestToAddUser(offer string) error {
 	b.attachDeviceRevocations(&requesterUser)
 	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal requester user while adding friend")
-	}
+	mustDB(err, "cannot msgpack marshal requester user while adding friend")
 
 	// Record the request
 	b.pairing.pendingAddUserRequests.expectFrom(offerDeviceID.String())

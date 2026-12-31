@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"encoding/binary"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"image"
 	"image/png"
 	"io"
@@ -85,10 +86,8 @@ func signedBy(t *testing.T, b *Bounce, ug updateGroup) ([]byte, *signature) {
 func TestAnUpdateGroupCannotBeRedefinedUnderItsID(t *testing.T) {
 	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
-	rename := updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	rename := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("Book club"),
@@ -127,10 +126,8 @@ func TestAnUpdatesKeyMaterialIsPartOfItsContent(t *testing.T) {
 	me, alice, bob, groupID := createUsersAndGroups(t)
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
-	rotation := updateGroup{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     me.currentUserID(),
+	rotation := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Actor: me.currentUserID(),
 		Target:    groupID,
 		Type:      updateGroupTypeRotateKey,
 		Timestamp: time.Now().Unix(),
@@ -185,7 +182,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	waitForTheNextSecond(t, me, alice, bob)
 
 	rotation := func(change func(*updateGroup)) updateGroup {
-		ug := updateGroup{Signer: me.localDeviceID, Nonce: newNonce(), Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: me.nowUnix()}
+		ug := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID, Nonce: newNonce()}, Actor: me.currentUserID(), Target: groupID, Type: updateGroupTypeRotateKey, Timestamp: me.nowUnix()}
 		assert.NoError(t, me.attachGroupKeySecret(&ug, gs, NilID))
 		change(&ug)
 		ug.ID = ug.generateID()
@@ -219,7 +216,7 @@ func TestKeyMaterialIsValidatedBeforeItIsStored(t *testing.T) {
 	// A creation wraps its secret for its creator and for nobody else
 	var original groupCreation
 	assert.NoError(t, me.database.First(&original, "id = ?", groupID).Error)
-	foreign := groupCreation{Signer: me.localDeviceID, Nonce: newNonce(), Timestamp: original.Timestamp, Data: original.Data,
+	foreign := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID, Nonce: newNonce()}, Timestamp: original.Timestamp, Data: original.Data,
 		KeySecretHash: original.KeySecretHash,
 		KeyWraps:      []groupKeyWrap{{UserID: alice.currentUserID(), Generation: original.KeyWraps[0].Generation, KEMCiphertext: original.KeyWraps[0].KEMCiphertext, Ciphertext: original.KeyWraps[0].Ciphertext}}}
 	foreign.ID = foreign.generateID()
@@ -239,7 +236,7 @@ func TestAGroupCreationCannotBeRedefinedUnderItsID(t *testing.T) {
 	var g group
 	assert.NoError(t, msgpack.Unmarshal(original.Data, &g))
 	g.Name = "Not the group you joined"
-	tampered := groupCreation{ID: original.ID, Nonce: original.Nonce, Timestamp: original.Timestamp}
+	tampered := groupCreation{SignedContentFrame: wire.SignedContentFrame{ID: original.ID, Nonce: original.Nonce}, Timestamp: original.Timestamp}
 	var err error
 	tampered.Data, err = msgpack.Marshal(g)
 	assert.NoError(t, err)
@@ -264,9 +261,7 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	theirBytes, err := msgpack.Marshal(theirUser)
 	assert.NoError(t, err)
 	myBytes := bnc01MarshalUser(me)
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(theirID, me.currentUserID()),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(theirID, me.currentUserID()),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       theirBytes,
 		RequesterUser:   myBytes,
@@ -304,11 +299,9 @@ func TestAnAddUserCannotBeRedefinedUnderItsID(t *testing.T) {
 
 // confirmationBy builds the confirmation signer's device would send for an update
 func confirmationBy(signer *Bounce, ug updateGroup, timestamp int64) (confirmation, *signature) {
-	c := confirmation{
-		Signer:        signer.localDeviceID,
-		Nonce:         newNonce(),
-		UpdateGroupID: ug.ID,
-		Timestamp:     timestamp,
+	c := confirmation{SignedContentFrame: wire.SignedContentFrame{Signer: signer.localDeviceID,
+		Nonce: newNonce()}, UpdateGroupID: ug.ID,
+		Timestamp: timestamp,
 	}
 	c.ID = c.generateID()
 	sig := testSignStruct(signer, typeConfirmation, &c)
@@ -325,10 +318,8 @@ func confirmationsHeld(t *testing.T, b *Bounce, updateGroupID ID) int64 {
 func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
-	rename := updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	rename := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("Renamed"),
@@ -358,10 +349,8 @@ func TestAConfirmationCannotBeRedefinedUnderItsID(t *testing.T) {
 func TestADeviceConfirmsAnUpdateOnce(t *testing.T) {
 	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
-	rename := updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	rename := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Type:      updateGroupTypeChangeName,
 		Data:      []byte("Renamed again"),
@@ -420,13 +409,11 @@ func testSignedSendable(t *testing.T, b *Bounce, frameType uint16, f interface{}
 func TestADirectMessageCannotBeRedefinedUnderItsID(t *testing.T) {
 	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
-	dm := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    alice.currentUserID(),
-		Xor:       xor(alice.currentUserID(), me.currentUserID()),
-		Text:      "Dinner at eight",
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: alice.currentUserID(),
+		Xor:    xor(alice.currentUserID(), me.currentUserID()),
+		Text:   "Dinner at eight",
 	}
 	dm.ID = dm.generateID()
 	dmPayload, dmSig := signedFrame(t, alice, typeDirectMessage, dm)
@@ -447,9 +434,7 @@ func TestADirectMessageCannotBeRedefinedUnderItsID(t *testing.T) {
 func TestAMessagesAttachmentsArePartOfItsContent(t *testing.T) {
 	t.Parallel()
 	_, alice, _, groupID := createUsersAndGroups(t)
-	gm := groupMessage{
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix(),
+	gm := groupMessage{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "see attached",
@@ -494,10 +479,8 @@ func TestASentMessageCarriesItsContentID(t *testing.T) {
 func TestAnUpdateDMCannotBeRedefinedUnderItsID(t *testing.T) {
 	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
-	ud := updateDM{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	ud := updateDM{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    xor(alice.currentUserID(), me.currentUserID()),
 		Timestamp: time.Now().Unix(),
 		Type:      updateDMTypeChangeRetention,
@@ -518,10 +501,8 @@ func TestAnUpdateDMCannotBeRedefinedUnderItsID(t *testing.T) {
 func TestAnUpdateUserCannotBeRedefinedUnderItsID(t *testing.T) {
 	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
-	uu := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	uu := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Alice B"),
@@ -546,10 +527,8 @@ func TestAnUpdateDeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	aliceDevice, ok := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
-	ud := updateDevice{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    aliceDevice.ID,
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: aliceDevice.ID,
 		Type:      updateDeviceTypeUpdateName,
 		Data:      []byte("Laptop"),
 		Timestamp: time.Now().Unix(),
@@ -574,10 +553,8 @@ func TestAReadReceiptCannotBeRedefinedUnderItsID(t *testing.T) {
 	assert.NoError(t, me.database.Where("text = ?", "read me").First(&sent).Error)
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
-	rr := readReceipt{
-		Signer:     alice.localDeviceID,
-		Nonce:      newNonce(),
-		Actor:      alice.currentUserID(),
+	rr := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:     sent.ID,
 		TargetType: typeGroupMessage,
 		Timestamp:  time.Now().Unix(),
@@ -599,7 +576,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 	phone := bnc01NewOnion()
 	dev := introducedByBounce(alice.currentUserID(), alice, phone, time.Now().Unix())
-	_, accepted := me.handleDevice(alice.localDeviceID, dev.getPayload(), nil, false)
+	_, accepted := me.handleDevice(alice.localDeviceID, marshalPayload(dev), nil, false)
 	assert.True(t, accepted)
 
 	// The same device ID presented with another key and a genuine introduction of that key: refused, so a
@@ -607,7 +584,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	tablet := bnc01NewOnion()
 	other := introducedByBounce(alice.currentUserID(), alice, tablet, dev.Timestamp)
 	other.ID = dev.ID
-	_, accepted = me.handleDevice(alice.localDeviceID, other.getPayload(), nil, false)
+	_, accepted = me.handleDevice(alice.localDeviceID, marshalPayload(other), nil, false)
 	assert.False(t, accepted)
 	_, known := me.getDeviceByID(tablet.id())
 	assert.False(t, known)
@@ -616,7 +593,7 @@ func TestADeviceCannotBeRedefinedUnderItsID(t *testing.T) {
 	stranger := bnc01NewOnion()
 	forged := introducedByBounce(alice.currentUserID(), alice, bnc01NewOnion(), time.Now().Unix())
 	forged.Signature.PreexistingDevice = stranger.id()
-	_, accepted = me.handleDevice(alice.localDeviceID, forged.getPayload(), nil, false)
+	_, accepted = me.handleDevice(alice.localDeviceID, marshalPayload(forged), nil, false)
 	assert.False(t, accepted)
 
 	// And a device without a content ID inside a whole user record makes the record invalid everywhere
@@ -692,7 +669,7 @@ func TestAGroupCreationIsBoundedLikeAnInvite(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// A creation whose group blob is over the invite cap is refused before anything looks inside it
-	oversized := groupCreation{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: time.Now().Unix(), Data: make([]byte, maximumUserRecordBytes+1)}
+	oversized := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, Timestamp: time.Now().Unix(), Data: make([]byte, maximumUserRecordBytes+1)}
 	oversized.ID = oversized.generateID()
 	oversizedPayload, oversizedSig := signedFrame(t, alice, typeGroupCreation, oversized)
 	_, accepted := deliverSigned(me, alice.localDeviceID, oversizedPayload, oversizedSig, false)
@@ -728,7 +705,7 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	// Introduce a second sibling device for Alice so both devices are valid unrevoked signers of Alice.
 	siblingKey := bnc01NewOnion()
 	siblingDev := introducedByBounce(alice.currentUserID(), alice, siblingKey, now-60)
-	_, accepted := me.handleDevice(alice.localDeviceID, siblingDev.getPayload(), nil, false)
+	_, accepted := me.handleDevice(alice.localDeviceID, marshalPayload(siblingDev), nil, false)
 	assert.True(t, accepted)
 
 	rewrapUnderSibling := func(frameType uint16, payload []byte) *signature {
@@ -743,10 +720,8 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	}
 
 	// Build a genuine group message signed by Alice's honest device.
-	honestGM := groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   now,
+	honestGM := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now,
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "honest group message",
@@ -768,13 +743,11 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	assert.Equal(t, alice.localDeviceID, storedGM.Signer)
 
 	// Verify Signer binding on every other signed frame content-ID type as well.
-	honestDM := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: now,
-		Author:    alice.currentUserID(),
-		Xor:       xor(alice.currentUserID(), me.currentUserID()),
-		Text:      "honest dm",
+	honestDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now,
+		Author: alice.currentUserID(),
+		Xor:    xor(alice.currentUserID(), me.currentUserID()),
+		Text:   "honest dm",
 	}
 	honestDM.ID = honestDM.generateID()
 	dmPayload, err := msgpack.Marshal(honestDM)
@@ -782,10 +755,8 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	_, accepted = deliverSigned(me, siblingKey.id(), dmPayload, rewrapUnderSibling(typeDirectMessage, dmPayload), false)
 	assert.False(t, accepted, "sibling-resigned directMessage must be rejected")
 
-	honestUU := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	honestUU := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: now,
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Alice Signed"),
@@ -796,10 +767,8 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	_, accepted = deliverSigned(me, siblingKey.id(), uuPayload, rewrapUnderSibling(typeUpdateUser, uuPayload), false)
 	assert.False(t, accepted, "sibling-resigned updateUser must be rejected")
 
-	honestUDM := updateDM{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	honestUDM := updateDM{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    xor(alice.currentUserID(), me.currentUserID()),
 		Timestamp: now,
 		Type:      updateDMTypeChangeRetention,
@@ -813,10 +782,8 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 
 	aliceDev, ok := me.getDeviceByID(alice.localDeviceID)
 	assert.True(t, ok)
-	honestUDev := updateDevice{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    aliceDev.ID,
+	honestUDev := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: aliceDev.ID,
 		Type:      updateDeviceTypeUpdateName,
 		Data:      []byte("Alice Laptop"),
 		Timestamp: now,
@@ -827,10 +794,8 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	_, accepted = deliverSigned(me, siblingKey.id(), udevPayload, rewrapUnderSibling(typeUpdateDevice, udevPayload), false)
 	assert.False(t, accepted, "sibling-resigned updateDevice must be rejected")
 
-	honestRR := readReceipt{
-		Signer:     alice.localDeviceID,
-		Nonce:      newNonce(),
-		Actor:      alice.currentUserID(),
+	honestRR := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:     honestGM.ID,
 		TargetType: typeGroupMessage,
 		Timestamp:  now,
@@ -842,17 +807,17 @@ func TestContentIDsBindSignerAcrossSignedFrames(t *testing.T) {
 	assert.False(t, accepted, "sibling-resigned readReceipt must be rejected")
 
 	// Direct content-ID check for the remaining types (groupCreation, updateSettings, file).
-	gc := groupCreation{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: now, Data: []byte("g")}
+	gc := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, Timestamp: now, Data: []byte("g")}
 	gcSibling := gc
 	gcSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, gc.generateID(), gcSibling.generateID(), "groupCreation ID must bind Signer")
 
-	us := updateSettings{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: now, Type: updateSettingsTypeSetDefaultReadReceipts, Data: []byte{0}}
+	us := updateSettings{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, Timestamp: now, Type: updateSettingsTypeSetDefaultReadReceipts, Data: []byte{0}}
 	usSibling := us
 	usSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, us.generateID(), usSibling.generateID(), "updateSettings ID must bind Signer")
 
-	f := file{Signer: alice.localDeviceID, Nonce: newNonce(), Type: fileTypeMessageAttachment, Hash: "h", Size: 1, HashList: "h", Scope: scopeGroup, Author: alice.currentUserID(), Timestamp: now}
+	f := file{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, Type: fileTypeMessageAttachment, Hash: "h", Size: 1, HashList: "h", Scope: scopeGroup, Author: alice.currentUserID(), Timestamp: now}
 	fSibling := f
 	fSibling.Signer = siblingKey.id()
 	assert.NotEqual(t, f.generateID(), fSibling.generateID(), "file ID must bind Signer")
@@ -951,10 +916,8 @@ func TestWireTypeCapsAndUpdateGroupConfirmationsStripped(t *testing.T) {
 	}
 
 	// updateGroup.Confirmations must not cross the wire in msgpack.
-	ug := updateGroup{
-		ID:            NewID(),
-		Nonce:         newNonce(),
-		Actor:         NewID(),
+	ug := updateGroup{SignedContentFrame: wire.SignedContentFrame{ID: NewID(),
+		Nonce: newNonce()}, Actor: NewID(),
 		Target:        NewID(),
 		Timestamp:     time.Now().Unix(),
 		Type:          updateGroupTypeChangeName,

@@ -3,7 +3,6 @@ package chat
 import (
 	"time"
 
-	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -49,21 +48,13 @@ func (b *Bounce) storeUserKeyHistory(ks keySet) {
 		Columns:   []clause.Column{{Name: "public_kem_hash"}, {Name: "public_signing_hash"}},
 		DoNothing: true,
 	}).Create(&row).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving user key history")
-	}
+	mustDB(err, "database error saving user key history")
 }
 
 func (b *Bounce) loadUserKeyHistory() []keySet {
 	var rows []userKeyHistory
 	err := b.database.Order("saved_at asc").Find(&rows).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading user key history")
-	}
+	mustDB(err, "database error loading user key history")
 	history := make([]keySet, 0, len(rows))
 	for _, r := range rows {
 		history = append(history, keySet{
