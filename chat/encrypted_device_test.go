@@ -785,7 +785,7 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 		ours, _ := net.Pipe()
 		rd := b.getRemoteDevice(peer)
 		rd.Lock()
-		rd.sockets = []*socket{{underlying: &deviceTunnel{Conn: ours, localID: b.localDeviceID, remoteID: peer}, alive: true, lastRead: time.Now(), closer: make(chan struct{})}}
+		rd.sockets = []*socket{{underlying: &deviceTunnel{conn: ours, localID: b.localDeviceID, remoteID: peer}, alive: true, lastRead: time.Now(), closer: make(chan struct{})}}
 		rd.Unlock()
 		for len(rd.messages) < cap(rd.messages) {
 			rd.messages <- &keepAlive{}

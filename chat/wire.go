@@ -39,6 +39,9 @@ func decodeProtocolHandshake(data []byte) (uint32, error) {
 	return binary.BigEndian.Uint32(data[len(protocolHandshakeMagic):]), nil
 }
 
+// onWriteFrame is an optional test-only observer invoked after a complete Bounce frame is written.
+var onWriteFrame func(conn net.Conn, frameType uint16, payload []byte)
+
 func writeAll(conn net.Conn, data []byte) error {
 	written := 0
 	for written < len(data) {
@@ -343,7 +346,13 @@ func writeFrame(conn net.Conn, frameType uint16, payload []byte, sigVersion uint
 	copy(frame[headerSize+len(payload):], sigData)
 
 	conn.SetWriteDeadline(writeDeadline(totalLen))
-	return writeAll(conn, frame)
+	if err := writeAll(conn, frame); err != nil {
+		return err
+	}
+	if onWriteFrame != nil {
+		onWriteFrame(conn, frameType, payload)
+	}
+	return nil
 }
 
 func writeDeadline(size int) time.Time {
