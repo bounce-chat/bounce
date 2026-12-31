@@ -36,12 +36,10 @@ func TestGenerateParseAndSignVerifyIdentity(t *testing.T) {
 	assert.Equal(t, id.Address, parsed.Address)
 	assert.Equal(t, id.PublicKey, parsed.PublicKey)
 
-	// Cross-verify with libi2pd's own PrivateKeys::FromBuffer and IdentHash::ToBase32 on Linux.
-	if Supported() {
-		cppB32, err := ffiValidatePrivateKeys(id.PrivateKeys)
-		assert.NoError(t, err)
-		assert.Equal(t, id.Address, cppB32)
-	}
+	// Cross-verify with libi2pd's own PrivateKeys::FromBuffer and IdentHash::ToBase32.
+	cppB32, err := ffiValidatePrivateKeys(id.PrivateKeys)
+	assert.NoError(t, err)
+	assert.Equal(t, id.Address, cppB32)
 
 	// Offline Sign + VerifySignature.
 	msg := []byte("bounce-listener-network-consent:test-payload")

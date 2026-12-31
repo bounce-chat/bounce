@@ -235,11 +235,6 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 			return
 		}
 	}
-	if !Supported() {
-		log.Warn("embedded i2p transport is not supported on this platform")
-		<-stopCh
-		return
-	}
 	if n.identity == nil {
 		log.Fatal("i2p.Network.Start called before Load")
 	}

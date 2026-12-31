@@ -1,5 +1,3 @@
-//go:build (linux && !android) || android || darwin || windows || freebsd || openbsd
-
 package i2p
 
 // Static cgo bindings for embedded libi2pd + libi2pd_ffi.
@@ -56,11 +54,6 @@ func Fingerprint() string {
 // ProviderVersion returns the compiled i2pd version string.
 func ProviderVersion() string {
 	return "i2pd " + C.GoString(C.i2pd_version())
-}
-
-// Supported reports whether the embedded i2pd FFI backend is compiled on this platform.
-func Supported() bool {
-	return true
 }
 
 type ffiConfig struct {

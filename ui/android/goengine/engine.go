@@ -127,18 +127,15 @@ func (a *Engine) Start(configDir string, password string, secrets SecretStore, f
 	install := installPlatform(configDir, secrets)
 	install.Files = boundFileStore{store: files}
 	torNet := &tor.Network{DeferHiddenService: deferHiddenService}
-	nets := []chat.Network{torNet}
 	var i2pNet *i2p.Network
 	stickyFallback := false
-	if i2p.Supported() {
-		if deferHiddenService {
-			stickyFallback = hasBackgroundI2PFallback(configDir)
-			i2pNet = &i2p.Network{DeferStart: !stickyFallback}
-		} else {
-			i2pNet = &i2p.Network{}
-		}
-		nets = append(nets, i2pNet)
+	if deferHiddenService {
+		stickyFallback = hasBackgroundI2PFallback(configDir)
+		i2pNet = &i2p.Network{DeferStart: !stickyFallback}
+	} else {
+		i2pNet = &i2p.Network{}
 	}
+	nets := []chat.Network{torNet, i2pNet}
 	engine, err := chat.Open(nets, install, password)
 	if err != nil {
 		return coded(err)
