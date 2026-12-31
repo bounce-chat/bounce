@@ -24,10 +24,10 @@ pub mod stream;
 /// NUL-terminated so `arti_version` can hand out a pointer to it directly,
 /// without allocating or leaking. Kept in step with `Cargo.toml` by
 /// `arti_version_matches_manifest` below.
-pub(crate) const ARTI_VERSION_C: &str = "Arti 0.48\0";
+pub(crate) const ARTI_VERSION_C: &str = "Arti 0.49\0";
 
 /// The Arti version this library is built against.
-pub const ARTI_VERSION: &str = "0.48";
+pub const ARTI_VERSION: &str = "0.49";
 
 #[cfg(test)]
 mod test {

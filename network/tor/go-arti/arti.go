@@ -101,7 +101,7 @@ const (
 	SignatureSize  = backend.SignatureSize
 )
 
-// ProviderVersion returns the Tor provider name and version, e.g. "Arti 0.48".
+// ProviderVersion returns the Tor provider name and version, e.g. "Arti 0.49".
 func ProviderVersion() string {
 	return backend.ProviderVersion()
 }

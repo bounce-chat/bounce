@@ -271,9 +271,9 @@ pub fn launch(
                 // the circuit for any other command or unconfigured port.
                 let port = match stream_req.request() {
                     IncomingStreamRequest::Begin(begin)
-                        if allowed_ports.contains(&begin.port()) =>
+                        if allowed_ports.contains(&begin.port().get()) =>
                     {
-                        begin.port()
+                        begin.port().get()
                     }
                     _ => {
                         let _ = stream_req.shutdown_circuit();

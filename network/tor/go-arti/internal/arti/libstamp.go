@@ -10,4 +10,4 @@ package arti
 // change a rebuilt library is silently ignored in favour of a cached
 // binary. Keeping this in step with the Rust is what makes
 // `make lib && go build` produce a binary containing the new library.
-const rustFingerprint = "c27373893d32bf77"
+const rustFingerprint = "4f07840e7a9344ce"

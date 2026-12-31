@@ -20,7 +20,7 @@ default = ["compression"]
 compression = ["arti-client/compression"]
 
 [dependencies]
-arti-client = { version = "0.48", default-features = false, features = [
+arti-client = { version = "0.49", default-features = false, features = [
     "tokio",
     "rustls",
     "onion-service-client",
@@ -34,15 +34,15 @@ arti-client = { version = "0.48", default-features = false, features = [
     # point of linking statically.
     "static-sqlite",
 ] }
-tor-rtcompat = { version = "0.48", features = ["tokio", "rustls"] }
-tor-hsservice = "0.48"
-tor-cell = "0.48"
-tor-proto = "0.48"
-tor-hscrypto = "0.48"
-tor-llcrypto = "0.48"
-tor-config = "0.48"
-tor-keymgr = "0.48"
-tor-persist = "0.48"
+tor-rtcompat = { version = "0.49", features = ["tokio", "rustls"] }
+tor-hsservice = "0.49"
+tor-cell = "0.49"
+tor-proto = "0.49"
+tor-hscrypto = "0.49"
+tor-llcrypto = "0.49"
+tor-config = "0.49"
+tor-keymgr = "0.49"
+tor-persist = "0.49"
 fs-mistrust = "0.16"
 safelog = "0.10"
 
