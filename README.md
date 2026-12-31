@@ -50,11 +50,12 @@ Bounce uses submodules, and should be cloned with:
 
 #### Linux / BSD / macOS
 
-Build the two static native libraries for your platform (`gmake` on BSD systems):
+Build the three static native libraries for your platform (`gmake` on BSD systems):
 
 ```bash
 make arti
 make oqs
+make i2pd
 ```
 
 Development builds of the desktop app can be built with `go build`.
@@ -79,7 +80,7 @@ Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser Rem
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-First run `make arti-android` and `make oqs-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
+First run `make arti-android`, `make oqs-android`, and `make i2pd-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 

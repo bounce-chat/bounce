@@ -28,7 +28,7 @@ ANDROID_NDK_DIR ?= $(firstword $(wildcard \
     $(ANDROID_HOME)/ndk/* $(ANDROID_SDK_ROOT)/ndk/* \
     /opt/android-ndk $(HOME)/Android/Sdk/ndk/* $(HOME)/Android/sdk/ndk/*))
 
-.PHONY: fetch-deps lib all android stamp doctor clean check-submodules
+.PHONY: fetch-deps ensure-deps lib all android stamp doctor clean check-submodules
 
 check-submodules:
 	@test -f "$(I2PD_SRC)/build/CMakeLists.txt" || { \
@@ -40,7 +40,10 @@ check-submodules:
 fetch-deps:
 	@bash scripts/fetch_deps.sh
 
-lib: check-submodules
+ensure-deps:
+	@test -d build/src/openssl-3.5.8 && test -d build/src/boost-1.92.0 && test -d build/src/zlib-1.3.1 || bash scripts/fetch_deps.sh
+
+lib: check-submodules ensure-deps
 	@ANDROID_API="$(ANDROID_API)" ANDROID_NDK_DIR="$(ANDROID_NDK_DIR)" \
 	    bash scripts/build_target.sh "$(GOOS)" "$(GOARCH)"
 	@$(MAKE) --no-print-directory stamp
