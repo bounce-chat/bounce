@@ -13,25 +13,21 @@ license=('MIT')
 provides=("${_pkgname}=${pkgver}")
 conflicts=("${_pkgname}" "${_pkgname}-git")
 
-# Same reasoning as the source package: GLFW dlopen()s every libx* below, so
-# they never appear in DT_NEEDED and `ldd` will not show them missing.
-#
-# This list is derived from the release artifact, not from the source build, so
-# re-derive it on every pkgver bump rather than assuming it carried over: 0.2.0
-# had no libgcc_s in DT_NEEDED and 0.3.0 does, and the glibc floor moved from
-# 2.38 to 2.39 in the same step. `readelf -d`, plus `strings -a bounce |
-# grep -E '^lib(X|xkb).*\.so'` for the dlopen'd set.
-depends=('hicolor-icon-theme' 'glibc' 'gcc-libs' 'libglvnd' 'wayland'
-         'libx11' 'libxcursor' 'libxext' 'libxi' 'libxinerama' 'libxkbcommon'
-         'libxrandr' 'libxrender' 'libxxf86vm')
+# Runtime libraries for the GTK4 + GStreamer Linux desktop binary. Re-verify
+# DT_NEEDED (`readelf -d bounce | grep NEEDED`) on every pkgver bump.
+depends=('hicolor-icon-theme' 'glibc' 'gcc-libs' 'gtk4'
+         'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-base' 'gst-plugins-good')
+optdepends=('gst-libav: H.264/HEVC video playback and thumbnails'
+            'gst-plugins-bad: additional video codec support'
+            'gst-plugin-pipewire: PipeWire camera support for QR scanning')
 
 # !debug because Go's DWARF does not produce a useful -debug split package.
 # !strip so the package ships exactly the binary that was released; drop it if
 # you would rather have the ~50MB back.
 options=(!debug !strip)
 
-# pkg/LICENSE must stay a regular file. It was previously a symlink to
-# ../LICENSE, whose target is outside anything an AUR repository contains, so a
+# LICENSE here must stay a regular file. It was previously a symlink to the repo
+# root LICENSE, whose target is outside anything an AUR repository contains, so a
 # published checkout got a dangling link and makepkg failed at source
 # validation. Do not "tidy" it back into a symlink; copy the root LICENSE over
 # it if that file ever changes.

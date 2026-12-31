@@ -20,7 +20,7 @@
   #define OutputBaseFilename "Bounce-" + MyAppVersion + "-setup"
 #endif
 #ifndef SourceRepo
-  #define SourceRepo ".."
+  #define SourceRepo "../../.."
 #endif
 #ifndef ArchAllowed
   #define ArchAllowed "x64compatible"

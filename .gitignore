@@ -11,15 +11,15 @@ fyne_metadata_init.go
 /build
 /releases
 
-/pkg/pkg
-/pkg/src
-/pkg/bounce
-/pkg/bounce-bin
-/pkg/bounce-go-arti
+/ui/dist/aur/*/pkg
+/ui/dist/aur/*/src
+/ui/dist/aur/bounce/bounce
+/ui/dist/aur/bounce/bounce-go-arti
+/ui/dist/aur/bounce/bounce-liboqs
 
 *.deb
 *.tar.zst
-pkg/debian
+/ui/dist/debian/stage
 
 *.so
 *.aar

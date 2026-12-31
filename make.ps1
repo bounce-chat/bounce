@@ -141,7 +141,7 @@ function Get-RepoVersion {
 
 function Test-VersionSync {
     param([string]$Ver)
-    $pkgbuildPath = Join-Path $RepoRoot "pkg\PKGBUILD"
+    $pkgbuildPath = Join-Path $RepoRoot "ui\dist\aur\bounce\PKGBUILD"
     if (-not (Test-Path $pkgbuildPath)) { return }
     $pkgver = ""
     foreach ($line in Get-Content $pkgbuildPath) {
@@ -151,7 +151,7 @@ function Test-VersionSync {
         }
     }
     if ($pkgver -and $pkgver -ne $Ver) {
-        throw "VERSION=$Ver disagrees with pkg/PKGBUILD pkgver=$pkgver. Reconcile them before cutting a release."
+        throw "VERSION=$Ver disagrees with ui/dist/aur/bounce/PKGBUILD pkgver=$pkgver. Reconcile them before cutting a release."
     }
 }
 
@@ -545,7 +545,7 @@ function Invoke-Release {
         }
 
         try {
-            $issPath = Join-Path $RepoRoot "pkg\bounce.iss"
+            $issPath = Join-Path $RepoRoot "ui\dist\windows\bounce.iss"
             $setupBase = "Bounce-$ver-$($ArchConfig.Rid)-setup"
             Invoke-Checked $iscc @(
                 "/DMyAppVersion=$ver",

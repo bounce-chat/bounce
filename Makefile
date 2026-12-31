@@ -8,20 +8,20 @@
 # Stamped into the Debian control file and every release asset filename.
 VERSION ?= 0.4.1
 
-## Fail if VERSION and pkg/PKGBUILD's pkgver disagree.
+## Fail if VERSION and ui/dist/aur/bounce/PKGBUILD's pkgver disagree.
 #
 # The version lives in two hand-maintained places and nothing else notices when
-# they drift. That is not hypothetical: pkg/control sat at 0.1.0 while 0.2.0 was
-# released, so the published 0.2.0 .deb declared itself 0.1.0 and apt would not
-# have offered it as an upgrade.
+# they drift. That is not hypothetical: the Debian control file sat at 0.1.0
+# while 0.2.0 was released, so the published 0.2.0 .deb declared itself 0.1.0
+# and apt would not have offered it as an upgrade.
 #
-# Only pkg/PKGBUILD is checked. pkg/PKGBUILD-bin is *expected* to lag: it
-# repackages a published release artifact, so it cannot move until the release
-# it names has been uploaded.
+# Only ui/dist/aur/bounce/PKGBUILD is checked. ui/dist/aur/bounce-bin/PKGBUILD
+# is *expected* to lag: it repackages a published release artifact, so it cannot
+# move until the release it names has been uploaded.
 check-version:
-	@pkgver=$$(sed -n 's/^pkgver=//p' pkg/PKGBUILD); \
+	@pkgver=$$(sed -n 's/^pkgver=//p' ui/dist/aur/bounce/PKGBUILD); \
 	if [ "$$pkgver" != "$(VERSION)" ]; then \
-	    echo "make: VERSION=$(VERSION) but pkg/PKGBUILD has pkgver=$$pkgver."; \
+	    echo "make: VERSION=$(VERSION) but ui/dist/aur/bounce/PKGBUILD has pkgver=$$pkgver."; \
 	    echo "      Reconcile them before cutting a release."; \
 	    exit 1; \
 	fi
@@ -100,12 +100,14 @@ macos-release: check-version
 
 linux-arch-release: check-version
 	mkdir -p releases
-	rm -f pkg/*.tar.zst
-	rm -rf pkg/bounce pkg/bounce-go-arti pkg/src pkg/pkg
-	cd pkg && makepkg --clean -f
-	cd pkg && makepkg --clean -f -p PKGBUILD-bin
-	mv pkg/*.tar.zst releases/
-	rm -rf pkg/bounce pkg/bounce-go-arti pkg/src pkg/pkg
+	rm -f ui/dist/aur/bounce/*.tar.zst ui/dist/aur/bounce-bin/*.tar.zst
+	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-go-arti ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
+	rm -rf ui/dist/aur/bounce-bin/src ui/dist/aur/bounce-bin/pkg
+	cd ui/dist/aur/bounce && makepkg --clean -f
+	cd ui/dist/aur/bounce-bin && makepkg --clean -f
+	mv ui/dist/aur/bounce/*.tar.zst ui/dist/aur/bounce-bin/*.tar.zst releases/
+	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-go-arti ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
+	rm -rf ui/dist/aur/bounce-bin/src ui/dist/aur/bounce-bin/pkg
 
 linux-debian-release: check-version
 	rm -f bounce
@@ -115,22 +117,24 @@ linux-debian-release: check-version
 	docker run --rm -it -v.:/go/src/bounce golang:1.27-trixie bash -c "cd src/bounce && make linux-debian-release-docker VERSION=$(VERSION)"
 
 linux-debian-release-docker:
-	apt update && apt install -y gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+	apt update && apt install -y gcc cmake pkg-config libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 	git config --global --add safe.directory /go/src/bounce
-	go build -tags migrated_fynedo
-	rm -rf pkg/debian
-	mkdir -p pkg/debian/bounce/DEBIAN
-	mkdir -p pkg/debian/bounce/usr/bin
-	mkdir -p pkg/debian/bounce/usr/share/applications
-	mkdir -p pkg/debian/bounce/usr/share/icons/hicolor/scalable/apps
-	mv bounce pkg/debian/bounce/usr/bin/bounce
-	sed 's/^Version:.*/Version: $(VERSION)/' pkg/control > pkg/debian/bounce/DEBIAN/control
-	cp pkg/bounce.desktop pkg/debian/bounce/usr/share/applications/
-	cp ui/assets/icon.svg pkg/debian/bounce/usr/share/icons/hicolor/scalable/apps/bounce.svg
+	git config --global --add safe.directory /go/src/bounce/encryption/oqs/liboqs
+	make -C encryption/oqs lib
+	go build
+	rm -rf ui/dist/debian/stage
+	mkdir -p ui/dist/debian/stage/bounce/DEBIAN
+	mkdir -p ui/dist/debian/stage/bounce/usr/bin
+	mkdir -p ui/dist/debian/stage/bounce/usr/share/applications
+	mkdir -p ui/dist/debian/stage/bounce/usr/share/icons/hicolor/scalable/apps
+	mv bounce ui/dist/debian/stage/bounce/usr/bin/bounce
+	sed 's/^Version:.*/Version: $(VERSION)/' ui/dist/debian/control > ui/dist/debian/stage/bounce/DEBIAN/control
+	cp ui/dist/linux/bounce.desktop ui/dist/debian/stage/bounce/usr/share/applications/
+	cp ui/assets/icon.svg ui/dist/debian/stage/bounce/usr/share/icons/hicolor/scalable/apps/bounce.svg
 	# The release asset is named bounce-$(VERSION).deb, which is the filename
-	# pkg/PKGBUILD-bin's source URL is built from. Producing it here removes a
-	# manual rename at upload time.
-	cd pkg/debian && dpkg-deb --build bounce && chown 1000:1000 bounce.deb && mv bounce.deb ../../releases/bounce-$(VERSION).deb && cd .. && rm -rf debian
+	# ui/dist/aur/bounce-bin/PKGBUILD's source URL is built from. Producing it
+	# here removes a manual rename at upload time.
+	cd ui/dist/debian/stage && dpkg-deb --build bounce && chown 1000:1000 bounce.deb && mv bounce.deb ../../../../releases/bounce-$(VERSION).deb && cd .. && rm -rf stage
 
 # -s -w leaves the symbol table and debug info out of libgojni.so, about 15 MB
 # per ABI. Gradle would strip them at packaging time, but only with its own
