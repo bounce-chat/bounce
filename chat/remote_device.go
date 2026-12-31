@@ -233,6 +233,35 @@ func (rd *remoteDevice) shutdown() {
 	}
 }
 
+func (rd *remoteDevice) closeSocketsForNetwork(networkName string) bool {
+	rd.Lock()
+	var matching []*socket
+	for _, s := range rd.sockets {
+		if s.underlying == nil {
+			continue
+		}
+		netName := s.underlying.underlyingNet
+		if netName == "" && s.underlying.conn != nil {
+			if addr := s.underlying.conn.LocalAddr(); addr != nil {
+				netName = addr.Network()
+			}
+		}
+		if netName == networkName {
+			matching = append(matching, s)
+		}
+	}
+	rd.Unlock()
+
+	for _, s := range matching {
+		s.close()
+	}
+	if len(matching) > 0 {
+		rd.pruneSockets()
+		return true
+	}
+	return false
+}
+
 func (rd *remoteDevice) send(s sendable) {
 	if rd.connectedSockets() == 0 {
 		completeSendable(s)

@@ -2,7 +2,7 @@
 .PHONY: macos-release
 .PHONY: linux-arch-release linux-debian-release linux-debian-release-docker
 .PHONY: android-bind android android-release android-clean
-.PHONY: clean check-version oqs oqs-windows oqs-android arti arti-windows arti-android
+.PHONY: clean check-version oqs oqs-windows oqs-android arti arti-windows arti-android i2pd
 -include .env
 
 # Stamped into the Debian control file and every release asset filename.
@@ -191,3 +191,6 @@ arti-windows:
 
 arti-android:
 	$(MAKE) -C network/tor/go-arti android
+
+i2pd:
+	$(MAKE) -C network/i2p lib

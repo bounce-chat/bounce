@@ -19,6 +19,7 @@ const redactedLogValue = "[redacted]"
 var unsanitizedLogs = os.Getenv("UNSANITIZED_LOGS") == "true"
 var nocolor = log.TextFormatter{DisableColors: true}
 var onionAddressPattern = regexp.MustCompile(`[a-z2-7]{56}`)
+var i2pAddressPattern = regexp.MustCompile(`\b[a-z2-7]{52}\b`)
 
 // The log file's name is set by installLogHooks, from the config directory of the first engine opened in the process
 var logfile = &timberjack.Logger{
@@ -76,8 +77,16 @@ func addressPseudonym(address string) string {
 	return "onion~" + hex.EncodeToString(hasher.Sum(nil))[:8]
 }
 
+func i2pAddressPseudonym(address string) string {
+	hasher := newHasher()
+	hasher.Write(pseudonymKey)
+	hasher.Write([]byte(address))
+	return "i2p~" + hex.EncodeToString(hasher.Sum(nil))[:8]
+}
+
 func sanitizeLogText(text string) string {
-	return onionAddressPattern.ReplaceAllStringFunc(text, addressPseudonym)
+	text = onionAddressPattern.ReplaceAllStringFunc(text, addressPseudonym)
+	return i2pAddressPattern.ReplaceAllStringFunc(text, i2pAddressPseudonym)
 }
 
 func sanitizeLogEntry(e *log.Entry) *log.Entry {

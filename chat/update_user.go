@@ -38,6 +38,7 @@ var errInvalidAddress = errors.New("address is not a valid onion service id")
 var errInvalidEncryptedDeviceSignature = errors.New("invalid encrypted device binding signature")
 
 var onionAddressRegex = regexp.MustCompile(`^[a-z2-7]{56}$`)
+var i2pAddressRegex = regexp.MustCompile(`^[a-z2-7]{52}$`)
 
 type updateUser struct {
 	Signer       ID `msgpack:"-" gorm:"not null"`

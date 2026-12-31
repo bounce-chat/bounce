@@ -739,7 +739,7 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 			return false
 		}
 		netProvider, ok := b.networkFor(l.Network)
-		if !ok {
+		if !ok || !b.isNetworkOnline(l.Network) {
 			continue
 		}
 		log.WithFields(log.Fields{

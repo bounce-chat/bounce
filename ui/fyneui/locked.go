@@ -8,7 +8,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 	"github.com/bounce-chat/bounce/chat"
-	"github.com/bounce-chat/bounce/network/tor"
+	"github.com/bounce-chat/bounce/network"
 	"github.com/bounce-chat/bounce/ui/i18n"
 	log "github.com/sirupsen/logrus"
 )
@@ -56,7 +56,7 @@ func lockedMessage(text string) *widget.Label {
 func (ui *ui) open(password string) {
 	ui.window.SetContent(lockedScreen(i18n.StartupOpening(), widget.NewProgressBarInfinite()))
 	go func() {
-		engine, err := chat.Open([]chat.Network{&tor.Network{}}, ui.platform, password)
+		engine, err := chat.Open(network.DefaultNetworks(), ui.platform, password)
 		if ui.state.closing.Load() {
 			if engine != nil {
 				engine.Shutdown()

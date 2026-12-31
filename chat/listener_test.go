@@ -499,3 +499,36 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	assert.Equal(t, "testnet", aliceHostListeners[0].Network)
 	assert.Equal(t, host.network.Address(), aliceHostListeners[0].Address)
 }
+
+func TestParseAddListenerPayloadValidatesI2PAddress(t *testing.T) {
+	t.Parallel()
+
+	validB32 := "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst"
+	rawValid, err := msgpack.Marshal(addListenerPayload{
+		Network:          "i2p",
+		Address:          validB32,
+		NetworkSignature: []byte{1, 2, 3},
+	})
+	assert.NoError(t, err)
+	parsed, err := parseAddListenerPayload(rawValid)
+	assert.NoError(t, err)
+	assert.Equal(t, "i2p", parsed.Network)
+	assert.Equal(t, validB32, parsed.Address)
+
+	for _, bad := range []string{
+		validB32 + ".b32.i2p",
+		validB32[:51],
+		validB32 + "a",
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST",
+		"0189efghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst",
+	} {
+		rawBad, err := msgpack.Marshal(addListenerPayload{
+			Network:          "i2p",
+			Address:          bad,
+			NetworkSignature: []byte{1, 2, 3},
+		})
+		assert.NoError(t, err)
+		_, err = parseAddListenerPayload(rawBad)
+		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for %q, got %v", bad, err)
+	}
+}

@@ -180,19 +180,15 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	b.background(b.keepEncryptedDevicePruned)
 	b.background(b.keepEncryptedChunksRequested)
 
-	callbacks := NetworkCallbacks{
-		NetworkOnline:  b.networkOnline,
-		NetworkOffline: b.networkOffline,
-	}
 	for _, netProvider := range b.networks {
 		if netProvider == b.network {
 			continue
 		}
-		go netProvider.Start(callbacks)
+		go netProvider.Start(b.networkCallbacksFor(netProvider))
 	}
 	go func() {
 		defer close(b.lifecycle.primaryNetworkDone)
-		b.network.Start(callbacks)
+		b.network.Start(b.networkCallbacksFor(b.network))
 	}()
 
 	return b, nil

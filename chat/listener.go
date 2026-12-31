@@ -121,6 +121,9 @@ func parseAddListenerPayload(data []byte) (addListenerPayload, error) {
 	if p.Network == "tor" && !onionAddressRegex.MatchString(p.Address) {
 		return addListenerPayload{}, errInvalidAddress
 	}
+	if p.Network == "i2p" && !i2pAddressRegex.MatchString(p.Address) {
+		return addListenerPayload{}, errInvalidAddress
+	}
 	return p, nil
 }
 

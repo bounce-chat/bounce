@@ -82,3 +82,28 @@ func TestTheLogFileCarriesNothingPeopleWrote(t *testing.T) {
 	assert.True(t, strings.Contains(text, "id=\"not sensitive\""))
 	assert.Equal(t, 4, strings.Count(text, redactedLogValue))
 }
+
+func TestTheLogFilePseudonymizesI2PAddressesWithoutTouchingIDs(t *testing.T) {
+	t.Parallel()
+	onion := newTestnet().Address()
+	b32 := strings.Repeat("a2b3", 13) // 52-char canonical base32 I2P address
+	deviceID := NewID().String()
+
+	entry := log.WithFields(log.Fields{
+		"peer":      b32,
+		"onion":     onion,
+		"device_id": deviceID,
+	})
+	entry.Message = "syncing i2p://" + b32 + ":" + deviceID + ":secret over " + onion
+	entry.Level = log.InfoLevel
+
+	line, err := nocolor.Format(sanitizeLogEntry(entry))
+	assert.NoError(t, err)
+	text := string(line)
+
+	assert.False(t, strings.Contains(text, b32), "i2p address must be pseudonymized: "+text)
+	assert.False(t, strings.Contains(text, onion), "onion address must be pseudonymized: "+text)
+	assert.True(t, strings.Contains(text, deviceID), "128-char hex device ID must stay intact: "+text)
+	assert.Equal(t, 2, strings.Count(text, i2pAddressPseudonym(b32)))
+	assert.Equal(t, 2, strings.Count(text, addressPseudonym(onion)))
+}

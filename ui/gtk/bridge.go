@@ -20,7 +20,7 @@ import (
 	"unsafe"
 
 	"github.com/bounce-chat/bounce/chat"
-	"github.com/bounce-chat/bounce/network/tor"
+	"github.com/bounce-chat/bounce/network"
 	"github.com/bounce-chat/bounce/platform"
 	"github.com/bounce-chat/bounce/ui/assets"
 	"github.com/bounce-chat/bounce/ui/i18n"
@@ -259,7 +259,7 @@ func (c *controller) onGTKShutdown() {
 func (c *controller) openEngine(password string) {
 	c.showLockedOpening(i18n.StartupOpening())
 	go func() {
-		eng, err := chat.Open([]chat.Network{&tor.Network{}}, c.platform, password)
+		eng, err := chat.Open(network.DefaultNetworks(), c.platform, password)
 		runOnUI(func() {
 			if err != nil {
 				c.handleOpenError(err, password)

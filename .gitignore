@@ -30,6 +30,8 @@ fyne_metadata_init.go
 /encryption/oqs/build
 /network/tor/go-arti/lib
 /network/tor/go-arti/rust/arti-ffi/target
+/network/i2p/lib
+/network/i2p/build
 /ui/windows/Bounce/bin
 /ui/windows/Bounce/obj
 /ui/windows/Bounce.Tests/bin
