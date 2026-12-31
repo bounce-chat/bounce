@@ -106,7 +106,14 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	// It is also never moved onto the keystore after its first run, as Open does for a user's install.  These run
 	// on machines with nobody at them, and one that was started a single time from a desktop session would from
 	// then on need that session's keyring to start at all.
-	kf, keys, err := unlock(platform, b.platform.ConfigDirectory+"/bounce.enc.db", "")
+	databaseFile := b.platform.ConfigDirectory + "/bounce.enc.db"
+	isFreshInstall, err := isFreshInstallForMigrations(platform.ConfigDirectory, databaseFile)
+	if err != nil {
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
+	kf, keys, err := unlock(platform, databaseFile, "")
 	if err != nil {
 		b.releaseInstance()
 		runningEngines.Add(-1)
@@ -116,12 +123,48 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 		log.Warn("the data in this install is not protected on this device: it has no keystore")
 	}
 
-	b.openEncryptedDatabase(keys.databaseKey())
+	databaseKey, networkKey := keys.databaseKey(), keys.networkKey()
+	storageCtx := &storageMigrationContext{
+		platform:     platform,
+		keyFile:      kf,
+		keys:         keys,
+		databaseFile: databaseFile,
+		networks:     b.networks,
+		databaseKey:  databaseKey,
+		networkKey:   networkKey,
+	}
+	if err := runStorageMigrations(storageCtx, encryptedStorageMigrations, isFreshInstall); err != nil {
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
+	databaseKey = storageCtx.databaseKey
+	networkKey = storageCtx.networkKey
+
+	isNewDB, err := b.openEncryptedDatabase(databaseKey)
+	if err != nil {
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
 	for _, netProvider := range b.networks {
-		netProvider.Load(b.platform.ConfigDirectory, keys.networkKey())
+		netProvider.Load(b.platform.ConfigDirectory, networkKey)
 	}
 	b.ensureLocalListeners()
 	b.openReferenceDatabase()
+	if err := runEngineMigrations(b, networkKey, encryptedEngineMigrations, isNewDB); err != nil {
+		if b.referenceDatabase != nil {
+			if refDB, dbErr := b.referenceDatabase.DB(); dbErr == nil {
+				refDB.Close()
+			}
+		}
+		if sqlDB, dbErr := b.database.DB(); dbErr == nil {
+			sqlDB.Close()
+		}
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
 
 	b.background(b.recheckEncryptedBlobStorageSize)
 	b.recheckUntrustedEncryptedFrameStorage()
@@ -267,8 +310,10 @@ func (b *Bounce) forgetDepartedPeers() {
 	b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 }
 
-func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
+func (b *Bounce) openEncryptedDatabase(databaseKey []byte) (bool, error) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.enc.db"
+	_, statErr := os.Stat(databasePath)
+	isNewDB := errors.Is(statErr, os.ErrNotExist)
 	databaseFile := databasePath + "?_key=" + sqlcipherKey(databaseKey)
 	if testing.Testing() {
 		databaseFile += "&_synchronous=OFF"
@@ -311,6 +356,16 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 		}).Fatal("error getting underlying database interface from gorm while opening database")
 	}
 	sqliteDB.SetMaxOpenConns(1)
+	if !isNewDB {
+		if err := checkDowngradeBeforeMigrate(sqliteDB, encryptedDatabaseMigrations, encryptedEngineMigrations); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
+		if err := runDatabaseMigrations(sqliteDB, encryptedDatabaseMigrations); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
+	}
 
 	// Migrate
 	err = b.database.AutoMigrate(
@@ -331,6 +386,12 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error migrating the database")
+	}
+	if isNewDB {
+		if err := stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(encryptedDatabaseMigrations)); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
 	}
 
 	b.ensureLocalDeviceIdentity()
@@ -353,6 +414,7 @@ func (b *Bounce) openEncryptedDatabase(databaseKey []byte) {
 			b.database.Delete(&sr)
 		}
 	}
+	return isNewDB, nil
 }
 
 func (b *Bounce) encryptedManagerProvisioned() bool {

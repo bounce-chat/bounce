@@ -76,7 +76,8 @@ func newEncryptedDeviceDatabase(t *testing.T) *Bounce {
 	t.Helper()
 	b := &Bounce{platform: Platform{ConfigDirectory: t.TempDir()}, encrypted: true}
 	assert.NoError(t, os.MkdirAll(b.platform.ConfigDirectory+"/blobs", 0700))
-	b.openEncryptedDatabase(randomTestBytes(masterKeySize))
+	_, err := b.openEncryptedDatabase(randomTestBytes(masterKeySize))
+	assert.NoError(t, err)
 	t.Cleanup(func() {
 		if db, err := b.database.DB(); err == nil {
 			db.Close()
