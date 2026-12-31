@@ -17,18 +17,18 @@ import (
 )
 
 // What the engine keeps in its blobs directory is encrypted.  A blob is the file's chunks, each sealed on its own with
-// AES-256-GCM under the file's local key, so any one of them can be read or written without the rest: a chunk is
-// served to a peer, a download is written a chunk at a time in whatever order the chunks arrive, and a video is read
-// from the middle.  The chunk's index is the nonce.  It is never used twice, because a key belongs to one file and a
-// chunk of that file only ever has one content, the one its hash in the file's record names.  A sealed chunk is 16
-// bytes longer than the chunk, so sealed chunk i starts at i times that longer size, and the blob is 16 bytes longer
-// than the file for every chunk in it.
+// AES-256-GCM-ChaCha20-Poly1305 under the file's 64-byte local key, so any one of them can be read or written without
+// the rest: a chunk is served to a peer, a download is written a chunk at a time in whatever order the chunks arrive,
+// and a video is read from the middle.  The chunk's index is the nonce.  It is never used twice, because a key belongs
+// to one file and a chunk of that file only ever has one content, the one its hash in the file's record names.  A
+// sealed chunk is 32 bytes longer than the chunk (16 B Poly1305 + 16 B GCM tags), so sealed chunk i starts at i times
+// that longer size, and the blob is 32 bytes longer than the file for every chunk in it.
 //
 // The local key is made when the blob is, is kept in the file's record and never leaves the install.  It is not the
 // key every recipient of the file holds, which seals chunks for encrypted devices.  A file kept anywhere else is the
 // user's own, where the user put it, and is not encrypted.
 
-const sealedChunkOverhead = 16
+const sealedChunkOverhead = 32
 const sealedChunkSize = fileChunkSize + sealedChunkOverhead
 
 // ErrFileInBlobs is returned in place of the location of a file the engine keeps in its blobs directory, where it is
@@ -79,16 +79,16 @@ func (p Platform) isBlobPath(path string) bool {
 }
 
 func newLocalKey() []byte {
-	key := make([]byte, 32)
+	key := make([]byte, symmetric.AES256GCMChaCha20Poly1305.KeySize())
 	crand.Read(key)
 	return key
 }
 
 func blobCipher(localKey []byte) (symmetric.AEAD, error) {
-	if len(localKey) != symmetric.AES256GCM.KeySize() {
+	if len(localKey) != symmetric.AES256GCMChaCha20Poly1305.KeySize() {
 		return nil, errNoLocalKey
 	}
-	return symmetric.AES256GCM.NewAEAD(localKey)
+	return symmetric.AES256GCMChaCha20Poly1305.NewAEAD(localKey)
 }
 
 func sealChunk(blob symmetric.AEAD, index int, data []byte) []byte {

@@ -352,19 +352,19 @@ func (bounceTor *Network) hiddenServiceKey(key []byte) (ed25519.PublicKey, []byt
 	return publicKey, privateKey
 }
 
-// The private key file is sealed with AES-256-GCM, with this as associated data so that nothing else the engine's key
-// might ever seal can be put in the file's place
+// The private key file is sealed with AES-256-GCM-ChaCha20-Poly1305, with this as associated data so that nothing else
+// the engine's key might ever seal can be put in the file's place
 var privateKeyFileDomain = "bounce-tor-private-key"
 
 func openSealedPrivateKey(sealed []byte, key []byte) ([]byte, error) {
-	return symmetric.AES256GCM.Open(key, sealed, []byte(privateKeyFileDomain))
+	return symmetric.AES256GCMChaCha20Poly1305.Open(key, sealed, []byte(privateKeyFileDomain))
 }
 
 // writeSealedPrivateKey seals the private key and puts it in place of whatever the file held.  The file is the
 // user's identity, so the sealed key is written beside it, synced, and read back and opened again before it is
 // renamed over the old file.
 func writeSealedPrivateKey(privateKeyFile string, privateKey []byte, key []byte) error {
-	sealed, err := symmetric.AES256GCM.Seal(key, privateKey, []byte(privateKeyFileDomain))
+	sealed, err := symmetric.AES256GCMChaCha20Poly1305.Seal(key, privateKey, []byte(privateKeyFileDomain))
 	if err != nil {
 		return err
 	}

@@ -546,7 +546,7 @@ private fun CreateCodeDialog(
 }
 
 /**
- * Shows a recovery code the one time it can be shown, as four rows of two
+ * Shows a recovery code the one time it can be shown, wrapped into rows of two
  * groups. It is closed by its button only, so that a stray tap outside does not
  * lose a code that cannot be shown again.
  */
@@ -559,7 +559,11 @@ private fun RecoveryCodeDialog(code: String, onDismiss: () -> Unit) {
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.security_code_title)) },
         text = {
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
                     text = stringResource(R.string.security_code_instructions),
                     style = MaterialTheme.typography.bodyMedium,

@@ -27,9 +27,9 @@ import (
 // rolled, when the key it replaces rides beside it until everything has been re-encrypted.
 
 const keyFileName = "bounce.key"
-const keyFileVersion = 1
-const masterKeySize = 32
-const keystoreSecretSize = 32
+const keyFileVersion = 2
+const masterKeySize = 64
+const keystoreSecretSize = 64
 
 // The cost of stretching a new password with Argon2id.  The values are written into the key file beside the salt, so
 // they can be raised later without stranding a file written under these.  Under go test, lower defaults keep
@@ -56,13 +56,12 @@ var passwordMemoryKiB uint32 = func() uint32 {
 const maximumPasswordPasses = 64
 const maximumPasswordMemoryKiB = 1024 * 1024
 
-// Every key is derived with BLAKE3's key derivation mode under a context of its own, so no two purposes can ever
-// share a key.  The contexts are part of the file format and must never change.  Attachments, when they are
-// encrypted, take a context of their own beside the database's.
-const primarySlotContext = "bounce.chat 2026-11-23 key file primary slot"
-const recoverySlotContext = "bounce.chat 2026-11-23 key file recovery slot"
-const keystoreCheckContext = "bounce.chat 2026-11-23 keystore check value"
-const recoveryCodeChecksumContext = "bounce.chat 2026-11-23 recovery code checksum"
+// Every key is derived with HKDF-SHA256-BLAKE3 under a context of its own, so no two purposes can ever share a key.
+// The contexts are part of the v2 file format and must never change.
+const primarySlotContext = "bounce.chat 2026-12-30 key file primary slot"
+const recoverySlotContext = "bounce.chat 2026-12-30 key file recovery slot"
+const keystoreCheckContext = "bounce.chat 2026-12-30 keystore check value"
+const recoveryCodeChecksumContext = "bounce.chat 2026-12-30 recovery code checksum"
 
 var ErrKeyFileDamaged = errors.New("the key file cannot be read")
 var ErrNoRecoveryCode = errors.New("this install has no recovery code")
@@ -71,9 +70,11 @@ var ErrMistypedRecoveryCode = errors.New("the recovery code has a typing mistake
 
 var errSlotNotOpened = errors.New("the key file slot does not open with this key")
 
-func deriveKey(context string, material []byte) []byte {
-	key := make([]byte, 32)
-	hashing.BLAKE3.DeriveKey(context, material, key)
+func deriveKey(context string, material []byte, length int) []byte {
+	key, err := hashing.HKDFSHA256BLAKE3.Derive(material, nil, context, length)
+	if err != nil {
+		panic("key derivation failed: " + err.Error())
+	}
 	return key
 }
 
@@ -103,11 +104,11 @@ func parseMasterKeySet(data []byte) (masterKeySet, error) {
 }
 
 func sealMasterKeySet(keys masterKeySet, wrappingKey []byte, associatedData []byte) ([]byte, error) {
-	return symmetric.AES256GCM.Seal(wrappingKey, keys.bytes(), associatedData)
+	return symmetric.AES256GCMChaCha20Poly1305.Seal(wrappingKey, keys.bytes(), associatedData)
 }
 
 func openMasterKeySet(sealed []byte, wrappingKey []byte, associatedData []byte) (masterKeySet, error) {
-	opened, err := symmetric.AES256GCM.Open(wrappingKey, sealed, associatedData)
+	opened, err := symmetric.AES256GCMChaCha20Poly1305.Open(wrappingKey, sealed, associatedData)
 	if err != nil {
 		return masterKeySet{}, errSlotNotOpened
 	}
@@ -154,7 +155,7 @@ type keyFile struct {
 }
 
 func keystoreCheckValue(keystoreSecret []byte) []byte {
-	return deriveKey(keystoreCheckContext, keystoreSecret)
+	return deriveKey(keystoreCheckContext, keystoreSecret, 32)
 }
 
 func (kf *keyFile) wrapped() bool {
@@ -235,10 +236,10 @@ func (kf *keyFile) primaryWrappingKey(keystoreSecret []byte, password string) []
 		material = append(material, keystoreSecret...)
 	}
 	if kf.PasswordUsed {
-		stretched := hashing.Argon2ID.Derive(norm.NFKC.Bytes([]byte(password)), kf.PasswordSalt, kf.PasswordPasses, kf.PasswordMemoryKiB, kf.PasswordLanes, 32)
+		stretched := hashing.Argon2IDScrypt.Derive(norm.NFKC.Bytes([]byte(password)), kf.PasswordSalt, kf.PasswordPasses, kf.PasswordMemoryKiB, kf.PasswordLanes, 64)
 		material = append(material, stretched...)
 	}
-	return deriveKey(primarySlotContext, material)
+	return deriveKey(primarySlotContext, material, symmetric.AES256GCMChaCha20Poly1305.KeySize())
 }
 
 // wrapWith sets the header for a primary slot wrapped by the given keystore secret and password, ready for save.  A
@@ -292,7 +293,7 @@ func (kf *keyFile) openPrimary(keystoreSecret []byte, password string) (masterKe
 // sealRecovery replaces the recovery slot with one that opens with the given recovery code secret
 func (kf *keyFile) sealRecovery(keys masterKeySet, recoverySecret []byte, createdAt int64) error {
 	kf.RecoveryCreatedAt = createdAt
-	sealed, err := sealMasterKeySet(keys, deriveKey(recoverySlotContext, recoverySecret), kf.recoveryAssociatedData())
+	sealed, err := sealMasterKeySet(keys, deriveKey(recoverySlotContext, recoverySecret, symmetric.AES256GCMChaCha20Poly1305.KeySize()), kf.recoveryAssociatedData())
 	if err != nil {
 		return err
 	}
@@ -304,7 +305,7 @@ func (kf *keyFile) openRecovery(recoverySecret []byte) (masterKeySet, error) {
 	if len(kf.Recovery) == 0 {
 		return masterKeySet{}, ErrNoRecoveryCode
 	}
-	keys, err := openMasterKeySet(kf.Recovery, deriveKey(recoverySlotContext, recoverySecret), kf.recoveryAssociatedData())
+	keys, err := openMasterKeySet(kf.Recovery, deriveKey(recoverySlotContext, recoverySecret, symmetric.AES256GCMChaCha20Poly1305.KeySize()), kf.recoveryAssociatedData())
 	if errors.Is(err, errSlotNotOpened) {
 		return masterKeySet{}, ErrWrongRecoveryCode
 	}
@@ -443,12 +444,12 @@ func (kf *keyFile) save(configDirectory string, keys masterKeySet) error {
 	return nil
 }
 
-// A recovery code is 16 random bytes and a 4 byte checksum of them, written as 32 characters in 8 groups of 4.  The
-// alphabet is the digits and the capital letters without I, L, O and U, so no two characters look alike and a code
-// read aloud or copied by hand survives.  The checksum is what lets a typing mistake be told apart from a code that
-// belongs to another install.
-const recoveryCodeSecretSize = 16
-const recoveryCodeChecksumSize = 4
+// A recovery code is 32 random bytes (256-bit classical / 128-bit post-quantum entropy) and a 3-byte checksum of them,
+// written as 56 characters in 14 groups of 4.  The alphabet is the digits and the capital letters without I, L, O and
+// U, so no two characters look alike and a code read aloud or copied by hand survives.  The checksum is what lets a
+// typing mistake be told apart from a code that belongs to another install.
+const recoveryCodeSecretSize = 32
+const recoveryCodeChecksumSize = 3
 
 var recoveryCodeEncoding = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
 
@@ -457,7 +458,7 @@ var recoveryCodeEncoding = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 var recoveryCodeInput = strings.NewReplacer(" ", "", "-", "", "\t", "", "\r", "", "\n", "", "O", "0", "I", "1", "L", "1")
 
 func recoveryCodeChecksum(recoverySecret []byte) []byte {
-	return deriveKey(recoveryCodeChecksumContext, recoverySecret)[:recoveryCodeChecksumSize]
+	return deriveKey(recoveryCodeChecksumContext, recoverySecret, recoveryCodeChecksumSize)
 }
 
 // newRecoveryCode returns a new code as it is shown to the user, and the secret it encodes

@@ -157,7 +157,7 @@ public sealed class LockedView : Grid
             Opacity = 0.85,
         });
 
-        var codeBox = new TextBox { Header = Strings.LockRecoveryCode(), FontFamily = new FontFamily("Consolas") };
+        var codeBox = new TextBox { Header = Strings.LockRecoveryCode(), FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
         var newPwBox = new PasswordBox { Header = Strings.LockNewPassword() };
         var confirmBox = new PasswordBox { Header = Strings.LockConfirmPassword() };
         var errText = new TextBlock

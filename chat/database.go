@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bounce-chat/bounce/encryption/sqlcipher"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -271,6 +272,19 @@ func (b *Bounce) requireEncryptedDatabase() {
 	}
 	if cipherStatus != "1" {
 		log.Fatal("the database was opened without encryption")
+	}
+	var provider string
+	err = b.database.Raw("PRAGMA cipher_provider").Scan(&provider).Error
+	if err != nil {
+		log.WithFields(log.Fields{
+			"error": err.Error(),
+		}).Fatal("error checking the database cipher provider")
+	}
+	if provider != sqlcipher.ProviderName {
+		log.WithFields(log.Fields{
+			"provider": provider,
+			"expected": sqlcipher.ProviderName,
+		}).Fatal("the database was opened with an unexpected cipher provider")
 	}
 }
 
