@@ -293,12 +293,12 @@ func (n *Network) Start(callbacks chat.NetworkCallbacks) {
 			"address":        n.Address(),
 			"bandwidth_kbps": relayBandwidthKBps,
 			"share_ratio":    relayShareRatio,
-		}).Info("starting embedded I2P router (relay, FFI)")
+		}).Info("starting embedded I2P router with relay enabled")
 	} else {
 		log.WithFields(log.Fields{
 			"version": ProviderVersion(),
 			"address": n.Address(),
-		}).Info("starting embedded I2P router (client-only, FFI)")
+		}).Info("starting embedded I2P router")
 	}
 
 	err = ffiStart(ffiConfig{
@@ -428,13 +428,15 @@ func (n *Network) pumpLogs(stopCh <-chan struct{}) {
 		if line == "" {
 			continue
 		}
-		entry := log.WithField("source", "i2p")
+		entry := log.WithField("network", "i2p")
 		switch {
-		case strings.Contains(line, "/error"), strings.Contains(line, "/critical"):
+		case strings.Contains(line, "/critical"):
 			entry.Error(line)
-		case strings.Contains(line, "/warn"):
+		case strings.Contains(line, "/error") && strings.Contains(line, "Reseed:"):
 			entry.Warn(line)
 		default:
+			// Routine libi2pd warnings and transient per-peer/per-tunnel errors are normal overlay
+			// chatter; Bounce's own liveness and startup logs surface real connectivity problems.
 			entry.Debug(line)
 		}
 	}

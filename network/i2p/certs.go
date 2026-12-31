@@ -19,6 +19,11 @@ func ensureReseedCerts(routerDir string) (string, error) {
 	if err := os.MkdirAll(reseedDir, 0700); err != nil {
 		return "", err
 	}
+	// Create an empty family directory so libi2pd does not emit a startup warning
+	// mentioning the local filesystem path on every boot.
+	if err := os.MkdirAll(filepath.Join(certsRoot, "family"), 0700); err != nil {
+		return "", err
+	}
 
 	entries, err := fs.ReadDir(embeddedReseedCerts, "i2pd/contrib/certificates/reseed")
 	if err != nil {

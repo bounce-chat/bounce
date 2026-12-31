@@ -972,17 +972,16 @@ func pumpTorLogs(records <-chan arti.LogRecord) {
 		}
 
 		entry := log.WithFields(log.Fields{
-			"source": "tor",
-			"target": record.Target,
+			"network": "tor",
+			"target":  record.Target,
 		})
 		switch record.Level {
 		case "ERROR":
 			entry.Error(record.Message)
-		case "WARN":
-			entry.Warn(record.Message)
-		case "INFO":
-			entry.Debug(record.Message) // Hide Arti logs when logging at Info level
 		default:
+			// Routine Arti WARN/INFO messages (preemptive circuit retries, single guard retries,
+			// HSDir quirks) are normal background chatter; Bounce's own bootstrap, online-status,
+			// and canary logs surface actual connectivity issues.
 			entry.Debug(record.Message)
 		}
 	}
