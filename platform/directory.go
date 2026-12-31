@@ -17,24 +17,15 @@ func GetConfigDirectory() string {
 		configDirectory = os.TempDir() + "/bounce-test-" + testID.String()
 	} else if runtime.GOOS == "android" {
 		configDirectory = "/data/data/chat.bounce/bounce"
-	} else if runtime.GOOS == "linux" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.WithFields(log.Fields{
-				"at":    "configDirectory",
-				"error": err.Error(),
-			}).Fatal("error getting home directory")
-		}
-		configDirectory = home + "/.bounce"
 	} else {
-		home, err := os.UserConfigDir()
+		configDir, err := os.UserConfigDir()
 		if err != nil {
 			log.WithFields(log.Fields{
 				"at":    "configDirectory",
 				"error": err.Error(),
 			}).Fatal("error getting user config directory")
 		}
-		configDirectory = home + "/bounce"
+		configDirectory = configDir + "/bounce"
 	}
 
 	err := os.MkdirAll(configDirectory+"/blobs/", 0700)
@@ -54,24 +45,15 @@ func GetEncryptedConfigDirectory() string {
 		configDirectory = os.TempDir() + "/bounce-encrypted-test-" + testID.String()
 	} else if runtime.GOOS == "android" {
 		configDirectory = "/data/data/chat.bounce/bounce-encrypted"
-	} else if runtime.GOOS == "linux" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.WithFields(log.Fields{
-				"at":    "configDirectory",
-				"error": err.Error(),
-			}).Fatal("error getting home directory")
-		}
-		configDirectory = home + "/.bounce-encrypted"
 	} else {
-		home, err := os.UserConfigDir()
+		configDir, err := os.UserConfigDir()
 		if err != nil {
 			log.WithFields(log.Fields{
 				"at":    "configDirectory",
 				"error": err.Error(),
 			}).Fatal("error getting user config directory")
 		}
-		configDirectory = home + "/bounce-encrypted"
+		configDirectory = configDir + "/bounce-encrypted"
 	}
 
 	err := os.MkdirAll(configDirectory+"/blobs/", 0700)
