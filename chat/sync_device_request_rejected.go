@@ -9,19 +9,13 @@ import (
 // time, but to avoid confusion about which request was rejected, the peer is passed directly to the UI.
 type syncDeviceRequestRejected struct{}
 
-func (sdrr *syncDeviceRequestRejected) getType() uint16 {
+func (sdrr *syncDeviceRequestRejected) FrameType() uint16 {
 	return typeSyncDeviceRequestRejected
-}
-
-func (sdrr *syncDeviceRequestRejected) getPayload() []byte {
-	return []byte{}
 }
 
 func (b *Bounce) handleSyncDeviceRequestRejected(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	if b.pairing.pendingSyncRequests == nil || !b.pairing.pendingSyncRequests.isExpectedFrom(peer.String()) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring sync device request rejected from a peer we did not recently make a sync request to")
+		log.WithField("peer", peer).Warn("ignoring sync device request rejected from a peer we did not recently make a sync request to")
 		return nil, false
 	}
 

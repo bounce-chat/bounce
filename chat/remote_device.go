@@ -3,286 +3,41 @@ package chat
 import (
 	"errors"
 	"net"
-	"sync"
 	"time"
 
+	"github.com/bounce-chat/bounce/chat/internal/peering"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	log "github.com/sirupsen/logrus"
 )
 
-const keepAliveFrequency = 45 * time.Second
-const socketIdleTimeout = 135 * time.Second
-
-const lastSeenUpdateInterval = time.Minute
-const sendTimeout = time.Duration(15 * time.Second)
-const sendChunkTimeout = time.Duration(120 * time.Second)
-
-// Frame handlers run in their own goroutines, so without a bound a peer could spawn as many as it can
-// send frames. Each remote device gets maximumRunningHandlersPerDevice concurrent handlers, and the whole engine
-// gets maximumRunningHandlersGlobal, so that many peers cannot collectively exhaust memory either. When the slots
-// are full the read loop for that socket blocks, which applies back-pressure to the peer through the
-// socket rather than queueing frames in memory.
-const maximumRunningHandlersPerDevice = 10
-const maximumRunningHandlersGlobal = 256
+const (
+	keepAliveFrequency              = peering.KeepAliveFrequency
+	socketIdleTimeout               = peering.SocketIdleTimeout
+	lastSeenUpdateInterval          = time.Minute
+	sendTimeout                     = peering.SendTimeout
+	sendChunkTimeout                = peering.SendChunkTimeout
+	maximumRunningHandlersPerDevice = peering.MaxRunningHandlersPerDevice
+	maximumRunningHandlersGlobal    = peering.MaxRunningHandlersGlobal
+)
 
 var errUserBlocked = errors.New("refusing to send to blocked user")
 
-// acquireHandlerSlot takes a slot from slots, giving up if the socket closes first so that a read
-// loop parked on a full semaphore cannot outlive its socket.
-func acquireHandlerSlot(slots chan struct{}, closer chan struct{}) bool {
-	select {
-	case slots <- struct{}{}:
-		return true
-	case <-closer:
-		return false
-	}
+type (
+	remoteDevice        = peering.RemoteDevice
+	socket              = peering.Socket
+	completableSendable = wire.Completable
+)
+
+func newRemoteDevice(peerID ID) *remoteDevice { return peering.NewRemoteDevice(peerID) }
+func drain(ch chan sendable)                  { peering.Drain(ch) }
+func completeSendable(s sendable)             { peering.CompleteSendable(s) }
+func acquireHandlerSlot(slots, closer chan struct{}) bool {
+	return peering.AcquireHandlerSlot(slots, closer)
 }
+func releaseHandlerSlot(slots chan struct{}) { peering.ReleaseHandlerSlot(slots) }
 
-func releaseHandlerSlot(slots chan struct{}) {
-	<-slots
-}
-
-func drain(ch chan sendable) {
-	for {
-		select {
-		case s := <-ch:
-			completeSendable(s)
-		default:
-			return
-		}
-	}
-}
-
-type completableSendable interface {
-	complete()
-}
-
-func completeSendable(s sendable) {
-	if cs, ok := s.(completableSendable); ok {
-		cs.complete()
-	}
-}
-
-func isCatchUp(s sendable) bool {
-	return s.getType() == typeCatchUp || s.getType() == typeEncryptedCatchUp
-}
-
-type remoteDevice struct {
-	sync.Mutex
-	peerID          ID
-	peerSigGen      uint32
-	peerPublicKey   []byte
-	messages        chan sendable
-	chunks          chan sendable
-	sockets         []*socket
-	handlerSlots    chan struct{}
-	catchUpMutex    sync.Mutex
-	catchUpInFlight bool
-	uploadRescan    bool
-}
-
-func (rd *remoteDevice) signingKey() (uint32, []byte) {
-	rd.Lock()
-	defer rd.Unlock()
-	return rd.peerSigGen, rd.peerPublicKey
-}
-
-func (rd *remoteDevice) beginCatchUp() bool {
-	rd.catchUpMutex.Lock()
-	defer rd.catchUpMutex.Unlock()
-	if rd.catchUpInFlight {
-		return false
-	}
-	rd.catchUpInFlight = true
-	return true
-}
-
-func (rd *remoteDevice) finishCatchUp() {
-	rd.catchUpMutex.Lock()
-	rd.catchUpInFlight = false
-	rd.uploadRescan = false
-	rd.catchUpMutex.Unlock()
-}
-
-func (rd *remoteDevice) beginEncryptedUpload() bool {
-	rd.catchUpMutex.Lock()
-	defer rd.catchUpMutex.Unlock()
-	if rd.catchUpInFlight {
-		rd.uploadRescan = true
-		return false
-	}
-	rd.catchUpInFlight = true
-	rd.uploadRescan = false
-	return true
-}
-
-func (rd *remoteDevice) finishEncryptedUpload(allowRescan bool) bool {
-	rd.catchUpMutex.Lock()
-	defer rd.catchUpMutex.Unlock()
-	if allowRescan && rd.uploadRescan {
-		rd.uploadRescan = false
-		return true
-	}
-	rd.uploadRescan = false
-	rd.catchUpInFlight = false
-	return false
-}
-
-func newRemoteDevice(peerID ID) *remoteDevice {
-	return &remoteDevice{
-		peerID:       peerID,
-		messages:     make(chan sendable, 50),
-		chunks:       make(chan sendable, 10),
-		sockets:      make([]*socket, 0),
-		handlerSlots: make(chan struct{}, maximumRunningHandlersPerDevice),
-	}
-}
-
-func (rd *remoteDevice) connectedSockets() int {
-	rd.Lock()
-	defer rd.Unlock()
-
-	count := 0
-	for _, s := range rd.sockets {
-		s.Lock()
-		if s.alive && time.Since(s.lastRead) < socketIdleTimeout {
-			count += 1
-		}
-		s.Unlock()
-	}
-	return count
-}
-
-func (rd *remoteDevice) pruneSockets() {
-	rd.Lock()
-	defer rd.Unlock()
-
-	aliveSockets := []*socket{}
-	for _, s := range rd.sockets {
-		s.Lock()
-		alive := s.alive
-		recentRead := time.Since(s.lastRead) < socketIdleTimeout
-		s.Unlock()
-		if alive && recentRead {
-			aliveSockets = append(aliveSockets, s)
-		} else {
-			s.close()
-		}
-	}
-	rd.sockets = aliveSockets
-	for i, s := range rd.sockets {
-		s.Lock()
-		if i == 0 {
-			s.chunkDuty = true
-		} else {
-			s.chunkDuty = false
-		}
-		s.Unlock()
-	}
-
-	if len(rd.sockets) > connectionsPerDevice {
-		extra := rd.sockets[len(rd.sockets)-1]
-		rd.sockets = rd.sockets[:len(rd.sockets)-1]
-		extra.close()
-	}
-
-	// Drain pending frames when no sockets are connected
-	if len(rd.sockets) == 0 {
-		drain(rd.messages)
-		drain(rd.chunks)
-	}
-}
-
-func (rd *remoteDevice) addTunnel(tunnel *deviceTunnel) (*socket, bool) {
-	rd.Lock()
-	if len(tunnel.peerPublicKey) > 0 {
-		rd.peerSigGen = tunnel.peerSigGen
-		rd.peerPublicKey = tunnel.peerPublicKey
-	}
-
-	wasDisconnected := true
-	for _, existing := range rd.sockets {
-		existing.Lock()
-		alive := existing.alive && time.Since(existing.lastRead) < socketIdleTimeout
-		existing.Unlock()
-		if alive {
-			wasDisconnected = false
-			break
-		}
-	}
-
-	s := &socket{
-		underlying: tunnel,
-		alive:      true,
-		lastRead:   time.Now(),
-		closer:     make(chan struct{}),
-	}
-	rd.sockets = append(rd.sockets, s)
-	rd.Unlock()
-
-	rd.pruneSockets()
-	return s, wasDisconnected
-}
-
-func (rd *remoteDevice) shutdown() {
-	rd.Lock()
-	sockets := append([]*socket(nil), rd.sockets...)
-	rd.Unlock()
-
-	for _, s := range sockets {
-		s.close()
-	}
-}
-
-func (rd *remoteDevice) send(s sendable) {
-	if rd.connectedSockets() == 0 {
-		completeSendable(s)
-		return
-	}
-
-	if isCatchUp(s) {
-		select {
-		case rd.messages <- s:
-		default:
-			completeSendable(s)
-			log.Warn("dropping catch up from outgoing remote device channel, channel is backed up")
-		}
-		return
-	}
-
-	select {
-	case rd.messages <- s:
-	case <-time.After(sendTimeout):
-		log.Warn("dropping sendable frame from outgoing remote device channel, channel is backed up")
-	}
-}
-
-func (rd *remoteDevice) sendChunk(s sendable) {
-	if rd.connectedSockets() == 0 {
-		return
-	}
-
-	select {
-	case rd.chunks <- s:
-	case <-time.After(sendChunkTimeout):
-		log.Warn("dropping chunk from outgoing remote device channel, channel is backed up")
-	}
-}
-
-type socket struct {
-	sync.Mutex
-	underlying *deviceTunnel
-	alive      bool
-	lastRead   time.Time
-	chunkDuty  bool
-	closer     chan struct{}
-	closeOnce  sync.Once
-}
-
-// readTrackingConn wraps a net.Conn so socket.lastRead advances whenever bytes
-// arrive on the wire, keeping slow multi-megabyte frame reads from being pruned
-// as idle before the full frame finishes arriving.  When bounce is set, it also
-// marks catch-up frames in transit so the reference retry loop does not send a
-// duplicate request while a slow catch-up is actively streaming in.
+// readTrackingConn wraps a net.Conn so socket.LastRead advances whenever bytes arrive on the wire,
+// and marks catch-up frames in transit so the reference retry loop does not duplicate requests mid-stream.
 type readTrackingConn struct {
 	net.Conn
 	sock   *socket
@@ -294,13 +49,13 @@ func (c readTrackingConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	if n > 0 {
 		c.sock.Lock()
-		c.sock.lastRead = time.Now()
+		c.sock.LastRead = time.Now()
 		c.sock.Unlock()
 	}
 	return n, err
 }
 
-func (c readTrackingConn) onCatchUpReadStart() {
+func (c readTrackingConn) OnCatchUpReadStart() {
 	if c.bounce == nil {
 		return
 	}
@@ -309,33 +64,15 @@ func (c readTrackingConn) onCatchUpReadStart() {
 	c.bounce.locks.referenceRequest.Unlock()
 }
 
-func (c readTrackingConn) onCatchUpReadEnd() {
+func (c readTrackingConn) OnCatchUpReadEnd() {
 	if c.bounce == nil {
 		return
 	}
 	c.bounce.endActiveCatchUp(c.peer)
 }
 
-func (s *socket) close() {
-	s.closeOnce.Do(func() {
-		s.Lock()
-		s.alive = false
-		s.Unlock()
-		close(s.closer)
-		s.underlying.Close()
-	})
-}
-
 func (b *Bounce) getRemoteDevice(peerID ID) *remoteDevice {
-	b.devicePool.deviceMutex.Lock()
-	defer b.devicePool.deviceMutex.Unlock()
-
-	rd, ok := b.devicePool.devices[peerID]
-	if !ok {
-		rd = newRemoteDevice(peerID)
-		b.devicePool.devices[peerID] = rd
-	}
-	return rd
+	return b.devicePool.GetOrCreate(peerID)
 }
 
 func (b *Bounce) insertConnectionIntoDevicePool(conn net.Conn, role handshakeRole, expectedPeerID ID) (*deviceTunnel, error) {
@@ -348,28 +85,18 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 		return nil, errors.New("engine offline or shutting down")
 	}
 
-	b.devicePool.trackPendingHandshake(conn)
+	b.devicePool.TrackPendingHandshake(conn)
 	tunnel, err := performDeviceHandshake(
-		conn,
-		expectedGeneration,
-		role,
-		b.localDeviceID,
-		b.localSigGen,
-		b.localPublicSignKey,
-		b.localPrivateSignKey,
-		expectedPeerID,
-		b.limits.getProtocolHandshakeTimeout(),
+		conn, expectedGeneration, role,
+		b.localDeviceID, b.localSigGen, b.localPublicSignKey, b.localPrivateSignKey,
+		expectedPeerID, b.limits.getProtocolHandshakeTimeout(),
 	)
-	b.devicePool.untrackPendingHandshake(conn)
+	b.devicePool.UntrackPendingHandshake(conn)
 	if err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("closing connection from peer with incompatible protocol generation")
+			log.WithError(err).Warn("closing connection from peer with incompatible protocol generation")
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Debug("device handshake failed")
+			log.WithError(err).Debug("device handshake failed")
 		}
 		return nil, err
 	}
@@ -384,54 +111,42 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	}
 
 	rd := b.getRemoteDevice(peer)
-	s, wasDisconnected := rd.addTunnel(tunnel)
+	s, wasDisconnected := rd.AddTunnel(tunnel)
 
 	if b.lifecycle.shutdownStarted.Load() || (b.lifecycle.networkHasBeenOnline.Load() && !b.lifecycle.networkIsOnline.Load()) || b.peerIsBlocked(peer) {
-		s.close()
-		rd.pruneSockets()
+		s.Close()
+		rd.PruneSockets()
 		return nil, errors.New("connection closed during handshake")
 	}
 
 	s.Lock()
-	alive := s.alive
+	alive := s.Alive
 	s.Unlock()
 	if !alive {
 		return tunnel, nil
 	}
 
-	// If this peer had no live sockets before this connection, any references still sitting in
-	// referenceDatabase for it belonged to a dead connection and would otherwise suppress new
-	// referenceRequests for referenceRetryInterval (30s) when the peer re-offers on reconnect.
 	if wasDisconnected {
 		b.forgetReferencesFrom(peer)
 		b.setIncompleteOfferFrom(peer, false)
 	}
 
-	// Read and write frames from this socket
 	if !b.background(func() { b.readFrames(rd, s) }) {
-		s.close()
+		s.Close()
 		return tunnel, nil
 	}
 	if !b.background(func() { b.writeFrames(rd, s) }) {
-		s.close()
+		s.Close()
 		return tunnel, nil
 	}
 
 	if !b.encrypted {
-		// Associate this connection with the user it belongs to, whether the peer is one of their devices or one of
-		// their encrypted devices, so the user's pool shows them reachable either way
 		if owner, ok := b.peerOwner(peer); ok {
 			b.insertRemoteDeviceIntoPool(peer, poolTypeUser, owner)
 		}
-
-		// If this is an encrypted device, tell it which mailboxes we can read first.  Once its offer/catch-up has
-		// landed we upload what it is missing, so we learn what it already holds and avoid re-uploading duplicates.
-		encryptedPeer := b.isEncryptedDevice(peer)
-		if encryptedPeer {
+		if b.isEncryptedDevice(peer) {
 			b.background(func() { b.sendMailboxRequest(peer) })
 		} else {
-			// Cancel any in-flight reference offer stuck waiting on an older/dead socket so
-			// this fresh connection starts a clean reference flow immediately.
 			b.cancelPendingReferenceOffers(peer)
 			b.sendReferences(peer)
 			if wasDisconnected {
@@ -445,59 +160,31 @@ func (b *Bounce) insertConnectionIntoDevicePoolWithGeneration(conn net.Conn, exp
 	return tunnel, nil
 }
 
-func frameAllowedWithoutProfile(frameType uint16) bool {
-	allowedFrames := []uint16{
-		typeSyncDeviceRequestAccepted,
-		typeSyncDeviceRequestRejected,
-		typeKeepAlive,
-	}
-
-	for _, allowed := range allowedFrames {
-		if frameType == allowed {
-			return true
-		}
-	}
-
-	return false
-}
-
 func (b *Bounce) getDeviceOrEncryptedSyncDevice(peer ID) (bool, bool, device, encryptedDevice) {
-	var deviceIsKnown bool
-	var deviceIsEncrypted bool
-	var dev device
-	var ed encryptedDevice
-	dev, deviceIsKnown = b.getDeviceByID(peer)
-	if !deviceIsKnown {
-		if cu, hasProfile := b.currentUser(); hasProfile {
-			err := b.database.Where("id = ? AND user_id = ?", peer, cu.ID).First(&ed).Error
-			if err == nil {
-				deviceIsKnown = true
-				deviceIsEncrypted = true
-			}
+	dev, known := b.getDeviceByID(peer)
+	if known {
+		return true, false, dev, encryptedDevice{}
+	}
+	if cu, hasProfile := b.currentUser(); hasProfile {
+		if ed, found := findOne[encryptedDevice](b.database, "id = ? AND user_id = ?", peer, cu.ID); found {
+			return true, true, device{}, ed
 		}
 	}
-
-	return deviceIsKnown, deviceIsEncrypted, dev, ed
+	return false, false, device{}, encryptedDevice{}
 }
 
 func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 	if b.lifecycle.shutdownStarted.Load() {
-		s.close()
 		return
 	}
-	handlers := b.getHandlers(b.encrypted)
-	peer := rd.peerID
+	peer := rd.PeerID
 
 	var profile user
-	var profileExists bool
-	var deviceIsKnown bool
-	var deviceIsEncrypted bool
-	var deviceIsAnotherUsersEncryptedDevice bool
+	var profileExists, deviceIsKnown, deviceIsEncrypted, deviceIsAnotherUsersEncryptedDevice, ownerKnown bool
 	var dev device
 	var ed encryptedDevice
 	var ownerID ID
-	var ownerKnown bool
-	// A peer we cannot place is only looked up again once something that could place it has happened
+
 	identities := b.watchPeerIdentities()
 	if !b.encrypted {
 		profile, profileExists = b.currentUser()
@@ -508,9 +195,8 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		ownerID, ownerKnown = b.peerOwner(peer)
 	}
 
-	// When this socket last recorded that its device was seen
 	var lastSeenRecorded time.Time
-	trackedConn := readTrackingConn{Conn: s.underlying, sock: s, bounce: b, peer: peer}
+	trackedConn := readTrackingConn{Conn: s.Underlying, sock: s, bounce: b, peer: peer}
 
 	for {
 		maxPayload := uint32(maximumPayloadFromUnknownDevice)
@@ -528,21 +214,19 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 		} else if deviceIsKnown || deviceIsAnotherUsersEncryptedDevice {
 			maxPayload = uint32(maximumPayloadFromKnownDevice)
 		}
+
 		frameType, data, sigVersion, sigData, err := readFrameWithLimit(trackedConn, maxPayload)
 		if err != nil {
-			s.close()
-			if !b.lifecycle.shutdownStarted.Load() && rd.connectedSockets() == 0 {
+			s.Close()
+			if !b.lifecycle.shutdownStarted.Load() && rd.ConnectedSockets() == 0 {
 				b.cancelPendingReferenceOffers(peer)
 				b.flushCatchUpNotifications(peer)
 			}
 			return
 		}
 
-		if b.devicePool.isRevoked(peer) {
-			// Drop everything from a revoked device except what it needs to learn it is revoked
-			if !(frameType == typeReferenceRequest || frameType == typeKeepAlive || frameType == typeAck) {
-				continue
-			}
+		if b.devicePool.IsRevoked(peer) && !frameAllowedFromRevoked(frameType) {
+			continue
 		}
 
 		identityChanged := identities.changed()
@@ -550,31 +234,21 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			ownerID, ownerKnown = b.peerOwner(peer)
 		}
 		if ownerKnown && b.blockedUser(ownerID) {
-			s.close()
+			s.Close()
 			return
 		}
-
 		if b.lifecycle.shutdownStarted.Load() {
 			return
 		}
 
 		if !b.encrypted {
-			// Make sure that we can handle this type of frame without a profile if we don't have one
 			if !profileExists {
-				// Re-check if we have a profile if needed, just in case one was setup between the last frame and this frame
 				profile, profileExists = b.currentUser()
 			}
-			if !profileExists {
-				if !frameAllowedWithoutProfile(frameType) {
-					log.WithFields(log.Fields{
-						"frame_type": frameType,
-						"peer":       peer,
-					}).Warn("peer sent a frame that cannot be handled when no profile exists")
-					continue
-				}
+			if !profileExists && !frameAllowedWithoutProfile(frameType) {
+				log.WithFields(log.Fields{"frame_type": frameType, "peer": peer}).Warn("peer sent a frame that cannot be handled when no profile exists")
+				continue
 			}
-
-			// Re-check if we're aware of this device, once something has happened that could have made us aware
 			if !deviceIsKnown && identityChanged {
 				deviceIsKnown, deviceIsEncrypted, dev, ed = b.getDeviceOrEncryptedSyncDevice(peer)
 				if !deviceIsKnown {
@@ -584,93 +258,67 @@ func (b *Bounce) readFrames(rd *remoteDevice, s *socket) {
 			if deviceIsKnown && profileExists && time.Since(lastSeenRecorded) >= lastSeenUpdateInterval {
 				lastSeenRecorded = time.Now()
 				lastSeen := lastSeenRecorded.Unix()
-				if deviceIsEncrypted {
-					b.emit(DeviceLastSeen{ID: ed.ID, LastSeen: lastSeen})
-				} else {
-					if dev.UserID == profile.ID {
-						b.emit(DeviceLastSeen{ID: dev.ID, LastSeen: lastSeen})
-					}
-				}
-
 				table := "devices"
 				if deviceIsEncrypted {
 					table = "encrypted_devices"
+					b.emit(DeviceLastSeen{ID: ed.ID, LastSeen: lastSeen})
+				} else if dev.UserID == profile.ID {
+					b.emit(DeviceLastSeen{ID: dev.ID, LastSeen: lastSeen})
 				}
-				err := b.database.Table(table).Where("id = ?", peer).Updates(map[string]interface{}{"last_seen": lastSeen}).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"peer":  peer,
-						"error": err.Error(),
-					}).Error("error updating last time device was seen")
+				if err := b.database.Table(table).Where("id = ?", peer).Updates(map[string]interface{}{"last_seen": lastSeen}).Error; err != nil {
+					log.WithFields(log.Fields{"peer": peer, "error": err.Error()}).Error("error updating last time device was seen")
 				}
 			}
 		}
 
-		handler, ok := handlers[frameType]
+		handler, ok := b.handlerFor(frameType, b.encrypted)
 		if !ok {
-			log.WithFields(log.Fields{
-				"peer": peer,
-				"type": frameType,
-			}).Error("peer sent an unsupported frame type")
-		} else {
-			// Wait for a handler slot for this peer and then for the engine as a whole before spawning the
-			// handler. While waiting we are not reading from the socket, which is the back-pressure.
-			if !acquireHandlerSlot(rd.handlerSlots, s.closer) {
-				return
-			}
-			if !acquireHandlerSlot(b.lifecycle.handlerSlots, s.closer) {
-				releaseHandlerSlot(rd.handlerSlots)
-				return
-			}
-			if !b.startHandler() {
-				releaseHandlerSlot(b.lifecycle.handlerSlots)
-				releaseHandlerSlot(rd.handlerSlots)
-				return
-			}
-			// Snapshot the delivery-record clear generation as the frame leaves the wire so an
-			// in-flight ack or relayed frame from before a group rollback cannot resurrect delivery
-			// records that clearDeliveryRecordsForFailedDelete / clearGroupDeliveryRecordsForUser wiped.
-			clearGen := b.locks.deliveryClearGen.Load()
-			go func() {
-				defer releaseHandlerSlot(rd.handlerSlots)
-				defer releaseHandlerSlot(b.lifecycle.handlerSlots)
-				defer b.lifecycle.runningHandlers.Done()
-				defer func() {
-					if r := recover(); r != nil {
-						log.WithFields(log.Fields{
-							"peer":  peer,
-							"panic": r,
-						}).Error("recovered a panic in a handler")
-					}
-				}()
+			log.WithFields(log.Fields{"peer": peer, "type": frameType}).Error("peer sent an unsupported frame type")
+			continue
+		}
 
-				log.WithFields(log.Fields{
-					"peer": peer,
-					"type": frameType,
-					"size": len(data),
-				}).Debug("handling a frame")
-
-				sig, ok, _ := b.resolveIncomingSignature(frameType, sigVersion, data, sigData, false)
-				if !ok {
-					return
-				}
-
-				var br broadcastable
-				var firstTimeSeen bool
-				if frameType == typeAck {
-					br, firstTimeSeen = b.handleAckWithClearGen(peer, data, clearGen)
-				} else {
-					br, firstTimeSeen = handler(peer, data, sig, false)
-				}
-				if br != nil {
-					go b.sendAck(peer, br.getType(), br.getID())
-					b.markDeliveredToIfGen(br, peer, clearGen)
-					if firstTimeSeen {
-						b.broadcast(br)
-					}
+		if !acquireHandlerSlot(rd.HandlerSlots, s.Closer) {
+			return
+		}
+		if !acquireHandlerSlot(b.lifecycle.handlerSlots, s.Closer) {
+			releaseHandlerSlot(rd.HandlerSlots)
+			return
+		}
+		if !b.startHandler() {
+			releaseHandlerSlot(b.lifecycle.handlerSlots)
+			releaseHandlerSlot(rd.HandlerSlots)
+			return
+		}
+		clearGen := b.locks.deliveryClearGen.Load()
+		go func() {
+			defer releaseHandlerSlot(rd.HandlerSlots)
+			defer releaseHandlerSlot(b.lifecycle.handlerSlots)
+			defer b.lifecycle.runningHandlers.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					log.WithFields(log.Fields{"peer": peer, "panic": r}).Error("recovered a panic in a handler")
 				}
 			}()
-		}
+
+			sig, sigOK, _ := b.resolveIncomingSignature(frameType, sigVersion, data, sigData, false)
+			if !sigOK {
+				return
+			}
+			var br broadcastable
+			var firstTimeSeen bool
+			if frameType == typeAck {
+				br, firstTimeSeen = b.handleAckWithClearGen(peer, data, clearGen)
+			} else {
+				br, firstTimeSeen = handler(b, peer, data, sig, false)
+			}
+			if br != nil {
+				go b.sendAck(peer, br.FrameType(), br.GetID())
+				b.markDeliveredToIfGen(br, peer, clearGen)
+				if firstTimeSeen {
+					b.broadcast(br)
+				}
+			}
+		}()
 	}
 }
 
@@ -678,9 +326,8 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 	if b.lifecycle.shutdownStarted.Load() {
 		return
 	}
-	peer := rd.peerID
+	peer := rd.PeerID
 	b.updateUserOnlineStatus(peer)
-	encryptedHandlers := b.getHandlers(true)
 
 	identities := b.watchPeerIdentities()
 	ownerID, ownerKnown := b.peerOwner(peer)
@@ -690,59 +337,32 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 			ownerID, ownerKnown = b.peerOwner(peer)
 		}
 		if ownerKnown && b.blockedUser(ownerID) {
-			// Close all connections to blocked users
 			return errUserBlocked
 		}
-
-		if b.devicePool.isRevoked(peer) {
-			// Only send revoked devices frames that are used to tell them they are revoked, and keep alives
-			if !(br.getType() == typeReferenceOffer || br.getType() == typeCatchUp || br.getType() == typeUpdateDevice || br.getType() == typeKeepAlive || br.getType() == typeAck) {
-				log.WithFields(log.Fields{
-					"type": br.getType(),
-					"peer": peer,
-				}).Warn("attempt to send unexpected frame to revoked device")
-				return nil
-			}
+		if b.devicePool.IsRevoked(peer) && !frameAllowedToRevoked(br.FrameType()) {
+			log.WithFields(log.Fields{"type": br.FrameType(), "peer": peer}).Warn("attempt to send unexpected frame to revoked device")
+			return nil
 		}
-
-		// Make sure only frames that can be sent to encrypted devices get sent to encrypted devices
-		isEncrypted := b.isEncryptedDevice(peer)
-		if isEncrypted {
-			if _, ok := encryptedHandlers[br.getType()]; !ok {
-				log.WithFields(log.Fields{
-					"type": br.getType(),
-					"peer": peer,
-				}).Error("refusing to send frame that cannot be handled on encrypted device to encrypted device")
-				return nil
-			}
+		if b.isEncryptedDevice(peer) && !frameAllowedToEncryptedDevice(br.FrameType()) {
+			log.WithFields(log.Fields{"type": br.FrameType(), "peer": peer}).Error("refusing to send frame that cannot be handled on encrypted device to encrypted device")
+			return nil
 		}
 
 		frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(br)
 		if !ok {
 			return nil
 		}
-
-		err := writeFrame(s.underlying, frameType, payload, sigVersion, sigData)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-				"peer":  peer,
-				"type":  br.getType(),
-			}).Debug("error writing frame")
-
-			s.close()
+		if err := writeFrame(s.Underlying, frameType, payload, sigVersion, sigData); err != nil {
+			log.WithFields(log.Fields{"error": err.Error(), "peer": peer, "type": br.FrameType()}).Debug("error writing frame")
+			s.Close()
 			if !b.lifecycle.shutdownStarted.Load() {
 				b.updateUserOnlineStatus(peer)
 			}
-
-			// If this socket died during a write, but there are other sockets that might still be alive,
-			// send references for anything that might not have made it through this socket
-			if rd.connectedSockets() > 0 && !b.encrypted {
+			if rd.ConnectedSockets() > 0 && !b.encrypted {
 				b.scheduleSendReferences(peer)
 			}
 			return err
 		}
-
 		return nil
 	}
 
@@ -750,64 +370,36 @@ func (b *Bounce) writeFrames(rd *remoteDevice, s *socket) {
 	defer sendKeepAlive.Stop()
 
 	for {
-		// Only one socket at a time is responsible for sending chunks, in order to keep other
-		// frames delivering in a low latency way while a large file is being transferred
 		s.Lock()
-		chunkDuty := s.chunkDuty
+		chunkDuty := s.ChunkDuty
 		s.Unlock()
+		var chunks chan sendable
 		if chunkDuty {
-			select {
-			case <-s.closer:
-				log.WithFields(log.Fields{
-					"peer": peer,
-				}).Debug("closing connection")
-				if !b.lifecycle.shutdownStarted.Load() {
-					b.updateUserOnlineStatus(peer)
-				}
-				return
-			case <-sendKeepAlive.C:
-				err := writeUnderlying(&keepAlive{})
-				if err != nil {
-					s.close()
-					return
-				}
-			case br := <-rd.messages:
-				err := writeUnderlying(br)
-				completeSendable(br)
-				if err != nil {
-					s.close()
-					return
-				}
-			case br := <-rd.chunks:
-				err := writeUnderlying(br)
-				if err != nil {
-					s.close()
-					return
-				}
+			chunks = rd.Chunks
+		}
+
+		select {
+		case <-s.Closer:
+			if !b.lifecycle.shutdownStarted.Load() {
+				b.updateUserOnlineStatus(peer)
 			}
-		} else {
-			select {
-			case <-s.closer:
-				log.WithFields(log.Fields{
-					"peer": peer,
-				}).Debug("closing connection")
-				if !b.lifecycle.shutdownStarted.Load() {
-					b.updateUserOnlineStatus(peer)
-				}
+			return
+		case <-sendKeepAlive.C:
+			if err := writeUnderlying(&keepAlive{}); err != nil {
+				s.Close()
 				return
-			case <-sendKeepAlive.C:
-				err := writeUnderlying(&keepAlive{})
-				if err != nil {
-					s.close()
-					return
-				}
-			case br := <-rd.messages:
-				err := writeUnderlying(br)
-				completeSendable(br)
-				if err != nil {
-					s.close()
-					return
-				}
+			}
+		case br := <-rd.Messages:
+			err := writeUnderlying(br)
+			completeSendable(br)
+			if err != nil {
+				s.Close()
+				return
+			}
+		case br := <-chunks:
+			if err := writeUnderlying(br); err != nil {
+				s.Close()
+				return
 			}
 		}
 	}

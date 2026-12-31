@@ -53,18 +53,10 @@ func (f *sanitizingFormatter) Format(e *log.Entry) ([]byte, error) {
 	return f.inner.Format(e)
 }
 
-type gormLogWriter struct{}
-
-func (gormLogWriter) Printf(format string, v ...interface{}) {
-	log.Warn(fmt.Sprintf(format, v...))
-}
-
 var pseudonymKey = func() []byte {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating log pseudonym key")
+		log.WithError(err).Fatal("error generating log pseudonym key")
 	}
 	return key
 }()

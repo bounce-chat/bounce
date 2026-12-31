@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"io"
 	"os"
 	"strings"
@@ -28,9 +29,8 @@ func TestDeletingAnAttachmentCannotDeleteAnotherMessagesFile(t *testing.T) {
 	assert.NoError(t, err)
 
 	now := time.Now().Unix()
-	carrier := groupMessage{
-		Signer: bob.localDeviceID,
-		Nonce:  newNonce(), WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
+	carrier := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now, Author: bob.currentUserID(), Destination: groupID,
 		Text: "foreign file reference",
 		FileAttachments: []fileAttachment{{
 			FileID: fileID, Name: "original.txt", Size: int64(len(data)),
@@ -72,9 +72,8 @@ func TestDeletingADirectImageAttachmentCannotDeleteAnotherMessagesFile(t *testin
 	assert.NoError(t, err)
 
 	now := time.Now().Unix()
-	carrier := directMessage{
-		Signer: bob.localDeviceID,
-		Nonce:  newNonce(), WrittenAt: now, Author: bob.currentUserID(),
+	carrier := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now, Author: bob.currentUserID(),
 		Xor: xor(bob.currentUserID(), me.currentUserID()), Text: "foreign image reference",
 		ImageAttachments: []imageAttachment{{
 			FileID: fileID, Name: "original.png", Size: int64(len(data)), Width: 1, Height: 1, BlurHash: "placeholder",
@@ -100,9 +99,8 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	me, alice, _, groupID := createUsersAndGroups(t)
 	invalid := fileAttachment{FileID: NewID(), Name: "invalid.txt", Size: -1}
 
-	dm := directMessage{
-		Signer: alice.localDeviceID,
-		Nonce:  newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{invalid},
 	}
@@ -112,9 +110,8 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 	assert.False(t, accepted)
 	assert.Error(t, me.database.First(&directMessage{}, "id = ?", dm.ID).Error)
 
-	gm := groupMessage{
-		Signer: alice.localDeviceID,
-		Nonce:  newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
+	gm := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: alice.currentUserID(), Destination: groupID,
 		Text: "invalid group attachment", FileAttachments: []fileAttachment{invalid},
 	}
 	gm.ID = gm.generateID()
@@ -127,16 +124,14 @@ func TestMessageHandlersRejectInvalidAttachments(t *testing.T) {
 func TestMessageWritesRejectInvalidAttachments(t *testing.T) {
 	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
-	dm := directMessage{
-		Signer: alice.localDeviceID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Xor: xor(alice.currentUserID(), me.currentUserID()), Text: "invalid direct attachment",
 		FileAttachments: []fileAttachment{{FileID: NewID(), Name: "invalid.txt", Size: -1}},
 	}
 	dm.ID = dm.generateID()
 	assert.Error(t, me.database.Create(&dm).Error)
 
-	gm := groupMessage{
-		Signer: alice.localDeviceID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
+	gm := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: alice.currentUserID(),
 		Destination: groupID, Text: "invalid group attachment",
 		ImageAttachments: []imageAttachment{{
 			FileID: NewID(), Name: "invalid.png", Size: 1, Width: -1, Height: 1,

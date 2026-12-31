@@ -3,10 +3,10 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"sort"
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -35,11 +35,9 @@ func addUserSignatureDigest(n nonce, timestamp int64, offerUser, requesterUser [
 // An addUser frame contains proof that two users became friends, where one of the users is us.  It is created as part
 // of the final step in adding a user over the wire.
 type addUser struct {
-	ID                 ID `gorm:"primary_key;"`
-	Nonce              nonce
+	wire.ContentFrame  `msgpack:",inline" gorm:"embedded"`
 	Xor                ID
 	Timestamp          int64
-	SavedAt            int64 `msgpack:"-"`
 	OfferUser          []byte
 	RequesterUser      []byte
 	OfferDevice        ID
@@ -47,10 +45,6 @@ type addUser struct {
 	OfferSignature     []byte
 	RequesterSignature []byte
 	DMKeyData          []byte
-}
-
-func (au *addUser) getNonce() nonce {
-	return au.Nonce
 }
 
 // An add user's ID is generated from everything in it: the two user records, which are packed as the bytes they
@@ -79,52 +73,14 @@ func (au *addUser) BeforeCreate(tx *gorm.DB) error {
 }
 
 func (au *addUser) AfterDelete(tx *gorm.DB) error {
-	if au.ID == NilID {
-		return nil
-	}
-	return tx.Where("frame_id = ? AND frame_type = ?", au.ID, typeAddUser).Delete(&deliveryRecord{}).Error
+	return afterDeleteFrame(tx, au.ID, typeAddUser, false)
 }
 
-func (au *addUser) getID() ID {
-	return au.ID
-}
-
-func (au *addUser) getScope(_ ID) int {
-	return scopeUser
-}
-
-func (au *addUser) getDestination(myID ID) ID {
-	return xor(myID, au.Xor)
-}
-
-func (au *addUser) getType() uint16 {
-	return typeAddUser
-}
-
-func (au *addUser) getPayload() []byte {
-	bytes, err := msgpack.Marshal(au)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal add user")
-	}
-
-	return bytes
-}
-
-func (au *addUser) getAuthor() ID {
-	// Since add users will never be broadcast globally, we don't
-	// need to accurately report the author
-	return NilID
-}
-
-func (au *addUser) getTimestamp() int64 {
-	return au.Timestamp
-}
-
-func (au *addUser) getSavedAt() int64 {
-	return au.SavedAt
-}
+func (au *addUser) getScope(_ ID) int         { return scopeUser }
+func (au *addUser) getDestination(myID ID) ID { return xor(myID, au.Xor) }
+func (au *addUser) FrameType() uint16         { return typeAddUser }
+func (au *addUser) getAuthor() ID             { return NilID }
+func (au *addUser) getTimestamp() int64       { return au.Timestamp }
 
 func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if len(payload) > maximumAddUserFramePayload {
@@ -145,9 +101,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	var au addUser
 	err := unmarshalMsgpack(payload, &au)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling add user")
+		log.WithError(err).Error("error unmarshalling add user")
 		return nil, false
 	}
 
@@ -164,27 +118,25 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	if !idMatchesContent(&au) {
 		log.WithFields(log.Fields{
 			"peer":       peer,
-			"id":         au.getID(),
+			"id":         au.GetID(),
 			"content_id": au.generateID(),
 		}).Error("rejecting add user with an ID not generated from its content")
 		return nil, false
 	}
 
 	// Ignore add users where any device involved is revoked
-	if b.devicePool.isRevoked(peer) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring add user from revoked peer")
+	if b.devicePool.IsRevoked(peer) {
+		log.WithField("peer", peer).Warn("ignoring add user from revoked peer")
 		return nil, false
 	}
-	if b.devicePool.isRevoked(au.OfferDevice) {
+	if b.devicePool.IsRevoked(au.OfferDevice) {
 		log.WithFields(log.Fields{
 			"peer":         peer,
 			"offer_device": au.OfferDevice,
 		}).Warn("ignoring add user with revoked offer device")
 		return nil, false
 	}
-	if b.devicePool.isRevoked(au.RequesterDevice) {
+	if b.devicePool.IsRevoked(au.RequesterDevice) {
 		log.WithFields(log.Fields{
 			"peer":             peer,
 			"requester_device": au.RequesterDevice,
@@ -198,26 +150,20 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	if err == nil {
 		return &existingAU, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up add user")
+		log.WithError(err).Fatal("database error looking up add user")
 	}
 
 	// Unmarshal the users inside the structure so we can locate both signing devices' public keys
 	var offerUser user
 	err = unmarshalMsgpack(au.OfferUser, &offerUser)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling offer user inside of add user")
+		log.WithError(err).Error("error unmarshalling offer user inside of add user")
 		return nil, false
 	}
 	var requesterUser user
 	err = unmarshalMsgpack(au.RequesterUser, &requesterUser)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling requester user inside of add user")
+		log.WithError(err).Error("error unmarshalling requester user inside of add user")
 		return nil, false
 	}
 
@@ -366,9 +312,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 			if b.isValidAddition(myUser, dev) {
 				validDevices = append(validDevices, dev)
 			} else {
-				log.WithFields(log.Fields{
-					"id": dev.ID,
-				}).Warn("rejecting add user with new sync device that is not a valid addition to our device group")
+				log.WithField("id", dev.ID).Warn("rejecting add user with new sync device that is not a valid addition to our device group")
 				return nil, false
 			}
 		}
@@ -448,9 +392,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 
 	for _, dev := range validDevices {
 		if err := b.saveDeviceWithVerifiedListeners(dev); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error saving sync device learned about via add user")
+			log.WithError(err).Fatal("error saving sync device learned about via add user")
 		}
 	}
 	b.applyCarriedDeviceRevocations(peer, myUser)
@@ -467,7 +409,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 			Listeners: listenersToUI(stored.Listeners),
 			CreatedAt: dev.Timestamp,
 			Local:     false,
-			Online:    b.getRemoteDevice(dev.ID).connectedSockets() > 0,
+			Online:    b.getRemoteDevice(dev.ID).ConnectedSockets() > 0,
 		}})
 	}
 
@@ -478,9 +420,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 	if err == nil {
 		userIsNew = false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up user")
+		log.WithError(err).Fatal("database error looking up user")
 	}
 
 	// A new user's devices are saved only if we persist the user; a known user's valid devices are safe to keep
@@ -499,9 +439,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 		}
 	}
 	if !counterpartySignerFound {
-		log.WithFields(log.Fields{
-			"device": counterpartySigningDeviceID,
-		}).Warn("rejecting add user whose counterparty signer is not an admitted device")
+		log.WithField("device", counterpartySigningDeviceID).Warn("rejecting add user whose counterparty signer is not an admitted device")
 		return nil, false
 	}
 
@@ -526,19 +464,13 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 			}
 			return nil, false
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up existing add user for pair")
+			log.WithError(err).Fatal("database error looking up existing add user for pair")
 		}
 	}
 
 	// Save the addUser
 	err = b.database.Create(&au).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error saving add user")
-	}
+	mustDB(err, "error saving add user")
 
 	// Save the new user without letting GORM bypass the device admission checks or trusting unsigned wire keys/devices
 	if userIsNew {
@@ -556,9 +488,7 @@ func (b *Bounce) handleAddUser(peer ID, payload []byte, _ *signature, _ bool) (b
 		counterparty.PublicKEMKey = nil
 		err = b.database.Omit("Devices").Create(&counterparty).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error saving new user while handling add user")
+			log.WithError(err).Error("error saving new user while handling add user")
 			return nil, false
 		}
 		counterparty.Devices = b.saveCarriedDevices(counterparty.Devices)

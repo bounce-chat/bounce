@@ -11,26 +11,22 @@ const secondsUntilDeviceInactive = 25
 
 type activeDevice struct{}
 
-func (ad activeDevice) getType() uint16 {
+func (ad activeDevice) FrameType() uint16 {
 	return typeActiveDevice
 }
 
-func (ad activeDevice) getPayload() []byte {
+func (ad activeDevice) RawPayload() []byte {
 	return []byte("active")
 }
 
 func (b *Bounce) handleActiveDevice(peer ID, _ []byte, _ *signature, _ bool) (broadcastable, bool) {
 	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("received active report from unknown device")
+		log.WithField("peer", peer).Warn("received active report from unknown device")
 		return nil, false
 	}
 	if !b.isSyncDevice(peerDevice) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("received active report from non-sync device")
+		log.WithField("peer", peer).Warn("received active report from non-sync device")
 		return nil, false
 	}
 
@@ -76,8 +72,8 @@ func (b *Bounce) currentDeviceActive() {
 			continue
 		}
 		rd := b.getRemoteDevice(dev.ID)
-		if rd.connectedSockets() > 0 {
-			go rd.send(activeDevice{})
+		if rd.ConnectedSockets() > 0 {
+			go rd.Send(activeDevice{})
 		}
 	}
 }

@@ -146,18 +146,14 @@ func (cs *canonicalStack) restore() {
 func (b *Bounce) recomputeDeviceMaps(cs *canonicalStack) {
 	_, addressMap, revokedMap, err := b.createInitialGroupState(cs.groupID)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error reloading group address maps")
+		log.WithError(err).Error("error reloading group address maps")
 		return
 	}
 	for _, canonical := range cs.history {
 		if canonical.ug.Type == updateGroupTypeInviteUser {
 			addressMapAdditions, revokedMapAdditions, err := b.inviteAddressMaps(cs, canonical.ug)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error parsing update group invite user")
+				log.WithError(err).Error("error parsing update group invite user")
 				continue
 			}
 			for addr, id := range addressMapAdditions {
@@ -177,11 +173,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]I
 		if cached, ok := cs.inviteCache[ug.ID]; ok {
 			var devs []device
 			err := b.database.Select("id", "revoked_at").Where("user_id = ?", cached.userID).Find(&devs).Error
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error finding devices")
-			}
+			mustDB(err, "database error finding devices")
 
 			// If any device for this user is revoked, or the merged device count could exceed the cap,
 			// fall back to full validation so dynamic revocation and size checks still run.
@@ -230,9 +222,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]I
 	var u user
 	err := unmarshalMsgpack(ug.Data, &u)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling user in update group")
+		log.WithError(err).Error("error unmarshalling user in update group")
 		return addressMap, revokedMap, err
 	}
 
@@ -244,9 +234,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]I
 		return addressMap, revokedMap, err
 	}
 	if !b.hasValidDeviceGroup(u) {
-		log.WithFields(log.Fields{
-			"user_id": u.ID,
-		}).Warn("rejecting user invite for user with invalid device group")
+		log.WithField("user_id", u.ID).Warn("rejecting user invite for user with invalid device group")
 		return addressMap, revokedMap, errInvalidDeviceGroup
 	}
 
@@ -266,11 +254,7 @@ func (b *Bounce) inviteAddressMaps(cs *canonicalStack, ug updateGroup) (map[ID]I
 
 	var devs []device
 	err = b.database.Select("id", "revoked_at").Where("user_id = ?", u.ID).Find(&devs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error finding devices")
-	}
+	mustDB(err, "database error finding devices")
 
 	fromDB := len(devs) > 0
 	if !fromDB {
@@ -343,9 +327,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 		var err error
 		addressMapAdditions, revokedMapAdditions, err = b.inviteAddressMaps(cs, ug)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error parsing update group invite user")
+			log.WithError(err).Error("error parsing update group invite user")
 			return
 		}
 	}
@@ -359,9 +341,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 			signerRevokedAfter = true
 		}
 	} else {
-		log.WithFields(log.Fields{
-			"address": ug.Signer,
-		}).Warn("no revocation time found for address")
+		log.WithField("address", ug.Signer).Warn("no revocation time found for address")
 	}
 	if !signerRevokedAfter {
 		var dev device
@@ -374,18 +354,14 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 
 	// Make sure the payload of this update is valid for its type
 	if !ug.validPayloadFormat() {
-		log.WithFields(log.Fields{
-			"id": ug.ID,
-		}).Error("ignoring update group with invalid data")
+		log.WithField("id", ug.ID).Error("ignoring update group with invalid data")
 		return
 	}
 
 	// Get the current state of history
 	lastState, err := cs.top()
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("cannot insert update group into history")
+		log.WithError(err).Error("cannot insert update group into history")
 		return
 	}
 
@@ -477,9 +453,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 		removed, err := cs.pop()
 		if err != nil {
 			// This shouldn't be possible
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error popping group state history stack")
+			log.WithError(err).Fatal("error popping group state history stack")
 		}
 		recheck = append([]updateGroup{removed}, recheck...)
 
@@ -491,11 +465,7 @@ func (b *Bounce) insertUpdateGroupIntoStack(cs *canonicalStack, ug updateGroup) 
 
 		// Now that one item has been removed, check if that makes this change allowed and confirmed
 		newTop, err := cs.top()
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error getting top of group state history stack")
-		}
+		mustDB(err, "error getting top of group state history stack")
 
 		conflictConfirmed := isMajorityConfirmed(removed, newTop.confirmedUsers)
 		if !conflictConfirmed {

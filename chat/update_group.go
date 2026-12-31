@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/binary"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -66,17 +67,14 @@ var errNonAdminCannotRemoveAdmin = errors.New("non-admin users cannot remove adm
 // Some settings, like retention and membership, must be observed by all participants of the group, where others like notification are only
 // sent to sync devices.  The data field of the structure contains different data depending on the type of update.
 type updateGroup struct {
-	Signer        ID `msgpack:"-" gorm:"not null"`
-	ID            ID `gorm:"primary_key;"`
-	Nonce         nonce
-	Actor         ID
-	Target        ID
-	Timestamp     int64
-	SavedAt       int64 `msgpack:"-"`
-	Type          uint16
-	Data          []byte
-	CustomScope   ID             `msgpack:"-"`
-	Confirmations []confirmation `msgpack:"-"`
+	wire.SignedContentFrame `msgpack:",inline" gorm:"embedded"`
+	Actor                   ID
+	Target                  ID
+	Timestamp               int64
+	Type                    uint16
+	Data                    []byte
+	CustomScope             ID             `msgpack:"-"`
+	Confirmations           []confirmation `msgpack:"-"`
 
 	// Group key material, see group_key.go.  Updates that shrink the membership, and explicit key rotations, carry a
 	// fresh secret wrapped for every remaining member; invites carry the chain so far wrapped for the invitee.
@@ -89,10 +87,6 @@ type updateGroup struct {
 	Seen                bool `msgpack:"-"`
 	ServedBy            ID   `msgpack:"-"`
 	DeliveryCleared     bool `msgpack:"-"`
-}
-
-func (ug *updateGroup) getNonce() nonce {
-	return ug.Nonce
 }
 
 // The key material is part of the content: the ID is what members confirm, so it has to name one set of wraps and
@@ -109,18 +103,15 @@ func (ug *updateGroup) generateID() ID {
 }
 
 func (ug *updateGroup) BeforeCreate(tx *gorm.DB) error {
-	if ug.Signer == NilID || !idMatchesContent(ug) {
-		return errors.New("update group ID is not generated from its content")
+	if err := beforeCreateSignedContent(ug, "update group"); err != nil {
+		return err
 	}
 	if err := validGroupKeyMaterial(ug.KeyWraps, ug.KeySecretHash); err != nil {
 		return err
 	}
-	ug.SavedAt = time.Now().Unix()
-
 	if len(ug.CustomScope) == 0 {
 		ug.CustomScope = NilID
 	}
-
 	return nil
 }
 
@@ -128,85 +119,49 @@ func (ug *updateGroup) AfterDelete(tx *gorm.DB) error {
 	if ug.ID == NilID {
 		return nil
 	}
-	err := deleteEach[confirmation](tx, "update_group_id = ?", ug.ID)
-	if err != nil {
+	if err := deleteEach[confirmation](tx, "update_group_id = ?", ug.ID); err != nil {
 		return err
 	}
 
 	// A deleted group's updates share one custom scope, so it goes only with the last of them
 	if ug.CustomScope != NilID {
 		var updates, confirmations int64
-		err = tx.Model(&updateGroup{}).Where("custom_scope = ? AND id != ?", ug.CustomScope, ug.ID).Count(&updates).Error
-		if err != nil {
+		if err := tx.Model(&updateGroup{}).Where("custom_scope = ? AND id != ?", ug.CustomScope, ug.ID).Count(&updates).Error; err != nil {
 			return err
 		}
-		err = tx.Model(&confirmation{}).Where("custom_scope = ?", ug.CustomScope).Count(&confirmations).Error
-		if err != nil {
+		if err := tx.Model(&confirmation{}).Where("custom_scope = ?", ug.CustomScope).Count(&confirmations).Error; err != nil {
 			return err
 		}
 		if updates == 0 && confirmations == 0 {
-			err = tx.Where("id = ?", ug.CustomScope).Delete(&customScope{}).Error
-			if err != nil {
+			if err := tx.Where("id = ?", ug.CustomScope).Delete(&customScope{}).Error; err != nil {
 				return err
 			}
 		}
 	}
 
-	if err := tx.Where("frame_id = ? AND frame_type = ?", ug.ID, typeUpdateGroup).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, ug.ID, typeUpdateGroup)
+	return afterDeleteFrame(tx, ug.ID, typeUpdateGroup, true)
 }
 
-func (ug *updateGroup) getID() ID {
-	return ug.ID
-}
-
-func (ug *updateGroup) getScope(myID ID) int {
+func (ug *updateGroup) getScope(_ ID) int {
 	if ug.Type == updateGroupTypeChangeMutedUntil || ug.Type == updateGroupTypeSetReadReceiptSettings || ug.Type == updateGroupTypeSetTypingIndicatorSettings {
 		return scopeSync
 	}
-
 	if ug.CustomScope != NilID {
 		return scopeCustom
 	}
-
 	return scopeGroupWithInvites
 }
 
-func (ug *updateGroup) getDestination(myID ID) ID {
+func (ug *updateGroup) getDestination(_ ID) ID {
 	if ug.CustomScope != NilID {
 		return ug.CustomScope
 	}
 	return ug.Target
 }
 
-func (ug *updateGroup) getType() uint16 {
-	return typeUpdateGroup
-}
-
-func (ug *updateGroup) getPayload() []byte {
-	bytes, err := msgpack.Marshal(ug)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling update group")
-	}
-
-	return bytes
-}
-
-func (ug *updateGroup) getAuthor() ID {
-	return ug.Actor
-}
-
-func (ug *updateGroup) getTimestamp() int64 {
-	return ug.Timestamp
-}
-
-func (ug *updateGroup) getSavedAt() int64 {
-	return ug.SavedAt
-}
+func (ug *updateGroup) FrameType() uint16   { return typeUpdateGroup }
+func (ug *updateGroup) getAuthor() ID       { return ug.Actor }
+func (ug *updateGroup) getTimestamp() int64 { return ug.Timestamp }
 
 func (ug *updateGroup) confirmingUsers(possibleUsers []ID) int {
 	possible := map[ID]bool{}
@@ -272,7 +227,7 @@ func (ug *updateGroup) validPayloadFormat() bool {
 	switch ug.Type {
 	case updateGroupTypeChangeName:
 		return validGroupName(string(ug.Data))
-	case updateGroupTypeSetImage:
+	case updateGroupTypeSetImage, updateGroupTypeRemoveUser, updateGroupTypePromoteAdmin, updateGroupTypeDemoteAdmin, updateGroupTypeRevokeInvite:
 		_, err := IDFromBytes(ug.Data)
 		return err == nil
 	case updateGroupTypeInviteUser:
@@ -280,78 +235,24 @@ func (ug *updateGroup) validPayloadFormat() bool {
 			return false
 		}
 		var u user
-		err := unmarshalMsgpack(ug.Data, &u)
-		if err != nil {
-			return false
-		}
-		return validUserRecord(u) == nil
-	case updateGroupTypeRemoveUser:
-		_, err := IDFromBytes(ug.Data)
-		return err == nil
-	case updateGroupTypeChangeRetention:
+		return unmarshalMsgpack(ug.Data, &u) == nil && validUserRecord(u) == nil
+	case updateGroupTypeChangeRetention, updateGroupTypeChangeMutedUntil:
 		return len(ug.Data) == 8
-	case updateGroupTypeChangeMutedUntil:
-		return len(ug.Data) == 8
-	case updateGroupTypeSetClearBefore:
+	case updateGroupTypeSetClearBefore, updateGroupTypeDelete, updateGroupTypeBlock:
 		return len(ug.Data) == 0
-	case updateGroupTypePromoteAdmin:
-		_, err := IDFromBytes(ug.Data)
-		return err == nil
-	case updateGroupTypeDemoteAdmin:
-		_, err := IDFromBytes(ug.Data)
-		return err == nil
-	case updateGroupTypeChangeUserManagementPermission:
+	case updateGroupTypeChangeUserManagementPermission, updateGroupTypeChangeGroupEditsPermission, updateGroupTypeChangePostingPermission:
 		_, err := ug.permissionPayloadIsRestricted()
 		return err == nil
-	case updateGroupTypeChangeGroupEditsPermission:
-		_, err := ug.permissionPayloadIsRestricted()
-		return err == nil
-	case updateGroupTypeChangePostingPermission:
-		_, err := ug.permissionPayloadIsRestricted()
-		return err == nil
-	case updateGroupTypeDelete:
-		return len(ug.Data) == 0
-	case updateGroupTypeBlock:
-		return len(ug.Data) == 0
-	case updateGroupTypeSetReadReceiptSettings:
-		if len(ug.Data) != 2 {
-			return false
-		}
-		if !(ug.Data[0] == readReceiptsDefaultValue || ug.Data[0] == readReceiptsOverriddenValue) {
-			return false
-		}
-		if !(ug.Data[1] == readReceiptsEnabledValue || ug.Data[1] == readReceiptsDisabledValue) {
-			return false
-		}
-		return true
-	case updateGroupTypeSetTypingIndicatorSettings:
-		if len(ug.Data) != 2 {
-			return false
-		}
-		if !(ug.Data[0] == typingIndicatorsDefaultValue || ug.Data[0] == typingIndicatorsOverriddenValue) {
-			return false
-		}
-		if !(ug.Data[1] == typingIndicatorsEnabledValue || ug.Data[1] == typingIndicatorsDisabledValue) {
-			return false
-		}
-		return true
-	case updateGroupTypeRevokeInvite:
-		_, err := IDFromBytes(ug.Data)
-		return err == nil
+	case updateGroupTypeSetReadReceiptSettings, updateGroupTypeSetTypingIndicatorSettings:
+		return len(ug.Data) == 2 &&
+			(ug.Data[0] == readReceiptsDefaultValue || ug.Data[0] == readReceiptsOverriddenValue) &&
+			(ug.Data[1] == readReceiptsEnabledValue || ug.Data[1] == readReceiptsDisabledValue)
 	case updateGroupTypeRespondToInvite:
-		if len(ug.Data) != 1 {
-			return false
-		}
-		if !(ug.Data[0] == acceptInvite || ug.Data[0] == rejectInvite) {
-			return false
-		}
-		return true
+		return len(ug.Data) == 1 && (ug.Data[0] == acceptInvite || ug.Data[0] == rejectInvite)
 	case updateGroupTypeRotateKey:
 		return len(ug.Data) == 0 && ug.carriesGroupKeySecret()
 	default:
-		log.WithFields(log.Fields{
-			"type": ug.Type,
-		}).Warn("cannot validate payload format for update group with unknown type")
+		log.WithFields(log.Fields{"type": ug.Type}).Warn("cannot validate payload format for update group with unknown type")
 		return false
 	}
 }
@@ -378,9 +279,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	var ug updateGroup
 	err := unmarshalMsgpack(payload, &ug)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling update group")
+		log.WithError(err).Error("error unmarshalling update group")
 		return nil, false
 	}
 
@@ -390,9 +289,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 		sigGen, pubKey, keyKnown := b.lookupGroupDeviceSigningKey(ug.Target, sig.DeviceID)
 		if keyKnown {
 			if !verifySignatureWithKey(sig, sigGen, pubKey) {
-				log.WithFields(log.Fields{
-					"error": errInvalidSignature.Error(),
-				}).Error("rejecting update group with invalid signature")
+				log.WithError(errInvalidSignature).Error("rejecting update group with invalid signature")
 				return nil, false
 			}
 		} else if !catchUp {
@@ -413,7 +310,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	if !idMatchesContent(&ug) {
 		log.WithFields(log.Fields{
 			"peer":       peer,
-			"id":         ug.getID(),
+			"id":         ug.GetID(),
 			"content_id": ug.generateID(),
 		}).Error("rejecting update group with an ID not generated from its content")
 		return nil, false
@@ -462,9 +359,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 	// Ignore clearBefore frames that target a time significantly in the future
 	if ug.Type == updateGroupTypeSetClearBefore {
 		if ug.Timestamp > time.Now().Add(15*time.Minute).Unix() {
-			log.WithFields(log.Fields{
-				"id": ug.ID,
-			}).Warn("ignoring update group clear before frame with timestamp too far in the future")
+			log.WithField("id", ug.ID).Warn("ignoring update group clear before frame with timestamp too far in the future")
 			go b.sendAck(peer, typeUpdateGroup, ug.ID)
 			return nil, false
 		}
@@ -490,9 +385,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 			return &existingUG, false
 		}
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up update group")
+		log.WithError(err).Fatal("database error looking up update group")
 	}
 
 	// Make sure the payload of this update is valid for its type
@@ -651,11 +544,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 		}
 		return nil
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving update group")
-	}
+	mustDB(err, "database error saving update group")
 	if rowsAffected == 0 {
 		var existingUG updateGroup
 		if err := b.database.Where("id = ?", ug.ID).First(&existingUG).Error; err == nil {
@@ -725,9 +614,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 					"error":           err.Error(),
 				}).Error("update group not found after save in handler")
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up update group")
+				log.WithError(err).Fatal("database error looking up update group")
 			}
 		}
 
@@ -752,29 +639,8 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 
 			// Broadcast directly to that user's devices since they are no longer in the group scope
 			if userID != b.currentUserID() {
-				var u user
-				err := b.database.Preload(clause.Associations).Where("id = ?", userID).First(&u).Error
-				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"user_id": userID,
-						}).Error("user not found for direct remove from group broadcast")
-						return nil, false
-					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("error looking up user")
-					}
-				}
-
-				for _, dev := range u.Devices {
-					if dev.ID == peer {
-						continue
-					}
-					rd := b.getRemoteDevice(dev.ID)
-					if rd.connectedSockets() > 0 {
-						go b.sendDirect(dev.ID, &ug)
-					}
+				if err := b.sendDirectToUser(userID, &ug, peer); err != nil {
+					return nil, false
 				}
 			}
 		}
@@ -796,11 +662,7 @@ func (b *Bounce) handleUpdateGroup(peer ID, payload []byte, sig *signature, catc
 func (b *Bounce) haveGroupCreation(groupID ID) bool {
 	var count int64
 	err := b.database.Model(&groupCreation{}).Where("id = ?", groupID).Count(&count).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up group creation")
-	}
+	mustDB(err, "database error looking up group creation")
 	return count > 0
 }
 
@@ -849,11 +711,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where(unverifiedWhere+" AND served_by = ?", NilID, false, peer).
 		Scan(&byPeer).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error counting unverified update groups for peer")
-	}
+	mustDB(err, "database error counting unverified update groups for peer")
 	if byPeer.Count >= b.limits.getMaximumUnverifiedUpdateGroupsPerPeer() || byPeer.Bytes+incomingBytes > b.limits.getMaximumUnverifiedUpdateGroupBytesPerPeer() {
 		return false
 	}
@@ -864,11 +722,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where(unverifiedWhere, NilID, false).
 		Scan(&total).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error counting unverified update groups")
-	}
+	mustDB(err, "database error counting unverified update groups")
 	if total.Count < b.limits.getMaximumUnverifiedUpdateGroups() && total.Bytes+incomingBytes <= b.limits.getMaximumUnverifiedUpdateGroupBytes() {
 		return true
 	}
@@ -891,11 +745,7 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 		Where(unverifiedWhere, NilID, false).
 		Order("CASE WHEN target NOT IN (SELECT id FROM group_creations) THEN 0 ELSE 1 END ASC, saved_at ASC, rowid ASC").
 		Find(&candidates).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error selecting unverified update groups to evict")
-	}
+	mustDB(err, "database error selecting unverified update groups to evict")
 
 	myID := b.currentUserID()
 	creationCache := map[ID]bool{}
@@ -908,10 +758,8 @@ func (b *Bounce) unverifiedUpdateGroupAllowed(peer ID, incomingBytes int64) bool
 			haveCreation = b.haveGroupCreation(cand.Target)
 			creationCache[cand.Target] = haveCreation
 		}
-		ug := updateGroup{
-			Signer:      cand.Signer,
-			ID:          cand.ID,
-			Actor:       cand.Actor,
+		ug := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: cand.Signer,
+			ID: cand.ID}, Actor: cand.Actor,
 			Target:      cand.Target,
 			Timestamp:   cand.Timestamp,
 			Type:        cand.Type,
@@ -945,22 +793,14 @@ func (b *Bounce) nonParticipantUpdateGroupAllowed(target ID, actor ID, incomingB
 		Select("COUNT(*) AS count, COALESCE(SUM(LENGTH(data) + "+payloadLenExpr+"), 0) AS bytes", typeUpdateGroup).
 		Where("target = ? AND actor = ? AND applied = ? AND custom_scope = ?", target, actor, false, NilID).
 		Scan(&usage).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error counting unapplied update groups for non-participant")
-	}
+	mustDB(err, "database error counting unapplied update groups for non-participant")
 	return usage.Count < b.limits.getMaximumUnappliedUpdateGroupsPerActor() && usage.Bytes+incomingBytes <= b.limits.getMaximumUnappliedUpdateGroupBytesPerActor()
 }
 
 func (b *Bounce) processEarlyConfirmations(ug updateGroup) {
 	var confirmations []confirmation
 	err := b.database.Find(&confirmations, "update_group_id = ?", ug.ID).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error finding all confirmations")
-	}
+	mustDB(err, "error finding all confirmations")
 	for _, c := range confirmations {
 		err = b.database.Model(&confirmation{}).
 			Where("id = ?", c.ID).
@@ -981,105 +821,78 @@ func (b *Bounce) processEarlyConfirmations(ug updateGroup) {
 	}
 }
 
-func (b *Bounce) RenameGroup(groupID ID, newName string, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.renameGroup(groupID, newName)
+func (b *Bounce) sendGroupUpdate(groupID ID, updateType uint16, data []byte) error {
+	return b.applyAndBroadcastUpdateGroup(&updateGroup{
+		Actor:     b.currentUserID(),
+		Target:    groupID,
+		Timestamp: b.nowUnix(),
+		Type:      updateType,
+		Data:      data,
 	})
 }
 
+func (b *Bounce) sendDirectToUser(userID ID, f sendable, skipPeer ID) error {
+	u, found := findOnePreload[user](b.database, "id = ?", userID)
+	if !found {
+		log.WithFields(log.Fields{"user_id": userID}).Error("user not found for direct group update broadcast")
+		return gorm.ErrRecordNotFound
+	}
+	for _, dev := range u.Devices {
+		if dev.ID == skipPeer {
+			continue
+		}
+		if b.getRemoteDevice(dev.ID).ConnectedSockets() > 0 {
+			go b.sendDirect(dev.ID, f)
+		}
+	}
+	return nil
+}
+
+func (b *Bounce) RenameGroup(groupID ID, newName string, actionID ID) {
+	b.enqueueTrackedAction(actionID, func() error { return b.renameGroup(groupID, newName) })
+}
 func (b *Bounce) renameGroup(groupID ID, newName string) error {
 	if !validGroupName(newName) {
 		return errInvalidGroupName
 	}
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeName,
-		Data:      []byte(newName),
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeName, []byte(newName))
 }
 
 func (b *Bounce) SetGroupImage(groupID ID, image []byte, actionID ID) {
 	cloned := cloneBytes(image)
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setGroupImage(groupID, cloned)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setGroupImage(groupID, cloned) })
 }
-
 func (b *Bounce) setGroupImage(groupID ID, image []byte) error {
 	if !validImage(image) {
 		return errInvalidImage
 	}
-
 	f, err := b.embedFile(image, scopeGroupWithInvites, groupID, fileTypeGroupImage, groupID)
 	if err != nil {
 		return err
 	}
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeSetImage,
-		Data:      f.ID[:],
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeSetImage, f.ID[:])
 }
 
 func (b *Bounce) SetGroupMutedUntil(groupID ID, mutedUntil int64, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setGroupMutedUntil(groupID, mutedUntil)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setGroupMutedUntil(groupID, mutedUntil) })
 }
-
 func (b *Bounce) setGroupMutedUntil(groupID ID, mutedUntil int64) error {
-	payload := make([]byte, 8)
-	binary.BigEndian.PutUint64(payload, uint64(mutedUntil))
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeMutedUntil,
-		Data:      payload,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeMutedUntil, encodeInt64BE(mutedUntil))
 }
 
 func (b *Bounce) SetGroupRetention(groupID ID, retention int64, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setGroupRetention(groupID, retention)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setGroupRetention(groupID, retention) })
 }
-
 func (b *Bounce) setGroupRetention(groupID ID, retention int64) error {
-	payload := make([]byte, 8)
-	binary.BigEndian.PutUint64(payload, uint64(retention))
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeRetention,
-		Data:      payload,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeRetention, encodeInt64BE(retention))
 }
 
 func (b *Bounce) ClearGroupChatHistory(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.clearGroupChatHistory(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.clearGroupChatHistory(groupID) })
 }
-
 func (b *Bounce) clearGroupChatHistory(groupID ID) error {
 	b.background(func() { b.updateEncryptedClearBefore(groupID, time.Now().Unix()) })
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeSetClearBefore,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeSetClearBefore, nil)
 }
 
 func (b *Bounce) InviteUserToGroup(groupID, userID ID, actionID ID) {
@@ -1230,9 +1043,7 @@ func (b *Bounce) inviteInitialUsersToGroup(groupID ID, userIDs []ID) {
 					"error":           err.Error(),
 				}).Error("update group not found after save")
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up update group")
+				log.WithError(err).Fatal("database error looking up update group")
 			}
 			continue
 		}
@@ -1289,255 +1100,100 @@ func (b *Bounce) removeUserFromGroup(groupID, userID ID) error {
 		return err
 	}
 
-	// If we're not removing ourselves and are therefore using a group scope, since we're already removed the user from the group,
-	// we need to directly broadcast this removal to the user's online devices
+	// If we're not removing ourselves and are therefore using a group scope, since we've already removed the user from the group,
+	// we need to directly broadcast this removal to the user's online devices.
 	if userID != b.currentUserID() {
-		var u user
-		err := b.database.Preload(clause.Associations).Where("id = ?", userID).First(&u).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"user_id": userID,
-				}).Error("user not found for direct remove from group broadcast")
-				return err
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error looking up user")
-			}
-		}
-
-		for _, dev := range u.Devices {
-			rd := b.getRemoteDevice(dev.ID)
-			if rd.connectedSockets() > 0 {
-				go b.sendDirect(dev.ID, ug)
-			}
-		}
+		return b.sendDirectToUser(userID, ug, NilID)
 	}
-
 	return nil
 }
 
 func (b *Bounce) DeleteGroup(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.deleteGroup(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.deleteGroup(groupID) })
 }
-
 func (b *Bounce) deleteGroup(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeDelete,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeDelete, nil)
 }
 
 func (b *Bounce) PromoteGroupAdmin(groupID, userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.promoteGroupAdmin(groupID, userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.promoteGroupAdmin(groupID, userID) })
 }
-
 func (b *Bounce) promoteGroupAdmin(groupID, userID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypePromoteAdmin,
-		Data:      userID[:],
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypePromoteAdmin, userID[:])
 }
 
 func (b *Bounce) DemoteGroupAdmin(groupID, userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.demoteGroupAdmin(groupID, userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.demoteGroupAdmin(groupID, userID) })
 }
-
 func (b *Bounce) demoteGroupAdmin(groupID, userID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeDemoteAdmin,
-		Data:      userID[:],
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeDemoteAdmin, userID[:])
 }
 
 func (b *Bounce) RestrictUserManagement(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.restrictUserManagement(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.restrictUserManagement(groupID) })
 }
-
 func (b *Bounce) restrictUserManagement(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeUserManagementPermission,
-		Data:      []byte{permissionRestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeUserManagementPermission, []byte{permissionRestricted})
 }
 
 func (b *Bounce) UnrestrictUserManagement(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.unrestrictUserManagement(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.unrestrictUserManagement(groupID) })
 }
-
 func (b *Bounce) unrestrictUserManagement(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeUserManagementPermission,
-		Data:      []byte{permissionUnrestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeUserManagementPermission, []byte{permissionUnrestricted})
 }
 
 func (b *Bounce) RestrictGroupEdits(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.restrictGroupEdits(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.restrictGroupEdits(groupID) })
 }
-
 func (b *Bounce) restrictGroupEdits(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeGroupEditsPermission,
-		Data:      []byte{permissionRestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeGroupEditsPermission, []byte{permissionRestricted})
 }
 
 func (b *Bounce) UnrestrictGroupEdits(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.unrestrictGroupEdits(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.unrestrictGroupEdits(groupID) })
 }
-
 func (b *Bounce) unrestrictGroupEdits(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangeGroupEditsPermission,
-		Data:      []byte{permissionUnrestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangeGroupEditsPermission, []byte{permissionUnrestricted})
 }
 
 func (b *Bounce) RestrictPosting(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.restrictPosting(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.restrictPosting(groupID) })
 }
-
 func (b *Bounce) restrictPosting(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangePostingPermission,
-		Data:      []byte{permissionRestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangePostingPermission, []byte{permissionRestricted})
 }
 
 func (b *Bounce) UnrestrictPosting(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.unrestrictPosting(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.unrestrictPosting(groupID) })
 }
-
 func (b *Bounce) unrestrictPosting(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeChangePostingPermission,
-		Data:      []byte{permissionUnrestricted},
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeChangePostingPermission, []byte{permissionUnrestricted})
 }
 
 func (b *Bounce) BlockGroup(groupID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.blockGroup(groupID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.blockGroup(groupID) })
 }
-
 func (b *Bounce) blockGroup(groupID ID) error {
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeBlock,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeBlock, nil)
 }
 
 func (b *Bounce) SetGroupReadReceiptSettings(groupID ID, override bool, enabled bool, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setGroupReadReceiptSettings(groupID, override, enabled)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setGroupReadReceiptSettings(groupID, override, enabled) })
 }
-
 func (b *Bounce) setGroupReadReceiptSettings(groupID ID, override bool, enabled bool) error {
-	payload := []byte{}
-	if override {
-		payload = append(payload, readReceiptsOverriddenValue)
-	} else {
-		payload = append(payload, readReceiptsDefaultValue)
-
-	}
-	if enabled {
-		payload = append(payload, readReceiptsEnabledValue)
-	} else {
-		payload = append(payload, readReceiptsDisabledValue)
-	}
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeSetReadReceiptSettings,
-		Data:      payload,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeSetReadReceiptSettings, encodeOverrideEnabled(override, enabled))
 }
 
 func (b *Bounce) SetGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.setGroupTypingIndicatorSettings(groupID, override, enabled)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.setGroupTypingIndicatorSettings(groupID, override, enabled) })
 }
-
 func (b *Bounce) setGroupTypingIndicatorSettings(groupID ID, override bool, enabled bool) error {
-	payload := []byte{}
-	if override {
-		payload = append(payload, typingIndicatorsOverriddenValue)
-	} else {
-		payload = append(payload, typingIndicatorsDefaultValue)
-
-	}
-	if enabled {
-		payload = append(payload, typingIndicatorsEnabledValue)
-	} else {
-		payload = append(payload, typingIndicatorsDisabledValue)
-	}
-
-	return b.applyAndBroadcastUpdateGroup(&updateGroup{
-		Actor:     b.currentUserID(),
-		Target:    groupID,
-		Timestamp: b.nowUnix(),
-		Type:      updateGroupTypeSetTypingIndicatorSettings,
-		Data:      payload,
-	})
+	return b.sendGroupUpdate(groupID, updateGroupTypeSetTypingIndicatorSettings, encodeOverrideEnabled(override, enabled))
 }
 
 func (b *Bounce) RevokeInvite(groupID, userID ID, actionID ID) {
-	b.enqueueTrackedAction(actionID, func() error {
-		return b.revokeInvite(groupID, userID)
-	})
+	b.enqueueTrackedAction(actionID, func() error { return b.revokeInvite(groupID, userID) })
 }
 
 func (b *Bounce) revokeInvite(groupID, userID ID) error {
@@ -1554,40 +1210,13 @@ func (b *Bounce) revokeInvite(groupID, userID ID) error {
 	if err != nil {
 		return err
 	}
-	err = b.attachGroupKeySecret(ug, gs, userID)
-	if err != nil {
+	if err := b.attachGroupKeySecret(ug, gs, userID); err != nil {
 		return err
 	}
-
-	err = b.applyAndBroadcastUpdateGroup(ug)
-	if err != nil {
+	if err := b.applyAndBroadcastUpdateGroup(ug); err != nil {
 		return err
 	}
-
-	// Broadcast this removal directly to the removed device since it is no longer in scope
-	var u user
-	err = b.database.Preload(clause.Associations).Where("id = ?", userID).First(&u).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"user_id": userID,
-			}).Error("user not found for direct revoked invite broadcast")
-			return err
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error looking up user")
-		}
-	}
-
-	for _, dev := range u.Devices {
-		rd := b.getRemoteDevice(dev.ID)
-		if rd.connectedSockets() > 0 {
-			go b.sendDirect(dev.ID, ug)
-		}
-	}
-
-	return nil
+	return b.sendDirectToUser(userID, ug, NilID)
 }
 
 func (b *Bounce) AcceptInvite(groupID ID, actionID ID) {
@@ -1636,9 +1265,7 @@ func (b *Bounce) acceptUsersOf(gs groupState) {
 
 	err := b.database.Table("users").Where("id IN (?)", ids).Updates(map[string]interface{}{"accepted": true}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error marking all users in a group as accepted")
+		log.WithError(err).Error("error marking all users in a group as accepted")
 	}
 }
 
@@ -1675,14 +1302,10 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) (*signature, error) {
 	err := b.database.Preload(clause.Associations).Where("id = ?", ug.Target).First(&g).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"group_id": ug.Target,
-			}).Error("error looking up group for update")
+			log.WithField("group_id", ug.Target).Error("error looking up group for update")
 			return nil, errGroupNotFound
 		} else {
-			log.WithFields(log.Fields{
-				"group_id": ug.Target,
-			}).Fatal("database error looking up group")
+			log.WithField("group_id", ug.Target).Fatal("database error looking up group")
 		}
 	}
 
@@ -1691,11 +1314,7 @@ func (b *Bounce) signUpdateGroup(ug *updateGroup) (*signature, error) {
 	}
 
 	wirePayload, err := msgpack.Marshal(ug)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling group update")
-	}
+	mustDB(err, "error marshalling group update")
 	return b.signFrame(typeUpdateGroup, wirePayload), nil
 }
 
@@ -1716,9 +1335,7 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 	})
 	if err != nil {
 		b.locks.group.Unlock()
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error saving update group")
+		log.WithError(err).Fatal("database error saving update group")
 	}
 
 	// Update the group state
@@ -1735,9 +1352,7 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 				"error":           err.Error(),
 			}).Error("update group not found after save")
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up update group")
+			log.WithError(err).Fatal("database error looking up update group")
 		}
 	}
 	if ug.Applied {
@@ -1753,333 +1368,99 @@ func (b *Bounce) applyAndBroadcastUpdateGroup(ug *updateGroup) error {
 func updateGroupEvent(ug updateGroup) (Event, bool) {
 	switch ug.Type {
 	case updateGroupTypeChangeName:
-		return updateGroupChangeNameEvent(ug)
+		newName := string(ug.Data)
+		if !validGroupName(newName) {
+			log.WithFields(log.Fields{"name": newName}).Error("cannot inform UI of update group with invalid name")
+			return nil, false
+		}
+		return UpdateGroupName{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, Name: newName}, true
 	case updateGroupTypeInviteUser:
-		return updateGroupInviteUserEvent(ug)
+		var u user
+		if err := unmarshalMsgpack(ug.Data, &u); err != nil {
+			log.WithError(err).Error("error unmarshalling user")
+			return nil, false
+		}
+		return UpdateGroupInviteUser{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, User: User{ID: u.ID, Name: u.Name}}, true
 	case updateGroupTypeRemoveUser:
-		return updateGroupRemoveUserEvent(ug)
+		userID, err := IDFromBytes(ug.Data)
+		if err != nil {
+			log.WithFields(log.Fields{"error": err.Error(), "actor": ug.Actor, "user_id": ug.Data}).Error("update group attempted to remove user with invalid ID")
+			return nil, false
+		}
+		return UpdateGroupRemoveUser{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, User: userID}, true
 	case updateGroupTypeChangeRetention:
-		return updateGroupChangeRetentionEvent(ug)
-	case updateGroupTypeChangeMutedUntil:
-		return nil, false
+		if len(ug.Data) != 8 {
+			log.WithFields(log.Fields{"id": ug.ID}).Error("cannot inform UI of update group with invalid payload")
+			return nil, false
+		}
+		return UpdateGroupRetention{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, Retention: int64(binary.BigEndian.Uint64(ug.Data))}, true
 	case updateGroupTypeSetClearBefore:
-		return updateGroupSetClearBeforeEvent(ug)
+		return UpdateGroupClearHistory{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, ClearTime: ug.Timestamp}, true
 	case updateGroupTypePromoteAdmin:
-		return updateGroupPromoteAdminEvent(ug)
+		userID, err := IDFromBytes(ug.Data)
+		if err != nil {
+			log.WithFields(log.Fields{"error": err.Error(), "actor": ug.Actor, "user_id": ug.Data}).Error("update group attempted to promote admin with invalid ID")
+			return nil, false
+		}
+		return UpdateGroupAdminPromoted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, UserID: userID}, true
 	case updateGroupTypeDemoteAdmin:
-		return updateGroupDemoteAdminEvent(ug)
+		userID, err := IDFromBytes(ug.Data)
+		if err != nil {
+			log.WithFields(log.Fields{"error": err.Error(), "actor": ug.Actor, "user_id": ug.Data}).Error("update group attempted to demote admin with invalid ID")
+			return nil, false
+		}
+		return UpdateGroupAdminDemoted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, UserID: userID}, true
 	case updateGroupTypeChangeUserManagementPermission:
-		return updateGroupChangeUserManagementPermissionEvent(ug)
+		restricted, err := ug.permissionPayloadIsRestricted()
+		if err != nil {
+			return nil, false
+		}
+		if restricted {
+			return UpdateGroupUserManagementRestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
+		}
+		return UpdateGroupUserManagementUnrestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
 	case updateGroupTypeChangeGroupEditsPermission:
-		return updateGroupChangeGroupEditsPermissionEvent(ug)
+		restricted, err := ug.permissionPayloadIsRestricted()
+		if err != nil {
+			return nil, false
+		}
+		if restricted {
+			return UpdateGroupEditsRestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
+		}
+		return UpdateGroupEditsUnrestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
 	case updateGroupTypeChangePostingPermission:
-		return updateGroupChangePostingPermissionEvent(ug)
-	case updateGroupTypeDelete:
-		return nil, false
+		restricted, err := ug.permissionPayloadIsRestricted()
+		if err != nil {
+			return nil, false
+		}
+		if restricted {
+			return UpdateGroupPostingRestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
+		}
+		return UpdateGroupPostingUnrestricted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
 	case updateGroupTypeBlock:
-		return updateGroupBlockEvent(ug)
-	case updateGroupTypeSetReadReceiptSettings:
-		return nil, false
-	case updateGroupTypeSetTypingIndicatorSettings:
-		return nil, false
+		return UserBlockedGroup{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
 	case updateGroupTypeSetImage:
-		return updateGroupSetImageEvent(ug)
+		return UpdateGroupUserChangedGroupImage{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
 	case updateGroupTypeRevokeInvite:
-		return updateGroupRevokeInviteEvent(ug)
+		userID, err := IDFromBytes(ug.Data)
+		if err != nil {
+			log.WithFields(log.Fields{"error": err.Error(), "actor": ug.Actor, "user_id": ug.Data}).Error("update group attempted to revoke invite with invalid ID")
+			return nil, false
+		}
+		return UpdateGroupInviteRevoked{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen, UserID: userID}, true
 	case updateGroupTypeRespondToInvite:
-		return updateGroupRespondToInviteEvent(ug)
-	case updateGroupTypeRotateKey:
+		if len(ug.Data) != 1 || (ug.Data[0] != acceptInvite && ug.Data[0] != rejectInvite) {
+			log.WithFields(log.Fields{"id": ug.ID}).Error("invalid payload for update group respond to invite")
+			return nil, false
+		}
+		if ug.Data[0] == acceptInvite {
+			return UpdateGroupInviteAccepted{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
+		}
+		return UpdateGroupInviteRejected{ID: ug.ID, Thread: ug.Target, Actor: ug.Actor, Timestamp: ug.Timestamp, Seen: ug.Seen}, true
+	case updateGroupTypeChangeMutedUntil, updateGroupTypeDelete, updateGroupTypeSetReadReceiptSettings, updateGroupTypeSetTypingIndicatorSettings, updateGroupTypeRotateKey:
 		return nil, false
 	default:
-		log.WithFields(log.Fields{
-			"type": ug.Type,
-		}).Warn("cannot inform UI of update group with unknown type")
+		log.WithFields(log.Fields{"type": ug.Type}).Warn("cannot inform UI of update group with unknown type")
 		return nil, false
 	}
-}
-
-func updateGroupChangeNameEvent(ug updateGroup) (Event, bool) {
-	newName := string(ug.Data)
-	if !validGroupName(newName) {
-		log.WithFields(log.Fields{
-			"name": newName,
-		}).Error("cannot inform UI of update group with invalid name")
-		return nil, false
-	}
-
-	return UpdateGroupName{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		Name:      newName,
-	}, true
-}
-
-func updateGroupInviteUserEvent(ug updateGroup) (Event, bool) {
-	// Unmarshall the new user
-	var u user
-	err := unmarshalMsgpack(ug.Data, &u)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling user")
-		return nil, false
-	}
-
-	return UpdateGroupInviteUser{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		User: User{
-			ID:   u.ID,
-			Name: u.Name,
-		},
-	}, true
-}
-
-func updateGroupRemoveUserEvent(ug updateGroup) (Event, bool) {
-	// Parse the user ID
-	userID, err := IDFromBytes(ug.Data)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":   err.Error(),
-			"actor":   ug.Actor,
-			"user_id": ug.Data,
-		}).Error("update group attempted to remove user with invalid ID")
-		return nil, false
-	}
-
-	return UpdateGroupRemoveUser{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		User:      userID,
-	}, true
-}
-
-func updateGroupChangeRetentionEvent(ug updateGroup) (Event, bool) {
-	if len(ug.Data) != 8 {
-		log.WithFields(log.Fields{
-			"id": ug.ID,
-		}).Error("cannot inform UI of update group with invalid payload")
-		return nil, false
-	}
-
-	return UpdateGroupRetention{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		Retention: int64(binary.BigEndian.Uint64(ug.Data)),
-	}, true
-}
-
-func updateGroupSetClearBeforeEvent(ug updateGroup) (Event, bool) {
-	return UpdateGroupClearHistory{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		ClearTime: ug.Timestamp,
-	}, true
-}
-
-func updateGroupPromoteAdminEvent(ug updateGroup) (Event, bool) {
-	// Parse the ID
-	userID, err := IDFromBytes(ug.Data)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":   err.Error(),
-			"actor":   ug.Actor,
-			"user_id": ug.Data,
-		}).Error("update group attempted to promote admin with invalid ID")
-		return nil, false
-	}
-
-	return UpdateGroupAdminPromoted{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		UserID:    userID,
-	}, true
-}
-
-func updateGroupDemoteAdminEvent(ug updateGroup) (Event, bool) {
-	// Parse the ID
-	userID, err := IDFromBytes(ug.Data)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":   err.Error(),
-			"actor":   ug.Actor,
-			"user_id": ug.Data,
-		}).Error("update group attempted to demote admin with invalid ID")
-		return nil, false
-	}
-
-	return UpdateGroupAdminDemoted{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		UserID:    userID,
-	}, true
-}
-
-func updateGroupChangeUserManagementPermissionEvent(ug updateGroup) (Event, bool) {
-	restricted, err := ug.permissionPayloadIsRestricted()
-	if err != nil {
-		return nil, false
-	}
-	if restricted {
-		return UpdateGroupUserManagementRestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		}, true
-	}
-	return UpdateGroupUserManagementUnrestricted{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
-}
-
-func updateGroupChangeGroupEditsPermissionEvent(ug updateGroup) (Event, bool) {
-	restricted, err := ug.permissionPayloadIsRestricted()
-	if err != nil {
-		return nil, false
-	}
-	if restricted {
-		return UpdateGroupEditsRestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		}, true
-	}
-	return UpdateGroupEditsUnrestricted{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
-}
-
-func updateGroupChangePostingPermissionEvent(ug updateGroup) (Event, bool) {
-	restricted, err := ug.permissionPayloadIsRestricted()
-	if err != nil {
-		return nil, false
-	}
-	if restricted {
-		return UpdateGroupPostingRestricted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		}, true
-	}
-	return UpdateGroupPostingUnrestricted{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
-}
-
-func updateGroupBlockEvent(ug updateGroup) (Event, bool) {
-	return UserBlockedGroup{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
-}
-
-func updateGroupSetImageEvent(ug updateGroup) (Event, bool) {
-	return UpdateGroupUserChangedGroupImage{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
-}
-
-func updateGroupRevokeInviteEvent(ug updateGroup) (Event, bool) {
-	// Parse the ID
-	userID, err := IDFromBytes(ug.Data)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error":   err.Error(),
-			"actor":   ug.Actor,
-			"user_id": ug.Data,
-		}).Error("update group attempted to revoke invite with invalid ID")
-		return nil, false
-	}
-
-	return UpdateGroupInviteRevoked{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-		UserID:    userID,
-	}, true
-}
-
-func updateGroupRespondToInviteEvent(ug updateGroup) (Event, bool) {
-	if len(ug.Data) != 1 {
-		log.WithFields(log.Fields{
-			"id": ug.ID,
-		}).Error("invalid payload length for update group respond to invite")
-		return nil, false
-	}
-	rejected := ug.Data[0] == rejectInvite
-	accepted := ug.Data[0] == acceptInvite
-
-	if !accepted && !rejected {
-		log.WithFields(log.Fields{
-			"id":      ug.ID,
-			"payload": ug.Data[0],
-		}).Error("invalid payload for update group respond to invite")
-		return nil, false
-	}
-
-	if accepted {
-		return UpdateGroupInviteAccepted{
-			ID:        ug.ID,
-			Thread:    ug.Target,
-			Actor:     ug.Actor,
-			Timestamp: ug.Timestamp,
-			Seen:      ug.Seen,
-		}, true
-	}
-
-	return UpdateGroupInviteRejected{
-		ID:        ug.ID,
-		Thread:    ug.Target,
-		Actor:     ug.Actor,
-		Timestamp: ug.Timestamp,
-		Seen:      ug.Seen,
-	}, true
 }

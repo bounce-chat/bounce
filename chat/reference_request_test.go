@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -125,41 +126,41 @@ func TestReferenceRequestIsIgnoredWhileCatchUpIsInFlight(t *testing.T) {
 	me, peer, _ := rawReferenceOfferPeer(t)
 	peerID := peer.localDeviceID
 	rd := me.getRemoteDevice(peerID)
-	assert.True(t, rd.beginCatchUp())
-	t.Cleanup(rd.finishCatchUp)
+	assert.True(t, rd.BeginCatchUp())
+	t.Cleanup(rd.FinishCatchUp)
 
 	offer := me.getReferenceOfferFor(peerID)
 	payload, err := msgpack.Marshal(&referenceRequest{References: offer.References})
 	assert.NoError(t, err)
-	queued := len(rd.messages)
+	queued := len(rd.Messages)
 	me.handleReferenceRequest(peerID, payload, nil, false)
-	assert.Equal(t, queued, len(rd.messages))
+	assert.Equal(t, queued, len(rd.Messages))
 }
 
 func TestBackedUpQueueDropsCatchUpAndReleasesSlot(t *testing.T) {
 	t.Parallel()
 	rd := newRemoteDevice(NewID())
-	rd.messages = make(chan sendable, 1)
-	rd.messages <- &keepAlive{}
-	rd.sockets = []*socket{{alive: true, lastRead: time.Now()}}
-	assert.True(t, rd.beginCatchUp())
+	rd.Messages = make(chan sendable, 1)
+	rd.Messages <- &keepAlive{}
+	rd.Sockets = []*socket{{Alive: true, LastRead: time.Now()}}
+	assert.True(t, rd.BeginCatchUp())
 
-	cu := &catchUp{onComplete: rd.finishCatchUp}
-	rd.send(cu)
-	assert.Equal(t, 1, len(rd.messages))
-	assert.True(t, rd.beginCatchUp(), "the dropped catch up did not release the peer's slot")
-	rd.finishCatchUp()
+	cu := &catchUp{OnComplete: rd.FinishCatchUp}
+	rd.Send(cu)
+	assert.Equal(t, 1, len(rd.Messages))
+	assert.True(t, rd.BeginCatchUp(), "the dropped catch up did not release the peer's slot")
+	rd.FinishCatchUp()
 }
 
 func TestDisconnectReleasesQueuedCatchUp(t *testing.T) {
 	t.Parallel()
 	rd := newRemoteDevice(NewID())
-	assert.True(t, rd.beginCatchUp())
-	rd.messages <- &catchUp{onComplete: rd.finishCatchUp}
+	assert.True(t, rd.BeginCatchUp())
+	rd.Messages <- &catchUp{OnComplete: rd.FinishCatchUp}
 
-	drain(rd.messages)
-	assert.True(t, rd.beginCatchUp(), "the disconnected peer's queued catch up did not release its slot")
-	rd.finishCatchUp()
+	drain(rd.Messages)
+	assert.True(t, rd.BeginCatchUp(), "the disconnected peer's queued catch up did not release its slot")
+	rd.FinishCatchUp()
 }
 
 func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
@@ -171,10 +172,8 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 	meSync := newBounceUser("MeSync")
 	t.Cleanup(meSync.Shutdown)
 	now := time.Now().Unix()
-	syncDev := device{
-		ID:                  meSync.localDeviceID,
-		Nonce:               newNonce(),
-		UserID:              me.currentUserID(),
+	syncDev := device{ContentFrame: wire.ContentFrame{ID: meSync.localDeviceID,
+		Nonce: newNonce()}, UserID: me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
 		PublicSigningKey:    meSync.localPublicSignKey,
 		Timestamp:           now,
@@ -239,13 +238,11 @@ func TestGenerateCatchUpSyncFastPathAndScopedContactAuth(t *testing.T) {
 
 	// Revoked device can still request its own revocation frame and nothing else.
 	assert.NoError(t, me.database.Model(&device{}).Where("id = ?", syncDev.ID).Update("revoked_at", now+1).Error)
-	me.devicePool.revokedMutex.Lock()
-	me.devicePool.revokedDevices[syncID] = true
-	me.devicePool.revokedMutex.Unlock()
-	revoke := updateDevice{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Author:    me.currentUserID(),
+	me.devicePool.RevokedMutex.Lock()
+	me.devicePool.RevokedDevices[syncID] = true
+	me.devicePool.RevokedMutex.Unlock()
+	revoke := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Author: me.currentUserID(),
 		Target:    syncDev.ID,
 		Type:      updateDeviceTypeRevoke,
 		Timestamp: now + 1,

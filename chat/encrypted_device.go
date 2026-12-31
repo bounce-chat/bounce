@@ -5,20 +5,19 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
-	"testing"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 	"github.com/bounce-chat/bounce/encryption"
 	"github.com/mdp/qrterminal/v3"
 	log "github.com/sirupsen/logrus"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 const referenceOfferChallengeContext = "bounce-reference-offer-challenge"
@@ -80,24 +79,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
-	b := &Bounce{
-		encrypted:      true,
-		platform:       platform,
-		network:        nets[0],
-		networks:       nets,
-		referenceState: newReferenceState(),
-		devicePool:     newDevicePool(),
-		lifecycle: engineLifecycle{
-			done:               make(chan struct{}),
-			primaryNetworkDone: make(chan struct{}),
-			handlerSlots:       make(chan struct{}, maximumRunningHandlersGlobal),
-		},
-		contacts:      newContactState(),
-		pairing:       newPairingState(time.Duration(defaultAddUserOfferValidForSeconds)*time.Second, time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second),
-		ephemeral:     newEphemeralState(),
-		files:         newFileState(),
-		encryptedHost: newEncryptedHostState(true),
-	}
+	b := initBounce(platform, nets, true)
 	b.ensureOnlyOneInstance()
 
 	// An encrypted device has nobody to ask for a password or a recovery code, so its key file is wrapped by the
@@ -109,21 +91,19 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	databaseFile := b.platform.ConfigDirectory + "/bounce.enc.db"
 	isFreshInstall, err := isFreshInstallForMigrations(platform.ConfigDirectory, databaseFile)
 	if err != nil {
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
-	kf, keys, err := unlock(platform, databaseFile, "")
+	kf, keys, err := storage.Unlock(platform, databaseFile, "")
 	if err != nil {
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
-	if !kf.wrapped() {
+	if !kf.Wrapped() {
 		log.Warn("the data in this install is not protected on this device: it has no keystore")
 	}
 
-	databaseKey, networkKey := keys.databaseKey(), keys.networkKey()
+	databaseKey, networkKey := keys.DatabaseKey(), keys.NetworkKey()
 	storageCtx := &storageMigrationContext{
 		platform:     platform,
 		keyFile:      kf,
@@ -134,17 +114,14 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 		networkKey:   networkKey,
 	}
 	if err := runStorageMigrations(storageCtx, encryptedStorageMigrations, isFreshInstall); err != nil {
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
-	databaseKey = storageCtx.databaseKey
-	networkKey = storageCtx.networkKey
+	databaseKey, networkKey = storageCtx.databaseKey, storageCtx.networkKey
 
 	isNewDB, err := b.openEncryptedDatabase(databaseKey)
 	if err != nil {
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
 	for _, netProvider := range b.networks {
@@ -153,16 +130,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	b.ensureLocalListeners()
 	b.openReferenceDatabase()
 	if err := runEngineMigrations(b, networkKey, encryptedEngineMigrations, isNewDB); err != nil {
-		if b.referenceDatabase != nil {
-			if refDB, dbErr := b.referenceDatabase.DB(); dbErr == nil {
-				refDB.Close()
-			}
-		}
-		if sqlDB, dbErr := b.database.DB(); dbErr == nil {
-			sqlDB.Close()
-		}
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
 
@@ -200,11 +168,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 
 func StartEncryptedDevice(networks []Network, platform Platform) {
 	ed, err := OpenEncryptedDevice(networks, platform)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("this encrypted device could not be started")
-	}
+	mustDB(err, "this encrypted device could not be started")
 	b := ed.(*Bounce)
 	registerFatalShutdown(b)
 	go b.handleInterrupts()
@@ -247,15 +211,11 @@ func (b *Bounce) pruneEncryptedDevice() {
 	cutoff := time.Now().Add(-b.limits.getEncryptedHostRetention()).Unix()
 	err := deleteEach[encryptedFrame](b.database, "(delete_at != 0 AND delete_at <= ?) OR (expires = ? AND saved_at < ?)", now, true, cutoff)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error pruning encrypted frames")
+		log.WithError(err).Error("error pruning encrypted frames")
 	}
 	err = deleteEach[encryptedChunkStorageRequest](b.database, "(delete_at != 0 AND delete_at <= ?) OR (can_batch_delete = ? AND timestamp < ?)", now, true, cutoff)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error pruning encrypted chunk storage requests")
+		log.WithError(err).Error("error pruning encrypted chunk storage requests")
 	}
 
 	b.forgetDepartedPeers()
@@ -269,10 +229,10 @@ func (b *Bounce) pruneEncryptedDevice() {
 // again and says again what it can read, so nothing here needs to outlive the connection.
 func (b *Bounce) forgetDepartedPeers() {
 	connected := func(peer ID) bool {
-		b.devicePool.deviceMutex.Lock()
-		rd, inPool := b.devicePool.devices[peer]
-		b.devicePool.deviceMutex.Unlock()
-		return inPool && rd.connectedSockets() > 0
+		b.devicePool.DeviceMutex.Lock()
+		rd, inPool := b.devicePool.Devices[peer]
+		b.devicePool.DeviceMutex.Unlock()
+		return inPool && rd.ConnectedSockets() > 0
 	}
 
 	b.encryptedHost.peerUserKeyMutex.Lock()
@@ -311,106 +271,56 @@ func (b *Bounce) forgetDepartedPeers() {
 }
 
 func (b *Bounce) openEncryptedDatabase(databaseKey []byte) (bool, error) {
-	databasePath := b.platform.ConfigDirectory + "/bounce.enc.db"
-	_, statErr := os.Stat(databasePath)
-	isNewDB := errors.Is(statErr, os.ErrNotExist)
-	databaseFile := databasePath + "?_key=" + sqlcipherKey(databaseKey)
-	if testing.Testing() {
-		databaseFile += "&_synchronous=OFF"
-	}
-
-	// Define a logger for gorm that uses logrus
-	gormLogger := logger.New(
-		gormLogWriter{},
-		logger.Config{
-			LogLevel:                  logger.Error,
-			IgnoreRecordNotFoundError: true,
-			ParameterizedQueries:      true,
-		},
-	)
-
-	// Open the database
-	var err error
-	b.database, err = gorm.Open(sqlite.Open(databaseFile), &gorm.Config{
-		TranslateError:                           true,
-		Logger:                                   gormLogger,
-		DisableForeignKeyConstraintWhenMigrating: true, // Use GORM hooks, not schema constraints
-	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"file":  databasePath,
-			"error": err.Error(),
-		}).Fatal("error opening database")
-	}
-	restrictDatabaseFiles(databasePath)
-	b.requireEncryptedDatabase()
 	dbCtx := context.WithValue(context.Background(), platformContextKey{}, b.platform)
 	dbCtx = context.WithValue(dbCtx, bounceContextKey{}, b)
-	b.database = b.database.WithContext(dbCtx)
 
-	// Set max connections to 1 to avoid locks
-	sqliteDB, err := b.database.DB()
+	db, isNewDB, err := storage.OpenSQLCipherDB(storage.SQLCipherConfig{
+		Path:         b.platform.ConfigDirectory + "/bounce.enc.db",
+		DatabaseKey:  databaseKey,
+		Context:      dbCtx,
+		MaxOpenConns: 1,
+		PreMigrate: func(sqliteDB *sql.DB, isNew bool) error {
+			if isNew {
+				return nil
+			}
+			if err := checkDowngradeBeforeMigrate(sqliteDB, encryptedDatabaseMigrations, encryptedEngineMigrations); err != nil {
+				return err
+			}
+			return runDatabaseMigrations(sqliteDB, encryptedDatabaseMigrations)
+		},
+		PostNewDB: func(sqliteDB *sql.DB) error {
+			return stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(encryptedDatabaseMigrations))
+		},
+		Models: []any{
+			&localDeviceIdentity{},
+			&listener{},
+			&updateDevice{},
+			&deliveryRecord{},
+			&authorizedUser{},
+			&encryptedFrame{},
+			&mailboxEntry{},
+			&ownerMailbox{},
+			&encryptedChunkOffer{},
+			&encryptedChunkStorageRequest{},
+			&encryptedChunkRecipient{},
+			&signature{},
+		},
+	})
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error getting underlying database interface from gorm while opening database")
+		return false, err
 	}
-	sqliteDB.SetMaxOpenConns(1)
-	if !isNewDB {
-		if err := checkDowngradeBeforeMigrate(sqliteDB, encryptedDatabaseMigrations, encryptedEngineMigrations); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-		if err := runDatabaseMigrations(sqliteDB, encryptedDatabaseMigrations); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-	}
-
-	// Migrate
-	err = b.database.AutoMigrate(
-		&localDeviceIdentity{},
-		&listener{},
-		&updateDevice{},
-		&deliveryRecord{},
-		&authorizedUser{},
-		&encryptedFrame{},
-		&mailboxEntry{},
-		&ownerMailbox{},
-		&encryptedChunkOffer{},
-		&encryptedChunkStorageRequest{},
-		&encryptedChunkRecipient{},
-		&signature{},
-	)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error migrating the database")
-	}
-	if isNewDB {
-		if err := stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(encryptedDatabaseMigrations)); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-	}
-
+	b.database = db
 	b.ensureLocalDeviceIdentity()
 
 	// Find any encrypted storage requests that were downloaded and have had their data deleted and remove them
 	var srs []encryptedChunkStorageRequest
-	err = b.database.Where("downloaded = ?", true).Find(&srs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error finding downloaded encrypted chunk storage requests")
+	if err := b.database.Where("downloaded = ?", true).Find(&srs).Error; err != nil {
+		log.WithError(err).Fatal("database error finding downloaded encrypted chunk storage requests")
 	}
 	for _, sr := range srs {
 		path := b.platform.ConfigDirectory + "/blobs/" + sr.Hash
-		_, err := os.Stat(path)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"path": path,
-			}).Warn("removing downloaded storage request without file")
+		if _, err := os.Stat(path); err != nil {
+			log.WithField("path", path).Warn("removing downloaded storage request without file")
 			b.database.Delete(&sr)
 		}
 	}
@@ -481,18 +391,8 @@ type encryptedDeviceManagementRequest struct {
 	SigningKey        []byte
 }
 
-func (edmr *encryptedDeviceManagementRequest) getType() uint16 {
+func (edmr *encryptedDeviceManagementRequest) FrameType() uint16 {
 	return typeEncryptedDeviceManagementRequest
-}
-
-func (edmr *encryptedDeviceManagementRequest) getPayload() []byte {
-	payload, err := msgpack.Marshal(edmr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted device management request")
-	}
-	return payload
 }
 
 func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -507,18 +407,14 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 	var edmr encryptedDeviceManagementRequest
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted device management request")
+		log.WithError(err).Error("error unmarshalling encrypted device management request")
 		return nil, false
 	}
 
 	// This is the key every later proof of ownership and management action is checked against, so a key that could
 	// never check anything is refused here rather than stored
 	if edmr.UserID == NilID || !validManagementSigningKey(edmr.SigningGeneration, edmr.SigningKey) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("invalid user ID or signing key in encrypted device management request")
+		log.WithField("peer", peer).Warn("invalid user ID or signing key in encrypted device management request")
 		go b.sendDirect(peer, &encryptedDeviceManagementResponse{Accepted: false})
 		return nil, false
 	}
@@ -530,11 +426,7 @@ func (b *Bounce) handleEncryptedDeviceManagementRequest(peer ID, payload []byte,
 			SigningKey:        edmr.SigningKey,
 		}
 		err = b.database.Create(&au).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error creating authorized user")
-		}
+		mustDB(err, "database error creating authorized user")
 		b.encryptedHost.setupKey = ""
 
 		// If the claiming peer already answered the connection challenge before this request ran,
@@ -613,27 +505,15 @@ type encryptedDeviceManagementResponse struct {
 	Signature           []byte
 }
 
-func (edmr *encryptedDeviceManagementResponse) getType() uint16 {
+func (edmr *encryptedDeviceManagementResponse) FrameType() uint16 {
 	return typeEncryptedDeviceManagementResponse
-}
-
-func (edmr *encryptedDeviceManagementResponse) getPayload() []byte {
-	payload, err := msgpack.Marshal(edmr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted device management response")
-	}
-	return payload
 }
 
 func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted device management response")
+		log.WithError(err).Error("error unmarshalling encrypted device management response")
 		return nil, false
 	}
 
@@ -652,9 +532,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 		if !validDeviceSigningPublicKey(edmr.SignatureGeneration, edmr.PublicSigningKey) ||
 			deviceIDFromSigningKey(edmr.SignatureGeneration, edmr.PublicSigningKey) != peer ||
 			!verifyWithDeviceKey(edmr.SignatureGeneration, edmr.PublicSigningKey, encryptedDeviceBindingHash(peer, b.currentUserID()), edmr.Signature, encryptedDeviceBindContext) {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("encrypted device management acceptance had invalid binding signature")
+			log.WithField("peer", peer).Warn("encrypted device management acceptance had invalid binding signature")
 			b.emit(EncryptedDeviceRejected{})
 			return nil, false
 		}
@@ -669,9 +547,7 @@ func (b *Bounce) handleEncryptedDeviceManagementResponse(peer ID, payload []byte
 		}
 		err = b.addEncryptedDevice(edmr.SignatureGeneration, edmr.PublicSigningKey, edmr.CarriedAddListeners, edmr.Signature)
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error adding new encrypted device")
+			log.WithError(err).Error("error adding new encrypted device")
 			return nil, false
 		}
 
@@ -785,11 +661,11 @@ func (ef *encryptedFrame) AfterDelete(tx *gorm.DB) error {
 	return tx.Where("frame_id = ? AND frame_type = ?", ef.ID, typeEncryptedFrame).Delete(&deliveryRecord{}).Error
 }
 
-func (ef encryptedFrame) getID() ID {
+func (ef encryptedFrame) GetID() ID {
 	return ef.ID
 }
 
-func (ef encryptedFrame) getType() uint16 {
+func (ef encryptedFrame) FrameType() uint16 {
 	return typeEncryptedFrame
 }
 
@@ -797,19 +673,8 @@ func (ef encryptedFrame) getTimestamp() int64 {
 	return ef.SavedAt
 }
 
-func (ef encryptedFrame) getSavedAt() int64 {
+func (ef encryptedFrame) GetSavedAt() int64 {
 	return ef.SavedAt
-}
-
-func (ef encryptedFrame) getPayload() []byte {
-	bytes, err := msgpack.Marshal(&ef)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted frame")
-	}
-
-	return bytes
 }
 
 func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -819,9 +684,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 	var ef encryptedFrame
 	err := unmarshalMsgpack(payload, &ef)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted frame")
+		log.WithError(err).Error("error unmarshalling encrypted frame")
 		return nil, false
 	}
 	if err := validEncryptedFrame(&ef); err != nil {
@@ -860,9 +723,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 		go b.sendAck(peer, typeEncryptedFrame, ef.ID)
 		return nil, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up encrypted frame")
+		log.WithError(err).Fatal("database error looking up encrypted frame")
 	}
 
 	// Another device may have relayed this same frame already under a different copy ID; the mailbox tags say so.
@@ -870,11 +731,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 	// or partial one (so a non-owner cannot poison or narrow an owner copy by racing its tag).
 	var existingEntries []mailboxEntry
 	err = b.database.Where("tag IN ?", tags).Find(&existingEntries).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up mailbox entries")
-	}
+	mustDB(err, "database error looking up mailbox entries")
 	if len(existingEntries) > 0 {
 		if !fromOwner {
 			b.markFrameDelivered(existingEntries[0].EncryptedFrameID, typeEncryptedFrame, peer)
@@ -892,11 +749,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 		}
 		var matchedFrames []encryptedFrame
 		err = b.database.Preload("Mailboxes").Where("id IN ?", matchedIDs).Find(&matchedFrames).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error loading matched encrypted frames")
-		}
+		mustDB(err, "database error loading matched encrypted frames")
 
 		alreadyCovered := len(matchedFrames) == 1 && matchedFrames[0].FromOwner
 		if alreadyCovered {
@@ -919,9 +772,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 
 		for i := range matchedFrames {
 			if err := b.database.Delete(&matchedFrames[i]).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error replacing existing encrypted frame with owner copy")
+				log.WithError(err).Error("error replacing existing encrypted frame with owner copy")
 				return nil, false
 			}
 			if !matchedFrames[i].FromOwner {
@@ -954,15 +805,11 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 			}
 			err = b.database.Delete(&occupant).Error
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error replacing the occupant of a slot")
+				log.WithError(err).Error("error replacing the occupant of a slot")
 				return nil, false
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up slot occupant")
+			log.WithError(err).Fatal("database error looking up slot occupant")
 		}
 	}
 
@@ -975,9 +822,7 @@ func (b *Bounce) handleEncryptedFrame(peer ID, payload []byte, _ *signature, cat
 	err = b.database.Create(&ef).Error
 	if err != nil {
 		// Not acked and not recorded as delivered, so the sender keeps offering it and a later attempt can store it
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error saving encrypted frame")
+		log.WithError(err).Error("error saving encrypted frame")
 		return nil, false
 	}
 	if !fromOwner {
@@ -1012,7 +857,7 @@ func (b *Bounce) encryptedBroadcast(ef encryptedFrame) {
 			continue
 		}
 		rd := b.getRemoteDevice(peer)
-		if rd.connectedSockets() > 0 {
+		if rd.ConnectedSockets() > 0 {
 			go b.sendDirect(peer, encryptedReceive{
 				ID:         ef.ID,
 				Payload:    ef.Payload,
@@ -1033,27 +878,15 @@ type encryptedClearBefore struct {
 	Labels    [][]byte `gorm:"-"`
 }
 
-func (ecb encryptedClearBefore) getType() uint16 {
+func (ecb encryptedClearBefore) FrameType() uint16 {
 	return typeEncryptedClearBefore
-}
-
-func (ecb encryptedClearBefore) getPayload() []byte {
-	bytes, err := msgpack.Marshal(ecb)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted clear before")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var ecb encryptedClearBefore
 	err := unmarshalMsgpack(payload, &ecb)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted clear before")
+		log.WithError(err).Error("error unmarshalling encrypted clear before")
 		return nil, false
 	}
 
@@ -1085,25 +918,19 @@ func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ *signatur
 			Where("mailbox_entries.label IN ? AND encrypted_frames.expires = ? AND encrypted_frames.saved_at <= ?", batch, true, ecb.Timestamp).
 			Pluck("mailbox_entries.encrypted_frame_id", &affectedFrameIDs).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error finding encrypted frames for clear before")
+			log.WithError(err).Error("error finding encrypted frames for clear before")
 		} else if len(affectedFrameIDs) > 0 {
 			for fStart := 0; fStart < len(affectedFrameIDs); fStart += mailboxLabelQueryBatch {
 				frameBatch := affectedFrameIDs[fStart:min(fStart+mailboxLabelQueryBatch, len(affectedFrameIDs))]
 				err = b.database.Where("label IN ? AND encrypted_frame_id IN ?", batch, frameBatch).Delete(&mailboxEntry{}).Error
 				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("error deleting mailbox entries for clear before")
+					log.WithError(err).Error("error deleting mailbox entries for clear before")
 					continue
 				}
 				stillHasEntries := b.database.Model(&mailboxEntry{}).Select("encrypted_frame_id").Where("encrypted_frame_id IN ?", frameBatch)
 				err = deleteEach[encryptedFrame](b.database, "id IN ? AND id NOT IN (?)", frameBatch, stillHasEntries)
 				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("error deleting encrypted frames for clear before")
+					log.WithError(err).Error("error deleting encrypted frames for clear before")
 				}
 			}
 		}
@@ -1117,25 +944,19 @@ func (b *Bounce) handleEncryptedClearBefore(peer ID, payload []byte, _ *signatur
 			Where("encrypted_chunk_recipients.label IN ? AND encrypted_chunk_storage_requests.can_batch_delete = ? AND encrypted_chunk_storage_requests.timestamp <= ?", batch, true, ecb.Timestamp).
 			Pluck("encrypted_chunk_recipients.encrypted_chunk_storage_request_id", &affectedRequestIDs).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error finding encrypted chunk storage requests for clear before")
+			log.WithError(err).Error("error finding encrypted chunk storage requests for clear before")
 		} else if len(affectedRequestIDs) > 0 {
 			for rStart := 0; rStart < len(affectedRequestIDs); rStart += mailboxLabelQueryBatch {
 				reqBatch := affectedRequestIDs[rStart:min(rStart+mailboxLabelQueryBatch, len(affectedRequestIDs))]
 				err = b.database.Where("label IN ? AND encrypted_chunk_storage_request_id IN ?", batch, reqBatch).Delete(&encryptedChunkRecipient{}).Error
 				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("error deleting encrypted chunk recipients for clear before")
+					log.WithError(err).Error("error deleting encrypted chunk recipients for clear before")
 					continue
 				}
 				stillHasRecipients := b.database.Model(&encryptedChunkRecipient{}).Select("encrypted_chunk_storage_request_id").Where("encrypted_chunk_storage_request_id IN ?", reqBatch)
 				err = deleteEach[encryptedChunkStorageRequest](b.database, "id IN ? AND id NOT IN (?)", reqBatch, stillHasRecipients)
 				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Error("error deleting encrypted chunk storage requests for clear before")
+					log.WithError(err).Error("error deleting encrypted chunk storage requests for clear before")
 				}
 			}
 		}
@@ -1171,7 +992,7 @@ func (b *Bounce) updateEncryptedClearBefore(thread ID, timestamp int64) {
 
 	b.contacts.encryptedDeviceCacheMutex.Lock()
 	for peerID := range b.contacts.encryptedDeviceCache {
-		if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+		if b.getRemoteDevice(peerID).ConnectedSockets() > 0 {
 			b.background(func() { b.sendEncryptedClearBefores(peerID) })
 		}
 	}
@@ -1186,9 +1007,7 @@ func (b *Bounce) sendEncryptedClearBefores(peer ID) {
 	ownerID, ok := b.contacts.encryptedDeviceCache[peer]
 	b.contacts.encryptedDeviceCacheMutex.Unlock()
 	if !ok {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Error("cannot send encrypted clear befores to device with unknown owner")
+		log.WithField("peer", peer).Error("cannot send encrypted clear befores to device with unknown owner")
 		return
 	}
 
@@ -1200,11 +1019,7 @@ func (b *Bounce) sendEncryptedClearBefores(peer ID) {
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", peer).
 			Where("delivery_records.id IS NULL").
 			Find(&clears).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted clear befores")
-		}
+		mustDB(err, "database error looking up encrypted clear befores")
 	} else {
 		groupIDs := []ID{}
 		b.consensusStore.Lock()
@@ -1226,11 +1041,7 @@ func (b *Bounce) sendEncryptedClearBefores(peer ID) {
 			Joins("LEFT JOIN delivery_records ON delivery_records.frame_id == encrypted_clear_befores.id AND delivery_records.destination == ?", peer).
 			Where("delivery_records.id IS NULL AND batch_key IN (?)", threads).
 			Find(&clears).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted clear befores")
-		}
+		mustDB(err, "database error looking up encrypted clear befores")
 	}
 
 	for _, ecb := range clears {
@@ -1246,18 +1057,8 @@ type encryptedReferenceOfferChallenge struct {
 	Challenge []byte
 }
 
-func (eroc *encryptedReferenceOfferChallenge) getType() uint16 {
+func (eroc *encryptedReferenceOfferChallenge) FrameType() uint16 {
 	return typeEncryptedReferenceOfferChallenge
-}
-
-func (eroc *encryptedReferenceOfferChallenge) getPayload() []byte {
-	bytes, err := msgpack.Marshal(&eroc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted reference offer challenge")
-	}
-	return bytes
 }
 
 func referenceOfferChallengeMessage(challenge []byte, hostID ID, peerID ID) []byte {
@@ -1274,9 +1075,7 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 	var eroc encryptedReferenceOfferChallenge
 	err := unmarshalMsgpack(payload, &eroc)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted reference offer challenge")
+		log.WithError(err).Error("error unmarshalling encrypted reference offer challenge")
 		return nil, false
 	}
 	if len(eroc.Challenge) == 0 || len(eroc.Challenge) > 64 {
@@ -1302,9 +1101,7 @@ func (b *Bounce) handleEncryptedReferenceOfferChallenge(peer ID, payload []byte,
 	message := referenceOfferChallengeMessage(eroc.Challenge, peer, b.localDeviceID)
 	signature, err := signWithSigningKey(sigGen, privKey, message, referenceOfferChallengeContext)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error signing encrypted reference offer challenge")
+		log.WithError(err).Error("error signing encrypted reference offer challenge")
 		return nil, false
 	}
 
@@ -1361,9 +1158,7 @@ func (b *Bounce) challengeUnencryptedPeerForReferenceOffer(peer ID) {
 			}
 		}
 		if !success {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Warn("gave up delivering encrypted reference offer challenge to peer")
+			log.WithField("peer", peer).Warn("gave up delivering encrypted reference offer challenge to peer")
 		}
 	})
 }
@@ -1374,18 +1169,8 @@ type encryptedReferenceOfferResponse struct {
 	Signature         []byte
 }
 
-func (eroc *encryptedReferenceOfferResponse) getType() uint16 {
+func (eroc *encryptedReferenceOfferResponse) FrameType() uint16 {
 	return typeEncryptedReferenceOfferResponse
-}
-
-func (eroc *encryptedReferenceOfferResponse) getPayload() []byte {
-	bytes, err := msgpack.Marshal(&eroc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted reference offer response")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -1399,9 +1184,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 	var eror encryptedReferenceOfferResponse
 	err := unmarshalMsgpack(payload, &eror)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted reference offer response")
+		log.WithError(err).Error("error unmarshalling encrypted reference offer response")
 		return nil, false
 	}
 
@@ -1417,9 +1200,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 	b.encryptedHost.referenceOfferChallengeMutex.Unlock()
 	if !ok {
 		// A slow peer answering a challenge that has since expired does this routinely
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("received encrypted reference offer response for unknown challenge")
+		log.WithField("peer", peer).Warn("received encrypted reference offer response for unknown challenge")
 		return nil, false
 	}
 
@@ -1450,9 +1231,7 @@ func (b *Bounce) handleEncryptedReferenceOfferResponse(peer ID, payload []byte, 
 
 		b.wakeEncryptedChunkRequests()
 	} else {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Error("received encrypted reference offer response with invalid signature")
+		log.WithField("peer", peer).Error("received encrypted reference offer response with invalid signature")
 	}
 
 	return nil, false
@@ -1471,31 +1250,19 @@ type manageEncryptedDevice struct {
 	Signature []byte
 }
 
-func (med *manageEncryptedDevice) getID() ID {
+func (med *manageEncryptedDevice) GetID() ID {
 	return med.ID
 }
 
-func (med *manageEncryptedDevice) getType() uint16 {
+func (med *manageEncryptedDevice) FrameType() uint16 {
 	return typeManageEncryptedDevice
-}
-
-func (med *manageEncryptedDevice) getPayload() []byte {
-	bytes, err := msgpack.Marshal(med)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal manage encrypted device")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
 	var med manageEncryptedDevice
 	err := unmarshalMsgpack(payload, &med)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling manage encrypted device")
+		log.WithError(err).Error("error unmarshalling manage encrypted device")
 		return nil, false
 	}
 
@@ -1531,9 +1298,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 	var edma encryptedDeviceManagementAction
 	err = unmarshalMsgpack(med.Action, &edma)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("failed to unmarshal manage encrypted device payload")
+		log.WithError(err).Error("failed to unmarshal manage encrypted device payload")
 		go b.sendDirect(peer, &response)
 		return nil, false
 	}
@@ -1546,9 +1311,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 		var ks keySet
 		err = unmarshalMsgpack(edma.Data, &ks)
 		if err != nil || !validManagementSigningKey(ks.SigningGeneration, ks.PublicSigningKey) {
-			log.WithFields(log.Fields{
-				"peer": peer,
-			}).Error("invalid key set in manage encrypted device")
+			log.WithField("peer", peer).Error("invalid key set in manage encrypted device")
 			go b.sendDirect(peer, &response)
 			return nil, false
 		}
@@ -1559,9 +1322,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 			"signing_key":        ks.PublicSigningKey,
 		}).Error
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error updating management key")
+			log.WithError(err).Error("error updating management key")
 			go b.sendDirect(peer, &response)
 		} else {
 			// Drop every cached owner proof under the replaced key and re-challenge connected peers so that
@@ -1581,7 +1342,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 			}
 			b.encryptedHost.peerUserKeyMutex.Unlock()
 			for _, peerID := range rechallenge {
-				if b.getRemoteDevice(peerID).connectedSockets() > 0 {
+				if b.getRemoteDevice(peerID).ConnectedSockets() > 0 {
 					b.challengeUnencryptedPeerForReferenceOffer(peerID)
 				}
 			}
@@ -1599,9 +1360,7 @@ func (b *Bounce) handleManageEncryptedDevice(peer ID, payload []byte, _ *signatu
 			go b.sendDirect(peer, &response)
 		}
 	default:
-		log.WithFields(log.Fields{
-			"action_type": edma.ActionType,
-		}).Warn("unknown management action received from managing user")
+		log.WithField("action_type", edma.ActionType).Warn("unknown management action received from managing user")
 		go b.sendDirect(peer, &response)
 	}
 
@@ -1615,31 +1374,19 @@ type encryptedDeviceManagementActionResponse struct {
 	Applied    bool
 }
 
-func (edmar *encryptedDeviceManagementActionResponse) getID() ID {
+func (edmar *encryptedDeviceManagementActionResponse) GetID() ID {
 	return edmar.ID
 }
 
-func (edmar *encryptedDeviceManagementActionResponse) getType() uint16 {
+func (edmar *encryptedDeviceManagementActionResponse) FrameType() uint16 {
 	return typeEncryptedDeviceManagementActionResponse
-}
-
-func (edmar *encryptedDeviceManagementActionResponse) getPayload() []byte {
-	bytes, err := msgpack.Marshal(edmar)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted device management action response")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleEncryptedDeviceManagementActionResponse(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	var edmr encryptedDeviceManagementActionResponse
 	err := unmarshalMsgpack(payload, &edmr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted device management action response")
+		log.WithError(err).Error("error unmarshalling encrypted device management action response")
 		return nil, false
 	}
 
@@ -1685,9 +1432,7 @@ func (b *Bounce) sendChangeManagementKey(peer ID, oldSigGen uint32, oldPrivKey [
 	}
 	keySetData, err := msgpack.Marshal(&ks)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("failed to marshal key set")
+		log.WithError(err).Error("failed to marshal key set")
 		return false
 	}
 
@@ -1697,16 +1442,12 @@ func (b *Bounce) sendChangeManagementKey(peer ID, oldSigGen uint32, oldPrivKey [
 	}
 	encoded, err := msgpack.Marshal(&edma)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error encoding encrypted device management action")
+		log.WithError(err).Error("error encoding encrypted device management action")
 		return false
 	}
 	signature, err := signWithSigningKey(oldSigGen, oldPrivKey, encoded, manageEncryptedDeviceContext)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error signing encrypted device management action")
+		log.WithError(err).Error("error signing encrypted device management action")
 		return false
 	}
 
@@ -1721,11 +1462,7 @@ func (b *Bounce) sendChangeManagementKey(peer ID, oldSigGen uint32, oldPrivKey [
 
 type getManagementKeyHash struct{}
 
-func (gmkh *getManagementKeyHash) getPayload() []byte {
-	return []byte{}
-}
-
-func (gmkh *getManagementKeyHash) getType() uint16 {
+func (gmkh *getManagementKeyHash) FrameType() uint16 {
 	return typeGetManagementKeyHash
 }
 
@@ -1757,9 +1494,7 @@ func (b *Bounce) getManagementKeyHash(peer ID) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted sync device")
+			log.WithError(err).Fatal("database error looking up encrypted sync device")
 		}
 	}
 
@@ -1772,17 +1507,7 @@ type managementKeyHashResponse struct {
 	SupportedSignatureGenerations []uint32
 }
 
-func (mkhr *managementKeyHashResponse) getPayload() []byte {
-	payload, err := msgpack.Marshal(mkhr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal management key hash response")
-	}
-	return payload
-}
-
-func (mkhr *managementKeyHashResponse) getType() uint16 {
+func (mkhr *managementKeyHashResponse) FrameType() uint16 {
 	return typeManagementKeyHashResponse
 }
 
@@ -1799,9 +1524,7 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 	var mkhr managementKeyHashResponse
 	err := unmarshalMsgpack(payload, &mkhr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling management key hash response")
+		log.WithError(err).Error("error unmarshalling management key hash response")
 		return nil, false
 	}
 
@@ -1849,9 +1572,7 @@ func (b *Bounce) handleManagementKeyHashResponse(peer ID, payload []byte, _ *sig
 		}
 		b.updateManageableWarning(peer, true)
 	} else {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("encrypted device cannot be managed with any known key")
+		log.WithField("peer", peer).Warn("encrypted device cannot be managed with any known key")
 		b.updateManageableWarning(peer, false)
 	}
 
@@ -1872,13 +1593,9 @@ func (b *Bounce) updateManageableWarning(peer ID, manageable bool) {
 			b.emit(EncryptedDeviceUnmanageable{ID: ed.ID})
 		}
 	} else if errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Error("key hash response from unknown encrypted sync device")
+		log.WithField("peer", peer).Error("key hash response from unknown encrypted sync device")
 	} else {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up encrypted sync device")
+		log.WithError(err).Fatal("database error looking up encrypted sync device")
 	}
 }
 
@@ -1896,14 +1613,10 @@ func (b *Bounce) managementKeyHistory() map[string]storedSigningKey {
 	err := b.database.Where("id = ?", b.currentUserID()).First(&u).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("cannot get management key history before user exists")
+			log.WithError(err).Error("cannot get management key history before user exists")
 			return results
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up current user")
+			log.WithError(err).Fatal("database error looking up current user")
 		}
 	}
 
@@ -1927,11 +1640,7 @@ func (b *Bounce) managementKeyHistory() map[string]storedSigningKey {
 
 	var uus []updateUser
 	err = b.database.Where("target = ? AND type = ?", b.currentUserID(), updateUserTypeReplaceKeys).Find(&uus).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up update users")
-	}
+	mustDB(err, "database error looking up update users")
 	for _, uu := range uus {
 		ks, ok := b.unwrapKeySet(uu.Data)
 		if !ok {
@@ -1959,14 +1668,10 @@ func (b *Bounce) encryptionKeyHistory() map[string]storedKEMKey {
 	err := b.database.Where("id = ?", b.currentUserID()).First(&u).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("cannot get encryption key history before user exists")
+			log.WithError(err).Error("cannot get encryption key history before user exists")
 			return results
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up current user")
+			log.WithError(err).Fatal("database error looking up current user")
 		}
 	}
 
@@ -1988,11 +1693,7 @@ func (b *Bounce) encryptionKeyHistory() map[string]storedKEMKey {
 
 	var uus []updateUser
 	err = b.database.Where("target = ? AND type = ?", b.currentUserID(), updateUserTypeReplaceKeys).Find(&uus).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up update users")
-	}
+	mustDB(err, "database error looking up update users")
 	for _, uu := range uus {
 		ks, ok := b.unwrapKeySet(uu.Data)
 		if !ok {

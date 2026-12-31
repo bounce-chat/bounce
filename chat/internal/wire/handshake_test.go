@@ -1,4 +1,4 @@
-package chat
+package wire
 
 import (
 	"bytes"
@@ -12,25 +12,29 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/encryption"
 )
 
 func newTestDeviceIdentity(t *testing.T) (ID, uint32, []byte, []byte) {
 	t.Helper()
-	sigGen, pub, priv, err := generateSigningKey()
+	sigGen := encryption.CurrentSignatureGeneration
+	algo, ok := encryption.SignatureAlgorithm(sigGen)
+	assert.True(t, ok)
+	pub, priv, err := algo.GenerateKey()
 	assert.NoError(t, err)
-	return deviceIDFromSigningKey(sigGen, pub), sigGen, pub, priv
+	return DeviceIDFromSigningKey(sigGen, pub), sigGen, pub, priv
 }
 
 // newTestDeviceTunnelPair creates two connected encrypted deviceTunnels backed by an in-memory pipe
 // with fresh random 64-byte directional keys.
-func newTestDeviceTunnelPair(t *testing.T, leftID, rightID ID) (*deviceTunnel, *deviceTunnel) {
+func newTestDeviceTunnelPair(t *testing.T, leftID, rightID ID) (*DeviceTunnel, *DeviceTunnel) {
 	t.Helper()
 	leftConn, rightConn := net.Pipe()
 	t.Cleanup(func() {
 		_ = leftConn.Close()
 		_ = rightConn.Close()
 	})
-	keySize := protocolSuite.Symmetric.KeySize()
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	l2r := make([]byte, keySize)
 	r2l := make([]byte, keySize)
 	_, err := rand.Read(l2r)
@@ -38,9 +42,9 @@ func newTestDeviceTunnelPair(t *testing.T, leftID, rightID ID) (*deviceTunnel, *
 	_, err = rand.Read(r2l)
 	assert.NoError(t, err)
 
-	leftTun, err := newDeviceTunnel(leftConn, leftID, rightID, 0, nil, l2r, r2l)
+	leftTun, err := NewDeviceTunnel(leftConn, leftID, rightID, 0, nil, l2r, r2l)
 	assert.NoError(t, err)
-	rightTun, err := newDeviceTunnel(rightConn, rightID, leftID, 0, nil, r2l, l2r)
+	rightTun, err := NewDeviceTunnel(rightConn, rightID, leftID, 0, nil, r2l, l2r)
 	assert.NoError(t, err)
 	return leftTun, rightTun
 }
@@ -98,16 +102,16 @@ func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
 	})
 
 	type res struct {
-		tunnel *deviceTunnel
+		tunnel *DeviceTunnel
 		err    error
 	}
 	serverCh := make(chan res, 1)
 	go func() {
-		tun, err := performDeviceHandshake(rawServer, protocolGeneration, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, defaultProtocolHandshakeTimeout)
+		tun, err := PerformDeviceHandshake(rawServer, ProtocolGeneration, HandshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, DefaultHandshakeTimeout)
 		serverCh <- res{tun, err}
 	}()
 
-	clientTun, err := performDeviceHandshake(clientTap, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
+	clientTun, err := PerformDeviceHandshake(clientTap, ProtocolGeneration, HandshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, DefaultHandshakeTimeout)
 	assert.NoError(t, err)
 	serverRes := <-serverCh
 	assert.NoError(t, serverRes.err)
@@ -129,7 +133,7 @@ func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
 	assert.False(t, bytes.Contains(hsWritten, dialerPub[:32]), "dialer signing key must be encrypted on the wire")
 	assert.False(t, bytes.Contains(hsRead, accepterPub[:32]), "accepter signing key must be encrypted on the wire")
 
-	// Verify application data flows cleanly over the encrypted deviceTunnel in both directions.
+	// Verify application data flows cleanly over the encrypted DeviceTunnel in both directions.
 	done := make(chan error, 1)
 	go func() {
 		_, wErr := clientTun.Write([]byte("ping"))
@@ -153,41 +157,41 @@ func TestDeviceHandshakeMutualAuthenticationAndDeviceTunnel(t *testing.T) {
 
 // runAccepterKEM performs Flight 0 + Flight 1 as an accepter and returns the handshake-encrypted tunnel
 // and kemTranscriptHash so adversarial tests can craft malformed Flight 2a identity proofs.
-func runAccepterKEM(t *testing.T, serverConn net.Conn) (*deviceTunnel, []byte, error) {
+func runAccepterKEM(t *testing.T, serverConn net.Conn) (*DeviceTunnel, []byte, error) {
 	t.Helper()
-	if err := exchangeProtocolGeneration(serverConn, protocolGeneration, defaultProtocolHandshakeTimeout); err != nil {
+	if err := ExchangeProtocolGeneration(serverConn, ProtocolGeneration, DefaultHandshakeTimeout); err != nil {
 		return nil, nil, err
 	}
-	initBytes, err := readHandshakeMessage(serverConn, maxDeviceHandshakeKEMInitSize)
+	initBytes, err := ReadHandshakeMessage(serverConn, maxDeviceHandshakeKEMInitSize)
 	if err != nil {
 		return nil, nil, err
 	}
-	var initMsg deviceHandshakeKEMInit
-	if err := unmarshalMsgpack(initBytes, &initMsg); err != nil {
+	var initMsg DeviceHandshakeKEMInit
+	if err := UnmarshalMsgpack(initBytes, &initMsg); err != nil {
 		return nil, nil, err
 	}
 	accepterChal := make([]byte, deviceHandshakeChallengeSize)
 	_, _ = rand.Read(accepterChal)
-	sharedSecret, kemCT, err := protocolSuite.KEM.Encapsulate(initMsg.EphemeralKEMPublicKey)
+	sharedSecret, kemCT, err := ProtocolSuite.KEM.Encapsulate(initMsg.EphemeralKEMPublicKey)
 	if err != nil {
 		return nil, nil, err
 	}
-	replyBytes, err := msgpack.Marshal(deviceHandshakeKEMReply{
+	replyBytes, err := msgpack.Marshal(DeviceHandshakeKEMReply{
 		Challenge:     accepterChal,
 		KEMCiphertext: kemCT,
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := writeHandshakeMessage(serverConn, replyBytes); err != nil {
+	if err := WriteHandshakeMessage(serverConn, replyBytes); err != nil {
 		return nil, nil, err
 	}
-	kemHash := deviceHandshakeKEMTranscript(protocolGeneration, initMsg.Challenge, accepterChal, initMsg.EphemeralKEMPublicKey, kemCT)
-	hsSend, hsRecv, err := deriveDirectionalTransportKeys(sharedSecret, kemHash, deviceHandshakeKeyDialerToAccepter, deviceHandshakeKeyAccepterToDialer, handshakeRoleAccepter)
+	kemHash := deviceHandshakeKEMTranscript(ProtocolGeneration, initMsg.Challenge, accepterChal, initMsg.EphemeralKEMPublicKey, kemCT)
+	hsSend, hsRecv, err := deriveDirectionalTransportKeys(sharedSecret, kemHash, deviceHandshakeKeyDialerToAccepter, deviceHandshakeKeyAccepterToDialer, HandshakeRoleAccepter)
 	if err != nil {
 		return nil, nil, err
 	}
-	tun, err := newDeviceTunnel(serverConn, NilID, NilID, 0, nil, hsSend, hsRecv)
+	tun, err := NewDeviceTunnel(serverConn, NilID, NilID, 0, nil, hsSend, hsRecv)
 	return tun, kemHash, err
 }
 
@@ -212,18 +216,18 @@ func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T
 			serverSawDialerProof <- false
 			return
 		}
-		tr := deviceHandshakeIdentityTranscript(protocolGeneration, handshakeRoleAccepter, kemHash, NilID, malloryID)
-		sig, err := signWithDeviceKey(malloryGen, malloryPriv, tr, deviceHandshakeContext)
+		tr := deviceHandshakeIdentityTranscript(ProtocolGeneration, HandshakeRoleAccepter, kemHash, NilID, malloryID)
+		sig, err := SignWithDeviceKey(malloryGen, malloryPriv, tr, DeviceHandshakeContext)
 		if err != nil {
 			serverSawDialerProof <- false
 			return
 		}
-		proofBytes, _ := msgpack.Marshal(deviceHandshakeIdentityProof{
+		proofBytes, _ := msgpack.Marshal(DeviceHandshakeIdentityProof{
 			SignatureGeneration: malloryGen,
 			PublicSigningKey:    malloryPub,
 			Signature:           sig,
 		})
-		if err := writeHandshakeMessage(tun, proofBytes); err != nil {
+		if err := WriteHandshakeMessage(tun, proofBytes); err != nil {
 			serverSawDialerProof <- false
 			return
 		}
@@ -233,9 +237,9 @@ func TestDeviceHandshakeRejectsUnexpectedIdentityBeforeSendingProof(t *testing.T
 		serverSawDialerProof <- (n > 0 && err == nil)
 	}()
 
-	tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, expectedID, defaultProtocolHandshakeTimeout)
+	tun, err := PerformDeviceHandshake(clientConn, ProtocolGeneration, HandshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, expectedID, DefaultHandshakeTimeout)
 	assert.True(t, tun == nil)
-	assert.True(t, errors.Is(err, errUnexpectedDeviceIdentity), "expected errUnexpectedDeviceIdentity, got %v", err)
+	assert.True(t, errors.Is(err, ErrUnexpectedDeviceIdentity), "expected ErrUnexpectedDeviceIdentity, got %v", err)
 	assert.False(t, <-serverSawDialerProof, "dialer must close before revealing its identity/proof when accepter identity mismatches")
 	assert.NotEqual(t, expectedID, malloryID)
 }
@@ -256,32 +260,32 @@ func TestDeviceHandshakeRejectsTamperedProofRoleSwapAndKEMTamper(t *testing.T) {
 				return
 			}
 			badSig := tamper(kemHash)
-			proofBytes, _ := msgpack.Marshal(deviceHandshakeIdentityProof{
+			proofBytes, _ := msgpack.Marshal(DeviceHandshakeIdentityProof{
 				SignatureGeneration: accepterGen,
 				PublicSigningKey:    accepterPub,
 				Signature:           badSig,
 			})
-			_ = writeHandshakeMessage(tun, proofBytes)
+			_ = WriteHandshakeMessage(tun, proofBytes)
 		}()
 
-		tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
+		tun, err := PerformDeviceHandshake(clientConn, ProtocolGeneration, HandshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, DefaultHandshakeTimeout)
 		assert.True(t, tun == nil)
-		assert.True(t, errors.Is(err, errInvalidDeviceHandshake), "expected errInvalidDeviceHandshake, got %v", err)
+		assert.True(t, errors.Is(err, ErrInvalidDeviceHandshake), "expected ErrInvalidDeviceHandshake, got %v", err)
 	}
 
 	// 1. Corrupted signature bytes
 	runBadAccepter(func(kemHash []byte) []byte {
-		tr := deviceHandshakeIdentityTranscript(protocolGeneration, handshakeRoleAccepter, kemHash, NilID, accepterID)
-		sig, err := signWithDeviceKey(accepterGen, accepterPriv, tr, deviceHandshakeContext)
+		tr := deviceHandshakeIdentityTranscript(ProtocolGeneration, HandshakeRoleAccepter, kemHash, NilID, accepterID)
+		sig, err := SignWithDeviceKey(accepterGen, accepterPriv, tr, DeviceHandshakeContext)
 		assert.NoError(t, err)
 		sig[0] ^= 0xff
 		return sig
 	})
 
-	// 2. Role-swap reflection attack (accepter signs with handshakeRoleDialer instead of handshakeRoleAccepter)
+	// 2. Role-swap reflection attack (accepter signs with HandshakeRoleDialer instead of HandshakeRoleAccepter)
 	runBadAccepter(func(kemHash []byte) []byte {
-		tr := deviceHandshakeIdentityTranscript(protocolGeneration, handshakeRoleDialer, kemHash, NilID, accepterID)
-		sig, err := signWithDeviceKey(accepterGen, accepterPriv, tr, deviceHandshakeContext)
+		tr := deviceHandshakeIdentityTranscript(ProtocolGeneration, HandshakeRoleDialer, kemHash, NilID, accepterID)
+		sig, err := SignWithDeviceKey(accepterGen, accepterPriv, tr, DeviceHandshakeContext)
 		assert.NoError(t, err)
 		return sig
 	})
@@ -292,53 +296,53 @@ func TestDeviceHandshakeRejectsTamperedProofRoleSwapAndKEMTamper(t *testing.T) {
 	defer serverConn.Close()
 
 	go func() {
-		if err := exchangeProtocolGeneration(serverConn, protocolGeneration, defaultProtocolHandshakeTimeout); err != nil {
+		if err := ExchangeProtocolGeneration(serverConn, ProtocolGeneration, DefaultHandshakeTimeout); err != nil {
 			return
 		}
-		initBytes, err := readHandshakeMessage(serverConn, maxDeviceHandshakeKEMInitSize)
+		initBytes, err := ReadHandshakeMessage(serverConn, maxDeviceHandshakeKEMInitSize)
 		if err != nil {
 			return
 		}
-		var initMsg deviceHandshakeKEMInit
-		if unmarshalMsgpack(initBytes, &initMsg) != nil {
+		var initMsg DeviceHandshakeKEMInit
+		if UnmarshalMsgpack(initBytes, &initMsg) != nil {
 			return
 		}
 		accepterChal := make([]byte, deviceHandshakeChallengeSize)
 		_, _ = rand.Read(accepterChal)
-		sharedSecret, kemCT, err := protocolSuite.KEM.Encapsulate(initMsg.EphemeralKEMPublicKey)
+		sharedSecret, kemCT, err := ProtocolSuite.KEM.Encapsulate(initMsg.EphemeralKEMPublicKey)
 		if err != nil {
 			return
 		}
 		// Corrupt a byte of kemCT on the wire while encrypting Flight 2a with the uncorrupted sharedSecret.
 		tamperedCT := append([]byte(nil), kemCT...)
 		tamperedCT[0] ^= 0xff
-		replyBytes, _ := msgpack.Marshal(deviceHandshakeKEMReply{
+		replyBytes, _ := msgpack.Marshal(DeviceHandshakeKEMReply{
 			Challenge:     accepterChal,
 			KEMCiphertext: tamperedCT,
 		})
-		if writeHandshakeMessage(serverConn, replyBytes) != nil {
+		if WriteHandshakeMessage(serverConn, replyBytes) != nil {
 			return
 		}
-		kemHash := deviceHandshakeKEMTranscript(protocolGeneration, initMsg.Challenge, accepterChal, initMsg.EphemeralKEMPublicKey, kemCT)
-		hsSend, hsRecv, err := deriveDirectionalTransportKeys(sharedSecret, kemHash, deviceHandshakeKeyDialerToAccepter, deviceHandshakeKeyAccepterToDialer, handshakeRoleAccepter)
+		kemHash := deviceHandshakeKEMTranscript(ProtocolGeneration, initMsg.Challenge, accepterChal, initMsg.EphemeralKEMPublicKey, kemCT)
+		hsSend, hsRecv, err := deriveDirectionalTransportKeys(sharedSecret, kemHash, deviceHandshakeKeyDialerToAccepter, deviceHandshakeKeyAccepterToDialer, HandshakeRoleAccepter)
 		if err != nil {
 			return
 		}
-		tun, err := newDeviceTunnel(serverConn, accepterID, NilID, 0, nil, hsSend, hsRecv)
+		tun, err := NewDeviceTunnel(serverConn, accepterID, NilID, 0, nil, hsSend, hsRecv)
 		if err != nil {
 			return
 		}
-		tr := deviceHandshakeIdentityTranscript(protocolGeneration, handshakeRoleAccepter, kemHash, NilID, accepterID)
-		sig, _ := signWithDeviceKey(accepterGen, accepterPriv, tr, deviceHandshakeContext)
-		proofBytes, _ := msgpack.Marshal(deviceHandshakeIdentityProof{
+		tr := deviceHandshakeIdentityTranscript(ProtocolGeneration, HandshakeRoleAccepter, kemHash, NilID, accepterID)
+		sig, _ := SignWithDeviceKey(accepterGen, accepterPriv, tr, DeviceHandshakeContext)
+		proofBytes, _ := msgpack.Marshal(DeviceHandshakeIdentityProof{
 			SignatureGeneration: accepterGen,
 			PublicSigningKey:    accepterPub,
 			Signature:           sig,
 		})
-		_ = writeHandshakeMessage(tun, proofBytes)
+		_ = WriteHandshakeMessage(tun, proofBytes)
 	}()
 
-	tun, err := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
+	tun, err := PerformDeviceHandshake(clientConn, ProtocolGeneration, HandshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, DefaultHandshakeTimeout)
 	assert.True(t, tun == nil)
 	assert.Error(t, err, "tampered KEMCiphertext must fail the handshake")
 }
@@ -355,13 +359,13 @@ func TestDeviceHandshakeRejectsSelfConnection(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := performDeviceHandshake(serverConn, protocolGeneration, handshakeRoleAccepter, devID, gen, pub, priv, NilID, defaultProtocolHandshakeTimeout)
+		_, err := PerformDeviceHandshake(serverConn, ProtocolGeneration, HandshakeRoleAccepter, devID, gen, pub, priv, NilID, DefaultHandshakeTimeout)
 		errCh <- err
 	}()
 
-	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, devID, gen, pub, priv, NilID, defaultProtocolHandshakeTimeout)
+	_, clientErr := PerformDeviceHandshake(clientConn, ProtocolGeneration, HandshakeRoleDialer, devID, gen, pub, priv, NilID, DefaultHandshakeTimeout)
 	serverErr := <-errCh
-	assert.True(t, errors.Is(clientErr, errSelfConnection))
+	assert.True(t, errors.Is(clientErr, ErrSelfConnection))
 	assert.Error(t, serverErr)
 }
 
@@ -378,47 +382,20 @@ func TestDeviceHandshakeProtocolGenerationMismatchFailsFast(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := performDeviceHandshake(serverConn, protocolGeneration+1, handshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, defaultProtocolHandshakeTimeout)
+		_, err := PerformDeviceHandshake(serverConn, ProtocolGeneration+1, HandshakeRoleAccepter, accepterID, accepterGen, accepterPub, accepterPriv, NilID, DefaultHandshakeTimeout)
 		errCh <- err
 	}()
 
-	_, clientErr := performDeviceHandshake(clientConn, protocolGeneration, handshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, defaultProtocolHandshakeTimeout)
+	_, clientErr := PerformDeviceHandshake(clientConn, ProtocolGeneration, HandshakeRoleDialer, dialerID, dialerGen, dialerPub, dialerPriv, accepterID, DefaultHandshakeTimeout)
 	serverErr := <-errCh
 	assert.True(t, errors.Is(clientErr, ErrIncompatibleProtocol))
 	assert.True(t, errors.Is(serverErr, ErrIncompatibleProtocol))
 }
 
-func TestSyncStringIncludesDeviceIDAndPinsHandshake(t *testing.T) {
-	t.Parallel()
-	me := newBounceUser("Me")
-	t.Cleanup(me.Shutdown)
-	alice := newBounceUser("Alice")
-	t.Cleanup(alice.Shutdown)
-
-	// 4-part sync string round-trip
-	raw := alice.newSyncString()
-	netName, addr, devID, secret, err := me.parseSyncString(raw)
-	assert.NoError(t, err)
-	assert.Equal(t, alice.network.Name(), netName)
-	assert.Equal(t, alice.network.Address(), addr)
-	assert.Equal(t, alice.localDeviceID, devID)
-	assert.True(t, len(secret) > 0)
-
-	// Legacy 3-part sync string without device ID is rejected
-	_, _, _, _, err = me.parseSyncString(alice.network.Name() + "://" + alice.network.Address() + ":deadbeef")
-	assert.Error(t, err)
-
-	// A sync string pointing at Alice's network address but pinning a DIFFERENT device ID must fail
-	// the device handshake and never add Alice as a contact.
-	wrongID := NewID()
-	mismatched := alice.network.Name() + "://" + alice.network.Address() + ":" + wrongID.String() + ":" + secret
-	err = me.requestToAddUser(mismatched)
-	assert.Error(t, err)
-
-	// Confirm Me did NOT connect to wrongID or add Alice
-	assert.Equal(t, 0, me.getRemoteDevice(wrongID).connectedSockets())
-	_, exists := me.getDeviceByID(alice.localDeviceID)
-	assert.False(t, exists)
+func randomTestBytes(n int) []byte {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return b
 }
 
 func TestDeviceTunnelFixedSizeWireEncryptionAndChaff(t *testing.T) {
@@ -430,7 +407,7 @@ func TestDeviceTunnelFixedSizeWireEncryptionAndChaff(t *testing.T) {
 		_ = rawServer.Close()
 	})
 
-	keySize := protocolSuite.Symmetric.KeySize()
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	c2s := make([]byte, keySize)
 	s2c := make([]byte, keySize)
 	_, err := rand.Read(c2s)
@@ -438,9 +415,9 @@ func TestDeviceTunnelFixedSizeWireEncryptionAndChaff(t *testing.T) {
 	_, err = rand.Read(s2c)
 	assert.NoError(t, err)
 
-	clientTun, err := newDeviceTunnel(clientTap, NewID(), NewID(), 0, nil, c2s, s2c)
+	clientTun, err := NewDeviceTunnel(clientTap, NewID(), NewID(), 0, nil, c2s, s2c)
 	assert.NoError(t, err)
-	serverTun, err := newDeviceTunnel(rawServer, NewID(), NewID(), 0, nil, s2c, c2s)
+	serverTun, err := NewDeviceTunnel(rawServer, NewID(), NewID(), 0, nil, s2c, c2s)
 	assert.NoError(t, err)
 
 	// Empty Write(nil) must emit 0 wire bytes.
@@ -515,13 +492,13 @@ func TestDeviceTunnelFixedSizeWireEncryptionAndChaff(t *testing.T) {
 	// Raw wire inspection: total bytes must be an exact multiple of 8 KiB, and plaintext must never appear.
 	rawWire := clientTap.snapshotWritten()
 	assert.True(t, len(rawWire) > 0)
-	assert.Equal(t, 0, len(rawWire)%transportWireFrameSize, "wire bytes must always be exact 8 KiB cells")
+	assert.Equal(t, 0, len(rawWire)%TransportWireFrameSize, "wire bytes must always be exact 8 KiB cells")
 	assert.False(t, bytes.Contains(rawWire, secretMarker), "plaintext marker must never appear on the wire")
 }
 
 func TestDeviceTunnelRejectsTamperReplayReorderAndTruncation(t *testing.T) {
 	t.Parallel()
-	keySize := protocolSuite.Symmetric.KeySize()
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	c2s := make([]byte, keySize)
 	s2c := make([]byte, keySize)
 	_, err := rand.Read(c2s)
@@ -534,14 +511,14 @@ func TestDeviceTunnelRejectsTamperReplayReorderAndTruncation(t *testing.T) {
 		cConn, sConn := net.Pipe()
 		defer cConn.Close()
 		defer sConn.Close()
-		tun, err := newDeviceTunnel(cConn, NewID(), NewID(), 0, nil, c2s, s2c)
+		tun, err := NewDeviceTunnel(cConn, NewID(), NewID(), 0, nil, c2s, s2c)
 		assert.NoError(t, err)
 		go func() {
 			_, _ = tun.Write([]byte("cell-zero"))
 			_, _ = tun.Write([]byte("cell-one"))
 		}()
-		cell0 := make([]byte, transportWireFrameSize)
-		cell1 := make([]byte, transportWireFrameSize)
+		cell0 := make([]byte, TransportWireFrameSize)
+		cell1 := make([]byte, TransportWireFrameSize)
 		_, err = io.ReadFull(sConn, cell0)
 		assert.NoError(t, err)
 		_, err = io.ReadFull(sConn, cell1)
@@ -554,7 +531,7 @@ func TestDeviceTunnelRejectsTamperReplayReorderAndTruncation(t *testing.T) {
 		cConn, sConn := net.Pipe()
 		defer cConn.Close()
 		defer sConn.Close()
-		recvTun, err := newDeviceTunnel(sConn, NewID(), NewID(), 0, nil, s2c, c2s)
+		recvTun, err := NewDeviceTunnel(sConn, NewID(), NewID(), 0, nil, s2c, c2s)
 		assert.NoError(t, err)
 		go func() {
 			_, _ = cConn.Write(wireBytes)
@@ -587,7 +564,7 @@ func TestDeviceTunnelRejectsTamperReplayReorderAndTruncation(t *testing.T) {
 	feedAndExpectFail("reordered cells", reordered, len("cell-one"))
 
 	// 5. Truncated cell
-	feedAndExpectFail("truncated cell", cell0[:transportWireFrameSize/2], 9)
+	feedAndExpectFail("truncated cell", cell0[:TransportWireFrameSize/2], 9)
 }
 
 func TestDeviceTunnelSilentRekeyAcrossInterval(t *testing.T) {
@@ -709,25 +686,25 @@ func TestDeviceTunnelReadTimeoutPreservesConnectionAndPartialCell(t *testing.T) 
 	assert.Equal(t, []byte("after-idle-timeout"), got)
 
 	// 2. Timeout mid-cell must preserve already-read wire bytes so the next Read completes decryption.
-	keySize := protocolSuite.Symmetric.KeySize()
+	keySize := ProtocolSuite.Symmetric.KeySize()
 	c2s := randomTestBytes(keySize)
 	s2c := randomTestBytes(keySize)
 	capClient, capServer := net.Pipe()
 	defer capClient.Close()
 	defer capServer.Close()
-	sender, err := newDeviceTunnel(capClient, NewID(), NewID(), 0, nil, c2s, s2c)
+	sender, err := NewDeviceTunnel(capClient, NewID(), NewID(), 0, nil, c2s, s2c)
 	assert.NoError(t, err)
 	go func() {
 		_, _ = sender.Write([]byte("split-cell-payload"))
 	}()
-	cell := make([]byte, transportWireFrameSize)
+	cell := make([]byte, TransportWireFrameSize)
 	_, err = io.ReadFull(capServer, cell)
 	assert.NoError(t, err)
 
 	wireLeft, wireRight := net.Pipe()
 	defer wireLeft.Close()
 	defer wireRight.Close()
-	receiver, err := newDeviceTunnel(wireRight, NewID(), NewID(), 0, nil, s2c, c2s)
+	receiver, err := NewDeviceTunnel(wireRight, NewID(), NewID(), 0, nil, s2c, c2s)
 	assert.NoError(t, err)
 
 	halfDone := make(chan struct{})

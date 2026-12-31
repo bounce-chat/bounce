@@ -2,6 +2,7 @@ package chat
 
 import (
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"io"
 	"net"
 	"runtime"
@@ -34,7 +35,7 @@ func rawReferenceOfferPeer(t *testing.T) (*Bounce, *Bounce, net.Conn) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		connected := me.getRemoteDevice(peer.localDeviceID).connectedSockets() > 0
+		connected := me.getRemoteDevice(peer.localDeviceID).ConnectedSockets() > 0
 		if connected && len(me.getReferenceOfferFor(peer.localDeviceID).References) > 0 {
 			return me, peer, conn
 		}
@@ -75,7 +76,7 @@ func TestReferenceOfferRequestsDoNotPileUp(t *testing.T) {
 
 	assert.True(t, after-before < requests/10,
 		"reference offer requests left %d extra goroutines after %d requests", after-before, requests)
-	assert.True(t, me.getRemoteDevice(peer.localDeviceID).connectedSockets() > 0)
+	assert.True(t, me.getRemoteDevice(peer.localDeviceID).ConnectedSockets() > 0)
 }
 
 func TestReferenceOfferRequestDuringSendRunsAfterIt(t *testing.T) {
@@ -237,10 +238,8 @@ func TestReferenceOfferLimitAndSyncCount(t *testing.T) {
 	t.Cleanup(meSync.Shutdown)
 
 	now := time.Now().Unix()
-	syncDev := device{
-		ID:                  meSync.localDeviceID,
-		Nonce:               newNonce(),
-		UserID:              me.currentUserID(),
+	syncDev := device{ContentFrame: wire.ContentFrame{ID: meSync.localDeviceID,
+		Nonce: newNonce()}, UserID: me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
 		PublicSigningKey:    meSync.localPublicSignKey,
 		Timestamp:           now,
@@ -290,10 +289,8 @@ func TestProcessReferenceOfferSyncFastPathAndContactPrivacy(t *testing.T) {
 	t.Cleanup(meSync.Shutdown)
 
 	now := time.Now().Unix()
-	syncDev := device{
-		ID:                  meSync.localDeviceID,
-		Nonce:               newNonce(),
-		UserID:              me.currentUserID(),
+	syncDev := device{ContentFrame: wire.ContentFrame{ID: meSync.localDeviceID,
+		Nonce: newNonce()}, UserID: me.currentUserID(),
 		SignatureGeneration: meSync.localSigGen,
 		PublicSigningKey:    meSync.localPublicSignKey,
 		Timestamp:           now,

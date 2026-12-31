@@ -1,86 +1,83 @@
 package chat
 
 import (
-	"errors"
-
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-var scopeSync = 0
-var scopeUser = 1
-var scopeGroup = 2
-var scopeGlobal = 3
-var scopeCustom = 4
-var scopeGroupWithInvites = 5
+const (
+	scopeSync             = wire.ScopeSync
+	scopeUser             = wire.ScopeUser
+	scopeGroup            = wire.ScopeGroup
+	scopeGlobal           = wire.ScopeGlobal
+	scopeCustom           = wire.ScopeCustom
+	scopeGroupWithInvites = wire.ScopeGroupWithInvites
 
-var typeDirectMessage = uint16(0)
-var typeGroupMessage = uint16(1)
-var typeReferenceOffer = uint16(2)
-var typeReferenceRequest = uint16(3)
-var typeCatchUp = uint16(4)
-var typeAck = uint16(5)
-var typeKeepAlive = uint16(6)
-var typeSyncDeviceRequest = uint16(7)
-var typeSyncDeviceRequestRejected = uint16(8)
-var typeSyncDeviceRequestAccepted = uint16(9)
-var typeDevice = uint16(10)
-var typeUpdateDM = uint16(11)
-var typeGroupCreation = uint16(12)
-var typeUpdateGroup = uint16(13)
-var typeTypingIndicator = uint16(14)
-var typeAddUserRequest = uint16(15)
-var typeAddUserRequestAccepted = uint16(16)
-var typeAddUserRequestRejected = uint16(17)
-var typeAddUser = uint16(18)
-var typeConfirmation = uint16(19)
-var typeUpdateUser = uint16(20)
-var typeUpdateDevice = uint16(21)
-var typeReadReceipt = uint16(22)
-var typeUpdateSettings = uint16(23)
-var typeFile = uint16(24)
-var typeChunk = uint16(25)
-var typeChunkOffer = uint16(26)
-var typeChunkRequest = uint16(27)
-var typeActiveDevice = uint16(28)
-var typeEncryptedFrame = uint16(29)
-var typeEncryptedCatchUp = uint16(30)
-var typeEncryptedDeviceManagementRequest = uint16(31)
-var typeEncryptedDeviceManagementResponse = uint16(32)
-var typeEncryptedReferenceOfferChallenge = uint16(33)
-var typeEncryptedReferenceOfferResponse = uint16(34)
-var typeRequestReferenceOffer = uint16(35)
-var typeManageEncryptedDevice = uint16(36)
-var typeEncryptedDeviceManagementActionResponse = uint16(37)
-var typeGetManagementKeyHash = uint16(38)
-var typeManagementKeyHashResponse = uint16(39)
-var typeDraft = uint16(43)
-var typeEncryptedReceive = uint16(44)
-var typeEncryptedChunkOffer = uint16(45)
-var typeEncryptedStorageReferenceOffer = uint16(46)
-var typeEncryptedStorageReferenceRequest = uint16(47)
-var typeEncryptedChunkStorageRequest = uint16(48)
-var typeRequestECRO = uint16(49)
-var typeEncryptedClearBefore = uint16(50)
-var typeChunkUnavailable = uint16(51)
-var typeGroupKeyRequest = uint16(52)
-var typeGroupKeyResponse = uint16(53)
-var typeMailboxRequest = uint16(54)
+	typeDirectMessage                           = wire.TypeDirectMessage
+	typeGroupMessage                            = wire.TypeGroupMessage
+	typeReferenceOffer                          = wire.TypeReferenceOffer
+	typeReferenceRequest                        = wire.TypeReferenceRequest
+	typeCatchUp                                 = wire.TypeCatchUp
+	typeAck                                     = wire.TypeAck
+	typeKeepAlive                               = wire.TypeKeepAlive
+	typeSyncDeviceRequest                       = wire.TypeSyncDeviceRequest
+	typeSyncDeviceRequestRejected               = wire.TypeSyncDeviceRequestRejected
+	typeSyncDeviceRequestAccepted               = wire.TypeSyncDeviceRequestAccepted
+	typeDevice                                  = wire.TypeDevice
+	typeUpdateDM                                = wire.TypeUpdateDM
+	typeGroupCreation                           = wire.TypeGroupCreation
+	typeUpdateGroup                             = wire.TypeUpdateGroup
+	typeTypingIndicator                         = wire.TypeTypingIndicator
+	typeAddUserRequest                          = wire.TypeAddUserRequest
+	typeAddUserRequestAccepted                  = wire.TypeAddUserRequestAccepted
+	typeAddUserRequestRejected                  = wire.TypeAddUserRequestRejected
+	typeAddUser                                 = wire.TypeAddUser
+	typeConfirmation                            = wire.TypeConfirmation
+	typeUpdateUser                              = wire.TypeUpdateUser
+	typeUpdateDevice                            = wire.TypeUpdateDevice
+	typeReadReceipt                             = wire.TypeReadReceipt
+	typeUpdateSettings                          = wire.TypeUpdateSettings
+	typeFile                                    = wire.TypeFile
+	typeChunk                                   = wire.TypeChunk
+	typeChunkOffer                              = wire.TypeChunkOffer
+	typeChunkRequest                            = wire.TypeChunkRequest
+	typeActiveDevice                            = wire.TypeActiveDevice
+	typeEncryptedFrame                          = wire.TypeEncryptedFrame
+	typeEncryptedCatchUp                        = wire.TypeEncryptedCatchUp
+	typeEncryptedDeviceManagementRequest        = wire.TypeEncryptedDeviceManagementRequest
+	typeEncryptedDeviceManagementResponse       = wire.TypeEncryptedDeviceManagementResponse
+	typeEncryptedReferenceOfferChallenge        = wire.TypeEncryptedReferenceOfferChallenge
+	typeEncryptedReferenceOfferResponse         = wire.TypeEncryptedReferenceOfferResponse
+	typeRequestReferenceOffer                   = wire.TypeRequestReferenceOffer
+	typeManageEncryptedDevice                   = wire.TypeManageEncryptedDevice
+	typeEncryptedDeviceManagementActionResponse = wire.TypeEncryptedDeviceManagementActionResponse
+	typeGetManagementKeyHash                    = wire.TypeGetManagementKeyHash
+	typeManagementKeyHashResponse               = wire.TypeManagementKeyHashResponse
+	typeDraft                                   = wire.TypeDraft
+	typeEncryptedReceive                        = wire.TypeEncryptedReceive
+	typeEncryptedChunkOffer                     = wire.TypeEncryptedChunkOffer
+	typeEncryptedStorageReferenceOffer          = wire.TypeEncryptedStorageReferenceOffer
+	typeEncryptedStorageReferenceRequest        = wire.TypeEncryptedStorageReferenceRequest
+	typeEncryptedChunkStorageRequest            = wire.TypeEncryptedChunkStorageRequest
+	typeRequestECRO                             = wire.TypeRequestECRO
+	typeEncryptedClearBefore                    = wire.TypeEncryptedClearBefore
+	typeChunkUnavailable                        = wire.TypeChunkUnavailable
+	typeGroupKeyRequest                         = wire.TypeGroupKeyRequest
+	typeGroupKeyResponse                        = wire.TypeGroupKeyResponse
+	typeMailboxRequest                          = wire.TypeMailboxRequest
+)
 
-type sendable interface {
-	getType() uint16
-	getPayload() []byte
-}
+type sendable = wire.Sendable
 
 type identifiable interface {
-	getID() ID
+	GetID() ID
 }
 
 type catchUpAble interface {
 	identifiable
 	sendable
-	getSavedAt() int64
+	GetSavedAt() int64
 }
 
 type broadcastable interface {
@@ -92,76 +89,6 @@ type broadcastable interface {
 	getTimestamp() int64
 }
 
-func (b *Bounce) getHandlers(encrypted bool) map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool) {
-	if encrypted {
-		return map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool){
-			typeKeepAlive:                        b.handleKeepAlive,
-			typeReferenceRequest:                 b.handleReferenceRequest,
-			typeCatchUp:                          b.handleCatchUp,
-			typeAck:                              b.handleAck,
-			typeEncryptedDeviceManagementRequest: b.handleEncryptedDeviceManagementRequest,
-			typeEncryptedFrame:                   b.handleEncryptedFrame,
-			typeEncryptedReferenceOfferResponse:  b.handleEncryptedReferenceOfferResponse,
-			typeManageEncryptedDevice:            b.handleManageEncryptedDevice,
-			typeGetManagementKeyHash:             b.handleGetManagementKeyHash,
-			typeMailboxRequest:                   b.handleMailboxRequest,
-			typeRequestReferenceOffer:            b.handleRequestReferenceOffer,
-			typeEncryptedStorageReferenceRequest: b.handleEncryptedStorageReferenceRequest,
-			typeChunkRequest:                     b.handleChunkRequest,
-			typeChunk:                            b.handleEncryptedChunk,
-			typeEncryptedChunkStorageRequest:     b.handleEncryptedChunkStorageRequest,
-			typeRequestECRO:                      b.handleRequestECRO,
-			typeEncryptedClearBefore:             b.handleEncryptedClearBefore,
-			typeChunkUnavailable:                 b.handleChunkUnavailable,
-		}
-	}
-
-	return map[uint16]func(ID, []byte, *signature, bool) (broadcastable, bool){
-		typeDirectMessage:                     b.handleDirectMessage,
-		typeGroupMessage:                      b.handleGroupMessage,
-		typeReferenceOffer:                    b.handleReferenceOffer,
-		typeReferenceRequest:                  b.handleReferenceRequest,
-		typeCatchUp:                           b.handleCatchUp,
-		typeAck:                               b.handleAck,
-		typeKeepAlive:                         b.handleKeepAlive,
-		typeSyncDeviceRequest:                 b.handleSyncDeviceRequest,
-		typeSyncDeviceRequestRejected:         b.handleSyncDeviceRequestRejected,
-		typeSyncDeviceRequestAccepted:         b.handleSyncDeviceRequestAccepted,
-		typeDevice:                            b.handleDevice,
-		typeUpdateDM:                          b.handleUpdateDM,
-		typeGroupCreation:                     b.handleGroupCreation,
-		typeUpdateGroup:                       b.handleUpdateGroup,
-		typeTypingIndicator:                   b.handleTypingIndicator,
-		typeAddUserRequest:                    b.handleAddUserRequest,
-		typeAddUserRequestAccepted:            b.handleAddUserRequestAccepted,
-		typeAddUserRequestRejected:            b.handleAddUserRequestRejected,
-		typeAddUser:                           b.handleAddUser,
-		typeConfirmation:                      b.handleConfirmation,
-		typeUpdateUser:                        b.handleUpdateUser,
-		typeUpdateDevice:                      b.handleUpdateDevice,
-		typeReadReceipt:                       b.handleReadReceipt,
-		typeUpdateSettings:                    b.handleUpdateSettings,
-		typeFile:                              b.handleFile,
-		typeChunkOffer:                        b.handleChunkOffer,
-		typeChunkRequest:                      b.handleChunkRequest,
-		typeChunk:                             b.handleChunk,
-		typeActiveDevice:                      b.handleActiveDevice,
-		typeEncryptedReceive:                  b.handleEncryptedReceive,
-		typeEncryptedCatchUp:                  b.handleEncryptedCatchUp,
-		typeEncryptedDeviceManagementResponse: b.handleEncryptedDeviceManagementResponse,
-		typeEncryptedReferenceOfferChallenge:  b.handleEncryptedReferenceOfferChallenge,
-		typeEncryptedDeviceManagementActionResponse: b.handleEncryptedDeviceManagementActionResponse,
-		typeManagementKeyHashResponse:               b.handleManagementKeyHashResponse,
-		typeDraft:                                   b.handleDraft,
-		typeEncryptedChunkOffer:                     b.handleEncryptedChunkOffer,
-		typeEncryptedStorageReferenceOffer:          b.handleEncryptedStorageReferenceOffer,
-		typeChunkUnavailable:                        b.handleChunkUnavailable,
-		typeRequestReferenceOffer:                   b.handleRequestReferenceOffer,
-		typeGroupKeyRequest:                         b.handleGroupKeyRequest,
-		typeGroupKeyResponse:                        b.handleGroupKeyResponse,
-	}
-}
-
 type encodedSendable struct {
 	frameType  uint16
 	payload    []byte
@@ -169,21 +96,23 @@ type encodedSendable struct {
 	sigData    []byte
 }
 
-func (es encodedSendable) getType() uint16 {
-	return es.frameType
-}
+func (es encodedSendable) FrameType() uint16               { return es.frameType }
+func (es encodedSendable) RawPayload() []byte              { return es.payload }
+func (es encodedSendable) WireSignature() (uint32, []byte) { return es.sigVersion, es.sigData }
 
-func (es encodedSendable) getPayload() []byte {
-	return es.payload
-}
-
-func (es encodedSendable) getWireSignature() (uint32, []byte) {
-	return es.sigVersion, es.sigData
+type scopeOptions struct {
+	excludeDelivered bool
+	excludePeer      ID
+	onlyConnected    bool
 }
 
 func (b *Bounce) broadcast(br broadcastable) {
+	b.broadcastWithOptions(br, scopeOptions{excludeDelivered: true})
+}
+
+func (b *Bounce) broadcastWithOptions(br broadcastable, opts scopeOptions) {
 	log.WithFields(log.Fields{
-		"type":        br.getType(),
+		"type":        br.FrameType(),
 		"scope":       br.getScope(b.currentUserID()),
 		"destination": br.getDestination(b.currentUserID()),
 	}).Debug("broadcasting frame")
@@ -203,406 +132,207 @@ func (b *Bounce) broadcast(br broadcastable) {
 		sigData:    sigData,
 	}
 
-	for _, peer := range b.getBroadcastScope(br, true) {
+	for _, peer := range b.getBroadcastScopeOpts(br, opts) {
 		rd := b.getRemoteDevice(peer)
-		go rd.send(es)
+		go rd.Send(es)
 	}
 
-	if br.getType() != typeTypingIndicator {
+	if br.FrameType() != typeTypingIndicator {
 		b.background(func() { b.sendToEncryptedDevices(br) })
 	}
 }
 
 func (b *Bounce) sendDirect(peer ID, br sendable) {
 	rd := b.getRemoteDevice(peer)
-	if br.getType() == typeChunk {
-		rd.sendChunk(br)
+	if br.FrameType() == typeChunk {
+		rd.SendChunk(br)
 	} else {
-		rd.send(br)
+		rd.Send(br)
 	}
 }
 
 func (b *Bounce) getBroadcastScope(br broadcastable, excludeDelivered bool) []ID {
-	scope := br.getScope(b.currentUserID())
-
-	if scope == scopeSync {
-		return b.getSyncScope(br, excludeDelivered)
-	} else if scope == scopeUser {
-		return b.getUserScope(br, excludeDelivered)
-	} else if scope == scopeGroup {
-		return b.getGroupScope(br, excludeDelivered)
-	} else if scope == scopeGlobal {
-		return b.getGlobalScope(br, excludeDelivered)
-	} else if scope == scopeCustom {
-		return b.getCustomScope(br, excludeDelivered)
-	} else if scope == scopeGroupWithInvites {
-		return b.getGroupWithInvitesScope(br, excludeDelivered)
-	} else {
-		log.WithFields(log.Fields{
-			"destination": br.getDestination(b.currentUserID()),
-			"type":        br.getType(),
-			"scope":       scope,
-		}).Error("unknown broadcast scope")
-	}
-
-	return []ID{}
+	return b.getBroadcastScopeOpts(br, scopeOptions{excludeDelivered: excludeDelivered})
 }
 
-func (b *Bounce) getSyncScope(br broadcastable, excludeDelivered bool) []ID {
+func (b *Bounce) getBroadcastScopeOpts(br broadcastable, opts scopeOptions) []ID {
+	switch scope := br.getScope(b.currentUserID()); scope {
+	case scopeSync:
+		return b.getSyncScope(br, opts)
+	case scopeUser:
+		return b.getUserScope(br, opts)
+	case scopeGroup:
+		return b.getGroupScope(br, opts, false)
+	case scopeGlobal:
+		return b.getGlobalScope(br, opts)
+	case scopeCustom:
+		return b.getCustomScope(br, opts)
+	case scopeGroupWithInvites:
+		return b.getGroupScope(br, opts, true)
+	default:
+		log.WithFields(log.Fields{
+			"destination": br.getDestination(b.currentUserID()),
+			"type":        br.FrameType(),
+			"scope":       scope,
+		}).Error("unknown broadcast scope")
+		return []ID{}
+	}
+}
+
+func (b *Bounce) filterDevicesForScope(br broadcastable, devices []device, opts scopeOptions, out []ID) []ID {
+	for _, dev := range devices {
+		if dev.RevokedAt != 0 || dev.ID == b.localDeviceID || dev.ID == opts.excludePeer {
+			continue
+		}
+		if opts.excludeDelivered && b.isDeliveredTo(br, dev.ID) {
+			continue
+		}
+		if opts.onlyConnected && b.getRemoteDevice(dev.ID).ConnectedSockets() == 0 {
+			continue
+		}
+		out = append(out, dev.ID)
+	}
+	return out
+}
+
+func (b *Bounce) getSyncScope(br broadcastable, opts scopeOptions) []ID {
 	currentUser, exists := b.currentUser()
 	if !exists {
 		log.Fatal("cannot broadcast sync scoped frame when no current user exists")
 	}
-
-	broadcastTargets := []ID{}
-	for _, dev := range currentUser.Devices {
-		if dev.RevokedAt != 0 {
-			continue
-		}
-		if dev.ID == b.localDeviceID {
-			continue
-		}
-		if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-			continue
-		}
-		broadcastTargets = append(broadcastTargets, dev.ID)
-	}
-	return broadcastTargets
+	return b.filterDevicesForScope(br, currentUser.Devices, opts, []ID{})
 }
 
-func (b *Bounce) getUserScope(br broadcastable, excludeDelivered bool) []ID {
-	broadcastTargets := []ID{}
-
-	if b.currentUserID() == br.getDestination(b.currentUserID()) {
-		log.WithFields(log.Fields{
-			"type": br.getType(),
-		}).Warn("a user-scoped message has a sync destination, using sync scope")
-		return b.getSyncScope(br, excludeDelivered)
+func (b *Bounce) getUserScope(br broadcastable, opts scopeOptions) []ID {
+	dest := br.getDestination(b.currentUserID())
+	if b.currentUserID() == dest {
+		log.WithField("type", br.FrameType()).Warn("a user-scoped message has a sync destination, using sync scope")
+		return b.getSyncScope(br, opts)
 	}
-
-	// Nothing goes to a blocked user's devices, but our own devices still need anything we write about the thread
-	if b.blockedUser(br.getDestination(b.currentUserID())) {
-		return b.getSyncScope(br, excludeDelivered)
+	if b.blockedUser(dest) {
+		return b.getSyncScope(br, opts)
 	}
-
-	// Add any devices that are owned by the destination user that are online
-	var destinationUser user
-	err := b.database.Preload(clause.Associations).First(&destinationUser, "id = ?", br.getDestination(b.currentUserID())).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"frame_id":    br.getID(),
-				"scope":       br.getScope(b.currentUserID()),
-				"destination": br.getDestination(b.currentUserID()),
-				"type":        br.getType(),
-			}).Error("user not found when determining broadcast scope for message")
-			return broadcastTargets
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error loading user from database")
-		}
+	destinationUser, found := findOnePreload[user](b.database, "id = ?", dest)
+	if !found {
+		log.WithFields(log.Fields{"frame_id": br.GetID(), "destination": dest, "type": br.FrameType()}).Error("user not found when determining broadcast scope for message")
+		return []ID{}
 	}
-	for _, dev := range destinationUser.Devices {
-		if dev.RevokedAt != 0 {
-			continue
-		}
-		if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-			continue
-		}
-		broadcastTargets = append(broadcastTargets, dev.ID)
-	}
-
-	// Add any sync devices that are online
-	broadcastTargets = append(broadcastTargets, b.getSyncScope(br, excludeDelivered)...)
-
-	return broadcastTargets
+	targets := b.filterDevicesForScope(br, destinationUser.Devices, opts, []ID{})
+	return append(targets, b.getSyncScope(br, opts)...)
 }
 
-// Get any devices that we are connected to that belong to any members of a group, including ourself
-func (b *Bounce) getGroupScope(br broadcastable, excludeDelivered bool) []ID {
-	broadcastTargets := []ID{}
-
+func (b *Bounce) getGroupScope(br broadcastable, opts scopeOptions, includeInvites bool) []ID {
 	var destinationGroup group
 	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"frame_id":    br.getID(),
-				"type":        br.getType(),
-				"destination": br.getDestination(b.currentUserID()),
-			}).Debug("group not found when broadcasting group scoped message, using sync scope instead")
-			return b.getSyncScope(br, excludeDelivered)
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error loading group from database")
+		if err.Error() == "record not found" {
+			return b.getSyncScope(br, opts)
 		}
+		// Fallback check with errors.Is handled cleanly via findOne-like check:
+		if _, exists := findOne[group](b.database, "id = ?", br.getDestination(b.currentUserID())); !exists {
+			return b.getSyncScope(br, opts)
+		}
+		mustDB(err, "error loading group from database")
 	}
+
+	targets := []ID{}
 	for _, u := range destinationGroup.Users {
 		if b.blockedUser(u.ID) {
 			continue
 		}
-
-		for _, dev := range u.Devices {
-			if dev.RevokedAt != 0 {
-				continue
-			}
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-				continue
-			}
-			broadcastTargets = append(broadcastTargets, dev.ID)
-		}
+		targets = b.filterDevicesForScope(br, u.Devices, opts, targets)
 	}
-
-	return broadcastTargets
-}
-
-// Send a message to any device that we're connected to right now
-func (b *Bounce) getGlobalScope(br broadcastable, excludeDelivered bool) []ID {
-	broadcastTargets := []ID{}
-
-	author := br.getAuthor()
-	if author == b.currentUserID() {
-		allDevices := []device{}
-		err := b.database.Select("user_id", "id").Where("revoked_at IS NULL OR revoked_at = 0").Find(&allDevices).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error selecting all device IDs")
-		}
-		// Anything global that we create can be sent to any known device but this one
-		for _, d := range allDevices {
-			if b.blockedUser(d.UserID) {
-				continue
-			}
-			if d.ID == b.localDeviceID {
-				continue
-			}
-			if excludeDelivered && b.isDeliveredTo(br, d.ID) {
-				continue
-			}
-			broadcastTargets = append(broadcastTargets, d.ID)
-		}
-	} else {
-		// Anything global that was written by someone else should be sent to our devices, their devices,
-		// and the devices of any users that have a group in common with the author
-		overlapMap := map[ID]device{}
-
-		// Find all the groups this user is in
-		var groups []group
-		err := b.database.
-			Distinct().
-			Select("groups.id").
-			Joins("JOIN group_users ON group_users.group_id = groups.id").
-			Where("user_id = ?", author).
-			Find(&groups).
-			Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up groups user is in")
-		}
-
-		// Collect all of the devices belonging to all of the users and invites in these groups
-		for _, g := range groups {
-			state, err := b.currentGroupState(g.ID)
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error getting consensus state for group during overlap scope calculation")
-				continue
-			}
-
-			for _, userID := range state.users {
-				if b.blockedUser(userID) {
-					continue
-				}
-
-				var u user
-				err := b.database.Preload(clause.Associations).First(&u, "id = ?", userID).Error
-				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"user_id": userID,
-						}).Error("group contains user not found in database")
-						continue
-					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error looking up user")
-					}
-				}
-				for _, dev := range u.Devices {
-					overlapMap[dev.ID] = dev
-				}
-			}
-
-			for _, userID := range state.invites {
-				var u user
-				err := b.database.Preload(clause.Associations).First(&u, "id = ?", userID).Error
-				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"user_id": userID,
-						}).Error("group contains invited user not found in database")
-						continue
-					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error looking up user")
-					}
-				}
-				for _, dev := range u.Devices {
-					overlapMap[dev.ID] = dev
-				}
-			}
-		}
-
-		for _, dev := range overlapMap {
-			if dev.RevokedAt != 0 {
-				continue
-			}
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-				continue
-			}
-			broadcastTargets = append(broadcastTargets, dev.ID)
-		}
-	}
-
-	return broadcastTargets
-}
-
-func (b *Bounce) getCustomScope(br broadcastable, excludeDelivered bool) []ID {
-	broadcastTargets := []ID{}
-
-	var cs customScope
-	err := b.database.Where("id = ?", br.getDestination(b.currentUserID())).First(&cs).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"frame_id": br.getID(),
-				"type":     br.getType(),
-				"id":       br.getID(),
-				"scope":    br.getDestination(b.currentUserID()),
-			}).Error("cannot broadcast to unknown custom scope")
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up custom scope")
-		}
-	}
-
-	for _, deviceID := range cs.deviceIDs() {
-		if b.peerIsBlocked(deviceID) {
-			continue
-		}
-
-		if b.devicePool.isRevoked(deviceID) {
-			continue
-		}
-		if deviceID == b.localDeviceID {
-			continue
-		}
-		if excludeDelivered && b.isDeliveredTo(br, deviceID) {
-			continue
-		}
-
-		// Custom scopes include encrypted device IDs for references, but we
-		// do not want to broadcast to the encrypted devices in general
-		encrypted := b.isEncryptedDevice(deviceID)
-		if encrypted {
-			continue
-		}
-
-		broadcastTargets = append(broadcastTargets, deviceID)
-	}
-
-	return broadcastTargets
-}
-
-// Like the group scope, but also including any invited users
-func (b *Bounce) getGroupWithInvitesScope(br broadcastable, excludeDelivered bool) []ID {
-	broadcastTargets := []ID{}
-
-	var destinationGroup group
-	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"frame_id":    br.getID(),
-				"type":        br.getType(),
-				"destination": br.getDestination(b.currentUserID()),
-			}).Debug("group not found when broadcasting group scoped message, using sync scope instead")
-			return b.getSyncScope(br, excludeDelivered)
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error loading group from database")
-		}
-	}
-	for _, u := range destinationGroup.Users {
-		if b.blockedUser(u.ID) {
-			continue
-		}
-
-		for _, dev := range u.Devices {
-			if dev.RevokedAt != 0 {
-				continue
-			}
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-				continue
-			}
-			broadcastTargets = append(broadcastTargets, dev.ID)
-		}
+	if !includeInvites {
+		return targets
 	}
 
 	invites, err := parseIDList(destinationGroup.Invites)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error":    err.Error(),
-			"group_id": destinationGroup.ID,
-		}).Error("skipping invalid IDs in group invite list")
+		log.WithFields(log.Fields{"error": err.Error(), "group_id": destinationGroup.ID}).Error("skipping invalid IDs in group invite list")
 	}
 	for _, userID := range invites {
-		var u user
-		err := b.database.Preload(clause.Associations).First(&u, "id = ?", userID).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"frame_id":    br.getID(),
-					"destination": br.getDestination(b.currentUserID()),
-					"type":        br.getType(),
-				}).Error("user not found when adding invitees to group scope")
+		if u, found := findOnePreload[user](b.database, "id = ?", userID); found {
+			targets = b.filterDevicesForScope(br, u.Devices, opts, targets)
+		}
+	}
+	return targets
+}
+
+func (b *Bounce) getGlobalScope(br broadcastable, opts scopeOptions) []ID {
+	author := br.getAuthor()
+	if author == b.currentUserID() {
+		var allDevices []device
+		mustDB(b.database.Select("user_id", "id").Where("revoked_at IS NULL OR revoked_at = 0").Find(&allDevices).Error, "error selecting all device IDs")
+		targets := []ID{}
+		for _, d := range allDevices {
+			if b.blockedUser(d.UserID) {
 				continue
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error loading user from database")
+			}
+			targets = b.filterDevicesForScope(br, []device{d}, opts, targets)
+		}
+		return targets
+	}
+
+	// Global frame authored by someone else: send to our devices, theirs, and anyone sharing a group with them.
+	var groups []group
+	mustDB(b.database.Distinct().Select("groups.id").Joins("JOIN group_users ON group_users.group_id = groups.id").Where("user_id = ?", author).Find(&groups).Error,
+		"database error looking up groups user is in")
+
+	overlapMap := map[ID]device{}
+	for _, g := range groups {
+		state, err := b.currentGroupState(g.ID)
+		if err != nil {
+			log.WithError(err).Error("error getting consensus state for group during overlap scope calculation")
+			continue
+		}
+		for _, userID := range state.users {
+			if b.blockedUser(userID) {
+				continue
+			}
+			if u, found := findOnePreload[user](b.database, "id = ?", userID); found {
+				for _, dev := range u.Devices {
+					overlapMap[dev.ID] = dev
+				}
 			}
 		}
-		for _, dev := range u.Devices {
-			if dev.RevokedAt != 0 {
-				continue
+		for _, userID := range state.invites {
+			if u, found := findOnePreload[user](b.database, "id = ?", userID); found {
+				for _, dev := range u.Devices {
+					overlapMap[dev.ID] = dev
+				}
 			}
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if excludeDelivered && b.isDeliveredTo(br, dev.ID) {
-				continue
-			}
-			broadcastTargets = append(broadcastTargets, dev.ID)
 		}
 	}
 
-	return broadcastTargets
+	devs := make([]device, 0, len(overlapMap))
+	for _, dev := range overlapMap {
+		devs = append(devs, dev)
+	}
+	return b.filterDevicesForScope(br, devs, opts, []ID{})
+}
+
+func (b *Bounce) getCustomScope(br broadcastable, opts scopeOptions) []ID {
+	cs, found := findOne[customScope](b.database, "id = ?", br.getDestination(b.currentUserID()))
+	if !found {
+		log.WithFields(log.Fields{"frame_id": br.GetID(), "type": br.FrameType(), "scope": br.getDestination(b.currentUserID())}).Error("cannot broadcast to unknown custom scope")
+		return []ID{}
+	}
+
+	targets := []ID{}
+	for _, deviceID := range cs.deviceIDs() {
+		if b.peerIsBlocked(deviceID) || b.devicePool.IsRevoked(deviceID) || deviceID == b.localDeviceID || deviceID == opts.excludePeer {
+			continue
+		}
+		if opts.excludeDelivered && b.isDeliveredTo(br, deviceID) {
+			continue
+		}
+		if b.isEncryptedDevice(deviceID) {
+			continue
+		}
+		if opts.onlyConnected && b.getRemoteDevice(deviceID).ConnectedSockets() == 0 {
+			continue
+		}
+		targets = append(targets, deviceID)
+	}
+	return targets
 }

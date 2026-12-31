@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"testing"
 	"time"
 
@@ -17,10 +18,8 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	assert.NoError(t, me.database.Where("text = ?", "read me once").First(&sent).Error)
 	awaitAck(t, me, alice, typeGroupMessage, sent.ID)
 
-	first := readReceipt{
-		Signer:     alice.localDeviceID,
-		Nonce:      newNonce(),
-		Actor:      alice.currentUserID(),
+	first := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:     sent.ID,
 		TargetType: typeGroupMessage,
 		Timestamp:  time.Now().Unix(),
@@ -34,10 +33,8 @@ func TestDuplicateReadReceiptsForSameTargetAreIgnored(t *testing.T) {
 	// Re-sending read receipts for the same (actor, target, target_type) with fresh nonces must be
 	// ignored (no additional rows, no broadcast) rather than accumulating unboundedly.
 	for i := 0; i < 5; i++ {
-		dup := readReceipt{
-			Signer:     alice.localDeviceID,
-			Nonce:      newNonce(),
-			Actor:      alice.currentUserID(),
+		dup := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, Actor: alice.currentUserID(),
 			Target:     sent.ID,
 			TargetType: typeGroupMessage,
 			Timestamp:  time.Now().Unix() + int64(i+1),
@@ -87,10 +84,8 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 		if i == 0 {
 			repeatedTarget = target
 		}
-		rr := readReceipt{
-			Signer:     alice.localDeviceID,
-			Nonce:      newNonce(),
-			Actor:      alice.currentUserID(),
+		rr := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, Actor: alice.currentUserID(),
 			Target:     target,
 			TargetType: typeGroupMessage,
 			Timestamp:  time.Now().Unix(),
@@ -101,10 +96,8 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 	}
 
 	// A duplicate early receipt for an already-stored early target must not add another row.
-	dupEarly := readReceipt{
-		Signer:     alice.localDeviceID,
-		Nonce:      newNonce(),
-		Actor:      alice.currentUserID(),
+	dupEarly := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:     repeatedTarget,
 		TargetType: typeGroupMessage,
 		Timestamp:  time.Now().Unix() + 1,
@@ -121,10 +114,8 @@ func TestEarlyReadReceiptsAreCappedPerActorAndGlobally(t *testing.T) {
 
 	// Bob can only store 2 more before hitting the global cap of 5.
 	for i := 0; i < 4; i++ {
-		rr := readReceipt{
-			Signer:     bob.localDeviceID,
-			Nonce:      newNonce(),
-			Actor:      bob.currentUserID(),
+		rr := readReceipt{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+			Nonce: newNonce()}, Actor: bob.currentUserID(),
 			Target:     NewID(),
 			TargetType: typeDirectMessage,
 			Timestamp:  time.Now().Unix(),

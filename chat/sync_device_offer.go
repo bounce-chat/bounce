@@ -43,9 +43,7 @@ func (b *Bounce) newSyncString() string {
 	// Generate a secret
 	secretBytes := make([]byte, 16)
 	if _, err := rand.Read(secretBytes); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating sync device offer secret")
+		log.WithError(err).Fatal("error generating sync device offer secret")
 	}
 	secret := fmt.Sprintf("%x", secretBytes)
 
@@ -60,39 +58,23 @@ func (b *Bounce) newSyncString() string {
 		Secret:    secret,
 	}
 	err := b.database.Create(&offer).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error creating sync device offer")
-	}
+	mustDB(err, "database error creating sync device offer")
 
 	// Prune expired offers and keep only the newest maximumActiveSyncDeviceOffers
 	cutoff := now - b.limits.getSyncDeviceOfferValidForSeconds()
 	err = b.database.Where("timestamp < ?", cutoff).Delete(&syncDeviceOffer{}).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error deleting expired sync device offers")
-	}
+	mustDB(err, "database error deleting expired sync device offers")
 
 	var recent []syncDeviceOffer
 	err = b.database.Select("id").Order("timestamp DESC, rowid DESC").Limit(maximumActiveSyncDeviceOffers).Find(&recent).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error listing recent sync device offers")
-	}
+	mustDB(err, "database error listing recent sync device offers")
 	if len(recent) == maximumActiveSyncDeviceOffers {
 		keepIDs := make([]ID, len(recent))
 		for i, r := range recent {
 			keepIDs[i] = r.ID
 		}
 		err = b.database.Where("id NOT IN ?", keepIDs).Delete(&syncDeviceOffer{}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error pruning excess sync device offers")
-		}
+		mustDB(err, "database error pruning excess sync device offers")
 	}
 
 	return b.buildSyncString(secret)
@@ -105,8 +87,6 @@ func (b *Bounce) pruneSyncDeviceOffers() {
 	cutoff := time.Now().Unix() - b.limits.getSyncDeviceOfferValidForSeconds()
 	err := b.database.Where("timestamp < ?", cutoff).Delete(&syncDeviceOffer{}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error pruning expired sync device offers")
+		log.WithError(err).Error("database error pruning expired sync device offers")
 	}
 }

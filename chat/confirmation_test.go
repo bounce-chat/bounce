@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"testing"
 	"time"
 
@@ -78,10 +79,8 @@ func TestEarlyConfirmationWorks(t *testing.T) {
 	userIDs := []ID{b.currentUserID(), alice.currentUserID(), bob.currentUserID()}
 
 	// Make an arbitrary update group
-	restrictEdits := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	restrictEdits := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,

@@ -147,21 +147,13 @@ type groupKeyChainExport struct {
 
 func initialGroupKey(secret []byte) []byte {
 	key, err := protocolSuite.KDF.Derive(secret, nil, groupKeyInitialInfo, groupKeySize)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving initial group key")
-	}
+	mustDB(err, "error deriving initial group key")
 	return key
 }
 
 func ratchetGroupKey(previous []byte, secret []byte) []byte {
 	key, err := protocolSuite.KDF.Derive(previous, secret, groupKeyRatchetInfo, groupKeySize)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error ratcheting group key")
-	}
+	mustDB(err, "error ratcheting group key")
 	return key
 }
 
@@ -169,11 +161,7 @@ func ratchetGroupKey(previous []byte, secret []byte) []byte {
 func newGroupKeySecret() ([]byte, []byte) {
 	secret := make([]byte, groupKeySize)
 	_, err := rand.Read(secret)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating group key secret")
-	}
+	mustDB(err, "error generating group key secret")
 	return secret, protocolSuite.Hash.Sum(secret)
 }
 
@@ -201,9 +189,7 @@ func wrapGroupKeyMaterial(plaintext []byte, domain string, contextID ID, recipie
 	wraps := []groupKeyWrap{}
 	for _, recipient := range recipients {
 		if !validKEMPublicKey(recipient.KEMGeneration, recipient.PublicKEMKey) {
-			log.WithFields(log.Fields{
-				"user_id": recipient.ID,
-			}).Warn("cannot wrap group key material for user without a supported KEM key")
+			log.WithField("user_id", recipient.ID).Warn("cannot wrap group key material for user without a supported KEM key")
 			continue
 		}
 		kemCT, ct, err := kemSeal(recipient.KEMGeneration, recipient.PublicKEMKey, plaintext, groupKeyWrapAdditionalData(domain, contextID, recipient.ID), groupKeyWrapInfo)
@@ -279,11 +265,7 @@ func (b *Bounce) groupKeyRecipients(gs groupState, exclude ID) []user {
 
 	var users []user
 	err := b.database.Select("id", "kem_generation", "public_kem_key").Where("id IN ?", ids).Find(&users).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up group key recipients")
-	}
+	mustDB(err, "database error looking up group key recipients")
 	return users
 }
 
@@ -834,18 +816,8 @@ type groupKeyRequest struct {
 	Timestamp int64
 }
 
-func (gkr *groupKeyRequest) getType() uint16 {
+func (gkr *groupKeyRequest) FrameType() uint16 {
 	return typeGroupKeyRequest
-}
-
-func (gkr *groupKeyRequest) getPayload() []byte {
-	payload, err := msgpack.Marshal(gkr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal group key request")
-	}
-	return payload
 }
 
 type groupKeyResponse struct {
@@ -853,18 +825,8 @@ type groupKeyResponse struct {
 	Wrap    groupKeyWrap
 }
 
-func (gkr *groupKeyResponse) getType() uint16 {
+func (gkr *groupKeyResponse) FrameType() uint16 {
 	return typeGroupKeyResponse
-}
-
-func (gkr *groupKeyResponse) getPayload() []byte {
-	payload, err := msgpack.Marshal(gkr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal group key response")
-	}
-	return payload
 }
 
 // requestGroupKey asks the online members of a group for its keys, at most once a minute per group
@@ -897,7 +859,7 @@ func (b *Bounce) requestGroupKey(groupID ID) {
 				continue
 			}
 			for _, addr := range gs.devices[userID] {
-				if b.getRemoteDevice(addr).connectedSockets() > 0 {
+				if b.getRemoteDevice(addr).ConnectedSockets() > 0 {
 					b.sendDirect(addr, request)
 					sent = true
 				}
@@ -992,18 +954,14 @@ func (b *Bounce) handleGroupKeyRequest(peer ID, payload []byte, _ *signature, _ 
 	var request groupKeyRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group key request")
+		log.WithError(err).Error("error unmarshalling group key request")
 		return nil, false
 	}
 
 	// The requester must be a current member or invitee of the group, according to our consensus
 	peerDevice, ok := b.getDeviceByID(peer)
 	if !ok {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring group key request from unknown device")
+		log.WithField("peer", peer).Warn("ignoring group key request from unknown device")
 		return nil, false
 	}
 	gs, err := b.currentGroupState(request.GroupID)
@@ -1055,9 +1013,7 @@ func (b *Bounce) handleGroupKeyResponse(peer ID, payload []byte, _ *signature, _
 	var response groupKeyResponse
 	err := unmarshalMsgpack(payload, &response)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group key response")
+		log.WithError(err).Error("error unmarshalling group key response")
 		return nil, false
 	}
 

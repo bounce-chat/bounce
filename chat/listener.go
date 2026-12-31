@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"sort"
 	"sync"
 
@@ -305,27 +306,18 @@ func (b *Bounce) createLocalAddListenerUpdate(netProvider Network) (updateDevice
 		Address:          address,
 		NetworkSignature: consentSig,
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling add listener payload")
-	}
+	mustDB(err, "error marshalling add listener payload")
 
-	ud := updateDevice{
-		Nonce:     newNonce(),
-		Target:    deviceID,
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+
+		Signer: deviceID}, Target: deviceID,
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: ts,
-		Signer:    deviceID,
 	}
 	ud.ID = ud.generateID()
 	wirePayload, err := msgpack.Marshal(&ud)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling local add listener update device")
-	}
+	mustDB(err, "error marshalling local add listener update device")
 	sig := b.signFrame(typeUpdateDevice, wirePayload)
 
 	l := listener{
@@ -531,7 +523,7 @@ func (b *Bounce) applyCarriedListenersForDevice(peer ID, dev device) {
 			continue
 		}
 		if fromPeer {
-			go b.sendAck(peer, typeUpdateDevice, br.getID())
+			go b.sendAck(peer, typeUpdateDevice, br.GetID())
 			b.markDeliveredTo(br, peer)
 		}
 		if firstTimeSeeing {

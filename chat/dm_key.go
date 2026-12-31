@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"time"
 
 	"github.com/Basekick-Labs/msgpack/v6"
@@ -81,9 +82,7 @@ func dmKeyWrapAdditionalData(thread ID, userID ID) []byte {
 func newDMSecret() ([]byte, []byte) {
 	secret := make([]byte, dmKeySize)
 	if _, err := rand.Read(secret); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating DM key secret")
+		log.WithError(err).Fatal("error generating DM key secret")
 	}
 	return secret, protocolSuite.Hash.Sum(secret)
 }
@@ -361,10 +360,8 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 		timestamp = latest.Timestamp + 1
 	}
 
-	ud := &updateDM{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     me.ID,
+	ud := &updateDM{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: me.ID,
 		Target:    thread,
 		Timestamp: timestamp,
 		Type:      updateDMTypeSetDMSecret,
@@ -372,11 +369,7 @@ func (b *Bounce) createDMKeyUpdate(counterpartyID ID) (*updateDM, dmKey, error) 
 	}
 	ud.ID = ud.generateID()
 	wirePayload, err := msgpack.Marshal(ud)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling setDMSecret update DM")
-	}
+	mustDB(err, "error marshalling setDMSecret update DM")
 	sig := b.signFrame(typeUpdateDM, wirePayload)
 
 	b.locks.updateDM.Lock()
@@ -413,11 +406,7 @@ func (b *Bounce) rotateAllDMKeys() {
 	}
 	var threads []ID
 	err := b.database.Model(&dmKey{}).Distinct("thread").Pluck("thread", &threads).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading DM threads to rotate")
-	}
+	mustDB(err, "database error loading DM threads to rotate")
 	for _, thread := range threads {
 		counterpartyID := xor(meID, thread)
 		if counterpartyID == NilID || counterpartyID == meID || b.blockedUser(counterpartyID) {
@@ -437,11 +426,7 @@ func (b *Bounce) rotateAllDMKeys() {
 func (b *Bounce) syncDMKeysFromUpdates() {
 	var updates []updateDM
 	err := b.database.Where("type = ?", updateDMTypeSetDMSecret).Find(&updates).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading setDMSecret updates")
-	}
+	mustDB(err, "database error loading setDMSecret updates")
 	anyNew := false
 	for _, ud := range updates {
 		var existing dmKey
@@ -456,11 +441,7 @@ func (b *Bounce) syncDMKeysFromUpdates() {
 
 	var adds []addUser
 	err = b.database.Select("id", "xor", "timestamp", "dm_key_data").Where("length(dm_key_data) > 0").Find(&adds).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading add users for DM key sync")
-	}
+	mustDB(err, "database error loading add users for DM key sync")
 	for _, au := range adds {
 		var existing dmKey
 		if err := b.database.Select("id").Where("thread = ? AND epoch = ?", au.Xor, au.ID).Take(&existing).Error; err == nil {
@@ -486,11 +467,7 @@ func (b *Bounce) sharedGroupKeysWith(counterpartyID ID) []threadSecret {
 	}
 	var groupIDs []ID
 	err := b.database.Model(&groupKey{}).Distinct("group_id").Order("group_id").Pluck("group_id", &groupIDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading groups for DM key bootstrap")
-	}
+	mustDB(err, "database error loading groups for DM key bootstrap")
 	secrets := []threadSecret{}
 	for _, groupID := range groupIDs {
 		gs, err := b.currentGroupState(groupID)

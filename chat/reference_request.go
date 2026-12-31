@@ -3,55 +3,35 @@ package chat
 import (
 	"sort"
 
-	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/chat/internal/references"
 	log "github.com/sirupsen/logrus"
 )
 
-// A reference request is sent in response to a reference offer if the offer contained frame references that
-// are needed by the device
-type referenceRequest struct {
-	References []frameReference
-}
-
-func (rr *referenceRequest) getType() uint16 {
-	return typeReferenceRequest
-}
-
-func (rr *referenceRequest) getPayload() []byte {
-	bytes, err := msgpack.Marshal(rr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal reference request")
-	}
-	return bytes
-}
+type referenceRequest = references.ReferenceRequest
 
 func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	// Unmarshal the reference request
 	var rr referenceRequest
 	err := unmarshalMsgpack(payload, &rr)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling reference request")
+		log.WithError(err).Error("error unmarshalling reference request")
 		return nil, false
 	}
 
 	rd := b.getRemoteDevice(peer)
-	if !rd.beginCatchUp() {
+	if !rd.BeginCatchUp() {
 		return nil, false
 	}
 	handedOff := false
 	defer func() {
 		if !handedOff {
-			rd.finishCatchUp()
+			rd.FinishCatchUp()
 		}
 	}()
 
 	if b.encrypted {
 		ecu := b.generateEncryptedCatchUpFor(peer, rr)
-		ecu.onComplete = rd.finishCatchUp
+		ecu.onComplete = rd.FinishCatchUp
 		handedOff = true
 		go b.sendDirect(peer, ecu)
 		return nil, false
@@ -67,7 +47,7 @@ func (b *Bounce) handleReferenceRequest(peer ID, payload []byte, _ *signature, _
 	if len(cu.Frames) == 0 {
 		return nil, false
 	}
-	cu.onComplete = rd.finishCatchUp
+	cu.OnComplete = rd.FinishCatchUp
 	handedOff = true
 	go b.sendDirect(peer, cu)
 	return nil, false
@@ -171,7 +151,7 @@ frames:
 		for frameType, ids := range idsByType {
 			rf := referencedFramesByType[frameType]
 			for _, br := range rf.load(b, ids) {
-				loaded[frameReference{FrameID: br.getID(), Type: br.getType()}] = br
+				loaded[frameReference{FrameID: br.GetID(), Type: br.FrameType()}] = br
 			}
 		}
 
@@ -182,8 +162,8 @@ frames:
 			}
 			if br.getScope(myID) == scopeSync && !isActiveSyncPeer {
 				log.WithFields(log.Fields{
-					"id":   br.getID(),
-					"type": br.getType(),
+					"id":   br.GetID(),
+					"type": br.FrameType(),
 					"peer": peer,
 				}).Error("refusing to serve sync-scoped frame to a device that is not a sync device")
 				continue
@@ -205,7 +185,7 @@ frames:
 				break frames
 			}
 			cu.Frames = append(cu.Frames, frame{
-				ID:               s.getID(),
+				ID:               s.GetID(),
 				Type:             frameType,
 				Payload:          payload,
 				SignatureVersion: sigVersion,
@@ -227,9 +207,7 @@ func getValidRequestedIDs(originalOffer []ID, requested []ID) []ID {
 	offeredCache := make(map[ID]bool)
 	for _, offeredID := range originalOffer {
 		if _, present := offeredCache[offeredID]; present {
-			log.WithFields(log.Fields{
-				"id": offeredID,
-			}).Warn("duplicate ID in reference offer generated locally")
+			log.WithField("id", offeredID).Warn("duplicate ID in reference offer generated locally")
 			continue
 		}
 		offeredCache[offeredID] = true
@@ -240,9 +218,7 @@ func getValidRequestedIDs(originalOffer []ID, requested []ID) []ID {
 		// This can sometimes happen for legitimate reasons and is not automatically evidence of bad
 		// behavior from a client.
 		if _, present := offeredCache[requestedID]; !present {
-			log.WithFields(log.Fields{
-				"id": requestedID,
-			}).Debug("reference request asks for ID not present in reference offer")
+			log.WithField("id", requestedID).Debug("reference request asks for ID not present in reference offer")
 			continue
 		}
 

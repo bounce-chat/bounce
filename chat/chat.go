@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -160,6 +161,75 @@ func unregisterFatalShutdown(b *Bounce) {
 	activeEnginesMutex.Unlock()
 }
 
+func initBounce(platform Platform, nets []Network, encrypted bool) *Bounce {
+	b := &Bounce{
+		encrypted:      encrypted,
+		platform:       platform,
+		network:        nets[0],
+		networks:       nets,
+		referenceState: newReferenceState(),
+		devicePool:     newDevicePool(),
+		lifecycle: engineLifecycle{
+			done:         make(chan struct{}),
+			handlerSlots: make(chan struct{}, maximumRunningHandlersGlobal),
+		},
+		contacts: newContactState(),
+		pairing: newPairingState(
+			time.Duration(defaultAddUserOfferValidForSeconds)*time.Second,
+			time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second,
+		),
+		ephemeral:     newEphemeralState(),
+		files:         newFileState(),
+		encryptedHost: newEncryptedHostState(encrypted),
+	}
+	if encrypted {
+		b.lifecycle.primaryNetworkDone = make(chan struct{})
+	} else {
+		b.consensusStore = &consensusStore{
+			groups:       make(map[ID]*canonicalStack),
+			invitesDirty: make(map[ID]bool),
+		}
+		b.lifecycle.messageTimerWake = make(chan struct{}, 1)
+		b.events = newEventQueue()
+		b.actions = newActionQueue()
+	}
+	return b
+}
+
+func (b *Bounce) abortOpen() {
+	if b.referenceDatabase != nil {
+		if refDB, err := b.referenceDatabase.DB(); err == nil {
+			refDB.Close()
+		}
+	}
+	if b.database != nil {
+		if sqlDB, err := b.database.DB(); err == nil {
+			sqlDB.Close()
+		}
+	}
+	if b.actions != nil {
+		b.actions.closeFIFO(2 * time.Second)
+	}
+	if b.events != nil {
+		b.events.close()
+	}
+	b.releaseInstance()
+	runningEngines.Add(-1)
+}
+
+func waitWithTimeout(d time.Duration, warnMsg string, fn func()) {
+	done := make(chan struct{}, 1)
+	go func() {
+		fn()
+		done <- struct{}{}
+	}()
+	select {
+	case <-done:
+	case <-time.After(d):
+		log.Warn(warnMsg)
+	}
+}
+
 // The main entrypoint for starting the Bounce chat engine.
 //
 // Everything the install keeps at rest is encrypted, so the first thing Open does is unlock it, and that can fail in
@@ -176,63 +246,32 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
-	b := &Bounce{
-		platform:       platform,
-		network:        nets[0],
-		networks:       nets,
-		referenceState: newReferenceState(),
-		devicePool:     newDevicePool(),
-		consensusStore: &consensusStore{
-			groups:       make(map[ID]*canonicalStack),
-			invitesDirty: make(map[ID]bool),
-		},
-		lifecycle: engineLifecycle{
-			done:             make(chan struct{}),
-			messageTimerWake: make(chan struct{}, 1),
-			handlerSlots:     make(chan struct{}, maximumRunningHandlersGlobal),
-		},
-		events:   newEventQueue(),
-		actions:  newActionQueue(),
-		contacts: newContactState(),
-		pairing: newPairingState(
-			time.Duration(defaultAddUserOfferValidForSeconds)*time.Second,
-			time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second,
-		),
-		ephemeral:     newEphemeralState(),
-		files:         newFileState(),
-		encryptedHost: newEncryptedHostState(false),
-	}
+	b := initBounce(platform, nets, false)
 	b.ensureOnlyOneInstance()
 
 	// Only the instance lock is held at this point, so a failure to unlock has nothing else to undo
 	databaseFile := b.platform.ConfigDirectory + "/bounce.db"
 	isFreshInstall, err := isFreshInstallForMigrations(platform.ConfigDirectory, databaseFile)
 	if err != nil {
-		b.actions.closeFIFO(2 * time.Second)
-		b.events.close()
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
-	kf, keys, err := unlock(platform, databaseFile, password)
+	kf, keys, err := storage.Unlock(platform, databaseFile, password)
 	if err != nil {
-		b.actions.closeFIFO(2 * time.Second)
-		b.events.close()
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
 
 	// An install that could not use the keystore before is moved onto it as soon as it can.  That, and a first
 	// password set during the last run, leave a master key to be replaced, which is done here because nothing has
 	// the database open yet.
-	kf, keys = addKeystore(kf, platform, password, keys)
-	if !kf.wrapped() {
+	kf, keys = storage.AddKeystore(kf, platform, password, keys)
+	if !kf.Wrapped() {
 		log.Warn("the data in this install is not protected on this device: it has no keystore and no password")
 	}
-	databaseKey, networkKey := keys.databaseKey(), keys.networkKey()
-	if keys.previous != nil {
-		databaseKey, networkKey = rollMasterKey(kf, platform, b.networks, databaseFile, keys)
+	databaseKey, networkKey := keys.DatabaseKey(), keys.NetworkKey()
+	if keys.Previous != nil {
+		databaseKey, networkKey = storage.RollMasterKey(kf, platform, toRekeyers(b.networks), databaseFile, keys)
 	}
 
 	storageCtx := &storageMigrationContext{
@@ -245,21 +284,14 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 		networkKey:   networkKey,
 	}
 	if err := runStorageMigrations(storageCtx, storageMigrations, isFreshInstall); err != nil {
-		b.actions.closeFIFO(2 * time.Second)
-		b.events.close()
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
-	databaseKey = storageCtx.databaseKey
-	networkKey = storageCtx.networkKey
+	databaseKey, networkKey = storageCtx.databaseKey, storageCtx.networkKey
 
 	isNewDB, err := b.openDatabase(databaseKey)
 	if err != nil {
-		b.actions.closeFIFO(2 * time.Second)
-		b.events.close()
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
 	b.openReferenceDatabase()
@@ -269,18 +301,7 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 	}
 	b.ensureLocalListeners()
 	if err := runEngineMigrations(b, networkKey, engineMigrations, isNewDB); err != nil {
-		if b.referenceDatabase != nil {
-			if refDB, dbErr := b.referenceDatabase.DB(); dbErr == nil {
-				refDB.Close()
-			}
-		}
-		if sqlDB, dbErr := b.database.DB(); dbErr == nil {
-			sqlDB.Close()
-		}
-		b.actions.closeFIFO(2 * time.Second)
-		b.events.close()
-		b.releaseInstance()
-		runningEngines.Add(-1)
+		b.abortOpen()
 		return nil, err
 	}
 
@@ -402,9 +423,7 @@ func (b *Bounce) Shutdown() {
 		if !d.Saved {
 			err := deleteEach[draft](b.database, "thread = ?", d.Thread)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error deleting drafts")
+				log.WithError(err).Error("error deleting drafts")
 			}
 
 			d.Saved = true
@@ -434,82 +453,43 @@ func (b *Bounce) Shutdown() {
 	// waiting on this mutex sees it after Unlock and returns immediately instead of wedging
 	// backgroundTasks.Wait.
 	log.Info("waiting for peer auditing to finish")
-	devicePoolAuditingFinished := make(chan bool, 1)
-	go func() {
-		b.devicePool.auditing.Lock()
-		b.devicePool.auditing.Unlock()
-		devicePoolAuditingFinished <- true
-	}()
-	select {
-	case <-devicePoolAuditingFinished:
-	case <-time.After(2 * time.Second):
-		log.Warn("waiting for the device pool to finish auditing took more than 2 seconds, giving up")
-	}
+	waitWithTimeout(2*time.Second, "waiting for the device pool to finish auditing took more than 2 seconds, giving up", func() {
+		b.devicePool.Auditing.Lock()
+		b.devicePool.Auditing.Unlock()
+	})
 
 	// Stop all running tasks and close all connections to remote devices
 	log.Info("closing all remote connections")
-	connectionsClosed := make(chan bool, 1)
-	go func() {
-		b.devicePool.closePendingHandshakes()
-		b.devicePool.deviceMutex.Lock()
-		defer b.devicePool.deviceMutex.Unlock()
+	waitWithTimeout(2*time.Second, "closing connections took longer than 2 seconds, giving up", func() {
+		b.devicePool.ClosePendingHandshakes()
+		b.devicePool.DeviceMutex.Lock()
+		defer b.devicePool.DeviceMutex.Unlock()
 
 		var waiter sync.WaitGroup
-		for _, rd := range b.devicePool.devices {
-			waiter.Go(rd.shutdown)
+		for _, rd := range b.devicePool.Devices {
+			waiter.Go(rd.Shutdown)
 		}
 		waiter.Wait()
-		connectionsClosed <- true
-	}()
-	select {
-	case <-connectionsClosed:
-	case <-time.After(2 * time.Second):
-		log.Warn("closing connections took longer than 2 seconds, giving up")
-	}
+	})
 
 	// Make sure any network handlers finish running. Close the gate first, so that no
 	// handler can register while the wait below is running.
 	log.Info("waiting for currently running handlers to stop")
 	b.stopHandlers()
-	handlersStopped := make(chan bool, 1)
-	go func() {
-		b.lifecycle.runningHandlers.Wait()
-		handlersStopped <- true
-	}()
-	select {
-	case <-handlersStopped:
-	case <-time.After(2 * time.Second):
-		log.Warn("running handlers took more than 2 seconds to stop, giving up")
-	}
+	waitWithTimeout(2*time.Second, "running handlers took more than 2 seconds to stop, giving up", b.lifecycle.runningHandlers.Wait)
 
 	// Wait for the engine-lifetime background loops signalled above to return
 	log.Info("waiting for background tasks to stop")
-	backgroundTasksStopped := make(chan bool, 1)
-	go func() {
-		b.lifecycle.backgroundTasks.Wait()
-		backgroundTasksStopped <- true
-	}()
-	select {
-	case <-backgroundTasksStopped:
-	case <-time.After(2 * time.Second):
-		log.Warn("background tasks took more than 2 seconds to stop, giving up")
-	}
+	waitWithTimeout(2*time.Second, "background tasks took more than 2 seconds to stop, giving up", b.lifecycle.backgroundTasks.Wait)
 
 	// Shutdown all networks
 	if b.lifecycle.networkStopped.CompareAndSwap(false, true) {
 		log.Info("stopping the network")
-		networkShutdown := make(chan bool, 1)
-		go func() {
+		waitWithTimeout(2*time.Second, "network shutdown took longer than 2 seconds, giving up", func() {
 			for _, netProvider := range b.localNetworks() {
 				netProvider.Shutdown()
 			}
-			networkShutdown <- true
-		}()
-		select {
-		case <-networkShutdown:
-		case <-time.After(2 * time.Second):
-			log.Warn("network shutdown took longer than 2 seconds, giving up")
-		}
+		})
 	}
 
 	// Wait for any spawned actions (such as pairing dials unblocked by network shutdown) before closing events/DB.
@@ -527,25 +507,17 @@ func (b *Bounce) Shutdown() {
 		log.Info("closing the database")
 		sqliteDB, err := b.database.DB()
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error getting underlying database interface from gorm during shutdown")
+			log.WithError(err).Error("error getting underlying database interface from gorm during shutdown")
 		} else if err = sqliteDB.Close(); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error closing database during shutdown")
+			log.WithError(err).Error("error closing database during shutdown")
 		}
 	}
 	if b.referenceDatabase != nil {
 		sqliteDB, err := b.referenceDatabase.DB()
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error getting underlying reference database interface from gorm during shutdown")
+			log.WithError(err).Error("error getting underlying reference database interface from gorm during shutdown")
 		} else if err = sqliteDB.Close(); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error closing reference database during shutdown")
+			log.WithError(err).Error("error closing reference database during shutdown")
 		}
 	}
 
@@ -627,13 +599,9 @@ func (b *Bounce) fatalShutdown() {
 	if b.database != nil {
 		sqliteDB, err := b.database.DB()
 		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error getting underlying database interface from gorm during fatal shutdown")
+			log.WithError(err).Error("error getting underlying database interface from gorm during fatal shutdown")
 		} else if err = sqliteDB.Close(); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error closing database during fatal shutdown")
+			log.WithError(err).Error("error closing database during fatal shutdown")
 		}
 	}
 
@@ -766,15 +734,11 @@ func (b *Bounce) ensureOnlyOneInstance() {
 					}).Error("os.FindProcess returned an error on a non-windows system")
 				}
 			} else if runtime.GOOS == "windows" {
-				log.WithFields(log.Fields{
-					"pid": pid,
-				}).Fatal("Another instance of Bounce is running.  Please close it, or if you are sure it is not running, delete the pid file and try again: ", pidFile)
+				log.WithField("pid", pid).Fatal("Another instance of Bounce is running.  Please close it, or if you are sure it is not running, delete the pid file and try again: ", pidFile)
 			} else {
 				err := process.Signal(syscall.Signal(0))
 				if err == nil {
-					log.WithFields(log.Fields{
-						"pid": pid,
-					}).Fatal("Another instance of Bounce is running.  Please close it, or if you are sure it is not running, delete the pid file and try again: ", pidFile)
+					log.WithField("pid", pid).Fatal("Another instance of Bounce is running.  Please close it, or if you are sure it is not running, delete the pid file and try again: ", pidFile)
 				} else if err.Error() != "no such process" && err.Error() != "os: process already finished" {
 					log.WithFields(log.Fields{
 						"pid":           pid,
@@ -798,9 +762,7 @@ func (b *Bounce) ensureOnlyOneInstance() {
 		}
 	}
 
-	log.WithFields(log.Fields{
-		"file": pidFile,
-	}).Fatal("Another instance of Bounce appears to be starting.  Please close it, or if you are sure it is not running, delete the pid file and try again")
+	log.WithField("file", pidFile).Fatal("Another instance of Bounce appears to be starting.  Please close it, or if you are sure it is not running, delete the pid file and try again")
 }
 
 // releaseInstance gives the instance lock back when an engine could not be opened.  An engine that did open gives it

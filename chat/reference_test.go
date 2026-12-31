@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	crand "crypto/rand"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"io"
 	"os"
 	"testing"
@@ -22,10 +23,8 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 	key := make([]byte, protocolSuite.Symmetric.KeySize())
 	crand.Read(key)
 	_, hashList, encryptedHashList := splitChunks(NilID, data, key)
-	f := &file{
-		Signer:             b.localDeviceID,
-		Nonce:              newNonce(),
-		Type:               fileTypeUserImage,
+	f := &file{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Type: fileTypeUserImage,
 		AttachedTo:         b.currentUserID(),
 		Path:               os.TempDir() + "/bounce-file-" + NewID().String(),
 		Hash:               hashString(hash),
@@ -48,10 +47,8 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 
 	// Create a chunk offer from myself for this new file
 	c := chunks[0]
-	bco := &chunkOffer{
-		ID:          NewID(),
-		Signer:      b.localDeviceID,
-		Author:      b.currentUserID(),
+	bco := &chunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: b.localDeviceID}, Author: b.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
 		Location:    b.localDeviceID,
@@ -63,10 +60,8 @@ func TestChunkOffersInReferenceFollowOverlapScope(t *testing.T) {
 	testSaveSignedFrame(t, b, bco, bcoSig)
 
 	// Create a chunk offer from Alice, so that I know Alice has the chunk
-	aco := &chunkOffer{
-		ID:          NewID(),
-		Signer:      alice.localDeviceID,
-		Author:      alice.currentUserID(),
+	aco := &chunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: alice.localDeviceID}, Author: alice.currentUserID(),
 		FileID:      c.FileID,
 		Hash:        c.Hash,
 		Location:    alice.localDeviceID,

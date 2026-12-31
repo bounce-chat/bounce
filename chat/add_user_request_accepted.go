@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
@@ -19,18 +20,8 @@ type addUserRequestAccepted struct {
 	DMKeyData      []byte
 }
 
-func (aura *addUserRequestAccepted) getType() uint16 {
+func (aura *addUserRequestAccepted) FrameType() uint16 {
 	return typeAddUserRequestAccepted
-}
-
-func (aura *addUserRequestAccepted) getPayload() []byte {
-	bytes, err := msgpack.Marshal(aura)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal add user request accepted")
-	}
-	return bytes
 }
 
 func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
@@ -44,9 +35,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 
 	// Make sure we sent a request to this peer recently
 	if b.pairing.pendingAddUserRequests == nil || !b.pairing.pendingAddUserRequests.isExpectedFrom(peer.String()) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring add user request accepted from a peer we did not recently send a request to")
+		log.WithField("peer", peer).Warn("ignoring add user request accepted from a peer we did not recently send a request to")
 		return nil, false
 	}
 
@@ -54,16 +43,12 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	var aura addUserRequestAccepted
 	err := unmarshalMsgpack(payload, &aura)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling add user request accepted")
+		log.WithError(err).Error("error unmarshalling add user request accepted")
 		return nil, false
 	}
 
 	if aura.Nonce == noNonce {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring add user request accepted without nonce")
+		log.WithField("peer", peer).Warn("ignoring add user request accepted without nonce")
 		return nil, false
 	}
 	if len(aura.OfferUser) > maximumAddUserRecordSize {
@@ -78,9 +63,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	var offerUser user
 	err = unmarshalMsgpack(aura.OfferUser, &offerUser)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling offer user while handling add user request accepted")
+		log.WithError(err).Error("error unmarshalling offer user while handling add user request accepted")
 		return nil, false
 	}
 
@@ -109,9 +92,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 		}
 	}
 	if !peerFound {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring add user request accepted from device not in the offer user's device group")
+		log.WithField("peer", peer).Warn("ignoring add user request accepted from device not in the offer user's device group")
 		return nil, false
 	}
 
@@ -147,11 +128,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	b.attachDeviceRevocations(&requesterUser)
 	b.attachUserUpdates(&requesterUser)
 	requesterBytes, err := msgpack.Marshal(requesterUser)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal requester user while handling add user request accepted")
-	}
+	mustDB(err, "cannot msgpack marshal requester user while handling add user request accepted")
 	if len(aura.DMKeyData) > 0 {
 		p, err := validDMSecretPayload(aura.DMKeyData)
 		if err != nil || !dmSecretPayloadMatchesUsers(p, offerUser.ID, requesterUser.ID) {
@@ -167,9 +144,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	}
 
 	// Create and marshal the new add user
-	newUser := addUser{
-		Nonce:              aura.Nonce,
-		Xor:                xor(requesterUser.ID, offerUser.ID),
+	newUser := addUser{ContentFrame: wire.ContentFrame{Nonce: aura.Nonce}, Xor: xor(requesterUser.ID, offerUser.ID),
 		Timestamp:          aura.Timestamp,
 		OfferUser:          aura.OfferUser,
 		RequesterUser:      requesterBytes,
@@ -182,9 +157,7 @@ func (b *Bounce) handleAddUserRequestAccepted(peer ID, payload []byte, _ *signat
 	newUser.ID = newUser.generateID()
 	newUserBytes, err := msgpack.Marshal(&newUser)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error marshalling add user")
+		log.WithError(err).Error("error marshalling add user")
 		return nil, false
 	}
 

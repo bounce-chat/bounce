@@ -43,9 +43,7 @@ func (b *Bounce) newAddUserString() string {
 	// Generate a secret
 	secretBytes := make([]byte, 16)
 	if _, err := rand.Read(secretBytes); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating add user offer secret")
+		log.WithError(err).Fatal("error generating add user offer secret")
 	}
 	secret := fmt.Sprintf("%x", secretBytes)
 
@@ -60,39 +58,23 @@ func (b *Bounce) newAddUserString() string {
 		Secret:    secret,
 	}
 	err := b.database.Create(&offer).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error creating add user offer")
-	}
+	mustDB(err, "database error creating add user offer")
 
 	// Prune expired offers and keep only the newest maximumActiveAddUserOffers
 	cutoff := now - b.limits.getAddUserOfferValidForSeconds()
 	err = b.database.Where("timestamp < ?", cutoff).Delete(&addUserOffer{}).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error deleting expired add user offers")
-	}
+	mustDB(err, "database error deleting expired add user offers")
 
 	var recent []addUserOffer
 	err = b.database.Select("id").Order("timestamp DESC, rowid DESC").Limit(maximumActiveAddUserOffers).Find(&recent).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error listing recent add user offers")
-	}
+	mustDB(err, "database error listing recent add user offers")
 	if len(recent) == maximumActiveAddUserOffers {
 		keepIDs := make([]ID, len(recent))
 		for i, r := range recent {
 			keepIDs[i] = r.ID
 		}
 		err = b.database.Where("id NOT IN ?", keepIDs).Delete(&addUserOffer{}).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error pruning excess add user offers")
-		}
+		mustDB(err, "database error pruning excess add user offers")
 	}
 
 	return b.buildSyncString(secret)
@@ -105,8 +87,6 @@ func (b *Bounce) pruneAddUserOffers() {
 	cutoff := time.Now().Unix() - b.limits.getAddUserOfferValidForSeconds()
 	err := b.database.Where("timestamp < ?", cutoff).Delete(&addUserOffer{}).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("database error pruning expired add user offers")
+		log.WithError(err).Error("database error pruning expired add user offers")
 	}
 }

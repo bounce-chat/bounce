@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"sync"
 	"testing"
@@ -159,15 +160,13 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 			seen = false
 		}
 		ts := now - 2000 + int64(i)
-		dm := directMessage{
-			Signer:    testSignerID,
-			Nonce:     newNonce(),
-			SavedAt:   ts,
-			WrittenAt: ts,
-			Seen:      seen,
-			Author:    author,
-			Xor:       aliceXOR,
-			Text:      fmt.Sprintf("alice-%03d", i),
+		dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+			Nonce:   newNonce(),
+			SavedAt: ts}, WrittenAt: ts,
+			Seen:   seen,
+			Author: author,
+			Xor:    aliceXOR,
+			Text:   fmt.Sprintf("alice-%03d", i),
 		}
 		dm.ID = dm.generateID()
 		aliceBatch = append(aliceBatch, dm)
@@ -185,15 +184,13 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	bobBatch := make([]directMessage, 0, 30)
 	for i := 0; i < 30; i++ {
 		ts := oldBase - 1000 + int64(i)
-		dm := directMessage{
-			Signer:    testSignerID,
-			Nonce:     newNonce(),
-			SavedAt:   ts,
-			WrittenAt: ts,
-			Seen:      true,
-			Author:    bobID,
-			Xor:       bobXOR,
-			Text:      fmt.Sprintf("bob-%02d", i),
+		dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+			Nonce:   newNonce(),
+			SavedAt: ts}, WrittenAt: ts,
+			Seen:   true,
+			Author: bobID,
+			Xor:    bobXOR,
+			Text:   fmt.Sprintf("bob-%02d", i),
 		}
 		dm.ID = dm.generateID()
 		bobBatch = append(bobBatch, dm)
@@ -201,16 +198,16 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	assert.NoError(t, me.database.Create(&bobBatch).Error)
 	retPayload := make([]byte, 8)
 	binary.BigEndian.PutUint64(retPayload, 3600)
-	bobNewerStatus := updateDM{
-		Signer:    testSignerID,
-		Nonce:     newNonce(),
-		Actor:     bobID,
+	bobNewerStatus := updateDM{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce: newNonce(),
+
+		SavedAt: oldBase + 50}, Actor: bobID,
 		Target:    bobXOR,
 		Timestamp: oldBase + 50,
-		SavedAt:   oldBase + 50,
-		Seen:      true,
-		Type:      updateDMTypeChangeRetention,
-		Data:      retPayload,
+
+		Seen: true,
+		Type: updateDMTypeChangeRetention,
+		Data: retPayload,
 	}
 	bobNewerStatus.ID = bobNewerStatus.generateID()
 	assert.NoError(t, me.database.Create(&bobNewerStatus).Error)
@@ -226,15 +223,13 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 	carolBatch := make([]directMessage, 0, 25)
 	for i := 0; i < 25; i++ {
 		ts := now - 500 + int64(i)
-		dm := directMessage{
-			Signer:    testSignerID,
-			Nonce:     newNonce(),
-			SavedAt:   ts,
-			WrittenAt: ts,
-			Seen:      i >= 5, // 5 unread
-			Author:    carolID,
-			Xor:       carolXOR,
-			Text:      fmt.Sprintf("carol-%02d", i),
+		dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+			Nonce:   newNonce(),
+			SavedAt: ts}, WrittenAt: ts,
+			Seen:   i >= 5, // 5 unread
+			Author: carolID,
+			Xor:    carolXOR,
+			Text:   fmt.Sprintf("carol-%02d", i),
 		}
 		dm.ID = dm.generateID()
 		carolBatch = append(carolBatch, dm)
@@ -256,11 +251,9 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 			// Share identical WrittenAt across 5 messages straddling the initial window boundary
 			ts = now - 3000 + 25
 		}
-		gm := groupMessage{
-			Signer:      testSignerID,
-			Nonce:       newNonce(),
-			SavedAt:     now - 3000 + int64(i),
-			WrittenAt:   ts,
+		gm := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+			Nonce:   newNonce(),
+			SavedAt: now - 3000 + int64(i)}, WrittenAt: ts,
 			Seen:        seen,
 			Author:      author,
 			Destination: groupID,
@@ -270,13 +263,13 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 		gmBatch = append(gmBatch, gm)
 	}
 	assert.NoError(t, me.database.Create(&gmBatch).Error)
-	oldGroupRename := updateGroup{
-		Signer:      testSignerID,
-		Nonce:       newNonce(),
-		Actor:       selfID,
-		Target:      groupID,
-		Timestamp:   now - 4000,
-		SavedAt:     now - 4000,
+	oldGroupRename := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce: newNonce(),
+
+		SavedAt: now - 4000}, Actor: selfID,
+		Target:    groupID,
+		Timestamp: now - 4000,
+
 		Type:        updateGroupTypeChangeName,
 		Data:        []byte("Ancient Name"),
 		CustomScope: NilID,
@@ -362,17 +355,17 @@ func TestInitialStateWindowingAndThreadHistoryPaging(t *testing.T) {
 
 	// 3. Page the group in small 20-item chunks across identical WrittenAt timestamps using engine NextCursor
 	//    and verify a same-second status update with SavedAt=0 cannot cause same-second messages to be skipped
-	sameSecUG := updateGroup{
-		Signer:    NewID(),
-		Nonce:     newNonce(),
-		Timestamp: grpInit[0].WrittenAt,
-		SavedAt:   grpInit[0].WrittenAt,
-		Actor:     selfID,
-		Target:    groupID,
-		Type:      updateGroupTypeChangeName,
-		Data:      []byte("Same-Second Rename"),
-		Applied:   true,
-		Seen:      true,
+	sameSecUG := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: NewID(),
+		Nonce: newNonce(),
+
+		SavedAt: grpInit[0].WrittenAt}, Timestamp: grpInit[0].WrittenAt,
+
+		Actor:   selfID,
+		Target:  groupID,
+		Type:    updateGroupTypeChangeName,
+		Data:    []byte("Same-Second Rename"),
+		Applied: true,
+		Seen:    true,
 	}
 	sameSecUG.ID = sameSecUG.generateID()
 	assert.NoError(t, me.database.Create(&sameSecUG).Error)
@@ -527,11 +520,9 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 
 	// 1. Insert an expiring DM and an expiring GM due in 1 second, plus an undelivered DM due in 1 second
 	//    and a delivered DM that must NOT be marked undeliverable.
-	expDM := directMessage{
-		Signer:    testSignerID,
-		Nonce:     newNonce(),
-		SavedAt:   now,
-		WrittenAt: now,
+	expDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce:   newNonce(),
+		SavedAt: now}, WrittenAt: now,
 		DeleteAt:  now + 1,
 		Delivered: true,
 		Author:    selfID,
@@ -540,11 +531,9 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	}
 	expDM.ID = expDM.generateID()
 
-	expGM := groupMessage{
-		Signer:      testSignerID,
-		Nonce:       newNonce(),
-		SavedAt:     now,
-		WrittenAt:   now,
+	expGM := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce:   newNonce(),
+		SavedAt: now}, WrittenAt: now,
 		DeleteAt:    now + 1,
 		Delivered:   true,
 		Author:      selfID,
@@ -553,11 +542,9 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	}
 	expGM.ID = expGM.generateID()
 
-	undelivDM := directMessage{
-		Signer:    testSignerID,
-		Nonce:     newNonce(),
-		SavedAt:   now - 1,
-		WrittenAt: now - 1, // deadline = (now - 1) + 2 = now + 1
+	undelivDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce:   newNonce(),
+		SavedAt: now - 1}, WrittenAt: now - 1, // deadline = (now - 1) + 2 = now + 1
 		Delivered: false,
 		Author:    selfID,
 		Xor:       aliceXOR,
@@ -565,11 +552,9 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	}
 	undelivDM.ID = undelivDM.generateID()
 
-	delivDM := directMessage{
-		Signer:    testSignerID,
-		Nonce:     newNonce(),
-		SavedAt:   now - 1,
-		WrittenAt: now - 1,
+	delivDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: testSignerID,
+		Nonce:   newNonce(),
+		SavedAt: now - 1}, WrittenAt: now - 1,
 		Delivered: true,
 		Author:    selfID,
 		Xor:       aliceXOR,
@@ -626,13 +611,11 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 
 	// 2. Incoming messages older than undeliverableAfter are saved Delivered=true immediately, so a timer sweep
 	//    firing before catch-up records delivery cannot falsely mark them undeliverable.
-	oldIncomingDM := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: now - 10,
-		Author:    aliceID,
-		Xor:       aliceXOR,
-		Text:      "old synced dm",
+	oldIncomingDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now - 10,
+		Author: aliceID,
+		Xor:    aliceXOR,
+		Text:   "old synced dm",
 	}
 	oldIncomingDM.ID = oldIncomingDM.generateID()
 	oldDMPayload, oldDMSig := signedFrame(t, alice, typeDirectMessage, oldIncomingDM)
@@ -640,10 +623,8 @@ func TestMessageTimerSchedulerExpiresAndMarksUndeliverable(t *testing.T) {
 	assert.True(t, acceptedDM)
 	assert.True(t, brDM != nil)
 
-	oldIncomingGM := groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   now - 10,
+	oldIncomingGM := groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now - 10,
 		Author:      aliceID,
 		Destination: groupID,
 		Text:        "old synced gm",

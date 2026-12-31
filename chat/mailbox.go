@@ -87,11 +87,7 @@ func (mi *mailboxIndex) lookup(label []byte) (mailbox, bool) {
 
 func mailboxLabel(secret []byte) []byte {
 	label, err := protocolSuite.KDF.Derive(secret, nil, mailboxLabelInfo, mailboxLabelSize)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving mailbox label")
-	}
+	mustDB(err, "error deriving mailbox label")
 	return label
 }
 
@@ -99,32 +95,20 @@ func mailboxLabel(secret []byte) []byte {
 // that every copy uses a distinct AES-GCM key and a wrapped DEK is bound to its copy ID as well as its label.
 func mailboxWrapKey(secret []byte, hostID ID) []byte {
 	key, err := protocolSuite.KDF.Derive(secret, hostID[:], mailboxWrapInfo, protocolSuite.Symmetric.KeySize())
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving mailbox wrap key")
-	}
+	mustDB(err, "error deriving mailbox wrap key")
 	return key
 }
 
 // mailboxTag identifies one frame within one mailbox across copies, to anyone holding the secret
 func mailboxTag(secret []byte, frameID ID) []byte {
 	tag, err := protocolSuite.KDF.Derive(secret, frameID[:], mailboxTagInfo, mailboxTagSize)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving mailbox tag")
-	}
+	mustDB(err, "error deriving mailbox tag")
 	return tag
 }
 
 func deriveThreadSecret(shared []byte, info string) []byte {
 	secret, err := protocolSuite.KDF.Derive(shared, nil, info, protocolSuite.Symmetric.KeySize())
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving thread secret")
-	}
+	mustDB(err, "error deriving thread secret")
 	return secret
 }
 
@@ -135,14 +119,14 @@ func syncThreadSecret(privateKEMKey []byte) []byte {
 
 // setDMSecretFrom returns the updateDM if br is a setDMSecret frame, whether br is the struct or an opaque payload.
 func (b *Bounce) setDMSecretFrom(br broadcastable) (updateDM, bool) {
-	if br.getType() != typeUpdateDM {
+	if br.FrameType() != typeUpdateDM {
 		return updateDM{}, false
 	}
 	if ud, ok := br.(*updateDM); ok {
 		return *ud, ud.Type == updateDMTypeSetDMSecret
 	}
 	var ud updateDM
-	if err := unmarshalMsgpack(br.getPayload(), &ud); err != nil {
+	if err := unmarshalMsgpack(marshalPayload(br), &ud); err != nil {
 		return updateDM{}, false
 	}
 	return ud, ud.Type == updateDMTypeSetDMSecret
@@ -252,7 +236,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 			break
 		}
 		addUsers(b.getUsersInScope(br))
-		if br.getType() == typeAddUser {
+		if br.FrameType() == typeAddUser {
 			// Include our sync mailbox so an offline sibling device that does not yet know this contact can still
 			// pull the addUser from our own encrypted device, unwrap its initial DM key, and derive the DM mailbox.
 			// secretsForOwner restricts this entry to our own hosts.
@@ -283,11 +267,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 
 		var groupIDs []ID
 		err := b.database.Model(&groupKey{}).Distinct("group_id").Order("group_id").Pluck("group_id", &groupIDs).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error loading the groups we hold keys for")
-		}
+		mustDB(err, "database error loading the groups we hold keys for")
 		inAGroup := map[ID]bool{}
 		for _, groupID := range groupIDs {
 			gs, err := b.currentGroupState(groupID)
@@ -318,7 +298,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 		groupID := br.getDestination(me.ID)
 		var gk groupKey
 		var ok bool
-		switch br.getType() {
+		switch br.FrameType() {
 		case typeGroupCreation:
 			// The creation establishes the group's initial key K_0
 			gk, ok = b.groupKeyForEpoch(groupID, groupID)
@@ -329,7 +309,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 			// Each consensus update is sealed under the key active just before it in consensus, so an offline
 			// member holding K_{n-1} can open the update that introduces K_n (and any consensus prerequisite
 			// before it) rather than deadlocking on the key the update itself establishes.
-			gk, ok = b.groupKeyBeforeUpdate(groupID, br.getID())
+			gk, ok = b.groupKeyBeforeUpdate(groupID, br.GetID())
 			if !ok {
 				gk, ok = b.currentGroupKey(groupID)
 			}
@@ -354,11 +334,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 			if gs, err := b.currentGroupState(groupID); err == nil && len(gs.invites) > 0 {
 				var invitees []user
 				err := b.database.Select("id", "kem_generation", "public_kem_key").Where("id IN ?", gs.invites).Find(&invitees).Error
-				if err != nil {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error loading group invitees for sealing")
-				}
+				mustDB(err, "database error loading group invitees for sealing")
 				addUsers(invitees)
 			}
 		}
@@ -367,7 +343,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 		// sibling device that does not yet hold this group's key chain can still pull the group bootstrap frames
 		// from our own encrypted device, unwrap the keys, and derive the group's mailboxes.  secretsForOwner
 		// restricts this entry to our own hosts.
-		if br.getType() == typeGroupCreation || isInviteFor(br, me.ID) {
+		if br.FrameType() == typeGroupCreation || isInviteFor(br, me.ID) {
 			secrets = append(secrets, threadSecret{secret: syncThreadSecret(me.PrivateKEMKey), user: me.ID})
 		}
 	default:
@@ -382,7 +358,7 @@ func (b *Bounce) threadSecretsFor(br broadcastable) ([]threadSecret, error) {
 
 // isInviteFor reports whether br is a group invite updateGroup targeting userID
 func isInviteFor(br broadcastable, userID ID) bool {
-	if br.getType() != typeUpdateGroup {
+	if br.FrameType() != typeUpdateGroup {
 		return false
 	}
 	ug, ok := br.(*updateGroup)
@@ -528,9 +504,7 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 
 		var allDMKeys []dmKey
 		if err := b.database.Find(&allDMKeys).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error loading DM keys for mailbox index")
+			log.WithError(err).Fatal("database error loading DM keys for mailbox index")
 		}
 		for _, dk := range allDMKeys {
 			counterparty := xor(me.ID, dk.Thread)
@@ -545,11 +519,7 @@ func (b *Bounce) mailboxIndexForOwner(owner ID) *mailboxIndex {
 
 	var groupIDs []ID
 	err := b.database.Model(&groupKey{}).Distinct("group_id").Pluck("group_id", &groupIDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading group ids for mailbox index")
-	}
+	mustDB(err, "database error loading group ids for mailbox index")
 	for _, groupID := range groupIDs {
 		if !ours {
 			gs, err := b.currentGroupState(groupID)
@@ -653,20 +623,14 @@ type copySettings struct {
 
 func draftSlot(syncSecret []byte, thread ID) []byte {
 	slot, err := protocolSuite.KDF.Derive(syncSecret, thread[:], draftSlotInfo, slotSize)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error deriving draft slot")
-	}
+	mustDB(err, "error deriving draft slot")
 	return slot
 }
 
 func randomSlot() []byte {
 	slot := make([]byte, slotSize)
 	if _, err := rand.Read(slot); err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error generating random slot")
+		log.WithError(err).Fatal("error generating random slot")
 	}
 	return slot
 }
@@ -681,7 +645,7 @@ func (b *Bounce) sealFrame(br broadcastable, secrets [][]byte, settings copySett
 	hostID := NewID()
 	plaintext, err := msgpack.Marshal(sealedFrame{
 		Type:             frameType,
-		ID:               br.getID(),
+		ID:               br.GetID(),
 		Payload:          payload,
 		SignatureVersion: sigVersion,
 		SignatureData:    sigData,
@@ -713,7 +677,7 @@ func (b *Bounce) sealFrame(br broadcastable, secrets [][]byte, settings copySett
 		}
 		entries = append(entries, mailboxEntry{
 			Label:      label,
-			Tag:        mailboxTag(secret, br.getID()),
+			Tag:        mailboxTag(secret, br.GetID()),
 			WrappedDEK: wrappedDEK,
 		})
 	}
@@ -793,7 +757,7 @@ func (b *Bounce) recordSealedCopy(hostID ID, host ID, br broadcastable) {
 	}
 	b.encryptedHost.sealedCopies[hostID] = sealedCopy{
 		host:      host,
-		reference: frameReference{FrameID: br.getID(), Type: br.getType()},
+		reference: frameReference{FrameID: br.GetID(), Type: br.FrameType()},
 		sealedAt:  now,
 	}
 }
@@ -825,18 +789,8 @@ type mailboxRequest struct {
 	Generation uint64
 }
 
-func (mr *mailboxRequest) getType() uint16 {
+func (mr *mailboxRequest) FrameType() uint16 {
 	return typeMailboxRequest
-}
-
-func (mr *mailboxRequest) getPayload() []byte {
-	payload, err := msgpack.Marshal(mr)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal mailbox request")
-	}
-	return payload
 }
 
 // A label the owner of this encrypted device can read.  Frames from peers that have not proven they are the owner
@@ -869,11 +823,7 @@ func (b *Bounce) ownerCanReadAnyLabel(labels [][]byte) bool {
 		batch := labels[start:min(start+mailboxLabelQueryBatch, len(labels))]
 		var count int64
 		err := b.database.Model(&ownerMailbox{}).Where("label IN ?", batch).Count(&count).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error checking owner mailboxes")
-		}
+		mustDB(err, "database error checking owner mailboxes")
 		if count > 0 {
 			return true
 		}
@@ -945,7 +895,7 @@ func (b *Bounce) refreshMailboxRequests() {
 
 	indexesByOwner := map[ID]*mailboxIndex{}
 	for peerID, owner := range hosts {
-		if owner == NilID || b.getRemoteDevice(peerID).connectedSockets() == 0 {
+		if owner == NilID || b.getRemoteDevice(peerID).ConnectedSockets() == 0 {
 			continue
 		}
 		index, ok := indexesByOwner[owner]
@@ -989,17 +939,13 @@ func (b *Bounce) registerOwnerMailboxes(peer ID) {
 		DoUpdates: clause.AssignmentColumns([]string{"saved_at"}),
 	}).CreateInBatches(rows, mailboxLabelQueryBatch).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error saving owner mailboxes")
+		log.WithError(err).Error("error saving owner mailboxes")
 		return
 	}
 
 	var count int64
 	if err := b.database.Model(&ownerMailbox{}).Count(&count).Error; err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error counting owner mailboxes")
+		log.WithError(err).Error("error counting owner mailboxes")
 		return
 	}
 	maxOwnerMailboxes := int64(b.limits.getMaximumOwnerMailboxes())
@@ -1007,17 +953,13 @@ func (b *Bounce) registerOwnerMailboxes(peer ID) {
 		excess := int(count - maxOwnerMailboxes)
 		var staleIDs []ID
 		if err := b.database.Model(&ownerMailbox{}).Order("saved_at asc, rowid asc").Limit(excess).Pluck("id", &staleIDs).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("error finding stale owner mailboxes to evict")
+			log.WithError(err).Error("error finding stale owner mailboxes to evict")
 			return
 		}
 		for start := 0; start < len(staleIDs); start += mailboxLabelQueryBatch {
 			batch := staleIDs[start:min(start+mailboxLabelQueryBatch, len(staleIDs))]
 			if err := b.database.Where("id IN ?", batch).Delete(&ownerMailbox{}).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error evicting stale owner mailboxes")
+				log.WithError(err).Error("error evicting stale owner mailboxes")
 				return
 			}
 		}
@@ -1028,9 +970,7 @@ func (b *Bounce) handleMailboxRequest(peer ID, payload []byte, _ *signature, _ b
 	var request mailboxRequest
 	err := unmarshalMsgpack(payload, &request)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling mailbox request")
+		log.WithError(err).Error("error unmarshalling mailbox request")
 		return nil, false
 	}
 
@@ -1121,11 +1061,7 @@ func (b *Bounce) hostOfferFor(peer ID) *referenceOffer {
 			Order("encrypted_frames.saved_at asc, encrypted_frames.rowid asc").
 			Limit(b.limits.getMaximumReferencesPerOffer() + 1).
 			Scan(&rows).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error building mailbox offer")
-		}
+		mustDB(err, "database error building mailbox offer")
 		for _, r := range rows {
 			if _, exists := seen[r.ID]; !exists {
 				seen[r.ID] = r

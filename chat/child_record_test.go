@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"io"
 	"testing"
 	"time"
@@ -89,13 +90,11 @@ func TestMessageAttachmentRowsCannotBeReparented(t *testing.T) {
 	originalImage := original.ImageAttachments[0]
 
 	now := time.Now().Unix()
-	attacker := directMessage{
-		Signer:    bob.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: now,
-		Author:    bob.currentUserID(),
-		Xor:       xor(bob.currentUserID(), me.currentUserID()),
-		Text:      "hostile child keys",
+	attacker := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: bob.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: now,
+		Author: bob.currentUserID(),
+		Xor:    xor(bob.currentUserID(), me.currentUserID()),
+		Text:   "hostile child keys",
 		FileAttachments: []fileAttachment{{
 			ID: originalFile.ID, FileID: NewID(), MessageID: original.ID, Name: "other.txt", Size: 1,
 		}},

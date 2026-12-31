@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"net"
 	"testing"
 	"time"
@@ -37,10 +38,8 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// A contact must not be able to push sync-scoped updateUser types (ReplaceKeys, SetEncryptedDeviceName).
-	replaceKeys := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	replaceKeys := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeReplaceKeys,
 		Data:      makeValidWrappedKeySet(t, alice, make([]byte, 32)),
@@ -51,10 +50,8 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 	assert.False(t, accepted)
 	assert.True(t, br == nil)
 
-	setDeviceName := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	setDeviceName := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeSetEncryptedDeviceName,
 		Data:      []byte(alice.localDeviceID.String() + ":phone"),
@@ -81,10 +78,8 @@ func TestRemoteSyncScopedAndOversizedReplaceKeysAreRejected(t *testing.T) {
 		Wraps:   []deviceKeyWrap{{DeviceID: NewID(), Generation: 1, KEMCiphertext: make([]byte, kemCiphertextSize), Ciphertext: make([]byte, 60)}},
 	})
 	assert.NoError(t, err)
-	hugeKek := updateUser{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
+	hugeKek := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Target: me.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeReplaceKeys,
 		Data:      bloatedPayload,
@@ -117,10 +112,8 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	extra := 25
 	sent := make([]ID, 0, maximumUpdateUserHistoryPerType+extra)
 	for i := 0; i < maximumUpdateUserHistoryPerType+extra; i++ {
-		uu := updateUser{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
+		uu := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, Target: alice.currentUserID(),
 			Timestamp: int64(1_000_000 + i),
 			Type:      updateUserTypeUpdateName,
 			Data:      []byte(fmt.Sprintf("Alice-%d", i)),
@@ -148,10 +141,8 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("Alice-%d", maximumUpdateUserHistoryPerType+extra-1), u.Name)
 
 	// A stale/backdated frame older than the oldest kept entry is skipped up front.
-	stale := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	stale := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: 999_999,
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("OldAlice"),
@@ -169,10 +160,8 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 		FrameType:   typeUpdateUser,
 		Destination: NewID(),
 	}).Error)
-	newest := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	newest := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: int64(1_000_000 + maximumUpdateUserHistoryPerType + extra),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Alice-newest"),
@@ -190,10 +179,8 @@ func TestUpdateUserHistoryIsPrunedAndStaleFramesSkipped(t *testing.T) {
 
 	// Another update type (UpdateImage) has its own independent 100-row budget.
 	imgID := NewID()
-	imgUpdate := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	imgUpdate := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeUpdateImage,
 		Data:      imgID[:],
@@ -212,10 +199,8 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 
 	// First 5 live updates succeed; subsequent live updates within the window are rate-limited.
 	for i := 0; i < 8; i++ {
-		uu := updateUser{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
+		uu := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, Target: alice.currentUserID(),
 			Timestamp: int64(2_000_000 + i),
 			Type:      updateUserTypeUpdateName,
 			Data:      []byte(fmt.Sprintf("Live-%d", i)),
@@ -234,10 +219,8 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 
 	// Catch-up updates bypass the live rate limit so offline devices can process history quickly.
 	for i := 0; i < 3; i++ {
-		uu := updateUser{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    alice.currentUserID(),
+		uu := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, Target: alice.currentUserID(),
 			Timestamp: int64(2_000_100 + i),
 			Type:      updateUserTypeUpdateName,
 			Data:      []byte(fmt.Sprintf("CatchUp-%d", i)),
@@ -252,10 +235,8 @@ func TestLiveUpdateUserRateLimitSkipsCatchUp(t *testing.T) {
 	// Once the rate-limit window elapses, live updates are accepted again.
 	me.limits.updateUserRateLimitWindow.Store(int64(10 * time.Millisecond))
 	time.Sleep(25 * time.Millisecond)
-	after := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	after := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: 2_000_200,
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Live-After"),
@@ -470,10 +451,8 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	// 1. ReplaceKEMPublicKey with an unknown generation (99) is dropped without storing or overwriting gen 1
 	futurePubPayload, err := marshalKEMPublicKeyPayload(99, make([]byte, 2048))
 	assert.NoError(t, err)
-	futureUserKey := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	futureUserKey := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix() + 10,
 		Type:      updateUserTypeReplaceKEMPublicKey,
 		Data:      futurePubPayload,
@@ -492,10 +471,8 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.Equal(t, aliceBefore.PublicKEMKey, aliceAfter.PublicKEMKey)
 
 	// 2. Device SetPublicKey with an unknown generation (99) is dropped without storing
-	futureDevKey := updateDevice{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.localDeviceID,
+	futureDevKey := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.localDeviceID,
 		Type:      updateDeviceTypeSetPublicKey,
 		Data:      futurePubPayload,
 		Timestamp: time.Now().Unix() + 10,
@@ -538,10 +515,8 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.NoError(t, validWrappedKeySet(mixedWKSBytes), "wrappedKeySet must tolerate unknown-generation sibling wraps")
 	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(mixedWKSBytes))
 
-	futureReplace := updateUser{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
+	futureReplace := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Target: me.currentUserID(),
 		Timestamp: time.Now().Unix() + 10,
 		Type:      updateUserTypeReplaceKeys,
 		Data:      mixedWKSBytes,
@@ -572,10 +547,8 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.NoError(t, validWrappedKeySet(futureSignWKSBytes))
 	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(futureSignWKSBytes))
 
-	futureSignReplace := updateUser{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
+	futureSignReplace := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Target: me.currentUserID(),
 		Timestamp: time.Now().Unix() + 20,
 		Type:      updateUserTypeReplaceKeys,
 		Data:      futureSignWKSBytes,
@@ -609,10 +582,8 @@ func TestUnsupportedKEMGenerationUpdatesAreDroppedWithoutMutation(t *testing.T) 
 	assert.NoError(t, validWrappedKeySet(unknownOwnWrapWKS))
 	assert.True(t, me.wrappedKeySetHasUnsupportedGeneration(unknownOwnWrapWKS))
 
-	unknownOwnWrapReplace := updateUser{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    me.currentUserID(),
+	unknownOwnWrapReplace := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Target: me.currentUserID(),
 		Timestamp: time.Now().Unix() + 30,
 		Type:      updateUserTypeReplaceKeys,
 		Data:      unknownOwnWrapWKS,

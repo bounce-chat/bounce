@@ -43,9 +43,7 @@ func (b *Bounce) recheckUntrustedEncryptedFrameStorage() {
 		Where("from_owner = ?", false).
 		Scan(&result).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error checking untrusted encrypted frame storage size")
+		log.WithError(err).Error("error checking untrusted encrypted frame storage size")
 		return
 	}
 
@@ -111,9 +109,7 @@ func (b *Bounce) evictUntrustedEncryptedFramesSavedBefore(before int64) (int64, 
 		Limit(untrustedEncryptedFrameEvictionBatch).
 		Scan(&oldest).Error
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error finding oldest untrusted encrypted frames to evict")
+		log.WithError(err).Error("error finding oldest untrusted encrypted frames to evict")
 		return 0, 0
 	}
 	if len(oldest) == 0 {
@@ -128,9 +124,7 @@ func (b *Bounce) evictUntrustedEncryptedFramesSavedBefore(before int64) (int64, 
 	}
 	err = deleteEach[encryptedFrame](b.database, "id IN (?)", ids)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error evicting oldest untrusted encrypted frames")
+		log.WithError(err).Error("error evicting oldest untrusted encrypted frames")
 		return 0, 0
 	}
 	b.adjustUntrustedEncryptedFrameStorage(-freed, -int64(len(ids)))

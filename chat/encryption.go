@@ -205,7 +205,7 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 	reKey, err := b.replacesUserKeys(br)
 	if err != nil {
 		log.WithFields(log.Fields{
-			"id":    br.getID(),
+			"id":    br.GetID(),
 			"error": err.Error(),
 		}).Error("cannot tell whether an update user replaces our keys, not sealing it for encrypted devices")
 		return
@@ -229,7 +229,7 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 		if ef == nil {
 			continue
 		}
-		rd.send(*ef)
+		rd.Send(*ef)
 	}
 }
 
@@ -238,7 +238,7 @@ func (b *Bounce) sendToEncryptedDevices(br broadcastable) {
 // sync mailboxes (including prior user keys' sync mailboxes so offline siblings can fetch it) on our own hosts only.
 // An update user we cannot classify is an error, so that it is never sealed the ordinary way by default.
 func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
-	if br.getType() != typeUpdateUser {
+	if br.FrameType() != typeUpdateUser {
 		return false, nil
 	}
 	if uu, ok := br.(*updateUser); ok {
@@ -246,7 +246,7 @@ func (b *Bounce) replacesUserKeys(br broadcastable) (bool, error) {
 	}
 
 	var uu updateUser
-	err := unmarshalMsgpack(br.getPayload(), &uu)
+	err := unmarshalMsgpack(marshalPayload(br), &uu)
 	if err != nil {
 		return false, err
 	}
@@ -259,7 +259,7 @@ func (b *Bounce) onlineEncryptedDevicesOf(users []user) map[ID]*remoteDevice {
 	for _, u := range users {
 		for _, devID := range u.encryptedDeviceIDs() {
 			rd := b.getRemoteDevice(devID)
-			if rd.connectedSockets() > 0 {
+			if rd.ConnectedSockets() > 0 {
 				available[devID] = rd
 			}
 		}
@@ -275,16 +275,12 @@ func (b *Bounce) onlineEncryptedSyncDevices() map[ID]*remoteDevice {
 	}
 	var allEDs []encryptedDevice
 	err := b.database.Where("user_id = ?", cu.ID).Find(&allEDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error loading all encrypted sync devices")
-	}
+	mustDB(err, "database error loading all encrypted sync devices")
 
 	available := map[ID]*remoteDevice{}
 	for _, ed := range allEDs {
 		rd := b.getRemoteDevice(ed.ID)
-		if rd.connectedSockets() > 0 {
+		if rd.ConnectedSockets() > 0 {
 			available[ed.ID] = rd
 		}
 	}
@@ -298,7 +294,7 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 	reKey, err := b.replacesUserKeys(br)
 	if err != nil {
 		log.WithFields(log.Fields{
-			"id":    br.getID(),
+			"id":    br.GetID(),
 			"error": err.Error(),
 		}).Error("cannot tell whether an update user replaces our keys, not sealing it for encrypted devices")
 		return nil
@@ -309,8 +305,8 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 		owner := b.encryptedDeviceOwner(hostID)
 		if owner != b.currentUserID() {
 			log.WithFields(log.Fields{
-				"id":   br.getID(),
-				"type": br.getType(),
+				"id":   br.GetID(),
+				"type": br.FrameType(),
 				"host": hostID,
 			}).Debug("skipping re-key frame for encrypted device owned by another user")
 			return nil
@@ -319,8 +315,8 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 		if len(secrets) == 0 {
 			// None of our other devices still needs it
 			log.WithFields(log.Fields{
-				"id":   br.getID(),
-				"type": br.getType(),
+				"id":   br.GetID(),
+				"type": br.FrameType(),
 				"host": hostID,
 			}).Debug("skipping re-key frame because no other device needs it")
 			return nil
@@ -329,8 +325,8 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 		secrets, err = b.hostSecretsFor(br, hostID)
 		if err != nil {
 			entry := log.WithFields(log.Fields{
-				"id":    br.getID(),
-				"type":  br.getType(),
+				"id":    br.GetID(),
+				"type":  br.FrameType(),
 				"host":  hostID,
 				"error": err.Error(),
 			})
@@ -346,7 +342,7 @@ func (b *Bounce) sealForHost(br broadcastable, hostID ID) *encryptedFrame {
 	ef, err := b.sealFrame(br, secrets, b.copySettingsFor(br))
 	if err != nil {
 		log.WithFields(log.Fields{
-			"id":    br.getID(),
+			"id":    br.GetID(),
 			"error": err.Error(),
 		}).Error("error sealing frame for encrypted device")
 		return nil
@@ -400,7 +396,7 @@ func (b *Bounce) reKeySecrets(br broadcastable) [][]byte {
 // a random slot.
 func (b *Bounce) copySettingsFor(br broadcastable) copySettings {
 	settings := copySettings{Slot: randomSlot()}
-	switch br.getType() {
+	switch br.FrameType() {
 	case typeDirectMessage:
 		settings.Expires = true
 		if item, ok := br.(*directMessage); ok {
@@ -441,11 +437,7 @@ func (b *Bounce) getUsersInScope(br broadcastable) []user {
 		users = append(users, currentUser)
 	} else if scope == scopeUser {
 		err := b.database.Preload(clause.Associations).Where("id = ? OR id = ?", b.currentUserID(), br.getDestination(b.currentUserID())).Find(&users).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up users")
-		}
+		mustDB(err, "database error looking up users")
 	} else if scope == scopeGroup {
 		var destinationGroup group
 		err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
@@ -454,9 +446,7 @@ func (b *Bounce) getUsersInScope(br broadcastable) []user {
 				users = append(users, u)
 			}
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("database error looking up group while getting users in group scope for encryption, using sync scope")
+			log.WithError(err).Error("database error looking up group while getting users in group scope for encryption, using sync scope")
 			currentUser, ok := b.currentUser()
 			if !ok {
 				log.Error("cannot get users in scope before profile exists")
@@ -487,7 +477,7 @@ func (b *Bounce) getUsersInScope(br broadcastable) []user {
 	} else {
 		log.WithFields(log.Fields{
 			"destination": br.getDestination(b.currentUserID()),
-			"type":        br.getType(),
+			"type":        br.FrameType(),
 			"scope":       scope,
 		}).Error("unknown broadcast scope for encrypted frame")
 	}
@@ -508,11 +498,7 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 		// Anything global that we create is for every user we know.  None of them is left out: a frame is sealed
 		// to mailboxes, not to users, so how many of them there are does not limit it (see threadSecretsFor).
 		err := b.database.Find(&users).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting all users")
-		}
+		mustDB(err, "database error getting all users")
 	} else {
 		userMap := map[ID]user{}
 
@@ -523,9 +509,7 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 		if err := b.database.Preload(clause.Associations).First(&author, "id = ?", userID).Error; err == nil {
 			userMap[author.ID] = author
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up author during overlap scope calculation")
+			log.WithError(err).Fatal("database error looking up author during overlap scope calculation")
 		}
 
 		// Find all the groups this user is in
@@ -537,19 +521,13 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 			Where("user_id = ?", userID).
 			Find(&groups).
 			Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up groups user is in")
-		}
+		mustDB(err, "database error looking up groups user is in")
 
 		// Collect all of the devices belonging to all of the users and invites in these groups
 		for _, g := range groups {
 			state, err := b.currentGroupState(g.ID)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error getting consensus state for group during overlap scope calculation")
+				log.WithError(err).Error("error getting consensus state for group during overlap scope calculation")
 				continue
 			}
 
@@ -558,14 +536,10 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 				err := b.database.Preload(clause.Associations).First(&u, "id = ?", userID).Error
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"user_id": userID,
-						}).Error("group contains user not found in database")
+						log.WithField("user_id", userID).Error("group contains user not found in database")
 						continue
 					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error looking up user")
+						log.WithError(err).Fatal("database error looking up user")
 					}
 				}
 				userMap[u.ID] = u
@@ -576,14 +550,10 @@ func (b *Bounce) getUsersInGlobalScope(userID ID) []user {
 				err := b.database.Preload(clause.Associations).First(&u, "id = ?", userID).Error
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
-						log.WithFields(log.Fields{
-							"user_id": userID,
-						}).Error("group contains invited user not found in database")
+						log.WithField("user_id", userID).Error("group contains invited user not found in database")
 						continue
 					} else {
-						log.WithFields(log.Fields{
-							"error": err.Error(),
-						}).Fatal("database error looking up user")
+						log.WithError(err).Fatal("database error looking up user")
 					}
 				}
 				userMap[u.ID] = u
@@ -605,23 +575,21 @@ func (b *Bounce) getUsersInCustomScope(br broadcastable) []user {
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			log.WithFields(log.Fields{
-				"frame_id": br.getID(),
-				"type":     br.getType(),
-				"id":       br.getID(),
+				"frame_id": br.GetID(),
+				"type":     br.FrameType(),
+				"id":       br.GetID(),
 				"scope":    br.getDestination(b.currentUserID()),
 			}).Error("cannot broadcast to unknown custom scope")
 			return users
 
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up custom scope")
+			log.WithError(err).Fatal("database error looking up custom scope")
 		}
 	}
 
 	userIDs := map[ID]bool{}
 	for _, devID := range cs.deviceIDs() {
-		if b.devicePool.isRevoked(devID) {
+		if b.devicePool.IsRevoked(devID) {
 			continue
 		}
 		dev, ok := b.getDeviceByID(devID)
@@ -635,11 +603,7 @@ func (b *Bounce) getUsersInCustomScope(br broadcastable) []user {
 		userList = append(userList, userID)
 	}
 	err = b.database.Where("id IN (?)", userList).Find(&users).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up users")
-	}
+	mustDB(err, "database error looking up users")
 
 	return users
 }
@@ -651,9 +615,7 @@ func (b *Bounce) getUsersInGroupWithInvitesScope(br broadcastable) []user {
 	err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", br.getDestination(b.currentUserID())).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Warn("group not found when trying to get users in group with invite scope")
+			log.WithError(err).Warn("group not found when trying to get users in group with invite scope")
 
 			currentUser, ok := b.currentUser()
 			if !ok {
@@ -663,9 +625,7 @@ func (b *Bounce) getUsersInGroupWithInvitesScope(br broadcastable) []user {
 			users = append(users, currentUser)
 			return users
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up group")
+			log.WithError(err).Fatal("database error looking up group")
 		}
 	}
 	for _, u := range destinationGroup.Users {
@@ -684,15 +644,13 @@ func (b *Bounce) getUsersInGroupWithInvitesScope(br broadcastable) []user {
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				log.WithFields(log.Fields{
-					"frame_id":    br.getID(),
+					"frame_id":    br.GetID(),
 					"destination": br.getDestination(b.currentUserID()),
-					"type":        br.getType(),
+					"type":        br.FrameType(),
 				}).Error("user not found when adding invitees to group scope")
 				continue
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error loading user from database")
+				log.WithError(err).Fatal("error loading user from database")
 			}
 		}
 		users = append(users, u)

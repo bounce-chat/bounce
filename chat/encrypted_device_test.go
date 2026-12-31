@@ -13,6 +13,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"github.com/bounce-chat/bounce/encryption"
 )
 
@@ -45,7 +46,7 @@ func TestAChallengeIsAnsweredUnderAContextOfItsOwn(t *testing.T) {
 	chosen := make([]byte, 32)
 	rand.Read(chosen)
 	challenge := &encryptedReferenceOfferChallenge{Challenge: chosen}
-	assert.NoError(t, writeFrame(conn, typeEncryptedReferenceOfferChallenge, challenge.getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(conn, typeEncryptedReferenceOfferChallenge, marshalPayload(challenge), 0, nil))
 
 	var response encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedReferenceOfferResponse), &response))
@@ -391,7 +392,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 	assert.NoError(t, err)
 
 	claim := func(request encryptedDeviceManagementRequest) encryptedDeviceManagementResponse {
-		assert.NoError(t, writeFrame(conn, typeEncryptedDeviceManagementRequest, request.getPayload(), 0, nil))
+		assert.NoError(t, writeFrame(conn, typeEncryptedDeviceManagementRequest, marshalPayload(request), 0, nil))
 		var response encryptedDeviceManagementResponse
 		assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedDeviceManagementResponse), &response))
 		return response
@@ -411,7 +412,7 @@ func TestManagementKeysAreValidatedAndEveryActionIsAnswered(t *testing.T) {
 		sig, err := signWithSigningKey(signingGen, signingPrivate, action, manageEncryptedDeviceContext)
 		assert.NoError(t, err)
 		med := manageEncryptedDevice{ID: NewID(), Action: action, Signature: sig}
-		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, med.getPayload(), 0, nil))
+		assert.NoError(t, writeFrame(conn, typeManageEncryptedDevice, marshalPayload(med), 0, nil))
 		var response encryptedDeviceManagementActionResponse
 		assert.NoError(t, msgpack.Unmarshal(readUntil(t, conn, typeEncryptedDeviceManagementActionResponse), &response))
 		assert.Equal(t, med.ID, response.ID)
@@ -592,10 +593,8 @@ func fileWithAnUnofferedChunk(t *testing.T, b *Bounce, author *Bounce, groupID I
 	t.Helper()
 	plainHash := "1111111111111111111111111111111111111111111111111111111111111111"
 	encryptedHash := "2222222222222222222222222222222222222222222222222222222222222222"
-	f := &file{
-		Signer:             author.localDeviceID,
-		Nonce:              newNonce(),
-		Name:               "holiday.jpg",
+	f := &file{SignedContentFrame: wire.SignedContentFrame{Signer: author.localDeviceID,
+		Nonce: newNonce()}, Name: "holiday.jpg",
 		Type:               fileTypeMessageAttachment,
 		Hash:               "3333333333333333333333333333333333333333333333333333333333333333",
 		Size:               10,
@@ -628,10 +627,8 @@ func encryptedChunkOfferFrom(t *testing.T, receiver *Bounce, author *Bounce, enc
 		SignatureGeneration: host.sigGen,
 		PublicSigningKey:    host.pubSignKey,
 	}).Error)
-	eco := &encryptedChunkOffer{
-		ID:        NewID(),
-		Signer:    host.deviceID,
-		Hash:      encryptedHash,
+	eco := &encryptedChunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: host.deviceID}, Hash: encryptedHash,
 		Location:  host.deviceID,
 		Timestamp: time.Now().Unix(),
 	}
@@ -666,7 +663,7 @@ func TestAnEncryptedChunkOfferIsKeptWithoutAPlainOfferForItsChunk(t *testing.T) 
 	assert.Equal(t, f.Author, kept.Author)
 	assert.Equal(t, f.Scope, kept.Scope)
 	assert.Equal(t, f.Destination, kept.Destination)
-	assert.True(t, handled != nil && handled.getID() == eco.ID)
+	assert.True(t, handled != nil && handled.GetID() == eco.ID)
 	assert.True(t, firstTimeSeen)
 }
 
@@ -786,12 +783,12 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 		ours, _ := net.Pipe()
 		rd := b.getRemoteDevice(peer)
 		rd.Lock()
-		rd.sockets = []*socket{{underlying: &deviceTunnel{conn: ours, localID: b.localDeviceID, remoteID: peer}, alive: true, lastRead: time.Now(), closer: make(chan struct{})}}
+		rd.Sockets = []*socket{{Underlying: wire.NewStubTunnel(ours, b.localDeviceID, peer), Alive: true, LastRead: time.Now(), Closer: make(chan struct{})}}
 		rd.Unlock()
-		for len(rd.messages) < cap(rd.messages) {
-			rd.messages <- &keepAlive{}
+		for len(rd.Messages) < cap(rd.Messages) {
+			rd.Messages <- &keepAlive{}
 		}
-		t.Cleanup(func() { drain(rd.messages) })
+		t.Cleanup(func() { drain(rd.Messages) })
 		return peer
 	}
 	hostPeer := stoppedReading(host)
@@ -808,7 +805,7 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 			host.handleEncryptedClearBefore(hostPeer, clear, nil, false)
 		}},
 		{"a mailbox request", func() {
-			host.handleMailboxRequest(hostPeer, (&mailboxRequest{Labels: [][]byte{randomTestBytes(mailboxLabelSize)}}).getPayload(), nil, false)
+			host.handleMailboxRequest(hostPeer, marshalPayload((&mailboxRequest{Labels: [][]byte{randomTestBytes(mailboxLabelSize)}})), nil, false)
 		}},
 		{"a request for a storage reference offer", func() {
 			host.handleRequestECRO(hostPeer, nil, nil, false)
@@ -817,10 +814,10 @@ func TestHandlersDoNotWaitOnAPeerThatHasStoppedReading(t *testing.T) {
 			host.handleGetManagementKeyHash(hostPeer, nil, nil, false)
 		}},
 		{"a reference offer challenge", func() {
-			bob.handleEncryptedReferenceOfferChallenge(bobPeer, (&encryptedReferenceOfferChallenge{Challenge: randomTestBytes(32)}).getPayload(), nil, false)
+			bob.handleEncryptedReferenceOfferChallenge(bobPeer, marshalPayload((&encryptedReferenceOfferChallenge{Challenge: randomTestBytes(32)})), nil, false)
 		}},
 		{"an encrypted catch up", func() {
-			bob.handleEncryptedCatchUp(bobPeer, (&encryptedCatchUp{}).getPayload(), nil, false)
+			bob.handleEncryptedCatchUp(bobPeer, marshalPayload((&encryptedCatchUp{})), nil, false)
 		}},
 		{"an encrypted chunk offer for a chunk we do not know", func() {
 			_, unknownFrame := encryptedChunkOfferFrom(t, bob, bob, "4444444444444444444444444444444444444444444444444444444444444444")
@@ -931,7 +928,7 @@ func TestAFileReachesAnOfflineUserThroughTheirEncryptedDevice(t *testing.T) {
 	received, err := bob.GetFileData(fileID)
 	assert.NoError(t, err)
 	assert.Equal(t, data, received)
-	assert.Equal(t, 0, bob.getRemoteDevice(alice.localDeviceID).connectedSockets(), "the file has to have come from the encrypted device")
+	assert.Equal(t, 0, bob.getRemoteDevice(alice.localDeviceID).ConnectedSockets(), "the file has to have come from the encrypted device")
 }
 
 // A live encryptedReceive may carry only syncable frames allowed in catch ups.  A contact who shares a mailbox with us
@@ -957,7 +954,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 	sealedPayload, err := msgpack.Marshal(sealedFrame{
 		Type:    typeEncryptedDeviceManagementActionResponse,
 		ID:      forgedControl.ID,
-		Payload: forgedControl.getPayload(),
+		Payload: marshalPayload(forgedControl),
 	})
 	assert.NoError(t, err)
 
@@ -978,7 +975,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 		WrappedDEK: wrappedDEK,
 	}
 
-	bob.handleEncryptedReceive(host.localDeviceID, er.getPayload(), nil, false)
+	bob.handleEncryptedReceive(host.localDeviceID, marshalPayload(er), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(hostID, typeEncryptedFrame, host.localDeviceID), "control frame in encryptedReceive must be rejected and not acked")
 
 	// Also verify a forged ack cannot mark an undelivered DM as delivered to the host
@@ -1000,7 +997,7 @@ func TestAnEncryptedReceiveRejectsNonSyncableControlFrames(t *testing.T) {
 		Label:      label,
 		WrappedDEK: ackWrappedDEK,
 	}
-	bob.handleEncryptedReceive(host.localDeviceID, erAck.getPayload(), nil, false)
+	bob.handleEncryptedReceive(host.localDeviceID, marshalPayload(erAck), nil, false)
 	assert.False(t, bob.frameIsDeliveredTo(dm.ID, typeDirectMessage, host.localDeviceID), "forged ack inside encryptedReceive must never be executed")
 }
 
@@ -1021,7 +1018,7 @@ func TestAnEncryptedDeviceCannotProbeInnerFramesViaReferenceOffer(t *testing.T) 
 		ID:         NewID(),
 		References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}},
 	}
-	assert.NoError(t, writeFrame(conn, typeReferenceOffer, offer.getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(conn, typeReferenceOffer, marshalPayload(offer), 0, nil))
 
 	conn.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
 	for {
@@ -1149,10 +1146,8 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 		RecipientUsers: []encryptedChunkRecipient{{ID: NewID(), Hash: hash, Label: label}},
 	}
 	assert.NoError(t, host.database.Create(&sr).Error)
-	eco := encryptedChunkOffer{
-		ID:       NewID(),
-		Signer:   host.localDeviceID,
-		Hash:     hash,
+	eco := encryptedChunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: host.localDeviceID}, Hash: hash,
 		Location: host.localDeviceID,
 	}
 	testSaveSignedFrame(t, host, &eco, testSignStruct(host, typeEncryptedChunkOffer, &eco))
@@ -1162,7 +1157,7 @@ func TestAHostRequiresMailboxAccessForChunkOffersAndRemovesOffersWithTheLastRequ
 	unauthorized := newTestnet()
 	conn := dialTestPeer(t, unauthorized, host.network.Address())
 	req := encryptedStorageReferenceRequest{ECORequests: []ID{eco.ID}}
-	assert.NoError(t, writeFrame(conn, typeEncryptedStorageReferenceRequest, req.getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(conn, typeEncryptedStorageReferenceRequest, marshalPayload(req), 0, nil))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
 		frameType, _, _, _, err := readFrame(conn, true)
@@ -1250,10 +1245,8 @@ func TestAddEncryptedDeviceRequiresValidHostBindingSignature(t *testing.T) {
 	assert.Equal(t, hostID, parsedHostID)
 
 	signUpdateFor := func(author *Bounce, data []byte) ([]byte, *signature) {
-		uu := updateUser{
-			Signer:    author.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    author.currentUserID(),
+		uu := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: author.localDeviceID,
+			Nonce: newNonce()}, Target: author.currentUserID(),
 			Timestamp: time.Now().Unix(),
 			Type:      updateUserTypeAddEncryptedDevice,
 			Data:      data,
@@ -1328,7 +1321,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 		if frameType == typeMailboxRequest && !sawMailboxReq {
 			sawMailboxReq = true
 			emptyOffer := &referenceOffer{ID: NewID(), References: []frameReference{}}
-			assert.NoError(t, writeFrame(conn, typeReferenceOffer, emptyOffer.getPayload(), 0, nil))
+			assert.NoError(t, writeFrame(conn, typeReferenceOffer, marshalPayload(emptyOffer), 0, nil))
 			continue
 		}
 		if frameType == typeCatchUp {
@@ -1344,7 +1337,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 			}
 			// Ack the upload batch so sendEncryptedUploadCatchUp finishes cleanly before testing forged referenceRequest
 			a := &ack{References: ackRefs}
-			assert.NoError(t, writeFrame(conn, typeAck, a.getPayload(), 0, nil))
+			assert.NoError(t, writeFrame(conn, typeAck, marshalPayload(a), 0, nil))
 			sawCatchUp = true
 			break
 		}
@@ -1354,7 +1347,7 @@ func TestNoReferenceOfferIsSentToAnEncryptedDevice(t *testing.T) {
 
 	// A compromised host sending a referenceRequest with a real frame ID must be ignored
 	req := &referenceRequest{References: []frameReference{{FrameID: dm.ID, Type: typeDirectMessage}}}
-	assert.NoError(t, writeFrame(conn, typeReferenceRequest, req.getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(conn, typeReferenceRequest, marshalPayload(req), 0, nil))
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	for {
 		frameType, _, _, _, err := readFrame(conn, true)
@@ -1374,10 +1367,8 @@ func TestEncryptedChunkOfferLocationBindingBatchingAndReuse(t *testing.T) {
 	_, encryptedHash := fileWithAnUnofferedChunk(t, me, alice, groupID)
 
 	// 1. A forged encryptedChunkOffer signed by Alice but claiming another device as Location must be rejected
-	forged := &encryptedChunkOffer{
-		ID:        NewID(),
-		Signer:    alice.localDeviceID,
-		Hash:      encryptedHash,
+	forged := &encryptedChunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: alice.localDeviceID}, Hash: encryptedHash,
 		Location:  fakeEncryptedDeviceOf(t, me, alice.currentUserID()).deviceID,
 		Timestamp: time.Now().Unix(),
 	}
@@ -1447,17 +1438,17 @@ func TestEncryptedDevicesAreDialedAlongsideOnlineRegularDevices(t *testing.T) {
 	waitForUserToKnowEncryptedDevice(t, alice, bob.currentUserID(), bobHost.localDeviceID)
 
 	// Make sure Bob's regular device is connected and in Alice's user pool before dialing
-	assert.True(t, alice.getRemoteDevice(bob.localDeviceID).connectedSockets() > 0)
+	assert.True(t, alice.getRemoteDevice(bob.localDeviceID).ConnectedSockets() > 0)
 	alice.connectToUsers(connectionsPerThread)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if alice.getRemoteDevice(bobHost.localDeviceID).connectedSockets() > 0 {
+		if alice.getRemoteDevice(bobHost.localDeviceID).ConnectedSockets() > 0 {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.True(t, alice.getRemoteDevice(bobHost.localDeviceID).connectedSockets() > 0,
+	assert.True(t, alice.getRemoteDevice(bobHost.localDeviceID).ConnectedSockets() > 0,
 		"encrypted device of a contact must be dialed alongside their online regular device")
 
 	// 2. Group peering: Me already has active connections to Alice and Bob's regular devices, yet group
@@ -1478,33 +1469,33 @@ func TestEncryptedDevicesAreDialedAlongsideOnlineRegularDevices(t *testing.T) {
 	memberBHostRD := me.getRemoteDevice(memberBHost.localDeviceID)
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if memberBHostRD.connectedSockets() > 0 {
-			me.devicePool.poolMutex.Lock()
+		if memberBHostRD.ConnectedSockets() > 0 {
+			me.devicePool.PoolMutex.Lock()
 			inGroup := false
-			for _, rd := range me.devicePool.groupPools[groupID] {
+			for _, rd := range me.devicePool.GroupPools[groupID] {
 				if rd == memberBHostRD {
 					inGroup = true
 					break
 				}
 			}
-			me.devicePool.poolMutex.Unlock()
+			me.devicePool.PoolMutex.Unlock()
 			if inGroup {
 				break
 			}
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	assert.True(t, memberBHostRD.connectedSockets() > 0,
+	assert.True(t, memberBHostRD.ConnectedSockets() > 0,
 		"encrypted device of a group member must be dialed alongside online regular members")
-	me.devicePool.poolMutex.Lock()
+	me.devicePool.PoolMutex.Lock()
 	inGroup := false
-	for _, rd := range me.devicePool.groupPools[groupID] {
+	for _, rd := range me.devicePool.GroupPools[groupID] {
 		if rd == memberBHostRD {
 			inGroup = true
 			break
 		}
 	}
-	me.devicePool.poolMutex.Unlock()
+	me.devicePool.PoolMutex.Unlock()
 	assert.True(t, inGroup, "dialed encrypted device should be associated with the group pool")
 }
 
@@ -1697,7 +1688,7 @@ func TestManagementKeyOnlyRollAndOlderHostFallbackAndUpgrade(t *testing.T) {
 	// rather than the newer user key (K2), so the legacy host still accepts owner proof.
 	legacyConn := dialTestPeer(t, legacyHost, owner.network.Address())
 	chosenChallenge := randomTestBytes(32)
-	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: chosenChallenge}).getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, marshalPayload((&encryptedReferenceOfferChallenge{Challenge: chosenChallenge})), 0, nil))
 	erorPayload := readUntil(t, legacyConn, typeEncryptedReferenceOfferResponse)
 	var eror encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(erorPayload, &eror))
@@ -1857,7 +1848,7 @@ func TestRealGen1ToGen2ManagementKeyUpgradeAcrossHosts(t *testing.T) {
 
 	legacyConn := dialTestPeer(t, legacyHost, owner.network.Address())
 	legacyChallenge := randomTestBytes(32)
-	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: legacyChallenge}).getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(legacyConn, typeEncryptedReferenceOfferChallenge, marshalPayload((&encryptedReferenceOfferChallenge{Challenge: legacyChallenge})), 0, nil))
 	legacyAnswerBytes := readUntil(t, legacyConn, typeEncryptedReferenceOfferResponse)
 	var legacyAnswer encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(legacyAnswerBytes, &legacyAnswer))
@@ -1877,7 +1868,7 @@ func TestRealGen1ToGen2ManagementKeyUpgradeAcrossHosts(t *testing.T) {
 	upgradedPeer := fakeEncryptedDeviceOf(t, owner, owner.currentUserID())
 	upgradedConn := dialTestPeer(t, upgradedPeer, owner.network.Address())
 	upgradedChallenge := randomTestBytes(32)
-	assert.NoError(t, writeFrame(upgradedConn, typeEncryptedReferenceOfferChallenge, (&encryptedReferenceOfferChallenge{Challenge: upgradedChallenge}).getPayload(), 0, nil))
+	assert.NoError(t, writeFrame(upgradedConn, typeEncryptedReferenceOfferChallenge, marshalPayload((&encryptedReferenceOfferChallenge{Challenge: upgradedChallenge})), 0, nil))
 	upgradedAnswerBytes := readUntil(t, upgradedConn, typeEncryptedReferenceOfferResponse)
 	var upgradedAnswer encryptedReferenceOfferResponse
 	assert.NoError(t, msgpack.Unmarshal(upgradedAnswerBytes, &upgradedAnswer))

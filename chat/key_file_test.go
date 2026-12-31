@@ -12,6 +12,7 @@ import (
 
 	"github.com/Basekick-Labs/msgpack/v6"
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 )
 
 func randomTestBytes(size int) []byte {
@@ -24,16 +25,16 @@ func randomTestBytes(size int) []byte {
 // absent, and returns the key set it holds
 func savedTestKeyFile(t *testing.T, directory string, keystoreSecret []byte, password string) masterKeySet {
 	t.Helper()
-	keys := masterKeySet{master: randomTestBytes(masterKeySize)}
+	keys := masterKeySet{Master: randomTestBytes(storage.MasterKeySize)}
 	kf := &keyFile{Version: keyFileVersion}
-	assert.NoError(t, kf.wrapWith(keystoreSecret, password))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(keystoreSecret, password))
+	assert.NoError(t, kf.Save(directory, keys))
 	return keys
 }
 
 func TestKeyFileRoundTripsInEveryState(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	states := []struct {
 		name           string
 		keystoreSecret []byte
@@ -50,26 +51,26 @@ func TestKeyFileRoundTripsInEveryState(t *testing.T) {
 			directory := t.TempDir()
 			keys := savedTestKeyFile(t, directory, state.keystoreSecret, state.password)
 
-			kf, err := readKeyFile(directory)
+			kf, err := storage.ReadKeyFile(directory)
 			assert.NoError(t, err)
 			assert.Equal(t, state.keystoreSecret != nil, kf.KeystoreUsed)
 			assert.Equal(t, state.password != "", kf.PasswordUsed)
 
-			opened, err := kf.openPrimary(state.keystoreSecret, state.password)
+			opened, err := kf.OpenPrimary(state.keystoreSecret, state.password)
 			assert.NoError(t, err)
-			assert.True(t, opened.equal(keys))
+			assert.True(t, opened.Equal(keys))
 
 			// Only an unwrapped file may hold the master key in the clear
-			stored, err := os.ReadFile(directory + "/" + keyFileName)
+			stored, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 			assert.NoError(t, err)
-			assert.Equal(t, !kf.wrapped(), bytes.Contains(stored, keys.master))
+			assert.Equal(t, !kf.Wrapped(), bytes.Contains(stored, keys.Master))
 
 			if runtime.GOOS != "windows" {
-				info, err := os.Stat(directory + "/" + keyFileName)
+				info, err := os.Stat(directory + "/" + storage.KeyFileName)
 				assert.NoError(t, err)
 				assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
 			}
-			_, err = os.Stat(directory + "/" + keyFileName + ".tmp")
+			_, err = os.Stat(directory + "/" + storage.KeyFileName + ".tmp")
 			assert.True(t, errors.Is(err, os.ErrNotExist), "the temporary file is not left behind")
 		})
 	}
@@ -77,27 +78,27 @@ func TestKeyFileRoundTripsInEveryState(t *testing.T) {
 
 func TestKeyFileRefusesTheWrongCredentials(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
-	otherSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
+	otherSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	savedTestKeyFile(t, directory, keystoreSecret, "correct horse")
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
 
-	_, err = kf.openPrimary(keystoreSecret, "wrong horse")
-	assert.True(t, errors.Is(err, errSlotNotOpened), "a wrong password does not open the slot")
+	_, err = kf.OpenPrimary(keystoreSecret, "wrong horse")
+	assert.True(t, errors.Is(err, storage.ErrSlotNotOpened), "a wrong password does not open the slot")
 
-	_, err = kf.openPrimary(otherSecret, "correct horse")
-	assert.True(t, errors.Is(err, errSlotNotOpened), "a different keystore secret does not open the slot")
+	_, err = kf.OpenPrimary(otherSecret, "correct horse")
+	assert.True(t, errors.Is(err, storage.ErrSlotNotOpened), "a different keystore secret does not open the slot")
 
 	// The check value is what tells those two failures apart before any unwrap is tried
-	assert.Equal(t, keystoreCheckValue(keystoreSecret), kf.KeystoreCheck)
-	assert.NotEqual(t, keystoreCheckValue(otherSecret), kf.KeystoreCheck)
+	assert.Equal(t, storage.KeystoreCheckValue(keystoreSecret), kf.KeystoreCheck)
+	assert.NotEqual(t, storage.KeystoreCheckValue(otherSecret), kf.KeystoreCheck)
 }
 
 func TestKeyFileHeaderIsBoundToThePrimarySlot(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	savedTestKeyFile(t, directory, keystoreSecret, "correct horse")
 
@@ -111,16 +112,16 @@ func TestKeyFileHeaderIsBoundToThePrimarySlot(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
-			kf, err := readKeyFile(directory)
+			kf, err := storage.ReadKeyFile(directory)
 			assert.NoError(t, err)
-			wrappingKey := kf.primaryWrappingKey(keystoreSecret, "correct horse")
-			_, err = openMasterKeySet(kf.Primary, wrappingKey, kf.primaryAssociatedData())
+			wrappingKey := kf.PrimaryWrappingKey(keystoreSecret, "correct horse")
+			_, err = storage.OpenMasterKeySet(kf.Primary, wrappingKey, kf.PrimaryAssociatedData())
 			assert.NoError(t, err)
 
 			// The key is the one derived from the untouched header, so only the binding can refuse it
 			change(kf)
-			_, err = openMasterKeySet(kf.Primary, wrappingKey, kf.primaryAssociatedData())
-			assert.True(t, errors.Is(err, errSlotNotOpened))
+			_, err = storage.OpenMasterKeySet(kf.Primary, wrappingKey, kf.PrimaryAssociatedData())
+			assert.True(t, errors.Is(err, storage.ErrSlotNotOpened))
 		})
 	}
 
@@ -130,40 +131,40 @@ func TestKeyFileHeaderIsBoundToThePrimarySlot(t *testing.T) {
 		"keystore dropped": func(kf *keyFile) { kf.KeystoreUsed = false },
 	} {
 		t.Run(name, func(t *testing.T) {
-			kf, err := readKeyFile(directory)
+			kf, err := storage.ReadKeyFile(directory)
 			assert.NoError(t, err)
 			change(kf)
-			_, err = kf.openPrimary(keystoreSecret, "correct horse")
-			assert.True(t, errors.Is(err, errSlotNotOpened))
+			_, err = kf.OpenPrimary(keystoreSecret, "correct horse")
+			assert.True(t, errors.Is(err, storage.ErrSlotNotOpened))
 		})
 	}
 }
 
 func TestKeyFileKeepsThePreviousKeyDuringARoll(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
-	keys := masterKeySet{master: randomTestBytes(masterKeySize), previous: randomTestBytes(masterKeySize)}
+	keys := masterKeySet{Master: randomTestBytes(storage.MasterKeySize), Previous: randomTestBytes(storage.MasterKeySize)}
 	kf := &keyFile{Version: keyFileVersion}
-	assert.NoError(t, kf.wrapWith(keystoreSecret, ""))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(keystoreSecret, ""))
+	assert.NoError(t, kf.Save(directory, keys))
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	opened, err := kf.openPrimary(keystoreSecret, "")
+	opened, err := kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
-	assert.Equal(t, keys.master, opened.master)
-	assert.Equal(t, keys.previous, opened.previous)
+	assert.Equal(t, keys.Master, opened.Master)
+	assert.Equal(t, keys.Previous, opened.Previous)
 }
 
 func TestKeyFileThatCannotBeReadIsDamaged(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
-	_, err := readKeyFile(directory)
+	_, err := storage.ReadKeyFile(directory)
 	assert.True(t, errors.Is(err, os.ErrNotExist), "a missing key file is not a damaged one")
 
-	savedTestKeyFile(t, directory, randomTestBytes(keystoreSecretSize), "correct horse")
-	good, err := os.ReadFile(directory + "/" + keyFileName)
+	savedTestKeyFile(t, directory, randomTestBytes(storage.KeystoreSecretSize), "correct horse")
+	good, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 
 	reencoded := func(change func(kf *keyFile)) []byte {
@@ -190,109 +191,109 @@ func TestKeyFileThatCannotBeReadIsDamaged(t *testing.T) {
 	}
 	for name, content := range damaged {
 		t.Run(name, func(t *testing.T) {
-			assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, content, 0600))
-			_, err := readKeyFile(directory)
+			assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, content, 0600))
+			_, err := storage.ReadKeyFile(directory)
 			assert.True(t, errors.Is(err, ErrKeyFileDamaged), "got %v", err)
 		})
 	}
 
 	// An unwrapped file whose slot is not a key set is found when the slot is opened
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, reencoded(func(kf *keyFile) {
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, reencoded(func(kf *keyFile) {
 		kf.KeystoreUsed = false
 		kf.PasswordUsed = false
 	}), 0600))
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(nil, "")
+	_, err = kf.OpenPrimary(nil, "")
 	assert.True(t, errors.Is(err, ErrKeyFileDamaged))
 }
 
 func TestKeyFileSaveKeepsTheOldFileWhenTheNewOneFails(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
-	before, err := os.ReadFile(directory + "/" + keyFileName)
+	before, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
-	replacement := masterKeySet{master: randomTestBytes(masterKeySize)}
+	replacement := masterKeySet{Master: randomTestBytes(storage.MasterKeySize)}
 
 	// A wrapped file that was only read has no wrapping key to be saved under
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	assert.Error(t, kf.save(directory, replacement))
+	assert.Error(t, kf.Save(directory, replacement))
 
 	// A header that would not be readable again is refused before anything is written
-	kf, err = readKeyFile(directory)
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "")
+	_, err = kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
 	kf.Version = keyFileVersion + 1
-	assert.Error(t, kf.save(directory, replacement))
+	assert.Error(t, kf.Save(directory, replacement))
 
 	// The temporary file cannot be written
-	assert.NoError(t, os.Mkdir(directory+"/"+keyFileName+".tmp", 0700))
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName+".tmp/occupied", []byte{}, 0600))
-	kf, err = readKeyFile(directory)
+	assert.NoError(t, os.Mkdir(directory+"/"+storage.KeyFileName+".tmp", 0700))
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName+".tmp/occupied", []byte{}, 0600))
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "")
+	_, err = kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
-	assert.Error(t, kf.save(directory, replacement))
+	assert.Error(t, kf.Save(directory, replacement))
 
-	after, err := os.ReadFile(directory + "/" + keyFileName)
+	after, err := os.ReadFile(directory + "/" + storage.KeyFileName)
 	assert.NoError(t, err)
 	assert.Equal(t, before, after)
-	kf, err = readKeyFile(directory)
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	opened, err := kf.openPrimary(keystoreSecret, "")
+	opened, err := kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 }
 
 // The wrapping key always follows the header, so changing how a file is wrapped and saving it cannot leave a slot
 // sealed under the key of the old header
 func TestKeyFileIsSavedUnderTheKeyItsHeaderDerives(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "")
+	_, err = kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
-	assert.NoError(t, kf.wrapWith(keystoreSecret, "correct horse"))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.WrapWith(keystoreSecret, "correct horse"))
+	assert.NoError(t, kf.Save(directory, keys))
 
-	kf, err = readKeyFile(directory)
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "")
-	assert.True(t, errors.Is(err, errSlotNotOpened), "the password is now needed")
-	opened, err := kf.openPrimary(keystoreSecret, "correct horse")
+	_, err = kf.OpenPrimary(keystoreSecret, "")
+	assert.True(t, errors.Is(err, storage.ErrSlotNotOpened), "the password is now needed")
+	opened, err := kf.OpenPrimary(keystoreSecret, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 
 	// A file that was opened can be saved again as it is, which is how a recovery slot is added
-	assert.NoError(t, kf.save(directory, keys))
-	kf, err = readKeyFile(directory)
+	assert.NoError(t, kf.Save(directory, keys))
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	opened, err = kf.openPrimary(keystoreSecret, "correct horse")
+	opened, err = kf.OpenPrimary(keystoreSecret, "correct horse")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 }
 
 func TestKeyFileSaveReplacesALeftoverTemporaryFile(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName+".tmp", []byte("left by an interrupted save"), 0644))
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName+".tmp", []byte("left by an interrupted save"), 0644))
 
 	keys := savedTestKeyFile(t, directory, nil, "")
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	opened, err := kf.openPrimary(nil, "")
+	opened, err := kf.OpenPrimary(nil, "")
 	assert.NoError(t, err)
-	assert.True(t, opened.equal(keys))
+	assert.True(t, opened.Equal(keys))
 	if runtime.GOOS != "windows" {
-		info, err := os.Stat(directory + "/" + keyFileName)
+		info, err := os.Stat(directory + "/" + storage.KeyFileName)
 		assert.NoError(t, err)
 		assert.Equal(t, os.FileMode(0600), info.Mode().Perm(), "the leftover file's mode is not inherited")
 	}
@@ -300,57 +301,57 @@ func TestKeyFileSaveReplacesALeftoverTemporaryFile(t *testing.T) {
 
 func TestRecoverySlotOpensWithItsCodeOnly(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "correct horse")
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "correct horse")
+	_, err = kf.OpenPrimary(keystoreSecret, "correct horse")
 	assert.NoError(t, err)
-	_, err = kf.openRecovery(randomTestBytes(recoveryCodeSecretSize))
+	_, err = kf.OpenRecovery(randomTestBytes(storage.RecoveryCodeSecretSize))
 	assert.True(t, errors.Is(err, ErrNoRecoveryCode))
 
-	code, recoverySecret, err := newRecoveryCode()
+	code, recoverySecret, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
-	assert.NoError(t, kf.sealRecovery(keys, recoverySecret, 1795000000))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.SealRecovery(keys, recoverySecret, 1795000000))
+	assert.NoError(t, kf.Save(directory, keys))
 
-	kf, err = readKeyFile(directory)
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(1795000000), kf.RecoveryCreatedAt)
-	parsed, err := parseRecoveryCode(code)
+	parsed, err := storage.ParseRecoveryCode(code)
 	assert.NoError(t, err)
-	recovered, err := kf.openRecovery(parsed)
+	recovered, err := kf.OpenRecovery(parsed)
 	assert.NoError(t, err)
-	assert.True(t, recovered.equal(keys))
+	assert.True(t, recovered.Equal(keys))
 
-	_, otherSecret, err := newRecoveryCode()
+	_, otherSecret, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
-	_, err = kf.openRecovery(otherSecret)
+	_, err = kf.OpenRecovery(otherSecret)
 	assert.True(t, errors.Is(err, ErrWrongRecoveryCode))
 
 	// The slot is bound to its own creation time
 	kf.RecoveryCreatedAt++
-	_, err = kf.openRecovery(parsed)
+	_, err = kf.OpenRecovery(parsed)
 	assert.True(t, errors.Is(err, ErrWrongRecoveryCode))
 }
 
 // A recovery slot cannot be sealed again without its code, so nothing done to the primary slot may disturb it
 func TestRecoverySlotSurvivesRewrappingThePrimarySlot(t *testing.T) {
 	t.Parallel()
-	keystoreSecret := randomTestBytes(keystoreSecretSize)
+	keystoreSecret := randomTestBytes(storage.KeystoreSecretSize)
 	directory := t.TempDir()
 	keys := savedTestKeyFile(t, directory, keystoreSecret, "")
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openPrimary(keystoreSecret, "")
+	_, err = kf.OpenPrimary(keystoreSecret, "")
 	assert.NoError(t, err)
-	_, recoverySecret, err := newRecoveryCode()
+	_, recoverySecret, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
-	assert.NoError(t, kf.sealRecovery(keys, recoverySecret, 1795000000))
-	assert.NoError(t, kf.save(directory, keys))
+	assert.NoError(t, kf.SealRecovery(keys, recoverySecret, 1795000000))
+	assert.NoError(t, kf.Save(directory, keys))
 
 	rewraps := []struct {
 		keystoreSecret []byte
@@ -358,31 +359,31 @@ func TestRecoverySlotSurvivesRewrappingThePrimarySlot(t *testing.T) {
 	}{
 		{keystoreSecret, "correct horse"},
 		{keystoreSecret, "battery staple"},
-		{randomTestBytes(keystoreSecretSize), "battery staple"},
+		{randomTestBytes(storage.KeystoreSecretSize), "battery staple"},
 		{nil, "battery staple"},
 		{keystoreSecret, ""},
 	}
 	for _, rewrap := range rewraps {
-		kf, err = readKeyFile(directory)
+		kf, err = storage.ReadKeyFile(directory)
 		assert.NoError(t, err)
-		assert.NoError(t, kf.wrapWith(rewrap.keystoreSecret, rewrap.password))
-		assert.NoError(t, kf.save(directory, keys))
+		assert.NoError(t, kf.WrapWith(rewrap.keystoreSecret, rewrap.password))
+		assert.NoError(t, kf.Save(directory, keys))
 
-		kf, err = readKeyFile(directory)
+		kf, err = storage.ReadKeyFile(directory)
 		assert.NoError(t, err)
-		opened, err := kf.openPrimary(rewrap.keystoreSecret, rewrap.password)
+		opened, err := kf.OpenPrimary(rewrap.keystoreSecret, rewrap.password)
 		assert.NoError(t, err)
-		assert.True(t, opened.equal(keys))
-		recovered, err := kf.openRecovery(recoverySecret)
+		assert.True(t, opened.Equal(keys))
+		recovered, err := kf.OpenRecovery(recoverySecret)
 		assert.NoError(t, err)
-		assert.True(t, recovered.equal(keys))
+		assert.True(t, recovered.Equal(keys))
 	}
 
-	kf.dropRecovery()
-	assert.NoError(t, kf.save(directory, keys))
-	kf, err = readKeyFile(directory)
+	kf.DropRecovery()
+	assert.NoError(t, kf.Save(directory, keys))
+	kf, err = storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	_, err = kf.openRecovery(recoverySecret)
+	_, err = kf.OpenRecovery(recoverySecret)
 	assert.True(t, errors.Is(err, ErrNoRecoveryCode))
 }
 
@@ -390,9 +391,9 @@ func TestRecoveryCodeShape(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for i := 0; i < 200; i++ {
-		code, recoverySecret, err := newRecoveryCode()
+		code, recoverySecret, err := storage.NewRecoveryCode()
 		assert.NoError(t, err)
-		assert.Equal(t, recoveryCodeSecretSize, len(recoverySecret))
+		assert.Equal(t, storage.RecoveryCodeSecretSize, len(recoverySecret))
 		assert.False(t, seen[code])
 		seen[code] = true
 
@@ -405,7 +406,7 @@ func TestRecoveryCodeShape(t *testing.T) {
 			}
 		}
 
-		parsed, err := parseRecoveryCode(code)
+		parsed, err := storage.ParseRecoveryCode(code)
 		assert.NoError(t, err)
 		assert.Equal(t, recoverySecret, parsed)
 	}
@@ -413,7 +414,7 @@ func TestRecoveryCodeShape(t *testing.T) {
 
 func TestRecoveryCodeForgivesHowItWasCopied(t *testing.T) {
 	t.Parallel()
-	code, recoverySecret, err := newRecoveryCode()
+	code, recoverySecret, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
 
 	lookalikes := strings.NewReplacer("0", "O", "1", "l").Replace(code)
@@ -428,7 +429,7 @@ func TestRecoveryCodeForgivesHowItWasCopied(t *testing.T) {
 	}
 	for name, copied := range copies {
 		t.Run(name, func(t *testing.T) {
-			parsed, err := parseRecoveryCode(copied)
+			parsed, err := storage.ParseRecoveryCode(copied)
 			assert.NoError(t, err, "%q", copied)
 			assert.Equal(t, recoverySecret, parsed)
 		})
@@ -437,7 +438,7 @@ func TestRecoveryCodeForgivesHowItWasCopied(t *testing.T) {
 
 func TestRecoveryCodeCatchesTypingMistakes(t *testing.T) {
 	t.Parallel()
-	code, _, err := newRecoveryCode()
+	code, _, err := storage.NewRecoveryCode()
 	assert.NoError(t, err)
 
 	mistakes := []string{
@@ -462,7 +463,7 @@ func TestRecoveryCodeCatchesTypingMistakes(t *testing.T) {
 		if mistake == code {
 			continue
 		}
-		_, err := parseRecoveryCode(mistake)
+		_, err := storage.ParseRecoveryCode(mistake)
 		assert.True(t, errors.Is(err, ErrMistypedRecoveryCode), "%q was accepted", mistake)
 	}
 }
@@ -484,7 +485,7 @@ func TestStoredKeysStillOpenAsTheyWereWritten(t *testing.T) {
 
 	// Wrapped by the keystore and a password, with a recovery slot
 	directory := t.TempDir()
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, hexTestBytes(t, ""+
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, hexTestBytes(t, ""+
 		"8ba756657273696f6ecc02ac4b657973746f726555736564c3ac50617373776f726455736564c3ac50617373776f726453616c74c410"+
 		"626f756e63652d746573742d73616c74ae50617373776f7264506173736573ce00000003b150617373776f72644d656d6f72794b6942"+
 		"ce00010000ad50617373776f72644c616e6573cc04ad4b657973746f7265436865636bc42068f8835956a656ff804768d5b7e94f5e0f"+
@@ -495,49 +496,49 @@ func TestStoredKeysStillOpenAsTheyWereWritten(t *testing.T) {
 		"0897d9c3d5294283c81f0c7236c1e8319a96af2e821bfc7d4aa0d9e59b7156b64d6913e0114fb8a6730e39a95b2000c131b7f22b662e"+
 		"a418b07a0512b15265636f76657279437265617465644174d3000000006afd86c0"), 0600))
 	platform := Platform{ConfigDirectory: directory, Secrets: &testSecretStore{secret: keystoreSecret}}
-	_, keys, err := unlock(platform, directory+"/bounce.db", "correct horse battery staple")
+	_, keys, err := storage.Unlock(platform, directory+"/bounce.db", "correct horse battery staple")
 	assert.NoError(t, err)
-	assert.Equal(t, master, keys.master)
-	assert.Equal(t, 0, len(keys.previous))
+	assert.Equal(t, master, keys.Master)
+	assert.Equal(t, 0, len(keys.Previous))
 
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
-	recoverySecret, err := parseRecoveryCode("G20R-50W4-GP38-F249-HA5R-S3CE-HY89-34MK-JJAS-D5WR-K6D9-Q74X-KTFR-2DS5")
+	recoverySecret, err := storage.ParseRecoveryCode("G20R-50W4-GP38-F249-HA5R-S3CE-HY89-34MK-JJAS-D5WR-K6D9-Q74X-KTFR-2DS5")
 	assert.NoError(t, err)
-	recovered, err := kf.openRecovery(recoverySecret)
+	recovered, err := kf.OpenRecovery(recoverySecret)
 	assert.NoError(t, err)
-	assert.Equal(t, master, recovered.master)
+	assert.Equal(t, master, recovered.Master)
 	assert.Equal(t, int64(1795000000), kf.RecoveryCreatedAt)
 
 	// Unwrapped, as a device with no keystore has it
 	directory = t.TempDir()
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, hexTestBytes(t, ""+
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, hexTestBytes(t, ""+
 		"8ba756657273696f6ecc02ac4b657973746f726555736564c2ac50617373776f726455736564c2ac50617373776f726453616c74c0ae"+
 		"50617373776f7264506173736573ce00000000b150617373776f72644d656d6f72794b6942ce00000000ad50617373776f72644c616e"+
 		"6573cc00ad4b657973746f7265436865636bc0a75072696d617279c440000102030405060708090a0b0c0d0e0f101112131415161718"+
 		"191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fa85265636f76657279c0b15265636f"+
 		"76657279437265617465644174d30000000000000000"), 0600))
-	_, keys, err = unlock(Platform{ConfigDirectory: directory}, directory+"/bounce.db", "")
+	_, keys, err = storage.Unlock(Platform{ConfigDirectory: directory}, directory+"/bounce.db", "")
 	assert.NoError(t, err)
-	assert.Equal(t, master, keys.master)
+	assert.Equal(t, master, keys.Master)
 
 	// Wrapped by a password alone.  The password was stretched as "caf\u00e9 1", and is typed here with a combining
 	// accent and a full-width digit, so this also holds the normalization form in place.
 	directory = t.TempDir()
-	assert.NoError(t, os.WriteFile(directory+"/"+keyFileName, hexTestBytes(t, ""+
+	assert.NoError(t, os.WriteFile(directory+"/"+storage.KeyFileName, hexTestBytes(t, ""+
 		"8ba756657273696f6ecc02ac4b657973746f726555736564c2ac50617373776f726455736564c3ac50617373776f726453616c74c410"+
 		"626f756e63652d746573742d73616c74ae50617373776f7264506173736573ce00000003b150617373776f72644d656d6f72794b6942"+
 		"ce00010000ad50617373776f72644c616e6573cc04ad4b657973746f7265436865636bc0a75072696d617279c4781e4c3cca2ce26272"+
 		"0a39280756a2ca2dd5a21d115f3963e0d528dfa79ba2b0ba71606691d173785823a470230f53bbf36822dea205eebed7591b1a89516a"+
 		"799f7294d50b3409cd7a127410378200e2154c83286a362180e357ba1aa7e193aba27283ff898e919972eaf7af12cc6b0601a2ce512c"+
 		"9645ab8da85265636f76657279c0b15265636f76657279437265617465644174d30000000000000000"), 0600))
-	_, keys, err = unlock(Platform{ConfigDirectory: directory}, directory+"/bounce.db", "cafe\u0301 \uff11")
+	_, keys, err = storage.Unlock(Platform{ConfigDirectory: directory}, directory+"/bounce.db", "cafe\u0301 \uff11")
 	assert.NoError(t, err)
-	assert.Equal(t, master, keys.master)
+	assert.Equal(t, master, keys.Master)
 
 	// The keys the database and the network identity are encrypted under
-	assert.Equal(t, "23dc65e325ab6248f6e775b0660328a1a83c8b89608dcc6337c68b88f94205e712e80ac62bc7f222342e2da4b18278652e8c2b42163594ac55e3da7af74fecef", hex.EncodeToString(keys.databaseKey()))
-	assert.Equal(t, "5f6b5adcb0fe176b065a9be809fc8191e09b798333057ed68187a4f32e4e0c9c6b8d367751593661403a1caac5687ee31d11d973602328cd36bc974fa0f7ab52", hex.EncodeToString(keys.networkKey()))
+	assert.Equal(t, "23dc65e325ab6248f6e775b0660328a1a83c8b89608dcc6337c68b88f94205e712e80ac62bc7f222342e2da4b18278652e8c2b42163594ac55e3da7af74fecef", hex.EncodeToString(keys.DatabaseKey()))
+	assert.Equal(t, "5f6b5adcb0fe176b065a9be809fc8191e09b798333057ed68187a4f32e4e0c9c6b8d367751593661403a1caac5687ee31d11d973602328cd36bc974fa0f7ab52", hex.EncodeToString(keys.NetworkKey()))
 }
 
 // The same password reaches us as different bytes depending on the keyboard and input method it was typed with, and
@@ -554,11 +555,11 @@ func TestPasswordOpensHoweverItsCharactersWereTyped(t *testing.T) {
 			for _, order := range [][2]string{{spelling[0], spelling[1]}, {spelling[1], spelling[0]}} {
 				directory := t.TempDir()
 				keys := savedTestKeyFile(t, directory, nil, order[0])
-				kf, err := readKeyFile(directory)
+				kf, err := storage.ReadKeyFile(directory)
 				assert.NoError(t, err)
-				opened, err := kf.openPrimary(nil, order[1])
+				opened, err := kf.OpenPrimary(nil, order[1])
 				assert.NoError(t, err, "set as %q, typed as %q", order[0], order[1])
-				assert.True(t, opened.equal(keys))
+				assert.True(t, opened.Equal(keys))
 			}
 		})
 	}
@@ -566,10 +567,10 @@ func TestPasswordOpensHoweverItsCharactersWereTyped(t *testing.T) {
 	// What is a different password stays one
 	directory := t.TempDir()
 	savedTestKeyFile(t, directory, nil, "password")
-	kf, err := readKeyFile(directory)
+	kf, err := storage.ReadKeyFile(directory)
 	assert.NoError(t, err)
 	for _, different := range []string{"Password", "password ", " password", "pass word", "passwörd"} {
-		_, err = kf.openPrimary(nil, different)
-		assert.True(t, errors.Is(err, errSlotNotOpened), "%q opened a file whose password is %q", different, "password")
+		_, err = kf.OpenPrimary(nil, different)
+		assert.True(t, errors.Is(err, storage.ErrSlotNotOpened), "%q opened a file whose password is %q", different, "password")
 	}
 }

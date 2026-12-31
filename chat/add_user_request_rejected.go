@@ -10,19 +10,13 @@ import (
 // to the UI.
 type addUserRequestRejected struct{}
 
-func (aurr *addUserRequestRejected) getType() uint16 {
+func (aurr *addUserRequestRejected) FrameType() uint16 {
 	return typeAddUserRequestRejected
-}
-
-func (aurr *addUserRequestRejected) getPayload() []byte {
-	return []byte{}
 }
 
 func (b *Bounce) handleAddUserRequestRejected(peer ID, payload []byte, _ *signature, _ bool) (broadcastable, bool) {
 	if b.pairing.pendingAddUserRequests == nil || !b.pairing.pendingAddUserRequests.isExpectedFrom(peer.String()) {
-		log.WithFields(log.Fields{
-			"peer": peer,
-		}).Warn("ignoring add user request rejected from a peer we did not recently send a request to")
+		log.WithField("peer", peer).Warn("ignoring add user request rejected from a peer we did not recently send a request to")
 		return nil, false
 	}
 	b.emit(AddUserRequestRejected{Peer: peer.String()})

@@ -1,16 +1,9 @@
 package chat
 
-// Keep alives are used to regularly send a small amount of data down all open connections to test that they are still alive
-type keepAlive struct{}
+import "github.com/bounce-chat/bounce/chat/internal/peering"
 
-func (ka keepAlive) getType() uint16 {
-	return typeKeepAlive
-}
+type keepAlive = peering.KeepAlive
 
-func (ka keepAlive) getPayload() []byte {
-	return []byte("keep-alive")
-}
-
-func (b *Bounce) handleKeepAlive(peer ID, payload []byte, _ *signature, catchUp bool) (broadcastable, bool) {
+func (b *Bounce) handleKeepAlive(_ ID, _ []byte, _ *signature, _ bool) (broadcastable, bool) {
 	return nil, false
 }

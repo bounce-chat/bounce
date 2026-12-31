@@ -1,11 +1,11 @@
 package chat
 
 import (
-	"errors"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Basekick-Labs/msgpack/v6"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -20,168 +20,69 @@ func (b *Bounce) keepDraftsSynced() {
 }
 
 type draft struct {
-	Signer     ID `msgpack:"-" gorm:"not null"`
-	ID         ID `gorm:"primary_key;"`
-	Thread     ID
-	Text       string
-	Timestamp  int64
-	Saved      bool       `gorm:"-" msgpack:"-"`
-	SavedAt    int64      `msgpack:"-"`
-	pendingSig *signature `gorm:"-" msgpack:"-"`
+	wire.SignedBase `msgpack:",inline" gorm:"embedded"`
+	Thread          ID
+	Text            string
+	Timestamp       int64
+	Saved           bool       `gorm:"-" msgpack:"-"`
+	pendingSig      *signature `gorm:"-" msgpack:"-"`
 }
 
-func (d *draft) BeforeCreate(tx *gorm.DB) error {
-	d.SavedAt = time.Now().Unix()
-	return nil
-}
+func (d *draft) BeforeCreate(tx *gorm.DB) error { d.SavedAt = time.Now().Unix(); return nil }
 
 func (d *draft) AfterDelete(tx *gorm.DB) error {
-	if err := tx.Where("frame_id = ? AND frame_type = ?", d.ID, typeDraft).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, d.ID, typeDraft)
+	return afterDeleteFrame(tx, d.ID, typeDraft, true)
 }
 
-func (d *draft) getID() ID {
-	return d.ID
-}
-
-func (d *draft) getType() uint16 {
-	return typeDraft
-}
-
-func (d *draft) getPayload() []byte {
-	bytes, err := msgpack.Marshal(d)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error marshalling draft")
-	}
-	return bytes
-}
-
-func (d *draft) getTimestamp() int64 {
-	return d.Timestamp
-}
-
-func (d *draft) getSavedAt() int64 {
-	return d.SavedAt
-}
-
-func (d *draft) getScope(myID ID) int {
-	return scopeSync
-}
-
-func (d *draft) getDestination(myID ID) ID {
-	return myID
-}
-
-func (d *draft) getAuthor() ID {
-	return NilID
-}
+func (d *draft) FrameType() uint16         { return typeDraft }
+func (d *draft) getTimestamp() int64       { return d.Timestamp }
+func (d *draft) getScope(_ ID) int         { return scopeSync }
+func (d *draft) getDestination(myID ID) ID { return myID }
+func (d *draft) getAuthor() ID             { return NilID }
 
 func (b *Bounce) handleDraft(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	b.ephemeral.draftHandlerMutex.Lock()
 	defer b.ephemeral.draftHandlerMutex.Unlock()
 
-	if sig == nil || !sig.Verified {
-		return nil, false
-	}
-	var d draft
-	err := unmarshalMsgpack(payload, &d)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling draft")
-		return nil, false
-	}
-	d.Signer = sig.DeviceID
-
-	if utf8.RuneCountInString(d.Text) > MaximumMessageCharacters {
-		log.Warn("ignoring draft that is too long")
-		return nil, false
-	}
-
-	var signerDevice device
-	err = b.database.Select("revoked_at").Where("id = ?", d.Signer).First(&signerDevice).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"signer": d.Signer,
-			}).Error("signer device not found for draft")
-			return nil, false
-		} else {
-			log.WithFields(log.Fields{
-				"signer": d.Signer,
-				"error":  err.Error(),
-			}).Fatal("database error looking up signing device")
-		}
-	}
-	if signerDevice.RevokedAt != 0 {
-		log.WithFields(log.Fields{
-			"id":     d.ID,
-			"signer": d.Signer,
-		}).Warn("ignoring draft signed by revoked device")
-		go b.sendAck(peer, typeDraft, d.ID)
-		return nil, false
-	}
-
-	if !sig.signedByUser(b.currentUserID()) {
-		log.WithFields(log.Fields{
-			"id":     d.ID,
-			"signer": sig.DeviceID,
-		}).Warn("received draft signed by another user, ignoring")
-		return nil, false
-	}
-
-	var existingSavedDraft draft
-	err = b.database.Take(&existingSavedDraft, "id = ?", d.ID).Error
-	if err == nil {
-		return &existingSavedDraft, false
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up draft")
-	}
-
-	b.ephemeral.draftMutex.Lock()
-	existingDraft, ok := b.ephemeral.draftCache[d.Thread]
-	b.ephemeral.draftMutex.Unlock()
-	if ok && !(d.Timestamp > existingDraft.Timestamp || (d.Timestamp == existingDraft.Timestamp && d.Text == "")) {
-		go b.sendAck(peer, typeDraft, d.ID)
-		return nil, false
-	}
-
-	err = deleteEach[draft](b.database, "thread = ?", d.Thread)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error deleting drafts superseded by a received draft")
-	}
-	d.Saved = true
-	err = b.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&d).Error; err != nil {
-			return err
-		}
-		return saveSignature(tx, sig, d.ID)
+	return ingestSignedFrame[draft](b, peer, payload, sig, signedIngestOpts[draft]{
+		name:             "draft",
+		frameType:        typeDraft,
+		skipContentID:    true,
+		revokedAnyTime:   true,
+		checkAuthor:      func(_ *draft) ID { return b.currentUserID() },
+		skipBlockedCheck: true,
+		preAuthValidate: func(d *draft) ingestAction {
+			if utf8.RuneCountInString(d.Text) > MaximumMessageCharacters {
+				log.Warn("ignoring draft that is too long")
+				return ingestDrop
+			}
+			return ingestAccept
+		},
+		validate: func(d *draft) ingestAction {
+			b.ephemeral.draftMutex.Lock()
+			existingDraft, ok := b.ephemeral.draftCache[d.Thread]
+			b.ephemeral.draftMutex.Unlock()
+			if ok && !(d.Timestamp > existingDraft.Timestamp || (d.Timestamp == existingDraft.Timestamp && d.Text == "")) {
+				return ingestAck
+			}
+			if err := deleteEach[draft](b.database, "thread = ?", d.Thread); err != nil {
+				log.WithError(err).Error("error deleting drafts superseded by a received draft")
+			}
+			d.Saved = true
+			return ingestAccept
+		},
+		onSaved: func(d *draft) {
+			b.ephemeral.draftMutex.Lock()
+			if b.ephemeral.draftCache == nil {
+				b.ephemeral.draftCache = map[ID]*draft{}
+			}
+			b.ephemeral.draftCache[d.Thread] = d
+			b.ephemeral.draftMutex.Unlock()
+			if !catchUp {
+				b.emit(SetDraft{Draft: Draft{Thread: d.Thread, Text: d.Text}})
+			}
+		},
 	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"thread": d.Thread,
-			"error":  err.Error(),
-		}).Fatal("database error saving received draft")
-	}
-	b.ephemeral.draftMutex.Lock()
-	if b.ephemeral.draftCache == nil {
-		b.ephemeral.draftCache = map[ID]*draft{}
-	}
-	b.ephemeral.draftCache[d.Thread] = &d
-	b.ephemeral.draftMutex.Unlock()
-
-	if !catchUp {
-		b.emit(SetDraft{Draft: Draft{Thread: d.Thread, Text: d.Text}})
-	}
-	return &d, true
 }
 
 func (b *Bounce) UpdateDraft(threadID ID, text string) {
@@ -195,20 +96,14 @@ func (b *Bounce) updateDraft(threadID ID, text string) {
 		log.Warn("ignoring draft that is too long")
 		return
 	}
-	d := &draft{
-		Signer:    b.localDeviceID,
-		ID:        NewID(),
-		Thread:    threadID,
+	d := &draft{SignedBase: wire.SignedBase{Signer: b.localDeviceID,
+		ID: NewID()}, Thread: threadID,
 		Text:      text,
 		Timestamp: time.Now().Unix(),
 		Saved:     false,
 	}
 	wirePayload, err := msgpack.Marshal(d)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling draft")
-	}
+	mustDB(err, "error marshalling draft")
 	d.pendingSig = b.signFrame(typeDraft, wirePayload)
 
 	b.ephemeral.draftMutex.Lock()
@@ -231,9 +126,7 @@ func (b *Bounce) syncDrafts() {
 		if !d.Saved {
 			err := deleteEach[draft](b.database, "thread = ?", d.Thread)
 			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Error("error deleting drafts")
+				log.WithError(err).Error("error deleting drafts")
 			}
 
 			d.Saved = true

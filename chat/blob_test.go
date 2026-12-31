@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alecthomas/assert/v2"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 )
 
 // readableFile is two and a half chunks of something anyone could recognise if it were left as it is
@@ -51,7 +52,7 @@ func TestWhatIsKeptInTheBlobsDirectoryIsEncrypted(t *testing.T) {
 		engine *Bounce
 		record file
 	}{{me, mine}, {alice, theirs}} {
-		assert.True(t, holder.engine.platform.isBlobPath(holder.record.Path))
+		assert.True(t, holder.engine.platform.IsBlobPath(holder.record.Path))
 		onDisk, err := os.ReadFile(holder.record.Path)
 		assert.NoError(t, err)
 		assert.Equal(t, len(data)+3*sealedChunkOverhead, len(onDisk), "each of the three chunks is sealed on its own")
@@ -303,7 +304,7 @@ func TestABlobStillOpensAsItWasWritten(t *testing.T) {
 	assert.NoError(t, err)
 	blob, err := blobCipher(localKey)
 	assert.NoError(t, err)
-	reader := &blobReader{file: fh, blob: blob, size: int64(len(data)), heldIndex: -1}
+	reader := storage.NewBlobReader(fh, blob, int64(len(data)))
 	read := make([]byte, len(data))
 	_, err = reader.ReadAt(read, 0)
 	assert.NoError(t, err)

@@ -5,19 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"slices"
-	"strings"
-	"sync"
 	"sync/atomic"
-	"testing"
 	"time"
 
-	"github.com/bounce-chat/bounce/encryption/sqlcipher"
-	"gorm.io/driver/sqlite"
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"gorm.io/gorm/logger"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -62,124 +57,38 @@ func (w *identityWatch) changed() bool {
 	return true
 }
 
-func restrictDatabaseFiles(dsn string) {
-	path := strings.SplitN(dsn, "?", 2)[0]
-	for _, file := range []string{path, path + "-wal", path + "-shm"} {
-		err := os.Chmod(file, 0600)
-		if err != nil && !os.IsNotExist(err) {
-			log.WithFields(log.Fields{
-				"file":  file,
-				"error": err.Error(),
-			}).Warn("could not restrict database file mode")
-		}
-	}
-}
-
 // platformContextKey is where the install's Platform is kept in the context of the engine's database
 type platformContextKey struct{}
 
-// In tests, cache the exact DDL produced by GORM's AutoMigrate on the first empty database so
-// subsequent brand-new test databases replay the identical schema in one SQLite transaction.
-var (
-	testSchemaDDLMu sync.Mutex
-	testSchemaDDL   []string
-)
+var testSchemaCache storage.SchemaCache
 
 // The DSN a database is opened with holds its key, so only the path is ever logged
 func (b *Bounce) openDatabase(databaseKey []byte) (bool, error) {
-	databasePath := b.platform.ConfigDirectory + "/bounce.db"
-	_, statErr := os.Stat(databasePath)
-	isNewDB := errors.Is(statErr, os.ErrNotExist)
-	databaseFile := databasePath + "?_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_key=" + sqlcipherKey(databaseKey)
-	if testing.Testing() {
-		databaseFile += "&_synchronous=OFF"
-	} else {
-		databaseFile += "&_synchronous=FULL"
-	}
-
-	// Define a logger for gorm that uses logrus
-	databaseLogLevel := logger.Error
-	if os.Getenv("DEBUG") == "true" {
-		databaseLogLevel = logger.Warn
-	}
-	gormLogger := logger.New(
-		gormLogWriter{},
-		logger.Config{
-			LogLevel:                  databaseLogLevel,
-			SlowThreshold:             200 * time.Millisecond,
-			IgnoreRecordNotFoundError: true,
-			ParameterizedQueries:      true,
-		},
-	)
-
-	// Open the database
-	var err error
-	b.database, err = gorm.Open(sqlite.Open(databaseFile), &gorm.Config{
-		TranslateError:                           true,
-		Logger:                                   gormLogger,
-		CreateBatchSize:                          1000,
-		DisableForeignKeyConstraintWhenMigrating: true, // Use GORM hooks, not schema constraints
-	})
-	if err != nil {
-		log.WithFields(log.Fields{
-			"file":  databasePath,
-			"error": err.Error(),
-		}).Fatal("error opening database")
-	}
-	restrictDatabaseFiles(databasePath)
-	b.requireEncryptedDatabase()
-
-	// A hook on a model is handed the database and nothing else, so what a hook needs of the engine travels with it
 	dbCtx := context.WithValue(context.Background(), platformContextKey{}, b.platform)
 	dbCtx = context.WithValue(dbCtx, bounceContextKey{}, b)
-	b.database = b.database.WithContext(dbCtx)
 
-	// Keep a single connection while running schema checks, Stage 2 migrations, and AutoMigrate, then expand to a
-	// small SQLite WAL pool (4 connections) so concurrent reads don't wait behind each other; writes still serialize via _txlock=immediate.
-	sqliteDB, err := b.database.DB()
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error getting underlying database interface from gorm while opening database")
-	}
-	sqliteDB.SetMaxOpenConns(1)
-	if !isNewDB {
-		if err := checkDowngradeBeforeMigrate(sqliteDB, databaseMigrations, engineMigrations); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-		if err := runDatabaseMigrations(sqliteDB, databaseMigrations); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-	}
-
-	// Migrate (under testing.Testing(), replay the cached DDL for brand-new empty DBs in one transaction)
-	usedCachedSchema := false
-	if testing.Testing() && isNewDB {
-		testSchemaDDLMu.Lock()
-		cached := testSchemaDDL
-		testSchemaDDLMu.Unlock()
-		if len(cached) > 0 {
-			err = b.database.Transaction(func(tx *gorm.DB) error {
-				for _, stmt := range cached {
-					if err := tx.Exec(stmt).Error; err != nil {
-						return err
-					}
-				}
+	db, isNewDB, err := storage.OpenSQLCipherDB(storage.SQLCipherConfig{
+		Path:            b.platform.ConfigDirectory + "/bounce.db",
+		DatabaseKey:     databaseKey,
+		WALMode:         true,
+		CreateBatchSize: 1000,
+		SlowThreshold:   200 * time.Millisecond,
+		Context:         dbCtx,
+		MaxOpenConns:    4,
+		SchemaCache:     &testSchemaCache,
+		PreMigrate: func(sqliteDB *sql.DB, isNew bool) error {
+			if isNew {
 				return nil
-			})
-			if err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error replaying cached test database schema")
 			}
-			usedCachedSchema = true
-		}
-	}
-
-	if !usedCachedSchema {
-		err = b.database.AutoMigrate(
+			if err := checkDowngradeBeforeMigrate(sqliteDB, databaseMigrations, engineMigrations); err != nil {
+				return err
+			}
+			return runDatabaseMigrations(sqliteDB, databaseMigrations)
+		},
+		PostNewDB: func(sqliteDB *sql.DB) error {
+			return stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(databaseMigrations))
+		},
+		Models: []any{
 			&localDeviceIdentity{},
 			&user{},
 			&device{},
@@ -216,20 +125,14 @@ func (b *Bounce) openDatabase(databaseKey []byte) (bool, error) {
 			&dmKey{},
 			&userKeyHistory{},
 			&signature{},
-		)
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error migrating the database")
-		}
-
-		// Composite, partial, and covering indexes for bounded startup loads, per-thread cursor pagination,
-		// fast unread counts, fast delivery/receipt lookups, and startup pruning.
-		indexes := []string{
+		},
+		Indexes: []string{
+			"CREATE INDEX IF NOT EXISTS idx_direct_messages_saved_at ON direct_messages (saved_at)",
 			"CREATE INDEX IF NOT EXISTS idx_dm_thread_order ON direct_messages (xor, written_at DESC, saved_at DESC, id DESC)",
 			"CREATE INDEX IF NOT EXISTS idx_dm_unseen ON direct_messages (xor, author) WHERE seen = 0",
 			"CREATE INDEX IF NOT EXISTS idx_dm_delete_at ON direct_messages (delete_at) WHERE delete_at != 0",
 			"CREATE INDEX IF NOT EXISTS idx_dm_pending_undeliverable ON direct_messages (written_at) WHERE undeliverable = 0 AND delivered = 0",
+			"CREATE INDEX IF NOT EXISTS idx_group_messages_saved_at ON group_messages (saved_at)",
 			"CREATE INDEX IF NOT EXISTS idx_gm_thread_order ON group_messages (destination, written_at DESC, saved_at DESC, id DESC)",
 			"CREATE INDEX IF NOT EXISTS idx_gm_unseen ON group_messages (destination, author) WHERE seen = 0",
 			"CREATE INDEX IF NOT EXISTS idx_gm_delete_at ON group_messages (delete_at) WHERE delete_at != 0",
@@ -239,37 +142,14 @@ func (b *Bounce) openDatabase(databaseKey []byte) (bool, error) {
 			"CREATE INDEX IF NOT EXISTS idx_uu_type_target_order ON update_users (type, target, timestamp)",
 			"CREATE INDEX IF NOT EXISTS idx_dr_type_frame_dest ON delivery_records (frame_type, frame_id, destination)",
 			"CREATE INDEX IF NOT EXISTS idx_rr_type_target_dest_id_actor ON read_receipts (target_type, target, destination, id, actor)",
+			"CREATE INDEX IF NOT EXISTS idx_file_downloaded ON files (id, downloaded)",
 			"CREATE INDEX IF NOT EXISTS idx_files_pending_attached ON files (attached_to) WHERE downloaded = 0 AND wanted = 1",
-		}
-		for _, stmt := range indexes {
-			if err := b.database.Exec(stmt).Error; err != nil {
-				log.WithFields(log.Fields{
-					"sql":   stmt,
-					"error": err.Error(),
-				}).Fatal("error creating database index")
-			}
-		}
-
-		if testing.Testing() && isNewDB {
-			var ddl []string
-			if err := b.database.Raw("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid").Scan(&ddl).Error; err == nil && len(ddl) > 0 {
-				testSchemaDDLMu.Lock()
-				if len(testSchemaDDL) == 0 {
-					testSchemaDDL = ddl
-				}
-				testSchemaDDLMu.Unlock()
-			}
-		}
+		},
+	})
+	if err != nil {
+		return false, err
 	}
-
-	if isNewDB {
-		if err := stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(databaseMigrations)); err != nil {
-			sqliteDB.Close()
-			return false, err
-		}
-	}
-	sqliteDB.SetMaxOpenConns(4)
-	sqliteDB.SetMaxIdleConns(4)
+	b.database = db
 
 	// Ensure this install's local ML-DSA-87 signing identity exists
 	b.ensureLocalDeviceIdentity()
@@ -277,35 +157,6 @@ func (b *Bounce) openDatabase(databaseKey []byte) (bool, error) {
 	// Load revoked devices into the in-memory map
 	b.populateRevokedDevices()
 	return isNewDB, nil
-}
-
-// requireEncryptedDatabase stops the engine unless the database it has just opened is being encrypted.  A driver
-// that ignored the key would otherwise read and write a plaintext database without a word, so the cipher is asked
-// directly and anything but a clear yes is fatal.
-func (b *Bounce) requireEncryptedDatabase() {
-	var cipherStatus string
-	err := b.database.Raw("PRAGMA cipher_status").Scan(&cipherStatus).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error checking that the database is encrypted")
-	}
-	if cipherStatus != "1" {
-		log.Fatal("the database was opened without encryption")
-	}
-	var provider string
-	err = b.database.Raw("PRAGMA cipher_provider").Scan(&provider).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error checking the database cipher provider")
-	}
-	if provider != sqlcipher.ProviderName {
-		log.WithFields(log.Fields{
-			"provider": provider,
-			"expected": sqlcipher.ProviderName,
-		}).Fatal("the database was opened with an unexpected cipher provider")
-	}
 }
 
 func (b *Bounce) deviceIsRevoked() bool {
@@ -326,44 +177,30 @@ func deleteEach[T any](db *gorm.DB, query string, args ...interface{}) error {
 	return db.Clauses(clause.Returning{}).Where(query, args...).Delete(&rows).Error
 }
 
-func (b *Bounce) pruneDirectMessages(emitEvents bool) {
+func pruneMessages[T any](b *Bounce, table string, frameType uint16, emitEvents bool, idOf func(T) ID) {
 	now := time.Now().Unix()
 
-	// Delete messages from the database that are past expiration
-	var expired []directMessage
-	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error batch deleting direct messages past retention")
-	}
+	// Delete messages past expiration (slice RETURNING runs AfterDelete hooks per row).
+	var expired []T
+	mustDB(b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error, "error batch deleting expired "+table)
 	if emitEvents && len(expired) > 0 {
 		events := make([]Event, len(expired))
-		for i, dm := range expired {
-			events[i] = DeleteItem{ID: dm.ID}
+		for i, m := range expired {
+			events[i] = DeleteItem{ID: idOf(m)}
 		}
 		b.emit(events...)
 	}
 
-	// Mark any messages that can no longer be delivered as undeliverable
+	// Mark any messages that can no longer be delivered as undeliverable.
 	undeliverableCutoff := now - int64(b.limits.getUndeliverableAfter().Seconds())
 	var candidateIDs []ID
-	err = b.database.
-		Table("direct_messages").
-		Where("undeliverable = 0 AND delivered = 0 AND written_at <= ?", undeliverableCutoff).
-		Pluck("id", &candidateIDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting direct messages that are undeliverable while pruning database")
-	}
+	mustDB(b.database.Table(table).Where("undeliverable = 0 AND delivered = 0 AND written_at <= ?", undeliverableCutoff).Pluck("id", &candidateIDs).Error, "error selecting undeliverable "+table)
 	if len(candidateIDs) == 0 {
 		return
 	}
 
-	deliveredSet := b.frameIDsWithDeliveryRecords(typeDirectMessage, candidateIDs)
-	var alreadyDelivered []ID
-	var undeliverableIDs []ID
+	deliveredSet := b.frameIDsWithDeliveryRecords(frameType, candidateIDs)
+	var alreadyDelivered, undeliverableIDs []ID
 	for _, id := range candidateIDs {
 		if deliveredSet[id] {
 			alreadyDelivered = append(alreadyDelivered, id)
@@ -371,16 +208,10 @@ func (b *Bounce) pruneDirectMessages(emitEvents bool) {
 			undeliverableIDs = append(undeliverableIDs, id)
 		}
 	}
-	b.markMessagesDelivered(b.database, typeDirectMessage, alreadyDelivered)
-	const batchSize = 500
-	for start := 0; start < len(undeliverableIDs); start += batchSize {
-		batch := undeliverableIDs[start:min(start+batchSize, len(undeliverableIDs))]
-		if err := b.database.Table("direct_messages").Where("id IN ?", batch).Update("undeliverable", true).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable direct messages")
-		}
-	}
+	b.markMessagesDelivered(b.database, frameType, alreadyDelivered)
+	forEachBatch(undeliverableIDs, 500, func(batch []ID) {
+		mustDB(b.database.Table(table).Where("id IN ?", batch).Update("undeliverable", true).Error, "error marking undeliverable "+table)
+	})
 	if emitEvents && len(undeliverableIDs) > 0 {
 		events := make([]Event, len(undeliverableIDs))
 		for i, id := range undeliverableIDs {
@@ -390,68 +221,12 @@ func (b *Bounce) pruneDirectMessages(emitEvents bool) {
 	}
 }
 
+func (b *Bounce) pruneDirectMessages(emitEvents bool) {
+	pruneMessages(b, "direct_messages", typeDirectMessage, emitEvents, func(m directMessage) ID { return m.ID })
+}
+
 func (b *Bounce) pruneGroupMessages(emitEvents bool) {
-	now := time.Now().Unix()
-
-	// Delete messages from the database that are past expiration
-	var expired []groupMessage
-	err := b.database.Clauses(clause.Returning{}).Where("delete_at != 0 AND delete_at <= ?", now).Delete(&expired).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error batch deleting group messages past retention")
-	}
-	if emitEvents && len(expired) > 0 {
-		events := make([]Event, len(expired))
-		for i, gm := range expired {
-			events[i] = DeleteItem{ID: gm.ID}
-		}
-		b.emit(events...)
-	}
-
-	// Mark any messages that can no longer be delivered as undeliverable
-	undeliverableCutoff := now - int64(b.limits.getUndeliverableAfter().Seconds())
-	var candidateIDs []ID
-	err = b.database.
-		Table("group_messages").
-		Where("undeliverable = 0 AND delivered = 0 AND written_at <= ?", undeliverableCutoff).
-		Pluck("id", &candidateIDs).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error selecting group messages that are undeliverable while pruning database")
-	}
-	if len(candidateIDs) == 0 {
-		return
-	}
-
-	deliveredSet := b.frameIDsWithDeliveryRecords(typeGroupMessage, candidateIDs)
-	var alreadyDelivered []ID
-	var undeliverableIDs []ID
-	for _, id := range candidateIDs {
-		if deliveredSet[id] {
-			alreadyDelivered = append(alreadyDelivered, id)
-		} else {
-			undeliverableIDs = append(undeliverableIDs, id)
-		}
-	}
-	b.markMessagesDelivered(b.database, typeGroupMessage, alreadyDelivered)
-	const batchSize = 500
-	for start := 0; start < len(undeliverableIDs); start += batchSize {
-		batch := undeliverableIDs[start:min(start+batchSize, len(undeliverableIDs))]
-		if err := b.database.Table("group_messages").Where("id IN ?", batch).Update("undeliverable", true).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error updating undeliverable field of undeliverable group messages")
-		}
-	}
-	if emitEvents && len(undeliverableIDs) > 0 {
-		events := make([]Event, len(undeliverableIDs))
-		for i, id := range undeliverableIDs {
-			events[i] = MarkMessageUndeliverable{ID: id}
-		}
-		b.emit(events...)
-	}
+	pruneMessages(b, "group_messages", typeGroupMessage, emitEvents, func(m groupMessage) ID { return m.ID })
 }
 
 // nextMessageTimerDeadline finds the soonest expiration or undeliverable deadline across both message tables
@@ -459,47 +234,25 @@ func (b *Bounce) pruneGroupMessages(emitEvents bool) {
 func (b *Bounce) nextMessageTimerDeadline() (int64, bool) {
 	var next int64
 	found := false
-	consider := func(ts int64) {
-		if !found || ts < next {
-			next = ts
+	undeliverableSecs := int64(b.limits.getUndeliverableAfter().Seconds())
+
+	queries := []struct {
+		sql    string
+		offset int64
+	}{
+		{"SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0", 0},
+		{"SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0", 0},
+		{"SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0", undeliverableSecs},
+		{"SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0", undeliverableSecs},
+	}
+	for _, q := range queries {
+		var ts sql.NullInt64
+		mustDB(b.database.Raw(q.sql).Scan(&ts).Error, "error finding next message timer deadline")
+		if ts.Valid && (!found || ts.Int64+q.offset < next) {
+			next = ts.Int64 + q.offset
 			found = true
 		}
 	}
-
-	undeliverableSecs := int64(b.limits.getUndeliverableAfter().Seconds())
-
-	var dmDelete sql.NullInt64
-	if err := b.database.Raw("SELECT MIN(delete_at) FROM direct_messages WHERE delete_at != 0").Scan(&dmDelete).Error; err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message expiration")
-	}
-	if dmDelete.Valid {
-		consider(dmDelete.Int64)
-	}
-
-	var gmDelete sql.NullInt64
-	if err := b.database.Raw("SELECT MIN(delete_at) FROM group_messages WHERE delete_at != 0").Scan(&gmDelete).Error; err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message expiration")
-	}
-	if gmDelete.Valid {
-		consider(gmDelete.Int64)
-	}
-
-	var dmWritten sql.NullInt64
-	if err := b.database.Raw("SELECT MIN(written_at) FROM direct_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&dmWritten).Error; err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next direct message undeliverable deadline")
-	}
-	if dmWritten.Valid {
-		consider(dmWritten.Int64 + undeliverableSecs)
-	}
-
-	var gmWritten sql.NullInt64
-	if err := b.database.Raw("SELECT MIN(written_at) FROM group_messages WHERE undeliverable = 0 AND delivered = 0").Scan(&gmWritten).Error; err != nil {
-		log.WithFields(log.Fields{"error": err.Error()}).Fatal("error finding next group message undeliverable deadline")
-	}
-	if gmWritten.Valid {
-		consider(gmWritten.Int64 + undeliverableSecs)
-	}
-
 	return next, found
 }
 
@@ -555,11 +308,7 @@ func (b *Bounce) pruneUndeliverableCustomScopes() {
 
 	// Prune update groups
 	err := deleteEach[updateGroup](b.database, "custom_scope != ? AND timestamp < ?", NilID, deleteBefore)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error pruning update groups")
-	}
+	mustDB(err, "error pruning update groups")
 }
 
 func (b *Bounce) pruneUnverifiedUpdateGroups() {
@@ -583,11 +332,7 @@ func (b *Bounce) pruneUnverifiedUpdateGroups() {
 			NilID,
 			false,
 		).Find(&orphans).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up unverified update groups")
-	}
+	mustDB(err, "database error looking up unverified update groups")
 
 	creationCache := map[ID]bool{}
 	stateCache := map[ID]*groupState{}
@@ -641,28 +386,18 @@ func (b *Bounce) pruneEarlyConfirmations() {
 			Where("saved_at < ? AND update_group_id NOT IN (SELECT id FROM update_groups)", cutoff).
 			Limit(500).
 			Pluck("id", &ids).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error loading early confirmations to prune")
-		}
+		mustDB(err, "error loading early confirmations to prune")
 		if len(ids) == 0 {
 			return
 		}
 		if err := b.database.Where("frame_id IN ? AND frame_type = ?", ids, typeConfirmation).Delete(&deliveryRecord{}).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error pruning early confirmation delivery records")
+			log.WithError(err).Fatal("error pruning early confirmation delivery records")
 		}
 		if err := deleteSignatures(b.database, ids, typeConfirmation); err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error pruning early confirmation signatures")
+			log.WithError(err).Fatal("error pruning early confirmation signatures")
 		}
 		if err := b.database.Where("id IN ?", ids).Delete(&confirmation{}).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("error pruning early confirmations")
+			log.WithError(err).Fatal("error pruning early confirmations")
 		}
 	}
 }
@@ -714,36 +449,18 @@ func (b *Bounce) messageAttachments(messageIDs []ID) (map[ID][]ImageAttachment, 
 	var fileRows []fileAttachment
 
 	if messageIDs == nil {
-		if err := b.database.Find(&imageRows).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up image attachments")
-		}
-		if err := b.database.Find(&fileRows).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up file attachments")
-		}
-	} else if len(messageIDs) > 0 {
-		const batchSize = 500
-		for start := 0; start < len(messageIDs); start += batchSize {
-			batch := messageIDs[start:min(start+batchSize, len(messageIDs))]
+		mustDB(b.database.Find(&imageRows).Error, "database error looking up image attachments")
+		mustDB(b.database.Find(&fileRows).Error, "database error looking up file attachments")
+	} else {
+		forEachBatch(messageIDs, 500, func(batch []ID) {
 			var imgBatch []imageAttachment
-			if err := b.database.Where("message_id IN ?", batch).Find(&imgBatch).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up image attachments")
-			}
+			mustDB(b.database.Where("message_id IN ?", batch).Find(&imgBatch).Error, "database error looking up image attachments")
 			imageRows = append(imageRows, imgBatch...)
 
 			var fileBatch []fileAttachment
-			if err := b.database.Where("message_id IN ?", batch).Find(&fileBatch).Error; err != nil {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error looking up file attachments")
-			}
+			mustDB(b.database.Where("message_id IN ?", batch).Find(&fileBatch).Error, "database error looking up file attachments")
 			fileRows = append(fileRows, fileBatch...)
-		}
+		})
 	}
 
 	imagesByMsg := make(map[ID][]ImageAttachment, len(imageRows))
@@ -811,11 +528,7 @@ func (b *Bounce) getInitialState() InitialState {
 
 		var allEncryptedSyncDevices []encryptedDevice
 		err = b.database.Where("user_id = ?", dbProfile.ID).Find(&allEncryptedSyncDevices).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error getting all encrypted sync devices")
-		}
+		mustDB(err, "database error getting all encrypted sync devices")
 		for _, ed := range allEncryptedSyncDevices {
 			b.setEncryptedDeviceOwner(ed.ID, dbProfile.ID)
 			syncDevices = append(
@@ -833,19 +546,13 @@ func (b *Bounce) getInitialState() InitialState {
 			)
 		}
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up profile user")
+		log.WithError(err).Fatal("database error looking up profile user")
 	}
 
 	// Load all users
 	users := []user{}
 	err = b.database.Where("profile = ?", false).Find(&users).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all users")
-	}
+	mustDB(err, "database error looking up all users")
 	chatUsers := []User{}
 	for _, u := range users {
 		chatUsers = append(chatUsers, u.exportedUser())
@@ -889,11 +596,7 @@ func (b *Bounce) getInitialState() InitialState {
 	// Load all groups
 	groups := []group{}
 	err = b.database.Preload(clause.Associations).Find(&groups).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up all groups")
-	}
+	mustDB(err, "database error looking up all groups")
 	chatGroups := []Group{}
 	for _, g := range groups {
 		imageHistory, err := parseIDList(g.Images)
@@ -933,9 +636,7 @@ func (b *Bounce) getInitialState() InitialState {
 					}).Error("group final state contains invited user not in database")
 					continue
 				} else {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("database error looking up user")
+					log.WithError(err).Fatal("database error looking up user")
 				}
 			}
 			invitedList = append(invitedList, User{ID: invitedID, Name: u.Name})
@@ -1175,21 +876,13 @@ func (b *Bounce) getInitialState() InitialState {
 
 	var pendingFiles []file
 	err = b.database.Where("downloaded = ? AND wanted = ? AND size > ?", false, true, EmbeddedFileLimit).Find(&pendingFiles).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error looking up files in progress")
-	}
+	mustDB(err, "database error looking up files in progress")
 	fileProgress := b.fileProgressForFiles(pendingFiles)
 
 	var exportedDrafts []Draft
 	var drafts []draft
 	err = b.database.Find(&drafts).Error
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("database error finding drafts")
-	}
+	mustDB(err, "database error finding drafts")
 	latestDrafts := map[ID]draft{}
 	for _, d := range drafts {
 		existing, ok := latestDrafts[d.Thread]
@@ -1203,10 +896,8 @@ func (b *Bounce) getInitialState() InitialState {
 		if b.ephemeral.draftCache == nil {
 			b.ephemeral.draftCache = map[ID]*draft{}
 		}
-		dr := &draft{
-			Signer:    d.Signer,
-			ID:        d.ID,
-			Thread:    d.Thread,
+		dr := &draft{SignedBase: wire.SignedBase{Signer: d.Signer,
+			ID: d.ID}, Thread: d.Thread,
 			Text:      d.Text,
 			Timestamp: d.Timestamp,
 			Saved:     true,
@@ -1217,9 +908,7 @@ func (b *Bounce) getInitialState() InitialState {
 
 	securityStatus, err := b.securityStatus()
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Warn("error loading security status for initial state")
+		log.WithError(err).Warn("error loading security status for initial state")
 	}
 
 	// Create the initial state for the UI

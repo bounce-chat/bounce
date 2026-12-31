@@ -3,6 +3,7 @@ package chat
 import (
 	"crypto/rand"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"os"
 	"os/exec"
 	"strings"
@@ -201,10 +202,8 @@ func (o *bnc01Onion) carriedAddListener() []byte {
 	if err != nil {
 		panic(err)
 	}
-	ud := updateDevice{
-		Signer:    o.deviceID,
-		Nonce:     newNonce(),
-		Target:    o.deviceID,
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: o.deviceID,
+		Nonce: newNonce()}, Target: o.deviceID,
 		Type:      updateDeviceTypeAddListener,
 		Data:      payloadBytes,
 		Timestamp: ts,
@@ -344,10 +343,8 @@ func bnc01GroupCreationFrame(gc groupCreation, sig *signature) frame {
 // signature in memory so it can be delivered with deliverStored/testFrameFor or copied
 // into a database with bnc01CopySignature without polluting b.database.
 func bnc01BuildUG(b *Bounce, actor, target ID, ts int64, typ uint16, data []byte) *updateGroup {
-	ug := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     actor,
+	ug := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: actor,
 		Target:    target,
 		Timestamp: ts,
 		Type:      typ,
@@ -382,9 +379,7 @@ func bnc01CopySignature(t *testing.T, dst, src *Bounce, frameID ID, frameType ui
 // bnc01Original builds an original device with no introduction. Pass includeSelfSig=false
 // only when the test deliberately exercises a missing self-signature.
 func bnc01Original(owner ID, key *bnc01Onion, timestamp int64, includeSelfSig ...bool) device {
-	d := device{
-		Nonce:               newNonce(),
-		UserID:              owner,
+	d := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: owner,
 		SignatureGeneration: key.sigGen,
 		PublicSigningKey:    key.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: key.id(), Timestamp: timestamp, Network: "testnet", Address: key.addr()}},
@@ -399,9 +394,7 @@ func bnc01Original(owner ID, key *bnc01Onion, timestamp int64, includeSelfSig ..
 }
 
 func bnc01OriginalFromTestnet(owner ID, n *testnet, timestamp int64, includeSelfSig ...bool) device {
-	d := device{
-		Nonce:               newNonce(),
-		UserID:              owner,
+	d := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: owner,
 		SignatureGeneration: n.sigGen,
 		PublicSigningKey:    n.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: n.deviceID, Timestamp: timestamp, Network: n.Name(), Address: n.Address()}},
@@ -417,9 +410,7 @@ func bnc01OriginalFromTestnet(owner ID, n *testnet, timestamp int64, includeSelf
 
 func bnc01OriginalFromBounce(owner ID, b *Bounce, timestamp int64) device {
 	devID := b.localDeviceID
-	d := device{
-		Nonce:               newNonce(),
-		UserID:              owner,
+	d := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: owner,
 		SignatureGeneration: b.localSigGen,
 		PublicSigningKey:    b.localPublicSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: devID, Timestamp: timestamp, Network: b.network.Name(), Address: b.network.Address()}},
@@ -433,9 +424,7 @@ func bnc01OriginalFromBounce(owner ID, b *Bounce, timestamp int64) device {
 
 // bnc01SyntheticUser builds a synthetic user whose ID is derived from its self-signed original device.
 func bnc01SyntheticUser(name string, key *bnc01Onion, timestamp int64) user {
-	d := device{
-		Nonce:               newNonce(),
-		SignatureGeneration: key.sigGen,
+	d := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, SignatureGeneration: key.sigGen,
 		PublicSigningKey:    key.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: key.id(), Timestamp: timestamp, Network: "testnet", Address: key.addr()}},
 		CarriedAddListeners: [][]byte{key.carriedAddListener()},
@@ -488,10 +477,8 @@ func bnc01MarshalUser(b *Bounce) []byte {
 // id, their real key) invites `invitee` into `groupID`, carrying `dev` as that
 // user's sole device.
 func bnc01ForgeInvite(actor *Bounce, groupID, invitee ID, dev device) frame {
-	return bnc01BounceFrame(actor, &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     actor.currentUserID(),
+	return bnc01BounceFrame(actor, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: actor.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeInviteUser,
@@ -509,13 +496,11 @@ func bnc01MarshalForgedUser(id ID, dev device) []byte {
 
 // bnc01Confirmation builds a confirmation of an updateGroup, signed by `signer`.
 func bnc01Confirmation(signer *Bounce, ugID, target ID) *confirmation {
-	c := confirmation{
-		Signer:        signer.localDeviceID,
-		Nonce:         newNonce(),
-		UpdateGroupID: ugID,
-		Destination:   target,
-		Author:        signer.currentUserID(),
-		Timestamp:     time.Now().Unix(),
+	c := confirmation{SignedContentFrame: wire.SignedContentFrame{Signer: signer.localDeviceID,
+		Nonce: newNonce()}, UpdateGroupID: ugID,
+		Destination: target,
+		Author:      signer.currentUserID(),
+		Timestamp:   time.Now().Unix(),
 	}
 	c.ID = c.generateID()
 	sig := testSignStruct(signer, typeConfirmation, &c)
@@ -678,10 +663,8 @@ func bnc01EstablishGroup(t *testing.T, target, creator *Bounce, name string) ID 
 	h, hSig := creator.createGroupCreation(NewGroup{Name: name})
 
 	targetBytes := bnc01MarshalUser(target)
-	deliverFrame(target, creatorDevID, bnc01BounceFrame(creator, &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     creator.currentUserID(),
+	deliverFrame(target, creatorDevID, bnc01BounceFrame(creator, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: creator.currentUserID(),
 		Target:    h.ID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeInviteUser,
@@ -716,9 +699,7 @@ func bnc01BuildAddUser(t *testing.T, offerUser, requesterUser user, offerOnion, 
 	if err != nil {
 		t.Fatalf("marshal requester user: %v", err)
 	}
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(offerUser.ID, requesterUser.ID),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(offerUser.ID, requesterUser.ID),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
@@ -807,9 +788,7 @@ func TestBNC01_A1_ExistingDeviceClaimRejected(t *testing.T) {
 	// device is the offer device.
 	offerBytes, _ := msgpack.Marshal(counterparty)
 	requesterBytes, _ := msgpack.Marshal(myUser)
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(counterparty.ID, myUser.ID),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(counterparty.ID, myUser.ID),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       offerBytes,
 		RequesterUser:   requesterBytes,
@@ -873,9 +852,7 @@ func bnc01DuplicatedPairPayload(t *testing.T, meID ID) (payload []byte, requeste
 	s := bnc01NewOnion() // signed child of O, EARLY timestamp -> sorts first
 
 	oDev := bnc01Original(meID, o, 100)
-	sDev := device{
-		Nonce:               newNonce(),
-		UserID:              meID,
+	sDev := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: meID,
 		SignatureGeneration: s.sigGen,
 		PublicSigningKey:    s.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: s.id(), Timestamp: 50, Network: "testnet", Address: s.addr()}},
@@ -911,9 +888,7 @@ func bnc01FabricatedGroupPayload(t *testing.T, meID ID) (payload []byte, request
 	z := bnc01NewOnion() // signed child of X
 
 	xDev := bnc01Original(meID, x, 300)
-	yDev := device{
-		Nonce:               newNonce(),
-		UserID:              meID,
+	yDev := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: meID,
 		SignatureGeneration: y.sigGen,
 		PublicSigningKey:    y.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: y.id(), Timestamp: 50, Network: "testnet", Address: y.addr()}},
@@ -927,9 +902,7 @@ func bnc01FabricatedGroupPayload(t *testing.T, meID ID) (payload []byte, request
 	yDev.Signature.SignatureOfNewDevice = x.signDevice(deviceIntroductionHash(yDev), deviceIntroductionContext)
 	yDev.ID = yDev.generateID()
 	yDev.SelfSignature = y.signDevice(deviceSelfSignatureDigest(yDev), deviceSelfSignatureContext)
-	zDev := device{
-		Nonce:               newNonce(),
-		UserID:              meID,
+	zDev := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: meID,
 		SignatureGeneration: z.sigGen,
 		PublicSigningKey:    z.pubSignKey,
 		Listeners:           []listener{{ID: NewID(), DeviceID: z.id(), Timestamp: 100, Network: "testnet", Address: z.addr()}},
@@ -1031,10 +1004,8 @@ func TestBNC01_A2_DuplicatedPair_AdminEscalation(t *testing.T) {
 	me.handleAddUser(requesterDevice, payload, nil, false)
 
 	// Forged promotion of Bob, Actor=receiver, signed by the planted onion.
-	promote := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     meID,
+	promote := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: meID,
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypePromoteAdmin,
@@ -1120,10 +1091,8 @@ func TestBNC01_A2_FabricatedGroup_AdminEscalation(t *testing.T) {
 	payload, requesterDevice, planted := bnc01FabricatedGroupPayload(t, meID)
 	me.handleAddUser(requesterDevice, payload, nil, false)
 
-	promote := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     meID,
+	promote := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: meID,
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypePromoteAdmin,
@@ -1214,18 +1183,16 @@ func TestBNC01_A3_ColdStartThreeFrame(t *testing.T) {
 	// frame 1: invite me into H (so writeGroupConsensus runs for me and the
 	// invitedBy gate at :287 finds bob, whom me already knows).
 	meBytes := bnc01MarshalUser(me)
-	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{
-		Nonce: newNonce(),
-		ID:    NewID(), Actor: bobID, Target: h.ID, Timestamp: base,
+	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, Target: h.ID, Timestamp: base,
 		Type: updateGroupTypeInviteUser, Data: meBytes,
 	}), false)
 
 	// frame 2: invite a FABRICATED alice whose only device is the attacker device.
 	forged := user{ID: aliceID, Devices: []device{bnc01OriginalFromTestnet(aliceID, evil, base)}}
 	forgedBytes, _ := msgpack.Marshal(forged)
-	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{
-		Nonce: newNonce(),
-		ID:    NewID(), Actor: bobID, Target: h.ID, Timestamp: base + 1,
+	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, Target: h.ID, Timestamp: base + 1,
 		Type: updateGroupTypeInviteUser, Data: forgedBytes,
 	}), false)
 
@@ -1249,8 +1216,7 @@ func TestBNC01_A3_ColdStartThreeFrame(t *testing.T) {
 	t.Logf("A3 cold: H.addressMap[evil] after cold reload = %v (alice=%v)", bnc01AddressMapGet(me, cs, evilID), aliceID)
 
 	// forged DM attributed to alice, delivered from the attacker device.
-	dm := directMessage{
-		Signer: evilID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: aliceID,
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: evilID, Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: aliceID,
 		Xor: xor(meID, aliceID), Text: "FORGED, NOT WRITTEN BY ALICE",
 	}
 	dm.ID = dm.generateID()
@@ -1316,9 +1282,8 @@ func TestBNC01_A3_MarginalOneFrame(t *testing.T) {
 	// ---- ATTACK: exactly ONE frame ----
 	forged := user{ID: aliceID, Devices: []device{bnc01OriginalFromTestnet(aliceID, evil, time.Now().Unix())}}
 	forgedBytes, _ := msgpack.Marshal(forged)
-	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{
-		Nonce: newNonce(),
-		ID:    NewID(), Actor: bobID, Target: hID, Timestamp: time.Now().Unix() + 5,
+	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, Target: hID, Timestamp: time.Now().Unix() + 5,
 		Type: updateGroupTypeInviteUser, Data: forgedBytes,
 	}), false)
 
@@ -1407,9 +1372,8 @@ func TestBNC01_A4_RouteF_MemberInvitesNonMember(t *testing.T) {
 	// ---- ATTACK: 1 forged inviteUser of X into the EXISTING group G ----
 	forged := user{ID: xID, Devices: []device{bnc01OriginalFromTestnet(xID, evil, time.Now().Unix())}}
 	forgedBytes, _ := msgpack.Marshal(forged)
-	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{
-		Nonce: newNonce(),
-		ID:    NewID(), Actor: bobID, Target: groupID, Timestamp: time.Now().Unix(),
+	deliverFrame(me, bobDevID, bnc01BounceFrame(bob, &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, Target: groupID, Timestamp: time.Now().Unix(),
 		Type: updateGroupTypeInviteUser, Data: forgedBytes,
 	}), false)
 
@@ -1428,8 +1392,7 @@ func TestBNC01_A4_RouteF_MemberInvitesNonMember(t *testing.T) {
 	t.Logf("ROUTE-F IMPACT-2: signedByUser(evil, X)=%v", sbu)
 
 	// IMPACT 3: forged DM attributed to X now persists.
-	dm := directMessage{
-		Signer: evilID, Nonce: newNonce(), WrittenAt: time.Now().Unix(), Author: xID,
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: evilID, Nonce: newNonce()}, WrittenAt: time.Now().Unix(), Author: xID,
 		Xor: xor(me.currentUserID(), xID), Text: "FORGED, NOT WRITTEN BY X",
 	}
 	dm.ID = dm.generateID()
@@ -1530,9 +1493,8 @@ func TestBNC01_DeviceRebindSilentCut(t *testing.T) {
 
 	// One forged inviteUser: bob invites `stranger`, but the device carried
 	// REUSES alice's real primary key and signing key, claiming user_id=stranger.
-	rebind := device{
-		ID:                  aliceDev.ID, // <-- known primary key: ON CONFLICT(id) target
-		UserID:              strangerID,  // <-- excluded.user_id that gets written in
+	rebind := device{ContentFrame: wire.ContentFrame{ID: aliceDev.ID}, // <-- known primary key: ON CONFLICT(id) target
+		UserID:              strangerID, // <-- excluded.user_id that gets written in
 		SignatureGeneration: aliceDev.SignatureGeneration,
 		PublicSigningKey:    aliceDev.PublicSigningKey,
 		CarriedAddListeners: alice.carriedAddListenersFor(aliceDevID),
@@ -1669,10 +1631,8 @@ func bnc01A6Child(t *testing.T) {
 	strangerID := NewID()
 
 	// Colliding device record reusing alice's signing key under a mismatched ID.
-	collide := device{
-		ID:                  NewID(),
-		Nonce:               newNonce(),
-		UserID:              strangerID,
+	collide := device{ContentFrame: wire.ContentFrame{ID: NewID(),
+		Nonce: newNonce()}, UserID: strangerID,
 		SignatureGeneration: aliceDev.SignatureGeneration,
 		PublicSigningKey:    aliceDev.PublicSigningKey,
 		CarriedAddListeners: alice.carriedAddListenersFor(aliceDevID),
@@ -1782,10 +1742,8 @@ func TestBNC01_A7a_NilActorUnboundStranger(t *testing.T) {
 	poisonID := NewID()
 	atk := bnc01NewOnion()
 
-	poison := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     NilID, // <- the bypass
+	poison := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: NilID, // <- the bypass
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 5,
 		Type:      updateGroupTypeInviteUser,
@@ -1848,10 +1806,8 @@ func TestBNC01_A7b_RejectedNonAdminMemberInvite(t *testing.T) {
 	base := time.Now().Unix()
 
 	// Admin (me) restricts user management so a non-admin invite will be rejected.
-	restrict := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     meID,
+	restrict := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: meID,
 		Target:    groupID,
 		Timestamp: base + 1,
 		Type:      updateGroupTypeChangeUserManagementPermission,
@@ -1867,10 +1823,8 @@ func TestBNC01_A7b_RejectedNonAdminMemberInvite(t *testing.T) {
 
 	poisonID := NewID()
 	atk := bnc01NewOnion()
-	poison := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     bobID, // truthful: bob really is the actor
+	poison := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, // truthful: bob really is the actor
 		Target:    groupID,
 		Timestamp: base + 2,
 		Type:      updateGroupTypeInviteUser,
@@ -1924,10 +1878,8 @@ func TestBNC01_A7c_RemovedMemberInvite(t *testing.T) {
 	base := time.Now().Unix()
 
 	// Admin (me) removes bob.
-	remove := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     meID,
+	remove := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: meID,
 		Target:    groupID,
 		Timestamp: base + 1,
 		Type:      updateGroupTypeRemoveUser,
@@ -1940,10 +1892,8 @@ func TestBNC01_A7c_RemovedMemberInvite(t *testing.T) {
 
 	poisonID := NewID()
 	atk := bnc01NewOnion()
-	poison := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     bobID, // removed member still passes the actor guard
+	poison := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID, // removed member still passes the actor guard
 		Target:    groupID,
 		Timestamp: base + 2,
 		Type:      updateGroupTypeInviteUser,
@@ -2335,10 +2285,8 @@ func TestBNC01_CatchUpConfirmationLaundering(t *testing.T) {
 
 	// Forged frame 1: a "consistent-shape" invite for admin Bob carrying a device
 	// owned by Bob at the attacker's device.
-	poison := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     NilID,
+	poison := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: NilID,
 		Target:    groupID,
 		Timestamp: base + 6,
 		Type:      updateGroupTypeInviteUser,
@@ -2348,10 +2296,8 @@ func TestBNC01_CatchUpConfirmationLaundering(t *testing.T) {
 
 	// Forged frame 2: promote Carol to admin, Actor = Bob (an admin), signed by the
 	// now-poisoned attacker device.
-	promote := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     bobID,
+	promote := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bobID,
 		Target:    groupID,
 		Timestamp: base + 7,
 		Type:      updateGroupTypePromoteAdmin,
@@ -2475,10 +2421,8 @@ func TestBNC01_AuditPayloadShape(t *testing.T) {
 
 	// The exact audit shape: random user id, device owned by the admin at the
 	// attacker's device.
-	forged := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     bob.currentUserID(), // a real, bound, non-admin member
+	forged := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: bob.currentUserID(), // a real, bound, non-admin member
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeInviteUser,
@@ -2587,10 +2531,8 @@ func TestBNC01_Gap1_PartialReloadStaleBinding(t *testing.T) {
 	// --- honest prior history, delivered as real frames through the real handler ---
 
 	// Alice, an ordinary member, invites Mallory.
-	invite := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     alice.currentUserID(),
+	invite := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: tInv,
 		Type:      updateGroupTypeInviteUser,
@@ -2599,10 +2541,8 @@ func TestBNC01_Gap1_PartialReloadStaleBinding(t *testing.T) {
 	deliverFrame(me, alice.localDeviceID, bnc01BounceFrame(alice, invite), false)
 
 	// Mallory accepts.
-	accept := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     malloryID,
+	accept := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: malloryID,
 		Target:    groupID,
 		Timestamp: tInv + 1,
 		Type:      updateGroupTypeRespondToInvite,
@@ -2616,10 +2556,8 @@ func TestBNC01_Gap1_PartialReloadStaleBinding(t *testing.T) {
 
 	// --- the single attack frame: dated 500s before Mallory's own invite ---
 
-	block := &updateGroup{
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     malloryID,
+	block := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce(),
+		ID: NewID()}, Actor: malloryID,
 		Target:    groupID,
 		Timestamp: tInv - 500,
 		Type:      updateGroupTypeBlock,

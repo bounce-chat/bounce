@@ -7,7 +7,6 @@ import (
 	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const indicatorAlreadySeenRetentionSeconds = int64(60)
@@ -33,7 +32,7 @@ type typingIndicator struct {
 	sig         *signature // Ephemeral wire signature (typing indicators are not persisted)
 }
 
-func (ti *typingIndicator) getID() ID {
+func (ti *typingIndicator) GetID() ID {
 	return ti.ID
 }
 
@@ -46,9 +45,7 @@ func (ti *typingIndicator) getScope(myID ID) int {
 	} else if ti.MessageType == typeGroupMessage {
 		return scopeGroup
 	} else {
-		log.WithFields(log.Fields{
-			"type": ti.MessageType,
-		}).Fatal("unknown message type in typing indicator")
+		log.WithField("type", ti.MessageType).Fatal("unknown message type in typing indicator")
 		return scopeSync
 	}
 }
@@ -59,32 +56,26 @@ func (ti *typingIndicator) getDestination(myID ID) ID {
 	} else if ti.MessageType == typeGroupMessage {
 		return ti.Thread
 	} else {
-		log.WithFields(log.Fields{
-			"type": ti.MessageType,
-		}).Fatal("unknown message type in typing indicator")
+		log.WithField("type", ti.MessageType).Fatal("unknown message type in typing indicator")
 		return NilID
 	}
 }
 
-func (ti *typingIndicator) getType() uint16 {
+func (ti *typingIndicator) FrameType() uint16 {
 	return typeTypingIndicator
 }
 
-func (ti *typingIndicator) getPayload() []byte {
+func (ti *typingIndicator) RawPayload() []byte {
 	if ti.sig != nil && len(ti.sig.Payload) > 0 {
 		return ti.sig.Payload
 	}
 	bytes, err := msgpack.Marshal(ti)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling typing indicator")
-	}
+	mustDB(err, "error marshalling typing indicator")
 
 	return bytes
 }
 
-func (ti *typingIndicator) getWireSignature() (uint32, []byte) {
+func (ti *typingIndicator) WireSignature() (uint32, []byte) {
 	if ti.sig == nil {
 		return 0, nil
 	}
@@ -106,9 +97,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	var ti typingIndicator
 	err := unmarshalMsgpack(payload, &ti)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling typing indicator")
+		log.WithError(err).Error("error unmarshalling typing indicator")
 		return nil, false
 	}
 	ti.sig = sig
@@ -118,9 +107,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 	err = b.database.Select("revoked_at").Where("id = ?", sig.DeviceID).First(&signerDevice).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"signer": sig.DeviceID,
-			}).Error("signer device not found for typing indicator")
+			log.WithField("signer", sig.DeviceID).Error("signer device not found for typing indicator")
 			return nil, false
 		} else {
 			log.WithFields(log.Fields{
@@ -202,9 +189,7 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 				}).Warn("received a valid typing indicator for an unknown group")
 				return nil, false
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("database error querying for a group")
+				log.WithError(err).Fatal("database error querying for a group")
 			}
 		}
 
@@ -230,140 +215,9 @@ func (b *Bounce) handleTypingIndicator(peer ID, payload []byte, sig *signature, 
 		return nil, false
 	}
 
-	// Refresh the frontend if needed
 	b.updateTypingState(ti)
-
-	// Since typing indicators don't use delivery tracking, we don't want to use the standard broadcast function.
-	// If we did, the peer we broadcast to would send the frame right back to us, which isn't needed.  Instead,
-	// we copy the scoping and broadcast functions, and use all the scoped devices except for this peer.
-	b.background(func() { b.manuallySendTypingIndicators(&ti, peer) })
-
+	b.background(func() { b.broadcastWithOptions(&ti, scopeOptions{excludePeer: peer, onlyConnected: true}) })
 	return nil, false
-}
-
-func (b *Bounce) manuallySendTypingIndicators(ti *typingIndicator, excludedPeer ID) {
-	scope := ti.getScope(b.currentUserID())
-	destination := ti.getDestination(b.currentUserID())
-	log.WithFields(log.Fields{
-		"type":        typeTypingIndicator,
-		"scope":       scope,
-		"destination": destination,
-	}).Debug("broadcasting frame")
-
-	broadcastTargets := []*remoteDevice{}
-	if scope == scopeSync {
-		currentUser, exists := b.currentUser()
-		if !exists {
-			log.Fatal("cannot broadcast typing indicator when no current user exists")
-		}
-
-		for _, dev := range currentUser.Devices {
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if dev.ID == excludedPeer {
-				continue
-			}
-			rd := b.getRemoteDevice(dev.ID)
-			if rd.connectedSockets() > 0 {
-				broadcastTargets = append(broadcastTargets, rd)
-			}
-		}
-	} else if scope == scopeUser {
-		// Add their devices
-		var destinationUser user
-		err := b.database.Preload(clause.Associations).First(&destinationUser, "id = ?", destination).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"scope":       scope,
-					"destination": destination,
-					"type":        typeTypingIndicator,
-				}).Error("user not found when determining broadcast scope for typing indicator")
-				return
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error loading user from database")
-			}
-		}
-		for _, dev := range destinationUser.Devices {
-			if dev.ID == excludedPeer {
-				continue
-			}
-			rd := b.getRemoteDevice(dev.ID)
-			if rd.connectedSockets() > 0 {
-				broadcastTargets = append(broadcastTargets, rd)
-			}
-		}
-
-		// Add our devices
-		currentUser, exists := b.currentUser()
-		if !exists {
-			log.Fatal("cannot broadcast typing indicator when no current user exists")
-		}
-
-		for _, dev := range currentUser.Devices {
-			if dev.ID == b.localDeviceID {
-				continue
-			}
-			if dev.ID == excludedPeer {
-				continue
-			}
-			rd := b.getRemoteDevice(dev.ID)
-			if rd.connectedSockets() > 0 {
-				broadcastTargets = append(broadcastTargets, rd)
-			}
-		}
-	} else if scope == scopeGroup {
-		var destinationGroup group
-		err := b.database.Preload("Users.Devices").Preload(clause.Associations).First(&destinationGroup, "id = ?", destination).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				log.WithFields(log.Fields{
-					"scope":       scope,
-					"destination": destination,
-					"type":        typeTypingIndicator,
-				}).Error("group not found when determining broadcast scope for typing indicator")
-			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Fatal("error loading group from database")
-			}
-		}
-		for _, u := range destinationGroup.Users {
-			for _, dev := range u.Devices {
-				if dev.ID == b.localDeviceID {
-					continue
-				}
-				if dev.ID == excludedPeer {
-					continue
-				}
-				rd := b.getRemoteDevice(dev.ID)
-				if rd.connectedSockets() > 0 {
-					broadcastTargets = append(broadcastTargets, rd)
-				}
-			}
-		}
-	} else {
-		log.WithFields(log.Fields{
-			"scope": scope,
-		}).Fatal("unsupported scope for typing indicators")
-	}
-
-	frameType, payload, sigVersion, sigData, ok := b.resolveWireFrame(ti)
-	if !ok {
-		return
-	}
-	es := encodedSendable{
-		frameType:  frameType,
-		payload:    payload,
-		sigVersion: sigVersion,
-		sigData:    sigData,
-	}
-	for _, peer := range broadcastTargets {
-		go peer.send(es)
-	}
 }
 
 func (b *Bounce) typingIndicatorAlreadySeen(id ID) bool {
@@ -506,9 +360,7 @@ func (b *Bounce) clearUserTypingIndicator(userID, threadID ID, threadType uint16
 func (b *Bounce) typingIndicatorsEnabledForThread(threadID ID) bool {
 	t, ok := b.ephemeral.threadTypes[threadID]
 	if !ok {
-		log.WithFields(log.Fields{
-			"thread_id": threadID,
-		}).Warn("unknown thread type for typing indicators")
+		log.WithField("thread_id", threadID).Warn("unknown thread type for typing indicators")
 		return false
 	}
 
@@ -525,106 +377,59 @@ func (b *Bounce) typingIndicatorsEnabledForThread(threadID ID) bool {
 	return false
 }
 
-func (b *Bounce) typingIndicatorsEnabledForUser(userID ID) bool {
-	var u user
-	err := b.database.Select("typing_indicators_overridden", "typing_indicators_enabled").First(&u, "id = ?", userID).Error
+func (b *Bounce) typingIndicatorsEnabledForTable(table string, id ID) bool {
+	var row struct {
+		TypingIndicatorsOverridden bool
+		TypingIndicatorsEnabled    bool
+	}
+	err := b.database.Table(table).Select("typing_indicators_overridden", "typing_indicators_enabled").Where("id = ?", id).Take(&row).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Error("user not found looking up typing indicator settings")
 			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error":   err.Error(),
-				"user_id": userID,
-			}).Fatal("database error looking up user typing indicator settings")
 		}
+		mustDB(err, "database error looking up typing indicator settings")
 	}
-	if u.TypingIndicatorsOverridden {
-		return u.TypingIndicatorsEnabled
-	}
-
-	var defaultSendTypingIndicators bool
-	err = b.database.Model(&profileSettings{}).Select("default_send_typing_indicators").Where("user_id = ?", b.currentUserID()).First(&defaultSendTypingIndicators).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("profile settings not found looking up typing indicator settings")
-			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up default typing indicator settings")
-		}
-	}
-	return defaultSendTypingIndicators
-}
-
-func (b *Bounce) TypingInDirectMessage(userID ID) {
-	b.enqueueAction(func() {
-		b.typingInDirectMessage(userID)
-	})
-}
-
-func (b *Bounce) typingInDirectMessage(userID ID) {
-	if !b.typingIndicatorsEnabledForUser(userID) {
-		return
-	}
-	b.broadcastTypingIndicator(xor(userID, b.currentUserID()), typeDirectMessage)
-}
-
-func (b *Bounce) typingIndicatorsEnabledForGroup(groupID ID) bool {
-	var g group
-	err := b.database.Select("typing_indicators_overridden", "typing_indicators_enabled").Take(&g, "id = ?", groupID).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Error("group not found looking up typing indicator settings")
-			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error":    err.Error(),
-				"group_id": groupID,
-			}).Fatal("database error looking up group typing indicator settings")
-		}
-	}
-	if g.TypingIndicatorsOverridden {
-		return g.TypingIndicatorsEnabled
+	if row.TypingIndicatorsOverridden {
+		return row.TypingIndicatorsEnabled
 	}
 
 	var defaultSendTypingIndicators bool
 	err = b.database.Model(&profileSettings{}).Select("default_send_typing_indicators").Where("user_id = ?", b.currentUserID()).Take(&defaultSendTypingIndicators).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Error("profile settings not found looking up typing indicator settings")
 			return false
-		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up default typing indicator settings")
 		}
+		mustDB(err, "database error looking up default typing indicator settings")
 	}
 	return defaultSendTypingIndicators
 }
 
-func (b *Bounce) TypingInGroup(groupID ID) { // TODO: merge with typing in DM?
-	b.enqueueAction(func() {
-		b.typingInGroup(groupID)
-	})
+func (b *Bounce) typingIndicatorsEnabledForUser(userID ID) bool {
+	return b.typingIndicatorsEnabledForTable("users", userID)
+}
+
+func (b *Bounce) TypingInDirectMessage(userID ID) {
+	b.enqueueAction(func() { b.typingInDirectMessage(userID) })
+}
+
+func (b *Bounce) typingInDirectMessage(userID ID) {
+	if b.typingIndicatorsEnabledForUser(userID) {
+		b.broadcastTypingIndicator(xor(userID, b.currentUserID()), typeDirectMessage)
+	}
+}
+
+func (b *Bounce) typingIndicatorsEnabledForGroup(groupID ID) bool {
+	return b.typingIndicatorsEnabledForTable("groups", groupID)
+}
+
+func (b *Bounce) TypingInGroup(groupID ID) {
+	b.enqueueAction(func() { b.typingInGroup(groupID) })
 }
 
 func (b *Bounce) typingInGroup(groupID ID) {
-	if !b.typingIndicatorsEnabledForGroup(groupID) {
-		return
+	if b.typingIndicatorsEnabledForGroup(groupID) {
+		b.broadcastTypingIndicator(groupID, typeGroupMessage)
 	}
-	b.broadcastTypingIndicator(groupID, typeGroupMessage)
 }
 
 func (b *Bounce) broadcastTypingIndicator(threadID ID, messageType uint16) {
@@ -640,11 +445,7 @@ func (b *Bounce) broadcastTypingIndicator(threadID ID, messageType uint16) {
 	}
 
 	wirePayload, err := msgpack.Marshal(ti)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("unable to marshal typing indicator")
-	}
+	mustDB(err, "unable to marshal typing indicator")
 	ti.sig = b.signFrame(typeTypingIndicator, wirePayload)
 
 	// Record that we've already seen this ID before we broadcast it to avoid a broadcast loop

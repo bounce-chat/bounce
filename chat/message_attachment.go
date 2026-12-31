@@ -66,6 +66,33 @@ func deleteMessageAttachmentFile(tx *gorm.DB, fileID ID, messageID ID) error {
 	return deleteEach[file](tx, "id = ? AND attached_to = ? AND type = ?", fileID, messageID, fileTypeMessageAttachment)
 }
 
+func exportImageAttachments(src []imageAttachment) []ImageAttachment {
+	out := make([]ImageAttachment, len(src))
+	for i, ia := range src {
+		out[i] = ImageAttachment{
+			ID:       ia.FileID,
+			Name:     ia.Name,
+			Size:     ia.Size,
+			Width:    ia.Width,
+			Height:   ia.Height,
+			BlurHash: ia.BlurHash,
+		}
+	}
+	return out
+}
+
+func exportFileAttachments(src []fileAttachment) []FileAttachment {
+	out := make([]FileAttachment, len(src))
+	for i, fa := range src {
+		out[i] = FileAttachment{
+			ID:   fa.FileID,
+			Name: fa.Name,
+			Size: fa.Size,
+		}
+	}
+	return out
+}
+
 // Attachment file IDs and metadata are part of a message's content, so they are packed into its ID.  Database row IDs
 // and parent message IDs are assigned locally and are not content.
 func packImageAttachments(ch *contentHasher, attachments []imageAttachment) *contentHasher {
@@ -224,7 +251,7 @@ func (b *Bounce) prepareLargeAttachment(a OutgoingAttachment, data io.Reader, sc
 // at the user's own copy and are left alone, as is anything already published.
 func (b *Bounce) discardPreparedAttachments(ma messageAttachments) {
 	for _, f := range ma.prepared {
-		if !b.platform.isBlobPath(f.Path) {
+		if !b.platform.IsBlobPath(f.Path) {
 			continue
 		}
 		var published int64

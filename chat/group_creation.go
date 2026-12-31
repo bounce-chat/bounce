@@ -2,9 +2,8 @@ package chat
 
 import (
 	"errors"
-	"time"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -14,20 +13,13 @@ import (
 // marshalled group that is contained in this structure.  This prevents any modification to the group during broadcast, as future frames
 // are referencing this group via a hash of its original state.
 type groupCreation struct {
-	Signer    ID `msgpack:"-" gorm:"not null"`
-	ID        ID `gorm:"primary_key;"`
-	Nonce     nonce
-	Timestamp int64
-	SavedAt   int64  `msgpack:"-"`
-	Data      []byte `gorm:"not null"` // Original group structure, msgpacked
+	wire.SignedContentFrame `msgpack:",inline" gorm:"embedded"`
+	Timestamp               int64
+	Data                    []byte `gorm:"not null"` // Original group structure, msgpacked
 
 	// The secret that establishes the group's first key, wrapped for the creator (see group_key.go)
 	KeyWraps      []groupKeyWrap `gorm:"serializer:json"`
 	KeySecretHash []byte
-}
-
-func (gc *groupCreation) getNonce() nonce {
-	return gc.Nonce
 }
 
 func (gc *groupCreation) generateID() ID {
@@ -39,66 +31,21 @@ func (gc *groupCreation) generateID() ID {
 }
 
 func (gc *groupCreation) BeforeCreate(tx *gorm.DB) error {
-	if gc.Signer == NilID || !idMatchesContent(gc) {
-		return errors.New("group creation ID is not generated from its content")
-	}
-	if err := validGroupKeyMaterial(gc.KeyWraps, gc.KeySecretHash); err != nil {
+	if err := beforeCreateSignedContent(gc, "group creation"); err != nil {
 		return err
 	}
-	gc.SavedAt = time.Now().Unix()
-	return nil
+	return validGroupKeyMaterial(gc.KeyWraps, gc.KeySecretHash)
 }
 
 func (gc *groupCreation) AfterDelete(tx *gorm.DB) error {
-	if gc.ID == NilID {
-		return nil
-	}
-	if err := tx.Where("frame_id = ? AND frame_type = ?", gc.ID, typeGroupCreation).Delete(&deliveryRecord{}).Error; err != nil {
-		return err
-	}
-	return deleteSignature(tx, gc.ID, typeGroupCreation)
+	return afterDeleteFrame(tx, gc.ID, typeGroupCreation, true)
 }
 
-func (gc *groupCreation) getID() ID {
-	return gc.ID
-}
-
-func (gc *groupCreation) getScope(_ ID) int {
-	return scopeGroupWithInvites
-}
-
-func (gc *groupCreation) getDestination(_ ID) ID {
-	return gc.ID
-}
-
-func (gc *groupCreation) getType() uint16 {
-	return typeGroupCreation
-}
-
-func (gc *groupCreation) getPayload() []byte {
-	bytes, err := msgpack.Marshal(gc)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error marshalling group creation")
-	}
-
-	return bytes
-}
-
-func (gc *groupCreation) getAuthor() ID {
-	// Since group creations will never be broadcast globally, we don't
-	// need to accurately report the author
-	return NilID
-}
-
-func (gc *groupCreation) getTimestamp() int64 {
-	return gc.Timestamp
-}
-
-func (gc *groupCreation) getSavedAt() int64 {
-	return gc.SavedAt
-}
+func (gc *groupCreation) getScope(_ ID) int      { return scopeGroupWithInvites }
+func (gc *groupCreation) getDestination(_ ID) ID { return gc.ID }
+func (gc *groupCreation) FrameType() uint16      { return typeGroupCreation }
+func (gc *groupCreation) getAuthor() ID          { return NilID }
+func (gc *groupCreation) getTimestamp() int64    { return gc.Timestamp }
 
 func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, catchUp bool) (broadcastable, bool) {
 	if !catchUp {
@@ -114,9 +61,7 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 	var gc groupCreation
 	err := unmarshalMsgpack(payload, &gc)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group creation")
+		log.WithError(err).Error("error unmarshalling group creation")
 		return nil, false
 	}
 	gc.Signer = sig.DeviceID
@@ -143,7 +88,7 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 	if !idMatchesContent(&gc) {
 		log.WithFields(log.Fields{
 			"peer":       peer,
-			"id":         gc.getID(),
+			"id":         gc.GetID(),
 			"content_id": gc.generateID(),
 		}).Error("rejecting group creation with an ID not generated from its content")
 		return nil, false
@@ -153,9 +98,7 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 	var g group
 	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group")
+		log.WithError(err).Error("error unmarshalling group")
 		return nil, false
 	}
 
@@ -224,17 +167,13 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 		}
 	}
 	if !signingDeviceInGroup {
-		log.WithFields(log.Fields{
-			"signing_device": gc.Signer,
-		}).Warn("rejecting group creation not signed by any of the original devices")
+		log.WithField("signing_device", gc.Signer).Warn("rejecting group creation not signed by any of the original devices")
 		return nil, false
 	}
 	if !validDeviceSigningPublicKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) ||
 		deviceIDFromSigningKey(signerDev.SignatureGeneration, signerDev.PublicSigningKey) != gc.Signer ||
 		(!sig.Verified && !verifySignatureWithKey(sig, signerDev.SignatureGeneration, signerDev.PublicSigningKey)) {
-		log.WithFields(log.Fields{
-			"signing_device": gc.Signer,
-		}).Warn("rejecting group creation with invalid signature")
+		log.WithField("signing_device", gc.Signer).Warn("rejecting group creation with invalid signature")
 		return nil, false
 	}
 
@@ -261,9 +200,7 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 	if err == nil {
 		return &existingGroupCreation, false
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("error looking up group creation")
+		log.WithError(err).Fatal("error looking up group creation")
 	}
 
 	// Do not accept a newly arriving group creation signed by an already-revoked device unless an
@@ -294,9 +231,7 @@ func (b *Bounce) handleGroupCreation(peer ID, payload []byte, sig *signature, ca
 		return saveSignature(tx, sig, gc.ID)
 	})
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error saving new group creation")
+		log.WithError(err).Error("error saving new group creation")
 		return nil, false
 	}
 	groupImages, _ := parseIDList(g.Images)
@@ -330,18 +265,14 @@ func (b *Bounce) groupCreationEmbeddedGroup(groupID ID) (group, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return group{}, err
 		} else {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up group creation")
+			log.WithError(err).Fatal("database error looking up group creation")
 		}
 	}
 
 	var g group
 	err = unmarshalMsgpack(gc.Data, &g)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling group in group creation")
+		log.WithError(err).Error("error unmarshalling group in group creation")
 		return group{}, err
 	}
 	g.ID = groupID

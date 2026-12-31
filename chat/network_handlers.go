@@ -40,17 +40,17 @@ func (b *Bounce) networkOffline() {
 	// The network only says this once nothing can be read any more, so every remote device entry is stale.  They
 	// are cleared now, along with the dial cooldowns, so that the audit run by the online report that follows a
 	// recovery dials into a pool that survives rather than one about to be thrown away.
-	b.devicePool.lastDialMutex.Lock()
-	b.devicePool.lastDial = make(map[ID]time.Time)
-	b.devicePool.lastFailedDial = make(map[ID]time.Time)
-	b.devicePool.lastDialMutex.Unlock()
-	b.devicePool.closePendingHandshakes()
-	b.devicePool.deviceMutex.Lock()
-	oldDevices := b.devicePool.devices
-	b.devicePool.devices = make(map[ID]*remoteDevice)
-	b.devicePool.deviceMutex.Unlock()
+	b.devicePool.LastDialMutex.Lock()
+	b.devicePool.LastDial = make(map[ID]time.Time)
+	b.devicePool.LastFailedDial = make(map[ID]time.Time)
+	b.devicePool.LastDialMutex.Unlock()
+	b.devicePool.ClosePendingHandshakes()
+	b.devicePool.DeviceMutex.Lock()
+	oldDevices := b.devicePool.Devices
+	b.devicePool.Devices = make(map[ID]*remoteDevice)
+	b.devicePool.DeviceMutex.Unlock()
 	for _, rd := range oldDevices {
-		rd.shutdown()
+		rd.Shutdown()
 	}
 
 	if !b.encrypted {
@@ -76,14 +76,10 @@ func (b *Bounce) acceptConnections(netProvider Network) {
 				if b.lifecycle.shutdownStarted.Load() || b.lifecycle.networkStopped.Load() {
 					return
 				} else {
-					log.WithFields(log.Fields{
-						"error": err.Error(),
-					}).Fatal("fatal error accepting connection")
+					log.WithError(err).Fatal("fatal error accepting connection")
 				}
 			} else {
-				log.WithFields(log.Fields{
-					"error": err.Error(),
-				}).Debug("error accepting connection")
+				log.WithError(err).Debug("error accepting connection")
 			}
 		} else {
 			log.WithFields(log.Fields{

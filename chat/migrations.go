@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bounce-chat/bounce/chat/internal/storage"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -152,7 +153,7 @@ func writeStorageVersion(configDirectory string, version uint32) error {
 }
 
 func isFreshInstallForMigrations(configDirectory string, databaseFile string) (bool, error) {
-	dbState, err := readDatabaseState(databaseFile)
+	dbState, err := storage.ReadDatabaseState(databaseFile)
 	if err != nil {
 		return false, err
 	}
@@ -160,7 +161,7 @@ func isFreshInstallForMigrations(configDirectory string, databaseFile string) (b
 	if err != nil {
 		return false, err
 	}
-	return dbState == databaseMissing && !verExists, nil
+	return dbState == storage.DatabaseMissing && !verExists, nil
 }
 
 // runStorageMigrations executes Stage 1 (pre-DB, post-unlock) migrations in order.

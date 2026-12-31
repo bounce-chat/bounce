@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"net"
 	"testing"
 	"time"
@@ -145,13 +146,11 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 		defer conn.Close()
 
 		// Send a DM claiming future signature algorithm version 99.
-		futureDM := directMessage{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			WrittenAt: time.Now().Unix(),
-			Author:    alice.currentUserID(),
-			Xor:       xor(alice.currentUserID(), me.currentUserID()),
-			Text:      "future algo message",
+		futureDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+			Author: alice.currentUserID(),
+			Xor:    xor(alice.currentUserID(), me.currentUserID()),
+			Text:   "future algo message",
 		}
 		futureDM.ID = futureDM.generateID()
 		futurePayload, err := msgpack.Marshal(futureDM)
@@ -160,13 +159,11 @@ func TestWireHeaderFramingAndUnknownSignatureAlgorithm(t *testing.T) {
 		assert.NoError(t, writeFrame(conn, typeDirectMessage, futurePayload, 99, futureSig))
 
 		// Immediately follow on the SAME socket with a valid v1-signed DM.
-		validDM := directMessage{
-			Signer:    alice.localDeviceID,
-			Nonce:     newNonce(),
-			WrittenAt: time.Now().Unix(),
-			Author:    alice.currentUserID(),
-			Xor:       xor(alice.currentUserID(), me.currentUserID()),
-			Text:      "valid follow-up message",
+		validDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+			Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+			Author: alice.currentUserID(),
+			Xor:    xor(alice.currentUserID(), me.currentUserID()),
+			Text:   "valid follow-up message",
 		}
 		validDM.ID = validDM.generateID()
 		validSig := testSignStruct(alice, typeDirectMessage, validDM)
@@ -211,13 +208,11 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 	me, alice, _, _ := createUsersAndGroups(t)
 
 	// Persist a directMessage without a signature row.
-	unsignedDM := directMessage{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    me.currentUserID(),
-		Xor:       xor(me.currentUserID(), alice.currentUserID()),
-		Text:      "no signature in db",
+	unsignedDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: me.currentUserID(),
+		Xor:    xor(me.currentUserID(), alice.currentUserID()),
+		Text:   "no signature in db",
 	}
 	unsignedDM.ID = unsignedDM.generateID()
 	assert.NoError(t, me.database.Create(&unsignedDM).Error)
@@ -233,12 +228,12 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 	// Sending unsignedDM followed by a valid keepAlive through writeFrames must emit ONLY the keepAlive.
 	clientTunnel, serverTunnel := newTestDeviceTunnelPair(t, me.localDeviceID, alice.localDeviceID)
 
-	sock := &socket{underlying: clientTunnel, closer: make(chan struct{}), lastRead: time.Now()}
+	sock := &socket{Underlying: clientTunnel, Closer: make(chan struct{}), LastRead: time.Now()}
 	rd := &remoteDevice{
-		peerID:   alice.localDeviceID,
-		messages: make(chan sendable, 4),
-		chunks:   make(chan sendable, 1),
-		sockets:  []*socket{sock},
+		PeerID:   alice.localDeviceID,
+		Messages: make(chan sendable, 4),
+		Chunks:   make(chan sendable, 1),
+		Sockets:  []*socket{sock},
 	}
 	done := make(chan struct{})
 	go func() {
@@ -246,11 +241,11 @@ func TestWriteSideEnforcementRefusesMissingSignature(t *testing.T) {
 		me.writeFrames(rd, sock)
 	}()
 	defer func() {
-		sock.close()
+		sock.Close()
 		<-done
 	}()
-	rd.messages <- &unsignedDM
-	rd.messages <- &keepAlive{}
+	rd.Messages <- &unsignedDM
+	rd.Messages <- &keepAlive{}
 
 	serverTunnel.SetReadDeadline(time.Now().Add(time.Second))
 	ft, _, ver, sig, err := readFrame(serverTunnel, true)
@@ -264,13 +259,11 @@ func TestReadSideEnforcementDropsUnsignedOrTamperedSignedFrames(t *testing.T) {
 	t.Parallel()
 	me, alice, _, _ := createUsersAndGroups(t)
 
-	dm := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    alice.currentUserID(),
-		Xor:       xor(alice.currentUserID(), me.currentUserID()),
-		Text:      "tamper target",
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: alice.currentUserID(),
+		Xor:    xor(alice.currentUserID(), me.currentUserID()),
+		Text:   "tamper target",
 	}
 	dm.ID = dm.generateID()
 	sig := testSignStruct(alice, typeDirectMessage, dm)
@@ -307,13 +300,11 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	}
 
 	// 1. Individual AfterDelete hooks across signed models (including updateDevice, chunkOffer, encryptedChunkOffer).
-	dm := directMessage{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    me.currentUserID(),
-		Xor:       xor(me.currentUserID(), alice.currentUserID()),
-		Text:      "delete me",
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: me.currentUserID(),
+		Xor:    xor(me.currentUserID(), alice.currentUserID()),
+		Text:   "delete me",
 	}
 	dm.ID = dm.generateID()
 	testSaveSignedFrame(t, me, &dm, testSignStruct(me, typeDirectMessage, &dm))
@@ -321,10 +312,8 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	assert.NoError(t, me.database.Delete(&dm).Error)
 	assert.Equal(t, int64(0), sigCount(me, dm.ID, typeDirectMessage))
 
-	ud := updateDevice{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Author:    me.currentUserID(),
+	ud := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Author: me.currentUserID(),
 		Target:    me.localDeviceID,
 		Type:      updateDeviceTypeUpdateName,
 		Data:      []byte("renamed"),
@@ -343,10 +332,8 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	f.AttachedTo = NewID()
 	testSaveSignedFrame(t, me, f, testSignStruct(me, typeFile, f))
 
-	co := chunkOffer{
-		ID:          NewID(),
-		Signer:      me.localDeviceID,
-		Scope:       scopeGroup,
+	co := chunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: me.localDeviceID}, Scope: scopeGroup,
 		Destination: groupID,
 		Author:      me.currentUserID(),
 		FileID:      f.ID,
@@ -356,10 +343,8 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	}
 	testSaveSignedFrame(t, me, &co, testSignStruct(me, typeChunkOffer, &co))
 
-	eco := encryptedChunkOffer{
-		ID:        NewID(),
-		Signer:    me.localDeviceID,
-		FileID:    f.ID,
+	eco := encryptedChunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: me.localDeviceID}, FileID: f.ID,
 		Hash:      f.Chunks[0].EncryptedHash,
 		Location:  me.localDeviceID,
 		Timestamp: time.Now().Unix(),
@@ -376,10 +361,8 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	assert.Equal(t, int64(0), sigCount(me, eco.ID, typeEncryptedChunkOffer))
 
 	// 3. handleChunkUnavailable bulk-deletes chunkOffers and their signatures.
-	co2 := chunkOffer{
-		ID:          NewID(),
-		Signer:      alice.localDeviceID,
-		Scope:       scopeGroup,
+	co2 := chunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: alice.localDeviceID}, Scope: scopeGroup,
 		Destination: groupID,
 		Author:      alice.currentUserID(),
 		FileID:      NewID(),
@@ -395,13 +378,11 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 	assert.Equal(t, int64(0), sigCount(me, co2.ID, typeChunkOffer))
 
 	// 4. pruneEarlyConfirmations bulk-deletes confirmations and their signatures.
-	earlyConf := confirmation{
-		Signer:        alice.localDeviceID,
-		Nonce:         newNonce(),
-		UpdateGroupID: NewID(),
-		Destination:   groupID,
-		Author:        alice.currentUserID(),
-		Timestamp:     time.Now().Unix(),
+	earlyConf := confirmation{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, UpdateGroupID: NewID(),
+		Destination: groupID,
+		Author:      alice.currentUserID(),
+		Timestamp:   time.Now().Unix(),
 	}
 	earlyConf.ID = earlyConf.generateID()
 	testSaveSignedFrame(t, me, &earlyConf, testSignStruct(alice, typeConfirmation, &earlyConf))
@@ -421,10 +402,8 @@ func TestSignatureCleanupOnDeleteAndBulkDelete(t *testing.T) {
 		FullPath:   host.platform.ConfigDirectory + "/blobs/" + h,
 	}
 	assert.NoError(t, host.database.Create(&sr).Error)
-	hostECO := encryptedChunkOffer{
-		ID:        NewID(),
-		Signer:    host.localDeviceID,
-		Hash:      h,
+	hostECO := encryptedChunkOffer{SignedBase: wire.SignedBase{ID: NewID(),
+		Signer: host.localDeviceID}, Hash: h,
 		Location:  host.localDeviceID,
 		Timestamp: time.Now().Unix(),
 	}
@@ -441,25 +420,21 @@ func TestEmbeddedSignatureEnvelopesCatchUpSealedAndCarried(t *testing.T) {
 	// 1. catchUp with an unknown signature version alongside a valid signed frame:
 	//    - unknown-version frame is dropped without acking AND without refusing its reference
 	//    - valid frame is applied and its signature is persisted
-	unknownDM := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    alice.currentUserID(),
-		Xor:       xor(alice.currentUserID(), me.currentUserID()),
-		Text:      "future sig in catchup",
+	unknownDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: alice.currentUserID(),
+		Xor:    xor(alice.currentUserID(), me.currentUserID()),
+		Text:   "future sig in catchup",
 	}
 	unknownDM.ID = unknownDM.generateID()
 	unknownPayload, err := msgpack.Marshal(unknownDM)
 	assert.NoError(t, err)
 
-	validDM := directMessage{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		WrittenAt: time.Now().Unix(),
-		Author:    alice.currentUserID(),
-		Xor:       xor(alice.currentUserID(), me.currentUserID()),
-		Text:      "valid sig in catchup",
+	validDM := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
+		Author: alice.currentUserID(),
+		Xor:    xor(alice.currentUserID(), me.currentUserID()),
+		Text:   "valid sig in catchup",
 	}
 	validDM.ID = validDM.generateID()
 	validSig := testSignStruct(alice, typeDirectMessage, validDM)
@@ -658,10 +633,8 @@ func TestCrossGenerationSignatureAndWrapMismatchRejected(t *testing.T) {
 	// 2. Wire signed-frame verification: claiming Gen 1 for a Gen-2 signed frame (or Gen 2 for Gen 1) must fail.
 	me := newBounceUser("Me")
 	t.Cleanup(me.Shutdown)
-	dm := directMessage{
-		Signer:    me.localDeviceID,
-		Nonce:     newNonce(),
-		Author:    me.currentUserID(),
+	dm := directMessage{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+		Nonce: newNonce()}, Author: me.currentUserID(),
 		Xor:       xor(me.currentUserID(), NewID()),
 		WrittenAt: time.Now().Unix(),
 		Text:      "mismatch",

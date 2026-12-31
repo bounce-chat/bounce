@@ -4,7 +4,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Basekick-Labs/msgpack/v6"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm/clause"
 )
@@ -19,21 +18,11 @@ type encryptedReceive struct {
 	WrappedDEK []byte
 }
 
-func (er encryptedReceive) getID() ID {
+func (er encryptedReceive) GetID() ID {
 	return er.ID
 }
 
-func (er encryptedReceive) getPayload() []byte {
-	bytes, err := msgpack.Marshal(&er)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal encrypted receive")
-	}
-	return bytes
-}
-
-func (er encryptedReceive) getType() uint16 {
+func (er encryptedReceive) FrameType() uint16 {
 	return typeEncryptedReceive
 }
 
@@ -46,7 +35,7 @@ type encryptedCatchUp struct {
 	onComplete func()
 }
 
-func (ecu *encryptedCatchUp) complete() {
+func (ecu *encryptedCatchUp) Complete() {
 	if ecu.onComplete != nil {
 		complete := ecu.onComplete
 		ecu.onComplete = nil
@@ -54,18 +43,8 @@ func (ecu *encryptedCatchUp) complete() {
 	}
 }
 
-func (ecu *encryptedCatchUp) getType() uint16 {
+func (ecu *encryptedCatchUp) FrameType() uint16 {
 	return typeEncryptedCatchUp
-}
-
-func (ecu *encryptedCatchUp) getPayload() []byte {
-	bytes, err := msgpack.Marshal(ecu)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Fatal("cannot msgpack marshal catch up")
-	}
-	return bytes
 }
 
 // recordHostDelivery remembers that a host delivered one of its copies to us, so that it is acked rather than
@@ -99,9 +78,7 @@ func (b *Bounce) handleEncryptedCatchUp(peer ID, payload []byte, _ *signature, _
 	var ecu encryptedCatchUp
 	err := unmarshalMsgpack(payload, &ecu)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted catch up")
+		log.WithError(err).Error("error unmarshalling encrypted catch up")
 		return nil, false
 	}
 
@@ -140,9 +117,7 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 	var er encryptedReceive
 	err := unmarshalMsgpack(payload, &er)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"error": err.Error(),
-		}).Error("error unmarshalling encrypted receive")
+		log.WithError(err).Error("error unmarshalling encrypted receive")
 		return nil, false
 	}
 
@@ -167,9 +142,7 @@ func (b *Bounce) handleEncryptedReceive(peer ID, payload []byte, _ *signature, _
 	handlers := b.getHandlers(false)
 	handler, ok := handlers[decrypted.Type]
 	if !ok {
-		log.WithFields(log.Fields{
-			"type": decrypted.Type,
-		}).Error("encrypted receive type does not have a handler")
+		log.WithField("type", decrypted.Type).Error("encrypted receive type does not have a handler")
 		return nil, false
 	}
 
@@ -236,11 +209,7 @@ func (b *Bounce) generateEncryptedCatchUpFor(peer ID, rr referenceRequest) *encr
 			Select("id, saved_at, rowid AS arrived").
 			Where("id IN ?", batch).
 			Scan(&found).Error
-		if err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up requested encrypted frames")
-		}
+		mustDB(err, "database error looking up requested encrypted frames")
 		arrivals = append(arrivals, found...)
 	}
 	sort.Slice(arrivals, func(i, j int) bool {
@@ -265,9 +234,7 @@ frames:
 
 		var rows []encryptedFrame
 		if err := b.database.Preload("Mailboxes").Where("id IN ?", windowIDs).Find(&rows).Error; err != nil {
-			log.WithFields(log.Fields{
-				"error": err.Error(),
-			}).Fatal("database error looking up encrypted frames")
+			log.WithError(err).Fatal("database error looking up encrypted frames")
 		}
 		byID := make(map[ID]encryptedFrame, len(rows))
 		for _, ef := range rows {
@@ -396,7 +363,7 @@ frames:
 		for frameType, ids := range idsByType {
 			rf := referencedFramesByType[frameType]
 			for _, br := range rf.load(b, ids) {
-				loaded[frameReference{FrameID: br.getID(), Type: br.getType()}] = br
+				loaded[frameReference{FrameID: br.GetID(), Type: br.FrameType()}] = br
 			}
 		}
 
@@ -407,8 +374,8 @@ frames:
 			}
 			if br.getScope(myID) == scopeSync && (!ownerKnown || owner != myID) {
 				log.WithFields(log.Fields{
-					"id":   br.getID(),
-					"type": br.getType(),
+					"id":   br.GetID(),
+					"type": br.FrameType(),
 					"peer": peer,
 				}).Error("refusing to serve sync-scoped frame to a device that is not a sync device")
 				continue
@@ -420,20 +387,20 @@ frames:
 			ef := b.sealForHost(br, peer)
 			if ef == nil {
 				log.WithFields(log.Fields{
-					"id":   br.getID(),
-					"type": br.getType(),
+					"id":   br.GetID(),
+					"type": br.FrameType(),
 				}).Debug("excluding broadcastable from catch up that could not be encrypted")
 				continue
 			}
 
-			payload := ef.getPayload()
+			payload := marshalPayload(ef)
 			if len(cu.Frames) > 0 && total+len(payload) > budget {
 				// This copy was sealed and is not being sent, so no ack will ever name it
 				b.forgetSealedCopy(ef.ID)
 				cu.Incomplete = true
 				break frames
 			}
-			cu.Frames = append(cu.Frames, frame{ID: ef.ID, Type: ef.getType(), Payload: payload})
+			cu.Frames = append(cu.Frames, frame{ID: ef.ID, Type: ef.FrameType(), Payload: payload})
 			copyIDs = append(copyIDs, ef.ID)
 			total += len(payload)
 		}
@@ -447,19 +414,19 @@ frames:
 // real frame IDs and would otherwise learn every frame's real ID and type before it is sealed.
 func (b *Bounce) sendEncryptedUploadCatchUp(peer ID) {
 	rd := b.getRemoteDevice(peer)
-	if !rd.beginEncryptedUpload() {
+	if !rd.BeginEncryptedUpload() {
 		return
 	}
 	done := false
 	defer func() {
 		if !done {
-			rd.finishCatchUp()
+			rd.FinishCatchUp()
 		}
 	}()
 
 	for {
 		b.runEncryptedUploadCatchUp(peer, rd)
-		if !rd.finishEncryptedUpload(!b.lifecycle.shutdownStarted.Load() && rd.connectedSockets() > 0) {
+		if !rd.FinishEncryptedUpload(!b.lifecycle.shutdownStarted.Load() && rd.ConnectedSockets() > 0) {
 			done = true
 			return
 		}
@@ -469,7 +436,7 @@ func (b *Bounce) sendEncryptedUploadCatchUp(peer ID) {
 func (b *Bounce) runEncryptedUploadCatchUp(peer ID, rd *remoteDevice) {
 	giveUpTime := time.Now().Add(1 * time.Minute)
 	for {
-		if b.lifecycle.shutdownStarted.Load() || rd.connectedSockets() < 1 {
+		if b.lifecycle.shutdownStarted.Load() || rd.ConnectedSockets() < 1 {
 			return
 		}
 		offerable := b.getReferenceOfferFor(peer)

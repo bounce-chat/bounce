@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"testing"
 	"time"
 
@@ -24,9 +25,7 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 	carol.attachUserUpdates(&carolUser)
 	carolBytes, _ := msgpack.Marshal(carolUser)
 
-	au := addUser{
-		Nonce:           newNonce(),
-		Xor:             xor(carol.currentUserID(), me.currentUserID()),
+	au := addUser{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, Xor: xor(carol.currentUserID(), me.currentUserID()),
 		Timestamp:       time.Now().Unix(),
 		OfferUser:       meBytes,
 		RequesterUser:   carolBytes,
@@ -44,10 +43,8 @@ func TestOverlapUsersInScopeAreCorrect(t *testing.T) {
 	assert.True(t, carolBr != nil)
 
 	// Make a global update from Alice
-	aliceRename := updateUser{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Target:    alice.currentUserID(),
+	aliceRename := updateUser{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Target: alice.currentUserID(),
 		Timestamp: time.Now().Unix(),
 		Type:      updateUserTypeUpdateName,
 		Data:      []byte("Alice 2"),

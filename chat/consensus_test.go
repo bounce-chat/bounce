@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/bounce-chat/bounce/chat/internal/wire"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +22,8 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Create an update group to unrestrict posting
-	unrestriction := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	unrestriction := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 1,
 		Type:      updateGroupTypeChangePostingPermission,
@@ -34,10 +33,8 @@ func TestMessagesAreValidIfCatchUpGivesPermission(t *testing.T) {
 	unrestrictionSig := testSignStruct(b, typeUpdateGroup, unrestriction)
 
 	// Create a post from a non-admin
-	alicePost := &groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix() + 1,
+	alicePost := &groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "I am allowed to post again",
@@ -70,10 +67,8 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 	b, alice, _, groupID := createUsersAndGroups(t)
 
 	// Create an update group to restrict posting
-	restriction := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	restriction := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeChangePostingPermission,
@@ -83,10 +78,8 @@ func TestMessagesAreInvalidIfCatchUpRemovesPermission(t *testing.T) {
 	restrictionSig := testSignStruct(b, typeUpdateGroup, restriction)
 
 	// Create a post from a non-admin
-	alicePost := &groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix(),
+	alicePost := &groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "I am not allowed to post now",
@@ -126,10 +119,8 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 
 	// Create an update group to make Alice an admin
 	aliceID := alice.currentUserID()
-	promotion := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	promotion := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypePromoteAdmin,
@@ -139,10 +130,8 @@ func TestMessagesAreValidIfUserBecomesAdminWhenRequired(t *testing.T) {
 	promotionSig := testSignStruct(b, typeUpdateGroup, promotion)
 
 	// Create a post from Alice
-	alicePost := &groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix(),
+	alicePost := &groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix(),
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "I am now an admin",
@@ -184,10 +173,8 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Create an update group to demote Alice
-	demotion := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	demotion := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 1,
 		Type:      updateGroupTypeDemoteAdmin,
@@ -197,10 +184,8 @@ func TestMessagesAreInvalidIfUserLoosesAdminWhenRequired(t *testing.T) {
 	demotionSig := testSignStruct(b, typeUpdateGroup, demotion)
 
 	// Create a post from Alice
-	alicePost := &groupMessage{
-		Signer:      alice.localDeviceID,
-		Nonce:       newNonce(),
-		WrittenAt:   time.Now().Unix() + 1,
+	alicePost := &groupMessage{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, WrittenAt: time.Now().Unix() + 1,
 		Author:      alice.currentUserID(),
 		Destination: groupID,
 		Text:        "I am not an admin now",
@@ -237,10 +222,8 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 	stack := newCanonicalStack(initialState, addressMap, revokedMap, groupID, b.currentUserID())
 
 	// Add a restriction to editing permissions to the stack
-	restrictEditing := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	restrictEditing := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 1,
 		Type:      updateGroupTypeChangeGroupEditsPermission,
@@ -257,10 +240,8 @@ func TestAddingConflictToHistoryStackIsIgnored(t *testing.T) {
 	assert.Equal(t, 2, len(stack.history))
 
 	// Try to insert an update group that isn't allowed
-	unauthorizedEdit := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	unauthorizedEdit := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 1,
 		Type:      updateGroupTypeChangeName,
@@ -290,10 +271,8 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 	assert.Equal(t, 5, stackLen)
 
 	// Create an update group that restricts edits and insert
-	restrictEdits := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	restrictEdits := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
@@ -312,10 +291,8 @@ func TestUnconfirmedOldChangesCanBeOverwritten(t *testing.T) {
 	assert.Equal(t, 6, stackLen)
 
 	// Create an edit from Alice that happens later
-	unauthorizedEdit := updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	unauthorizedEdit := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 2,
 		Type:      updateGroupTypeChangeName,
@@ -365,10 +342,8 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 	assert.Equal(t, 5, stackLen)
 
 	// Create an update group that restricts edits and insert
-	restrictEdits := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	restrictEdits := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeChangeGroupEditsPermission,
@@ -396,10 +371,8 @@ func TestTimestampWinsWhenBothConfirmed(t *testing.T) {
 	bnc01CopySignature(t, b, bob, bobConfirmation.ID, typeConfirmation)
 
 	// Create an edit from Alice that happens later
-	unauthorizedEdit := updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	unauthorizedEdit := updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 2,
 		Type:      updateGroupTypeChangeName,
@@ -444,10 +417,8 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 
 	// Create an update for Alice to remove herself from the group, ensure that is gets custom scoped
 	myID := alice.currentUserID()
-	removal := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	removal := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeRemoveUser,
@@ -471,13 +442,13 @@ func TestUpdatesWithCustomScopesGetDeletedWhenAllDelivered(t *testing.T) {
 	}
 
 	// With one user acking, the update and custom scope should still exist
-	alice.handleAck(b.localDeviceID, a.getPayload(), nil, false)
+	alice.handleAck(b.localDeviceID, marshalPayload(a), nil, false)
 	assert.NoError(t, alice.database.First(&removal, "id = ?", removal.ID).Error)
 	var cs customScope
 	assert.NoError(t, alice.database.First(&cs, "id = ?", groupID).Error)
 
 	// After both users ack, the update and custom scope should be deleted
-	alice.handleAck(bob.localDeviceID, a.getPayload(), nil, false)
+	alice.handleAck(bob.localDeviceID, marshalPayload(a), nil, false)
 	assert.Error(t, alice.database.First(&removal, "id = ?", removal.ID).Error)
 	assert.Error(t, alice.database.First(&cs, "id = ?", groupID).Error)
 }
@@ -490,10 +461,8 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 
 	// Create an update to remove myself from the group, ensure that is gets custom scoped
 	myID := alice.currentUserID()
-	removal := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	removal := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeRemoveUser,
@@ -517,10 +486,8 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 	alice.attachUserDeviceListeners(&newUser)
 	newUserBytes, err := msgpack.Marshal(newUser)
 	assert.NoError(t, err)
-	add := &updateGroup{
-		Signer:    b.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     b.currentUserID(),
+	add := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: b.localDeviceID,
+		Nonce: newNonce()}, Actor: b.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 1,
 		Type:      updateGroupTypeInviteUser,
@@ -529,10 +496,8 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 	add.ID = add.generateID()
 	addSig := testSignStruct(b, typeUpdateGroup, add)
 
-	accept := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	accept := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: time.Now().Unix() + 2,
 		Type:      updateGroupTypeRespondToInvite,
@@ -552,7 +517,7 @@ func TestCustomScopesGetRemovedWhenReAddedToGroup(t *testing.T) {
 			testFrameFromSig(accept.ID, acceptSig),
 		},
 	}
-	alice.handleCatchUp(b.localDeviceID, cu.getPayload(), nil, false)
+	alice.handleCatchUp(b.localDeviceID, marshalPayload(cu), nil, false)
 
 	// Make sure Alice is now a member of the group again
 	state, err := alice.currentGroupState(groupID)
@@ -585,10 +550,8 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 
 	mb := bnc01MarshalUser(b)
 
-	add := &updateGroup{
-		Signer:    carol.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     carol.currentUserID(),
+	add := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: carol.localDeviceID,
+		Nonce: newNonce()}, Actor: carol.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: time.Now().Unix(),
 		Type:      updateGroupTypeInviteUser,
@@ -603,7 +566,7 @@ func TestCannotBeAddedToGroupByUnknownUser(t *testing.T) {
 			testFrameFromSig(add.ID, addSig),
 		},
 	}
-	b.handleCatchUp(carol.localDeviceID, cu.getPayload(), nil, false)
+	b.handleCatchUp(carol.localDeviceID, marshalPayload(cu), nil, false)
 
 	// I should not have saved any information from this exchange because I don't know Carol
 	var g group
@@ -643,10 +606,8 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 	seedCarriedUser(t, carol, au)
 
 	// Carol adds alice to the group
-	addAlice := &updateGroup{
-		Signer:    carol.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     carol.currentUserID(),
+	addAlice := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: carol.localDeviceID,
+		Nonce: newNonce()}, Actor: carol.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -657,10 +618,8 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 	addAliceSig := testSignStruct(carol, typeUpdateGroup, addAlice)
 
 	// Alice accepts the invite to the group
-	accept := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	accept := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeRespondToInvite,
@@ -672,11 +631,9 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 
 	// Carol makes Alice an admin
 	aliceID := alice.currentUserID()
-	promote := &updateGroup{
-		Signer:    carol.localDeviceID,
-		Nonce:     newNonce(),
-		ID:        NewID(),
-		Actor:     carol.currentUserID(),
+	promote := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: carol.localDeviceID,
+		Nonce: newNonce(),
+		ID:    NewID()}, Actor: carol.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypePromoteAdmin,
@@ -689,10 +646,8 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 	// Alice adds me to a group Carol created
 	mb := bnc01MarshalUser(b)
 
-	addMe := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	addMe := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    gc.ID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -710,7 +665,7 @@ func TestCanLearnAboutCreatingUserFromGroupInvite(t *testing.T) {
 			testFrameFromSig(addMe.ID, addMeSig),
 		},
 	}
-	b.handleCatchUp(alice.localDeviceID, history.getPayload(), nil, false)
+	b.handleCatchUp(alice.localDeviceID, marshalPayload(history), nil, false)
 
 	// I should now have this group saved as well as Carol's user
 	var g group
@@ -743,10 +698,8 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 	seedCarriedUser(t, carol, au)
 
 	// Alice invites Carol to the group
-	addCarol := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	addCarol := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -761,7 +714,7 @@ func TestCanLearnAboutInvitedUserFromGroupInvite(t *testing.T) {
 			testFrameFromSig(addCarol.ID, addCarolSig),
 		},
 	}
-	b.handleCatchUp(alice.localDeviceID, history.getPayload(), nil, false)
+	b.handleCatchUp(alice.localDeviceID, marshalPayload(history), nil, false)
 
 	// I should now have Carol's user
 	var u user
@@ -807,10 +760,8 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 	}
 
 	// Alice invites Carol to the group
-	addCarol := &updateGroup{
-		Signer:    alice.localDeviceID,
-		Nonce:     newNonce(),
-		Actor:     alice.currentUserID(),
+	addCarol := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID,
+		Nonce: newNonce()}, Actor: alice.currentUserID(),
 		Target:    groupID,
 		Timestamp: ts,
 		Type:      updateGroupTypeInviteUser,
@@ -825,7 +776,7 @@ func TestUserDoesNotJoinGroupWithUnknownUserByDefault(t *testing.T) {
 			testFrameFromSig(addCarol.ID, addCarolSig),
 		),
 	}
-	carol.handleCatchUp(alice.localDeviceID, history.getPayload(), nil, false)
+	carol.handleCatchUp(alice.localDeviceID, marshalPayload(history), nil, false)
 
 	// Carol should not have automatically accepted the invite
 	gs, err := carol.currentGroupState(groupID)
@@ -857,7 +808,7 @@ func TestGroupCreationFieldsAreValidatedBeforeTheyAreStored(t *testing.T) {
 		mutate(&g)
 		data, err := msgpack.Marshal(g)
 		assert.NoError(t, err)
-		gc := groupCreation{Signer: alice.localDeviceID, Nonce: newNonce(), Timestamp: created, Data: data}
+		gc := groupCreation{SignedContentFrame: wire.SignedContentFrame{Signer: alice.localDeviceID, Nonce: newNonce()}, Timestamp: created, Data: data}
 		gc.ID = gc.generateID()
 		payload, sig := signedFrame(t, alice, typeGroupCreation, gc)
 		return gc, payload, sig
@@ -1076,16 +1027,14 @@ func TestThrowawaySignedUpdateCannotSquatUpdateGroupID(t *testing.T) {
 		SignatureVersion: reVer,
 		SignatureData:    reSigData,
 	}}}
-	bob.handleCatchUp(alice.localDeviceID, cu1.getPayload(), nil, false)
+	bob.handleCatchUp(alice.localDeviceID, marshalPayload(cu1), nil, false)
 
 	var squattedCount int64
 	assert.NoError(t, bob.database.Model(&updateGroup{}).Where("id = ?", genuine.ID).Count(&squattedCount).Error)
 	assert.Equal(t, int64(0), squattedCount, "re-signed payload with wrong signer must fail idMatchesContent and store nothing")
 
 	// Attack 2: Alice recomputes an ID bound to throwaway key K and sends it in a catch-up from her socket.
-	forgedCopy := &updateGroup{
-		Nonce:     genuine.Nonce,
-		Actor:     genuine.Actor,
+	forgedCopy := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: genuine.Nonce}, Actor: genuine.Actor,
 		Target:    genuine.Target,
 		Timestamp: genuine.Timestamp,
 		Type:      genuine.Type,
@@ -1114,9 +1063,7 @@ func TestGhostInviteCannotHijackMemberAddress(t *testing.T) {
 	meDev, ok := me.getDeviceByID(me.localDeviceID)
 	assert.True(t, ok)
 	ghostID := NewID()
-	ghostDev := device{
-		Nonce:               newNonce(),
-		UserID:              ghostID,
+	ghostDev := device{ContentFrame: wire.ContentFrame{Nonce: newNonce()}, UserID: ghostID,
 		SignatureGeneration: meDev.SignatureGeneration,
 		PublicSigningKey:    meDev.PublicSigningKey,
 		CarriedAddListeners: me.carriedAddListenersFor(meDev.ID),
@@ -1276,7 +1223,7 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 					testFrameFor(bob, u2),
 				},
 			}
-			eng.handleCatchUp(bob.localDeviceID, cu.getPayload(), nil, false)
+			eng.handleCatchUp(bob.localDeviceID, marshalPayload(cu), nil, false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err)
@@ -1566,10 +1513,8 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		// Single-device creator revokes its own creating device with backdated Timestamp=1.
 		emptyKeep, err := msgpack.Marshal([]ID{})
 		assert.NoError(t, err)
-		revokeSelf := updateDevice{
-			Signer:    me.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    meDev.ID,
+		revokeSelf := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+			Nonce: newNonce()}, Target: meDev.ID,
 			Type:      updateDeviceTypeRevoke,
 			Data:      emptyKeep,
 			Timestamp: 1,
@@ -1620,15 +1565,13 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		m2Key := bnc01NewOnion()
 		m2 := introducedByBounce(meID, me, m2Key, now-300)
 		for _, eng := range []*Bounce{me, alice, bob} {
-			_, accepted := eng.handleDevice(me.localDeviceID, m2.getPayload(), nil, false)
+			_, accepted := eng.handleDevice(me.localDeviceID, marshalPayload(m2), nil, false)
 			assert.True(t, accepted)
 		}
 
 		// M2 promotes Alice at t=now+10 (majority-confirmed by Alice + Bob + Me), and M2 also signs an
 		// unconfirmed rename at t=now+15. Alice then removes Me at t=now+20 (confirmed by Alice + Bob).
-		promoteAlice := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     meID,
+		promoteAlice := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: meID,
 			Target:    groupID,
 			Timestamp: now + 10,
 			Type:      updateGroupTypePromoteAdmin,
@@ -1638,9 +1581,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		confirmPromoteAlice := bnc01Confirmation(alice, promoteAlice.ID, groupID)
 		confirmPromoteBob := bnc01Confirmation(bob, promoteAlice.ID, groupID)
 
-		unconfirmedRename := &updateGroup{
-			Nonce:     newNonce(),
-			Actor:     meID,
+		unconfirmedRename := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Nonce: newNonce()}, Actor: meID,
 			Target:    groupID,
 			Timestamp: now + 15,
 			Type:      updateGroupTypeChangeName,
@@ -1661,10 +1602,8 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 		// Now Me revokes M2 with backdated Timestamp=1.
 		emptyKeep, err := msgpack.Marshal([]ID{})
 		assert.NoError(t, err)
-		revokeM2 := updateDevice{
-			Signer:    me.localDeviceID,
-			Nonce:     newNonce(),
-			Target:    m2.ID,
+		revokeM2 := updateDevice{SignedContentFrame: wire.SignedContentFrame{Signer: me.localDeviceID,
+			Nonce: newNonce()}, Target: m2.ID,
 			Type:      updateDeviceTypeRevoke,
 			Data:      emptyKeep,
 			Timestamp: 1,
@@ -1695,7 +1634,7 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 				testFrameFor(bob, confirmRemoveBob),
 			},
 		}
-		bob.handleCatchUp(alice.localDeviceID, cu.getPayload(), nil, false)
+		bob.handleCatchUp(alice.localDeviceID, marshalPayload(cu), nil, false)
 
 		bobState, err := bob.currentGroupState(groupID)
 		assert.NoError(t, err)
@@ -1735,7 +1674,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 			testFrameFor(alice, removeSock),
 		},
 	}
-	bob.handleCatchUp(alice.localDeviceID, cu1.getPayload(), nil, false)
+	bob.handleCatchUp(alice.localDeviceID, marshalPayload(cu1), nil, false)
 
 	var appliedInvite updateGroup
 	assert.NoError(t, bob.database.First(&appliedInvite, "id = ?", inviteSock.ID).Error)
@@ -1759,7 +1698,7 @@ func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 			testFrameFor(me, promoteAlice),
 		},
 	}
-	bob.handleCatchUp(me.localDeviceID, cu2.getPayload(), nil, false)
+	bob.handleCatchUp(me.localDeviceID, marshalPayload(cu2), nil, false)
 
 	// Bob's projection must succeed, create Sock's user/device rows, and update group_users and admins cleanly.
 	assert.NoError(t, bob.writeGroupConsensus(groupID))
@@ -1850,11 +1789,11 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 
 		// Replay 1: Alice replays the pre-departure creation, invite, accept, and messages via catch-up.
 		replay := catchUp{Frames: preLeaveFrames}
-		bob.handleCatchUp(alice.localDeviceID, replay.getPayload(), nil, false)
+		bob.handleCatchUp(alice.localDeviceID, marshalPayload(replay), nil, false)
 
 		// Replay 2: Unknown device replays the same pre-departure frames.
 		stranger := bnc01NewOnion()
-		bob.handleCatchUp(stranger.id(), replay.getPayload(), nil, false)
+		bob.handleCatchUp(stranger.id(), marshalPayload(replay), nil, false)
 
 		var gCount, gcCount, ugCount, gmCount int64
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
@@ -1880,10 +1819,10 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 				}
 			}
 		}
-		bob.handleCatchUp(alice.localDeviceID, (&catchUp{Frames: partialFrames}).getPayload(), nil, false)
+		bob.handleCatchUp(alice.localDeviceID, marshalPayload((&catchUp{Frames: partialFrames})), nil, false)
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not restore a zombie invite")
-		bob.handleCatchUp(alice.localDeviceID, replay.getPayload(), nil, false)
+		bob.handleCatchUp(alice.localDeviceID, marshalPayload(replay), nil, false)
 		assert.NoError(t, bob.database.Model(&group{}).Where("id = ?", groupID).Count(&gCount).Error)
 		assert.Equal(t, int64(0), gCount, "stale pre-leave invite replay must not clear the departure tombstone")
 
@@ -1950,7 +1889,7 @@ func TestDepartedOrDeletedGroupCannotBeRestoredByReplay(t *testing.T) {
 		}
 
 		// Attacker replays pre-delete frames into Bob while Bob is connected to Me.
-		bob.handleCatchUp(alice.localDeviceID, (&catchUp{Frames: preDeleteFrames}).getPayload(), nil, false)
+		bob.handleCatchUp(alice.localDeviceID, marshalPayload((&catchUp{Frames: preDeleteFrames})), nil, false)
 		time.Sleep(200 * time.Millisecond)
 
 		for _, eng := range []*Bounce{bob, me} {
@@ -2057,8 +1996,8 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 			me.database.Model(&deliveryRecord{}).Where("destination = ?", bob.localDeviceID).Count(&meDeliveries)
 			t.Logf("heal diag: bobGroups=%d bobMsgs=%d gc=%d ug=%d dg=%d refs=%d meDeliveries=%d meSockets=%d bobSockets=%d",
 				bobGroupAfter, bobMsgAfter, gcCount, ugCount, dgCount, refCount, meDeliveries,
-				me.getRemoteDevice(bob.localDeviceID).connectedSockets(),
-				bob.getRemoteDevice(me.localDeviceID).connectedSockets())
+				me.getRemoteDevice(bob.localDeviceID).ConnectedSockets(),
+				bob.getRemoteDevice(me.localDeviceID).ConnectedSockets())
 		}
 		assert.Equal(t, int64(1), bobGroupAfter, "Bob must restore the group once peers re-offer it")
 		assert.Equal(t, int64(1), bobMsgAfter, "Bob must recover pre-split group messages")
@@ -2324,10 +2263,8 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			sockBytes, err := msgpack.Marshal(sockUser)
 			assert.NoError(t, err)
 			inv := bnc01BuildUG(attacker, attackerID, groupID, base+40, updateGroupTypeInviteUser, sockBytes)
-			acc := &updateGroup{
-				Signer:    sockKey.id(),
-				Nonce:     newNonce(),
-				Actor:     sockUser.ID,
+			acc := &updateGroup{SignedContentFrame: wire.SignedContentFrame{Signer: sockKey.id(),
+				Nonce: newNonce()}, Actor: sockUser.ID,
 				Target:    groupID,
 				Timestamp: base + 41,
 				Type:      updateGroupTypeRespondToInvite,
@@ -2335,13 +2272,11 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			}
 			accFrame := bnc01OnionFrame(sockKey, acc)
 
-			conf := confirmation{
-				Signer:        sockKey.id(),
-				Nonce:         newNonce(),
-				UpdateGroupID: delUG.ID,
-				Destination:   groupID,
-				Author:        sockUser.ID,
-				Timestamp:     base + 51,
+			conf := confirmation{SignedContentFrame: wire.SignedContentFrame{Signer: sockKey.id(),
+				Nonce: newNonce()}, UpdateGroupID: delUG.ID,
+				Destination: groupID,
+				Author:      sockUser.ID,
+				Timestamp:   base + 51,
 			}
 			conf.ID = conf.generateID()
 			confPayload, err := msgpack.Marshal(&conf)
@@ -2394,8 +2329,8 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			deliverStored(eng, me.localDeviceID, me, promoteBob, false)
 			deliverStored(eng, me.localDeviceID, me, removeBob, false)
 			deliverStored(eng, alice.localDeviceID, alice, confirmAlice, false)
-			eng.handleCatchUp(bob.localDeviceID, cuAdmit.getPayload(), nil, false)
-			eng.handleCatchUp(bob.localDeviceID, cuDelete.getPayload(), nil, false)
+			eng.handleCatchUp(bob.localDeviceID, marshalPayload(cuAdmit), nil, false)
+			eng.handleCatchUp(bob.localDeviceID, marshalPayload(cuDelete), nil, false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err, "group must not be deleted by backdated sockpuppet electorate inflation")
@@ -2444,7 +2379,7 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 			phase2 = append(phase2, testFrameFor(bob, delUG))
 			phase2 = append(phase2, sockConfs...)
 			cu2 := catchUp{Frames: phase2}
-			eng.handleCatchUp(bob.localDeviceID, cu2.getPayload(), nil, false)
+			eng.handleCatchUp(bob.localDeviceID, marshalPayload(cu2), nil, false)
 
 			liveState, err := eng.currentGroupState(groupID)
 			assert.NoError(t, err)
@@ -2506,7 +2441,7 @@ func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
 			testFrameFor(carol, acceptCarol),
 		},
 	}
-	me.handleCatchUp(alice.localDeviceID, cu.getPayload(), nil, false)
+	me.handleCatchUp(alice.localDeviceID, marshalPayload(cu), nil, false)
 
 	gs, err := me.currentGroupState(groupID)
 	assert.NoError(t, err)
