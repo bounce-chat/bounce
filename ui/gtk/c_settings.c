@@ -410,7 +410,7 @@ void bounce_security_show_recovery_code_dialog(const char *code) {
     g_autofree char *done = bounce_tr("security_code_done");
 
     // Non-dismissible until user explicitly clicks "I have written it down"
-    GtkWidget *win = bounce_modal_new(title, 460, 290, TRUE);
+    GtkWidget *win = bounce_modal_new(title, 460, 340, TRUE);
     char *code_copy = g_strdup(code ? code : "");
     g_object_set_data_full(G_OBJECT(win), "rc-code", code_copy, g_free);
 

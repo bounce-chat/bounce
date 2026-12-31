@@ -150,6 +150,32 @@ func TestArgon2ID(t *testing.T) {
 	assert.NotEqual(t, k1, k3)
 }
 
+func TestArgon2IDScrypt(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "Argon2id-scrypt", Argon2IDScrypt.Name())
+
+	salt := []byte("0123456789abcdef")
+	k1 := Argon2IDScrypt.Derive([]byte("password"), salt, 2, 128, 4, 64)
+	assert.Equal(t, 64, len(k1))
+
+	// Deterministic
+	k2 := Argon2IDScrypt.Derive([]byte("password"), salt, 2, 128, 4, 64)
+	assert.Equal(t, k1, k2)
+
+	// Distinct from Argon2id alone and sensitive to password, salt, and cost
+	argonOnly := Argon2ID.Derive([]byte("password"), salt, 2, 128, 4, 64)
+	assert.NotEqual(t, argonOnly, k1)
+	assert.NotEqual(t, k1, Argon2IDScrypt.Derive([]byte("other"), salt, 2, 128, 4, 64))
+	assert.NotEqual(t, k1, Argon2IDScrypt.Derive([]byte("password"), []byte("fedcba9876543210"), 2, 128, 4, 64))
+	assert.NotEqual(t, k1, Argon2IDScrypt.Derive([]byte("password"), salt, 2, 256, 4, 64))
+
+	// Verify scrypt N scaling stays a power of two <= memoryKiB/2
+	assert.Equal(t, 2, scryptNForMemoryKiB(0))
+	assert.Equal(t, 64, scryptNForMemoryKiB(128))
+	assert.Equal(t, 32768, scryptNForMemoryKiB(64*1024))
+}
+
 func TestHybridHashes(t *testing.T) {
 	t.Parallel()
 

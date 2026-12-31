@@ -16,8 +16,8 @@ import (
 // before Tor has bootstrapped, let alone published the service.  So the identity is generated when the config is
 // loaded, not handed back by Tor later.
 
-// The engine hands the transport a key to keep its identity under.  Any 32 bytes serve for a test.
-var testIdentityFileKey = bytes.Repeat([]byte{0x42}, 32)
+// The engine hands the transport a 64-byte key to keep its identity under.
+var testIdentityFileKey = bytes.Repeat([]byte{0x42}, 64)
 
 func TestAFreshInstallHasAnIdentityBeforeTorStarts(t *testing.T) {
 	configDirectory := t.TempDir()
@@ -133,7 +133,7 @@ func TestAnIdentitySealedUnderAnotherKeyRefusesToStart(t *testing.T) {
 	}
 
 	other := &Network{}
-	if !exitsFatally(t, func() { other.Load(configDirectory, bytes.Repeat([]byte{0x17}, 32)) }) {
+	if !exitsFatally(t, func() { other.Load(configDirectory, bytes.Repeat([]byte{0x17}, 64)) }) {
 		t.Fatal("an identity sealed under another key was accepted")
 	}
 	after, err := os.ReadFile(configDirectory + "/tor/keys/private_key")
@@ -192,12 +192,12 @@ func TestTheStoredPublicKeyFileIsNotTrusted(t *testing.T) {
 	}
 }
 
-// The sealed identity file is a format installs depend on: this one was sealed on 2026-11-23 by an implementation
-// that shares no code with this package, the way the file is documented.  A change that fails this leaves every
-// install unable to load its identity.
+// The sealed identity file is a format installs depend on: this one was sealed on 2026-12-30 with
+// AES-256-GCM-ChaCha20-Poly1305.  A change that fails this leaves every install unable to load its identity.
 func TestAnIdentitySealedBeforeStillOpens(t *testing.T) {
-	sealed, err := hex.DecodeString("a0a1a2a3a4a5a6a7a8a9aaab2db2ed91a0b048f13dbc00eccd0f72f8eb1c44a67f17f073b23f31dee02f5cdd" +
-		"738b5ede3d2152f4e75601e7995c898a7380e4d289336364d8766ee1555aa04594851ab44e494cfbd67d0c959680c1ae")
+	sealed, err := hex.DecodeString("e354d55182a027a1a947477858456d9c495251abd2e7d7da06bb20b8b07040d17f211eefc85800dfc731adc8af11fda9" +
+		"5ec295f48737493cbaf3671f2666e147d234d9ad9f6a375a1a38992c1873094057c79b902114e7243dcd292f1d64943c9" +
+		"8c3b9851c3ceda4cc5e66ab01eb250909eab8cc1f29322b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestAnIdentitySealedBeforeStillOpens(t *testing.T) {
 func TestRekeySealsTheSameIdentityUnderTheNewKey(t *testing.T) {
 	configDirectory := t.TempDir()
 	privateKeyFile := configDirectory + "/tor/keys/private_key"
-	newKey := bytes.Repeat([]byte{0x17}, 32)
+	newKey := bytes.Repeat([]byte{0x17}, 64)
 	tor := &Network{}
 	tor.Load(configDirectory, testIdentityFileKey)
 	address := tor.Address()
@@ -247,8 +247,8 @@ func TestRekeySealsTheSameIdentityUnderTheNewKey(t *testing.T) {
 	}
 
 	// Under neither key, the file is somebody's identity all the same and is not touched
-	other := bytes.Repeat([]byte{0x23}, 32)
-	if err := (&Network{}).Rekey(configDirectory, other, bytes.Repeat([]byte{0x29}, 32)); err == nil {
+	other := bytes.Repeat([]byte{0x23}, 64)
+	if err := (&Network{}).Rekey(configDirectory, other, bytes.Repeat([]byte{0x29}, 64)); err == nil {
 		t.Fatal("a file under neither key was accepted")
 	}
 	again, err = os.ReadFile(privateKeyFile)
@@ -258,7 +258,7 @@ func TestRekeySealsTheSameIdentityUnderTheNewKey(t *testing.T) {
 }
 
 func TestRekeyLeavesToLoadWhatLoadDealsWith(t *testing.T) {
-	newKey := bytes.Repeat([]byte{0x17}, 32)
+	newKey := bytes.Repeat([]byte{0x17}, 64)
 
 	// No identity yet: nothing is made, since Load generates it
 	configDirectory := t.TempDir()

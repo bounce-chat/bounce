@@ -84,7 +84,7 @@ var protocolSuites = map[uint32]*CipherSuite{
 		KEM:                            kem.MLKEM1024HQC5,
 		Hash:                           hashing.SHA256BLAKE3,
 		KDF:                            hashing.HKDFSHA256BLAKE3,
-		PasswordKDF:                    hashing.Argon2ID,
+		PasswordKDF:                    hashing.Argon2IDScrypt,
 		Symmetric:                      symmetric.AES256GCMChaCha20Poly1305,
 		HPKE:                           encapsulationSchemes[EncapsulationGenerationMLKEM1024HQC5],
 	},

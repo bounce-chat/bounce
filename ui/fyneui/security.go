@@ -334,7 +334,7 @@ func (ui *ui) showCreateRecoveryCode() {
 	ui.showDialog(createDialog, nil)
 }
 
-// showRecoveryCode shows a recovery code the one time it can be shown, as two rows of four groups.
+// showRecoveryCode shows a recovery code the one time it can be shown, wrapped in rows of four groups.
 // The code is selectable for manual copy, but focus is placed on Done so it is not pre-selected on open.
 func (ui *ui) showRecoveryCode(code string) {
 	var codeDialog dialog.Dialog

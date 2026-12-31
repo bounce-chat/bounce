@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/bounce-chat/bounce/encryption/sqlcipher"
+	"github.com/bounce-chat/bounce/encryption/symmetric"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -21,15 +23,15 @@ var ErrKeystoreSecretMissing = errors.New("the keystore does not hold this insta
 var ErrKeystoreUnavailable = errors.New("the keystore could not be reached")
 var ErrKeyFileMissing = errors.New("the database is encrypted and its key file is missing")
 
-const databaseKeyContext = "bounce.chat 2026-11-23 database key"
-const networkKeyContext = "bounce.chat 2026-11-23 network identity key"
+const databaseKeyContext = "bounce.chat 2026-12-30 database key"
+const networkKeyContext = "bounce.chat 2026-12-30 network identity key"
 
 func (keys masterKeySet) databaseKey() []byte {
-	return deriveKey(databaseKeyContext, keys.master)
+	return deriveKey(databaseKeyContext, keys.master, sqlcipher.KeySize)
 }
 
 func (keys masterKeySet) networkKey() []byte {
-	return deriveKey(networkKeyContext, keys.master)
+	return deriveKey(networkKeyContext, keys.master, symmetric.AES256GCMChaCha20Poly1305.KeySize())
 }
 
 // sqlcipherKey writes a database key the way SQLCipher takes a raw key, which it then uses as it is instead of
@@ -318,6 +320,16 @@ func checkEncryptedCopy(encryptedFile string, databaseKey []byte, objects int) e
 	if cipherStatus != "1" {
 		encrypted.Close()
 		return errors.New("the encrypted copy of the database is not encrypted")
+	}
+	var provider string
+	err = encrypted.QueryRow("PRAGMA cipher_provider").Scan(&provider)
+	if err != nil {
+		encrypted.Close()
+		return err
+	}
+	if provider != sqlcipher.ProviderName {
+		encrypted.Close()
+		return fmt.Errorf("the encrypted copy of the database used provider %q instead of %q", provider, sqlcipher.ProviderName)
 	}
 
 	// The check returns one row for every page that fails, and none for a sound database

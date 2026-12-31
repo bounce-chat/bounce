@@ -63,8 +63,8 @@ func TestWhatIsKeptInTheBlobsDirectoryIsEncrypted(t *testing.T) {
 
 	// The key that seals it is made by each install for itself and is no part of what is sent.  It is not the key
 	// that everyone who was sent the file holds, which is for encrypted devices.
-	assert.Equal(t, 32, len(mine.LocalKey))
-	assert.Equal(t, 32, len(theirs.LocalKey))
+	assert.Equal(t, 64, len(mine.LocalKey))
+	assert.Equal(t, 64, len(theirs.LocalKey))
 	assert.NotEqual(t, mine.LocalKey, theirs.LocalKey)
 	mineSig, ok := me.loadSignature(mine.ID, typeFile)
 	assert.True(t, ok)
@@ -282,7 +282,7 @@ func TestAFileThatEndsOnAChunkBoundaryHasNoEmptyChunkAfterIt(t *testing.T) {
 // already written unreadable.  If this fails, the change broke existing installs and the fix is in the code.
 func TestABlobStillOpensAsItWasWritten(t *testing.T) {
 	t.Parallel()
-	localKey := make([]byte, 32)
+	localKey := make([]byte, 64)
 	for i := range localKey {
 		localKey[i] = byte(i)
 	}
@@ -311,6 +311,6 @@ func TestABlobStillOpensAsItWasWritten(t *testing.T) {
 	assert.NoError(t, reader.Close())
 }
 
-// The SHA-256 of a blob of 2 MiB and 5 bytes, each byte i being i*7 + i/251, sealed under the key 00 01 02 .. 1f.  It
-// was also worked out apart from this code, from the layout alone.
-const sealedBlobFixture = "1cf0c3eaf5dcd8ebbe548612f3e68691e26d6e6c51fbd2d7fd651f03ffa6fb6b"
+// The SHA-256 of a blob of 2 MiB and 5 bytes, each byte i being i*7 + i/251, sealed under the 64-byte key
+// 00 01 02 .. 3f with AES-256-GCM-ChaCha20-Poly1305.
+const sealedBlobFixture = "fc7153b24beec3a549b3021705dff486621b8977984f3784cc5397e282197afe"

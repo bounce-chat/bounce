@@ -370,7 +370,7 @@ func TestResetWorksOnAnInstallWithNoKeyFile(t *testing.T) {
 	t.Parallel()
 	platform := Platform{ConfigDirectory: t.TempDir()}
 	databaseFile := platform.ConfigDirectory + "/bounce.db"
-	keyedTestDatabase(t, databaseFile, make([]byte, 32))
+	keyedTestDatabase(t, databaseFile, make([]byte, 64))
 	_, _, err := unlock(platform, databaseFile, "")
 	assert.True(t, errors.Is(err, ErrKeyFileMissing))
 
