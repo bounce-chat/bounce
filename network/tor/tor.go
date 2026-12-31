@@ -20,7 +20,7 @@ import (
 
 	"github.com/bounce-chat/bounce/chat"
 	"github.com/bounce-chat/bounce/encryption/symmetric"
-	arti "github.com/bounce-chat/go-arti"
+	arti "github.com/bounce-chat/bounce/network/tor/go-arti"
 	log "github.com/sirupsen/logrus"
 )
 

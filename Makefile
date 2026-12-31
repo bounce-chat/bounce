@@ -2,7 +2,7 @@
 .PHONY: macos-release
 .PHONY: linux-arch-release linux-debian-release linux-debian-release-docker
 .PHONY: android-bind android android-release android-clean
-.PHONY: clean check-version oqs oqs-windows oqs-android
+.PHONY: clean check-version oqs oqs-windows oqs-android arti arti-windows arti-android
 -include .env
 
 # Stamped into the Debian control file and every release asset filename.
@@ -101,12 +101,12 @@ macos-release: check-version
 linux-arch-release: check-version
 	mkdir -p releases
 	rm -f ui/dist/aur/bounce/*.tar.zst ui/dist/aur/bounce-bin/*.tar.zst
-	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-go-arti ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
+	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
 	rm -rf ui/dist/aur/bounce-bin/src ui/dist/aur/bounce-bin/pkg
 	cd ui/dist/aur/bounce && makepkg --clean -f
 	cd ui/dist/aur/bounce-bin && makepkg --clean -f
 	mv ui/dist/aur/bounce/*.tar.zst ui/dist/aur/bounce-bin/*.tar.zst releases/
-	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-go-arti ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
+	rm -rf ui/dist/aur/bounce/bounce ui/dist/aur/bounce/bounce-liboqs ui/dist/aur/bounce/src ui/dist/aur/bounce/pkg
 	rm -rf ui/dist/aur/bounce-bin/src ui/dist/aur/bounce-bin/pkg
 
 linux-debian-release: check-version
@@ -182,3 +182,12 @@ oqs-windows:
 
 oqs-android:
 	$(MAKE) -C encryption/oqs android
+
+arti:
+	$(MAKE) -C network/tor/go-arti lib
+
+arti-windows:
+	$(MAKE) -C network/tor/go-arti lib GOOS=windows GOARCH=$(WINDOWS_GOARCH)
+
+arti-android:
+	$(MAKE) -C network/tor/go-arti android

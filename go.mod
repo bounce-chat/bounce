@@ -2,19 +2,17 @@ module github.com/bounce-chat/bounce
 
 go 1.27.0
 
-replace github.com/bounce-chat/go-arti => ./network/tor/go-arti
-
 require (
 	fyne.io/fyne/v2 v2.8.3
 	github.com/Basekick-Labs/msgpack/v6 v6.1.0
 	github.com/DeRuina/timberjack v1.4.10
 	github.com/alecthomas/assert/v2 v2.11.0
 	github.com/bbrks/go-blurhash v1.2.0
-	github.com/bounce-chat/go-arti v0.0.0-20261129004557-276c07a98315
 	github.com/cretz/bine v0.2.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/google/uuid v1.6.0
 	github.com/keybase/go-keychain v0.0.1
+	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/mdp/qrterminal/v3 v3.2.1
 	github.com/piglig/go-qr v1.1.0
 	github.com/rymdport/go-qrcode v1.2.1
@@ -24,6 +22,7 @@ require (
 	github.com/zeebo/blake3 v0.2.4
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
+	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
 	gorm.io/driver/sqlite v1.6.0
@@ -57,7 +56,6 @@ require (
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
-	github.com/mattn/go-sqlite3 v1.14.53 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
 	github.com/nicksnyder/go-i18n/v2 v2.7.0 // indirect
 	github.com/rymdport/portal v0.4.2 // indirect
@@ -69,7 +67,6 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/mobile v0.0.0-20260730202154-c700fe717e6e // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect

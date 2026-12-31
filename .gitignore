@@ -14,7 +14,6 @@ fyne_metadata_init.go
 /ui/dist/aur/*/pkg
 /ui/dist/aur/*/src
 /ui/dist/aur/bounce/bounce
-/ui/dist/aur/bounce/bounce-go-arti
 /ui/dist/aur/bounce/bounce-liboqs
 
 *.deb
@@ -29,6 +28,8 @@ fyne_metadata_init.go
 /ui/windows/Bounce/Native/bounce_engine.h
 /encryption/oqs/lib
 /encryption/oqs/build
+/network/tor/go-arti/lib
+/network/tor/go-arti/rust/arti-ffi/target
 /ui/windows/Bounce/bin
 /ui/windows/Bounce/obj
 /ui/windows/Bounce.Tests/bin
