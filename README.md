@@ -16,15 +16,15 @@ Bounce is a distributed group chat application that protects metadata, with a fa
 
 ## Design Overview
 
-* Users have cryptographically generated identities and can own multiple devices
-* Each device embeds Tor and I2P routers, and traffic is load balanced across both networks
-* Users meet by scanning a QR code while both are online, or by being introduced in a group; there is no global user namespace
-* Devices peer and gossip frames to other devices whose owners are in the frame's scope, and have an efficient way to catch up when coming back online
-* Offline delivery is not supported in the network architecture, but leaving a device online effectively acts as a private server for yourself and all of your groups
-* Bounce supports encrypted devices that only ever receive and store ciphertext, enabling hosting in less trusted environments like a VPS
-* Group states (name, admin status, etc.) can survive a bad actor attempting to mess with history, so long as the majority of users are honest
-* Bounce uses hybrid post-quantum cryptography everywhere (two post-quantum algorithms for each cryptographic primitive, based on different assumptions) and is crypto-agile; see [encryption](encryption/) for more details
-* For more details, see the [goals](docs/goals.md) and [design document](docs/design.md)
+* Users have cryptographically generated identities and can own multiple devices.
+* Each device embeds Tor and I2P routers, and traffic is load balanced across both networks.
+* Users meet by scanning a QR code while both are online, or by being introduced in a group; there is no global user namespace.
+* Devices peer and gossip frames to other devices whose owners are in the frame's scope, and have an efficient way to catch up when coming back online.
+* Offline delivery is not supported in the network architecture, but leaving a device online effectively acts as a private server for yourself and all of your groups.
+* Bounce supports encrypted devices that only ever receive and store ciphertext, enabling hosting in less trusted environments like a VPS.
+* Group states (name, admin status, etc.) can survive a bad actor attempting to mess with history, so long as the majority of users are honest.
+* Bounce uses hybrid post-quantum cryptography everywhere (two post-quantum algorithms for each cryptographic primitive, based on different assumptions) and is crypto-agile; see [encryption](encryption/) for details.
+* For more information, see the [goals](docs/goals.md) and [design document](docs/design.md).
 
 ## Status
 
