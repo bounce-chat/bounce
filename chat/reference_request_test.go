@@ -67,7 +67,8 @@ func TestReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 func TestEncryptedReferenceRequestLoadsOnlyOnePart(t *testing.T) {
 	t.Parallel()
 	b := &Bounce{encrypted: true, platform: Platform{ConfigDirectory: t.TempDir()}}
-	b.openEncryptedDatabase(randomTestBytes(masterKeySize))
+	_, err := b.openEncryptedDatabase(randomTestBytes(masterKeySize))
+	assert.NoError(t, err)
 	database, err := b.database.DB()
 	assert.NoError(t, err)
 	t.Cleanup(func() { database.Close() })

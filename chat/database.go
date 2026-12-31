@@ -86,7 +86,7 @@ var (
 )
 
 // The DSN a database is opened with holds its key, so only the path is ever logged
-func (b *Bounce) openDatabase(databaseKey []byte) {
+func (b *Bounce) openDatabase(databaseKey []byte) (bool, error) {
 	databasePath := b.platform.ConfigDirectory + "/bounce.db"
 	_, statErr := os.Stat(databasePath)
 	isNewDB := errors.Is(statErr, os.ErrNotExist)
@@ -134,15 +134,25 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 	dbCtx = context.WithValue(dbCtx, bounceContextKey{}, b)
 	b.database = b.database.WithContext(dbCtx)
 
-	// Keep a small SQLite WAL pool (4 connections) so concurrent reads don't wait behind each other; writes still serialize via _txlock=immediate.
+	// Keep a single connection while running schema checks, Stage 2 migrations, and AutoMigrate, then expand to a
+	// small SQLite WAL pool (4 connections) so concurrent reads don't wait behind each other; writes still serialize via _txlock=immediate.
 	sqliteDB, err := b.database.DB()
 	if err != nil {
 		log.WithFields(log.Fields{
 			"error": err.Error(),
 		}).Fatal("error getting underlying database interface from gorm while opening database")
 	}
-	sqliteDB.SetMaxOpenConns(4)
-	sqliteDB.SetMaxIdleConns(4)
+	sqliteDB.SetMaxOpenConns(1)
+	if !isNewDB {
+		if err := checkDowngradeBeforeMigrate(sqliteDB, databaseMigrations, engineMigrations); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
+		if err := runDatabaseMigrations(sqliteDB, databaseMigrations); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
+	}
 
 	// Migrate (under testing.Testing(), replay the cached DDL for brand-new empty DBs in one transaction)
 	usedCachedSchema := false
@@ -252,11 +262,21 @@ func (b *Bounce) openDatabase(databaseKey []byte) {
 		}
 	}
 
+	if isNewDB {
+		if err := stampDatabaseMigrationVersion(sqliteDB, latestDatabaseMigrationVersion(databaseMigrations)); err != nil {
+			sqliteDB.Close()
+			return false, err
+		}
+	}
+	sqliteDB.SetMaxOpenConns(4)
+	sqliteDB.SetMaxIdleConns(4)
+
 	// Ensure this install's local ML-DSA-87 signing identity exists
 	b.ensureLocalDeviceIdentity()
 
 	// Load revoked devices into the in-memory map
 	b.populateRevokedDevices()
+	return isNewDB, nil
 }
 
 // requireEncryptedDatabase stops the engine unless the database it has just opened is being encrypted.  A driver

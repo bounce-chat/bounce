@@ -206,6 +206,14 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 
 	// Only the instance lock is held at this point, so a failure to unlock has nothing else to undo
 	databaseFile := b.platform.ConfigDirectory + "/bounce.db"
+	isFreshInstall, err := isFreshInstallForMigrations(platform.ConfigDirectory, databaseFile)
+	if err != nil {
+		b.actions.closeFIFO(2 * time.Second)
+		b.events.close()
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
 	kf, keys, err := unlock(platform, databaseFile, password)
 	if err != nil {
 		b.actions.closeFIFO(2 * time.Second)
@@ -227,16 +235,57 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 		databaseKey, networkKey = rollMasterKey(kf, platform, b.networks, databaseFile, keys)
 	}
 
-	registerFatalShutdown(b)
-	go b.handleInterrupts()
+	storageCtx := &storageMigrationContext{
+		platform:     platform,
+		keyFile:      kf,
+		keys:         keys,
+		databaseFile: databaseFile,
+		networks:     b.networks,
+		databaseKey:  databaseKey,
+		networkKey:   networkKey,
+	}
+	if err := runStorageMigrations(storageCtx, storageMigrations, isFreshInstall); err != nil {
+		b.actions.closeFIFO(2 * time.Second)
+		b.events.close()
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
+	databaseKey = storageCtx.databaseKey
+	networkKey = storageCtx.networkKey
 
-	b.openDatabase(databaseKey)
+	isNewDB, err := b.openDatabase(databaseKey)
+	if err != nil {
+		b.actions.closeFIFO(2 * time.Second)
+		b.events.close()
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
 	b.openReferenceDatabase()
 	b.removeUnfinishedCopies()
 	for _, netProvider := range b.networks {
 		netProvider.Load(b.platform.ConfigDirectory, networkKey)
 	}
 	b.ensureLocalListeners()
+	if err := runEngineMigrations(b, networkKey, engineMigrations, isNewDB); err != nil {
+		if b.referenceDatabase != nil {
+			if refDB, dbErr := b.referenceDatabase.DB(); dbErr == nil {
+				refDB.Close()
+			}
+		}
+		if sqlDB, dbErr := b.database.DB(); dbErr == nil {
+			sqlDB.Close()
+		}
+		b.actions.closeFIFO(2 * time.Second)
+		b.events.close()
+		b.releaseInstance()
+		runningEngines.Add(-1)
+		return nil, err
+	}
+
+	registerFatalShutdown(b)
+	go b.handleInterrupts()
 	b.loadChunkEngine()
 
 	// Snapshot initial state and enqueue it as the first event on the stream before starting the network or
