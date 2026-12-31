@@ -16,9 +16,15 @@ Bounce is a distributed group chat application that protects metadata, with a fa
 
 ## Design Overview
 
-Each instance of Bounce includes a Tor hidden service, and all connections between devices occur over Tor.  Users can own multiple devices, including encrypted devices that do not have access to the message contents.  Users add contacts by scanning a code on the other person's device, or by meeting them in a group, there is no global namespace of all users.  Messages are scoped to their user or group, and gossiped between devices that are in scope and online.  Devices coming online have an efficient way to catch up.  Group states (name, admin status, etc) can survive a bad actor attempting to mess with history, so long as the majority of users are honest.  For more details, see the [goals](docs/goals.md) and [design document](docs/design.md).
-
-Bounce uses hybrid post-quantum cryptography everywhere (two post-quantum algorithms for each cryptography primitive, based on different assumptions) and is crypto-agile.  See [encryption](encryption/) for more details.
+* Users have cryptographically generated identities and can own multiple devices
+* Each device embeds Tor and I2P routers, and traffic is load balanced across both networks
+* Users meet by scanning a QR code while both are online, or by being introduced in a group; there is no global user namespace
+* Devices peer and gossip frames to other devices whose owners are in the frame's scope, and have an efficient way to catch up when coming back online
+* Offline delivery is not supported in the network architecture, but leaving a device online effectively acts as a private server for yourself and all of your groups
+* Bounce supports encrypted devices that only ever receive and store ciphertext, enabling hosting in less trusted environments like a VPS
+* Group states (name, admin status, etc.) can survive a bad actor attempting to mess with history, so long as the majority of users are honest
+* Bounce uses hybrid post-quantum cryptography everywhere (two post-quantum algorithms for each cryptographic primitive, based on different assumptions) and is crypto-agile; see [encryption](encryption/) for more details
+* For more details, see the [goals](docs/goals.md) and [design document](docs/design.md)
 
 ## Status
 
@@ -81,7 +87,7 @@ Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser Rem
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-First, built the static native libraries for each Android ABI:
+First, build the static native libraries for each Android ABI:
 
 ```bash
 make arti-android
@@ -93,4 +99,4 @@ Then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 
-Copyright 2026 Hayden Parker.  Bounce is licensed under the MIT license unless otherwise specified.  Design assets are licensed under CC BY-NC-ND.
+Copyright 2027 Hayden Parker.  Bounce is licensed under the MIT license unless otherwise specified.  Design assets are licensed under CC BY-NC-ND.
