@@ -44,7 +44,7 @@ Bounce is under active development, and some breaking changes are still expected
 
 ### Building from source
 
-Bounce uses submodules, and should be cloned with:
+Bounce uses a submodule (`liboqs`), and should be cloned with:
 
 `git clone --recurse-submodules https://github.com/bounce-chat/bounce`
 
@@ -53,8 +53,8 @@ Bounce uses submodules, and should be cloned with:
 Build the two static native libraries for your platform (`gmake` on BSD systems):
 
 ```bash
-make -C network/tor/go-arti lib
-make -C encryption/oqs lib
+make arti
+make oqs
 ```
 
 Development builds of the desktop app can be built with `go build`.
@@ -79,7 +79,7 @@ Using `make.ps1` might first require `Set-ExecutionPolicy -Scope CurrentUser Rem
 
 Android is built on linux and requires `gomobile` and `gradle`.  Current build scripts have opinions about the location of the Android SDK that might not be appropriate for all environments.
 
-First run `make -C network/tor/go-arti android` and `make oqs-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
+First run `make arti-android` and `make oqs-android` to generate the native static libraries for each Android ABI, then run `make android` to create `Bounce.apk`, a debuggable development build.
 
 ## License
 

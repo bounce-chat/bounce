@@ -212,9 +212,9 @@ function Invoke-Doctor {
 
     $artiCrate = Join-Path $RepoRoot "network\tor\go-arti\rust\arti-ffi\Cargo.toml"
     if (Test-Path $artiCrate) {
-        Write-Host ("  [OK]      {0,-14} submodule present" -f "go-arti")
+        Write-Host ("  [OK]      {0,-14} present" -f "go-arti")
     } else {
-        Write-Host ("  [MISSING] {0,-14} run: git submodule update --init --recursive" -f "go-arti") -ForegroundColor Red
+        Write-Host ("  [MISSING] {0,-14} expected at network/tor/go-arti/rust/arti-ffi/Cargo.toml" -f "go-arti") -ForegroundColor Red
         $ok = $false
     }
 
@@ -267,7 +267,7 @@ function Invoke-Arti {
     $goArtiDir = Join-Path $RepoRoot "network\tor\go-arti"
     $crateDir = Join-Path $goArtiDir "rust\arti-ffi"
     if (-not (Test-Path (Join-Path $crateDir "Cargo.toml"))) {
-        throw "network/tor/go-arti submodule is not initialized. Run: git submodule update --init --recursive"
+        throw "network/tor/go-arti/rust/arti-ffi/Cargo.toml not found."
     }
 
     $triple = $ArchConfig.RustTriple

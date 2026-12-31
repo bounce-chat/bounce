@@ -30,35 +30,32 @@ optdepends=('gst-libav: H.264/HEVC video playback and thumbnails'
 # !debug because Go's DWARF does not produce a useful -debug split package.
 options=(!debug !lto)
 
-# The submodules are declared as separate sources rather than a recursive clone:
-# makepkg only clones what is in source(), and the AUR requires every input to
-# be declared. prepare() then points each submodule at its local clone so
-# `submodule update` checks out the exact commit bounce pins, rather than
+# The liboqs submodule is declared as a separate source rather than a recursive
+# clone: makepkg only clones what is in source(), and the AUR requires every
+# input to be declared. prepare() then points the submodule at its local clone
+# so `submodule update` checks out the exact commit bounce pins, rather than
 # whatever the upstream default branch happens to be.
 #
-# Only bounce carries a #tag fragment. The submodules deliberately do not: the
-# submodule gitlinks in the tagged bounce tree are what pin them, so a tag here
+# Only bounce carries a #tag fragment. The submodule deliberately does not: the
+# submodule gitlink in the tagged bounce tree is what pins it, so a tag here
 # would be a second, redundant pin that could disagree with the first.
 source=("${pkgname}::git+${url}.git#tag=v${pkgver}"
-        "${pkgname}-go-arti::git+https://github.com/${pkgname}-chat/go-arti.git"
         "${pkgname}-liboqs::git+https://github.com/open-quantum-safe/liboqs.git")
 sha256sums=('SKIP'
-            'SKIP'
             'SKIP')
 
 prepare() {
     cd "${srcdir}/${pkgname}"
 
-    # Rewrite each submodule URL to the sibling clone makepkg already made.
+    # Rewrite the submodule URL to the sibling clone makepkg already made.
     #
-    # That puts the submodules on the `file` transport, which git 2.38.1 stopped
+    # That puts the submodule on the `file` transport, which git 2.38.1 stopped
     # allowing for indirect fetches (CVE-2022-39253): protocol.file.allow
     # defaults to `user`, permitting local paths only for commands invoked
     # directly, and a submodule clone is not one. Nothing to do with what the
-    # submodules contain -- an https submodule URL needs no such flag, and this
+    # submodule contains -- an https submodule URL needs no such flag, and this
     # one does purely because the AUR wants every input declared in source().
     git submodule init
-    git config submodule.go-arti.url "${srcdir}/${pkgname}-go-arti"
     git config submodule.encryption/oqs/liboqs.url "${srcdir}/${pkgname}-liboqs"
     git -c protocol.file.allow=always submodule update
 
@@ -77,8 +74,7 @@ build() {
     export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
 
     # Arti (Rust) and liboqs (C/CMake) both build static libraries that must
-    # exist before the first `go build`. Build them in place inside the
-    # submodule checkouts so the pinned commits are used directly.
+    # exist before the first `go build`.
     make -C network/tor/go-arti lib
     make -C encryption/oqs lib
 

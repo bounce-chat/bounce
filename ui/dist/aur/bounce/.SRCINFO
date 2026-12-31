@@ -26,9 +26,7 @@ pkgbase = bounce
 	options = !debug
 	options = !lto
 	source = bounce::git+https://github.com/bounce-chat/bounce.git#tag=v0.4.1
-	source = bounce-go-arti::git+https://github.com/bounce-chat/go-arti.git
 	source = bounce-liboqs::git+https://github.com/open-quantum-safe/liboqs.git
-	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
 

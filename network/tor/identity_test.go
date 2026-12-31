@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"testing"
 
-	arti "github.com/bounce-chat/go-arti"
+	arti "github.com/bounce-chat/bounce/network/tor/go-arti"
 	log "github.com/sirupsen/logrus"
 )
 

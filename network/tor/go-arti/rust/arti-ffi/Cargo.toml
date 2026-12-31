@@ -1,0 +1,87 @@
+[package]
+name = "arti-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Minimal C ABI over Arti, backing the go-libtor cgo bindings"
+publish = false
+
+[lib]
+name = "arti_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = ["compression"]
+
+# Directory compression. On by default because it cuts the bootstrap download
+# substantially, but it is the one part of the build that pulls in vendored C
+# codecs (liblzma, zstd), so being able to turn it off isolates them when a
+# platform misbehaves: `cargo build --no-default-features`.
+compression = ["arti-client/compression"]
+
+[dependencies]
+arti-client = { version = "0.48", default-features = false, features = [
+    "tokio",
+    "rustls",
+    "onion-service-client",
+    "onion-service-service",
+    "ephemeral-keystore",
+    "experimental-api",
+    "bridge-client",
+    "pt-client",
+    # Compiles SQLite into the archive. Without this the resulting .a has an
+    # undefined reference to the system libsqlite3, which would defeat the
+    # point of linking statically.
+    "static-sqlite",
+] }
+tor-rtcompat = { version = "0.48", features = ["tokio", "rustls"] }
+tor-hsservice = "0.48"
+tor-cell = "0.48"
+tor-proto = "0.48"
+tor-hscrypto = "0.48"
+tor-llcrypto = "0.48"
+tor-config = "0.48"
+tor-keymgr = "0.48"
+tor-persist = "0.48"
+fs-mistrust = "0.16"
+safelog = "0.10"
+
+# Arti leaves the rustls crypto provider to the embedding application. We pick
+# `ring` over `aws-lc-rs` because it cross-compiles cleanly to every target we
+# publish; aws-lc-rs wants cmake and nasm, which the windows-gnu build lacks.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+# Arti logs through `tracing`. Without a subscriber those records are simply
+# discarded, which makes a slow bootstrap indistinguishable from a hung one.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+    "fmt",
+    "env-filter",
+    "ansi",
+    "registry",
+    "std",
+] }
+
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "sync", "time", "macros"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+rand = "0.10"
+
+# Not used directly. Arti's directory compression pulls liblzma in
+# transitively, and without this the archive would carry an undefined
+# reference to the system liblzma. Declaring it here turns on the vendored
+# build via feature unification, so the .a stays self-contained.
+liblzma-sys = { version = "0.4", features = ["static"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# Filesystem paths are stripped via --remap-path-prefix, set by the Makefile.
+# The equivalent `trim-paths` profile option still requires nightly.
+
+[workspace]
