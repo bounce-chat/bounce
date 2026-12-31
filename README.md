@@ -44,7 +44,7 @@ Bounce is under active development, and some breaking changes are still expected
 
 ### Building from source
 
-Bounce uses a submodule (`liboqs`), and should be cloned with:
+Bounce uses submodules, and should be cloned with:
 
 `git clone --recurse-submodules https://github.com/bounce-chat/bounce`
 
