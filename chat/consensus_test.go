@@ -1160,9 +1160,9 @@ func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
 	for _, reverseOrder := range []bool{false, true} {
 		t.Run(fmt.Sprintf("demotion_reverse_%v", reverseOrder), func(t *testing.T) {
 			me, alice, bob, groupID := createUsersAndGroups(t)
-			me.networkOffline()
-			alice.networkOffline()
-			bob.networkOffline()
+			me.networkOffline(me.network.Name())
+			alice.networkOffline(alice.network.Name())
+			bob.networkOffline(bob.network.Name())
 
 			meID, bobID := me.currentUserID(), bob.currentUserID()
 			base := time.Now().Unix() + 10
@@ -1211,9 +1211,9 @@ func TestConfirmedUpdateBeatsBackdatedNOPPreemption(t *testing.T) {
 
 	t.Run("removal_variant", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, bobID := me.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1250,9 +1250,9 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 	t.Parallel()
 	t.Run("two_frame_demotion_and_confirmer_removal", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1293,9 +1293,9 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 
 	t.Run("one_frame_author_removal_vs_demotion", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, bobID := me.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1324,9 +1324,9 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 
 	t.Run("one_frame_author_removal_vs_removal", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, bobID := me.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1355,9 +1355,9 @@ func TestConfirmedUpdateBeatsBackdatedElectorateShrinkage(t *testing.T) {
 
 	t.Run("unconfirmed_creator_update_cannot_evict_accept", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1402,9 +1402,9 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 	for pIdx, perm := range perms {
 		t.Run(fmt.Sprintf("fixed_set_perm_%d_%v", pIdx, perm), func(t *testing.T) {
 			me, alice, bob, groupID := createUsersAndGroups(t)
-			me.networkOffline()
-			alice.networkOffline()
-			bob.networkOffline()
+			me.networkOffline(me.network.Name())
+			alice.networkOffline(alice.network.Name())
+			bob.networkOffline(bob.network.Name())
 
 			meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 			base := time.Now().Unix() + 10
@@ -1488,9 +1488,9 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 	// live state and persisted group row must match cold reload (retention = 0, not 60).
 	t.Run("live_delivery_U_Uprime_N_matches_cold_reload", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1524,9 +1524,9 @@ func TestPartialReloadMatchesFullReplayAcrossDeliveryPermutations(t *testing.T) 
 	// subsequent partial reload at a later timestamp matches a full cold reload from the database.
 	t.Run("auto_confirmation_synced_into_live_stack", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -1556,9 +1556,9 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 	t.Parallel()
 	t.Run("backdated_creator_revoke_preserves_group", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meDev, ok := me.getDeviceByID(me.localDeviceID)
 		assert.True(t, ok)
@@ -1609,9 +1609,9 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 
 	t.Run("backdated_revoke_pins_confirmed_updates_and_converges_lagging_peer", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID := me.currentUserID(), alice.currentUserID()
 		now := time.Now().Unix()
@@ -1709,13 +1709,13 @@ func TestBackdatedDeviceRevokeCannotDeleteGroupOrVoidConfirmedUpdates(t *testing
 func TestRestoredInviteeGetsUserRowAndProjectionSucceeds(t *testing.T) {
 	t.Parallel()
 	me, alice, bob, groupID := createUsersAndGroups(t)
-	me.networkOffline()
-	alice.networkOffline()
-	bob.networkOffline()
+	me.networkOffline(me.network.Name())
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	sock := newBounceUser("Sock")
 	t.Cleanup(sock.Shutdown)
-	sock.networkOffline()
+	sock.networkOffline(sock.network.Name())
 
 	meID, aliceID, sockID := me.currentUserID(), alice.currentUserID(), sock.currentUserID()
 	sockBytes := bnc01MarshalUser(sock)
@@ -2001,9 +2001,9 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 		}
 
 		// Take everyone offline to simulate Bob being partitioned while Me revokes Alice's permission.
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		if restricted {
 			// Ensure DemoteAdmin sorts strictly after PromoteAdmin even within the same second.
@@ -2027,8 +2027,8 @@ func TestPrematureRemovalFromDemotedOrRemovedActorSelfHeals(t *testing.T) {
 
 		// Bring Me and Bob back online and wait for their connection to come up before Me receives the
 		// rejected premature removal and automatically re-offers the group via writeGroupConsensus.
-		me.networkOnline()
-		bob.networkOnline()
+		me.networkOnline(me.network.Name())
+		bob.networkOnline(bob.network.Name())
 		redial(t, me, bob)
 
 		deliverStored(me, bob.localDeviceID, alice, prematureRemove, false)
@@ -2156,10 +2156,10 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	}
 
 	// Partition Bob from Me while Me removes Alice.
-	me.networkOffline()
-	alice.networkOffline()
-	bob.networkOffline()
-	carol.networkOffline()
+	me.networkOffline(me.network.Name())
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
+	carol.networkOffline(carol.network.Name())
 	waitForTheNextSecond(t, me, alice, bob, carol)
 	assert.NoError(t, me.removeUserFromGroup(groupID, aliceID))
 
@@ -2172,8 +2172,8 @@ func TestPrematureClearHistoryFromRemovedOrDemotedActorRecoversMessages(t *testi
 	assert.Equal(t, int64(0), bobMsgsAfterPrematureClear, "Bob provisionally pruned messages on premature clear")
 
 	// Bring Me and Bob back online, wait for their connection, and let Me reject the premature clear.
-	me.networkOnline()
-	bob.networkOnline()
+	me.networkOnline(me.network.Name())
+	bob.networkOnline(bob.network.Name())
 	redial(t, me, bob)
 
 	deliverStored(me, bob.localDeviceID, alice, prematureClear, false)
@@ -2364,9 +2364,9 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 
 	t.Run("batch_catchup_delete_with_sockpuppet_confirmations", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -2413,9 +2413,9 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 
 	t.Run("drip_feed_backdated_invites_after_removal_not_autoconfirmed", func(t *testing.T) {
 		me, alice, bob, groupID := createUsersAndGroups(t)
-		me.networkOffline()
-		alice.networkOffline()
-		bob.networkOffline()
+		me.networkOffline(me.network.Name())
+		alice.networkOffline(alice.network.Name())
+		bob.networkOffline(bob.network.Name())
 
 		meID, aliceID, bobID := me.currentUserID(), alice.currentUserID(), bob.currentUserID()
 		base := time.Now().Unix() + 10
@@ -2459,12 +2459,12 @@ func TestConfirmedUpdateBeatsBackdatedSockpuppetElectorateInflation(t *testing.T
 func TestUnsignedWireDeviceRevokedAtCannotSplitConsensus(t *testing.T) {
 	t.Parallel()
 	me, alice, _, groupID := createUsersAndGroups(t)
-	me.networkOffline()
-	alice.networkOffline()
+	me.networkOffline(me.network.Name())
+	alice.networkOffline(alice.network.Name())
 
 	carol := newBounceUser("Carol")
 	t.Cleanup(carol.Shutdown)
-	carol.networkOffline()
+	carol.networkOffline(carol.network.Name())
 	carolUser, ok := carol.currentUser()
 	assert.True(t, ok)
 	carol.attachUserDeviceListeners(&carolUser)

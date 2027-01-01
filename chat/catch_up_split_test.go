@@ -436,8 +436,8 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	// 1. Verify getReferenceOfferFor stops at maximumReferencesPerOffer and flags Incomplete
 	for i := 0; i < 12; i++ {
@@ -643,8 +643,8 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	for i := 0; i < 12; i++ {
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("raced sync %02d", i), nil, NilID))
@@ -954,8 +954,8 @@ func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *tes
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	const totalFrames = 12
 	for i := 0; i < totalFrames; i++ {

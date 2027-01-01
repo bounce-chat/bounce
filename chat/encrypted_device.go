@@ -182,12 +182,16 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	b.background(b.keepEncryptedDevicePruned)
 	b.background(b.keepEncryptedChunksRequested)
 
+	callbacks := NetworkCallbacks{
+		NetworkOnline:  b.networkOnline,
+		NetworkOffline: b.networkOffline,
+	}
 	var netWG sync.WaitGroup
 	for _, netProvider := range b.networks {
 		netWG.Add(1)
 		go func(np Network) {
 			defer netWG.Done()
-			np.Start(b.networkCallbacksFor(np))
+			np.Start(callbacks)
 		}(netProvider)
 	}
 	go func() {

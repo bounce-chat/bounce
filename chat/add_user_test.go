@@ -130,7 +130,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	}
 	meSync.network.(*testnet).setOffline(true)
 	sever(t, me, meSync)
-	meSync.networkOffline()
+	meSync.networkOffline(meSync.network.Name())
 
 	// Initial mutually-signed addUser between me and mallory.
 	origAU, origPayload := makeMutuallySignedAddUser(t, me, mallory)

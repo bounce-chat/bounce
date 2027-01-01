@@ -192,7 +192,7 @@ func (t *testnet) Start(callbacks NetworkCallbacks) {
 	hostsByNetwork[t.Name()][t.Address()] = t
 	hostsMutex.Unlock()
 
-	callbacks.NetworkOnline()
+	callbacks.NetworkOnline(t.Name())
 	select {
 	case <-online:
 	default:

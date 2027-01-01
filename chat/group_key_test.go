@@ -633,7 +633,7 @@ func TestAReinvitedMemberDerivesTheChainFromTheirReinvite(t *testing.T) {
 	// the re-invite.
 	disconnectFrom(t, me, bob)
 	disconnectFrom(t, alice, bob)
-	bob.networkOffline()
+	bob.networkOffline(bob.network.Name())
 	bob.stopHandlers()
 	bob.lifecycle.runningHandlers.Wait()
 

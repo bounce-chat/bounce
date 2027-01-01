@@ -130,7 +130,7 @@ func (n *testNetwork) Start(callbacks chat.NetworkCallbacks) {
 	n.mu.Unlock()
 
 	if !offline {
-		callbacks.NetworkOnline()
+		callbacks.NetworkOnline(n.Name())
 		n.mu.Lock()
 		if !n.onlineClosed {
 			n.onlineClosed = true
@@ -314,9 +314,9 @@ func (n *testNetwork) SetOffline(off bool) {
 
 	if !closed && wasOffline != off {
 		if off && cb.NetworkOffline != nil {
-			cb.NetworkOffline()
+			cb.NetworkOffline(n.Name())
 		} else if !off && cb.NetworkOnline != nil {
-			cb.NetworkOnline()
+			cb.NetworkOnline(n.Name())
 		}
 	}
 }

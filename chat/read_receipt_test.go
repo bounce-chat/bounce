@@ -201,8 +201,8 @@ func TestPrivateReadReceiptsStaySyncScopedAcrossCatchUp(t *testing.T) {
 		assert.NotEqual(t, NilID, gm.ID)
 
 		// Take both Me and meSync offline so meSync's local settings remain "read receipts ON" while Me disables them.
-		me.networkOffline()
-		meSync.networkOffline()
+		me.networkOffline(me.network.Name())
+		meSync.networkOffline(meSync.network.Name())
 
 		var targetID ID
 		var targetType string

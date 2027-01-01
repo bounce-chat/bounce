@@ -114,7 +114,7 @@ func waitFor(t *testing.T, d time.Duration, cond func() bool) bool {
 func newLivenessNetwork(t *testing.T) *Network {
 	t.Helper()
 	n, _ := newTestIdentity(t)
-	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func() {}, NetworkOffline: func() {}}
+	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func(string) {}, NetworkOffline: func(string) {}}
 	return n
 }
 
@@ -368,7 +368,7 @@ func TestRecoveryReportsOfflineOnce(t *testing.T) {
 	shortLiveness(t)
 	n := newLivenessNetwork(t)
 	var offline atomic.Int32
-	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func() {}, NetworkOffline: func() { offline.Add(1) }}
+	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func(string) {}, NetworkOffline: func(string) { offline.Add(1) }}
 	n.online = true
 	n.recovering.Store(true)
 	n.recoverNetwork(true, func() error { return nil }, func(time.Duration) bool { return true })
@@ -541,7 +541,7 @@ func TestVerdictsThatAreNotNewsStartNoRecovery(t *testing.T) {
 func TestInboundFloodVetoesFalseDeadVerdict(t *testing.T) {
 	shortLiveness(t)
 	n, addr := newTestIdentity(t)
-	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func() {}, NetworkOffline: func() {}}
+	n.callbacks = chat.NetworkCallbacks{NetworkOnline: func(string) {}, NetworkOffline: func(string) {}}
 
 	fake := newFakeListener()
 	accepted, _, pumpDone := startPump(t, n, addr, fake)
@@ -604,8 +604,8 @@ func TestUnconfirmedRecoveryStaysOnlineDuringBackoffSleep(t *testing.T) {
 	n := newLivenessNetwork(t)
 	var offline atomic.Int32
 	n.callbacks = chat.NetworkCallbacks{
-		NetworkOnline:  func() {},
-		NetworkOffline: func() { offline.Add(1) },
+		NetworkOnline:  func(string) {},
+		NetworkOffline: func(string) { offline.Add(1) },
 	}
 	n.online = true
 	n.recovering.Store(true)

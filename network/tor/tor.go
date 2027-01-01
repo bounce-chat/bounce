@@ -1064,9 +1064,9 @@ func (bounceTor *Network) setOnline(online bool) {
 	}
 	bounceTor.online = online
 	if online {
-		bounceTor.callbacks.NetworkOnline()
+		bounceTor.callbacks.NetworkOnline(bounceTor.Name())
 	} else {
-		bounceTor.callbacks.NetworkOffline()
+		bounceTor.callbacks.NetworkOffline(bounceTor.Name())
 	}
 }
 

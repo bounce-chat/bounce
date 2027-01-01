@@ -67,12 +67,12 @@ type Network interface {
 
 // Callbacks the network can use to inform the chat engine of state changes
 type NetworkCallbacks struct {
-	// NetworkOnline must be called the first time the network becomes available,
+	// NetworkOnline must be called with the network's Name() the first time the network becomes available,
 	// and any time the network recovers from an offline state
-	NetworkOnline func()
+	NetworkOnline func(network string)
 
-	// NetworkOffline should be called when the network believes there is no
-	// internet access.  The engine treats every connection as dead from then on,
+	// NetworkOffline should be called with the network's Name() when the network believes there is no
+	// internet access.  The engine treats every connection on that network as dead from then on,
 	// so the provider should only say so once nothing can be read any more
-	NetworkOffline func()
+	NetworkOffline func(network string)
 }

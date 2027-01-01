@@ -503,11 +503,11 @@ func (n *Network) setOnline(online bool) {
 	n.online = online
 	if online {
 		if n.callbacks.NetworkOnline != nil {
-			n.callbacks.NetworkOnline()
+			n.callbacks.NetworkOnline(n.Name())
 		}
 	} else {
 		if n.callbacks.NetworkOffline != nil {
-			n.callbacks.NetworkOffline()
+			n.callbacks.NetworkOffline(n.Name())
 		}
 	}
 }

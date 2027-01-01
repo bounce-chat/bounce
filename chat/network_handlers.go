@@ -28,31 +28,14 @@ func (b *Bounce) anyNetworkOnlineLocked() bool {
 	return false
 }
 
-func (b *Bounce) networkCallbacksFor(netProvider Network) NetworkCallbacks {
-	return NetworkCallbacks{
-		NetworkOnline:  func() { b.networkOnlineFor(netProvider) },
-		NetworkOffline: func() { b.networkOfflineFor(netProvider) },
-	}
-}
-
-func (b *Bounce) networkOnline() {
-	if b.network != nil {
-		b.networkOnlineFor(b.network)
+func (b *Bounce) networkOnline(network string) {
+	netProvider, ok := b.networkFor(network)
+	if !ok {
+		log.WithFields(log.Fields{
+			"network": network,
+		}).Warn("ignoring networkOnline for unknown network")
 		return
 	}
-	b.lifecycle.networkIsOnline.Store(true)
-}
-
-func (b *Bounce) networkOffline() {
-	if b.network != nil {
-		b.networkOfflineFor(b.network)
-		return
-	}
-	b.clearAllNetworkConnections()
-}
-
-func (b *Bounce) networkOnlineFor(netProvider Network) {
-	name := netProvider.Name()
 
 	b.lifecycle.networkStatusMutex.Lock()
 	if b.lifecycle.onlineNetworks == nil {
@@ -62,10 +45,10 @@ func (b *Bounce) networkOnlineFor(netProvider Network) {
 		b.lifecycle.acceptLoopStarted = make(map[string]bool)
 	}
 	wasAnyOnline := b.anyNetworkOnlineLocked()
-	b.lifecycle.onlineNetworks[name] = true
-	startAccept := !b.lifecycle.acceptLoopStarted[name]
+	b.lifecycle.onlineNetworks[network] = true
+	startAccept := !b.lifecycle.acceptLoopStarted[network]
 	if startAccept {
-		b.lifecycle.acceptLoopStarted[name] = true
+		b.lifecycle.acceptLoopStarted[network] = true
 	}
 	b.lifecycle.networkStatusMutex.Unlock()
 
@@ -89,7 +72,7 @@ func (b *Bounce) networkOnlineFor(netProvider Network) {
 	}
 
 	// A network just came online, so clear failed-dial cooldowns on that network to allow immediate dialing over it.
-	b.devicePool.clearDialCooldownForNetwork(name, true)
+	b.devicePool.clearDialCooldownForNetwork(network, true)
 
 	if !b.encrypted {
 		b.auditPeers()
@@ -99,14 +82,19 @@ func (b *Bounce) networkOnlineFor(netProvider Network) {
 	}
 }
 
-func (b *Bounce) networkOfflineFor(netProvider Network) {
-	name := netProvider.Name()
+func (b *Bounce) networkOffline(network string) {
+	if _, ok := b.networkFor(network); !ok {
+		log.WithFields(log.Fields{
+			"network": network,
+		}).Warn("ignoring networkOffline for unknown network")
+		return
+	}
 
 	b.lifecycle.networkStatusMutex.Lock()
 	if b.lifecycle.onlineNetworks == nil {
 		b.lifecycle.onlineNetworks = make(map[string]bool)
 	}
-	b.lifecycle.onlineNetworks[name] = false
+	b.lifecycle.onlineNetworks[network] = false
 	stillOnline := b.anyNetworkOnlineLocked()
 	b.lifecycle.networkStatusMutex.Unlock()
 
@@ -128,7 +116,7 @@ func (b *Bounce) networkOfflineFor(netProvider Network) {
 	b.devicePool.deviceMutex.Unlock()
 
 	for _, rd := range devices {
-		rd.closeSocketsForNetwork(name)
+		rd.closeSocketsForNetwork(network)
 	}
 
 	if !b.encrypted {
