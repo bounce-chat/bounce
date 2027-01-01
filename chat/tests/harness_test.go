@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 const defaultTimeout = 10 * time.Second
 
 var errNetworkClosed = errors.New("test network closed")
+var testNetworkAddressPattern = regexp.MustCompile(`\b[a-z2-7]{56}\b`)
 
 // --- In-memory network mesh --------------------------------------------------
 
@@ -263,6 +266,18 @@ func (n *testNetwork) VerifySignature(address string, message []byte, signature 
 		return false
 	}
 	return ed25519.Verify(pub, message, signature)
+}
+
+func (n *testNetwork) ValidAddress(address string) bool {
+	if len(address) != 56 || address != strings.ToLower(strings.TrimSpace(address)) {
+		return false
+	}
+	_, err := torutil.PublicKeyFromV3OnionServiceID(address)
+	return err == nil
+}
+
+func (n *testNetwork) AddressPattern() *regexp.Regexp {
+	return testNetworkAddressPattern
 }
 
 func (n *testNetwork) Relay() {}

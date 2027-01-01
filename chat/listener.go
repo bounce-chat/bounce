@@ -118,12 +118,6 @@ func parseAddListenerPayload(data []byte) (addListenerPayload, error) {
 	if p.Network == "" || p.Address == "" || len(p.NetworkSignature) == 0 {
 		return addListenerPayload{}, errInvalidListenerPayload
 	}
-	if p.Network == "tor" && !onionAddressRegex.MatchString(p.Address) {
-		return addListenerPayload{}, errInvalidAddress
-	}
-	if p.Network == "i2p" && !i2pAddressRegex.MatchString(p.Address) {
-		return addListenerPayload{}, errInvalidAddress
-	}
 	return p, nil
 }
 
@@ -231,6 +225,9 @@ func (b *Bounce) verifyAddListenerUpdate(targetID ID, sigGen uint32, pubKey []by
 	netProvider, ok := b.networkFor(p.Network)
 	if !ok {
 		return carriedListenerUpdate{}, listener{}, errUnsupportedListenerNet
+	}
+	if !netProvider.ValidAddress(p.Address) {
+		return carriedListenerUpdate{}, listener{}, errInvalidAddress
 	}
 	consentHash := listenerNetworkConsentHash(targetID, p.Network, p.Address, ud.Timestamp)
 	if !verifyListenerConsentCached(netProvider, p.Network, p.Address, consentHash, p.NetworkSignature) {

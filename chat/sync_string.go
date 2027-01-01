@@ -111,9 +111,13 @@ func (b *Bounce) parseSyncString(data string) (endpoints []syncEndpoint, deviceI
 			return nil, NilID, "", fmt.Errorf("invalid sync string: duplicate network %q", scheme)
 		}
 		seen[scheme] = true
-		if _, supported := b.networkFor(scheme); !supported {
+		netProvider, supported := b.networkFor(scheme)
+		if !supported {
 			unsupported = append(unsupported, scheme)
 			continue
+		}
+		if !netProvider.ValidAddress(address) {
+			return nil, NilID, "", fmt.Errorf("invalid sync string: %w for %q", errInvalidAddress, scheme)
 		}
 		endpoints = append(endpoints, syncEndpoint{
 			Network: scheme,

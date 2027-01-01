@@ -351,6 +351,16 @@ func (b *Bounce) handleUpdateDevice(peer ID, payload []byte, sig *signature, cat
 			}).Warn("ignoring add listener update for unsupported network")
 			return nil, false
 		}
+		if !netProvider.ValidAddress(p.Address) {
+			b.locks.updateDevice.Unlock()
+			log.WithFields(log.Fields{
+				"peer":    peer,
+				"target":  ud.Target,
+				"network": p.Network,
+				"address": p.Address,
+			}).Warn("ignoring add listener update with invalid network address")
+			return nil, false
+		}
 		if !netProvider.VerifySignature(p.Address, listenerNetworkConsentHash(ud.Target, p.Network, p.Address, ud.Timestamp), p.NetworkSignature) {
 			b.locks.updateDevice.Unlock()
 			log.WithFields(log.Fields{

@@ -173,6 +173,7 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 		return nil, err
 	}
 
+	registerLogNetworks(nets)
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 

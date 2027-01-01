@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -622,35 +623,56 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	assert.Equal(t, host.network.Address(), aliceHostListeners[0].Address)
 }
 
-func TestParseAddListenerPayloadValidatesI2PAddress(t *testing.T) {
+func TestListenerAndSyncStringValidateAddressViaNetwork(t *testing.T) {
 	t.Parallel()
 
-	validB32 := "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst"
-	rawValid, err := msgpack.Marshal(addListenerPayload{
-		Network:          "i2p",
-		Address:          validB32,
-		NetworkSignature: []byte{1, 2, 3},
-	})
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+	peer := newBounceUser("Peer")
+	t.Cleanup(peer.Shutdown)
+
+	validAddr := peer.network.Address()
+	secret := "0123456789abcdef"
+
+	// parseSyncString delegates address validation to Network.ValidAddress.
+	goodSync := fmt.Sprintf("%s://%s:%s:%s", peer.network.Name(), validAddr, peer.localDeviceID.String(), secret)
+	eps, _, _, err := me.parseSyncString(goodSync)
 	assert.NoError(t, err)
-	parsed, err := parseAddListenerPayload(rawValid)
-	assert.NoError(t, err)
-	assert.Equal(t, "i2p", parsed.Network)
-	assert.Equal(t, validB32, parsed.Address)
+	assert.Equal(t, 1, len(eps))
+	assert.Equal(t, validAddr, eps[0].Address)
 
 	for _, bad := range []string{
-		validB32 + ".b32.i2p",
-		validB32[:51],
-		validB32 + "a",
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST",
-		"0189efghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst",
+		validAddr + ".onion",
+		strings.ToUpper(validAddr),
+		"not-a-valid-address",
 	} {
-		rawBad, err := msgpack.Marshal(addListenerPayload{
-			Network:          "i2p",
+		badSync := fmt.Sprintf("%s://%s:%s:%s", peer.network.Name(), bad, peer.localDeviceID.String(), secret)
+		_, _, _, err := me.parseSyncString(badSync)
+		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for sync string addr %q, got %v", bad, err)
+
+		// verifyAddListenerUpdate also rejects addresses that fail Network.ValidAddress.
+		ts := peer.nowUnix()
+		payloadBytes, mErr := msgpack.Marshal(addListenerPayload{
+			Network:          peer.network.Name(),
 			Address:          bad,
-			NetworkSignature: []byte{1, 2, 3},
+			NetworkSignature: peer.network.Sign(listenerNetworkConsentHash(peer.localDeviceID, peer.network.Name(), bad, ts)),
 		})
-		assert.NoError(t, err)
-		_, err = parseAddListenerPayload(rawBad)
-		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for %q, got %v", bad, err)
+		assert.NoError(t, mErr)
+		ud := updateDevice{
+			Nonce:     newNonce(),
+			Target:    peer.localDeviceID,
+			Type:      updateDeviceTypeAddListener,
+			Data:      payloadBytes,
+			Timestamp: ts,
+			Signer:    peer.localDeviceID,
+		}
+		ud.ID = ud.generateID()
+		wirePayload, mErr := msgpack.Marshal(&ud)
+		assert.NoError(t, mErr)
+		sig := peer.signFrame(typeUpdateDevice, wirePayload)
+		blob := marshalSignedFrameBlob(sig)
+
+		_, _, err = me.verifyAddListenerUpdate(peer.localDeviceID, peer.localSigGen, peer.localPublicSignKey, blob)
+		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for listener addr %q, got %v", bad, err)
 	}
 }

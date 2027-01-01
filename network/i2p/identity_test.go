@@ -162,3 +162,28 @@ func TestEmbeddedReseedCertsUnpack(t *testing.T) {
 	assert.NoError(t, err)
 	assert.True(t, len(entries) > 0)
 }
+
+func TestValidAddressAndAddressPattern(t *testing.T) {
+	t.Parallel()
+
+	n := &Network{}
+	id, err := GenerateIdentity()
+	assert.NoError(t, err)
+
+	assert.True(t, n.ValidAddress(id.Address))
+	for _, bad := range []string{
+		"",
+		id.Address + ".b32.i2p",
+		id.Address[:51],
+		id.Address + "a",
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST",
+		"0189efghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst",
+	} {
+		assert.False(t, n.ValidAddress(bad), "expected invalid address %q", bad)
+	}
+
+	pat := n.AddressPattern()
+	assert.NotZero(t, pat)
+	assert.Equal(t, id.Address, pat.FindString("dial i2p://"+id.Address+".b32.i2p failed"))
+	assert.Equal(t, "", pat.FindString("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
+}

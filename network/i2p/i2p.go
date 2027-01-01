@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -35,6 +36,7 @@ var (
 	relayBandwidthKBps     = 128
 	relayShareRatio        = 80
 	relayMaxTransitTunnels = uint32(500)
+	i2pAddressPattern      = regexp.MustCompile(`\b[a-z2-7]{52}\b`)
 	errNetworkStopped      = errors.New("i2p network is stopped")
 	errNetworkOffline      = errors.New("i2p network is offline")
 	errRouterAlreadyActive = errors.New("another embedded i2pd router is already running in this process")
@@ -153,6 +155,14 @@ func (n *Network) Rekey(configDirectory string, previousKey []byte, key []byte) 
 
 func (n *Network) Name() string {
 	return networkNameI2P
+}
+
+func (n *Network) ValidAddress(address string) bool {
+	return IsValidAddress(address)
+}
+
+func (n *Network) AddressPattern() *regexp.Regexp {
+	return i2pAddressPattern
 }
 
 func (n *Network) Address() string {

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"net"
+	"regexp"
 )
 
 // Any overlay network that can satisfy this interface can host Bounce
@@ -31,6 +32,14 @@ type Network interface {
 	// Network() reported by the net.Addr of the connections this provider accepts and dials, so that a device's
 	// self-assigned network matches the network its peers observe for it.
 	Name() string
+
+	// ValidAddress reports whether address is a canonical, valid locator for this network (bare address with
+	// no scheme or network suffix).
+	ValidAddress(address string) bool
+
+	// AddressPattern returns a regular expression matching addresses on this network within freeform text
+	// (such as log messages and error strings), used to pseudonymize addresses before writing logs.
+	AddressPattern() *regexp.Regexp
 
 	// Accept an incoming connection on the network.  Returns the net.Conn, any errors, and a boolean indicating if the
 	// error was fatal.  Non-fatal errors will result in another immediate call to Accept, so Accept should block while

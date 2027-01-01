@@ -919,3 +919,46 @@ func TestDeferredSessionUnblocksAcceptOnShutdown(t *testing.T) {
 		t.Fatal("Accept stayed blocked after Shutdown on deferred session")
 	}
 }
+
+func TestValidAddressAndAddressPattern(t *testing.T) {
+	n, addr := newTestIdentity(t)
+
+	if !n.ValidAddress(addr) {
+		t.Fatalf("ValidAddress rejected valid onion ID %q", addr)
+	}
+	for _, bad := range []string{
+		"",
+		addr + ".onion",
+		" " + addr,
+		addr[:55],
+		addr + "a",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", // wrong checksum/version
+	} {
+		if n.ValidAddress(bad) {
+			t.Errorf("ValidAddress accepted invalid address %q", bad)
+		}
+	}
+
+	upper := make([]byte, len(addr))
+	for i := range addr {
+		c := addr[i]
+		if c >= 'a' && c <= 'z' {
+			c -= 32
+		}
+		upper[i] = c
+	}
+	if n.ValidAddress(string(upper)) {
+		t.Errorf("ValidAddress accepted uppercase address %q", string(upper))
+	}
+
+	pat := n.AddressPattern()
+	if pat == nil {
+		t.Fatal("AddressPattern returned nil")
+	}
+	if got := pat.FindString("dial tor://" + addr + ".onion failed"); got != addr {
+		t.Errorf("AddressPattern matched %q, want %q", got, addr)
+	}
+	if got := pat.FindString("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"); got != "" {
+		t.Errorf("AddressPattern matched inside hex ID: %q", got)
+	}
+}

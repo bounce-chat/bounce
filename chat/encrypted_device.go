@@ -78,6 +78,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	if err != nil {
 		return nil, err
 	}
+	registerLogNetworks(nets)
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 

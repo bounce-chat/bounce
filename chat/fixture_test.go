@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,6 +30,7 @@ var networkWaiting = map[string]chan bool{}
 var acked = map[string][]frameReference{}
 
 var errTestnetClosed = errors.New("testnet shut down")
+var testnetAddressPattern = regexp.MustCompile(`\b[a-z2-7]{56}\b`)
 
 func init() {
 	onWriteFrame = func(conn net.Conn, frameType uint16, payload []byte) {
@@ -207,6 +210,18 @@ func (t *testnet) Name() string {
 		return "testnet"
 	}
 	return t.name
+}
+
+func (t *testnet) ValidAddress(address string) bool {
+	if len(address) != 56 || address != strings.ToLower(strings.TrimSpace(address)) {
+		return false
+	}
+	_, err := torutil.PublicKeyFromV3OnionServiceID(address)
+	return err == nil
+}
+
+func (t *testnet) AddressPattern() *regexp.Regexp {
+	return testnetAddressPattern
 }
 
 func (t *testnet) Accept() (conn net.Conn, err error, fatal bool) {

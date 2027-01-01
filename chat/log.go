@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -18,8 +19,55 @@ const redactedLogValue = "[redacted]"
 
 var unsanitizedLogs = os.Getenv("UNSANITIZED_LOGS") == "true"
 var nocolor = log.TextFormatter{DisableColors: true}
-var onionAddressPattern = regexp.MustCompile(`[a-z2-7]{56}`)
-var i2pAddressPattern = regexp.MustCompile(`\b[a-z2-7]{52}\b`)
+
+type logAddressPattern struct {
+	network string
+	pattern *regexp.Regexp
+}
+
+var (
+	logAddressPatternsMutex sync.RWMutex
+	logAddressPatterns      []logAddressPattern
+)
+
+// registerLogNetworks records each configured network's AddressPattern so log sanitization
+// pseudonymizes addresses for every overlay network without hardcoding network formats in chat.
+func registerLogNetworks(networks []Network) {
+	logAddressPatternsMutex.Lock()
+	defer logAddressPatternsMutex.Unlock()
+
+	changed := false
+	for _, n := range networks {
+		if n == nil || n.Name() == "" {
+			continue
+		}
+		p := n.AddressPattern()
+		if p == nil {
+			continue
+		}
+		name := n.Name()
+		found := false
+		for i := range logAddressPatterns {
+			if logAddressPatterns[i].network == name {
+				logAddressPatterns[i].pattern = p
+				found = true
+				break
+			}
+		}
+		if !found {
+			logAddressPatterns = append(logAddressPatterns, logAddressPattern{
+				network: name,
+				pattern: p,
+			})
+			changed = true
+		}
+	}
+	if changed {
+		sort.Slice(logAddressPatterns, func(i, j int) bool {
+			return logAddressPatterns[i].network < logAddressPatterns[j].network
+		})
+	}
+}
 
 // The log file's name is set by installLogHooks, from the config directory of the first engine opened in the process
 var logfile = &timberjack.Logger{
@@ -70,36 +118,72 @@ var pseudonymKey = func() []byte {
 	return key
 }()
 
-func addressPseudonym(address string) string {
+func addressPseudonym(network, address string) string {
 	hasher := newHasher()
 	hasher.Write(pseudonymKey)
 	hasher.Write([]byte(address))
-	return "onion~" + hex.EncodeToString(hasher.Sum(nil))[:8]
+	prefix := network
+	if prefix == "" {
+		prefix = "addr"
+	}
+	return prefix + "~" + hex.EncodeToString(hasher.Sum(nil))[:8]
 }
 
-func i2pAddressPseudonym(address string) string {
-	hasher := newHasher()
-	hasher.Write(pseudonymKey)
-	hasher.Write([]byte(address))
-	return "i2p~" + hex.EncodeToString(hasher.Sum(nil))[:8]
+func snapshotLogAddressPatterns() []logAddressPattern {
+	logAddressPatternsMutex.RLock()
+	out := make([]logAddressPattern, len(logAddressPatterns))
+	copy(out, logAddressPatterns)
+	logAddressPatternsMutex.RUnlock()
+	return out
+}
+
+func sanitizeLogTextWithNetwork(text, preferredNetwork string, patterns []logAddressPattern) string {
+	if preferredNetwork != "" {
+		for _, p := range patterns {
+			if p.network == preferredNetwork {
+				netName := p.network
+				text = p.pattern.ReplaceAllStringFunc(text, func(match string) string {
+					return addressPseudonym(netName, match)
+				})
+				break
+			}
+		}
+	}
+	for _, p := range patterns {
+		if p.network == preferredNetwork {
+			continue
+		}
+		netName := p.network
+		text = p.pattern.ReplaceAllStringFunc(text, func(match string) string {
+			return addressPseudonym(netName, match)
+		})
+	}
+	return text
 }
 
 func sanitizeLogText(text string) string {
-	text = onionAddressPattern.ReplaceAllStringFunc(text, addressPseudonym)
-	return i2pAddressPattern.ReplaceAllStringFunc(text, i2pAddressPseudonym)
+	return sanitizeLogTextWithNetwork(text, "", snapshotLogAddressPatterns())
 }
 
 func sanitizeLogEntry(e *log.Entry) *log.Entry {
+	patterns := snapshotLogAddressPatterns()
+	preferredNetwork, _ := e.Data["network"].(string)
+
 	// Dup copies the time, caller and fields but not the level or the message, and a zero level is panic
 	sanitised := e.Dup()
 	sanitised.Level = e.Level
-	sanitised.Message = sanitizeLogText(e.Message)
+	sanitised.Message = sanitizeLogTextWithNetwork(e.Message, preferredNetwork, patterns)
 	for key, value := range e.Data {
 		if sensitiveLogFields[key] {
 			sanitised.Data[key] = redactedLogValue
 			continue
 		}
-		sanitised.Data[key] = sanitizeLogText(fmt.Sprint(value))
+		raw := fmt.Sprint(value)
+		cleaned := sanitizeLogTextWithNetwork(raw, preferredNetwork, patterns)
+		if key == "address" && raw != "" && cleaned == raw {
+			cleaned = addressPseudonym(preferredNetwork, raw)
+		}
+		sanitised.Data[key] = cleaned
 	}
 	return sanitised
 }

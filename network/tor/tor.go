@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -1100,10 +1101,33 @@ func (bounceTor *Network) Address() string {
 // return it, so a device's self-assigned network always equals the network its peers observe for it.
 const networkNameTor = "tor"
 
+var torAddressPattern = regexp.MustCompile(`\b[a-z2-7]{56}\b`)
+
 // Name is the overlay-network identifier Bounce stamps onto addresses reached over this provider.  It must match
 // torAddress.Network() so that a device's self-assigned network equals what its peers observe for it.
 func (bounceTor *Network) Name() string {
 	return networkNameTor
+}
+
+// ValidAddress reports whether address is a canonical bare v3 onion service ID (56 lowercase base32 chars,
+// no .onion suffix, valid checksum/version, and not a low-order public key).
+func (bounceTor *Network) ValidAddress(address string) bool {
+	if len(address) != 56 {
+		return false
+	}
+	canonical := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(address)), ".onion")
+	if address != canonical {
+		return false
+	}
+	publicKey, err := arti.PublicKeyFromOnionID(address)
+	if err != nil {
+		return false
+	}
+	return !isLowOrderKey(publicKey)
+}
+
+func (bounceTor *Network) AddressPattern() *regexp.Regexp {
+	return torAddressPattern
 }
 
 func (bounceTor *Network) Accept() (net.Conn, error, bool) {
@@ -1605,7 +1629,7 @@ func (bounceTor *Network) Sign(data []byte) []byte {
 
 func (bounceTor *Network) VerifySignature(address string, data []byte, signature []byte) bool {
 	canonical := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(address)), ".onion")
-	if address != canonical {
+	if len(address) != 56 || address != canonical {
 		log.WithFields(log.Fields{
 			"address": address,
 		}).Error("non-canonical address passed to VerifySignature")
