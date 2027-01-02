@@ -578,7 +578,7 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 		return err
 	}
 
-	if _, err := b.dialSyncEndpoints(endpoints, deviceID); err != nil {
+	if _, err := b.dialSyncStringEndpoints(endpoints, deviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}

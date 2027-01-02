@@ -927,9 +927,9 @@ func (b *Bounce) dialListenerAddress(networkName, address string, expectedDevice
 	return b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, expectedDeviceID)
 }
 
-// dialSyncEndpoints races all locally supported endpoints from a sync string in parallel and admits
+// dialSyncStringEndpoints races all locally supported endpoints from a sync string in parallel and admits
 // the first connection whose device handshake verifies expectedDeviceID, closing losing dials cleanly.
-func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID) (*deviceTunnel, error) {
+func (b *Bounce) dialSyncStringEndpoints(endpoints []syncEndpoint, expectedDeviceID ID) (*deviceTunnel, error) {
 	if len(endpoints) == 0 {
 		return nil, errUnsupportedListenerNet
 	}

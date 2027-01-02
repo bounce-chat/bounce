@@ -259,7 +259,7 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	}
 
 	// Dial the offer device across supported endpoints in parallel and verify its signing identity
-	if _, err := b.dialSyncEndpoints(endpoints, offerDeviceID); err != nil {
+	if _, err := b.dialSyncStringEndpoints(endpoints, offerDeviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}
