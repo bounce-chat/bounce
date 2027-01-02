@@ -956,9 +956,8 @@ func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID
 	}
 
 	type raceResult struct {
-		tunnel       *deviceTunnel
-		handshakeRTT time.Duration
-		err          error
+		tunnel *deviceTunnel
+		err    error
 	}
 
 	var mu sync.Mutex
@@ -990,7 +989,6 @@ func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID
 			mu.Unlock()
 
 			b.devicePool.trackPendingHandshake(conn)
-			handshakeStart := time.Now()
 			tunnel, err := performDeviceHandshake(
 				conn,
 				protocolGeneration,
@@ -1002,10 +1000,6 @@ func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID
 				expectedDeviceID,
 				b.limits.getProtocolHandshakeTimeout(),
 			)
-			handshakeRTT := time.Since(handshakeStart)
-			if handshakeRTT < time.Millisecond {
-				handshakeRTT = time.Millisecond
-			}
 			b.devicePool.untrackPendingHandshake(conn)
 
 			mu.Lock()
@@ -1032,7 +1026,7 @@ func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID
 			for _, c := range losers {
 				c.Close()
 			}
-			resCh <- raceResult{tunnel: tunnel, handshakeRTT: handshakeRTT}
+			resCh <- raceResult{tunnel: tunnel}
 		}(ep, netProvider)
 	}
 
@@ -1041,7 +1035,7 @@ func (b *Bounce) dialSyncEndpoints(endpoints []syncEndpoint, expectedDeviceID ID
 	for range candidates {
 		res := <-resCh
 		if res.err == nil && res.tunnel != nil {
-			return b.admitVerifiedTunnel(res.tunnel, res.handshakeRTT)
+			return b.admitVerifiedTunnel(res.tunnel)
 		}
 		if errors.Is(res.err, ErrIncompatibleProtocol) {
 			incompatErr = res.err
