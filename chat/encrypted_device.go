@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ type EncryptedDevice interface {
 	DeviceID() ID
 	// SetupString returns the pairing string needed to claim this device, or "" if it is already claimed.
 	SetupString() string
-	// Wait blocks until the encrypted device stops (either via Shutdown or when its primary network exits).
+	// Wait blocks until the encrypted device stops (either via Shutdown or when all networks exit).
 	Wait()
 	// Shutdown stops the encrypted device cleanly.
 	Shutdown()
@@ -53,9 +54,9 @@ func (b *Bounce) SetupString() string {
 }
 
 func (b *Bounce) Wait() {
-	if b.lifecycle.primaryNetworkDone != nil {
+	if b.lifecycle.allNetworksDone != nil {
 		select {
-		case <-b.lifecycle.primaryNetworkDone:
+		case <-b.lifecycle.allNetworksDone:
 		case <-b.lifecycle.done:
 		}
 		return
@@ -77,6 +78,7 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 	if err != nil {
 		return nil, err
 	}
+	registerLogNetworks(nets)
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
@@ -88,9 +90,9 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 		referenceState: newReferenceState(),
 		devicePool:     newDevicePool(),
 		lifecycle: engineLifecycle{
-			done:               make(chan struct{}),
-			primaryNetworkDone: make(chan struct{}),
-			handlerSlots:       make(chan struct{}, maximumRunningHandlersGlobal),
+			done:            make(chan struct{}),
+			allNetworksDone: make(chan struct{}),
+			handlerSlots:    make(chan struct{}, maximumRunningHandlersGlobal),
 		},
 		contacts:      newContactState(),
 		pairing:       newPairingState(time.Duration(defaultAddUserOfferValidForSeconds)*time.Second, time.Duration(defaultSyncDeviceOfferValidForSeconds)*time.Second),
@@ -184,15 +186,17 @@ func OpenEncryptedDevice(networks []Network, platform Platform) (EncryptedDevice
 		NetworkOnline:  b.networkOnline,
 		NetworkOffline: b.networkOffline,
 	}
+	var netWG sync.WaitGroup
 	for _, netProvider := range b.networks {
-		if netProvider == b.network {
-			continue
-		}
-		go netProvider.Start(callbacks)
+		netWG.Add(1)
+		go func(np Network) {
+			defer netWG.Done()
+			np.Start(callbacks)
+		}(netProvider)
 	}
 	go func() {
-		defer close(b.lifecycle.primaryNetworkDone)
-		b.network.Start(callbacks)
+		netWG.Wait()
+		close(b.lifecycle.allNetworksDone)
 	}()
 
 	return b, nil
@@ -569,12 +573,12 @@ func (b *Bounce) requestToManageEncryptedDevice(data string) error {
 		return errUserNotFound
 	}
 
-	networkName, address, deviceID, secret, err := b.parseSyncString(data)
+	endpoints, deviceID, secret, err := b.parseSyncString(data)
 	if err != nil {
 		return err
 	}
 
-	if _, err := b.dialListenerAddress(networkName, address, deviceID); err != nil {
+	if _, err := b.dialSyncStringEndpoints(endpoints, deviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}

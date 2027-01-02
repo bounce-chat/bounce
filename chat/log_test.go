@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -9,13 +10,25 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+type customPatternNetwork struct {
+	*testnet
+	name    string
+	pattern *regexp.Regexp
+}
+
+func (c *customPatternNetwork) Name() string                   { return c.name }
+func (c *customPatternNetwork) AddressPattern() *regexp.Regexp { return c.pattern }
+
 // The log file on disk must not be a record of who we talk to.  Addresses are pseudonymised wherever they appear and
 // fields carrying things people wrote are redacted, before a line is written.
 
 func TestTheLogFileNamesNoAddresses(t *testing.T) {
 	t.Parallel()
-	alice := newTestnet().Address()
-	bob := newTestnet().Address()
+	aliceNet := newTestnet()
+	bobNet := newTestnet()
+	registerLogNetworks([]Network{aliceNet})
+	alice := aliceNet.Address()
+	bob := bobNet.Address()
 
 	entry := log.WithFields(log.Fields{
 		"peer":              alice,
@@ -37,10 +50,10 @@ func TestTheLogFileNamesNoAddresses(t *testing.T) {
 	assert.True(t, strings.Contains(text, "count=3"), "ordinary fields are untouched")
 
 	// The same address always gets the same pseudonym within a run, so lines still correlate
-	aliceName := addressPseudonym(alice)
+	aliceName := addressPseudonym("testnet", alice)
 	assert.Equal(t, 3, strings.Count(text, aliceName), "once in the peer field, once in the list, once in the message")
-	assert.Equal(t, 2, strings.Count(text, addressPseudonym(bob)), "once in the list, once in the unlisted field")
-	assert.NotEqual(t, aliceName, addressPseudonym(bob))
+	assert.Equal(t, 2, strings.Count(text, addressPseudonym("testnet", bob)), "once in the list, once in the unlisted field")
+	assert.NotEqual(t, aliceName, addressPseudonym("testnet", bob))
 
 	// Console output is what live debugging uses and is left alone
 	original, _ := nocolor.Format(entry)
@@ -49,7 +62,9 @@ func TestTheLogFileNamesNoAddresses(t *testing.T) {
 
 func TestSanitisingCanBeSwitchedOffForDebugging(t *testing.T) {
 	t.Parallel()
-	address := newTestnet().Address()
+	net := newTestnet()
+	registerLogNetworks([]Network{net})
+	address := net.Address()
 	entry := log.WithFields(log.Fields{"peer": address, "name": "Samantha"})
 
 	// Format the entry the way the hook would in each mode
@@ -81,4 +96,50 @@ func TestTheLogFileCarriesNothingPeopleWrote(t *testing.T) {
 	}
 	assert.True(t, strings.Contains(text, "id=\"not sensitive\""))
 	assert.Equal(t, 4, strings.Count(text, redactedLogValue))
+}
+
+func TestTheLogFilePseudonymizesRegisteredNetworksWithoutTouchingIDs(t *testing.T) {
+	t.Parallel()
+	tnet := newTestnet()
+	customNet := &customPatternNetwork{
+		testnet: tnet,
+		name:    "customnet",
+		pattern: regexp.MustCompile(`\b[a-z2-7]{52}\b`),
+	}
+	registerLogNetworks([]Network{tnet, customNet})
+
+	addr56 := tnet.Address()
+	addr52 := strings.Repeat("a2b3", 13)
+	deviceID := NewID().String()
+
+	entry := log.WithFields(log.Fields{
+		"peer":      addr52,
+		"other":     addr56,
+		"device_id": deviceID,
+	})
+	entry.Message = "syncing customnet://" + addr52 + ":" + deviceID + ":secret over " + addr56
+	entry.Level = log.InfoLevel
+
+	line, err := nocolor.Format(sanitizeLogEntry(entry))
+	assert.NoError(t, err)
+	text := string(line)
+
+	assert.False(t, strings.Contains(text, addr52), "registered 52-char network address must be pseudonymized: "+text)
+	assert.False(t, strings.Contains(text, addr56), "registered 56-char network address must be pseudonymized: "+text)
+	assert.True(t, strings.Contains(text, deviceID), "128-char hex device ID must stay intact: "+text)
+	assert.Equal(t, 2, strings.Count(text, addressPseudonym("customnet", addr52)))
+	assert.Equal(t, 2, strings.Count(text, addressPseudonym("testnet", addr56)))
+
+	// An unrecognized/malformed value in the "address" field is still pseudonymized using the "network" field.
+	rawAddr := "non-standard-address.example"
+	fallbackEntry := log.WithFields(log.Fields{
+		"network": "customnet",
+		"address": rawAddr,
+	})
+	fallbackEntry.Level = log.WarnLevel
+	fallbackLine, err := nocolor.Format(sanitizeLogEntry(fallbackEntry))
+	assert.NoError(t, err)
+	fallbackText := string(fallbackLine)
+	assert.False(t, strings.Contains(fallbackText, rawAddr))
+	assert.True(t, strings.Contains(fallbackText, addressPseudonym("customnet", rawAddr)))
 }

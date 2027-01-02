@@ -59,7 +59,11 @@ type engineLifecycle struct {
 	networkIsOnline      atomic.Bool
 	networkHasBeenOnline atomic.Bool
 	networkStopped       atomic.Bool
-	primaryNetworkDone   chan struct{}
+	allNetworksDone      chan struct{}
+
+	networkStatusMutex sync.RWMutex
+	onlineNetworks     map[string]bool
+	acceptLoopStarted  map[string]bool
 
 	shutdownStarted atomic.Bool
 	shutdownMutex   sync.Mutex

@@ -253,13 +253,13 @@ func (b *Bounce) requestToSyncFrom(data string, cancelled int) error {
 	}
 
 	// Parse the offer, which may have been pasted with surrounding whitespace
-	networkName, address, offerDeviceID, secret, err := b.parseSyncString(data)
+	endpoints, offerDeviceID, secret, err := b.parseSyncString(data)
 	if err != nil {
 		return err
 	}
 
-	// Dial the offer device and verify its signing identity in the device handshake
-	if _, err := b.dialListenerAddress(networkName, address, offerDeviceID); err != nil {
+	// Dial the offer device across supported endpoints in parallel and verify its signing identity
+	if _, err := b.dialSyncStringEndpoints(endpoints, offerDeviceID); err != nil {
 		if errors.Is(err, ErrIncompatibleProtocol) {
 			return ErrIncompatibleProtocol
 		}

@@ -111,3 +111,18 @@ func TestSecurityStatusJSONNamesItsFields(t *testing.T) {
 		t.Fatalf("security status marshalled as %s, want %s", b, want)
 	}
 }
+
+func TestBackgroundI2PFallbackMarkerLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	if hasBackgroundI2PFallback(dir) {
+		t.Fatalf("expected sticky fallback marker to start absent")
+	}
+	setBackgroundI2PFallback(dir, true)
+	if !hasBackgroundI2PFallback(dir) {
+		t.Fatalf("expected sticky fallback marker to be present after enabling")
+	}
+	setBackgroundI2PFallback(dir, false)
+	if hasBackgroundI2PFallback(dir) {
+		t.Fatalf("expected sticky fallback marker to be removed after disabling")
+	}
+}

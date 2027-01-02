@@ -1,3 +1,6 @@
 [submodule "encryption/oqs/liboqs"]
 	path = encryption/oqs/liboqs
 	url = https://github.com/open-quantum-safe/liboqs.git
+[submodule "network/i2p/i2pd"]
+	path = network/i2p/i2pd
+	url = https://github.com/PurpleI2P/i2pd.git

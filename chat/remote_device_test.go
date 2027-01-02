@@ -376,3 +376,83 @@ func TestWireIntegersAreBigEndian(t *testing.T) {
 	nonce := encryptedChunkNonce(12, 0x01020304)
 	assert.Equal(t, []byte{0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02, 0x03, 0x04}, nonce)
 }
+
+func newMockTunnelForNet(t *testing.T, networkName string) *deviceTunnel {
+	t.Helper()
+	c1, c2 := net.Pipe()
+	t.Cleanup(func() {
+		c1.Close()
+		c2.Close()
+	})
+	return &deviceTunnel{
+		conn:          c1,
+		underlyingNet: networkName,
+	}
+}
+
+func TestRemoteDevicePerNetworkPruningAndPreferenceChunkDuty(t *testing.T) {
+	t.Parallel()
+	rd := newRemoteDevice(NewID(), "tor", "i2p")
+	t.Cleanup(rd.shutdown)
+
+	// If only the secondary network (i2p) connects first, it gets chunkNetwork and chunkDuty immediately.
+	i2p1, wasDisc := rd.addTunnel(newMockTunnelForNet(t, "i2p"))
+	assert.True(t, wasDisc)
+	assert.Equal(t, "i2p", rd.chunkDutyNetwork())
+	i2p1.Lock()
+	assert.True(t, i2p1.chunkDuty)
+	i2p1.Unlock()
+
+	// Adding a 2nd i2p socket while i2p is chunkNetwork keeps both.
+	i2p2, wasDisc := rd.addTunnel(newMockTunnelForNet(t, "i2p"))
+	assert.False(t, wasDisc)
+	assert.Equal(t, 2, rd.socketCountOnNetwork("i2p"))
+
+	// Once the preferred network (tor) opens a healthy socket, chunkNetwork switches to tor,
+	// i2p is trimmed back to 1 socket, and tor1 takes chunkDuty.
+	tor1, wasDisc := rd.addTunnel(newMockTunnelForNet(t, "tor"))
+	assert.False(t, wasDisc)
+	assert.Equal(t, "tor", rd.chunkDutyNetwork())
+	assert.Equal(t, 1, rd.socketCountOnNetwork("tor"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+	tor1.Lock()
+	assert.True(t, tor1.chunkDuty)
+	tor1.Unlock()
+	i2p1.Lock()
+	assert.False(t, i2p1.chunkDuty)
+	i2p1.Unlock()
+	i2p2.Lock()
+	assert.False(t, i2p2.alive, "excess 2nd i2p socket must be pruned when tor takes chunkNetwork")
+	i2p2.Unlock()
+
+	// Adding a 2nd and 3rd tor socket keeps 2 tor sockets, never evicts i2p1, and preserves chunkDuty on tor1.
+	tor2, _ := rd.addTunnel(newMockTunnelForNet(t, "tor"))
+	tor3, _ := rd.addTunnel(newMockTunnelForNet(t, "tor"))
+	assert.Equal(t, 2, rd.socketCountOnNetwork("tor"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+	assert.Equal(t, 3, rd.connectedSockets())
+
+	tor3.Lock()
+	assert.False(t, tor3.alive, "excess 3rd tor socket must be pruned")
+	tor3.Unlock()
+	i2p1.Lock()
+	assert.True(t, i2p1.alive, "i2p socket must not be evicted by excess tor sockets")
+	i2p1.Unlock()
+	tor1.Lock()
+	assert.True(t, tor1.chunkDuty)
+	tor1.Unlock()
+	tor2.Lock()
+	assert.False(t, tor2.chunkDuty)
+	tor2.Unlock()
+
+	// Closing both tor sockets immediately fails chunkNetwork and chunkDuty over to i2p1.
+	tor1.close()
+	tor2.close()
+	rd.pruneSockets()
+	assert.Equal(t, "i2p", rd.chunkDutyNetwork())
+	assert.Equal(t, 0, rd.socketCountOnNetwork("tor"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("i2p"))
+	i2p1.Lock()
+	assert.True(t, i2p1.chunkDuty)
+	i2p1.Unlock()
+}

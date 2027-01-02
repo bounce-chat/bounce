@@ -130,7 +130,7 @@ func TestAddUserBlockedCounterpartyAndDuplicatePairSuppression(t *testing.T) {
 	}
 	meSync.network.(*testnet).setOffline(true)
 	sever(t, me, meSync)
-	meSync.networkOffline()
+	meSync.networkOffline(meSync.network.Name())
 
 	// Initial mutually-signed addUser between me and mallory.
 	origAU, origPayload := makeMutuallySignedAddUser(t, me, mallory)
@@ -269,7 +269,7 @@ func TestAddUserOffersKeepRecentSecretsUpToCap(t *testing.T) {
 	t.Cleanup(me.Shutdown)
 
 	secretOf := func(syncStr string) string {
-		_, _, _, secret, err := me.parseSyncString(syncStr)
+		_, _, secret, err := me.parseSyncString(syncStr)
 		assert.NoError(t, err)
 		return secret
 	}

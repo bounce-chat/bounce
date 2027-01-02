@@ -173,6 +173,7 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 		return nil, err
 	}
 
+	registerLogNetworks(nets)
 	installLogHooks(platform.ConfigDirectory)
 	runningEngines.Add(1)
 
@@ -294,13 +295,12 @@ func Open(networks []Network, platform Platform, password string) (Engine, error
 
 	if !b.deviceIsRevoked() {
 		b.background(b.ensureUserKEMGenerationCurrent)
+		callbacks := NetworkCallbacks{
+			NetworkOnline:  b.networkOnline,
+			NetworkOffline: b.networkOffline,
+		}
 		for _, netProvider := range b.networks {
-			go netProvider.Start(
-				NetworkCallbacks{
-					NetworkOnline:  b.networkOnline,
-					NetworkOffline: b.networkOffline,
-				},
-			)
+			go netProvider.Start(callbacks)
 		}
 	}
 

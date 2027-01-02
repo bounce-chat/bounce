@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 const defaultTimeout = 10 * time.Second
 
 var errNetworkClosed = errors.New("test network closed")
+var testNetworkAddressPattern = regexp.MustCompile(`\b[a-z2-7]{56}\b`)
 
 // --- In-memory network mesh --------------------------------------------------
 
@@ -127,7 +130,7 @@ func (n *testNetwork) Start(callbacks chat.NetworkCallbacks) {
 	n.mu.Unlock()
 
 	if !offline {
-		callbacks.NetworkOnline()
+		callbacks.NetworkOnline(n.Name())
 		n.mu.Lock()
 		if !n.onlineClosed {
 			n.onlineClosed = true
@@ -265,6 +268,20 @@ func (n *testNetwork) VerifySignature(address string, message []byte, signature 
 	return ed25519.Verify(pub, message, signature)
 }
 
+func (n *testNetwork) ValidAddress(address string) bool {
+	if len(address) != 56 || address != strings.ToLower(strings.TrimSpace(address)) {
+		return false
+	}
+	_, err := torutil.PublicKeyFromV3OnionServiceID(address)
+	return err == nil
+}
+
+func (n *testNetwork) AddressPattern() *regexp.Regexp {
+	return testNetworkAddressPattern
+}
+
+func (n *testNetwork) Relay() {}
+
 func (n *testNetwork) Shutdown() {
 	n.mu.Lock()
 	if !n.closed {
@@ -297,9 +314,9 @@ func (n *testNetwork) SetOffline(off bool) {
 
 	if !closed && wasOffline != off {
 		if off && cb.NetworkOffline != nil {
-			cb.NetworkOffline()
+			cb.NetworkOffline(n.Name())
 		} else if !off && cb.NetworkOnline != nil {
-			cb.NetworkOnline()
+			cb.NetworkOnline(n.Name())
 		}
 	}
 }

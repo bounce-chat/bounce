@@ -134,6 +134,41 @@ func TestMultiNetworkListenerFailover(t *testing.T) {
 	assert.Equal(t, "delivered over net-b", dm.Text)
 }
 
+func TestPerNetworkOfflineFailsOverWithoutGlobalOffline(t *testing.T) {
+	t.Parallel()
+	mesh := newTestMesh()
+	alice := newUser(t, mesh, "Alice", "net-a", "net-b")
+	bob := newUser(t, mesh, "Bob", "net-a", "net-b")
+	addContact(t, alice, bob)
+
+	// Take primary network net-a explicitly offline on both peers (firing NetworkOffline on net-a only)
+	// while fallback net-b stays online. Neither peer should emit a global NetworkOffline event, and
+	// traffic should seamlessly fail over to net-b.
+	fromAlice := alice.Mark()
+	fromBob := bob.Mark()
+	alice.networks[0].SetOffline(true)
+	bob.networks[0].SetOffline(true)
+
+	assert.True(t, alice.Engine().NetworkOnline())
+	assert.True(t, bob.Engine().NetworkOnline())
+	assertNoEventFrom(t, alice, fromAlice, 200*time.Millisecond, func(chat.NetworkOffline) bool { return true })
+	assertNoEventFrom(t, bob, fromBob, 200*time.Millisecond, func(chat.NetworkOffline) bool { return true })
+
+	alice.MustAction(t, func(id chat.ID) {
+		alice.Engine().SendDirectMessage(bob.UserID(), "failover after net-a offline", nil, id)
+	})
+	dm := awaitDMFrom(t, bob, fromBob, defaultTimeout, func(dm chat.DirectMessage) bool {
+		return dm.Text == "failover after net-a offline"
+	})
+	assert.Equal(t, "failover after net-a offline", dm.Text)
+
+	// Taking the last remaining network (net-b) offline MUST emit global NetworkOffline.
+	fromAlice2 := alice.Mark()
+	alice.networks[1].SetOffline(true)
+	awaitEventFrom(t, alice, fromAlice2, defaultTimeout, func(chat.NetworkOffline) bool { return true })
+	assert.False(t, alice.Engine().NetworkOnline())
+}
+
 func TestBackgroundSyncWaitForSync(t *testing.T) {
 	t.Parallel()
 	mesh := newTestMesh()

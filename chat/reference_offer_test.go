@@ -177,7 +177,7 @@ func TestDepartedMemberCannotReopenUpdateGroupOfferWindow(t *testing.T) {
 	sever(t, me, alice)
 	sever(t, me, bob)
 	sever(t, me, dave)
-	me.networkOffline()
+	me.networkOffline(me.network.Name())
 
 	// Remove Bob, then rename the group at a strictly later timestamp so the control holds before any forgery.
 	assert.NoError(t, me.removeUserFromGroup(groupID, bobID))

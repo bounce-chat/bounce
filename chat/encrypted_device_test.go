@@ -910,7 +910,7 @@ func TestAFileReachesAnOfflineUserThroughTheirEncryptedDevice(t *testing.T) {
 	// encrypted device alone
 	alice.network.(*testnet).setOffline(true)
 	t.Cleanup(func() { alice.network.(*testnet).setOffline(false) })
-	alice.networkOffline()
+	alice.networkOffline(alice.network.Name())
 	disconnectFrom(t, alice, host)
 	disconnectFrom(t, bob, alice)
 	connectTo(t, bob, host.localDeviceID)

@@ -339,7 +339,7 @@ func TestRevokeKeepListControlsIntroducedDevices(t *testing.T) {
 
 	// Keep Bob offline for the rest of the test so background reference flows from Me/Alice cannot
 	// deliver keptDevice to Bob before Bob processes the revoke and explicit handleDevice calls below.
-	bob.networkOffline()
+	bob.networkOffline(bob.network.Name())
 
 	keptKey := bnc01NewOnion()
 	keptDevice := introducedBy(aliceID, secondKey.id(), secondKey, keptKey, revokeTime-100)
@@ -889,7 +889,7 @@ func TestAddUserCarriesAndAppliesDeviceRevocations(t *testing.T) {
 	bobSync.network.(*testnet).setOffline(true)
 	t.Cleanup(func() { bobSync.network.(*testnet).setOffline(false) })
 	sever(t, bob, bobSync)
-	bobSync.networkOffline()
+	bobSync.networkOffline(bobSync.network.Name())
 
 	now := time.Now().Unix()
 
@@ -997,9 +997,9 @@ func TestGroupCreationAndInviteCarryDeviceRevocations(t *testing.T) {
 	}
 	bob.network.(*testnet).setOffline(true)
 	t.Cleanup(func() { bob.network.(*testnet).setOffline(false) })
-	alice.networkOffline()
-	bob.networkOffline()
-	carol.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
+	carol.networkOffline(carol.network.Name())
 
 	now := time.Now().Unix()
 

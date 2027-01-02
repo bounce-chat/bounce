@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -18,10 +19,16 @@ const poolTypeGroup = 1
 const connectionsPerDevice = 2
 const connectionsPerThread = 4
 const startupDialsPerThread = 50
+const maxConcurrentDialsPerNetwork = 10
 const dialCooldown = time.Duration(30 * time.Second)
 const failedDialCooldown = time.Duration(30 * time.Minute)
 const auditFrequency = time.Duration(60 * time.Second)
 const pruneFrequency = time.Duration(15 * time.Second)
+
+type dialCooldownKey struct {
+	deviceID ID
+	network  string
+}
 
 // The device pool is responsible for peering.  It stores all of the remote devices bounce is aware of in the devices field,
 // and these are used when broadcasting to collect a set of devices that are in scope for a frame.  The device pool needs to
@@ -40,8 +47,10 @@ type devicePool struct {
 	userOnlineStatus   map[ID]bool
 	deviceOnlineStatus map[ID]bool
 	lastDialMutex      sync.Mutex
-	lastDial           map[ID]time.Time
-	lastFailedDial     map[ID]time.Time
+	lastDial           map[dialCooldownKey]time.Time
+	lastFailedDial     map[dialCooldownKey]time.Time
+	dialSlotsMutex     sync.Mutex
+	dialSlots          map[string]chan struct{}
 	revokedDevices     map[ID]bool
 	revokedMutex       sync.Mutex
 	pendingMutex       sync.Mutex
@@ -55,11 +64,42 @@ func newDevicePool() *devicePool {
 		userPools:          make(map[ID][]*remoteDevice),
 		userOnlineStatus:   make(map[ID]bool),
 		deviceOnlineStatus: make(map[ID]bool),
-		lastDial:           make(map[ID]time.Time),
-		lastFailedDial:     make(map[ID]time.Time),
+		lastDial:           make(map[dialCooldownKey]time.Time),
+		lastFailedDial:     make(map[dialCooldownKey]time.Time),
+		dialSlots:          make(map[string]chan struct{}),
 		revokedDevices:     make(map[ID]bool),
 		pendingHandshakes:  make(map[net.Conn]struct{}),
 	}
+}
+
+func (dp *devicePool) dialSlotChan(networkName string) chan struct{} {
+	dp.dialSlotsMutex.Lock()
+	defer dp.dialSlotsMutex.Unlock()
+
+	if dp.dialSlots == nil {
+		dp.dialSlots = make(map[string]chan struct{})
+	}
+	ch, ok := dp.dialSlots[networkName]
+	if !ok {
+		ch = make(chan struct{}, maxConcurrentDialsPerNetwork)
+		dp.dialSlots[networkName] = ch
+	}
+	return ch
+}
+
+func (dp *devicePool) acquireDialSlot(networkName string, done <-chan struct{}) bool {
+	ch := dp.dialSlotChan(networkName)
+	select {
+	case ch <- struct{}{}:
+		return true
+	case <-done:
+		return false
+	}
+}
+
+func (dp *devicePool) releaseDialSlot(networkName string) {
+	ch := dp.dialSlotChan(networkName)
+	<-ch
 }
 
 func (dp *devicePool) trackPendingHandshake(conn net.Conn) {
@@ -210,12 +250,28 @@ func (b *Bounce) auditPeers() {
 	b.dialMissingSockets()
 }
 
+func (b *Bounce) onlineListenerNetworks(deviceID ID) []string {
+	listeners := b.deviceListeners(deviceID)
+	online := make([]string, 0, len(listeners))
+	seen := make(map[string]bool, len(listeners))
+	for _, l := range listeners {
+		if seen[l.Network] {
+			continue
+		}
+		if _, ok := b.networkFor(l.Network); !ok || !b.isNetworkOnline(l.Network) {
+			continue
+		}
+		seen[l.Network] = true
+		online = append(online, l.Network)
+	}
+	return online
+}
+
 func (b *Bounce) connectToSyncDevices() {
 	currentUser, exists := b.currentUser()
 	if !exists {
 		return
 	}
-	pref := b.defaultNetworkPreference()
 
 	for _, dev := range currentUser.Devices {
 		if dev.ID == b.localDeviceID {
@@ -225,8 +281,9 @@ func (b *Bounce) connectToSyncDevices() {
 			continue
 		}
 		rd := b.getRemoteDevice(dev.ID)
-		if rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(dev.ID, pref)
+		missing := rd.missingNetworks(b.onlineListenerNetworks(dev.ID))
+		if len(missing) > 0 {
+			go b.tryDialing(dev.ID, missing)
 		}
 	}
 
@@ -239,8 +296,9 @@ func (b *Bounce) connectToSyncDevices() {
 	}
 	for _, ed := range allEncryptedSyncDevices {
 		rd := b.getRemoteDevice(ed.ID)
-		if rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(ed.ID, pref)
+		missing := rd.missingNetworks(b.onlineListenerNetworks(ed.ID))
+		if len(missing) > 0 {
+			go b.tryDialing(ed.ID, missing)
 		}
 	}
 }
@@ -526,15 +584,27 @@ func (b *Bounce) closeUnusedConnections() {
 
 func (b *Bounce) dialMissingSockets() {
 	b.devicePool.deviceMutex.Lock()
-	defer b.devicePool.deviceMutex.Unlock()
-
-	pref := b.defaultNetworkPreference()
+	connected := make([]struct {
+		id ID
+		rd *remoteDevice
+	}, 0, len(b.devicePool.devices))
 	for deviceID, rd := range b.devicePool.devices {
 		if b.devicePool.isRevoked(deviceID) {
 			continue
 		}
-		if rd.connectedSockets() > 0 && rd.connectedSockets() < connectionsPerDevice {
-			go b.tryDialing(deviceID, pref)
+		if rd.connectedSockets() > 0 {
+			connected = append(connected, struct {
+				id ID
+				rd *remoteDevice
+			}{id: deviceID, rd: rd})
+		}
+	}
+	b.devicePool.deviceMutex.Unlock()
+
+	for _, entry := range connected {
+		missing := entry.rd.missingNetworks(b.onlineListenerNetworks(entry.id))
+		if len(missing) > 0 {
+			go b.tryDialing(entry.id, missing)
 		}
 	}
 }
@@ -689,15 +759,19 @@ func (b *Bounce) groupConnectionDesired(id ID) {
 	}
 }
 
-func (b *Bounce) tryDialingAndAssociateWithGroup(deviceID ID, groupID ID, networkPreference []string) {
-	if b.tryDialing(deviceID, networkPreference) {
+func (b *Bounce) tryDialingAndAssociateWithGroup(deviceID ID, groupID ID, allowedNetworks []string) {
+	b.tryDialingWithCallback(deviceID, allowedNetworks, func() {
 		b.insertRemoteDeviceIntoPool(deviceID, poolTypeGroup, groupID)
-	}
+	})
 }
 
-// tryDialing dials deviceID by loading its listeners, ordering them by networkPreference, and trying each
-// listener in order until one completes the bidirectional device handshake for deviceID.
-func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
+// tryDialing dials deviceID in parallel across all online shared networks (optionally filtered to
+// allowedNetworks) where the peer still needs sockets and is not on per-network dial cooldown.
+func (b *Bounce) tryDialing(deviceID ID, allowedNetworks []string) bool {
+	return b.tryDialingWithCallback(deviceID, allowedNetworks, nil)
+}
+
+func (b *Bounce) tryDialingWithCallback(deviceID ID, allowedNetworks []string, onFirstSuccess func()) bool {
 	if !b.startHandler() {
 		return false
 	}
@@ -705,7 +779,7 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 		b.lifecycle.runningHandlers.Done()
 		return false
 	}
-	if deviceID == NilID || b.shouldCooldownDial(deviceID) {
+	if deviceID == NilID {
 		b.lifecycle.runningHandlers.Done()
 		return false
 	}
@@ -719,63 +793,124 @@ func (b *Bounce) tryDialing(deviceID ID, networkPreference []string) bool {
 		return false
 	}
 
-	if len(networkPreference) == 0 {
-		networkPreference = b.defaultNetworkPreference()
+	listeners := b.deviceListeners(deviceID)
+	b.lifecycle.runningHandlers.Done()
+
+	allowed := make(map[string]bool, len(allowedNetworks))
+	for _, n := range allowedNetworks {
+		allowed[n] = true
 	}
 
-	listeners := sortListenersByPreference(b.deviceListeners(deviceID), networkPreference)
-	b.lifecycle.runningHandlers.Done()
-	if len(listeners) == 0 {
+	// Filter listeners to locally supported, online networks (and allowedNetworks when specified).
+	var onlineListeners []listener
+	for _, l := range listeners {
+		if len(allowed) > 0 && !allowed[l.Network] {
+			continue
+		}
+		if _, ok := b.networkFor(l.Network); !ok || !b.isNetworkOnline(l.Network) {
+			continue
+		}
+		onlineListeners = append(onlineListeners, l)
+	}
+	if len(onlineListeners) == 0 {
 		log.WithFields(log.Fields{
 			"peer": deviceID,
 		}).Debug("no dialable listeners for device")
-		b.devicePool.updateLastFailedDial(deviceID)
+		for _, netProvider := range b.localNetworks() {
+			if len(allowed) > 0 && !allowed[netProvider.Name()] {
+				continue
+			}
+			b.devicePool.updateLastFailedDialOnNetwork(deviceID, netProvider.Name())
+		}
 		return false
 	}
 
-	b.devicePool.updateLastDial(deviceID)
-	for _, l := range listeners {
-		if b.lifecycle.shutdownStarted.Load() {
-			return false
+	rd := b.getRemoteDevice(deviceID)
+	onlineNames := make([]string, 0, len(onlineListeners))
+	for _, l := range onlineListeners {
+		onlineNames = append(onlineNames, l.Network)
+	}
+	neededSet := make(map[string]bool, len(onlineNames))
+	for _, n := range rd.missingNetworks(onlineNames) {
+		neededSet[n] = true
+	}
+
+	var candidates []listener
+	for _, l := range onlineListeners {
+		if !neededSet[l.Network] {
+			continue
 		}
+		if b.shouldCooldownDialOnNetwork(deviceID, l.Network) {
+			continue
+		}
+		candidates = append(candidates, l)
+	}
+	if len(candidates) == 0 {
+		return false
+	}
+
+	var succeeded atomic.Bool
+	var firstOnce sync.Once
+	var wg sync.WaitGroup
+	for _, l := range candidates {
 		netProvider, ok := b.networkFor(l.Network)
 		if !ok {
 			continue
 		}
-		log.WithFields(log.Fields{
-			"peer":    deviceID,
-			"network": l.Network,
-			"address": l.Address,
-		}).Debug("attempting to dial listener")
-		conn, err := netProvider.Dial(l.Address)
-		if err != nil {
+		wg.Add(1)
+		go func(l listener, netProvider Network) {
+			defer wg.Done()
+			if b.lifecycle.shutdownStarted.Load() || !b.isNetworkOnline(l.Network) {
+				return
+			}
+			if !b.devicePool.acquireDialSlot(l.Network, b.lifecycle.done) {
+				return
+			}
+			defer b.devicePool.releaseDialSlot(l.Network)
+
+			if b.lifecycle.shutdownStarted.Load() || !b.isNetworkOnline(l.Network) {
+				return
+			}
+			b.devicePool.updateLastDialOnNetwork(deviceID, l.Network)
 			log.WithFields(log.Fields{
 				"peer":    deviceID,
 				"network": l.Network,
 				"address": l.Address,
-				"error":   err.Error(),
-			}).Debug("error dialing listener")
-			continue
-		}
-		log.WithFields(log.Fields{
-			"peer":    deviceID,
-			"network": l.Network,
-			"address": l.Address,
-		}).Debug("dialed listener")
-		if !b.startHandler() {
-			conn.Close()
-			return false
-		}
-		_, err = b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, deviceID)
-		b.lifecycle.runningHandlers.Done()
-		if err != nil {
-			continue
-		}
-		return true
+			}).Debug("attempting to dial listener")
+			conn, err := netProvider.Dial(l.Address)
+			if err != nil {
+				log.WithFields(log.Fields{
+					"peer":    deviceID,
+					"network": l.Network,
+					"address": l.Address,
+					"error":   err.Error(),
+				}).Debug("error dialing listener")
+				b.devicePool.updateLastFailedDialOnNetwork(deviceID, l.Network)
+				return
+			}
+			log.WithFields(log.Fields{
+				"peer":    deviceID,
+				"network": l.Network,
+				"address": l.Address,
+			}).Debug("dialed listener")
+			if !b.startHandler() {
+				conn.Close()
+				return
+			}
+			_, err = b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, deviceID)
+			b.lifecycle.runningHandlers.Done()
+			if err != nil {
+				b.devicePool.updateLastFailedDialOnNetwork(deviceID, l.Network)
+				return
+			}
+			succeeded.Store(true)
+			if onFirstSuccess != nil {
+				firstOnce.Do(onFirstSuccess)
+			}
+		}(l, netProvider)
 	}
-
-	b.devicePool.updateLastFailedDial(deviceID)
-	return false
+	wg.Wait()
+	return succeeded.Load()
 }
 
 // dialListenerAddress dials an explicit (network, address) pair for first-contact pairing flows where the
@@ -790,6 +925,131 @@ func (b *Bounce) dialListenerAddress(networkName, address string, expectedDevice
 		return nil, err
 	}
 	return b.insertConnectionIntoDevicePool(conn, handshakeRoleDialer, expectedDeviceID)
+}
+
+// dialSyncStringEndpoints races all locally supported endpoints from a sync string in parallel and admits
+// the first connection whose device handshake verifies expectedDeviceID, closing losing dials cleanly.
+func (b *Bounce) dialSyncStringEndpoints(endpoints []syncEndpoint, expectedDeviceID ID) (*deviceTunnel, error) {
+	if len(endpoints) == 0 {
+		return nil, errUnsupportedListenerNet
+	}
+
+	// Prefer currently online endpoints; fall back to all supported endpoints if none report online yet.
+	var candidates []syncEndpoint
+	for _, ep := range endpoints {
+		if _, ok := b.networkFor(ep.Network); ok && b.isNetworkOnline(ep.Network) {
+			candidates = append(candidates, ep)
+		}
+	}
+	if len(candidates) == 0 {
+		for _, ep := range endpoints {
+			if _, ok := b.networkFor(ep.Network); ok {
+				candidates = append(candidates, ep)
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, errUnsupportedListenerNet
+	}
+	if len(candidates) == 1 {
+		return b.dialListenerAddress(candidates[0].Network, candidates[0].Address, expectedDeviceID)
+	}
+
+	type raceResult struct {
+		tunnel *deviceTunnel
+		err    error
+	}
+
+	var mu sync.Mutex
+	won := false
+	activeConns := make(map[net.Conn]struct{}, len(candidates))
+	resCh := make(chan raceResult, len(candidates))
+
+	for _, ep := range candidates {
+		netProvider, ok := b.networkFor(ep.Network)
+		if !ok {
+			resCh <- raceResult{err: errUnsupportedListenerNet}
+			continue
+		}
+		go func(ep syncEndpoint, netProvider Network) {
+			conn, err := netProvider.Dial(ep.Address)
+			if err != nil {
+				resCh <- raceResult{err: err}
+				return
+			}
+
+			mu.Lock()
+			if won {
+				mu.Unlock()
+				conn.Close()
+				resCh <- raceResult{err: errors.New("dial race already won")}
+				return
+			}
+			activeConns[conn] = struct{}{}
+			mu.Unlock()
+
+			b.devicePool.trackPendingHandshake(conn)
+			tunnel, err := performDeviceHandshake(
+				conn,
+				protocolGeneration,
+				handshakeRoleDialer,
+				b.localDeviceID,
+				b.localSigGen,
+				b.localPublicSignKey,
+				b.localPrivateSignKey,
+				expectedDeviceID,
+				b.limits.getProtocolHandshakeTimeout(),
+			)
+			b.devicePool.untrackPendingHandshake(conn)
+
+			mu.Lock()
+			delete(activeConns, conn)
+			if err != nil {
+				mu.Unlock()
+				resCh <- raceResult{err: err}
+				return
+			}
+			if won {
+				mu.Unlock()
+				tunnel.Close()
+				resCh <- raceResult{err: errors.New("dial race already won")}
+				return
+			}
+			won = true
+			losers := make([]net.Conn, 0, len(activeConns))
+			for c := range activeConns {
+				losers = append(losers, c)
+			}
+			activeConns = make(map[net.Conn]struct{})
+			mu.Unlock()
+
+			for _, c := range losers {
+				c.Close()
+			}
+			resCh <- raceResult{tunnel: tunnel}
+		}(ep, netProvider)
+	}
+
+	var firstErr error
+	var incompatErr error
+	for range candidates {
+		res := <-resCh
+		if res.err == nil && res.tunnel != nil {
+			return b.admitVerifiedTunnel(res.tunnel)
+		}
+		if errors.Is(res.err, ErrIncompatibleProtocol) {
+			incompatErr = res.err
+		} else if firstErr == nil {
+			firstErr = res.err
+		}
+	}
+	if incompatErr != nil {
+		return nil, incompatErr
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return nil, errors.New("could not connect to device")
 }
 
 func (b *Bounce) insertRemoteDeviceIntoPool(deviceID ID, poolType int, id ID) {
@@ -868,57 +1128,97 @@ func (b *Bounce) prunePool(poolType int, id ID) {
 	}
 }
 
-func (dp *devicePool) getLastDial(deviceID ID) time.Time {
+func (dp *devicePool) getLastDialOnNetwork(deviceID ID, networkName string) time.Time {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	t, ok := dp.lastDial[deviceID]
-	if !ok {
-		t = time.Time{}
-		dp.lastDial[deviceID] = t
-	}
-	return t
+	return dp.lastDial[dialCooldownKey{deviceID: deviceID, network: networkName}]
 }
 
-func (dp *devicePool) getLastFailedDial(deviceID ID) time.Time {
+func (dp *devicePool) getLastFailedDialOnNetwork(deviceID ID, networkName string) time.Time {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	t, ok := dp.lastFailedDial[deviceID]
-	if !ok {
-		t = time.Time{}
-		dp.lastFailedDial[deviceID] = t
-	}
-	return t
+	return dp.lastFailedDial[dialCooldownKey{deviceID: deviceID, network: networkName}]
 }
 
-func (dp *devicePool) updateLastDial(deviceID ID) {
+func (dp *devicePool) updateLastDialOnNetwork(deviceID ID, networkName string) {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	dp.lastDial[deviceID] = time.Now()
+	dp.lastDial[dialCooldownKey{deviceID: deviceID, network: networkName}] = time.Now()
 }
 
-func (dp *devicePool) updateLastFailedDial(deviceID ID) {
+func (dp *devicePool) updateLastFailedDialOnNetwork(deviceID ID, networkName string) {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	dp.lastFailedDial[deviceID] = time.Now()
+	dp.lastFailedDial[dialCooldownKey{deviceID: deviceID, network: networkName}] = time.Now()
 }
 
 func (dp *devicePool) clearDialCooldown(deviceID ID) {
 	dp.lastDialMutex.Lock()
 	defer dp.lastDialMutex.Unlock()
 
-	delete(dp.lastDial, deviceID)
-	delete(dp.lastFailedDial, deviceID)
+	for k := range dp.lastDial {
+		if k.deviceID == deviceID {
+			delete(dp.lastDial, k)
+		}
+	}
+	for k := range dp.lastFailedDial {
+		if k.deviceID == deviceID {
+			delete(dp.lastFailedDial, k)
+		}
+	}
+}
+
+func (dp *devicePool) clearDialCooldownForNetwork(networkName string, failedOnly bool) {
+	dp.lastDialMutex.Lock()
+	defer dp.lastDialMutex.Unlock()
+
+	if !failedOnly {
+		for k := range dp.lastDial {
+			if k.network == networkName {
+				delete(dp.lastDial, k)
+			}
+		}
+	}
+	for k := range dp.lastFailedDial {
+		if k.network == networkName {
+			delete(dp.lastFailedDial, k)
+		}
+	}
+}
+
+func (dp *devicePool) clearAllDialCooldowns() {
+	dp.lastDialMutex.Lock()
+	defer dp.lastDialMutex.Unlock()
+
+	dp.lastDial = make(map[dialCooldownKey]time.Time)
+	dp.lastFailedDial = make(map[dialCooldownKey]time.Time)
+}
+
+func (b *Bounce) shouldCooldownDialOnNetwork(deviceID ID, networkName string) bool {
+	lastDial := b.devicePool.getLastDialOnNetwork(deviceID, networkName)
+	lastFailedDial := b.devicePool.getLastFailedDialOnNetwork(deviceID, networkName)
+	now := time.Now()
+	return !now.After(lastDial.Add(dialCooldown)) || !now.After(lastFailedDial.Add(failedDialCooldown))
 }
 
 func (b *Bounce) shouldCooldownDial(deviceID ID) bool {
-	lastDial := b.devicePool.getLastDial(deviceID)
-	lastFailedDial := b.devicePool.getLastFailedDial(deviceID)
-	if time.Now().After(lastDial.Add(dialCooldown)) && time.Now().After(lastFailedDial.Add(failedDialCooldown)) {
-		return false
+	onlineNets := b.onlineListenerNetworks(deviceID)
+	if len(onlineNets) > 0 {
+		for _, netName := range onlineNets {
+			if !b.shouldCooldownDialOnNetwork(deviceID, netName) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, netProvider := range b.localNetworks() {
+		if !b.shouldCooldownDialOnNetwork(deviceID, netProvider.Name()) {
+			return false
+		}
 	}
 	return true
 }

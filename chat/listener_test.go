@@ -2,7 +2,9 @@ package chat
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -336,6 +338,21 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 	t.Cleanup(alice.Shutdown)
 	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
 
+	// Wait for both networks on both engines to finish their initial NetworkOnline audits before seeding
+	// contacts, so startup audits cannot race the explicit tryDialing calls below.
+	onlineDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(onlineDeadline) {
+		if me.isNetworkOnline("testnet") && me.isNetworkOnline("testnet2") &&
+			alice.isNetworkOnline("testnet") && alice.isNetworkOnline("testnet2") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	me.devicePool.auditing.Lock()
+	me.devicePool.auditing.Unlock()
+	alice.devicePool.auditing.Lock()
+	alice.devicePool.auditing.Unlock()
+
 	// Seed each user directly without triggering background UserConnectionDesired dials so every
 	// socket observed below comes exclusively from the explicit tryDialing calls under test.
 	meUser, ok := me.currentUser()
@@ -359,59 +376,165 @@ func TestTryDialingNetworkPreferenceAndFailover(t *testing.T) {
 
 	// Prevent Alice's background peer loop from dialing Me on an unintended network while testing Me's tryDialing.
 	alice.devicePool.lastDialMutex.Lock()
-	alice.devicePool.lastDial[me.localDeviceID] = time.Now().Add(time.Hour)
+	alice.devicePool.lastDial[dialCooldownKey{deviceID: me.localDeviceID, network: "testnet"}] = time.Now().Add(time.Hour)
+	alice.devicePool.lastDial[dialCooldownKey{deviceID: me.localDeviceID, network: "testnet2"}] = time.Now().Add(time.Hour)
 	alice.devicePool.lastDialMutex.Unlock()
 
-	clearDialCooldown := func() {
-		me.devicePool.lastDialMutex.Lock()
-		delete(me.devicePool.lastDial, alice.localDeviceID)
-		delete(me.devicePool.lastFailedDial, alice.localDeviceID)
-		me.devicePool.lastDialMutex.Unlock()
-	}
-
-	// 1. Primary "testnet" is offline on Alice -> tryDialing([]string{"testnet", "testnet2"}) fails over to "testnet2"
+	// 1. Primary "testnet" is offline on Alice -> parallel tryDialing connects over "testnet2" and only puts
+	//    (alice, "testnet") on failed dial cooldown.
 	aliceNet1.setOffline(true)
 	t.Cleanup(func() { aliceNet1.setOffline(false) })
-	// Close any in-flight handshakes and wait until both sides have 0 sockets so no stale "testnet" socket lingers.
 	me.devicePool.closePendingHandshakes()
 	alice.devicePool.closePendingHandshakes()
 	sever(t, me, alice)
 
-	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
+	me.devicePool.clearDialCooldown(alice.localDeviceID)
+	assert.True(t, me.tryDialing(alice.localDeviceID, nil))
 	rd := me.getRemoteDevice(alice.localDeviceID)
-	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	chosenNet := rd.sockets[0].underlying.underlyingNet
-	chosenAddr := rd.sockets[0].underlying.underlyingAddr
-	rd.Unlock()
-	assert.Equal(t, "testnet2", chosenNet)
-	assert.Equal(t, aliceNet2.Address(), chosenAddr)
+	assert.Equal(t, 0, rd.socketCountOnNetwork("testnet"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("testnet2"))
+	assert.True(t, me.shouldCooldownDialOnNetwork(alice.localDeviceID, "testnet"))
+	assert.False(t, me.devicePool.getLastFailedDialOnNetwork(alice.localDeviceID, "testnet").IsZero())
+	assert.True(t, me.devicePool.getLastFailedDialOnNetwork(alice.localDeviceID, "testnet2").IsZero())
 
-	// 2. With both networks online, preference ["testnet2", "testnet"] dials "testnet2" first
+	// 2. With both networks online, parallel tryDialing opens sockets on BOTH networks simultaneously.
 	aliceNet1.setOffline(false)
 	me.devicePool.closePendingHandshakes()
 	alice.devicePool.closePendingHandshakes()
 	sever(t, me, alice)
 
-	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet2", "testnet"}))
-	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	assert.Equal(t, "testnet2", rd.sockets[0].underlying.underlyingNet)
-	rd.Unlock()
+	me.devicePool.clearDialCooldown(alice.localDeviceID)
+	assert.True(t, me.tryDialing(alice.localDeviceID, nil))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("testnet"))
+	assert.Equal(t, 1, rd.socketCountOnNetwork("testnet2"))
+	assert.Equal(t, 2, rd.connectedSockets())
 
-	// 3. Preference ["testnet", "testnet2"] dials "testnet" first when both are online
-	me.devicePool.closePendingHandshakes()
-	alice.devicePool.closePendingHandshakes()
-	sever(t, me, alice)
+	// 3. dialMissingSockets fills the chunkDuty network up to 2 sockets while keeping 1 socket on the other network
+	//    (3 sockets total), without evicting the non-chunkDuty network.
+	chunkNet := rd.chunkDutyNetwork()
+	otherNet := "testnet2"
+	if chunkNet == "testnet2" {
+		otherNet = "testnet"
+	}
+	me.devicePool.clearDialCooldown(alice.localDeviceID)
+	assert.Equal(t, []string{chunkNet}, rd.missingNetworks([]string{"testnet", "testnet2"}))
+	assert.True(t, me.tryDialing(alice.localDeviceID, []string{chunkNet}))
+	assert.Equal(t, 2, rd.socketCountOnNetwork(chunkNet))
+	assert.Equal(t, 1, rd.socketCountOnNetwork(otherNet))
+	assert.Equal(t, 3, rd.connectedSockets())
+	assert.Equal(t, 0, len(rd.missingNetworks([]string{"testnet", "testnet2"})))
+}
 
-	clearDialCooldown()
-	assert.True(t, me.tryDialing(alice.localDeviceID, []string{"testnet", "testnet2"}))
-	rd.Lock()
-	assert.True(t, len(rd.sockets) > 0)
-	assert.Equal(t, "testnet", rd.sockets[0].underlying.underlyingNet)
-	rd.Unlock()
+func TestCompoundSyncStringAndParallelPairingRace(t *testing.T) {
+	t.Parallel()
+	meNet1 := newTestnet()
+	meNet2 := newNamedTestnet("testnet2")
+	me := newBounceOnNetworks([]Network{meNet1, meNet2})
+	t.Cleanup(me.Shutdown)
+	assert.NoError(t, me.setProfile("Me", []byte{}, "me-device"))
+
+	aliceNet1 := newTestnet()
+	aliceNet2 := newNamedTestnet("testnet2")
+	alice := newBounceOnNetworks([]Network{aliceNet1, aliceNet2})
+	t.Cleanup(alice.Shutdown)
+	assert.NoError(t, alice.setProfile("Alice", []byte{}, "alice-device"))
+
+	// Wait for both networks on both engines to finish their initial NetworkOnline audits before seeding
+	// contacts, so startup audits cannot race the explicit tryDialing calls below.
+	onlineDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(onlineDeadline) {
+		if me.isNetworkOnline("testnet") && me.isNetworkOnline("testnet2") &&
+			alice.isNetworkOnline("testnet") && alice.isNetworkOnline("testnet2") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	me.devicePool.auditing.Lock()
+	me.devicePool.auditing.Unlock()
+	alice.devicePool.auditing.Lock()
+	alice.devicePool.auditing.Unlock()
+
+	// Compound sync string includes both online local networks in order.
+	offer := alice.newAddUserString()
+	endpoints, devID, secret, err := me.parseSyncString(offer)
+	assert.NoError(t, err)
+	assert.Equal(t, alice.localDeviceID, devID)
+	assert.True(t, len(secret) > 0)
+	assert.Equal(t, 2, len(endpoints))
+	assert.Equal(t, syncEndpoint{Network: "testnet", Address: aliceNet1.Address()}, endpoints[0])
+	assert.Equal(t, syncEndpoint{Network: "testnet2", Address: aliceNet2.Address()}, endpoints[1])
+
+	// When one network is offline, buildSyncString omits it and keeps only online networks.
+	alice.lifecycle.networkStatusMutex.Lock()
+	alice.lifecycle.onlineNetworks["testnet2"] = false
+	alice.lifecycle.networkStatusMutex.Unlock()
+	onlineOnly := alice.buildSyncString(secret)
+	onlineOnlyEndpoints, _, _, err := me.parseSyncString(onlineOnly)
+	assert.NoError(t, err)
+	assert.Equal(t, 1, len(onlineOnlyEndpoints))
+	assert.Equal(t, "testnet", onlineOnlyEndpoints[0].Network)
+
+	// Restore both online and verify the byte budget stops before pushing over the limit.
+	alice.lifecycle.networkStatusMutex.Lock()
+	alice.lifecycle.onlineNetworks["testnet2"] = true
+	alice.lifecycle.networkStatusMutex.Unlock()
+	fullLen := len(alice.buildSyncString(secret))
+	capped := alice.buildSyncStringWithLimit(secret, fullLen-1)
+	assert.True(t, len(capped) <= fullLen-1)
+	cappedEndpoints, _, _, err := me.parseSyncString(capped)
+	assert.NoError(t, err)
+	assert.Equal(t, 1, len(cappedEndpoints))
+	assert.Equal(t, "testnet", cappedEndpoints[0].Network)
+
+	// When zero networks are online yet (e.g., encrypted device startup), fall back to all local networks up to the limit.
+	alice.lifecycle.networkStatusMutex.Lock()
+	alice.lifecycle.onlineNetworks["testnet"] = false
+	alice.lifecycle.onlineNetworks["testnet2"] = false
+	alice.lifecycle.networkStatusMutex.Unlock()
+	offlineFallback := alice.buildSyncString(secret)
+	offlineEndpoints, _, _, err := me.parseSyncString(offlineFallback)
+	assert.NoError(t, err)
+	assert.Equal(t, 2, len(offlineEndpoints))
+	alice.lifecycle.networkStatusMutex.Lock()
+	alice.lifecycle.onlineNetworks["testnet"] = true
+	alice.lifecycle.onlineNetworks["testnet2"] = true
+	alice.lifecycle.networkStatusMutex.Unlock()
+
+	// A single-network client ignores unsupported schemes in a compound sync string cleanly.
+	singleNet := newBounceUser("Single")
+	t.Cleanup(singleNet.Shutdown)
+	singleEndpoints, singleDevID, singleSecret, err := singleNet.parseSyncString(offer)
+	assert.NoError(t, err)
+	assert.Equal(t, alice.localDeviceID, singleDevID)
+	assert.Equal(t, secret, singleSecret)
+	assert.Equal(t, 1, len(singleEndpoints))
+	assert.Equal(t, "testnet", singleEndpoints[0].Network)
+
+	// Duplicate networks and zero-supported-network strings are rejected.
+	dup := fmt.Sprintf("testnet://%s,testnet://%s:%s:%s", aliceNet1.Address(), aliceNet1.Address(), alice.localDeviceID.String(), secret)
+	_, _, _, err = me.parseSyncString(dup)
+	assert.Error(t, err)
+	unsupported := fmt.Sprintf("unknownnet://abc:%s:%s", alice.localDeviceID.String(), secret)
+	_, _, _, err = me.parseSyncString(unsupported)
+	assert.Error(t, err)
+
+	// Take Alice's primary "testnet" offline; Me's requestToAddUser races both endpoints and pairs over "testnet2".
+	aliceNet1.setOffline(true)
+	t.Cleanup(func() { aliceNet1.setOffline(false) })
+	assert.NoError(t, me.requestToAddUser(offer))
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var u user
+		if me.database.Where("id = ?", alice.currentUserID()).First(&u).Error == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	var added user
+	assert.NoError(t, me.database.Where("id = ?", alice.currentUserID()).First(&added).Error)
+	assert.Equal(t, 0, me.getRemoteDevice(alice.localDeviceID).socketCountOnNetwork("testnet"))
+	assert.True(t, me.getRemoteDevice(alice.localDeviceID).socketCountOnNetwork("testnet2") >= 1)
 }
 
 func TestOpenValidatesNetworksAndCreatesListenersOnUpgrade(t *testing.T) {
@@ -498,4 +621,58 @@ func TestEncryptedDeviceIdentityAndListenersCarriedInUpdateUser(t *testing.T) {
 	assert.Equal(t, 1, len(aliceHostListeners))
 	assert.Equal(t, "testnet", aliceHostListeners[0].Network)
 	assert.Equal(t, host.network.Address(), aliceHostListeners[0].Address)
+}
+
+func TestListenerAndSyncStringValidateAddressViaNetwork(t *testing.T) {
+	t.Parallel()
+
+	me := newBounceUser("Me")
+	t.Cleanup(me.Shutdown)
+	peer := newBounceUser("Peer")
+	t.Cleanup(peer.Shutdown)
+
+	validAddr := peer.network.Address()
+	secret := "0123456789abcdef"
+
+	// parseSyncString delegates address validation to Network.ValidAddress.
+	goodSync := fmt.Sprintf("%s://%s:%s:%s", peer.network.Name(), validAddr, peer.localDeviceID.String(), secret)
+	eps, _, _, err := me.parseSyncString(goodSync)
+	assert.NoError(t, err)
+	assert.Equal(t, 1, len(eps))
+	assert.Equal(t, validAddr, eps[0].Address)
+
+	for _, bad := range []string{
+		validAddr + ".onion",
+		strings.ToUpper(validAddr),
+		"not-a-valid-address",
+	} {
+		badSync := fmt.Sprintf("%s://%s:%s:%s", peer.network.Name(), bad, peer.localDeviceID.String(), secret)
+		_, _, _, err := me.parseSyncString(badSync)
+		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for sync string addr %q, got %v", bad, err)
+
+		// verifyAddListenerUpdate also rejects addresses that fail Network.ValidAddress.
+		ts := peer.nowUnix()
+		payloadBytes, mErr := msgpack.Marshal(addListenerPayload{
+			Network:          peer.network.Name(),
+			Address:          bad,
+			NetworkSignature: peer.network.Sign(listenerNetworkConsentHash(peer.localDeviceID, peer.network.Name(), bad, ts)),
+		})
+		assert.NoError(t, mErr)
+		ud := updateDevice{
+			Nonce:     newNonce(),
+			Target:    peer.localDeviceID,
+			Type:      updateDeviceTypeAddListener,
+			Data:      payloadBytes,
+			Timestamp: ts,
+			Signer:    peer.localDeviceID,
+		}
+		ud.ID = ud.generateID()
+		wirePayload, mErr := msgpack.Marshal(&ud)
+		assert.NoError(t, mErr)
+		sig := peer.signFrame(typeUpdateDevice, wirePayload)
+		blob := marshalSignedFrameBlob(sig)
+
+		_, _, err = me.verifyAddListenerUpdate(peer.localDeviceID, peer.localSigGen, peer.localPublicSignKey, blob)
+		assert.True(t, errors.Is(err, errInvalidAddress), "expected errInvalidAddress for listener addr %q, got %v", bad, err)
+	}
 }

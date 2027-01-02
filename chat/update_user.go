@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -34,10 +33,8 @@ var updateUserTypeReplaceKEMPublicKey = uint16(6)
 
 var errUnsupportedUpdateUserType = errors.New("unsupported update user type")
 var errInvalidKeyMaterial = errors.New("key material has the wrong size")
-var errInvalidAddress = errors.New("address is not a valid onion service id")
+var errInvalidAddress = errors.New("invalid network address")
 var errInvalidEncryptedDeviceSignature = errors.New("invalid encrypted device binding signature")
-
-var onionAddressRegex = regexp.MustCompile(`^[a-z2-7]{56}$`)
 
 type updateUser struct {
 	Signer       ID `msgpack:"-" gorm:"not null"`

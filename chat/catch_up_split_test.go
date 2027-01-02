@@ -171,8 +171,12 @@ func TestInitialSyncCompletesOnlyWithTheFinalStage(t *testing.T) {
 // sever closes every socket between two peers and waits until both sides agree
 func sever(t *testing.T, a, b *Bounce) {
 	t.Helper()
-	a.devicePool.updateLastDial(b.localDeviceID)
-	b.devicePool.updateLastDial(a.localDeviceID)
+	for _, n := range a.localNetworks() {
+		a.devicePool.updateLastDialOnNetwork(b.localDeviceID, n.Name())
+	}
+	for _, n := range b.localNetworks() {
+		b.devicePool.updateLastDialOnNetwork(a.localDeviceID, n.Name())
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		a.devicePool.closePendingHandshakes()
@@ -432,8 +436,8 @@ func TestInitialSyncProgressAdvancesMonotonicallyAcrossSplitOffersAndStages(t *t
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	// 1. Verify getReferenceOfferFor stops at maximumReferencesPerOffer and flags Incomplete
 	for i := 0; i < 12; i++ {
@@ -639,8 +643,8 @@ func TestInitialSyncProgressSurvivesOfferArrivingBeforeWaitingFlag(t *testing.T)
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	for i := 0; i < 12; i++ {
 		assert.NoError(t, alice.sendDirectMessage(bob.currentUserID(), fmt.Sprintf("raced sync %02d", i), nil, NilID))
@@ -950,8 +954,8 @@ func TestInitialSyncTotalDoesNotInflateWithOverlappingPeersAndRetryOffers(t *tes
 	alice.network.(*testnet).setOffline(true)
 	bob.network.(*testnet).setOffline(true)
 	sever(t, alice, bob)
-	alice.networkOffline()
-	bob.networkOffline()
+	alice.networkOffline(alice.network.Name())
+	bob.networkOffline(bob.network.Name())
 
 	const totalFrames = 12
 	for i := 0; i < totalFrames; i++ {
